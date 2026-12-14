@@ -1,5 +1,3 @@
-// A definition keeps the Ast declaration that SymbolGraph found (phase 3 of #1651).
-using Trulic.Compiler.Ast;
 namespace Trulic.Lsp.Refactoring;
 
 public enum SymbolKind
@@ -50,7 +48,10 @@ public sealed record SymbolKey(SymbolKind Kind, string Module, string Container,
 
 public sealed record SymbolSpan(string Uri, int Line, int Column, int Length);
 
-public sealed record SymbolDefinition(SymbolKey Key, SymbolSpan NameSpan, AstNode Declaration);
+public sealed record SymbolDefinition(SymbolKey Key, SymbolSpan NameSpan)
+{
+    internal BoundNode? BoundDeclaration { get; init; }
+}
 
 public sealed record SymbolReference(SymbolKey Key, SymbolSpan Span, UsageKind Usage);
 

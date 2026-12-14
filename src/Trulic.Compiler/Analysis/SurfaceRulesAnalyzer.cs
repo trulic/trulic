@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.MatchPatternPolicy;
@@ -20,6 +21,10 @@ namespace Trulic.Compiler.Analysis;
 internal static class SurfaceRulesAnalyzer
 {
     private const string ReservedVariantsName = "Variants";
+    private static readonly string[] OptionCaseNames = ["Some", "None"];
+
+    internal static IEnumerable<Diagnostic> ComplexityCeiling(BoundModule hir, int maximum) =>
+        ComplexityCeiling(hir.Analysis.Module, maximum, hir.Analysis);
 
     internal static IEnumerable<Diagnostic> ComplexityCeiling(ModuleDecl module, int maximum, ModuleAnalysis analysis)
     {
@@ -33,12 +38,13 @@ internal static class SurfaceRulesAnalyzer
         }
     }
 
-    internal static IEnumerable<Diagnostic> AliasCycles(ModuleDecl module, ModuleAnalysis analysis)
+    internal static IEnumerable<Diagnostic> AliasCycles(BoundModule hir)
     {
-        foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
+        var analysis = hir.Analysis;
+        foreach (var alias in hir.DeclarationsOf<BoundTypeAliasDecl>())
         {
             if (SymbolTable.IsBuiltInTypeName(alias.Name, includeErrorTypes: true)
-                || analysis.AliasCycleThrough(alias) is not { } cycle)
+                || analysis.AliasCycleThrough(alias.Written) is not { } cycle)
                 continue;
             var path = string.Join(" → ", cycle.Select(hop => hop.Name.Head));
             yield return new Diagnostic(
@@ -104,21 +110,111 @@ internal static class SurfaceRulesAnalyzer
         }
     }
 
-    internal static IReadOnlyList<Diagnostic> ScalarLiteralSpellings(ModuleDecl module, ModuleAnalysis analysis)
+    internal static IReadOnlyList<Diagnostic> ScalarLiteralSpellings(BoundModule hir)
     {
+        var analysis = hir.Analysis;
         var diagnostics = new List<Diagnostic>();
         var seen = new HashSet<SourceLocation>();
-        foreach (var spelling in ScalarLiteralConstructors.Collect(module, analysis))
-            RefuseLiteral(diagnostics, seen, spelling.TypeName, spelling.Literal, $"the type the `{spelling.TypeName}` literal names");
-        foreach (var operand in ScalarLiteralOperands.Collect(module, analysis))
-            RefuseLiteral(diagnostics, seen, operand.TypeName, operand.Literal, $"the `{operand.TypeName}` it is compared with");
+        var calls = new List<BoundCall>();
+        var binaries = new List<BoundBinary>();
+
+        foreach (var decl in hir.Declarations)
+        {
+            if (decl is BoundProjectionDecl) continue;
+            foreach (var node in HirWalk.DescendantsAndSelf(decl))
+            {
+                if (node is BoundCall call) calls.Add(call);
+                else if (node is BoundBinary binary && ScalarLiteralOperands.IsTargetTypingOperator(binary.Operator))
+                    binaries.Add(binary);
+            }
+        }
+
+        foreach (var call in calls)
+        {
+            if (HirBinder.Unwrap(call.Callee).WrittenName is not { } name
+                || !ScalarLiteralConstructors.Names.Contains(name)
+                || call.Arguments.Length != 1
+                || analysis.DeclarationClaimsBuiltInName(name)
+                || HirBinder.Unwrap(call.Arguments[0]) is not BoundLiteral { Kind: LiteralKind.String } literal)
+                continue;
+            RefuseLiteral(diagnostics, seen, name, literal, $"the type the `{name}` literal names");
+        }
+
+        foreach (var binary in binaries)
+        {
+            var left = HirBinder.Unwrap(binary.Left);
+            var right = HirBinder.Unwrap(binary.Right);
+            if (left is BoundLiteral { Kind: LiteralKind.String } leftStr
+                && right is not BoundLiteral { Kind: LiteralKind.String })
+            {
+                if (ScalarBaseOf(binary.Right.Type ?? right.Type, analysis) is { } typeName)
+                    RefuseLiteral(diagnostics, seen, typeName, leftStr, $"the `{typeName}` it is compared with");
+                continue;
+            }
+            if (right is BoundLiteral { Kind: LiteralKind.String } rightStr
+                && left is not BoundLiteral { Kind: LiteralKind.String })
+            {
+                if (ScalarBaseOf(binary.Left.Type ?? left.Type, analysis) is { } typeName)
+                    RefuseLiteral(diagnostics, seen, typeName, rightStr, $"the `{typeName}` it is compared with");
+                continue;
+            }
+            if (SomeStringPayload(left) is { } leftSome && SomeStringPayload(right) is null)
+            {
+                if (OptionScalarBaseOf(binary.Right.Type ?? right.Type, leftSome.Depth, analysis) is { } typeName)
+                    RefuseLiteral(diagnostics, seen, typeName, leftSome.Literal, $"the `{typeName}` it is compared with");
+                continue;
+            }
+            if (SomeStringPayload(right) is { } rightSome && SomeStringPayload(left) is null)
+            {
+                if (OptionScalarBaseOf(binary.Left.Type ?? left.Type, rightSome.Depth, analysis) is { } typeName)
+                    RefuseLiteral(diagnostics, seen, typeName, rightSome.Literal, $"the `{typeName}` it is compared with");
+            }
+        }
         return diagnostics;
 
-        static void RefuseLiteral(List<Diagnostic> diagnostics, HashSet<SourceLocation> seen, string typeName, LiteralExpr literal, string position)
+        static void RefuseLiteral(List<Diagnostic> diagnostics, HashSet<SourceLocation> seen, string typeName, BoundLiteral literal, string position)
         {
-            var refusal = ScalarLiteralTextRules.Check(typeName, literal.RawValue, position, literal.Location);
+            var refusal = ScalarLiteralTextRules.Check(typeName, literal.Value, position, literal.Location);
             if (refusal is not null && seen.Add(literal.Location))
                 diagnostics.Add(refusal);
+        }
+
+        static string? ScalarBaseOf(BoundType? type, ModuleAnalysis analysis) =>
+            type is not null
+            && analysis.ResolveBaseType(type)?.Base.Name.Head is { } baseName
+            && ScalarLiteralConstructors.Names.Contains(baseName)
+                ? baseName
+                : null;
+
+        static (BoundLiteral Literal, int Depth)? SomeStringPayload(BoundExpr expr)
+        {
+            var depth = 0;
+            var current = expr;
+            while (current is BoundSome some)
+            {
+                depth++;
+                current = HirBinder.Unwrap(some.Value);
+            }
+            return depth > 0 && current is BoundLiteral { Kind: LiteralKind.String } lit
+                ? (lit, depth)
+                : null;
+        }
+
+        static string? OptionScalarBaseOf(BoundType? type, int depth, ModuleAnalysis analysis)
+        {
+            if (type is null) return null;
+            var element = type;
+            for (var layer = 0; layer < depth; layer++)
+            {
+                if (analysis.ResolveBaseType(element)?.Base is not
+                    {
+                        Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                        TypeArguments.Count: 1,
+                    } option)
+                    return null;
+                element = option.TypeArguments[0];
+            }
+            return ScalarBaseOf(element, analysis);
         }
     }
 
@@ -201,120 +297,136 @@ internal static class SurfaceRulesAnalyzer
         return diagnostics;
     }
 
-    internal static IReadOnlyList<Diagnostic> SubjectKeywords(ModuleDecl module)
+    internal static IReadOnlyList<Diagnostic> SubjectKeywords(BoundModule hir)
     {
         var diagnostics = new List<Diagnostic>();
-        foreach (var decl in module.Declarations)
+        foreach (var decl in hir.Declarations)
         {
             switch (decl)
             {
-                case FunctionDecl fn:
-                    foreach (var c in fn.Checks) { FlagIt(c.Condition, false, diagnostics); FlagIt(c.RejectsExpr, false, diagnostics); }
+                case BoundFunctionDecl fn:
+                    foreach (var c in fn.Checks) { FlagIt(c.Condition, false, diagnostics); FlagIt(c.Rejects, false, diagnostics); }
                     FlagIt(fn.Body, false, diagnostics);
-                    foreach (var a in fn.VerifyBlocks.SelectMany(b => b.Assertions)) FlagAssertion(a, true, diagnostics);
-                    foreach (var p in fn.ForallBlocks) { FlagIt(p.Where, false, diagnostics); foreach (var a in p.Assertions) FlagAssertion(a, true, diagnostics); }
+                    foreach (var row in fn.Verify.SelectMany(b => b.Rows)) FlagRow(row, true, diagnostics);
+                    foreach (var p in fn.Forall) { FlagIt(p.Where, false, diagnostics); foreach (var row in p.Rows) FlagRow(row, true, diagnostics); }
                     break;
-                case ShapeDecl s: FlagStructure(s.Fields, s.Checks, s.Transitions, s.Examples, diagnostics); break;
-                case EntityDecl e: FlagStructure(e.Fields, e.Checks, e.Transitions, e.Examples, diagnostics); break;
-                case UnionDecl u: FlagStructure([], [], u.Transitions, [], diagnostics); break;
-                case TypeAliasDecl alias:
-                    foreach (var c in alias.Checks) { FlagIt(c.Condition, false, diagnostics); FlagIt(c.RejectsExpr, false, diagnostics); }
-                    foreach (var a in alias.VerifyBlocks.SelectMany(b => b.Assertions)) FlagAssertion(a, false, diagnostics);
+                case BoundRecordDecl r: FlagStructure(r.Fields, r.Checks, r.Transitions, r.Examples, diagnostics); break;
+                case BoundUnionDecl u: FlagStructure([], [], u.Transitions, [], diagnostics); break;
+                case BoundTypeAliasDecl alias:
+                    foreach (var c in alias.Checks) { FlagIt(c.Condition, false, diagnostics); FlagIt(c.Rejects, false, diagnostics); }
+                    foreach (var row in alias.Verify.SelectMany(b => b.Rows)) FlagRow(row, false, diagnostics);
                     break;
-                case ExampleBlock ex:
-                    foreach (var a in ex.Assignments) FlagIt(a, false, diagnostics);
+                case BoundUnknownDecl { Syntax: ExampleBlock ex }:
+                    foreach (var a in ex.Assignments) FlagIt(hir.Bind(a), false, diagnostics);
                     break;
             }
         }
         return diagnostics;
 
         static void FlagStructure(
-            IReadOnlyList<FieldDecl> fields, IReadOnlyList<CheckClause> checks,
-            TransitionsBlock? transitions, IReadOnlyList<ExampleBlock> examples, List<Diagnostic> diagnostics)
+            ImmutableArray<BoundField> fields, ImmutableArray<BoundCheck> checks,
+            BoundTransitions? transitions, ImmutableArray<BoundExample> examples, List<Diagnostic> diagnostics)
         {
             foreach (var f in fields) FlagIt(f.Default, false, diagnostics);
-            foreach (var c in checks) { FlagIt(c.Condition, false, diagnostics); FlagIt(c.RejectsExpr, false, diagnostics); }
+            foreach (var c in checks) { FlagIt(c.Condition, false, diagnostics); FlagIt(c.Rejects, false, diagnostics); }
             if (transitions is not null)
             {
                 foreach (var assignment in transitions.InitRecord ?? []) FlagIt(assignment, false, diagnostics);
-                foreach (var arrow in transitions.Entries.Concat(transitions.Handles.SelectMany(g => g.Facts)).SelectMany(e => e.Arrows))
+                foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(g => g.Facts)))
                 {
-                    FlagIt(arrow.Inherited ? null : arrow.TargetVariant, false, diagnostics);
-                    FlagIt(arrow.Guard, false, diagnostics);
-                    foreach (var chk in arrow.Checks) { FlagIt(chk.Condition, false, diagnostics); FlagIt(chk.RejectsExpr, false, diagnostics); }
-                    foreach (var upd in arrow.WithUpdates) FlagIt(upd, false, diagnostics);
+                    foreach (var arrow in entry.Arrows)
+                        FlagArrow(arrow, diagnostics);
+                    if (entry.Clauses is { } clauses)
+                        FlagArrow(clauses, diagnostics);
                 }
                 foreach (var entry in transitions.Entries) FlagIt(entry.OtherwiseRejects, false, diagnostics);
-                foreach (var a in transitions.VerifyBlocks.SelectMany(b => b.Assertions)) FlagAssertion(a, false, diagnostics);
+                foreach (var row in transitions.Verify.SelectMany(b => b.Rows)) FlagRow(row, false, diagnostics);
             }
-            foreach (var a in examples.SelectMany(ex => ex.Assignments)) FlagIt(a, false, diagnostics);
+            foreach (var a in examples.SelectMany(ex => ex.Fields)) FlagIt(a, false, diagnostics);
         }
 
-        static void FlagAssertion(VerifyAssertion assertion, bool allowed, List<Diagnostic> diagnostics)
+        static void FlagArrow(BoundTransitionArrow arrow, List<Diagnostic> diagnostics)
         {
-            if (assertion.SubjectExplicit && !allowed)
+            FlagIt(arrow.Inherited ? null : arrow.Target, false, diagnostics);
+            FlagIt(arrow.Guard, false, diagnostics);
+            foreach (var chk in arrow.Checks) { FlagIt(chk.Condition, false, diagnostics); FlagIt(chk.Rejects, false, diagnostics); }
+            foreach (var upd in arrow.Updates) FlagIt(upd, false, diagnostics);
+        }
+
+        static void FlagRow(BoundVerifyRow row, bool allowed, List<Diagnostic> diagnostics)
+        {
+            if (row.SubjectExplicit && !allowed)
                 diagnostics.Add(new Diagnostic(DiagnosticCodes.SubjectKeywordOutsideVerify,
                     "The subject keyword 'it' is only valid inside a verify row of the function it is attached to; it has no meaning here.",
-                    DiagnosticSeverity.Error, assertion.Location));
-            foreach (var input in assertion.Inputs) FlagIt(input, allowed, diagnostics);
-            var e = assertion.Expected;
-            FlagIt(e.EqualityValue, allowed, diagnostics);
-            FlagIt(e.RejectsValue, allowed, diagnostics);
-            if (e.EmitsValues is not null) foreach (var v in e.EmitsValues) FlagIt(v, allowed, diagnostics);
-            if (e.PatternItems is not null)
-                foreach (var item in e.PatternItems) { FlagIt(item.Field, allowed, diagnostics); FlagIt(item.Predicate, allowed, diagnostics); }
+                    DiagnosticSeverity.Error, row.Location));
+            if (allowed) return;
+            foreach (var input in row.Inputs) FlagIt(input.Value, false, diagnostics);
+            var e = row.Expectation;
+            FlagIt(e.Equality, false, diagnostics);
+            FlagIt(e.Rejects, false, diagnostics);
+            if (e.Emits is { } emits) foreach (var v in emits) FlagIt(v, false, diagnostics);
+            if (e.PatternItems is { } items)
+                foreach (var item in items) { FlagIt(item.Field, false, diagnostics); FlagIt(item.Predicate, false, diagnostics); }
         }
 
-        static void FlagIt(AstNode? node, bool allowed, List<Diagnostic> diagnostics)
+        static void FlagIt(BoundNode? node, bool allowed, List<Diagnostic> diagnostics)
         {
-            if (node is null) return;
-            if (node is ItExpr it && !allowed)
+            if (node is null || allowed) return;
+            if (node is BoundIt it)
             {
                 diagnostics.Add(new Diagnostic(DiagnosticCodes.SubjectKeywordOutsideVerify,
                     "The subject keyword 'it' is only valid inside a verify row of the function it is attached to; it has no meaning here.",
                     DiagnosticSeverity.Error, it.Location));
                 return;
             }
-            foreach (var child in AstWalk.Children(node)) FlagIt(child, allowed, diagnostics);
+            foreach (var child in HirWalk.Children(node)) FlagIt(child, false, diagnostics);
         }
     }
 
-    internal static IReadOnlyList<Diagnostic> ExpressionPositionMatches(ModuleDecl module, ModuleAnalysis analysis)
+    internal static IReadOnlyList<Diagnostic> ExpressionPositionMatches(BoundModule hir)
     {
         var diagnostics = new List<Diagnostic>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-            VisitMatch(root.Node, inStatementPosition: false, diagnostics);
+        foreach (var decl in hir.Declarations)
+        {
+            if (decl is BoundProjectionDecl) continue;
+            VisitMatch(decl, inStatementPosition: false, diagnostics);
+        }
         return diagnostics;
 
-        static void VisitMatch(AstNode? node, bool inStatementPosition, List<Diagnostic> diagnostics)
+        static void VisitMatch(BoundNode? node, bool inStatementPosition, List<Diagnostic> diagnostics)
         {
             switch (node)
             {
                 case null: return;
-                case Block block:
-                    foreach (var statement in block.Statements) VisitMatch(statement, inStatementPosition: true, diagnostics);
-                    VisitMatch(block.TrailingExpr, inStatementPosition: true, diagnostics);
+                case BoundConversion conv:
+                    VisitMatch(conv.Operand, inStatementPosition, diagnostics);
                     return;
-                case ExprStatement exprStatement:
+                case BoundLanding landing:
+                    VisitMatch(landing.Operand, inStatementPosition, diagnostics);
+                    return;
+                case BoundPresentRead read:
+                    VisitMatch(read.Operand, inStatementPosition, diagnostics);
+                    return;
+                case BoundBlock { Form: BoundBlockForm.Block } block:
+                    foreach (var statement in block.Statements) VisitMatch(statement, inStatementPosition: true, diagnostics);
+                    VisitMatch(block.Result, inStatementPosition: true, diagnostics);
+                    return;
+                case BoundBlock { Form: BoundBlockForm.ExpressionStatement } exprBlock:
+                    VisitMatch(exprBlock.Result, inStatementPosition, diagnostics);
+                    return;
+                case BoundBlock { Form: BoundBlockForm.Statement } stmtBlock:
+                    foreach (var statement in stmtBlock.Statements) VisitMatch(statement, inStatementPosition: false, diagnostics);
+                    return;
+                case BoundExpressionStatement exprStatement:
                     VisitMatch(exprStatement.Expression, inStatementPosition, diagnostics);
                     return;
-                case MatchExpr match:
+                case BoundMatch match:
                     VisitMatch(match.Subject, inStatementPosition: false, diagnostics);
                     foreach (var arm in match.Arms)
                     {
                         VisitMatch(arm.Guard, inStatementPosition: false, diagnostics);
-                        if (!inStatementPosition && !(BodyFlow.CanEmit(arm.Body) || arm.Body is ItExpr or ExprStatement { Expression: ItExpr }))
+                        if (!inStatementPosition && NonExpressionKind(arm.Body) is { } kind)
                         {
-                            var kind = arm.Body switch
-                            {
-                                Block => "a block",
-                                ReturnStatement => "a `return`",
-                                RejectStatement => "a `reject`",
-                                IfStatement => "an `if` statement",
-                                LetStatement => "a `let`",
-                                EmitStatement => "an `emit`",
-                                _ => "a statement",
-                            };
                             diagnostics.Add(new Diagnostic(
                                 DiagnosticCodes.NonExpressionMatchArm,
                                 $"This match is used as an expression, so every arm must have an expression body, "
@@ -327,63 +439,155 @@ internal static class SurfaceRulesAnalyzer
                     }
                     return;
                 default:
-                    foreach (var child in AstWalk.Children(node)) VisitMatch(child, inStatementPosition: false, diagnostics);
+                    foreach (var child in HirWalk.Children(node)) VisitMatch(child, inStatementPosition: false, diagnostics);
                     return;
             }
         }
+
+        static string? NonExpressionKind(BoundExpr body) => HirBinder.Unwrap(body) switch
+        {
+            BoundBlock { Form: BoundBlockForm.ExpressionStatement, Result: { } inner } => NonExpressionKind(inner),
+            BoundBlock { Form: BoundBlockForm.Block } => "a block",
+            BoundBlock { Form: BoundBlockForm.Statement, Statements: [var only] } => only switch
+            {
+                BoundReturn => "a `return`",
+                BoundReject => "a `reject`",
+                BoundIf => "an `if` statement",
+                BoundLet => "a `let`",
+                BoundEmit => "an `emit`",
+                _ => "a statement",
+            },
+            BoundBlock or BoundErrorExpr or BoundIndexedFieldUpdate => "a statement",
+            _ => null,
+        };
     }
 
-    internal static IEnumerable<Diagnostic> GenericTypeArgumentSpellings(ModuleDecl module, ModuleAnalysis analysis)
+    internal static IEnumerable<Diagnostic> GenericTypeArgumentSpellings(BoundModule hir)
     {
+        var analysis = hir.Analysis;
         var diagnostics = new List<Diagnostic>();
-        foreach (var decl in module.Declarations)
+        foreach (var record in hir.DeclarationsOf<BoundRecordDecl>())
         {
-            var (kind, name, typeParams, examples) = decl switch
+            var kind = record is BoundEntityDecl ? "entity" : "shape";
+            var name = record.Name;
+            var typeParams = record.TypeParameters;
+            var declared = typeParams.Length == 0 ? name : $"{name}<{string.Join(", ", typeParams)}>";
+            foreach (var example in record.Examples)
             {
-                ShapeDecl s => ("shape", s.Name, s.TypeParams, s.Examples),
-                EntityDecl e => ("entity", e.Name, e.TypeParams, e.Examples),
-                _ => (null, null, null, null),
-            };
-            if (kind is null || name is null || typeParams is null || examples is null) continue;
-            var declared = typeParams.Count == 0 ? name : $"{name}<{string.Join(", ", typeParams)}>";
-            foreach (var example in examples)
-            {
-                var fix = typeParams.Count == 0
+                var fix = typeParams.Length == 0
                     ? $"Write `example {example.Name}: {name} {{ ... }}`, or leave the type out."
                     : $"Write `example {example.Name}: {name}<...> {{ ... }}`, with one type argument for each type parameter.";
                 string? msg = example.Type switch
                 {
-                    null when typeParams.Count > 0 => $"Example `{example.Name}` on the generic {kind} `{declared}` does not spell its type arguments. {fix}",
-                    { } t when t.Name != name => $"Example `{example.Name}` names the type `{t.Format()}`, but it is an example of the {kind} `{declared}`. {fix}",
-                    { } t when t.TypeArgs.Count != typeParams.Count =>
-                        $"Example `{example.Name}` spells {(t.TypeArgs.Count == 1 ? "1 type argument" : $"{t.TypeArgs.Count} type arguments")} for the {kind} `{declared}`, "
-                        + $"which declares {(typeParams.Count == 0 ? "no type parameters" : typeParams.Count == 1 ? "1 type parameter" : $"{typeParams.Count} type parameters")}. {fix}",
+                    null when typeParams.Length > 0 => $"Example `{example.Name}` on the generic {kind} `{declared}` does not spell its type arguments. {fix}",
+                    { } t when t.Head != name => $"Example `{example.Name}` names the type `{t.Spelling}`, but it is an example of the {kind} `{declared}`. {fix}",
+                    { } t when t.Arity != typeParams.Length =>
+                        $"Example `{example.Name}` spells {(t.Arity == 1 ? "1 type argument" : $"{t.Arity} type arguments")} for the {kind} `{declared}`, "
+                        + $"which declares {(typeParams.Length == 0 ? "no type parameters" : typeParams.Length == 1 ? "1 type parameter" : $"{typeParams.Length} type parameters")}. {fix}",
                     _ => null,
                 };
                 if (msg is not null)
                     diagnostics.Add(new Diagnostic(DiagnosticCodes.GenericTypeArgumentsNotSpelled, msg, DiagnosticSeverity.Error, example.Type?.Location ?? example.Location));
             }
         }
-        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
-            CheckAliasedConstructions(root.Node, analysis, diagnostics);
+        foreach (var root in EmittedRootsOf(hir))
+        {
+            foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
+            {
+                if (node is BoundRecord { Bare: false } aliased
+                    && analysis.ConstructType(aliased.Written.Written) is { } named
+                    && analysis.DeclarationOf(named)?.Declaration is TypeAliasDecl alias
+                    && analysis.ResolvedDeclarationOf(named)?.Declaration is ShapeDecl or EntityDecl
+                    && analysis.ResolveBaseType(named)?.Base is { } built)
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.ConstructionThroughAlias,
+                        $"`{alias.Name}` is an alias of `{alias.BaseType.Format()}`, and a construction names the shape or "
+                        + $"entity it builds. Build the base and convert it: `{alias.Name}({built.Name.Format()} {{ ... }})`.",
+                        DiagnosticSeverity.Error, aliased.Location));
+                }
+            }
+        }
         return diagnostics;
 
-        static void CheckAliasedConstructions(AstNode node, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+        static IEnumerable<BoundNode> EmittedRootsOf(BoundModule module)
         {
-            if (node is ConstructExpr aliased
-                && analysis.ConstructType(aliased.Type) is { } named
-                && analysis.DeclarationOf(named)?.Declaration is TypeAliasDecl alias
-                && analysis.ResolvedDeclarationOf(named)?.Declaration is ShapeDecl or EntityDecl
-                && analysis.ResolveBaseType(named)?.Base is { } built)
+            foreach (var decl in module.Declarations)
             {
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.ConstructionThroughAlias,
-                    $"`{alias.Name}` is an alias of `{alias.BaseType.Format()}`, and a construction names the shape or "
-                    + $"entity it builds. Build the base and convert it: `{alias.Name}({built.Name.Format()} {{ ... }})`.",
-                    DiagnosticSeverity.Error, aliased.Location));
+                switch (decl)
+                {
+                    case BoundFunctionDecl fn:
+                        if (fn.Body is { } body) yield return body;
+                        foreach (var check in fn.Checks) { yield return check.Condition; yield return check.Rejects; }
+                        foreach (var root in VerifyRoots(fn.Verify)) yield return root;
+                        foreach (var p in fn.Parameters) foreach (var tag in p.Tags) foreach (var arg in tag.Arguments) yield return arg.Value;
+                        break;
+                    case BoundTypeAliasDecl alias:
+                        foreach (var check in alias.Checks) { yield return check.Condition; yield return check.Rejects; }
+                        foreach (var root in VerifyRoots(alias.Verify)) yield return root;
+                        break;
+                    case BoundRecordDecl record:
+                        foreach (var f in record.Fields)
+                        {
+                            if (f.Default is { } def) yield return def;
+                            foreach (var tag in f.Tags) foreach (var arg in tag.Arguments) yield return arg.Value;
+                        }
+                        foreach (var check in record.Checks) { yield return check.Condition; yield return check.Rejects; }
+                        if (record.Transitions is { } rt) foreach (var root in TransitionEmittedRoots(rt)) yield return root;
+                        foreach (var ex in record.Examples) foreach (var f in ex.Fields) yield return f.Value;
+                        break;
+                    case BoundUnionDecl union:
+                        if (union.Transitions is { } ut) foreach (var root in TransitionEmittedRoots(ut)) yield return root;
+                        break;
+                }
             }
-            foreach (var child in AstWalk.EvaluatedChildren(node))
-                CheckAliasedConstructions(child, analysis, diagnostics);
+        }
+
+        static IEnumerable<BoundNode> TransitionEmittedRoots(BoundTransitions transitions)
+        {
+            if (transitions.InitRecord is { } init) foreach (var a in init) yield return a;
+            foreach (var entry in transitions.Entries)
+            {
+                foreach (var p in entry.Parameters) foreach (var tag in p.Tags) foreach (var arg in tag.Arguments) yield return arg.Value;
+                foreach (var arrow in entry.Arrows) foreach (var root in ArrowRoots(arrow)) yield return root;
+                if (entry.Clauses is { } clauses) foreach (var root in ArrowRoots(clauses)) yield return root;
+                if (entry.OtherwiseRejects is { } otherwise) yield return otherwise;
+            }
+            foreach (var fact in transitions.Handles.SelectMany(g => g.Facts))
+            {
+                foreach (var arrow in fact.Arrows) foreach (var root in ArrowRoots(arrow)) yield return root;
+                if (fact.Clauses is { } clauses) foreach (var root in ArrowRoots(clauses)) yield return root;
+            }
+            foreach (var root in VerifyRoots(transitions.Verify)) yield return root;
+        }
+
+        static IEnumerable<BoundNode> ArrowRoots(BoundTransitionArrow arrow)
+        {
+            if (arrow.Guard is { } guard) yield return guard;
+            if (!arrow.Inherited && arrow.Target is { } target) yield return target;
+            foreach (var chk in arrow.Checks) { yield return chk.Condition; yield return chk.Rejects; }
+            foreach (var upd in arrow.Updates) yield return upd;
+        }
+
+        static IEnumerable<BoundNode> VerifyRoots(ImmutableArray<BoundVerify> blocks)
+        {
+            foreach (var block in blocks)
+            {
+                foreach (var row in block.Rows)
+                {
+                    foreach (var input in row.Inputs) yield return input.Value;
+                    var e = row.Expectation;
+                    if (e.Equality is { } eq) yield return eq;
+                    if (e.Rejects is { } rej) yield return rej;
+                    if (e.Emits is { } emits) foreach (var em in emits) yield return em;
+                    if (e.PatternItems is { } items)
+                        foreach (var item in items)
+                        {
+                            if (item.Field is { } field) yield return field;
+                            if (item.Predicate is { } pred) yield return pred;
+                        }
+                }
+            }
         }
     }
 
@@ -409,14 +613,15 @@ internal static class SurfaceRulesAnalyzer
         return true;
     }
 
-    internal static IEnumerable<Diagnostic> RecursiveValueLayouts(ModuleDecl module, ModuleAnalysis analysis)
+    internal static IEnumerable<Diagnostic> RecursiveValueLayouts(BoundModule hir)
     {
-        foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
+        var analysis = hir.Analysis;
+        foreach (var alias in hir.DeclarationsOf<BoundTypeAliasDecl>())
         {
             if (SymbolTable.IsBuiltInTypeName(alias.Name, includeErrorTypes: true)
                 || !analysis.AliasesByName.TryGetValue(alias.Name, out var boundAlias)
-                || !ReferenceEquals(boundAlias, alias)
-                || analysis.AliasCycleThrough(alias) is not null)
+                || !ReferenceEquals(boundAlias, alias.Written)
+                || analysis.AliasCycleThrough(alias.Written) is not null)
                 continue;
             var head = analysis.BindType(TypeRef.Simple(alias.Name, alias.Location));
             if (head is null) continue;
@@ -476,35 +681,34 @@ internal static class SurfaceRulesAnalyzer
         }
     }
 
-    private readonly record struct GrowthMember(string Module, string Owner, string Label, TypeRef Type);
+    private readonly record struct GrowthMember(string Module, string Owner, string Label, BoundTypeRef Type);
     private sealed record GrowthEdge(
         BoundTypeIdentity.TypeParameter From, BoundTypeIdentity.TypeParameter To,
         BoundType Instance, BoundType Argument, GrowthMember Site);
 
-    internal static IEnumerable<Diagnostic> RecursiveGenericGrowth(ModuleDecl module, ModuleAnalysis analysis)
+    internal static IEnumerable<Diagnostic> RecursiveGenericGrowth(BoundModule hir)
     {
-        var declarations = new List<(ModuleDecl Module, AstNode Declaration)>();
+        var analysis = hir.Analysis;
+        var declarations = new List<(string Module, BoundDecl Declaration)>();
         var seenDecls = new HashSet<(string Module, string Name)>();
         var written = new HashSet<BoundTypeIdentity.TypeParameter>();
         var edges = new List<GrowthEdge>();
 
-        void AddDecl(ModuleDecl m, AstNode d, string name)
+        void AddDecl(string moduleName, BoundDecl d, string name)
         {
-            if (seenDecls.Add((m.Name, name))) declarations.Add((m, d));
+            if (seenDecls.Add((moduleName, name))) declarations.Add((moduleName, d));
         }
-        static (string Name, IReadOnlyList<string> Params)? SigOf(AstNode d) => d switch
+        static (string Name, ImmutableArray<string> Params)? SigOf(BoundDecl d) => d switch
         {
-            ShapeDecl s => (s.Name, s.TypeParams),
-            EntityDecl e => (e.Name, e.TypeParams),
-            UnionDecl u => (u.Name, u.TypeParams),
+            BoundRecordDecl r => (r.Name, r.TypeParameters),
+            BoundUnionDecl u => (u.Name, u.TypeParameters),
             _ => null,
         };
-        static IEnumerable<GrowthMember> MembersOf(ModuleDecl m, AstNode d) => d switch
+        static IEnumerable<GrowthMember> MembersOf(string moduleName, BoundDecl d) => d switch
         {
-            ShapeDecl s => s.Fields.Select(f => new GrowthMember(m.Name, s.Name, $"Field '{f.Name}'", f.Type)),
-            EntityDecl e => e.Fields.Select(f => new GrowthMember(m.Name, e.Name, $"Field '{f.Name}'", f.Type)),
-            UnionDecl u => u.Variants.SelectMany(v => v.Fields.Select(f => new GrowthMember(m.Name, u.Name, $"Field '{f.Name}' of case '{v.Name}'", f.Type)))
-                .Concat(u.TypeCases.Select(tc => new GrowthMember(m.Name, u.Name, $"Case '{tc.Format()}'", tc))),
+            BoundRecordDecl r => r.Fields.Select(f => new GrowthMember(moduleName, r.Name, $"Field '{f.Name}'", f.Type)),
+            BoundUnionDecl u => u.Variants.SelectMany(v => v.Fields.Select(f => new GrowthMember(moduleName, u.Name, $"Field '{f.Name}' of case '{v.Name}'", f.Type)))
+                .Concat(u.TypeCases.Select(tc => new GrowthMember(moduleName, u.Name, $"Case '{tc.Spelling}'", tc))),
             _ => [],
         };
         static IEnumerable<BoundTypeIdentity.TypeParameter> ParamsIn(BoundType t) =>
@@ -519,11 +723,33 @@ internal static class SurfaceRulesAnalyzer
                     foreach (var el in type.TypeArguments) WalkType(el, site);
                     return;
             }
-            if (analysis.DeclarationOf(type) is not { } declared
-                || SigOf(declared.Declaration) is not { Params.Count: > 0 } sig
-                || sig.Params.Count != type.TypeArguments.Count) return;
-            AddDecl(declared.Module, declared.Declaration, sig.Name);
-            for (var i = 0; i < sig.Params.Count; i++)
+            if (analysis.DeclarationOf(type) is not { } declared) return;
+            var ownerHir = string.Equals(declared.Module.Name, hir.Name, StringComparison.Ordinal)
+                ? hir
+                : hir.Declaring(declared.Module);
+            var targetName = declared.Declaration switch
+            {
+                ShapeDecl s => s.Name,
+                EntityDecl e => e.Name,
+                UnionDecl u => u.Name,
+                _ => null,
+            };
+            if (targetName is null) return;
+            BoundDecl? boundDecl = null;
+            foreach (var candidate in ownerHir.Declarations)
+            {
+                if (candidate is (BoundRecordDecl or BoundUnionDecl)
+                    && string.Equals(candidate.Name, targetName, StringComparison.Ordinal))
+                {
+                    boundDecl = candidate;
+                    break;
+                }
+            }
+            if (boundDecl is null
+                || SigOf(boundDecl) is not { Params.Length: > 0 } sig
+                || sig.Params.Length != type.TypeArguments.Count) return;
+            AddDecl(declared.Module.Name, boundDecl, sig.Name);
+            for (var i = 0; i < sig.Params.Length; i++)
             {
                 var arg = type.TypeArguments[i];
                 var filled = new BoundTypeIdentity.TypeParameter(declared.Module.Name, sig.Name, sig.Params[i]);
@@ -533,8 +759,8 @@ internal static class SurfaceRulesAnalyzer
             }
         }
 
-        foreach (var d in module.Declarations)
-            if (SigOf(d) is { Params.Count: > 0 } sig) AddDecl(module, d, sig.Name);
+        foreach (var d in hir.Declarations)
+            if (SigOf(d) is { Params.Length: > 0 } sig) AddDecl(hir.Name, d, sig.Name);
         int prevWritten;
         do
         {
@@ -542,7 +768,7 @@ internal static class SurfaceRulesAnalyzer
             edges.Clear();
             for (var i = 0; i < declarations.Count; i++)
                 foreach (var m in MembersOf(declarations[i].Module, declarations[i].Declaration))
-                    if (analysis.BindTypeIn(m.Type, m.Module) is { } type) WalkType(type, m);
+                    if ((m.Type.Type ?? analysis.BindTypeIn(m.Type.Written, m.Module)) is { } type) WalkType(type, m);
         } while (written.Count != prevWritten);
 
         var graph = new Dictionary<BoundTypeIdentity.TypeParameter, List<BoundTypeIdentity.TypeParameter>>();
@@ -561,7 +787,7 @@ internal static class SurfaceRulesAnalyzer
         foreach (var edge in edges)
         {
             if (edge.Argument.Identity is BoundTypeIdentity.TypeParameter
-                || !string.Equals(edge.Site.Module, module.Name, StringComparison.Ordinal)
+                || !string.Equals(edge.Site.Module, hir.Name, StringComparison.Ordinal)
                 || !reported.Add(edge.Site)
                 || comp[edge.From] != comp[edge.To]) continue;
             yield return new Diagnostic(
@@ -574,54 +800,69 @@ internal static class SurfaceRulesAnalyzer
     }
 
     internal static IEnumerable<Diagnostic> EventValues(
-        ModuleDecl module, ModuleAnalysis analysis, HashSet<string> eventUnions, bool eventUnionsKnown)
+        BoundModule hir, HashSet<string> eventUnions, bool eventUnionsKnown)
     {
-        foreach (var emit in IntentInferrer.EmitStatementsOf(module))
+        var analysis = hir.Analysis;
+        foreach (var fn in hir.DeclarationsOf<BoundFunctionDecl>())
         {
-            var value = emit.Event;
-            if (analysis.Facts.TypeOf(value) is not { } type || IntentInferrer.EmittedUnion(value, analysis) is not null)
-                continue;
-            var msg = ErrorOf(type, analysis) is { } err
-                ? $"`emit` takes an event, and {Spelled(value)} is a case of the error `{err}`: an error is rejected, never emitted"
-                : $"`emit` takes an event, and {Spelled(value)} is a value of `{InferredTypes.Spell(type)}`: "
-                  + (WriteThroughUnion(type, analysis, module, _ => true) ?? "an event is a case of a union");
-            yield return new Diagnostic(DiagnosticCodes.NotAnEvent, msg, DiagnosticSeverity.Error, value.Location);
+            if (fn.Body is not { } body) continue;
+            foreach (var emit in HirWalk.EvaluatedDescendantsAndSelf(body).OfType<BoundEmit>())
+            {
+                var value = HirBinder.Unwrap(emit.Event);
+                if (value.Type is not { } type || EmittedUnion(type, analysis) is not null)
+                    continue;
+                var msg = ErrorOf(type, analysis) is { } err
+                    ? $"`emit` takes an event, and {Spelled(value)} is a case of the error `{err}`: an error is rejected, never emitted"
+                    : $"`emit` takes an event, and {Spelled(value)} is a value of `{InferredTypes.Spell(type)}`: "
+                      + (WriteThroughUnion(type, analysis, hir.Name, _ => true) ?? "an event is a case of a union");
+                yield return new Diagnostic(DiagnosticCodes.NotAnEvent, msg, DiagnosticSeverity.Error, value.Location);
+            }
         }
 
-        foreach (var value in module.Declarations.OfType<FunctionDecl>()
-                     .SelectMany(fn => fn.VerifyBlocks.SelectMany(b => b.Assertions).Concat(fn.ForallBlocks.SelectMany(b => b.Assertions)))
-                     .SelectMany(a => a.Expected.EmitsValues ?? []))
+        foreach (var rawValue in hir.DeclarationsOf<BoundFunctionDecl>()
+                     .SelectMany(fn => fn.Verify.SelectMany(b => b.Rows).Concat(fn.Forall.SelectMany(b => b.Rows)))
+                     .SelectMany(row => row.Expectation.Emits ?? ImmutableArray<BoundExpr>.Empty))
         {
-            if (analysis.Facts.TypeOf(value) is not { } type) continue;
+            var value = HirBinder.Unwrap(rawValue);
+            if (value.Type is not { } type) continue;
             var spelled = $"{Spelled(value)} in an `emits` list";
             string? msg;
             if (ErrorOf(type, analysis) is { } err)
                 msg = $"{spelled} is a case of the error `{err}`, not an event: an error is rejected, never emitted";
-            else if (IntentInferrer.EmittedUnion(value, analysis) is not { } union)
+            else if (EmittedUnion(type, analysis) is not { } union)
                 msg = $"{spelled} is a value of `{InferredTypes.Spell(type)}`, not an event: "
-                    + (WriteThroughUnion(type, analysis, module, h => eventUnions.Contains(IntentInferrer.QualifiedName(h)))
+                    + (WriteThroughUnion(type, analysis, hir.Name, h => eventUnions.Contains(IntentInferrer.QualifiedName(h)))
                        ?? "an event is a case of a union that a function emits");
             else if (!eventUnions.Contains(IntentInferrer.QualifiedName(union)))
                 msg = eventUnionsKnown
                     ? $"{spelled} names a case of `{union.Name}`, which no function emits, so no event can match it"
-                      + (WriteThroughUnion(type, analysis, module, h => eventUnions.Contains(IntentInferrer.QualifiedName(h))) is { } hint ? $": {hint}" : "")
+                      + (WriteThroughUnion(type, analysis, hir.Name, h => eventUnions.Contains(IntentInferrer.QualifiedName(h))) is { } hint ? $": {hint}" : "")
                     : null;
-            else if (value is CallExpr { Target: var called } && analysis.CallCallee(called) is not null)
+            else if (value is BoundCall { Target: BoundDeclarationSymbol fnDecl }
+                     && analysis.FunctionOf(new Symbol.Declaration(fnDecl.Module, fnDecl.Name)) is not null)
                 msg = null;
             else
-                msg = EventCaseNameOf(value, analysis.Facts) is { } cn && union.PayloadOf(cn) is not null
+                msg = EventCaseNameOf(value) is { } cn && union.PayloadOf(cn) is not null
                     ? null : $"{spelled} names no case: write the event as a case through its union";
             if (msg is not null)
                 yield return new Diagnostic(DiagnosticCodes.NotAnEvent, msg, DiagnosticSeverity.Error, value.Location);
         }
 
+        static VariantDomain? EmittedUnion(BoundType type, ModuleAnalysis analysis) =>
+            analysis.ResolveBaseType(type)?.Base is { } union
+            && analysis.VariantDomainOf(union, analysis.VariantInjectionScope())
+                is { IsError: false, IsAliasRejection: false, DeclaringModule: not null } domain
+            && analysis.ResolvedDeclarationOf(union)?.Declaration is UnionDecl
+                ? domain
+                : null;
+
         static string? ErrorOf(BoundType type, ModuleAnalysis analysis) =>
             analysis.ResolveBaseType(type)?.Base is { } resolved
             && analysis.VariantDomainOf(resolved, analysis.VariantInjectionScope()) is { IsError: true } error ? error.Name : null;
 
-        static string? WriteThroughUnion(BoundType type, ModuleAnalysis analysis, ModuleDecl module, Func<VariantDomain, bool> holds)
+        static string? WriteThroughUnion(BoundType type, ModuleAnalysis analysis, string moduleName, Func<VariantDomain, bool> holds)
         {
-            if (analysis.DomainsOfModule(module.Name) is not { } visible) return null;
+            if (analysis.DomainsOfModule(moduleName) is not { } visible) return null;
             var scope = analysis.VariantInjectionScope();
             var caseName = UnionCases.NameOf(type.Name);
             var holders = visible.Domains
@@ -629,55 +870,59 @@ internal static class SurfaceRulesAnalyzer
                     && c.TypeCaseOf(caseName) is not null
                     && analysis.CaseTypeOf(BoundType.Made(c.Name, new BoundTypeIdentity.Declared(declaring, c.Name), [], new SourceLocation(0, 0)), caseName, scope) is { } held
                     && ModuleAnalysis.SameType(held, type))
-                .Select(c => string.Equals(c.DeclaringModule, module.Name, StringComparison.Ordinal)
+                .Select(c => string.Equals(c.DeclaringModule, moduleName, StringComparison.Ordinal)
                     ? $"`{c.Name}.{caseName}(…)`" : $"`{c.DeclaringModule}.{c.Name}.{caseName}(…)`")
                 .ToList();
             return holders.Count == 0 ? null : $"write the case through its union, as {string.Join(" or ", holders)}";
         }
 
-        static string Spelled(AstNode value) => value switch
+        static string Spelled(BoundExpr value) => value switch
         {
-            IfExpr => "an `if`",
-            MatchExpr => "a `match`",
-            TableExpr => "a `table`",
-            _ => $"`{TrulicExpressionFormatter.Format(value)}`",
+            BoundConditional => "an `if`",
+            BoundMatch => "a `match`",
+            BoundTable => "a `table`",
+            _ => $"`{value.Spelling}`",
         };
     }
 
-    internal static string? EventCaseNameOf(AstNode value, BoundFacts typed) => value switch
+    private static string? EventCaseNameOf(BoundExpr value) => value switch
     {
-        ConstructExpr construct => construct.Type.Name.Split('.')[^1],
-        CallExpr { Target: var head } => (typed.SymbolOf(head) as Symbol.Variant)?.Name,
-        IdentifierExpr head => head.Name,
-        QualifiedIdentifierExpr head => head.Parts[^1],
+        BoundRecord record => record.Written.Head.Split('.')[^1],
+        BoundCall call => (BoundModule.SymbolOf(HirBinder.Unwrap(call.Callee)) as BoundVariantSymbol ?? call.Target as BoundVariantSymbol)?.Name,
+        BoundReference { WrittenName: { } name } => name,
+        BoundReference { WrittenPath: { Count: > 0 } wp } => wp[wp.Count - 1],
+        BoundPath { Parts.Length: > 0 } path => path.Parts[path.Parts.Length - 1],
         _ => null,
     };
 
-    internal static IEnumerable<Diagnostic> BinderSpellsCase(ModuleDecl module, ModuleAnalysis analysis)
+    internal static IEnumerable<Diagnostic> BinderSpellsCase(BoundModule hir)
     {
+        var analysis = hir.Analysis;
         var scope = analysis.VariantInjectionScope();
-        var seen = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-            foreach (var node in Descendants(root.Node))
+        var seen = new HashSet<BoundNode>(SameSyntax.Instance);
+        foreach (var decl in hir.Declarations)
+        {
+            if (decl is BoundProjectionDecl) continue;
+            foreach (var node in HirWalk.DescendantsAndSelf(decl))
             {
                 if (!seen.Add(node)) continue;
                 switch (node)
                 {
-                    case MatchExpr match:
-                        var handling = analysis.HandlingOf(match);
+                    case BoundMatch match:
                         foreach (var arm in match.Arms)
-                            foreach (var d in CheckPattern(arm.Pattern, handling, analysis, scope)) yield return d;
+                            foreach (var d in CheckPattern(arm.Pattern, match.Handled, analysis, scope)) yield return d;
                         break;
-                    case TableExpr table:
+                    case BoundTable table:
                         foreach (var cell in table.Rows.SelectMany(r => r.Patterns))
                             foreach (var d in CheckPattern(cell, null, analysis, scope)) yield return d;
                         break;
                 }
             }
+        }
 
-        static IEnumerable<Diagnostic> CheckPattern(AstNode top, RejectionHandling? handling, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
+        static IEnumerable<Diagnostic> CheckPattern(BoundPattern top, RejectionHandling? handling, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
         {
-            foreach (var (binder, slot, isTop) in Binders(top, analysis.Facts.PatternSlotOf(top), analysis, isTop: true))
+            foreach (var (binder, slot, isTop) in Binders(top, isTop: true))
             {
                 if (isTop && handling is not null && KindSpelled(binder.Name, handling) is { } kind)
                 {
@@ -698,19 +943,19 @@ internal static class SurfaceRulesAnalyzer
             }
         }
 
-        static IEnumerable<(IdentifierExpr Binder, BoundType? Slot, bool IsTop)> Binders(AstNode pattern, BoundType? slot, ModuleAnalysis analysis, bool isTop)
+        static IEnumerable<(BoundBinderPattern Binder, BoundType? Slot, bool IsTop)> Binders(BoundPattern pattern, bool isTop)
         {
             switch (pattern)
             {
-                case BindingPattern binding when HirReader.TopBinder(binding) is { } name:
-                    yield return (name, slot, isTop); yield break;
-                case IdentifierExpr id when HirReader.IsBinder(id):
-                    yield return (id, slot, isTop); yield break;
-                case UnaryExpr or BinaryExpr:
+                case BoundAsPattern { Inner: BoundWildcardPattern, Binder: var name }:
+                    yield return (name, pattern.Slot, isTop); yield break;
+                case BoundBinderPattern binder:
+                    yield return (binder, pattern.Slot, isTop); yield break;
+                case BoundComparisonPattern or BoundLiteralPattern or BoundValuePattern:
                     yield break;
             }
-            foreach (var below in PatternPositions.Below(pattern, slot, null, analysis))
-                foreach (var nested in Binders(below.Node, below.Slot, analysis, isTop: false))
+            foreach (var below in pattern.Positions)
+                foreach (var nested in Binders(below.Pattern, isTop: false))
                     yield return nested;
         }
 
@@ -726,7 +971,7 @@ internal static class SurfaceRulesAnalyzer
         {
             if (OptionOrdering.IsOption(slot, analysis))
             {
-                foreach (var name in (string[])["Some", "None"])
+                foreach (var name in OptionCaseNames)
                     if (MatchPatternPolicyFunctions.SpellsCase(binder, name)) return (CaseOwner.TypeCase, name);
                 return null;
             }
@@ -741,32 +986,25 @@ internal static class SurfaceRulesAnalyzer
             }
             return null;
         }
-
-        static IEnumerable<AstNode> Descendants(AstNode root)
-        {
-            yield return root;
-            foreach (var child in AstWalk.Children(root))
-                foreach (var d in Descendants(child)) yield return d;
-        }
     }
 
-    internal static IEnumerable<Diagnostic> VerifyExpectations(ModuleDecl module)
+    internal static IEnumerable<Diagnostic> VerifyExpectations(BoundModule hir)
     {
-        var patternLists = AllVerifyBlocks(module)
-            .SelectMany(b => b.Assertions)
-            .Where(a => a.Expected.PatternItems is not null)
-            .Select(a => a.Expected.PatternItems!)
+        var patternLists = AllVerifyBlocks(hir)
+            .SelectMany(b => b.Rows)
+            .Where(r => r.Expectation.PatternItems is not null)
+            .Select(r => r.Expectation.PatternItems!.Value)
             .ToList();
 
         foreach (var items in patternLists)
         {
-            for (var i = 0; i < items.Count; i++)
+            for (var i = 0; i < items.Length; i++)
             {
                 if (ColonlessPath(items[i]) is not { } fieldPath) continue;
                 var joins = i > 0 && FieldOf(items[i - 1]) is { } before
                     && before.SequenceEqual(PathParts(fieldPath), StringComparer.Ordinal)
                     && TakesAJoin(items[i - 1], before);
-                var path = fieldPath switch { IdentifierExpr id => id.Name, QualifiedIdentifierExpr q => string.Join(".", q.Parts), _ => "<field>" };
+                var path = fieldPath.WrittenPath is { } parts ? string.Join(".", parts) : fieldPath.WrittenName ?? "<field>";
                 var fixedForm = joins && items[i - 1].Predicate is { } prev
                     ? $"join it to the item before it, which compares '{path}' too: '{path}: {ConditionText(prev)} && {ComparisonText(items[i].Predicate!)}'"
                     : $"bind it with a colon: '{path}: {ComparisonText(items[i].Predicate!)}'";
@@ -779,10 +1017,11 @@ internal static class SurfaceRulesAnalyzer
 
         foreach (var item in patternLists.SelectMany(items => items))
         {
+            var written = (VerifyPatternItem)item.Syntax;
             var (path, start, spans) = item switch
             {
-                { Field: { } field } => (field.Path, field.Location, field.PartSpans),
-                { BoundPath: { } chain } => (chain, item.Location, item.BoundPathSpans),
+                { Field: { } field } => ((IReadOnlyList<string>?)field.Path, field.Location, ((FieldAssignment)field.Syntax).PartSpans),
+                { BoundPath: { } chain } => ((IReadOnlyList<string>?)chain, item.Location, written.BoundPathSpans),
                 _ => ((IReadOnlyList<string>?)null, item.Location, (IReadOnlyList<NameSpan>?)null),
             };
             if (path is not null)
@@ -790,7 +1029,7 @@ internal static class SurfaceRulesAnalyzer
                 foreach (var d in OldSpellingsIn(path, start, 0, spans)) yield return d;
                 continue;
             }
-            if (!item.ColonBound || item.Predicate is null) continue;
+            if (!written.ColonBound || item.Predicate is null) continue;
             var reported = new HashSet<string>(StringComparer.Ordinal);
             var reportedAt = new HashSet<SourceLocation>();
             foreach (var (entry, at, parent, entrySpans) in NestedEntries(item.Predicate))
@@ -806,30 +1045,41 @@ internal static class SurfaceRulesAnalyzer
             }
         }
 
-        static IEnumerable<VerifyBlock> AllVerifyBlocks(ModuleDecl m) =>
-            m.Declarations.SelectMany<AstNode, VerifyBlock>(d => d switch
+        static IEnumerable<BoundVerify> AllVerifyBlocks(BoundModule m) =>
+            m.Declarations.SelectMany<BoundDecl, BoundVerify>(d => d switch
             {
-                FunctionDecl fn => fn.VerifyBlocks,
-                TypeAliasDecl a => a.VerifyBlocks,
-                ShapeDecl { Transitions: { } t } => t.VerifyBlocks,
-                EntityDecl { Transitions: { } t } => t.VerifyBlocks,
-                UnionDecl { Transitions: { } t } => t.VerifyBlocks,
-                _ => [],
+                BoundFunctionDecl fn => fn.Verify,
+                BoundTypeAliasDecl a => a.Verify,
+                BoundRecordDecl { Transitions: { } t } => t.Verify,
+                BoundUnionDecl { Transitions: { } t } => t.Verify,
+                _ => ImmutableArray<BoundVerify>.Empty,
             });
-        static AstNode? ColonlessPath(VerifyPatternItem item) =>
-            !item.ColonBound && item.Predicate is BinaryExpr { Operator: "<" or ">" or "<=" or ">=" or "==" or "!=" } cmp
-            && (cmp.Left is QualifiedIdentifierExpr || cmp.Left is IdentifierExpr { Name: not "_" }) ? cmp.Left : null;
-        static IReadOnlyList<string> PathParts(AstNode p) => p switch { IdentifierExpr id => [id.Name], QualifiedIdentifierExpr q => q.Parts, _ => [] };
-        static IReadOnlyList<string>? FieldOf(VerifyPatternItem item) => item.BoundPath ?? (ColonlessPath(item) is { } p ? PathParts(p) : null);
-        static bool TakesAJoin(VerifyPatternItem item, IReadOnlyList<string> path)
+        static BoundExpr? ColonlessPath(BoundExpectationItem item) =>
+            !((VerifyPatternItem)item.Syntax).ColonBound
+            && item.Predicate is { } predicate
+            && HirBinder.Unwrap(predicate) is BoundBinary { Operator: "<" or ">" or "<=" or ">=" or "==" or "!=" } cmp
+            && HirBinder.Unwrap(cmp.Left) is var left
+            && (left.WrittenPath is not null || left.WrittenName is { } name && name != "_")
+                ? left
+                : null;
+        static IReadOnlyList<string> PathParts(BoundExpr p) =>
+            p.WrittenPath ?? (p.WrittenName is { } name ? new[] { name } : Array.Empty<string>());
+        static IReadOnlyList<string>? FieldOf(BoundExpectationItem item) =>
+            item.BoundPath is { } bp ? bp : (ColonlessPath(item) is { } p ? PathParts(p) : null);
+        static bool TakesAJoin(BoundExpectationItem item, IReadOnlyList<string> path)
         {
-            if (!item.ColonBound) return true;
+            if (!((VerifyPatternItem)item.Syntax).ColonBound) return true;
             return item.Predicate is { } pred && Comps(pred);
-            bool Comps(AstNode p) => p is BinaryExpr { Operator: "&&" } c ? Comps(c.Left) && Comps(c.Right) : ComparisonPatterns.AsFieldComparison(p, path) is not null;
+            bool Comps(BoundExpr p) => HirBinder.Unwrap(p) is BoundBinary { Operator: "&&" } c
+                ? Comps(c.Left) && Comps(c.Right)
+                : ComparisonPatterns.AsFieldComparison(HirBinder.Unwrap(p).Syntax, path) is not null;
         }
-        static string ComparisonText(AstNode p) => p is BinaryExpr cmp ? $"{cmp.Operator} {TrulicExpressionFormatter.Format(cmp.Right)}" : "…";
-        static string ConditionText(AstNode p) => p is BinaryExpr c && ComparisonPatterns.IsChainOperator(c.Operator)
-            ? $"{ConditionText(c.Left)} {c.Operator} {ConditionText(c.Right)}" : ComparisonText(p);
+        static string ComparisonText(BoundExpr p) =>
+            HirBinder.Unwrap(p) is BoundBinary cmp ? $"{cmp.Operator} {HirBinder.Unwrap(cmp.Right).Spelling}" : "…";
+        static string ConditionText(BoundExpr p) =>
+            HirBinder.Unwrap(p) is BoundBinary c && ComparisonPatterns.IsChainOperator(c.Operator)
+                ? $"{ConditionText(c.Left)} {c.Operator} {ConditionText(c.Right)}"
+                : ComparisonText(p);
         static IEnumerable<Diagnostic> OldSpellingsIn(IReadOnlyList<string> path, SourceLocation start, int written, IReadOnlyList<NameSpan>? spans)
         {
             for (var i = written; i < path.Count; i++)
@@ -840,13 +1090,17 @@ internal static class SurfaceRulesAnalyzer
                         : new SourceLocation(start.Line, start.Column + path.Skip(written).Take(i - written).Sum(s => s.Length + 1)));
             }
         }
-        static IEnumerable<(IReadOnlyList<string> Path, SourceLocation At, int Parent, IReadOnlyList<NameSpan>? Spans)> NestedEntries(AstNode pred) => pred switch
-        {
-            BinaryExpr c when ComparisonPatterns.IsChainOperator(c.Operator) => NestedEntries(c.Left).Concat(NestedEntries(c.Right)),
-            BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=", Left: QualifiedIdentifierExpr { End: null } path } cmp
-                when path.Location == cmp.Location => [(path.Parts, path.Location, path.Parts.Count - 1, path.PartSpans)],
-            _ => [],
-        };
+        static IEnumerable<(IReadOnlyList<string> Path, SourceLocation At, int Parent, IReadOnlyList<NameSpan>? Spans)> NestedEntries(BoundExpr pred) =>
+            HirBinder.Unwrap(pred) switch
+            {
+                BoundBinary c when ComparisonPatterns.IsChainOperator(c.Operator) =>
+                    NestedEntries(c.Left).Concat(NestedEntries(c.Right)),
+                BoundBinary { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" } cmp
+                    when HirBinder.Unwrap(cmp.Left).Syntax is QualifiedIdentifierExpr { End: null } path
+                    && path.Location == cmp.Location =>
+                    [(path.Parts, path.Location, path.Parts.Count - 1, path.PartSpans)],
+                _ => [],
+            };
     }
 
     internal static IEnumerable<Diagnostic> VerifyRowLabels(BoundModule module)

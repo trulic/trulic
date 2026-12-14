@@ -1,17 +1,22 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
-using Trulic.Compiler.Syntax.Parsing;
-using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Parsing;
 
 namespace Trulic.Compiler.Analysis;
 
 internal static class FieldNameAnalyzer
 {
-    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, SymbolTable table, ModuleAnalysis analysis)
+    public static IEnumerable<Diagnostic> Analyze(BoundModule hir)
     {
-        foreach (var list in Lists(module, table, analysis))
+        var analysis = hir.Analysis;
+        foreach (var list in Lists(hir))
         {
             foreach (var repeat in Repeats(list))
                 yield return repeat;
@@ -19,7 +24,7 @@ internal static class FieldNameAnalyzer
             {
                 if (list.Builds && name.Path.Count > 1)
                 {
-                    if (PathInBuild(list, name, analysis) is { } path)
+                    if (PathInBuild(list, name, hir) is { } path)
                         yield return path;
                 }
                 else if (name.Owner is { } owner && Unknown(name, owner, list.Reads, analysis) is { } unknown)
@@ -30,171 +35,254 @@ internal static class FieldNameAnalyzer
 
     private sealed record FieldList(
         string Where, IReadOnlyList<Written> Names, bool Paths, bool Reads = false,
-        bool Builds = false, IReadOnlyList<FieldDecl>? Heads = null, BoundType? Case = null);
+        bool Builds = false, IReadOnlyList<BoundField>? Heads = null, BoundType? Case = null);
 
-    private sealed record Written(AstNode Node, IReadOnlyList<Segment> Path, Owner? Owner, bool Condition = false);
+    private sealed record Written(SourceLocation Location, IReadOnlyList<Segment> Path, Owner? Owner, bool Condition = false);
 
-    private sealed record Segment(string Name, AstNode? Index);
+    private sealed record Segment(string Name, BoundExpr? Index);
 
     private sealed record Owner(BoundType? Type, string? Name = null, IReadOnlyList<string>? Fields = null);
 
-    private static IEnumerable<FieldList> Lists(ModuleDecl module, SymbolTable table, ModuleAnalysis analysis)
+    private static IEnumerable<FieldList> Lists(BoundModule hir)
     {
-        var typed = analysis.Facts;
-        var cases = VariantConstructionAnalyzer.PayloadCases.For(analysis);
-        var visited = new HashSet<AstNode>(ByReference.Instance);
-        var patterns = new HashSet<AstNode>(ByReference.Instance);
-        var expectations = new HashSet<AstNode>(ByReference.Instance);
+        var analysis = hir.Analysis;
+        var typed = hir.Facts;
+        var visited = new HashSet<BoundNode>(ByBoundReference.Instance);
+        var expectations = new HashSet<BoundNode>(ByBoundReference.Instance);
 
-        IEnumerable<FieldList> ExpressionLists(AstNode node, bool inPattern)
+        IEnumerable<FieldList> ExpressionLists(BoundNode node)
         {
             if (!visited.Add(node)) yield break;
             switch (node)
             {
-                case ConstructExpr { FromPath: true }:
+                case BoundRecordPattern pattern when pattern.Syntax is ConstructExpr { FromPath: true }:
                     break;
-                case ConstructExpr construct:
-                    var record = inPattern ? null : RecordOf(construct, typed, analysis);
+                case BoundRecordPattern pattern:
+                    IReadOnlyList<Written> patternNames = pattern.Syntax is ConstructExpr { WrittenAssignments: { } written }
+                        ? [.. written.Where(a => !a.IsMapEntry)
+                            .Select(a => new Written(a.Location, [.. a.Path.Select(name => new Segment(name, null))], null))]
+                        : [.. pattern.Fields
+                            .Select(f => new Written(f.Location, [.. f.Path.Select(name => new Segment(name, null))], null))];
+                    yield return new FieldList("this pattern", patternNames, Paths: true, Reads: true);
+                    break;
+                case BoundRecord construct:
+                    var record = RecordOf(construct, analysis);
                     var expected = expectations.Contains(construct);
-                    var payload = inPattern || expected || record is not null ? null : cases.Of(construct)?.Case;
+                    var payload = expected || record is not null ? null : PayloadCaseOf(construct, analysis);
                     yield return new FieldList(
-                        expected ? "this expectation" : inPattern ? "this pattern" : "this construction",
-                        [.. (construct.WrittenAssignments ?? construct.Assignments).Where(a => !a.IsMapEntry)
+                        expected ? "this expectation" : "this construction",
+                        [.. construct.Fields.Where(a => !a.IsMapEntry)
                             .Select(a => Name(a, record is null ? null : new Owner(record)))],
-                        Paths: true, Reads: expected || inPattern, Builds: (record is not null || payload is not null) && !expected,
+                        Paths: true, Reads: expected, Builds: (record is not null || payload is not null) && !expected,
                         Case: payload);
                     break;
-                case WithExpr with:
-                    var copied = typed.TypeOf(with.Base) is { } baseType ? new Owner(baseType) : null;
+                case BoundWith with:
+                    var copied = HirBinder.Unwrap(with.Base).Type is { } baseType ? new Owner(baseType) : null;
                     yield return new FieldList(
                         "this `with`",
-                        [.. with.Assignments.Select(a => Name(a, copied)).OfType<Written>()],
+                        [.. with.Updates.Select(u => Name(u, copied)).OfType<Written>()],
                         Paths: true);
                     break;
             }
-            foreach (var pattern in AstWalk.PatternChildren(node))
-                patterns.Add(pattern);
-            foreach (var child in AstWalk.Children(node))
-                foreach (var list in ExpressionLists(child, inPattern || patterns.Contains(child)))
+            foreach (var child in WalkChildren(node))
+                foreach (var list in ExpressionLists(child))
                     yield return list;
         }
 
-        foreach (var declaration in module.Declarations)
+        foreach (var declaration in hir.Declarations)
         {
-            var (fields, examples, transitions, verifyBlocks) = declaration switch
+            (ImmutableArray<BoundField> fields, ImmutableArray<BoundExample> examples, BoundTransitions? transitions,
+                ImmutableArray<BoundVerify> verifyBlocks, ImmutableArray<BoundForall> forallBlocks) = declaration switch
             {
-                ShapeDecl shape => (shape.Fields, shape.Examples, shape.Transitions, (IReadOnlyList<VerifyBlock>)[]),
-                EntityDecl entity => (entity.Fields, entity.Examples, entity.Transitions, []),
-                UnionDecl union => ([], [], union.Transitions, []),
-                TypeAliasDecl alias => ([], [], null, alias.VerifyBlocks),
-                FunctionDecl function => ([], [], null, function.VerifyBlocks),
-                _ => ((IReadOnlyList<FieldDecl>)[], (IReadOnlyList<ExampleBlock>)[], (TransitionsBlock?)null,
-                    (IReadOnlyList<VerifyBlock>)[]),
+                BoundRecordDecl record => (record.Fields, record.Examples, record.Transitions, ImmutableArray<BoundVerify>.Empty, ImmutableArray<BoundForall>.Empty),
+                BoundUnionDecl union => (ImmutableArray<BoundField>.Empty, ImmutableArray<BoundExample>.Empty, union.Transitions, ImmutableArray<BoundVerify>.Empty, ImmutableArray<BoundForall>.Empty),
+                BoundTypeAliasDecl alias => (ImmutableArray<BoundField>.Empty, ImmutableArray<BoundExample>.Empty, (BoundTransitions?)null, alias.Verify, ImmutableArray<BoundForall>.Empty),
+                BoundFunctionDecl function => (ImmutableArray<BoundField>.Empty, ImmutableArray<BoundExample>.Empty, (BoundTransitions?)null, function.Verify, function.Forall),
+                _ => (ImmutableArray<BoundField>.Empty, ImmutableArray<BoundExample>.Empty, (BoundTransitions?)null, ImmutableArray<BoundVerify>.Empty, ImmutableArray<BoundForall>.Empty),
             };
             foreach (var example in examples)
                 yield return new FieldList(
-                    $"example '{example.Name}'", [.. example.Assignments.Select(a => Name(a, null))], Paths: true,
+                    $"example '{example.Name}'", [.. example.Fields.Select(a => Name(a, null))], Paths: true,
                     Builds: true, Heads: fields);
-            var tags = new List<TagApplication>(declaration switch
+            var tags = new List<BoundTag>(declaration switch
             {
-                ShapeDecl shape => shape.Tags,
-                EntityDecl entity => entity.Tags,
-                FunctionDecl function => function.ReturnTags,
-                _ => [],
+                BoundRecordDecl record => record.Tags,
+                BoundFunctionDecl function => function.ReturnTags,
+                _ => ImmutableArray<BoundTag>.Empty,
             });
-            var payloads = declaration switch
+            IEnumerable<BoundField> payloads = declaration switch
             {
-                UnionDecl union => union.Variants.SelectMany(variant => variant.Fields),
-                ErrorDecl error => error.Variants.SelectMany(variant => variant.Fields),
-                TraitDecl trait => trait.Fields,
-                TagDecl tag => tag.Fields,
+                BoundUnionDecl union => union.Variants.SelectMany(variant => variant.Fields),
+                BoundErrorDecl error => error.Variants.SelectMany(variant => variant.Fields),
+                BoundTraitDecl trait => trait.Fields,
+                BoundTagDecl tag => tag.Fields,
                 _ => [],
             };
             tags.AddRange(fields.Concat(payloads).SelectMany(field => field.Tags));
-            var assertions = verifyBlocks.SelectMany(block => block.Assertions);
-            if (declaration is FunctionDecl fn)
-            {
-                assertions = assertions.Concat(fn.ForallBlocks.SelectMany(block => block.Assertions));
-                tags.AddRange(fn.Params.SelectMany(parameter => parameter.Tags));
-            }
+            var rows = verifyBlocks.SelectMany(block => block.Rows)
+                .Concat(forallBlocks.SelectMany(block => block.Rows));
+            if (declaration is BoundFunctionDecl fn)
+                tags.AddRange(fn.Parameters.SelectMany(parameter => parameter.Tags));
             if (transitions is not null)
             {
-                if (transitions.InitRecord is { } seed)
+                if (transitions.InitRecord is { IsDefaultOrEmpty: false } seed)
                     yield return new FieldList(
                         "the `init` of this `transitions` block", [.. seed.Select(a => Name(a, null))], Paths: true,
                         Builds: true, Heads: fields);
                 var entries = transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts));
                 foreach (var entry in entries)
                 {
-                    tags.AddRange(entry.Params.SelectMany(parameter => parameter.Tags));
-                    foreach (var arrow in entry.Arrows)
+                    tags.AddRange(entry.Parameters.SelectMany(parameter => parameter.Tags));
+                    foreach (var arrow in ArrowsAndClauses(entry))
                         yield return new FieldList(
                             $"the `with` of '{entry.Name}'",
-                            [.. arrow.WithUpdates.Select(update => Name(update,
-                                typed.TryGetFieldOwner(update, out var governed) && governed is not null
-                                    ? new Owner(governed) : null))],
+                            [.. arrow.Updates.Select(update => Name(update, FieldOwner(update, typed)))],
                             Paths: true);
                 }
-                assertions = assertions
-                    .Concat(transitions.VerifyBlocks.SelectMany(block => block.Assertions))
-                    .Concat(transitions.ForallBlocks.SelectMany(block => block.Assertions));
+                rows = rows
+                    .Concat(transitions.Verify.SelectMany(block => block.Rows))
+                    .Concat(transitions.Forall.SelectMany(block => block.Rows));
             }
-            foreach (var assertion in assertions)
+            foreach (var row in rows)
             {
-                if (assertion.Expected.PatternItems is { } items)
+                if (row.Expectation.PatternItems is { IsDefaultOrEmpty: false } items)
                     yield return new FieldList(
                         "this `is { … }`", [.. items.Select(item => Expectation(item, typed)).OfType<Written>()],
                         Paths: false, Reads: true);
-                tags.AddRange(assertion.Expected.TaggedWith ?? []);
-                if (assertion.Expected.RejectsValue is { } rejected)
-                    expectations.Add(rejected);
-                foreach (var emitted in assertion.Expected.EmitsValues ?? [])
-                    expectations.Add(emitted);
+                if (row.Expectation.TaggedWith is { IsDefaultOrEmpty: false } tagged)
+                    tags.AddRange(tagged);
+                if (row.Expectation.Rejects is { } rejected)
+                    expectations.Add(HirBinder.Unwrap(rejected));
+                if (row.Expectation.Emits is { IsDefaultOrEmpty: false } emits)
+                    foreach (var emitted in emits)
+                        expectations.Add(HirBinder.Unwrap(emitted));
             }
-            foreach (var list in TagLists(tags, table))
+            foreach (var list in TagLists(tags, hir))
                 yield return list;
         }
 
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-            foreach (var list in ExpressionLists(root.Node, inPattern: false))
+        foreach (var declaration in hir.Declarations)
+        {
+            if (declaration is BoundProjectionDecl or BoundUnknownDecl)
+                continue;
+            foreach (var list in ExpressionLists(declaration))
                 yield return list;
+        }
     }
 
-    private static BoundType? RecordOf(ConstructExpr construct, BoundFacts typed, ModuleAnalysis analysis) =>
-        (typed.TypeOf(construct.Type) ?? analysis.ConstructType(construct.Type)) is var type && analysis.IsRecord(type)
+    private static IEnumerable<BoundTransitionArrow> ArrowsAndClauses(BoundTransitionEntry entry)
+    {
+        foreach (var arrow in entry.Arrows)
+            yield return arrow;
+        if (entry.Clauses is { } clauses)
+            yield return clauses;
+    }
+
+    private static IEnumerable<BoundNode> WalkChildren(BoundNode node)
+    {
+        if (node is BoundTransitionArrow arrow)
+        {
+            foreach (var source in arrow.SourcePatterns) yield return source;
+            if (arrow.Guard is not null) yield return arrow.Guard;
+            if (!arrow.Inherited && arrow.Target is not null) yield return arrow.Target;
+            foreach (var check in arrow.Checks) yield return check;
+            foreach (var update in arrow.Updates) yield return update;
+            yield break;
+        }
+        foreach (var child in HirWalk.Children(node))
+            yield return child;
+    }
+
+    private static Owner? FieldOwner(BoundFieldInit field, BoundFacts typed) =>
+        field.Syntax is FieldAssignment assignment && typed.TryGetFieldOwner(assignment, out var owner) && owner is not null
+            ? new Owner(owner)
+            : null;
+
+    private static BoundType? RecordOf(BoundRecord construct, ModuleAnalysis analysis) =>
+        (construct.Written.Type ?? analysis.ConstructType(construct.Written.Written)) is var type && analysis.IsRecord(type)
             ? type
             : null;
 
-    private static Written Name(FieldAssignment field, Owner? owner) =>
-        new(field, [.. field.Path.Select(name => new Segment(name, null))], owner);
-
-    private static Written? Name(AstNode assignment, Owner? owner) => assignment switch
+    private static BoundType? PayloadCaseOf(BoundRecord construct, ModuleAnalysis analysis)
     {
-        FieldAssignment field => Name(field, owner),
-        IndexedFieldAssignment indexed => new Written(
-            indexed, [.. indexed.Segments.Select(segment => new Segment(segment.FieldName, segment.Index))], owner),
-        _ => null,
-    };
-
-    private static Written? Expectation(VerifyPatternItem item, BoundFacts typed)
-    {
-        if (item.Field is { } field)
-            return Name(field, typed.TryGetFieldOwner(field, out var owner) && owner is not null ? new Owner(owner) : null);
-        return item.BoundPath is { Count: > 0 } path
-            ? new Written(item, [.. path.Select(name => new Segment(name, null))], null, Condition: true)
+        if (construct.Written.Type is not { } owner)
+            return null;
+        var scope = analysis.VariantInjectionScope();
+        if (analysis.ResolveBaseType(owner)?.Base is not { } resolved
+            || analysis.DeclarationOf(resolved) is null
+            || analysis.VariantDomainOf(resolved, scope) is not { } domain
+            || domain.Variant(RejectionForms.LastSegment(construct.Written.Head)) is not { } variant
+            || UnionCases.TypeOf(variant) is not null)
+            return null;
+        return analysis.CaseTypeOf(resolved, variant.Name, scope) is { Identity: BoundTypeIdentity.Case } @case
+            ? @case
             : null;
     }
 
-    private static IEnumerable<FieldList> TagLists(IReadOnlyList<TagApplication> tags, SymbolTable table)
+    private static Written Name(BoundFieldInit field, Owner? owner) =>
+        new(field.Location, [.. field.Path.Select(name => new Segment(name, null))], owner);
+
+    private static Written? Name(BoundExpr assignment, Owner? owner) => HirBinder.Unwrap(assignment) switch
+    {
+        BoundFieldInit field => Name(field, owner),
+        BoundIndexedFieldUpdate indexed => new Written(
+            indexed.Location, [.. indexed.Segments.Select(segment => new Segment(segment.Field, segment.Index))], owner),
+        _ => null,
+    };
+
+    private static Written? Expectation(BoundExpectationItem item, BoundFacts typed)
+    {
+        if (item.Field is { } field)
+            return Name(field, FieldOwner(field, typed));
+        return item.BoundPath is { IsDefaultOrEmpty: false } path
+            ? new Written(item.Location, [.. path.Select(name => new Segment(name, null))], null, Condition: true)
+            : null;
+    }
+
+    private static IEnumerable<FieldList> TagLists(List<BoundTag> tags, BoundModule hir)
     {
         foreach (var tag in tags)
         {
-            var declared = table.ResolveType(tag.Name)?.Declaration is TagDecl decl
-                ? new Owner(null, $"@{tag.Name}", [.. decl.Fields.Select(f => f.Name)])
+            var declared = ResolveTagFields(hir, tag.Name) is { } fields
+                ? new Owner(null, $"@{tag.Name}", fields)
                 : null;
-            yield return new FieldList($"the tag '@{tag.Name}'", [.. tag.Args.Select(a => Name(a, declared))],
+            yield return new FieldList($"the tag '@{tag.Name}'", [.. tag.Arguments.Select(a => Name(a, declared))],
                 Paths: true, Builds: true);
         }
+    }
+
+    private static List<string>? ResolveTagFields(BoundModule hir, string tagName)
+    {
+        if (hir.Declaration<BoundTagDecl>(tagName) is { } own)
+            return [.. own.Fields.Select(f => f.Name)];
+
+        var dot = tagName.LastIndexOf('.');
+        if (dot > 0)
+        {
+            var qualifier = tagName.Substring(0, dot);
+            var simple = tagName.Substring(dot + 1);
+            foreach (var import in hir.Imports)
+            {
+                if (!import.Qualifiers.Contains(qualifier, StringComparer.Ordinal))
+                    continue;
+                if (hir.Analysis.ModuleNamed(import.Module) is { } imported
+                    && !ReferenceEquals(imported, hir.Syntax)
+                    && hir.Declaring(imported).Declaration<BoundTagDecl>(simple) is { } found)
+                    return [.. found.Fields.Select(f => f.Name)];
+            }
+            return null;
+        }
+
+        foreach (var import in hir.Imports)
+        {
+            if (!import.Types.IsEmpty && !import.Types.Contains(tagName, StringComparer.Ordinal))
+                continue;
+            if (hir.Analysis.ModuleNamed(import.Module) is { } imported
+                && !ReferenceEquals(imported, hir.Syntax)
+                && hir.Declaring(imported).Declaration<BoundTagDecl>(tagName) is { } found)
+                return [.. found.Fields.Select(f => f.Name)];
+        }
+        return null;
     }
 
     private static IEnumerable<Diagnostic> Repeats(FieldList list)
@@ -220,7 +308,7 @@ internal static class FieldNameAnalyzer
     private static Diagnostic Repeat(
         FieldList list, Written earlier, Written later, IReadOnlyList<Segment> outer, IReadOnlyList<Segment> inner)
     {
-        var first = $"line {earlier.Node.Location.Line}, column {earlier.Node.Location.Column}";
+        var first = $"line {earlier.Location.Line}, column {earlier.Location.Column}";
         var whole = Spelled(outer);
         var verb = list.Reads ? "names" : "sets";
         var message = outer == inner
@@ -233,7 +321,7 @@ internal static class FieldNameAnalyzer
                 : list.Reads
                     ? $"name '{whole}' whole once, or name only its fields"
                     : $"set '{whole}' whole once, or set only its fields";
-        return new Diagnostic(DiagnosticCodes.DuplicateFieldName, message, DiagnosticSeverity.Error, later.Node.Location)
+        return new Diagnostic(DiagnosticCodes.DuplicateFieldName, message, DiagnosticSeverity.Error, later.Location)
         {
             Help = help,
         };
@@ -260,6 +348,28 @@ internal static class FieldNameAnalyzer
         return shorter.Count == longer.Count ? (a, a) : (shorter, longer);
     }
 
+    internal static bool SameIndex(BoundExpr? a, BoundExpr? b) =>
+        (a is null ? null : HirBinder.Unwrap(a), b is null ? null : HirBinder.Unwrap(b)) switch
+        {
+            (null, null) => true,
+            (BoundLiteral x, BoundLiteral y) => x.Kind == y.Kind && x.Value == y.Value,
+            (BoundFieldReference { WrittenWithSelf: true, SelfObject: null } x, BoundFieldReference { WrittenWithSelf: true, SelfObject: null } y) =>
+                x.Name == y.Name,
+            (BoundFieldReference { WrittenWithSelf: true, SelfObject: not null } x, BoundFieldReference { WrittenWithSelf: true, SelfObject: not null } y) =>
+                x.Name == y.Name,
+            (BoundReference x, BoundReference y) when x is not BoundFieldReference { WrittenWithSelf: true } && y is not BoundFieldReference { WrittenWithSelf: true } =>
+                x.Name == y.Name,
+            (BoundPath x, BoundPath y) =>
+                (x.Syntax is not QualifiedIdentifierExpr qx || qx.HeadTypeArguments.Count == 0)
+                && (y.Syntax is not QualifiedIdentifierExpr qy || qy.HeadTypeArguments.Count == 0)
+                && x.Parts.SequenceEqual(y.Parts, StringComparer.Ordinal),
+            (BoundMemberAccess x, BoundMemberAccess y) => x.Member == y.Member && SameIndex(x.Object, y.Object),
+            (BoundUnary x, BoundUnary y) => x.Operator == y.Operator && SameIndex(x.Operand, y.Operand),
+            (BoundBinary x, BoundBinary y) => x.Operator == y.Operator && SameIndex(x.Left, y.Left) && SameIndex(x.Right, y.Right),
+            (BoundIndex x, BoundIndex y) => SameIndex(x.Collection, y.Collection) && SameIndex(x.Index, y.Index),
+            _ => false,
+        };
+
     internal static bool SameIndex(AstNode? a, AstNode? b) => (a, b) switch
     {
         (null, null) => true,
@@ -277,12 +387,13 @@ internal static class FieldNameAnalyzer
     private static string Spelled(IEnumerable<Segment> path) =>
         string.Join(".", path.Select(segment => segment.Index is null
             ? segment.Name
-            : $"{segment.Name}[{TrulicExpressionFormatter.Format(segment.Index)}]"));
+            : $"{segment.Name}[{segment.Index.Spelling}]"));
 
     private static string Capitalized(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 
-    private static Diagnostic? PathInBuild(FieldList list, Written name, ModuleAnalysis analysis)
+    private static Diagnostic? PathInBuild(FieldList list, Written name, BoundModule hir)
     {
+        var analysis = hir.Analysis;
         if (name.Owner is { } owner && Unknown(name, owner, reads: false, analysis, headOnly: true) is { } unknown)
             return unknown;
         var path = name.Path.Select(segment => segment.Name).ToList();
@@ -296,7 +407,7 @@ internal static class FieldNameAnalyzer
             ? analysis.MemberTypeOf(record, path[0])
             : payloadHead
                 ? analysis.MemberTypeOf(list.Case!, path[0])
-                : declared is null ? null : analysis.BindType(declared.Type);
+                : declared is null ? null : declared.Type.Type ?? hir.BindWritten(declared.Type);
         var shortForm = "…";
         for (var i = path.Count - 1; i > 0; i--)
             shortForm = $"{{ {path[i]}: {shortForm} }}";
@@ -304,7 +415,7 @@ internal static class FieldNameAnalyzer
             DiagnosticCodes.InvalidFieldAccess,
             $"{Capitalized(list.Where)} sets '{string.Join(".", path)}', a path; it builds the record, so it sets each field whole.",
             DiagnosticSeverity.Error,
-            name.Node.Location)
+            name.Location)
         {
             Help = name.Owner?.Fields is not null
                 ? $"a tag argument names one of the tag's fields; write '{path[0]}: …'"
@@ -320,11 +431,11 @@ internal static class FieldNameAnalyzer
         for (var i = 0; i < (headOnly ? 1 : name.Path.Count); i++)
         {
             var segment = name.Path[i];
-            var (ownerName, fields) = i == 0 && owner.Fields is { } tagFields
-                ? (owner.Name!, tagFields)
+            (string? ownerName, IReadOnlyList<string>? fields) = i == 0 && owner.Fields is { } tagFields
+                ? ((string?)owner.Name!, (IReadOnlyList<string>?)tagFields)
                 : type is not null && FieldsOf(type, analysis) is { } declared
-                    ? (type.Name.Format(), declared)
-                    : (null, null);
+                    ? ((string?)type.Name.Format(), (IReadOnlyList<string>?)declared)
+                    : ((string?)null, (IReadOnlyList<string>?)null);
             if (fields is null)
             {
                 // An `is { … }` reads `Text` on every value (#1249).
@@ -338,7 +449,7 @@ internal static class FieldNameAnalyzer
                     continue;
                 }
                 if (BuiltInOf(type, analysis) is not { } builtIn || i == 0 && !reads) return null;
-                if (reads && ScalarMemberPatterns.MemberTypeOf(type!, segment.Name, name.Node.Location, analysis) is { } member)
+                if (reads && ScalarMemberPatterns.MemberTypeOf(type!, segment.Name, name.Location, analysis) is { } member)
                 {
                     type = segment.Index is null ? member : ItemOf(member, analysis);
                     continue;
@@ -356,7 +467,7 @@ internal static class FieldNameAnalyzer
                     DiagnosticCodes.InvalidFieldAccess,
                     $"Field '{segment.Name}' does not exist on '{ownerName}'.",
                     DiagnosticSeverity.Error,
-                    name.Node.Location)
+                    name.Location)
                 {
                     Help = i == 0 && segment.Name == "self" && name.Path.Count > 1
                         ? $"a list of fields names the field itself: write `{Spelled(name.Path.Skip(1))}: …` without `self.`"
@@ -396,7 +507,7 @@ internal static class FieldNameAnalyzer
             DiagnosticCodes.InvalidFieldAccess,
             $"'{owner}' has no member '{segment.Name}'.",
             DiagnosticSeverity.Error,
-            name.Node.Location)
+            name.Location)
         {
             Help = carriers.Count == 0
                 ? $"a '{owner}' value is one of its cases and has no member a path can read; compare it whole, or `match` on its cases"
@@ -426,7 +537,7 @@ internal static class FieldNameAnalyzer
         var owner = type.Name.Format();
         var receiver = ((BoundTypeIdentity.BuiltIn)builtIn.Identity).Name;
         var members = IntrinsicReceivers.MembersOf(receiver)
-            .Where(member => ScalarMemberPatterns.MemberTypeOf(type, member, name.Node.Location, analysis) is not null)
+            .Where(member => ScalarMemberPatterns.MemberTypeOf(type, member, name.Location, analysis) is not null)
             .ToList();
         var closest = Suggestions.ClosestKeyword(segment.Name, members);
         return new Diagnostic(
@@ -435,7 +546,7 @@ internal static class FieldNameAnalyzer
                 ? $"'{owner}' has no member '{segment.Name}'."
                 : $"'{owner}' has no field '{segment.Name}' to set.",
             DiagnosticSeverity.Error,
-            name.Node.Location)
+            name.Location)
         {
             Help = !reads
                 ? $"a built-in value has no fields: set it whole, `{Spelled(name.Path.Take(at))}: …`"
@@ -447,7 +558,7 @@ internal static class FieldNameAnalyzer
         };
     }
 
-    private static IReadOnlyList<string>? FieldsOf(BoundType type, ModuleAnalysis analysis)
+    private static List<string>? FieldsOf(BoundType type, ModuleAnalysis analysis)
     {
         if (analysis.UnionOfCase(type) is { } union)
             return analysis.VariantDomainOf(union, analysis.VariantInjectionScope())
@@ -464,12 +575,12 @@ internal static class FieldNameAnalyzer
             : null;
     }
 
-    private sealed class ByReference : IEqualityComparer<AstNode>
+    private sealed class ByBoundReference : IEqualityComparer<BoundNode>
     {
-        public static readonly ByReference Instance = new();
+        public static readonly ByBoundReference Instance = new();
 
-        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public bool Equals(BoundNode? x, BoundNode? y) => ReferenceEquals(x, y);
 
-        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+        public int GetHashCode(BoundNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 }

@@ -1,222 +1,156 @@
+using System;
 using System.Collections.Generic;
-using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
-using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class GenericCheckVisibilityAnalyzer
 {
     private static readonly HashSet<string> OrderingOperators =
-        new(System.StringComparer.Ordinal) { "<", "<=", ">", ">=" };
+        new(StringComparer.Ordinal) { "<", "<=", ">", ">=" };
 
     private static readonly HashSet<string> ArithmeticOperators =
-        new(System.StringComparer.Ordinal) { "+", "-", "*", "/", "%" };
+        new(StringComparer.Ordinal) { "+", "-", "*", "/", "%" };
 
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module) =>
-        Analyze(module, module is null ? null : ModuleAnalysis.Build(module, [module]));
-
-    internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis? analysis)
+    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
     {
-        if (module is null) throw new System.ArgumentNullException(nameof(module));
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        return Analyze(HirBinder.Bind([module])[0]);
+    }
+
+    internal static IReadOnlyList<Diagnostic> Analyze(BoundModule hir)
+    {
+        if (hir is null) throw new ArgumentNullException(nameof(hir));
 
         var diagnostics = new List<Diagnostic>();
-        foreach (var decl in module.Declarations)
+        foreach (var decl in hir.Declarations)
         {
-            switch (decl)
-            {
-                case ShapeDecl s when s.TypeParams.Count > 0 && s.Checks.Count > 0:
-                    CheckDeclaration("shape", s.Name, s.TypeParams, s.Fields, s.Checks,
-                        BoundOpaque(module, s, s.Name, analysis), diagnostics);
-                    break;
-                case EntityDecl e when e.TypeParams.Count > 0 && e.Checks.Count > 0:
-                    CheckDeclaration("entity", e.Name, e.TypeParams, e.Fields, e.Checks,
-                        BoundOpaque(module, e, e.Name, analysis), diagnostics);
-                    break;
-            }
+            if (decl is not BoundRecordDecl record || record.TypeParameters.Length == 0 || record.Checks.Length == 0)
+                continue;
+            var kind = record is BoundEntityDecl ? "entity" : "shape";
+            CheckDeclaration(kind, record, diagnostics);
         }
         return diagnostics;
     }
 
-    private static Dictionary<(SourceLocation, SourceLocation?), string> BoundOpaque(
-        ModuleDecl module, AstNode decl, string name, ModuleAnalysis? analysis)
+    private static void CheckDeclaration(string kind, BoundRecordDecl record, List<Diagnostic> diagnostics)
     {
-        var opaque = new Dictionary<(SourceLocation, SourceLocation?), string>();
-        if (analysis is null) return opaque;
-        foreach (var root in CodeRootEnumerator.Enumerate(module, decl, analysis.BuiltOver))
+        var typeParamSet = new HashSet<string>(record.TypeParameters, StringComparer.Ordinal);
+        var opaqueFields = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var field in record.Fields)
         {
-            if (root.Kind is not (CodeRootKind.CheckCondition or CodeRootKind.TransitionGuard or CodeRootKind.RejectionPayload)) continue;
-            foreach (var site in HirReader.After.Collect(root, analysis, node => node is BinaryExpr binary
-                         && (OrderingOperators.Contains(binary.Operator)
-                             || ArithmeticOperators.Contains(binary.Operator))))
-            {
-                var binary = (BinaryExpr)site.Node;
-                foreach (var operand in new[] { binary.Left, binary.Right })
-                {
-                    if (HirReader.After.Read(
-                            operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)
-                        is { Identity: BoundTypeIdentity.TypeParameter parameter }
-                        && parameter.DeclarationName == name)
-                    {
-                        opaque[(operand.Location, operand.End)] = parameter.Name;
-                    }
-                }
-            }
+            if (field.Type.Arity == 0 && typeParamSet.Contains(field.Type.Head))
+                opaqueFields[field.Name] = field.Type.Head;
         }
-        return opaque;
+
+        foreach (var check in record.Checks)
+        {
+            Walk(check.Condition, kind, record.Name, opaqueFields, diagnostics);
+            Walk(check.Rejects, kind, record.Name, opaqueFields, diagnostics);
+        }
     }
 
-    private static void CheckDeclaration(
+    private static void Walk(
+        BoundNode? node,
         string kind,
-        string name,
-        IReadOnlyList<string> typeParams,
-        IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<CheckClause> checks,
-        Dictionary<(SourceLocation, SourceLocation?), string> boundOpaque,
+        string declName,
+        IReadOnlyDictionary<string, string> opaqueFields,
         List<Diagnostic> diagnostics)
-    {
-        var typeParamSet = new HashSet<string>(typeParams, System.StringComparer.Ordinal);
-
-        var opaque = new Dictionary<string, string>(System.StringComparer.Ordinal);
-        var elementContainers = new Dictionary<string, string>(System.StringComparer.Ordinal);
-        foreach (var field in fields)
-        {
-            if (IsBareTypeParam(field.Type, typeParamSet))
-                opaque[field.Name] = field.Type.Name;
-            else if (IsElementContainerOfTypeParam(field.Type, typeParamSet))
-                elementContainers[field.Name] = field.Type.TypeArgs[0].Name;
-        }
-
-        if (opaque.Count == 0 && elementContainers.Count == 0 && boundOpaque.Count == 0)
-            return;
-
-        foreach (var check in checks)
-        {
-            var ctx = new Context(kind, name, elementContainers, boundOpaque, diagnostics);
-            Walk(check.Condition, opaque, ctx);
-            Walk(check.RejectsExpr, opaque, ctx);
-        }
-    }
-
-    private sealed record Context(
-        string Kind,
-        string DeclName,
-        IReadOnlyDictionary<string, string> ElementContainers,
-        IReadOnlyDictionary<(SourceLocation, SourceLocation?), string> BoundOpaque,
-        List<Diagnostic> Diagnostics);
-
-    private static void Walk(AstNode? node, IReadOnlyDictionary<string, string> opaque, Context ctx)
     {
         if (node is null)
             return;
 
         switch (node)
         {
-            case BinaryExpr bin when OrderingOperators.Contains(bin.Operator):
-                ReportIfOpaque(ctx, node, $"ordering operator `{bin.Operator}`", bin.Left, bin.Right, opaque);
-                Walk(bin.Left, opaque, ctx);
-                Walk(bin.Right, opaque, ctx);
+            case BoundConversion conv:
+                Walk(conv.Operand, kind, declName, opaqueFields, diagnostics);
                 return;
 
-            case BinaryExpr bin when ArithmeticOperators.Contains(bin.Operator):
-                ReportIfOpaque(ctx, node, $"arithmetic operator `{bin.Operator}`", bin.Left, bin.Right, opaque);
-                Walk(bin.Left, opaque, ctx);
-                Walk(bin.Right, opaque, ctx);
+            case BoundBinary bin when OrderingOperators.Contains(bin.Operator):
+                if ((TypeParamOf(bin.Left, declName, opaqueFields) ?? TypeParamOf(bin.Right, declName, opaqueFields)) is { } ordParam)
+                    Report(kind, declName, bin, $"ordering operator `{bin.Operator}`", ordParam, diagnostics);
+                Walk(bin.Left, kind, declName, opaqueFields, diagnostics);
+                Walk(bin.Right, kind, declName, opaqueFields, diagnostics);
                 return;
 
-            case IndexExpr idx:
-                if (OpaqueParam(idx.Collection, opaque) is { } idxParam)
-                    Report(ctx, node, "indexing", idxParam);
-                Walk(idx.Collection, opaque, ctx);
-                Walk(idx.Index, opaque, ctx);
+            case BoundBinary bin when ArithmeticOperators.Contains(bin.Operator):
+                if ((TypeParamOf(bin.Left, declName, opaqueFields) ?? TypeParamOf(bin.Right, declName, opaqueFields)) is { } arithParam)
+                    Report(kind, declName, bin, $"arithmetic operator `{bin.Operator}`", arithParam, diagnostics);
+                Walk(bin.Left, kind, declName, opaqueFields, diagnostics);
+                Walk(bin.Right, kind, declName, opaqueFields, diagnostics);
                 return;
 
-            case CallExpr { Target: MemberAccessExpr member } call:
-                if (OpaqueParam(member.Object, opaque) is { } callParam)
-                    Report(ctx, node, $"member operation `.{member.MemberName}`", callParam);
-                Walk(member.Object, opaque, ctx);
-                WalkCallArguments(call, ReceiverName(member.Object), opaque, ctx);
+            case BoundIndex idx:
+                if (TypeParamOf(idx.Collection, declName, opaqueFields) is { } idxParam)
+                    Report(kind, declName, idx, "indexing", idxParam, diagnostics);
+                Walk(idx.Collection, kind, declName, opaqueFields, diagnostics);
+                Walk(idx.Index, kind, declName, opaqueFields, diagnostics);
                 return;
 
-            case CallExpr { Target: QualifiedIdentifierExpr qt } call when qt.Parts.Count >= 2:
-                if (opaque.TryGetValue(qt.Parts[0], out var qtCallParam))
-                    Report(ctx, node, $"member operation `.{qt.Parts[^1]}`", qtCallParam);
-                WalkCallArguments(call, qt.Parts[0], opaque, ctx);
+            case BoundCall call:
+            {
+                var callee = HirBinder.Unwrap(call.Callee);
+                if (callee is BoundMemberAccess member)
+                {
+                    if (TypeParamOf(member.Object, declName, opaqueFields) is { } callParam)
+                        Report(kind, declName, call, $"member operation `.{member.Member}`", callParam, diagnostics);
+                    Walk(member.Object, kind, declName, opaqueFields, diagnostics);
+                }
+                else if (callee is BoundPath { Parts.Length: >= 2 } path)
+                {
+                    if (opaqueFields.TryGetValue(path.Parts[0], out var qtParam))
+                        Report(kind, declName, call, $"member operation `.{path.Parts[path.Parts.Length - 1]}`", qtParam, diagnostics);
+                }
+                else
+                {
+                    Walk(callee, kind, declName, opaqueFields, diagnostics);
+                }
+                foreach (var arg in call.Arguments)
+                    Walk(arg, kind, declName, opaqueFields, diagnostics);
+                return;
+            }
+
+            case BoundMemberAccess member:
+                if (TypeParamOf(member.Object, declName, opaqueFields) is { } memberParam)
+                    Report(kind, declName, member, $"member access `.{member.Member}`", memberParam, diagnostics);
+                Walk(member.Object, kind, declName, opaqueFields, diagnostics);
                 return;
 
-            case MemberAccessExpr member:
-                if (OpaqueParam(member.Object, opaque) is { } memberParam)
-                    Report(ctx, node, $"member access `.{member.MemberName}`", memberParam);
-                Walk(member.Object, opaque, ctx);
-                return;
-
-            case QualifiedIdentifierExpr qualified when qualified.Parts.Count >= 2
-                    && opaque.TryGetValue(qualified.Parts[0], out var qualifiedParam):
-                Report(ctx, node, $"member access `.{qualified.Parts[1]}`", qualifiedParam);
+            case BoundPath { Parts.Length: >= 2 } qualified
+                when opaqueFields.TryGetValue(qualified.Parts[0], out var qualifiedParam):
+                Report(kind, declName, qualified, $"member access `.{qualified.Parts[1]}`", qualifiedParam, diagnostics);
                 return;
         }
 
-        foreach (var child in AstWalk.Children(node))
-            Walk(child, opaque, ctx);
+        foreach (var child in HirWalk.Children(node))
+            if (child is not (BoundTypeRef or BoundTag))
+                Walk(child, kind, declName, opaqueFields, diagnostics);
     }
 
-    private static void ReportIfOpaque(
-        Context ctx, AstNode at, string operation, AstNode left, AstNode right,
-        IReadOnlyDictionary<string, string> opaque)
+    private static string? TypeParamOf(
+        BoundExpr expr, string declName, IReadOnlyDictionary<string, string> opaqueFields)
     {
-        if ((OpaqueParam(left, opaque) ?? OpaqueParam(right, opaque)
-                ?? BoundParam(left, ctx) ?? BoundParam(right, ctx)) is { } param)
-            Report(ctx, at, operation, param);
-    }
-
-    private static void WalkCallArguments(
-        CallExpr call, string? receiverName, IReadOnlyDictionary<string, string> opaque, Context ctx)
-    {
-        foreach (var arg in call.Arguments)
+        expr = HirBinder.Unwrap(expr);
+        if (expr.Type?.Identity is BoundTypeIdentity.TypeParameter param
+            && string.Equals(param.DeclarationName, declName, StringComparison.Ordinal))
         {
-            if (arg is LambdaExpr lambda
-                && receiverName is not null
-                && ctx.ElementContainers.TryGetValue(receiverName, out var elementParam))
-            {
-                var extended = new Dictionary<string, string>(System.StringComparer.Ordinal);
-                foreach (var kv in opaque)
-                    extended[kv.Key] = kv.Value;
-                extended[lambda.Parameter] = elementParam;
-                Walk(lambda.Body, extended, ctx);
-            }
-            else
-            {
-                Walk(arg, opaque, ctx);
-            }
+            return param.Name;
         }
+        if (expr is BoundFieldReference { Name: var name } && opaqueFields.TryGetValue(name, out var fieldParam))
+            return fieldParam;
+        return null;
     }
 
-    private static string? ReceiverName(AstNode receiver) =>
-        receiver is IdentifierExpr id ? id.Name : null;
-
-    private static string? OpaqueParam(AstNode node, IReadOnlyDictionary<string, string> opaque) =>
-        node is IdentifierExpr id && opaque.TryGetValue(id.Name, out var param) ? param : null;
-
-    private static string? BoundParam(AstNode node, Context ctx) =>
-        ctx.BoundOpaque.TryGetValue((node.Location, node.End), out var param) ? param : null;
-
-    private static bool IsBareTypeParam(TypeRef type, HashSet<string> typeParams) =>
-        type.TypeArgs.Count == 0 && typeParams.Contains(type.Name);
-
-    private static bool IsElementContainerOfTypeParam(TypeRef type, HashSet<string> typeParams) =>
-        (type.Name is "List" or "Option")
-        && type.TypeArgs.Count == 1
-        && IsBareTypeParam(type.TypeArgs[0], typeParams);
-
-    private static void Report(Context ctx, AstNode at, string operation, string typeParam)
+    private static void Report(
+        string kind, string declName, BoundNode at, string operation, string typeParam, List<Diagnostic> diagnostics)
     {
-        var rendered = Formatter.FormatExpression(AstFragmentText.Expression(at));
-        ctx.Diagnostics.Add(new Diagnostic(
+        var rendered = Formatter.FormatExpression(AstFragmentText.Expression(at.Syntax));
+        diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TypeParamCheckOperation,
-            $"{ctx.Kind} '{ctx.DeclName}' applies {operation} to a value of type parameter "
+            $"{kind} '{declName}' applies {operation} to a value of type parameter "
                 + $"'{typeParam}' in `{rendered}`; a type-parameter value is opaque — only type-agnostic "
                 + "operations (equality, and container operations like `.Length` whose result is "
                 + "type-parameter-free) are allowed, not ordering, arithmetic, member access, or indexing",

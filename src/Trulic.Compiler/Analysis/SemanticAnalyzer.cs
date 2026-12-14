@@ -348,17 +348,14 @@ public sealed class SemanticAnalyzer
             }
         }
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name,
-                SurfaceRulesAnalyzer.AliasCycles(module, writtenAnalyses.For(module)));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, SurfaceRulesAnalyzer.AliasCycles(hir[i]));
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name,
-                SurfaceRulesAnalyzer.RecursiveValueLayouts(module, writtenAnalyses.For(module)));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, SurfaceRulesAnalyzer.RecursiveValueLayouts(hir[i]));
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name,
-                SurfaceRulesAnalyzer.RecursiveGenericGrowth(module, writtenAnalyses.For(module)));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, SurfaceRulesAnalyzer.RecursiveGenericGrowth(hir[i]));
 
         // Phase 3: type checking
         if (TargetIndices().Count >= 4)
@@ -384,9 +381,8 @@ public sealed class SemanticAnalyzer
             }
         }
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name,
-                SurfaceRulesAnalyzer.GenericTypeArgumentSpellings(module, writtenAnalyses.For(module)));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, SurfaceRulesAnalyzer.GenericTypeArgumentSpellings(hir[i]));
 
         var sharedEmitContext = change?.Scope.EmitContext ?? Naming.EmitContext.Build(modules);
         foreach (var moduleIndex in TargetIndices())
@@ -397,8 +393,7 @@ public sealed class SemanticAnalyzer
                 module.Name, UndefinedReferenceAnalyzer.Analyze(
                     module, tables[module.Name], modules,
                     analysis.HandlingOf, precomputedAnalysis: analysis, precomputedEmitContext: sharedEmitContext));
-            AddModuleDiagnostics(module.Name, MemberCallAnalyzer.AnalyzeTemporalMembers(
-                module, analysis));
+            AddModuleDiagnostics(module.Name, MemberCallAnalyzer.AnalyzeTemporalMembers(hir[moduleIndex]));
         }
 
         // Phase 4: contract validation
@@ -409,8 +404,8 @@ public sealed class SemanticAnalyzer
         }
 
         var judge = CoreIr.Evaluation.CoreJudge.Over(writtenAnalyses);
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name, SureLandingAnalyzer.Analyze(module, writtenAnalyses.For(module), judge));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, SureLandingAnalyzer.Analyze(hir[i], judge));
 
         var enteredReaders = modules.Select(module => TransitionTargets.EnteredBy(writtenAnalyses.For(module))).ToList();
         foreach (var (module, index) in TargetIndices().Select(index => (modules[index], index)))
@@ -447,34 +442,22 @@ public sealed class SemanticAnalyzer
                 AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(entity.Checks, tableAnalysis));
         }
 
-        foreach (var (module, index) in TargetIndices().Select(index => (modules[index], index)))
+        var boundEnteredReaders = hir.Select(TransitionTargets.EnteredBy).ToList();
+        foreach (var index in TargetIndices())
         {
-            var table = tables[module.Name];
-            var entered = TransitionTargets.EnteredByAny(enteredReaders[index], enteredReaders);
-            foreach (var shape in module.Declarations.OfType<ShapeDecl>())
-            {
-                if (shape.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(shape, table, entered));
-            }
-            foreach (var entity in module.Declarations.OfType<EntityDecl>())
-            {
-                if (entity.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(entity, table, entered));
-            }
-            foreach (var union in module.Declarations.OfType<UnionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(union, entered));
+            var entered = TransitionTargets.EnteredByAny(boundEnteredReaders[index], boundEnteredReaders);
+            AddModuleDiagnostics(inputs[index].Name, TransitionGraphAnalyzer.Analyze(hir[index], entered));
         }
 
         // Phase 8: taint analysis (v0.4)
-        foreach (var module in Targets())
+        foreach (var i in TargetIndices())
         {
-            var table = tables[module.Name];
-            AddModuleDiagnostics(module.Name, TaintAnalyzer.AnalyzeWithOwner(
-                module, table, tables, writtenAnalyses));
+            AddModuleDiagnostics(inputs[i].Name, TaintAnalyzer.AnalyzeWithOwner(hir[i], tables));
         }
 
-        foreach (var module in Targets())
+        foreach (var i in TargetIndices())
         {
+            var module = modules[i];
             var table = tables[module.Name];
             AddModuleDiagnostics(
                 module.Name,
@@ -484,8 +467,7 @@ public sealed class SemanticAnalyzer
                 module.Name,
                 ForeignVariantPatternAnalyzer.Analyze(
                     module, table, modules, writtenAnalyses.For(module)));
-            AddModuleDiagnostics(
-                module.Name, SurfaceRulesAnalyzer.BinderSpellsCase(module, writtenAnalyses.For(module)));
+            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.BinderSpellsCase(hir[i]));
             AddModuleDiagnostics(
                 module.Name,
                 TransitionAnalyzer.CheckTableCellTyping(
@@ -501,9 +483,9 @@ public sealed class SemanticAnalyzer
         }
 
         // Phase 11: entity identity resolution
-        foreach (var module in Targets())
+        foreach (var i in TargetIndices())
         {
-            AddModuleDiagnostics(module.Name, EntityIdentityAnalyzer.Analyze(module, out _));
+            AddModuleDiagnostics(inputs[i].Name, EntityIdentityAnalyzer.Analyze(hir[i], out _));
         }
 
         var anyTypeUnion = inputs.Any(HasTypeUnion);
@@ -512,12 +494,12 @@ public sealed class SemanticAnalyzer
                 if (HasTypeUnion(inputs[i]) || HasMultiTraitRecord(inputs[i]))
                     AddModuleDiagnostics(inputs[i].Name, TypeUnionAnalyzer.Analyze(hir[i]));
 
-        foreach (var module in Targets())
+        foreach (var i in TargetIndices())
         {
-            var analysis = writtenAnalyses.For(module);
+            var analysis = writtenAnalyses.For(modules[i]);
             AddModuleDiagnostics(
-                module.Name,
-                HostMemberNameAnalyzer.Analyze(module, governedUnions, check => RejectionForms.DeclaredOwner(check, analysis)));
+                inputs[i].Name,
+                HostMemberNameAnalyzer.Analyze(hir[i], governedUnions, check => RejectionForms.DeclaredOwner(check, analysis)));
         }
 
         foreach (var i in TargetIndices())
@@ -536,57 +518,55 @@ public sealed class SemanticAnalyzer
             var analysis = writtenAnalyses.For(module);
             AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, analysis, modules));
             AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.EventValues(
-                module, analysis, eventUnions, eventUnionsKnown));
-            AddModuleDiagnostics(module.Name, RejectionRowAnalyzer.Analyze(module, modules, analysis));
-            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.VerifyExpectations(module));
-            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.SubjectKeywords(module));
+                hir[moduleIndex], eventUnions, eventUnionsKnown));
+            AddModuleDiagnostics(module.Name, RejectionRowAnalyzer.Analyze(hir[moduleIndex]));
+            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.VerifyExpectations(hir[moduleIndex]));
+            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.SubjectKeywords(hir[moduleIndex]));
             if (HasVerifyOrForallRows(inputs[moduleIndex]))
                 AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.VerifyRowLabels(hir[moduleIndex]));
         }
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.ExpressionPositionMatches(module, writtenAnalyses.For(module)));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, SurfaceRulesAnalyzer.ExpressionPositionMatches(hir[i]));
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name, FallOffAnalyzer.Analyze(module, writtenAnalyses.For(module)));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, FallOffAnalyzer.Analyze(hir[i]));
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name, FieldNameAnalyzer.Analyze(
-                module, tables[module.Name], writtenAnalyses.For(module)));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, FieldNameAnalyzer.Analyze(hir[i]));
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name,
-                DivisionGuardAnalyzer.Analyze(module, writtenAnalyses.For(module)));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, DivisionGuardAnalyzer.Analyze(hir[i]));
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name, OptionPresence.Analyze(module, writtenAnalyses.For(module)));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, OptionPresence.Analyze(hir[i]));
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name,
-                IntegerRangeAnalyzer.AnalyzeWithOwner(module, writtenAnalyses));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, IntegerRangeAnalyzer.Analyze(hir[i]));
 
-        foreach (var module in Targets())
+        foreach (var i in TargetIndices())
         {
-            var analysis = writtenAnalyses.For(module);
-            AddModuleDiagnostics(module.Name, MemberCallAnalyzer.AnalyzePostRewrite(module, analysis));
-            AddModuleDiagnostics(module.Name, IntrinsicCallAnalyzer.Analyze(module, analysis));
+            AddModuleDiagnostics(inputs[i].Name, MemberCallAnalyzer.AnalyzePostRewrite(hir[i]));
+            AddModuleDiagnostics(inputs[i].Name, IntrinsicCallAnalyzer.Analyze(hir[i]));
         }
 
-        foreach (var module in Targets())
+        foreach (var i in TargetIndices())
         {
+            var moduleName = inputs[i].Name;
             var refusedHeads = new HashSet<SourceLocation>(moduleDiagnostics
-                .Where(d => d.ModuleName == module.Name
+                .Where(d => d.ModuleName == moduleName
                     && d.Diagnostic.Code == DiagnosticCodes.ForallParameterNotBound)
                 .Select(d => d.Diagnostic.Location));
-            var typed = writtenAnalyses.For(module).Facts;
+            var typed = hir[i].Facts;
             var reportedMembers = new HashSet<SourceLocation>(moduleDiagnostics
-                .Where(d => d.ModuleName == module.Name && d.Diagnostic.Code == DiagnosticCodes.UndeclaredMember)
+                .Where(d => d.ModuleName == moduleName && d.Diagnostic.Code == DiagnosticCodes.UndeclaredMember)
                 .Select(d => d.Diagnostic.Location));
-            AddModuleDiagnostics(module.Name, MemberSurfaceAnalyzer.Analyze(
-                module, tables[module.Name], modules, writtenAnalyses.For(module), refusedHeads,
-                receiver => typed.SymbolOf(receiver) is Symbol.ArmBinder binder && typed.FollowsARefusedPattern(binder.Binder)
-                    || typed.SymbolOf(receiver) is Symbol.LambdaParam parameter && typed.TypeOf(receiver) is null
-                    && typed.FollowsARefusedPattern(parameter.Lambda),
+            AddModuleDiagnostics(moduleName, MemberSurfaceAnalyzer.Analyze(
+                hir[i], tables[moduleName], refusedHeads,
+                receiver => Hir.BoundModule.SymbolOf(receiver) is Hir.BoundPatternBinderSymbol binder
+                        && typed.FollowsARefusedPattern(binder.Binder)
+                    || Hir.BoundModule.SymbolOf(receiver) is Hir.BoundLambdaParameterSymbol parameter
+                        && receiver.Type is null && typed.FollowsARefusedPattern(parameter.Lambda),
                 reportedMembers,
                 precomputedEmitContext: sharedEmitContext));
         }
@@ -594,41 +574,36 @@ public sealed class SemanticAnalyzer
         foreach (var moduleIndex in TargetIndices())
             AddModuleDiagnostics(modules[moduleIndex].Name, slotOwnerArray[moduleIndex].Diagnostics);
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name, GenericCheckVisibilityAnalyzer.Analyze(module, writtenAnalyses.For(module)));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, GenericCheckVisibilityAnalyzer.Analyze(hir[i]));
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name, GuardCapabilityAnalyzer.Analyze(module));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, GuardCapabilityAnalyzer.Analyze(hir[i]));
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name,
-                AliasMixingAnalyzer.Analyze(module, tables[module.Name], writtenAnalyses.For(module)));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, AliasMixingAnalyzer.Analyze(hir[i]));
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name,
-                SurfaceRulesAnalyzer.ScalarLiteralSpellings(module, writtenAnalyses.For(module)));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, SurfaceRulesAnalyzer.ScalarLiteralSpellings(hir[i]));
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name,
-                OperatorAnalyzer.Analyze(module, tables[module.Name], writtenAnalyses.For(module)));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, OperatorAnalyzer.Analyze(hir[i]));
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name,
-                ScalarEqualityAnalyzer.Analyze(module, writtenAnalyses.For(module)));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, ScalarEqualityAnalyzer.Analyze(hir[i]));
 
-        foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name,
-                CallCapabilityAnalyzer.Analyze(module, writtenAnalyses.For(module)));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, CallCapabilityAnalyzer.Analyze(hir[i]));
 
-        foreach (var module in Targets())
+        foreach (var i in TargetIndices())
         {
-            var analysis = writtenAnalyses.For(module);
-            AddModuleDiagnostics(module.Name, VisibilityAnalyzer.InconsistentVisibility(module, analysis));
+            var moduleName = inputs[i].Name;
+            AddModuleDiagnostics(moduleName, VisibilityAnalyzer.InconsistentVisibility(hir[i]));
             var refusedAt = new HashSet<SourceLocation>(moduleDiagnostics
-                .Where(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error
+                .Where(d => d.ModuleName == moduleName && d.Diagnostic.Severity == DiagnosticSeverity.Error
                     && d.Diagnostic.Code != DiagnosticCodes.DeadContractMember)
                 .Select(d => d.Diagnostic.Location));
-            AddModuleDiagnostics(module.Name, VisibilityAnalyzer.PrivateReferences(module, analysis, refusedAt, projectOf));
+            AddModuleDiagnostics(moduleName, VisibilityAnalyzer.PrivateReferences(hir[i], refusedAt, projectOf));
         }
 
         var sourceErrors = moduleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error
@@ -700,8 +675,7 @@ public sealed class SemanticAnalyzer
                 var module = modules[i];
                 if (!moduleDiagnostics.Any(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error
                     && string.CompareOrdinal(d.Diagnostic.Code, "TRULIC3000") < 0))
-                    AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.ComplexityCeiling(
-                        modules[i], maximum, writtenAnalyses.For(modules[i])));
+                    AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.ComplexityCeiling(hir[i], maximum));
             }
         IReadOnlyList<PreconditionRewrite>[]? preconditionRewrites = null;
         if (preconditionAdvice)

@@ -46,4 +46,6 @@ internal static class FunctionSurface
     }
 
     internal static bool EmitsParameterlessMethod(FunctionDecl decl) => !FunctionArguments(decl).Any();
+
+    internal static bool EmitsParameterlessMethod(Hir.BoundFunctionDecl decl) => !FunctionArguments(decl).Any();
 }

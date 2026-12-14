@@ -1,5 +1,5 @@
+using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
@@ -12,93 +12,433 @@ namespace Trulic.Compiler.Analysis;
 
 public static class DivisionGuardAnalyzer
 {
+    private static readonly IReadOnlyDictionary<string, string> EmptyScope =
+        new Dictionary<string, string>(0, StringComparer.Ordinal);
+
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module) =>
         Analyze(module, new[] { module });
 
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
-        => Analyze(module, ModuleAnalysis.Build(module, allModules));
+    {
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        if (allModules is null) throw new ArgumentNullException(nameof(allModules));
+        return Analyze(HirBinder.Bind(module, allModules));
+    }
 
     internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
     {
-        if (module is null) throw new System.ArgumentNullException(nameof(module));
-        if (analysis is null) throw new System.ArgumentNullException(nameof(analysis));
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        if (analysis is null) throw new ArgumentNullException(nameof(analysis));
+        return Analyze(HirBinder.BindOver(module, analysis));
+    }
+
+    internal static IReadOnlyList<Diagnostic> Analyze(BoundModule hir)
+    {
+        if (hir is null) throw new ArgumentNullException(nameof(hir));
 
         var diagnostics = new List<Diagnostic>();
-        var codeRoots = CodeRootEnumerator.Enumerate(module, analysis.BuiltOver, boundaryParser: true).ToList();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        var analysis = hir.Analysis;
+        var codeRoots = new Dictionary<AstNode, CodeRoot>(ByIdentity.Instance);
+        foreach (var codeRoot in CodeRootEnumerator.Enumerate(analysis.Module, analysis.BuiltOver, boundaryParser: true))
+            if (!codeRoots.ContainsKey(codeRoot.Node))
+                codeRoots[codeRoot.Node] = codeRoot;
+
+        foreach (var (root, defaultScope) in HirRoots(hir))
         {
+            var hasCodeRoot = codeRoots.TryGetValue(root.Syntax, out var codeRoot);
+            var rootScope = hasCodeRoot ? codeRoot.Scope : defaultScope;
             // Where no `self` is in scope, a transition reads `self.Field` as the field `Field`: a guard and a divisor
             // then name the same read whether either writes it through `self` or by the field's name.
-            var byName = GuardFlow.EntryGuardsReadSelfFieldsByName(root);
-            var divisors = DivisorTypes.Of(root, analysis, byName);
-            GuardFlow.Walk(
-                divisors.WalkRoot, EntryFacts(root, codeRoots, analysis),
-                new Divisions(diagnostics, divisors, byName));
+            var byName = !rootScope.ContainsKey("self");
+            var entryFacts = hasCodeRoot ? EntryFacts(codeRoot, hir) : [];
+            WalkBound(root, entryFacts, hir.ScopeAt(root), hir, rootScope, byName, diagnostics);
         }
         return diagnostics;
     }
 
-    private static IReadOnlyList<AstNode> EntryFacts(
-        ExpressionRoot expressionRoot, IReadOnlyList<CodeRoot> codeRoots, ModuleAnalysis analysis)
+    private static List<BoundExpr> EntryFacts(CodeRoot codeRoot, BoundModule hir)
     {
-        foreach (var root in codeRoots)
+        var facts = new List<BoundExpr>();
+        if (codeRoot.Types is { } types)
         {
-            if (!ReferenceEquals(root.Node, expressionRoot.Node)) continue;
-
-            var facts = new List<AstNode>();
-            if (root.Types is { } types)
+            foreach (var input in types)
             {
-                foreach (var input in types)
+                foreach (var check in hir.Analysis.AliasChecksOf(input.Value))
                 {
-                    foreach (var check in analysis.AliasChecksOf(input.Value))
-                        foreach (var fact in GuardFlow.FactsOf(check.Condition))
-                            if (AsInput(fact, input.Key) is { } stated)
-                                facts.Add(stated);
+                    var boundCondition = hir.CheckOf(check).Condition;
+                    foreach (var fact in FactsOf(boundCondition))
+                        if (AsInput(fact, input.Key) is { } stated)
+                            facts.Add(stated);
                 }
             }
-            facts.AddRange(GuardFlow.EntryGuards(expressionRoot, codeRoots));
-            return facts;
         }
-        return System.Array.Empty<AstNode>();
+        foreach (var guard in codeRoot.InitialGuards)
+        {
+            var boundGuard = hir.Bind(guard.Node);
+            facts.AddRange(guard.Negated ? FactsOfNegated(boundGuard) : FactsOf(boundGuard));
+        }
+        return facts;
     }
 
-    private static AstNode? AsInput(AstNode fact, string name) => fact switch
+    private static BoundExpr? AsInput(BoundExpr fact, string name) => HirBinder.Unwrap(fact) switch
     {
-        IdentifierExpr { Name: "value" } id => new IdentifierExpr(name, id.Location),
-        LiteralExpr literal => literal,
-        UnaryExpr unary => AsInput(unary.Operand, name) is { } operand ? unary with { Operand = operand } : null,
-        BinaryExpr binary => AsInput(binary.Left, name) is { } left && AsInput(binary.Right, name) is { } right
+        BoundReference { Name: "value", SelfObject: null } id and not BoundFieldReference { WrittenWithSelf: true } =>
+            new BoundParameterReference(Synthesis.NoSyntax, id.Type, name, null)
+            {
+                Synthesized = true,
+                SynthesizedAt = id.Location,
+            },
+        BoundLiteral literal => literal,
+        BoundUnary unary => AsInput(unary.Operand, name) is { } operand ? unary with { Operand = operand } : null,
+        BoundBinary binary => AsInput(binary.Left, name) is { } left && AsInput(binary.Right, name) is { } right
             ? binary with { Left = left, Right = right }
             : null,
         _ => null,
     };
 
-    private sealed class Divisions(List<Diagnostic> diagnostics, DivisorTypes divisors, bool byName) : GuardFlow.Visitor
+    private static IEnumerable<(BoundNode Root, IReadOnlyDictionary<string, string> DefaultScope)> HirRoots(BoundModule hir)
     {
-        public override void Node(AstNode node, IReadOnlyList<AstNode> facts)
+        foreach (var decl in hir.Declarations)
         {
-            if (TryGetDivisor(node, out var divisor, out var isRemainder, byName))
-                CheckDivisor(
-                    node, byName ? SelfFieldReads.ByName(divisor) : divisor, isRemainder, ByName(facts),
-                    diagnostics, divisors);
+            switch (decl)
+            {
+                case BoundFunctionDecl fn:
+                    if (fn.Body is { } body)
+                        yield return (body, EmptyScope);
+                    foreach (var check in fn.Checks)
+                    {
+                        yield return (check.Condition, EmptyScope);
+                        yield return (check.Rejects, EmptyScope);
+                    }
+                    foreach (var verify in fn.Verify)
+                        foreach (var row in verify.Rows)
+                            foreach (var root in RowRoots(row, wholeRecord: false))
+                                yield return (root, EmptyScope);
+                    foreach (var forall in fn.Forall)
+                    {
+                        var forallScope = ForallScope(forall);
+                        if (forall.Where is { } where)
+                            yield return (where, forallScope);
+                        foreach (var row in forall.Rows)
+                            foreach (var root in RowRoots(row, wholeRecord: false))
+                                yield return (root, forallScope);
+                    }
+                    foreach (var param in fn.Parameters)
+                        foreach (var root in TagRoots(param.Tags))
+                            yield return (root, EmptyScope);
+                    break;
+
+                case BoundRecordDecl record:
+                    foreach (var check in record.Checks)
+                    {
+                        yield return (check.Condition, EmptyScope);
+                        yield return (check.Rejects, EmptyScope);
+                    }
+                    if (record.Transitions is { } recordTransitions)
+                        foreach (var root in TransitionRoots(recordTransitions))
+                            yield return root;
+                    foreach (var example in record.Examples)
+                        foreach (var field in example.Fields)
+                            yield return (field.Value, EmptyScope);
+                    foreach (var field in record.Fields)
+                        foreach (var root in TagRoots(field.Tags))
+                            yield return (root, EmptyScope);
+                    break;
+
+                case BoundUnionDecl { Transitions: { } unionTransitions }:
+                    foreach (var root in TransitionRoots(unionTransitions))
+                        yield return root;
+                    break;
+
+                case BoundTypeAliasDecl alias:
+                    foreach (var check in alias.Checks)
+                    {
+                        yield return (check.Condition, EmptyScope);
+                        yield return (check.Rejects, EmptyScope);
+                    }
+                    foreach (var verify in alias.Verify)
+                        foreach (var row in verify.Rows)
+                            foreach (var root in RowRoots(row, wholeRecord: false))
+                                yield return (root, EmptyScope);
+                    break;
+            }
+        }
+    }
+
+    private static IReadOnlyDictionary<string, string> ForallScope(BoundForall forall)
+    {
+        if (forall.Bindings.Length == 0)
+            return EmptyScope;
+        var scope = new Dictionary<string, string>(forall.Bindings.Length, StringComparer.Ordinal);
+        foreach (var binding in forall.Bindings)
+            scope[binding.Name] = binding.Type?.Name.Head ?? binding.Declared?.Head ?? "";
+        return scope;
+    }
+
+    private static IEnumerable<(BoundNode Root, IReadOnlyDictionary<string, string> DefaultScope)> TransitionRoots(
+        BoundTransitions transitions)
+    {
+        if (transitions.InitRecord is { } initFields)
+            foreach (var field in initFields)
+                yield return (field.Value, EmptyScope);
+
+        foreach (var entry in transitions.Entries)
+        {
+            foreach (var arrow in entry.Arrows)
+                foreach (var root in ArrowRoots(arrow))
+                    yield return (root, EmptyScope);
+            if (entry.Clauses is { } clauses)
+                foreach (var root in ArrowRoots(clauses))
+                    yield return (root, EmptyScope);
+            if (entry.OtherwiseRejects is { } otherwise)
+                yield return (otherwise, EmptyScope);
         }
 
-        // A pattern is read as written; only the facts that hold at it read `self.Field` by the field's name.
-        public override void Pattern(AstNode node, IReadOnlyList<AstNode> facts)
+        foreach (var group in transitions.Handles)
         {
-            facts = ByName(facts);
-            if (!TryGetDivisor(node, out var divisor, out var isRemainder)) return;
-            if (isRemainder && node is CallExpr { Target: QualifiedIdentifierExpr path }
-                && !divisors.RootTypes.ContainsKey(path.Parts[0]))
+            foreach (var fact in group.Facts)
+            {
+                foreach (var arrow in fact.Arrows)
+                    foreach (var root in ArrowRoots(arrow))
+                        yield return (root, EmptyScope);
+                if (fact.OtherwiseRejects is { } otherwise)
+                    yield return (otherwise, EmptyScope);
+            }
+        }
+
+        foreach (var verify in transitions.Verify)
+            foreach (var row in verify.Rows)
+                foreach (var root in RowRoots(row, transitions.WholeRecord))
+                    yield return (root, EmptyScope);
+
+        foreach (var forall in transitions.Forall)
+        {
+            var forallScope = ForallScope(forall);
+            if (forall.Where is { } where)
+                yield return (where, forallScope);
+            foreach (var row in forall.Rows)
+                foreach (var root in RowRoots(row, transitions.WholeRecord))
+                    yield return (root, forallScope);
+        }
+
+        foreach (var entry in transitions.Entries)
+            foreach (var param in entry.Parameters)
+                foreach (var root in TagRoots(param.Tags))
+                    yield return (root, EmptyScope);
+    }
+
+    private static IEnumerable<BoundNode> ArrowRoots(BoundTransitionArrow arrow)
+    {
+        if (arrow.Guard is { } guard)
+            yield return guard;
+        foreach (var check in arrow.Checks)
+        {
+            yield return check.Condition;
+            yield return check.Rejects;
+        }
+        if (!arrow.Inherited && arrow.Target is { } target)
+            yield return target;
+        foreach (var update in arrow.Updates)
+            yield return update.Value;
+    }
+
+    private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord)
+    {
+        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row.Written) : null;
+        foreach (var input in row.Inputs)
+        {
+            if (fromState is not null && ReferenceEquals(input.Syntax, fromState))
+                continue;
+            yield return input.Value;
+        }
+
+        var expected = row.Expectation;
+        if (expected.Equality is { } eq)
+            yield return eq;
+        if (expected.Rejects is { } rej)
+            yield return rej;
+        if (expected.Emits is { } emits)
+            foreach (var emitted in emits)
+                yield return emitted;
+        if (expected.PatternItems is { } items)
+        {
+            foreach (var item in items)
+            {
+                if (item.Field is { } field)
+                    yield return field;
+                if (item.Predicate is { } predicate)
+                    yield return predicate;
+            }
+        }
+        if (expected.TaggedWith is { } tags)
+            foreach (var root in TagRoots(tags))
+                yield return root;
+    }
+
+    private static IEnumerable<BoundNode> TagRoots(IEnumerable<BoundTag> tags)
+    {
+        foreach (var tag in tags)
+            foreach (var arg in tag.Arguments)
+                yield return arg.Value;
+    }
+
+    private static void WalkBound(
+        BoundNode node,
+        IReadOnlyList<BoundExpr> facts,
+        BoundScope? scope,
+        BoundModule hir,
+        IReadOnlyDictionary<string, string> rootScope,
+        bool byName,
+        List<Diagnostic> diagnostics)
+    {
+        if (node is BoundConversion conv)
+        {
+            WalkBound(conv.Operand, facts, scope, hir, rootScope, byName, diagnostics);
+            return;
+        }
+        if (node is BoundLanding landing)
+        {
+            WalkBound(landing.Operand, facts, scope, hir, rootScope, byName, diagnostics);
+            return;
+        }
+        if (node is BoundPresentRead present)
+        {
+            WalkBound(present.Operand, facts, scope, hir, rootScope, byName, diagnostics);
+            return;
+        }
+
+        var currentScope = hir.ScopeAt(node) ?? scope;
+
+        switch (node)
+        {
+            case BoundBlock block:
+                WalkBoundBlock(block, facts, currentScope, hir, rootScope, byName, diagnostics);
                 return;
-            if (divisors.RootNameIsKnownNonNumeric(divisor)) return;
-            if (ProvesNonZero(divisor, facts)) return;
-            Report(divisor, diagnostics);
+            case BoundConditional ife:
+                WalkBound(ife.Condition, facts, currentScope, hir, rootScope, byName, diagnostics);
+                WalkBound(ife.Then, ConcatBound(facts, FactsOf(ife.Condition)), currentScope, hir, rootScope, byName, diagnostics);
+                WalkBound(ife.Else, ConcatBound(facts, FactsOfNegated(ife.Condition)), currentScope, hir, rootScope, byName, diagnostics);
+                return;
+            case BoundMatch match:
+                WalkBound(match.Subject, facts, currentScope, hir, rootScope, byName, diagnostics);
+                foreach (var arm in match.Arms)
+                {
+                    WalkPattern(arm.Pattern, facts, rootScope, byName, diagnostics);
+                    var inside = DropShadowed(facts, arm.Pattern.Binders.Select(b => b.Name), byName);
+                    if (arm.Guard is { } guard)
+                    {
+                        WalkBound(guard, inside, currentScope, hir, rootScope, byName, diagnostics);
+                        WalkBound(arm.Body, ConcatBound(inside, FactsOf(guard)), currentScope, hir, rootScope, byName, diagnostics);
+                    }
+                    else
+                    {
+                        WalkBound(arm.Body, inside, currentScope, hir, rootScope, byName, diagnostics);
+                    }
+                }
+                return;
+            case BoundTable table:
+                foreach (var input in table.Inputs)
+                    WalkBound(input, facts, currentScope, hir, rootScope, byName, diagnostics);
+                foreach (var row in table.Rows)
+                {
+                    foreach (var pattern in row.Patterns)
+                        WalkPattern(pattern, facts, rootScope, byName, diagnostics);
+                    var bound = row.Patterns.SelectMany(p => p.Binders.Select(b => b.Name));
+                    WalkBound(row.Result, DropShadowed(facts, bound, byName), currentScope, hir, rootScope, byName, diagnostics);
+                }
+                return;
+            case BoundLambda lambda:
+                WalkBound(lambda.Body, DropShadowed(facts, [lambda.Parameter], byName), currentScope, hir, rootScope, byName, diagnostics);
+                return;
+            case BoundBinary { Operator: "&&" } conj:
+                WalkBound(conj.Left, facts, currentScope, hir, rootScope, byName, diagnostics);
+                WalkBound(conj.Right, ConcatBound(facts, FactsOf(conj.Left)), currentScope, hir, rootScope, byName, diagnostics);
+                return;
+            case BoundBinary { Operator: "||" } disj:
+                WalkBound(disj.Left, facts, currentScope, hir, rootScope, byName, diagnostics);
+                WalkBound(disj.Right, ConcatBound(facts, FactsOfNegated(disj.Left)), currentScope, hir, rootScope, byName, diagnostics);
+                return;
+            case BoundLet let:
+                WalkBound(let.Value, facts, currentScope, hir, rootScope, byName, diagnostics);
+                return;
+            case BoundReturn ret:
+                WalkBound(ret.Value, facts, currentScope, hir, rootScope, byName, diagnostics);
+                return;
+            case BoundReject rej:
+                WalkBound(rej.Error, facts, currentScope, hir, rootScope, byName, diagnostics);
+                return;
+            case BoundEmit emit:
+                WalkBound(emit.Event, facts, currentScope, hir, rootScope, byName, diagnostics);
+                return;
+            case BoundExpressionStatement es:
+                WalkBound(es.Expression, facts, currentScope, hir, rootScope, byName, diagnostics);
+                return;
+            case BoundIf ifs:
+                WalkBound(ifs.Condition, facts, currentScope, hir, rootScope, byName, diagnostics);
+                WalkBoundBlock(ifs.Then, ConcatBound(facts, FactsOf(ifs.Condition)), currentScope, hir, rootScope, byName, diagnostics);
+                if (ifs.Else is { } elseBlock)
+                    WalkBoundBlock(elseBlock, ConcatBound(facts, FactsOfNegated(ifs.Condition)), currentScope, hir, rootScope, byName, diagnostics);
+                return;
+            default:
+                foreach (var child in HirWalk.EvaluatedChildren(node))
+                    WalkBound(child, facts, currentScope, hir, rootScope, byName, diagnostics);
+                break;
         }
 
-        private IReadOnlyList<AstNode> ByName(IReadOnlyList<AstNode> facts) =>
-            byName && facts.Count > 0 ? facts.Select(SelfFieldReads.ByName).ToList() : facts;
+        if (TryGetDivisorBound(node, out var divisor, out var isRemainder, byName))
+            CheckDivisor(node, divisor, isRemainder, facts, currentScope, hir, rootScope, byName, diagnostics);
+    }
+
+    private static void WalkBoundBlock(
+        BoundBlock block,
+        IReadOnlyList<BoundExpr> facts,
+        BoundScope? scope,
+        BoundModule hir,
+        IReadOnlyDictionary<string, string> rootScope,
+        bool byName,
+        List<Diagnostic> diagnostics)
+    {
+        var current = new List<BoundExpr>(facts);
+        foreach (var stmt in block.Statements)
+        {
+            WalkBound(stmt, current, scope, hir, rootScope, byName, diagnostics);
+
+            if (stmt is BoundIf { Else: null } guard && Diverges(guard.Then))
+                current.AddRange(FactsOfNegated(guard.Condition));
+
+            if (stmt is BoundLet let)
+                current = new List<BoundExpr>(DropShadowed(current, [let.Name], byName));
+        }
+
+        if (block.Result is { } result)
+            WalkBound(result, current, scope, hir, rootScope, byName, diagnostics);
+    }
+
+    // A pattern is read as written; only the facts that hold at it read `self.Field` by the field's name.
+    private static void WalkPattern(
+        BoundPattern pattern,
+        IReadOnlyList<BoundExpr> facts,
+        IReadOnlyDictionary<string, string> rootScope,
+        bool byName,
+        List<Diagnostic> diagnostics)
+    {
+        foreach (var node in HirWalk.DescendantsAndSelf(pattern))
+        {
+            if (node is BoundConversion or BoundLanding or BoundPresentRead)
+                continue;
+            if (!TryGetDivisorBound(node, out var divisor, out var isRemainder, selfFieldsByName: false))
+                continue;
+            if (isRemainder && node is BoundCall call
+                && call.Syntax is CallExpr { Target: QualifiedIdentifierExpr path }
+                && !rootScope.ContainsKey(path.Parts[0]))
+                continue;
+            if (RootNameIsKnownNonNumeric(divisor, rootScope))
+                continue;
+            if (ProvesNonZero(divisor, facts, factByName: byName, divisorByName: false))
+                continue;
+            Report(divisor, byName: false, diagnostics);
+        }
     }
 
     /// <summary>Whether <paramref name="node"/> divides, and by what. Where <paramref name="selfFieldsByName"/> holds,
@@ -131,30 +471,262 @@ public static class DivisionGuardAnalyzer
         _ => null,
     };
 
-    private static void CheckDivisor(
-        AstNode division, AstNode divisor, bool isRemainder, IReadOnlyList<AstNode> facts,
-        List<Diagnostic> diagnostics, DivisorTypes divisors)
+    private static bool TryGetDivisorBound(
+        BoundNode node, out BoundExpr divisor, out bool isRemainder, bool selfFieldsByName)
     {
-        if (isRemainder && divisors.SkipsRemainder(division))
-            return;
-
-        if (divisors.IsKnownNonNumeric(division, divisor))
-            return;
-
-        if (ProvesNonZero(divisor, facts))
-            return;
-
-        Report(divisor, diagnostics);
+        if (node is BoundBinary { Operator: "/" } div)
+        {
+            divisor = div.Right;
+            isRemainder = false;
+            return true;
+        }
+        if (node is BoundCall { Arguments.Length: 1 } call
+            && RemainderCalleeNameBound(call.Callee, selfFieldsByName) is not null)
+        {
+            divisor = call.Arguments[0];
+            isRemainder = true;
+            return true;
+        }
+        divisor = null!;
+        isRemainder = false;
+        return false;
     }
 
-    private static void Report(AstNode divisor, List<Diagnostic> diagnostics)
+    private static string? RemainderCalleeNameBound(BoundExpr callee, bool selfFieldsByName) =>
+        HirBinder.Unwrap(callee) switch
+        {
+            BoundMemberAccess { Member: "mod" or "rem" } member => member.Member,
+            BoundPath { Parts.Length: >= 2 } path when path.Parts[^1] is "mod" or "rem" => path.Parts[^1],
+            BoundFieldReference { WrittenWithSelf: true, Name: "mod" or "rem" } selfField when !selfFieldsByName => selfField.Name,
+            BoundReference { SelfObject: not null, Name: "mod" or "rem" } selfRef when !selfFieldsByName => selfRef.Name,
+            BoundReference { Syntax: QualifiedIdentifierExpr { Parts: ["self", var m] } } when !selfFieldsByName && m is "mod" or "rem" => m,
+            _ => null,
+        };
+
+    private static void CheckDivisor(
+        BoundNode division,
+        BoundExpr divisor,
+        bool isRemainder,
+        IReadOnlyList<BoundExpr> facts,
+        BoundScope? scope,
+        BoundModule hir,
+        IReadOnlyDictionary<string, string> rootScope,
+        bool byName,
+        List<Diagnostic> diagnostics)
     {
-        var rendered = Formatter.FormatExpression(AstFragmentText.Expression(divisor));
+        if (isRemainder && division is BoundCall call && ShouldSkipRemainder(call, scope, hir))
+            return;
+
+        if (IsKnownNonNumeric(divisor, byName, rootScope, hir.Analysis))
+            return;
+
+        if (ProvesNonZero(divisor, facts, factByName: byName, divisorByName: byName))
+            return;
+
+        Report(divisor, byName, diagnostics);
+    }
+
+    private static bool ShouldSkipRemainder(BoundCall call, BoundScope? scope, BoundModule hir)
+    {
+        var analysis = hir.Analysis;
+        var callee = HirBinder.Unwrap(call.Callee);
+        var memberName = RemainderCalleeNameBound(callee, selfFieldsByName: false);
+        if (memberName is null)
+            return true;
+
+        if (call.Target is BoundDeclarationSymbol or BoundVariantSymbol)
+            return true;
+
+        BoundType? receiver;
+        switch (callee)
+        {
+            case BoundMemberAccess member:
+                receiver = call.ReceiverType ?? ReceiverTypeOf(member.Object, scope, hir);
+                break;
+            case BoundPath { Parts.Length: >= 2 } path:
+                if (!PathHeadsAValue(path, scope, hir))
+                    return true;
+                receiver = call.ReceiverType ?? PathPrefixType(path, path.Parts.Length - 1, scope, hir);
+                break;
+            case BoundFieldReference { WrittenWithSelf: true }
+                or BoundReference { SelfObject: not null }
+                or BoundReference { Syntax: QualifiedIdentifierExpr { Parts: ["self", _] } }:
+                if (scope is null || !HasInScope(scope, "self"))
+                    return true;
+                receiver = call.ReceiverType ?? NamedType(scope, "self", analysis);
+                break;
+            default:
+                return true;
+        }
+
+        if (receiver is not null && analysis.DeclaresMember(receiver, memberName))
+            return true;
+
+        var signature = IntrinsicCallSignatures.Named(memberName)
+            .FirstOrDefault(candidate => candidate.Arity == call.Arguments.Length);
+        if (signature is null)
+            return true;
+
+        var resolvedReceiver = receiver is null
+            ? null
+            : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis);
+        if (receiver is not null && resolvedReceiver is null)
+            return true;
+
+        if (call.Arguments.Length == 1)
+        {
+            var arg = HirBinder.Unwrap(call.Arguments[0]);
+            var argType = ReceiverTypeOf(arg, scope, hir);
+            if (resolvedReceiver is not null)
+            {
+                var slots = IntrinsicCallSignatures.ArgumentSlots(signature, resolvedReceiver, analysis);
+                var slot = slots.Count == 1 ? slots[0] : null;
+                if (argType is not null)
+                {
+                    var conversion = slot is null
+                        ? null
+                        : ConversionLattice.Spelling(
+                            analysis.Facts.ConversionChecked(arg.Syntax, argType, slot)
+                            ?? ConversionLattice.Between(argType, slot, analysis), argType, slot, analysis)
+                        ?? (IntrinsicCallSignatures.ConstantSpellsSlot(arg.Syntax, slot, analysis)
+                            ? ConversionLattice.Spelling(Conversion.None.Instance, slot, slot, analysis)
+                            : null);
+                    if (conversion is null)
+                        return true;
+                }
+                if (slot is not null
+                    && IntrinsicCallAnalyzer.BranchArgumentMismatches(arg.Syntax, slot, analysis).Any())
+                    return true;
+            }
+            else if (argType is not null
+                && analysis.ResolveBaseType(argType)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" } })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool PathHeadsAValue(BoundPath path, BoundScope? scope, BoundModule hir)
+    {
+        if (path.Head is BoundParameterSymbol or BoundLocalSymbol or BoundLambdaParameterSymbol
+            or BoundPatternBinderSymbol or BoundForallBinderSymbol or BoundFieldSymbol or BoundCapabilitySymbol)
+            return true;
+        if (scope is not null && HasInScope(scope, path.Parts[0]))
+            return true;
+        if (path.Parts.Length >= 3 && path.Parts[0] == "self"
+            && scope is not null && !HasInScope(scope, "self") && HasInScope(scope, path.Parts[1]))
+            return true;
+        return hir.PathValueRootOf(path) is { } root && root.Parts < path.Parts.Length;
+    }
+
+    private static bool HasInScope(BoundScope scope, string name) =>
+        scope.Types.ContainsKey(name) || scope.BoundTypes.ContainsKey(name) || scope.Binders.Contains(name);
+
+    private static BoundType? NamedType(BoundScope scope, string name, ModuleAnalysis analysis) =>
+        scope.BoundTypes.TryGetValue(name, out var bound) ? bound
+        : scope.Types.TryGetValue(name, out var written) ? analysis.BindType(written)
+        : null;
+
+    private static BoundType? ReceiverTypeOf(BoundExpr expr, BoundScope? scope, BoundModule hir)
+    {
+        var unwrapped = HirBinder.Unwrap(expr);
+        if (unwrapped.Type is { } direct)
+            return direct;
+        if (unwrapped is BoundReference { SelfObject: null } id && scope is not null)
+            return NamedType(scope, id.Name, hir.Analysis);
+        return null;
+    }
+
+    private static BoundType? PathPrefixType(BoundPath path, int index, BoundScope? scope, BoundModule hir)
+    {
+        if (hir.PathPrefixTypeOf(path, index) is { } known)
+            return known;
+        if (index == 1)
+            return scope is not null ? NamedType(scope, path.Parts[0], hir.Analysis) : null;
+
+        BoundType? current = null;
+        var start = 0;
+        if (scope is not null && NamedType(scope, path.Parts[0], hir.Analysis) is { } head)
+        {
+            current = head;
+            start = 1;
+        }
+        else if (path.Parts[0] == "self" && index >= 2 && scope is not null && !HasInScope(scope, "self")
+            && NamedType(scope, path.Parts[1], hir.Analysis) is { } selfHead)
+        {
+            current = selfHead;
+            start = 2;
+        }
+        else if (hir.PathValueRootOf(path) is { } root && root.Parts <= index)
+        {
+            current = root.Type;
+            start = root.Parts;
+        }
+        for (var i = start; i < index && current is not null; i++)
+            current = hir.MemberTypeOf(current, path.Parts[i]);
+        return current;
+    }
+
+    private static bool IsKnownNonNumeric(
+        BoundExpr divisor, bool byName, IReadOnlyDictionary<string, string> rootScope, ModuleAnalysis analysis)
+    {
+        var unwrapped = HirBinder.Unwrap(divisor);
+        if (unwrapped is not BoundReference reference)
+            return false;
+
+        var isSelfRead = unwrapped is BoundFieldReference { WrittenWithSelf: true }
+            || reference.SelfObject is not null
+            || reference.Syntax is QualifiedIdentifierExpr { Parts: ["self", _] };
+        if (isSelfRead && !byName)
+            return false;
+
+        var rebound = unwrapped is BoundLocalReference or BoundBinderReference;
+        if (unwrapped.Type is { } type)
+            return IsGovernedNonNumericType(type, rebound, analysis);
+
+        if (rebound)
+            return false;
+        return rootScope.TryGetValue(reference.Name, out var declared) && IsGovernedNonNumericName(declared);
+    }
+
+    private static bool RootNameIsKnownNonNumeric(BoundExpr divisor, IReadOnlyDictionary<string, string> rootScope)
+    {
+        var unwrapped = HirBinder.Unwrap(divisor);
+        if (unwrapped is not BoundReference reference
+            || unwrapped is BoundFieldReference { WrittenWithSelf: true }
+            || reference.SelfObject is not null
+            || reference.Syntax is QualifiedIdentifierExpr { Parts: ["self", _] })
+            return false;
+        return rootScope.TryGetValue(reference.Name, out var declared) && IsGovernedNonNumericName(declared);
+    }
+
+    private static bool IsGovernedNonNumericType(BoundType type, bool rebound, ModuleAnalysis analysis)
+    {
+        if (rebound && HirReader.IsAggregateBuiltIn(type, analysis))
+            return true;
+        if (type.Identity is not BoundTypeIdentity.BuiltIn { Name: var name })
+            return false;
+        return IsGovernedNonNumericName(name);
+    }
+
+    private static bool IsGovernedNonNumericName(string? name) =>
+        HirReader.IsAggregateName(name)
+        || name is not null
+           && ConversionLattice.Governs(name, name)
+           && !ConversionLattice.IsNumeric(name);
+
+    private static void Report(BoundExpr divisor, bool byName, List<Diagnostic> diagnostics)
+    {
+        var unwrapped = HirBinder.Unwrap(divisor);
+        var spelled = byName ? SelfFieldReads.ByName(unwrapped.Syntax) : unwrapped.Syntax;
+        var rendered = Formatter.FormatExpression(AstFragmentText.Expression(spelled));
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.DivisionByZeroNotGuarded,
             $"divisor `{rendered}` is not guaranteed to be non-zero, so this division can throw at runtime",
             DiagnosticSeverity.Error,
-            divisor.Location)
+            unwrapped.Location)
         {
             Help = $"guard it with a precondition such as `check {rendered} != 0 rejects MathError.DivideByZero`, " +
                    $"or an early return `if {rendered} == 0 {{ reject MathError.DivideByZero }}` before dividing — " +
@@ -167,125 +739,30 @@ public static class DivisionGuardAnalyzer
         });
     }
 
-    private readonly record struct SiteBinders(
-        ISet<string> Rebound, IReadOnlyDictionary<string, string> Types, bool SkipRemainder);
-
-    private readonly record struct DivisorTypes(
-        IReadOnlyDictionary<string, string> RootTypes,
-        IReadOnlyDictionary<AstNode, SiteBinders> At,
-        AstNode WalkRoot)
-    {
-        public static DivisorTypes Of(ExpressionRoot root, ModuleAnalysis analysis, bool byName)
-        {
-            var at = new Dictionary<AstNode, SiteBinders>(ByIdentity.Instance);
-            var sites = HirReader.After.Collect(root, analysis, node => TryGetDivisor(node, out _, out _, byName));
-            foreach (var site in sites)
-            {
-                var skipRemainder = site.Node is CallExpr && ShouldSkipRemainder(site, analysis);
-                at[site.Node] = new SiteBinders(site.Binders, ArithmeticScope(site, analysis), skipRemainder);
-            }
-
-            return new DivisorTypes(root.Scope, at, sites.Count == 0 ? root.Node : sites[0].Root);
-        }
-
-        private static bool ShouldSkipRemainder(BoundSite site, ModuleAnalysis analysis)
-        {
-            var attempt = IntrinsicOperations.Resolve(site, analysis);
-            if (attempt is null)
-                return true;
-            if (attempt.Receiver is not null && attempt.ResolvedReceiver is null)
-                return true;
-            if (attempt.ArgumentTypes.Count == 1)
-            {
-                if (attempt.ResolvedReceiver is not null)
-                {
-                    if (attempt.ArgumentTypes[0] is not null
-                        && attempt.Conversions.Count == 1
-                        && attempt.Conversions[0] is null)
-                        return true;
-                    if (attempt.ArgumentSlots.Count == 1
-                        && attempt.ArgumentSlots[0] is { } slot
-                        && IntrinsicCallAnalyzer.BranchArgumentMismatches(attempt.Arguments[0], slot, analysis).Any())
-                        return true;
-                }
-                else if (attempt.ArgumentTypes[0] is { } argType
-                    && analysis.ResolveBaseType(argType)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" } })
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        private static Dictionary<string, string> ArithmeticScope(
-            BoundSite site, ModuleAnalysis analysis)
-        {
-            var scope = new Dictionary<string, string>(System.StringComparer.Ordinal);
-            foreach (var pair in site.Scope) scope[pair.Key] = pair.Value;
-            foreach (var pair in site.BoundTypes)
-                if (HirReader.AggregateName(pair.Value, analysis) is { } aggregate)
-                    scope[pair.Key] = aggregate;
-            return scope;
-        }
-
-        private sealed class ByIdentity : IEqualityComparer<AstNode>
-        {
-            public static readonly ByIdentity Instance = new();
-            public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
-            public int GetHashCode(AstNode obj) =>
-                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
-        }
-
-        public bool SkipsRemainder(AstNode division) =>
-            At.TryGetValue(division, out var site) && site.SkipRemainder;
-
-        public bool IsKnownNonNumeric(AstNode division, AstNode divisor)
-        {
-            if (divisor is not IdentifierExpr id) return false;
-
-            if (!At.TryGetValue(division, out var site)) return false;
-
-            return IsGovernedNonNumeric(
-                site.Rebound.Contains(id.Name)
-                    ? Lookup(site.Types, id.Name)
-                    : Lookup(RootTypes, id.Name));
-        }
-
-        public bool RootNameIsKnownNonNumeric(AstNode divisor) =>
-            divisor is IdentifierExpr id && IsGovernedNonNumeric(Lookup(RootTypes, id.Name));
-
-        private static string? Lookup(IReadOnlyDictionary<string, string> types, string name) =>
-            types.TryGetValue(name, out var declared) ? declared : null;
-
-        private static bool IsGovernedNonNumeric(string? name) =>
-            HirReader.IsAggregateName(name)
-            || name is not null
-               && ConversionLattice.Governs(name, name)
-               && !ConversionLattice.IsNumeric(name);
-    }
-
-    private static bool ProvesNonZero(AstNode divisor, IReadOnlyList<AstNode> facts)
+    private static bool ProvesNonZero(
+        BoundExpr divisor, IReadOnlyList<BoundExpr> facts, bool factByName, bool divisorByName)
     {
         // A non-zero numeric literal (or its negation) divides safely.
         if (AsNumericLiteral(divisor) is { } literal && literal != 0)
             return true;
 
-        return facts.Any(f => FactProvesNonZero(f, divisor));
+        return facts.Any(f => FactProvesNonZero(f, divisor, factByName, divisorByName));
     }
 
-    private static bool FactProvesNonZero(AstNode fact, AstNode divisor)
+    private static bool FactProvesNonZero(
+        BoundExpr fact, BoundExpr divisor, bool factByName, bool divisorByName)
     {
-        if (fact is not BinaryExpr cmp)
+        if (HirBinder.Unwrap(fact) is not BoundBinary cmp)
             return false;
 
         string op;
         Trulic.Runtime.Rational k;
-        if (SameExpr(cmp.Left, divisor) && AsNumericLiteral(cmp.Right) is { } kr)
+        if (SameExpr(cmp.Left, divisor, factByName, divisorByName) && AsNumericLiteral(cmp.Right) is { } kr)
         {
             op = cmp.Operator;
             k = kr;
         }
-        else if (SameExpr(cmp.Right, divisor) && AsNumericLiteral(cmp.Left) is { } kl)
+        else if (SameExpr(cmp.Right, divisor, factByName, divisorByName) && AsNumericLiteral(cmp.Left) is { } kl)
         {
             op = ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.MirrorComparison(cmp.Operator);
             k = kl;
@@ -298,36 +775,176 @@ public static class DivisionGuardAnalyzer
         return ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.GuardExcludesZero(op, k.Numerator.Sign);
     }
 
-    private static Trulic.Runtime.Rational? AsNumericLiteral(AstNode node)
+    private static Trulic.Runtime.Rational? AsNumericLiteral(BoundExpr node)
     {
-        if (node is UnaryExpr { Operator: "-" } neg && AsNumericLiteral(neg.Operand) is { } inner) return -inner;
-        if (node is not LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } literal) return null;
-        try { return Trulic.Runtime.Rational.ParseExact(literal.RawValue); }
+        node = HirBinder.Unwrap(node);
+        if (node is BoundUnary { Operator: "-" } neg && AsNumericLiteral(neg.Operand) is { } inner) return -inner;
+        if (node is not BoundLiteral { Kind: LiteralKind.Integer or LiteralKind.Decimal } literal) return null;
+        try { return Trulic.Runtime.Rational.ParseExact(literal.Value); }
         catch (FormatException) { return null; }
     }
 
-    private static bool SameExpr(AstNode? a, AstNode? b)
+    private static bool SameExpr(BoundExpr? a, BoundExpr? b, bool aByName, bool bByName)
     {
-        if (a is null || b is null || a.GetType() != b.GetType()) return false;
+        if (a is null || b is null) return false;
+        a = HirBinder.Unwrap(a);
+        b = HirBinder.Unwrap(b);
+
+        if (IdentifierName(a, aByName) is { } leftId && IdentifierName(b, bByName) is { } rightId)
+            return leftId == rightId;
+
+        if (MemberAccessParts(a, aByName) is { } leftMember && MemberAccessParts(b, bByName) is { } rightMember)
+            return leftMember.Member == rightMember.Member
+                && SameExpr(leftMember.Object, rightMember.Object, aByName, bByName);
 
         return (a, b) switch
         {
-            (IdentifierExpr x, IdentifierExpr y) => x.Name == y.Name,
-            (LiteralExpr x, LiteralExpr y) => x.Kind == y.Kind && x.RawValue == y.RawValue,
-            (MemberAccessExpr x, MemberAccessExpr y) => x.MemberName == y.MemberName && SameExpr(x.Object, y.Object),
-            (IndexExpr x, IndexExpr y) => SameExpr(x.Collection, y.Collection) && SameExpr(x.Index, y.Index),
-            (UnaryExpr x, UnaryExpr y) => x.Operator == y.Operator && SameExpr(x.Operand, y.Operand),
-            (BinaryExpr x, BinaryExpr y) => x.Operator == y.Operator && SameExpr(x.Left, y.Left) && SameExpr(x.Right, y.Right),
-            (CallExpr x, CallExpr y) => SameExpr(x.Target, y.Target) && SameArgs(x.Arguments, y.Arguments),
+            (BoundLiteral x, BoundLiteral y) => x.Kind == y.Kind && x.Value == y.Value,
+            (BoundIndex x, BoundIndex y) =>
+                SameExpr(x.Collection, y.Collection, aByName, bByName)
+                && SameExpr(x.Index, y.Index, aByName, bByName),
+            (BoundUnary x, BoundUnary y) =>
+                x.Operator == y.Operator && SameExpr(x.Operand, y.Operand, aByName, bByName),
+            (BoundBinary x, BoundBinary y) =>
+                x.Operator == y.Operator
+                && SameExpr(x.Left, y.Left, aByName, bByName)
+                && SameExpr(x.Right, y.Right, aByName, bByName),
+            (BoundCall x, BoundCall y) =>
+                SameExpr(x.Callee, y.Callee, aByName, bByName)
+                && SameArgs(x.Arguments, y.Arguments, aByName, bByName),
             _ => false,
         };
     }
 
-    private static bool SameArgs(IReadOnlyList<AstNode> a, IReadOnlyList<AstNode> b)
+    private static string? IdentifierName(BoundExpr expr, bool byName) => expr switch
+    {
+        BoundFieldReference { WrittenWithSelf: true, Syntax: IdentifierExpr, Name: var name } => name,
+        BoundFieldReference { WrittenWithSelf: true, Name: var field } => byName ? field : null,
+        BoundReference { SelfObject: not null, Name: var field } => byName ? field : null,
+        BoundReference { Syntax: QualifiedIdentifierExpr { Parts: ["self", var field] } } => byName ? field : null,
+        BoundReference reference => reference.Name,
+        _ => null,
+    };
+
+    private static (BoundExpr Object, string Member)? MemberAccessParts(BoundExpr expr, bool byName) => expr switch
+    {
+        BoundMemberAccess member => (member.Object, member.Member),
+        BoundReference { SelfObject: { } self, Name: var member } when !byName => (self, member),
+        _ => null,
+    };
+
+    private static bool SameArgs(IReadOnlyList<BoundExpr> a, IReadOnlyList<BoundExpr> b, bool aByName, bool bByName)
     {
         if (a.Count != b.Count) return false;
         for (var i = 0; i < a.Count; i++)
-            if (!SameExpr(a[i], b[i])) return false;
+            if (!SameExpr(a[i], b[i], aByName, bByName)) return false;
         return true;
+    }
+
+    private static IReadOnlyList<BoundExpr> FactsOf(BoundExpr cond) => HirBinder.Unwrap(cond) switch
+    {
+        BoundBinary { Operator: "&&" } bin => FactsOf(bin.Left).Concat(FactsOf(bin.Right)).ToList(),
+        BoundUnary { Operator: "!" } not => FactsOfNegated(not.Operand),
+        BoundBinary { Operator: "||" } => [],
+        var unwrapped => [unwrapped],
+    };
+
+    private static IReadOnlyList<BoundExpr> FactsOfNegated(BoundExpr cond) => HirBinder.Unwrap(cond) switch
+    {
+        BoundBinary cmp when Flip(cmp.Operator) is { } flipped => [cmp with { Operator = flipped }],
+        BoundUnary { Operator: "!" } not => FactsOf(not.Operand),
+        BoundBinary { Operator: "||" } bin => FactsOfNegated(bin.Left).Concat(FactsOfNegated(bin.Right)).ToList(),
+        _ => [],
+    };
+
+    private static string? Flip(string op) => op switch
+    {
+        ">=" => "<",
+        ">" => "<=",
+        "<" => ">=",
+        "<=" => ">",
+        "==" => "!=",
+        "!=" => "==",
+        _ => null,
+    };
+
+    private static bool Diverges(BoundBlock block)
+    {
+        if (block.Result is not null || block.Statements.Length == 0)
+            return false;
+        return block.Statements[^1] switch
+        {
+            BoundReturn or BoundReject => true,
+            BoundIf { Else: { } elseBlock } ifs => Diverges(ifs.Then) && Diverges(elseBlock),
+            _ => false,
+        };
+    }
+
+    private static IReadOnlyList<BoundExpr> DropShadowed(
+        IReadOnlyList<BoundExpr> facts, IEnumerable<string> bound, bool byName)
+    {
+        var names = new List<string>(bound);
+        if (names.Count == 0 || facts.Count == 0) return facts;
+        var kept = new List<BoundExpr>(facts.Count);
+        foreach (var fact in facts)
+        {
+            var shadowed = false;
+            foreach (var name in names)
+                if (ReferencesName(fact, name, byName)) { shadowed = true; break; }
+            if (!shadowed) kept.Add(fact);
+        }
+        return kept;
+    }
+
+    private static bool ReferencesName(BoundNode node, string name, bool byName)
+    {
+        foreach (var current in HirWalk.DescendantsAndSelf(node))
+        {
+            switch (current)
+            {
+                case BoundFieldReference { WrittenWithSelf: true } selfField:
+                    if (string.Equals("self", name, StringComparison.Ordinal)
+                        || byName && string.Equals(selfField.Name, name, StringComparison.Ordinal))
+                        return true;
+                    break;
+                case BoundReference { SelfObject: not null } selfRef:
+                    if (string.Equals("self", name, StringComparison.Ordinal)
+                        || byName && string.Equals(selfRef.Name, name, StringComparison.Ordinal))
+                        return true;
+                    break;
+                case BoundReference { Syntax: QualifiedIdentifierExpr { Parts: ["self", var field] } }:
+                    if (string.Equals("self", name, StringComparison.Ordinal)
+                        || byName && string.Equals(field, name, StringComparison.Ordinal))
+                        return true;
+                    break;
+                case BoundReference reference:
+                    if (string.Equals(reference.Name, name, StringComparison.Ordinal))
+                        return true;
+                    break;
+                case BoundPath { Parts.Length: > 0 } path:
+                    if (string.Equals(path.Parts[0], name, StringComparison.Ordinal)
+                        || byName && path.Parts.Length >= 2 && path.Parts[0] == "self"
+                           && string.Equals(path.Parts[1], name, StringComparison.Ordinal))
+                        return true;
+                    break;
+            }
+        }
+        return false;
+    }
+
+    private static IReadOnlyList<BoundExpr> ConcatBound(IReadOnlyList<BoundExpr> a, IReadOnlyList<BoundExpr> b)
+    {
+        if (b.Count == 0) return a;
+        var list = new List<BoundExpr>(a);
+        list.AddRange(b);
+        return list;
+    }
+
+    private sealed class ByIdentity : IEqualityComparer<AstNode>
+    {
+        public static readonly ByIdentity Instance = new();
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(AstNode obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 }

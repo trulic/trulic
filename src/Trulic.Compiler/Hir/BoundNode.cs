@@ -70,6 +70,17 @@ internal abstract record BoundNode(AstNode Syntax)
         ? this is BoundPath path ? path.Parts : null
         : Syntax is QualifiedIdentifierExpr dotted ? dotted.Parts : null;
 
+    /// <summary>The span of part <paramref name="index"/> when the construct is written as a dotted name with
+    /// recorded part spans; null otherwise.</summary>
+    public NameSpan? WrittenPartSpan(int index) => Synthesized
+        ? null
+        : Syntax switch
+        {
+            QualifiedIdentifierExpr dotted => dotted.PartSpan(index),
+            FieldAssignment { PartSpans: { } spans } when (uint)index < (uint)spans.Count => spans[index],
+            _ => null,
+        };
+
     /// <summary>The parts of the dotted name a call is written to, such as <c>Status.Rejected</c> in
     /// <c>Status.Rejected(reason)</c>; null for any other form.</summary>
     public IReadOnlyList<string>? WrittenCallPath => Synthesized

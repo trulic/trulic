@@ -283,5 +283,56 @@ internal static class HirWalk
         }
     }
 
+    public static IEnumerable<BoundNode> EvaluatedDescendantsAndSelf(BoundNode node)
+    {
+        var pending = new Stack<BoundNode>();
+        pending.Push(node);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            yield return current;
+            var children = EvaluatedChildren(current).ToList();
+            for (var i = children.Count - 1; i >= 0; i--)
+                pending.Push(children[i]);
+        }
+    }
+
+    public static IEnumerable<BoundNode> EvaluatedChildren(BoundNode node)
+    {
+        switch (node)
+        {
+            case BoundMatch match:
+                yield return match.Subject;
+                foreach (var arm in match.Arms)
+                {
+                    if (arm.Guard is not null) yield return arm.Guard;
+                    yield return arm.Body;
+                }
+                break;
+            case BoundTable table:
+                foreach (var input in table.Inputs) yield return input;
+                foreach (var row in table.Rows) yield return row.Result;
+                break;
+            case BoundRecord record:
+                foreach (var field in record.Fields) yield return field;
+                break;
+            case BoundMap map:
+                foreach (var entry in map.Entries) yield return entry;
+                break;
+            case BoundLet let:
+                yield return let.Value;
+                break;
+            case BoundPattern:
+            case BoundTypeRef:
+            case BoundTag:
+                break;
+            default:
+                foreach (var child in Children(node))
+                    if (child is not (BoundPattern or BoundTypeRef or BoundTag))
+                        yield return child;
+                break;
+        }
+    }
+
     private static IEnumerable<BoundNode> Concat(params IEnumerable<BoundNode>[] lists) => lists.SelectMany(list => list);
 }
