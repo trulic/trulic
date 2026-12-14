@@ -161,7 +161,8 @@ public static class CodeGenPipeline
         bool Emits(int k) => emitOnly is null || emitOnly.Contains(orderedModules[k].Name);
 
         var moduleLookup = CSharpEmitter.BuildModuleLookup(orderedModules);
-        var eventUnionNames = CSharpEmitter.BuildEventUnionNames(orderedModules);
+        var analyses = Analysis.ModuleAnalysisSet.Build(orderedModules);
+        var eventUnionNames = Analysis.IntentInferrer.InferEventUnionNames(orderedModules, analyses.For, out _);
         var calleeEmits = Analysis.ModuleVisibility.BuildCalleeEmits(orderedModules);
         var emitManifests = mode != EmitMode.Production;
         var targetHashes = emitManifests && computeLogicHashes && orderedModules.Any(ManifestSurface.HasVerifyRows)
@@ -182,7 +183,8 @@ public static class CodeGenPipeline
                 var module = orderedModules[k];
                 var sourceFile = orderedPaths[k];
                 prepared[k] = CSharpEmitter.Prepare(
-                    module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits);
+                    module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
+                    precomputedAnalysis: analyses.For(module));
                 if (manifests is not null)
                     manifests[k] = new List<(string HintName, string SourceText)>(
                         ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, prepared[k]));
@@ -213,7 +215,8 @@ public static class CodeGenPipeline
                 var module = orderedModules[k];
                 var sourceFile = orderedPaths[k];
                 var prep = CSharpEmitter.Prepare(
-                    module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits);
+                    module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
+                    precomputedAnalysis: analyses.For(module));
 
                 foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prep, branches, isProductionEmit, keepAllCheckParameters))
                 {

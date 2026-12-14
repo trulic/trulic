@@ -29,6 +29,8 @@ public static class RejectionRowAnalyzer
     internal static IEnumerable<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules, ModuleAnalysis? analysis)
     {
+        if (!HasRejectionRows(module))
+            yield break;
         var names = RejectionScope.For(module, scopeModules);
         var slots = NumericNarrowingAnalyzer.VisibleAliases.For(module, scopeModules);
         var typed = new Lazy<ModuleAnalysis>(() => analysis
@@ -331,18 +333,66 @@ public static class RejectionRowAnalyzer
         _ => null,
     };
 
-    private static IEnumerable<Row> Rows(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl> scopeModules,
-        RejectionScope names,
-        Lazy<ModuleAnalysis> analysis)
+    private static bool HasRejectionRows(ModuleDecl module)
     {
         foreach (var decl in module.Declarations)
         {
             switch (decl)
             {
                 case FunctionDecl fn:
+                    foreach (var assertion in VariantConstructionAnalyzer.AssertionsOf(fn))
+                        if (assertion.Expected.RejectsValue is not null)
+                            return true;
+                    break;
+                case TypeAliasDecl alias:
+                    foreach (var block in alias.VerifyBlocks)
+                        foreach (var assertion in block.Assertions)
+                            if (assertion.Expected.RejectsValue is not null)
+                                return true;
+                    break;
+                case ShapeDecl { Transitions: { VerifyBlocks.Count: > 0 } st }:
+                    if (HasTransitionRejectionRows(st)) return true;
+                    break;
+                case EntityDecl { Transitions: { VerifyBlocks.Count: > 0 } et }:
+                    if (HasTransitionRejectionRows(et)) return true;
+                    break;
+                case UnionDecl { Transitions: { VerifyBlocks.Count: > 0 } ut }:
+                    if (HasTransitionRejectionRows(ut)) return true;
+                    break;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasTransitionRejectionRows(TransitionsBlock block)
+    {
+        foreach (var vb in block.VerifyBlocks)
+            foreach (var assertion in vb.Assertions)
+                if (assertion.Expected.RejectsValue is not null)
+                    return true;
+        return false;
+    }
+
+    private static IEnumerable<Row> Rows(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl> scopeModules,
+        RejectionScope names,
+        Lazy<ModuleAnalysis> analysis)
+    {
+        Func<string, UnionDecl?>? unionsIn = null;
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case FunctionDecl fn:
                 {
+                    if (fn.VerifyBlocks.Count == 0 && fn.ForallBlocks.Count == 0)
+                        break;
+                    var hasRejects = false;
+                    foreach (var assertion in VariantConstructionAnalyzer.AssertionsOf(fn))
+                        if (assertion.Expected.RejectsValue is not null) { hasRejects = true; break; }
+                    if (!hasRejects)
+                        break;
                     var channels = RejectionChannels.Of(fn, names.Domains);
                     var throwingCheck = channels.IsEmpty && fn.Checks.Count > 0;
                     if (throwingCheck)
@@ -358,8 +408,16 @@ public static class RejectionRowAnalyzer
 
                 case TypeAliasDecl alias:
                 {
-                    var kinds = AliasKinds(alias, module, scopeModules, names);
-                    var chain = AliasRejectionKinds.ChainOf(alias, module, ModuleAnalysis.Build(module, scopeModules));
+                    if (alias.VerifyBlocks.Count == 0)
+                        break;
+                    var hasRejects = false;
+                    foreach (var block in alias.VerifyBlocks)
+                        foreach (var assertion in block.Assertions)
+                            if (assertion.Expected.RejectsValue is not null) { hasRejects = true; break; }
+                    if (!hasRejects)
+                        break;
+                    var kinds = AliasKinds(alias, module, scopeModules, names, analysis.Value);
+                    var chain = AliasRejectionKinds.ChainOf(alias, module, analysis.Value);
                     foreach (var block in alias.VerifyBlocks)
                         foreach (var assertion in block.Assertions)
                             if (assertion.Expected.RejectsValue is { } value)
@@ -367,18 +425,21 @@ public static class RejectionRowAnalyzer
                     break;
                 }
 
-                case ShapeDecl { Transitions: { } shapeTransitions } shape:
-                    foreach (var row in TransitionRows(shapeTransitions, shape.Name, TransitionFacts.UnionsIn(module, scopeModules), analysis))
+                case ShapeDecl { Transitions: { VerifyBlocks.Count: > 0 } shapeTransitions } shape:
+                    unionsIn ??= TransitionFacts.UnionsIn(module, scopeModules);
+                    foreach (var row in TransitionRows(shapeTransitions, shape.Name, unionsIn, analysis))
                         yield return row;
                     break;
 
-                case EntityDecl { Transitions: { } entityTransitions } entity:
-                    foreach (var row in TransitionRows(entityTransitions, entity.Name, TransitionFacts.UnionsIn(module, scopeModules), analysis))
+                case EntityDecl { Transitions: { VerifyBlocks.Count: > 0 } entityTransitions } entity:
+                    unionsIn ??= TransitionFacts.UnionsIn(module, scopeModules);
+                    foreach (var row in TransitionRows(entityTransitions, entity.Name, unionsIn, analysis))
                         yield return row;
                     break;
 
-                case UnionDecl { Transitions: { } unionTransitions } union:
-                    foreach (var row in TransitionRows(unionTransitions, union.Name, TransitionFacts.UnionsIn(module, scopeModules), analysis))
+                case UnionDecl { Transitions: { VerifyBlocks.Count: > 0 } unionTransitions } union:
+                    unionsIn ??= TransitionFacts.UnionsIn(module, scopeModules);
+                    foreach (var row in TransitionRows(unionTransitions, union.Name, unionsIn, analysis))
                         yield return row;
                     break;
 
@@ -390,10 +451,10 @@ public static class RejectionRowAnalyzer
         TypeAliasDecl alias,
         ModuleDecl module,
         IReadOnlyList<ModuleDecl> scopeModules,
-        RejectionScope names)
+        RejectionScope names,
+        ModuleAnalysis analysis)
     {
         var kinds = new HashSet<string>(StringComparer.Ordinal);
-        var analysis = ModuleAnalysis.Build(module, scopeModules);
         IEnumerable<BoundTypeDeclaration> aliases = new[]
         {
             new BoundTypeDeclaration(module, alias, 0),

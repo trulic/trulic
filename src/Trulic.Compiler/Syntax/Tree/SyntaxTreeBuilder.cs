@@ -102,69 +102,98 @@ internal sealed class SyntaxTreeBuilder
     public GreenNode Build(IReadOnlyList<Token> tokens, string source)
     {
         var trivia = TriviaSplitter.Split(tokens, source);
-        var stack = new List<(SyntaxKind Kind, List<GreenElement> Children)> { (SyntaxKind.SourceFile, []) };
+        var frames = new List<(SyntaxKind Kind, int Start)>(32) { (SyntaxKind.SourceFile, 0) };
+        var buffer = new List<GreenElement>(tokens.Count * 2);
         var next = 0;
 
-        foreach (var e in _events)
+        GreenElement[] PopChildren(int start)
         {
+            var count = buffer.Count - start;
+            if (count == 0)
+                return [];
+            var arr = new GreenElement[count];
+            buffer.CopyTo(start, arr, 0, count);
+            buffer.RemoveRange(start, count);
+            return arr;
+        }
+
+        for (var idx = 0; idx < _events.Count; idx++)
+        {
+            var e = _events[idx];
             switch (e.Type)
             {
                 case EventType.Start:
-                    stack.Add((e.Kind, []));
+                    frames.Add((e.Kind, buffer.Count));
                     break;
                 case EventType.Finish:
-                    var (kind, children) = stack[stack.Count - 1];
-                    stack.RemoveAt(stack.Count - 1);
-                    if (children.Count > 0 || kind != SyntaxKind.Error)
-                        stack[stack.Count - 1].Children.Add(new GreenNode(kind, children.ToArray()));
+                {
+                    var (kind, start) = frames[frames.Count - 1];
+                    frames.RemoveAt(frames.Count - 1);
+                    if (buffer.Count > start || kind != SyntaxKind.Error)
+                        buffer.Add(new GreenNode(kind, PopChildren(start)));
                     break;
+                }
                 case EventType.Token:
                     if (e.TokenIndex < next)
                         throw new InvalidOperationException($"the parser recorded token {e.TokenIndex} twice");
-                    var into = stack[stack.Count - 1].Children;
                     if (e.TokenIndex > next)
                     {
-                        var skipped = new List<GreenElement>();
-                        for (; next < e.TokenIndex; next++)
-                            skipped.Add(GreenTokenAt(tokens, source, trivia, next));
-                        into.Add(new GreenNode(SyntaxKind.Error, skipped.ToArray()));
+                        var skippedCount = e.TokenIndex - next;
+                        var skipped = new GreenElement[skippedCount];
+                        for (var k = 0; k < skippedCount; k++)
+                            skipped[k] = GreenTokenAt(tokens, source, trivia, next++);
+                        buffer.Add(new GreenNode(SyntaxKind.Error, skipped));
                     }
-                    into.Add(GreenTokenAt(tokens, source, trivia, next++));
+                    buffer.Add(GreenTokenAt(tokens, source, trivia, next++));
                     break;
             }
         }
 
-        while (stack.Count > 1)
+        while (frames.Count > 1)
         {
-            var (kind, children) = stack[stack.Count - 1];
-            stack.RemoveAt(stack.Count - 1);
-            stack[stack.Count - 1].Children.Add(new GreenNode(kind, children.ToArray()));
+            var (kind, start) = frames[frames.Count - 1];
+            frames.RemoveAt(frames.Count - 1);
+            buffer.Add(new GreenNode(kind, PopChildren(start)));
         }
 
-        var root = stack[0].Children;
         if (next < tokens.Count)
         {
-            var rest = new List<GreenElement>();
-            for (; next < tokens.Count - 1; next++)
-                rest.Add(GreenTokenAt(tokens, source, trivia, next));
-            if (rest.Count > 0)
-                root.Add(new GreenNode(SyntaxKind.Error, rest.ToArray()));
-            root.Add(GreenTokenAt(tokens, source, trivia, next++));
+            var errorCount = tokens.Count - 1 - next;
+            if (errorCount > 0)
+            {
+                var rest = new GreenElement[errorCount];
+                for (var k = 0; k < errorCount; k++)
+                    rest[k] = GreenTokenAt(tokens, source, trivia, next++);
+                buffer.Add(new GreenNode(SyntaxKind.Error, rest));
+            }
+            buffer.Add(GreenTokenAt(tokens, source, trivia, next++));
         }
 
         // A parser that recorded its own root yields one SourceFile child; unwrap it.
-        return root.Count == 1 && root[0] is GreenNode { Kind: SyntaxKind.SourceFile } only
+        return buffer.Count == 1 && buffer[0] is GreenNode { Kind: SyntaxKind.SourceFile } only
             ? only
-            : new GreenNode(SyntaxKind.SourceFile, root.ToArray());
+            : new GreenNode(SyntaxKind.SourceFile, buffer.ToArray());
     }
 
     private static GreenToken GreenTokenAt(
         IReadOnlyList<Token> tokens, string source, TriviaSplitter.Pieces trivia, int index)
     {
         var token = tokens[index];
+        var len = token.End - token.Start;
+        string text;
+        if (len == 0)
+            text = string.Empty;
+        else if (len == token.Value.Length && string.CompareOrdinal(source, token.Start, token.Value, 0, len) == 0)
+            text = token.Value;
+        else if (len == 1 && source[token.Start] == '\n')
+            text = "\n";
+        else if (len == 2 && source[token.Start] == '\r' && source[token.Start + 1] == '\n')
+            text = "\r\n";
+        else
+            text = source.Substring(token.Start, len);
         return new GreenToken(
             token.Kind,
-            source.Substring(token.Start, token.End - token.Start),
+            text,
             token.Value,
             trivia.Leading[index],
             trivia.Trailing[index]);

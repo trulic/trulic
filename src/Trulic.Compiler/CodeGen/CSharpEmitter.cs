@@ -78,7 +78,8 @@ public static class CSharpEmitter
         TrulicProjectConfig? config,
         string? sourceFile,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
-        bool skipDocCrefs = false)
+        bool skipDocCrefs = false,
+        ModuleAnalysis? precomputedAnalysis = null)
     {
         if (!skipDocCrefs && PreparedCache.TryGetValue(module, out var cachedEntries))
         {
@@ -107,9 +108,14 @@ public static class CSharpEmitter
                 group => EmitNamespaceResolver.Resolve(group.First(), config),
                 StringComparer.Ordinal);
         var source = module;
-        var sourceAnalysis = Analysis.ModuleAnalysis.Build(source, allModules ?? [source]);
+        var scope = allModules ?? [source];
+        var sourceAnalysis = precomputedAnalysis ?? Analysis.ModuleAnalysis.Build(source, scope);
         var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(source, sourceAnalysis);
-        var hir = Hir.HirBinder.Bind(source, allModules ?? [source]);
+        var view = Analysis.TransitionDecoration.Expand(
+            [source, .. scope.Where(other => !ReferenceEquals(other, source))], shareWrittenClauses: true);
+        var hir = ReferenceEquals(view[0], source) && view.Count == scope.Count
+            ? Hir.HirBinder.BindOver(source, sourceAnalysis)
+            : Hir.HirBinder.BindOver(source, Analysis.ModuleAnalysis.Build(view[0], view));
         var docCrefs = skipDocCrefs ? EmptyDocCrefs : XmlDocMarkdown.CrefsOf(hir, allModules, config);
         var core = CoreIr.CoreLowerer.Lower(hir);
         var ownedInCSharp = Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(

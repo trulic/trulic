@@ -311,10 +311,14 @@ public static class TrulicCoverage
         int? Complexity(string target) => measured is null ? null : DocOutcomeOwners.ComplexityOf(measured, target);
 
         var coverage = new List<FunctionCoverage>();
+        var precomputedAnalyses = semantic?.Analyses;
         for (int i = 0; i < modules.Count; i++)
         {
             var module = modules[i];
-            var hir = Smt.EngineModules.Bind(module, modules);
+            var precomputed = precomputedAnalyses?.TryFor(module);
+            var hir = precomputed is not null
+                ? Trulic.Compiler.Hir.HirBinder.BindOver(module, precomputed)
+                : Smt.EngineModules.Bind(module, modules);
             var analysis = hir.Analysis;
             var path = modulePaths[i];
             var owners = DocOutcomeOwners.Of(module, analysis).Select(owner => owner.Target).ToHashSet(StringComparer.Ordinal);

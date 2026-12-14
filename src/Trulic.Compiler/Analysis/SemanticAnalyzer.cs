@@ -206,14 +206,20 @@ public sealed class SemanticAnalyzer
             TransitionDecoration.Remember(inputs, modules);
         }
 
+        var writtenAnalyses = change is null
+            ? ModuleAnalysisSet.Build(modules)
+            : change.Scope.AnalysesWith(modules, change);
+
         foreach (var module in Targets())
             AddModuleDiagnostics(module.Name, ExternModuleAnalyzer.Analyze(module));
 
         foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name, BytesConstructorAnalyzer.Analyze(module, modules));
+            AddModuleDiagnostics(module.Name, BytesConstructorAnalyzer.Analyze(
+                module, modules, (m, _) => writtenAnalyses.For(m)));
 
         foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name, BuiltInConstructorAnalyzer.Analyze(module, modules));
+            AddModuleDiagnostics(module.Name, BuiltInConstructorAnalyzer.Analyze(
+                module, modules, writtenAnalyses.For(module)));
 
         var governedUnions = change?.Scope.GovernedUnions ?? TransitionOwnership.Governors(modules).Keys.ToList();
         foreach (var module in Targets())
@@ -313,12 +319,10 @@ public sealed class SemanticAnalyzer
 
             moduleDiagnostics.AddRange(EmitNamespaceCollisionAnalyzer.Analyze(modules, config));
 
-            moduleDiagnostics.AddRange(BoundaryParserTypeAnalyzer.Analyze(modules));
+            moduleDiagnostics.AddRange(BoundaryParserTypeAnalyzer.Analyze(
+                modules, (m, _) => writtenAnalyses.For(m)));
         }
 
-        var writtenAnalyses = change is null
-            ? ModuleAnalysisSet.Build(modules)
-            : change.Scope.AnalysesWith(modules, change);
         // The typed IR reads the analysis' typing: every module is analysed as written, before the expansion.
         var hir = Hir.HirBinder.Bind(inputs, modules, writtenAnalyses, Reported);
 
@@ -384,15 +388,17 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 SurfaceRulesAnalyzer.GenericTypeArgumentSpellings(module, writtenAnalyses.For(module)));
 
+        var sharedEmitContext = change?.Scope.EmitContext ?? Naming.EmitContext.Build(modules);
         foreach (var moduleIndex in TargetIndices())
         {
             var module = modules[moduleIndex];
+            var analysis = writtenAnalyses.For(module);
             AddModuleDiagnostics(
                 module.Name, UndefinedReferenceAnalyzer.Analyze(
                     module, tables[module.Name], modules,
-                    writtenAnalyses.For(module).HandlingOf, precomputedAnalysis: null, precomputedEmitContext: change?.Scope.EmitContext));
+                    analysis.HandlingOf, precomputedAnalysis: analysis, precomputedEmitContext: sharedEmitContext));
             AddModuleDiagnostics(module.Name, MemberCallAnalyzer.AnalyzeTemporalMembers(
-                module, writtenAnalyses.For(modules[moduleIndex])));
+                module, analysis));
         }
 
         // Phase 4: contract validation
@@ -582,7 +588,7 @@ public sealed class SemanticAnalyzer
                     || typed.SymbolOf(receiver) is Symbol.LambdaParam parameter && typed.TypeOf(receiver) is null
                     && typed.FollowsARefusedPattern(parameter.Lambda),
                 reportedMembers,
-                precomputedEmitContext: change?.Scope.EmitContext));
+                precomputedEmitContext: sharedEmitContext));
         }
 
         foreach (var moduleIndex in TargetIndices())
