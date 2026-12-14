@@ -201,7 +201,10 @@ public sealed class SemanticAnalyzer
         if (change is null)
             moduleDiagnostics.AddRange(TransitionDecoration.Check(modules));
         if (change is null)
+        {
             modules = TransitionDecoration.Expand(modules, shareWrittenClauses: true);
+            TransitionDecoration.Remember(inputs, modules);
+        }
 
         foreach (var module in Targets())
             AddModuleDiagnostics(module.Name, ExternModuleAnalyzer.Analyze(module));

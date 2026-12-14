@@ -21,16 +21,6 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public static class VariantConstructionAnalyzer
 {
-
-    /// <summary>The rules over <paramref name="module"/> alone or with the
-    /// modules it imports, typed by an analysis of those modules.</summary>
-    public static IEnumerable<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null)
-    {
-        var system = TransitionDecoration.Expand([module, .. importedModules ?? []]);
-        return Analyze(system[0], ModuleAnalysis.Build(system[0], system), system);
-    }
-
     /// <param name="analysis">The analysis whose typed table resolves each
     /// construction's case (<see cref="PayloadCases"/>). It may type a
     /// rewrite of <paramref name="module"/>: the table is read by place.</param>
