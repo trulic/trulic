@@ -156,7 +156,7 @@ internal sealed partial class SmtEncoder
                         var value = Encode(parameterInput.Input, env, _analysis.BaseTypeName(parameter.Type.Written));
                         RefuseSlotMismatch(value, parameter, $"row input `{parameter.Name}`", parameterInput.Input);
                         BindIntoSlot(value, parameter.Type.Written, parameter.Name);
-                        callEnv.BindParameter(Function.Name, parameter.Name, value);
+                        callEnv.Bind(parameter.Name, value);
                         landingChecks.AddRange(EncodeRowSlotLandingChecks(
                                 parameter,
                                 value,
@@ -168,7 +168,7 @@ internal sealed partial class SmtEncoder
                 else
                 {
                     foreach (var param in Function.Parameters)
-                        if (env.TryGet(param.Name, out var bound)) callEnv.BindParameter(Function.Name, param.Name, bound);
+                        if (env.TryGet(param.Name, out var bound)) callEnv.Bind(param.Name, bound);
                 }
                 _rejectionArms = rejecting ? new List<(BoolExpr, string?)>() : null;
                 _rejectionArmLines = rejecting ? new List<(string?, int)>() : null;

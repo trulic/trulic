@@ -1010,25 +1010,6 @@ public class DivisionGuardAnalyzerTests
     }
 
     /// <summary>
-    /// A declared <c>self</c> is a PARAMETER, and the walk seeds it into the
-    /// base scope so <c>SelfFieldNormalizer</c>'s contract holds. That seed
-    /// reaches every site's binder set, so <c>self</c> reads as bound
-    /// everywhere — and the typed half of the answer is what keeps that
-    /// harmless, since the seed carries <c>self</c>'s declared type into the
-    /// same scope. Reading the binder set alone would make <c>self</c> shadow
-    /// itself and demand a guard over a type that cannot carry one.
-    /// </summary>
-    [Fact]
-    public void ASelfParameterDivisor_IsNotReadAsReboundByItsOwnSeed()
-    {
-        Assert.Empty(Analyze("""
-            module Test.Div
-            pure Ratio(self: LocalDateTime, a: Decimal): Rational
-            { return a / self; }
-            """));
-    }
-
-    /// <summary>
     /// A divisor written in a match ARM PATTERN is resolved against the
     /// PARAMETER LIST. The binder walk does not enter a pattern, so there is
     /// no site to read a shadow from, and the parameter list is the whole

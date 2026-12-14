@@ -203,6 +203,8 @@ public sealed class SemanticAnalyzer
 
         foreach (var module in Targets())
             AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckWrittenParameters(module));
+        foreach (var module in Targets())
+            AddModuleDiagnostics(module.Name, SelfBinderAnalyzer.Analyze(module));
         if (change is null)
             moduleDiagnostics.AddRange(TransitionDecoration.Check(modules));
         // The typed IR reads the analysis' typing when every module is analysed as written.
