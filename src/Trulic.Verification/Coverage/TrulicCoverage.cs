@@ -316,23 +316,27 @@ public static class TrulicCoverage
             && semanticInputs.Select((m, idx) => ReferenceEquals(m, modules[idx])).All(same => same);
         var semanticHir = reuseSemanticHir ? semantic!.Hir : null;
         var precomputedAnalyses = semantic?.Analyses;
+        var boundModules = semanticHir is null && precomputedAnalyses is null && modules.Count > 0
+            ? Trulic.Compiler.Hir.HirBinder.Bind(modules)
+            : null;
         for (int i = 0; i < modules.Count; i++)
         {
             var module = modules[i];
             var hir = semanticHir is not null
                 ? semanticHir[i]
-                : precomputedAnalyses?.TryFor(module) is { } precomputed
-                    ? Trulic.Compiler.Hir.HirBinder.BindOver(module, precomputed)
-                    : Trulic.Compiler.Hir.HirBinder.Bind(module, modules);
+                : boundModules is not null
+                    ? boundModules[i]
+                    : precomputedAnalyses!.TryFor(module) is { } precomputed
+                        ? Trulic.Compiler.Hir.HirBinder.BindOver(module, precomputed)
+                        : Trulic.Compiler.Hir.HirBinder.Bind(module, modules);
             var analysis = hir.Analysis;
             var path = modulePaths[i];
-            var owners = DocOutcomeOwners.Of(module, analysis).Select(owner => owner.Target).ToHashSet(StringComparer.Ordinal);
             foreach (var fn in BoundCheckOwner.Of(hir))
             {
                 var target = fn.Target;
                 if (!fn.Evaluates)
                 {
-                    if (owners.Contains(target))
+                    if (fn.Checks.Length > 0)
                         coverage.Add(new FunctionCoverage(target, module.Name, path, [])
                         {
                             CyclomaticComplexity = Complexity(target),
@@ -361,6 +365,7 @@ public static class TrulicCoverage
                         [.. r.Calls.Zip(r.CallRuns, (call, ran) => (call, ran.Outcomes))]))],
                 });
             }
+            TransitionTargets.EnteredCases? enteredCases = null;
             foreach (var owner in BoundTransitionOwner.Of(hir))
             {
                 var decisions = sites.GetValueOrDefault(owner.Target) ?? [];
@@ -377,7 +382,7 @@ public static class TrulicCoverage
                         CallRuns: (IReadOnlyList<(CallRecord, IReadOnlySet<OutcomeKey>)>)calls
                             .Select(item => (item.Call, row.CallTaken[item.Index])).ToArray());
                 }).Where(r => r.Calls.Count > 0).ToList();
-                var cases = TransitionTargets.EnteredCasesOf(analysis);
+                var cases = enteredCases ??= TransitionTargets.EnteredCasesOf(analysis);
                 var plain = owner.Arrows.Where(arrow => BoundTransitionOwner.IsPlain(arrow, cases)).Select(a => owner.SiteOf(a).Location).ToHashSet();
                 var lines = new LineAccumulator();
                 foreach (var site in decisions)

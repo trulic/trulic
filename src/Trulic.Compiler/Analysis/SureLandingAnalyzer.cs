@@ -141,6 +141,9 @@ internal static class SureLandingAnalyzer
 
     /// <summary>A constant of <paramref name="alias"/>'s base that every check of the alias accepts, written as
     /// Trulic source; null when no candidate the checks' own numbers and texts suggest passes.</summary>
+    internal static string? AcceptedConstant(Hir.BoundTypeAliasDecl alias, ModuleAnalysis analysis) =>
+        AcceptedConstant(alias.Written, analysis);
+
     internal static string? AcceptedConstant(TypeAliasDecl alias, ModuleAnalysis analysis)
     {
         var judge = CoreJudge.For(analysis);

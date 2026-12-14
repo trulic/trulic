@@ -1,50 +1,60 @@
 using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.Syntax;
 
 internal static class TrulicExpressionFormatter
 {
-    public static string Format(AstNode? node) => node switch
+    public static string Format(AstNode? node, ISet<AstNode>? redacted = null)
     {
-        null => "",
-        LiteralExpr lit => FormatLiteral(lit),
-        IdentifierExpr id => id.Name,
-        ItExpr => "it",
-        QualifiedIdentifierExpr qid => qid.Spelling(),
-        BinaryExpr bin => FormatBinary(bin),
-        UnaryExpr un => FormatUnary(un),
-        RoundedExpr rounded => FormatRounded(rounded),
-        CallExpr call => FormatCall(call),
-        MemberAccessExpr ma => $"{FormatMemberObject(ma.Object)}.{ma.MemberName}",
-        IndexExpr idx => $"{Format(idx.Collection)}[{Format(idx.Index)}]",
-        WithExpr with => FormatWith(with),
-        ConstructExpr ctor => FormatConstruct(ctor),
-        SomeExpr { NoPayload: true } => "Some",
-        SomeExpr some => $"Some({Format(some.Value)})",
-        BindingPattern { Case: IdentifierExpr { Name: "_" } } binding => binding.Name.Name,
-        BindingPattern { Case: CallExpr call } binding =>
-            $"{Format(call.Target)} {binding.Name.Name}({string.Join(", ", call.Arguments.Select(Format))})",
-        BindingPattern { Case: ConstructExpr { Bare: false } construct } binding =>
-            $"{construct.Type.Format()} {binding.Name.Name} {Format(construct with { Type = construct.Type with { Name = "" }, Bare = true })}",
-        BindingPattern binding => $"{Format(binding.Case)} {binding.Name.Name}",
-        TypeCasePattern typeCase => typeCase.Type.Format(),
-        LambdaExpr lambda => $"{lambda.Parameter} => {Format(lambda.Body)}",
-        NoneExpr => "None",
-        ListExpr list => $"[{string.Join(", ", list.Elements.Select(Format))}]",
-        FieldAssignment fa => fa.Key is { } key
-            ? $"{Format(key)}: {Format(fa.Value)}"
-            : $"{string.Join(".", fa.Path)}: {Format(fa.Value)}",
-        IndexedFieldAssignment ifa => FormatIndexedFieldAssignment(ifa),
-        _ => $"<{node.GetType().Name}>",
-    };
+        if (node is null) return "";
+        if (redacted is not null && redacted.Contains(node)) return DocRedaction.Placeholder;
+        return node switch
+        {
+            LiteralExpr lit => FormatLiteral(lit),
+            IdentifierExpr id => id.Name,
+            ItExpr => "it",
+            QualifiedIdentifierExpr qid => qid.Spelling(),
+            BinaryExpr bin => FormatBinary(bin, redacted),
+            UnaryExpr un => FormatUnary(un, redacted),
+            RoundedExpr rounded => FormatRounded(rounded, redacted),
+            CallExpr call => FormatCall(call, redacted),
+            MemberAccessExpr ma => $"{FormatMemberObject(ma.Object, redacted)}.{ma.MemberName}",
+            IndexExpr idx => $"{Format(idx.Collection, redacted)}[{Format(idx.Index, redacted)}]",
+            WithExpr with => FormatWith(with, redacted),
+            ConstructExpr ctor => FormatConstruct(ctor, redacted),
+            SomeExpr { NoPayload: true } => "Some",
+            SomeExpr some => $"Some({Format(some.Value, redacted)})",
+            BindingPattern { Case: IdentifierExpr { Name: "_" } } binding => binding.Name.Name,
+            BindingPattern { Case: CallExpr call } binding =>
+                $"{Format(call.Target, redacted)} {binding.Name.Name}({string.Join(", ", call.Arguments.Select(a => Format(a, redacted)))})",
+            BindingPattern { Case: ConstructExpr { Bare: false } construct } binding =>
+                $"{construct.Type.Format()} {binding.Name.Name} {FormatConstructFields(construct, redacted)}",
+            BindingPattern binding => $"{Format(binding.Case, redacted)} {binding.Name.Name}",
+            TypeCasePattern typeCase => typeCase.Type.Format(),
+            LambdaExpr lambda => $"{lambda.Parameter} => {Format(lambda.Body, redacted)}",
+            NoneExpr => "None",
+            ListExpr list => $"[{string.Join(", ", list.Elements.Select(e => Format(e, redacted)))}]",
+            FieldAssignment fa => fa.Key is { } key
+                ? $"{Format(key, redacted)}: {Format(fa.Value, redacted)}"
+                : $"{string.Join(".", fa.Path)}: {Format(fa.Value, redacted)}",
+            IndexedFieldAssignment ifa => FormatIndexedFieldAssignment(ifa, redacted),
+            _ => $"<{node.GetType().Name}>",
+        };
+    }
 
-    private static string FormatMemberObject(AstNode obj) => obj switch
+    private static string FormatMemberObject(AstNode obj, ISet<AstNode>? redacted)
     {
-        BinaryExpr or UnaryExpr or RoundedExpr or WithExpr or LambdaExpr => $"({Format(obj)})",
-        _ => Format(obj),
-    };
+        if (redacted is not null && redacted.Contains(obj))
+            return DocRedaction.Placeholder;
+        return obj switch
+        {
+            BinaryExpr or UnaryExpr or RoundedExpr or WithExpr or LambdaExpr => $"({Format(obj, redacted)})",
+            _ => Format(obj, redacted),
+        };
+    }
 
     private static int Precedence(string op) => op switch
     {
@@ -57,46 +67,50 @@ internal static class TrulicExpressionFormatter
         _ => 0,
     };
 
-    private static string FormatBinary(BinaryExpr bin)
+    private static string FormatBinary(BinaryExpr bin, ISet<AstNode>? redacted)
     {
         var parentPrec = Precedence(bin.Operator);
-        var leftText = FormatWithBinaryWrap(bin.Left, parentPrec, isRightChild: false);
-        var rightText = FormatWithBinaryWrap(bin.Right, parentPrec, isRightChild: true);
+        var leftText = FormatWithBinaryWrap(bin.Left, parentPrec, isRightChild: false, redacted);
+        var rightText = FormatWithBinaryWrap(bin.Right, parentPrec, isRightChild: true, redacted);
         return $"{leftText} {bin.Operator} {rightText}";
     }
 
-    private static string FormatWithBinaryWrap(AstNode child, int parentPrec, bool isRightChild)
+    private static string FormatWithBinaryWrap(AstNode child, int parentPrec, bool isRightChild, ISet<AstNode>? redacted)
     {
+        if (redacted is not null && redacted.Contains(child))
+            return DocRedaction.Placeholder;
         // A `rounded` term parses beside `+` and `-` only in parentheses (TRULIC1012).
         if (child is RoundedExpr && parentPrec >= Precedence("+"))
-            return $"({Format(child)})";
+            return $"({Format(child, redacted)})";
         if (child is not BinaryExpr childBin)
-            return Format(child);
+            return Format(child, redacted);
 
         var childPrec = Precedence(childBin.Operator);
         var needsParens = isRightChild ? childPrec <= parentPrec : childPrec < parentPrec;
-        var text = FormatBinary(childBin);
+        var text = FormatBinary(childBin, redacted);
         return needsParens ? $"({text})" : text;
     }
 
-    private static string FormatRounded(RoundedExpr rounded)
+    private static string FormatRounded(RoundedExpr rounded, ISet<AstNode>? redacted)
     {
-        var operand = Format(rounded.Operand);
-        if (rounded.Operand is BinaryExpr bin && Precedence(bin.Operator) < Precedence("*")
-            || rounded.Operand is RoundedExpr)
+        var operand = Format(rounded.Operand, redacted);
+        if ((redacted is null || !redacted.Contains(rounded.Operand))
+            && (rounded.Operand is BinaryExpr bin && Precedence(bin.Operator) < Precedence("*")
+                || rounded.Operand is RoundedExpr))
         {
             operand = $"({operand})";
         }
         var target = rounded.Increment is null
             ? $"to {rounded.DecimalPlaces}"
-            : $"by {Format(rounded.Increment)}";
+            : $"by {Format(rounded.Increment, redacted)}";
         return $"{operand} rounded {rounded.RoundingMode} {target}";
     }
 
-    private static string FormatUnary(UnaryExpr un)
+    private static string FormatUnary(UnaryExpr un, ISet<AstNode>? redacted)
     {
-        var inner = Format(un.Operand);
-        if (un.Operand is BinaryExpr or RoundedExpr or UnaryExpr)
+        var inner = Format(un.Operand, redacted);
+        if ((redacted is null || !redacted.Contains(un.Operand))
+            && un.Operand is BinaryExpr or RoundedExpr or UnaryExpr)
             inner = $"({inner})";
         return $"{un.Operator}{inner}";
     }
@@ -109,32 +123,37 @@ internal static class TrulicExpressionFormatter
         _ => lit.RawValue,
     };
 
-    private static string FormatCall(CallExpr call)
+    private static string FormatCall(CallExpr call, ISet<AstNode>? redacted)
     {
-        var target = Format(call.Target);
-        var args = string.Join(", ", call.Arguments.Select(Format));
+        var target = Format(call.Target, redacted);
+        var args = string.Join(", ", call.Arguments.Select(a => Format(a, redacted)));
         return $"{target}({args})";
     }
 
-    private static string FormatWith(WithExpr with)
+    private static string FormatWith(WithExpr with, ISet<AstNode>? redacted)
     {
-        var baseText = Format(with.Base);
-        var assignments = string.Join(", ", with.Assignments.Select(Format));
+        var baseText = Format(with.Base, redacted);
+        var assignments = string.Join(", ", with.Assignments.Select(a => Format(a, redacted)));
         return $"{baseText} with {{ {assignments} }}";
     }
 
-    private static string FormatConstruct(ConstructExpr ctor)
+    private static string FormatConstruct(ConstructExpr ctor, ISet<AstNode>? redacted)
     {
         // A bare `{ … }` names no type; the slot it fills gives it one.
         var typeName = ctor.Type.Name.Length == 0 ? "" : ctor.Type.Format() + " ";
-        var written = ctor.WrittenAssignments ?? ctor.Assignments;
-        if (written.Count == 0)
-            return $"{typeName}{{}}";
-        var assignments = string.Join(", ", written.Select(a => Format(a)));
-        return $"{typeName}{{ {assignments} }}";
+        return typeName + FormatConstructFields(ctor, redacted);
     }
 
-    private static string FormatIndexedFieldAssignment(IndexedFieldAssignment ifa)
+    private static string FormatConstructFields(ConstructExpr ctor, ISet<AstNode>? redacted)
+    {
+        var written = ctor.WrittenAssignments ?? ctor.Assignments;
+        if (written.Count == 0)
+            return "{}";
+        var assignments = string.Join(", ", written.Select(a => Format(a, redacted)));
+        return $"{{ {assignments} }}";
+    }
+
+    private static string FormatIndexedFieldAssignment(IndexedFieldAssignment ifa, ISet<AstNode>? redacted)
     {
         var sb = new StringBuilder();
         for (var i = 0; i < ifa.Segments.Count; i++)
@@ -143,17 +162,17 @@ internal static class TrulicExpressionFormatter
             var seg = ifa.Segments[i];
             sb.Append(seg.FieldName);
             if (seg.Index is not null)
-                sb.Append('[').Append(Format(seg.Index)).Append(']');
+                sb.Append('[').Append(Format(seg.Index, redacted)).Append(']');
         }
-        sb.Append(": ").Append(Format(ifa.Value));
+        sb.Append(": ").Append(Format(ifa.Value, redacted));
         return sb.ToString();
     }
 
-    public static string FormatTag(TagApplication tag)
+    public static string FormatTag(TagApplication tag, ISet<AstNode>? redacted = null)
     {
         if (tag.Args.Count == 0)
             return $"@{tag.Name}";
-        var args = string.Join(", ", tag.Args.Select(Format));
+        var args = string.Join(", ", tag.Args.Select(a => Format(a, redacted)));
         return $"@{tag.Name}({args})";
     }
 }

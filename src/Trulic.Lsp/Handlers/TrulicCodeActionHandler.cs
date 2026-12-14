@@ -379,7 +379,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (function is not null && declarable
                 && LandingQuickFixes.DeclareRejection(tree, function, reading) is { } declared)
                 fixes.Add(declared);
-            if (LandingQuickFixes.WrapInMatch(tree, module, (int)line, (int)column, reading) is { } wrapped)
+            if (LandingQuickFixes.WrapInMatch(tree, module, (int)line, (int)column, reading, snapshot.Hir) is { } wrapped)
                 fixes.Add(wrapped);
             foreach (var fix in fixes)
                 yield return QuickFix(snapshot, fix.Title, [diagnostic],
@@ -554,17 +554,16 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 .Where(f => string.Equals(f.Name, finding.Owner.Name, StringComparison.Ordinal))
                 .Take(2)
                 .ToList();
-            // CheckOwner and the dead-outcome rule still read the Ast (phase 3 of #1651).
-            var function = named.Count == 1
-                && AstBridge.Declaration<Trulic.Compiler.Ast.FunctionDecl>(parsed.Module, named[0]) is { } declared
-                ? Trulic.Compiler.Analysis.CheckOwner.OfFunction(parsed.Name, declared)
+            var bound = named.Count == 1
+                ? (snapshot.Hir ?? HirBinder.Bind([parsed.Module])[0])
+                    .DeclarationsOf<BoundFunctionDecl>()
+                    .FirstOrDefault(f => f.Location == named[0].Location)
                 : null;
-            if (function is null || Trulic.Verification.DeadOutcomeRule.Fingerprint(function) != report.FunctionFingerprint)
+            if (bound is null || Trulic.Verification.DeadOutcomeRule.Fingerprint(bound) != report.FunctionFingerprint)
                 continue;
             if (currentHash(report.TargetFunction) != report.LogicHash)
                 continue;
-            var current = finding with { Owner = function };
-            if (Trulic.Verification.DeadOutcomeRemoval.Plan(tree, current) is not { } removal) continue;
+            if (Trulic.Verification.DeadOutcomeRemoval.Plan(tree, finding.Key, finding.IsTransitionOwner) is not { } removal) continue;
             var output = Trulic.Verification.DeadOutcomeRemoval.Apply(source, removal);
             var others = snapshot.Documents
                 .Where(m => !ReferenceEquals(m.Source, parsed))

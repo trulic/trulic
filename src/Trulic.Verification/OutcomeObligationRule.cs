@@ -31,7 +31,6 @@ public static class OutcomeObligationRule
         System.Threading.CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
-        modules = TransitionDecoration.Expand(modules);
         ArgumentNullException.ThrowIfNull(coverage);
         var byTarget = new Dictionary<string, FunctionCoverage>(StringComparer.Ordinal);
         foreach (var fn in coverage)
@@ -81,18 +80,17 @@ public static class OutcomeObligationRule
                 }
             }
         }
-        for (var i = 0; i < modules.Count; i++)
-            foreach (var owner in TransitionOwners.Of(modules[i]))
-                if (byTarget.TryGetValue(owner.Target, out var covered))
-                    foreach (var outcome in covered.UnmetObligations().DistinctBy(o => o.Key)
-                        .OrderBy(o => o.Key.Line).ThenBy(o => o.Key.Column).ThenBy(o => o.Key.Kind).ThenBy(o => o.Key.OutcomeId))
-                    {
-                        var key = outcome.Key;
-                        findings.Add(new Finding(i, owner.Target, key, new CompilerDiagnostic(
-                            DiagnosticCodes.UntakenOutcome,
-                            $"{owner.Target}: {key.Kind} outcome {key.OutcomeId} is reached by no verify row",
-                            DiagnosticSeverity.Error, new SourceLocation(key.Line, key.Column))));
-                    }
+        foreach (var (i, target, _) in TransitionOwners.TargetsByModule(modules))
+            if (byTarget.TryGetValue(target, out var covered))
+                foreach (var outcome in covered.UnmetObligations().DistinctBy(o => o.Key)
+                    .OrderBy(o => o.Key.Line).ThenBy(o => o.Key.Column).ThenBy(o => o.Key.Kind).ThenBy(o => o.Key.OutcomeId))
+                {
+                    var key = outcome.Key;
+                    findings.Add(new Finding(i, target, key, new CompilerDiagnostic(
+                        DiagnosticCodes.UntakenOutcome,
+                        $"{target}: {key.Kind} outcome {key.OutcomeId} is reached by no verify row",
+                        DiagnosticSeverity.Error, new SourceLocation(key.Line, key.Column))));
+                }
         if (callerContext is not null)
         {
             findings = [.. findings.Select(f => f.Key is { } key
@@ -270,12 +268,45 @@ public static class OutcomeObligationRule
                     if (key.OutcomeId / 2 >= leaves.Count) return null;
                     var leaf = leaves[key.OutcomeId / 2];
                     var side = key.OutcomeId % 2 == 0 ? "false" : "true";
-                    return ($"the {side} side of {(key.Kind == BranchSiteKind.Guard ? "guard" : key.Kind == BranchSiteKind.Check ? "check" : "condition")} `{Formatter.FormatExpression(AstFragmentText.Expression(leaf))}`", leaf.Location);
+                    return ($"the {side} side of {(key.Kind == BranchSiteKind.Guard ? "guard" : key.Kind == BranchSiteKind.Check ? "check" : "condition")} `{FormatExpr(leaf)}`", leaf.Location);
                 default:
                     return null;
             }
         }
 
-        private static string Condition(AstNode condition) => $"`if ({Formatter.FormatExpression(AstFragmentText.Expression(condition))})`";
+        private static string Condition(AstNode condition) => $"`if ({FormatExpr(condition)})`";
+
+        private static string FormatExpr(AstNode node)
+        {
+            if (IsSimpleScalarExpr(node))
+            {
+                var spelled = TrulicExpressionFormatter.Format(node);
+                if (spelled.Length <= 80)
+                    return spelled;
+            }
+            return Formatter.FormatExpression(AstFragmentText.Expression(node));
+        }
+
+        private static bool IsSimpleScalarExpr(AstNode node) => node switch
+        {
+            IdentifierExpr or ItExpr => true,
+            LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal or LiteralKind.Boolean } => true,
+            UnaryExpr { Operator: "!" or "-" } unary => IsSimpleScalarExpr(unary.Operand)
+                && unary.Operand is not (BinaryExpr or UnaryExpr),
+            BinaryExpr binary => IsSimpleScalarExpr(binary.Left) && IsSimpleScalarExpr(binary.Right)
+                && (binary.Right is not BinaryExpr right || BinaryPrec(right.Operator) > BinaryPrec(binary.Operator)),
+            _ => false,
+        };
+
+        private static int BinaryPrec(string op) => op switch
+        {
+            "||" => 1,
+            "&&" => 2,
+            "==" or "!=" => 3,
+            "<" or "<=" or ">" or ">=" => 4,
+            "+" or "-" => 5,
+            "*" or "/" or "%" => 6,
+            _ => 0,
+        };
     }
 }

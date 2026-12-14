@@ -62,10 +62,16 @@ public static class TransitionOwners
 
     /// <summary>The target and the host of each owner <see cref="Of"/> gives over <paramref name="modules"/> with each
     /// decorating block folded in, read from the blocks as written.</summary>
-    public static IEnumerable<(string Target, string Host)> Targets(IReadOnlyList<ModuleDecl> modules)
+    public static IEnumerable<(string Target, string Host)> Targets(IReadOnlyList<ModuleDecl> modules) =>
+        TargetsByModule(modules).Select(entry => (entry.Target, entry.Host));
+
+    /// <inheritdoc cref="Targets"/>
+    internal static IEnumerable<(int ModuleIndex, string Target, string Host)> TargetsByModule(IReadOnlyList<ModuleDecl> modules)
     {
         var fold = TransitionDecoration.Fold(modules);
-        foreach (var module in modules)
+        for (var i = 0; i < modules.Count; i++)
+        {
+            var module = modules[i];
             foreach (var declaration in module.Declarations)
             {
                 var (name, block) = HostBlock(declaration);
@@ -75,14 +81,15 @@ public static class TransitionOwners
                 {
                     if (decoration.Refused) continue;
                     foreach (var lent in decoration.Transitions)
-                        yield return (host + "." + decoration.NameOf(lent), host);
+                        yield return (i, host + "." + decoration.NameOf(lent), host);
                 }
                 else
                     foreach (var entry in block.Entries)
-                        yield return (CommandTarget(host, block, entry), host);
+                        yield return (i, CommandTarget(host, block, entry), host);
                 foreach (var group in block.Handles)
-                    yield return (FactTarget(host, group), host);
+                    yield return (i, FactTarget(host, group), host);
             }
+        }
     }
 
     private static (string Name, TransitionsBlock? Block) HostBlock(AstNode declaration) => declaration switch

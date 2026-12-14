@@ -36,15 +36,14 @@ internal static class DocRowDisclosure
         BoundVerifyRow row, IReadOnlyCollection<int>? redacted, bool result, bool transitionRows,
         ModuleAnalysis analysis, IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields)
     {
-        // The written row is rewritten with each hidden value replaced, then spelled.
         var written = row.Written;
-        var tagged = fields.Redact(written, ProtectedArguments(written, transitionRows, analysis, redactingTagNames));
-        var shown = Shown(tagged, redacted, result);
+        var taggedRedacted = fields.CollectRedacted(written, ProtectedArguments(written, transitionRows, analysis, redactingTagNames));
+        var shownRedacted = AddShownRedactions(written, taggedRedacted, redacted, result);
         DisclosedValue Disclosed(AstNode value, BoundExpr bound) =>
-            new(IsPlaceholder(value) ? null : TrulicExpressionFormatter.Format(value), bound);
+            new(shownRedacted is not null && shownRedacted.Contains(value) ? null : TrulicExpressionFormatter.Format(value, shownRedacted), bound);
         static BoundExpr ValueOf(BoundRowInput input) => HirBinder.Unwrap(input.Value) is BoundFieldInit named ? named.Value : input.Value;
 
-        var inputs = shown.Inputs.Select((input, i) => input switch
+        var inputs = written.Inputs.Select((input, i) => input switch
         {
             FieldAssignment { IsMapEntry: false } named => new DisclosedInput(
                 string.Join(".", named.Path), Disclosed(named.Value, ValueOf(row.Inputs[i])), Disclosed(named.Value, ValueOf(row.Inputs[i]))),
@@ -53,21 +52,21 @@ internal static class DocRowDisclosure
             _ => new DisclosedInput(null, Disclosed(input, row.Inputs[i].Value), Disclosed(input, row.Inputs[i].Value)),
         }).ToList();
 
-        var expected = shown.Expected;
+        var expected = written.Expected;
         var bound = row.Expectation;
-        var from = TransitionFacts.FromStateOf(tagged);
+        var from = TransitionFacts.FromStateOf(written);
         (string, string)? notAllowed =
-            tagged.Expected.RejectsValue is { } rejects && TransitionRejections.NamesNotAllowed(rejects)
-            && tagged.Inputs.Count == 1
-            && tagged.Inputs[0] is CallExpr { Target: IdentifierExpr entry, Arguments.Count: > 0 } call
-                ? (entry.Name, TrulicExpressionFormatter.Format(call.Arguments[0]))
+            expected.RejectsValue is { } rejects && TransitionRejections.NamesNotAllowed(rejects)
+            && written.Inputs.Count == 1
+            && written.Inputs[0] is CallExpr { Target: IdentifierExpr entry, Arguments.Count: > 0 } call
+                ? (entry.Name, TrulicExpressionFormatter.Format(call.Arguments[0], taggedRedacted))
                 : null;
         return new DisclosedRow(
             inputs,
-            from is null ? null : TrulicExpressionFormatter.Format(from),
+            from is null ? null : TrulicExpressionFormatter.Format(from, taggedRedacted),
             expected.EqualityValue is { } equality ? Disclosed(equality, bound.Equality!) : null,
-            expected.EmitsValues?.Select(TrulicExpressionFormatter.Format).ToList(),
-            expected.TaggedWith?.Select(TrulicExpressionFormatter.FormatTag).ToList(),
+            expected.EmitsValues?.Select(v => TrulicExpressionFormatter.Format(v, shownRedacted)).ToList(),
+            expected.TaggedWith?.Select(t => TrulicExpressionFormatter.FormatTag(t, shownRedacted)).ToList(),
             expected.PatternItems?.Select((item, j) => item switch
             {
                 { Field: { } field } => ((string?)string.Join(".", field.Path), Disclosed(field.Value, bound.PatternItems!.Value[j].Field!.Value)),
@@ -189,31 +188,38 @@ internal static class DocRowDisclosure
     public static bool RedactsResult(FunctionDecl? function, IReadOnlyCollection<string> redactingTagNames) =>
         function is not null && DocRedaction.ShouldRedact(function.ReturnTags, redactingTagNames);
 
-    public static VerifyAssertion Shown(VerifyAssertion row, IReadOnlyCollection<int>? inputs, bool result)
+    public static HashSet<AstNode>? AddShownRedactions(
+        VerifyAssertion row, HashSet<AstNode>? existing, IReadOnlyCollection<int>? inputs, bool result)
     {
         if ((inputs is null || inputs.Count == 0) && !result)
-            return row;
-        var expected = row.Expected;
-        return row with
+            return existing;
+        var combined = existing is null
+            ? new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance)
+            : new HashSet<AstNode>(existing, RejectionSites.ReferenceComparer<AstNode>.Instance);
+        if (inputs is not null)
         {
-            Inputs = inputs is null
-                ? row.Inputs
-                : [.. row.Inputs.Select((input, i) => !inputs.Contains(i) ? input
-                    : input is FieldAssignment named ? named with { Value = Placeholder(named.Value) }
-                    : Placeholder(input))],
-            Expected = !result ? expected : expected with
+            for (var i = 0; i < row.Inputs.Count; i++)
             {
-                EqualityValue = expected.EqualityValue is { } value ? Placeholder(value) : null,
-                PatternItems = expected.PatternItems is { } items
-                    ? [.. items.Select(item => item.Field is { } field ? item with { Field = field with { Value = Placeholder(field.Value) } }
-                        : item.Predicate is { } predicate ? item with { Predicate = Placeholder(predicate) }
-                        : item)]
-                    : null,
-            },
-        };
+                if (!inputs.Contains(i)) continue;
+                combined.Add(row.Inputs[i] is FieldAssignment named ? named.Value : row.Inputs[i]);
+            }
+        }
+        if (result)
+        {
+            var expected = row.Expected;
+            if (expected.EqualityValue is { } value)
+                combined.Add(value);
+            if (expected.PatternItems is { } items)
+            {
+                foreach (var item in items)
+                {
+                    if (item.Field is { } field)
+                        combined.Add(field.Value);
+                    else if (item.Predicate is { } predicate)
+                        combined.Add(predicate);
+                }
+            }
+        }
+        return combined;
     }
-
-    public static bool IsPlaceholder(AstNode value) => value is IdentifierExpr { Name: DocRedaction.Placeholder };
-
-    private static IdentifierExpr Placeholder(AstNode at) => new(DocRedaction.Placeholder, at.Location);
 }

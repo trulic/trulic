@@ -1,4 +1,3 @@
-using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 
@@ -21,7 +20,7 @@ public static class ExtractEngine
     {
         ArgumentNullException.ThrowIfNull(workspace);
         // Every step reads this one snapshot, so the plan and its ranges come from one version.
-        if (workspace.Snapshot(uri) is not { Source: { } source, SymbolTable: { } table, Module: { } module } snapshot)
+        if (workspace.Snapshot(uri) is not { Source: not null, SymbolTable: { } table, Module: { } module } snapshot)
             return ExtractOutcome.NotApplicable();
         var tree = snapshot.Tree;
 
@@ -53,7 +52,7 @@ public static class ExtractEngine
         }
 
         // The check must constrain exactly one parameter
-        var subjectParam = SingleConstrainedParameter(source, function, check);
+        var subjectParam = SingleConstrainedParameter(function, check);
         if (subjectParam is null)
         {
             return ExtractOutcome.Refused(new RenameRefusal(
@@ -80,7 +79,7 @@ public static class ExtractEngine
                     continue;
                 }
 
-                var candidateParam = SingleConstrainedParameter(source, declaration, candidate);
+                var candidateParam = SingleConstrainedParameter(declaration, candidate);
                 if (candidateParam is null || candidateParam.Type?.Name != baseTypeName)
                     continue;
 
@@ -182,13 +181,12 @@ public static class ExtractEngine
         return null;
     }
 
-    private static ParameterSyntax? SingleConstrainedParameter(SourceModule source, FunctionDeclarationSyntax function, CheckClauseSyntax check)
+    private static ParameterSyntax? SingleConstrainedParameter(FunctionDeclarationSyntax function, CheckClauseSyntax check)
     {
-        // FreeIdentifiers still walks the Ast (phase 3 of #1651).
-        if (AstBridge.Condition(source.Module, check) is not { } condition)
+        if (check.Condition is not { } condition)
             return null;
-        var referenced = new HashSet<string>();
-        CollectIdentifiers(condition, referenced);
+        var referenced = new HashSet<string>(StringComparer.Ordinal);
+        CollectEvaluatedHeads(condition.Node, referenced);
 
         var constrained = function.Params.Where(p => p.Name is { } name && referenced.Contains(name)).ToList();
         return constrained.Count == 1 ? constrained[0] : null;
@@ -262,8 +260,8 @@ public static class ExtractEngine
         }
 
         var identifiers = new List<string>();
-        // FreeIdentifiers still walks the Ast (phase 3 of #1651).
-        CollectIdentifiers(selected.Syntax, identifiers);
+        if (tree.FindCoveringNode(new SourceSpan(selection.Start, selection.End - selection.Start)) is { } selectedNode)
+            CollectEvaluatedHeads(selectedNode, identifiers);
         var orderedDistinct = identifiers.Distinct().ToList();
 
         var capabilities = enclosing.Capabilities.Where(orderedDistinct.Contains).ToList();
@@ -345,11 +343,54 @@ public static class ExtractEngine
         return null;
     }
 
-    private static void CollectIdentifiers(Trulic.Compiler.Ast.AstNode? node, ICollection<string> into)
+    private static void CollectEvaluatedHeads(SyntaxNode node, ICollection<string> into)
     {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        FreeIdentifiers.CollectEvaluatedHeads(node, names);
-        foreach (var name in names) into.Add(name);
+        switch (node.Kind)
+        {
+            case SyntaxKind.NameExpression:
+                if (SyntaxView.Of(node) is NameExpressionSyntax { Name: { } name })
+                    into.Add(name);
+                return;
+            case SyntaxKind.QualifiedNameExpression:
+                if (SyntaxView.Of(node) is QualifiedNameExpressionSyntax { Parts.Count: > 0 } qualified)
+                    into.Add(qualified.Parts[0]);
+                return;
+            case SyntaxKind.TypeReference:
+            case SyntaxKind.FieldPath:
+            case SyntaxKind.TypeCasePattern:
+                return;
+            case SyntaxKind.MatchArm:
+                if (SyntaxView.Of(node) is MatchArmSyntax arm)
+                {
+                    if (arm.Guard is not null)
+                        CollectEvaluatedHeads(arm.Guard.Node, into);
+                    if (arm.Body is not null)
+                        CollectEvaluatedHeads(arm.Body.Node, into);
+                }
+                return;
+            case SyntaxKind.TableRow:
+                if (SyntaxView.Of(node) is TableRowSyntax { Result: { } result })
+                    CollectEvaluatedHeads(result.Node, into);
+                return;
+            case SyntaxKind.FieldAssignment:
+                if (SyntaxView.Of(node) is FieldAssignmentSyntax { Value: { } assigned })
+                    CollectEvaluatedHeads(assigned.Node, into);
+                return;
+            case SyntaxKind.IndexedFieldAssignment:
+                if (SyntaxView.Of(node) is IndexedFieldAssignmentSyntax indexed)
+                {
+                    foreach (var segment in indexed.Segments)
+                        if (segment.Index is not null)
+                            CollectEvaluatedHeads(segment.Index.Node, into);
+                    if (indexed.Value is not null)
+                        CollectEvaluatedHeads(indexed.Value.Node, into);
+                }
+                return;
+            default:
+                foreach (var child in node.ChildNodes())
+                    CollectEvaluatedHeads(child, into);
+                return;
+        }
     }
 
     private static bool IsValidTypeName(string name) =>

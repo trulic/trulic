@@ -94,16 +94,17 @@ internal static class LandingQuickFixes
     }
 
     public static Fix? WrapInMatch(
-        SyntaxTree tree, SourceModule module, int line, int column, Reading reading)
+        SyntaxTree tree, SourceModule module, int line, int column, Reading reading, BoundModule? hir = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(reading);
         if (reading.Rejection is not { } rejection
-            || ModuleSyntax.Of(tree)?.Declarations.OfType<TypeAliasDeclarationSyntax>().FirstOrDefault(a => a.Name == reading.Alias) is not { } alias
-            // SureLandingAnalyzer still reads the Ast (phase 3 of #1651).
-            || AstBridge.Declaration<Trulic.Compiler.Ast.TypeAliasDecl>(module.Module, alias) is not { } declared
-            || SureLandingAnalyzer.AcceptedConstant(declared, ModuleAnalysis.Build(module.Module)) is not { } fallback)
+            || ModuleSyntax.Of(tree)?.Declarations.OfType<TypeAliasDeclarationSyntax>().FirstOrDefault(a => a.Name == reading.Alias) is not { } alias)
+            return null;
+        var bound = hir ?? HirBinder.Bind([module.Module])[0];
+        if (bound.DeclarationsOf<BoundTypeAliasDecl>().FirstOrDefault(a => a.Name == reading.Alias && a.Location == alias.Location) is not { } declared
+            || SureLandingAnalyzer.AcceptedConstant(declared, bound.Analysis) is not { } fallback)
             return null;
         // The expression the message names, as written at the diagnostic.
         if (tree.FindToken(new SourceLocation(line, column)) is not { } first)

@@ -49,10 +49,11 @@ public static class DeadOutcomeRule
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
-        modules = TransitionDecoration.Expand(modules);
         using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
         var moduleLookup = ModuleVisibility.BuildModuleLookup(modules);
+        var transitionTargetsByModule = TransitionOwners.TargetsByModule(modules)
+            .ToLookup(entry => entry.ModuleIndex);
         var work = new List<(int Module, CheckOwner Written, CheckOwner Normalized, BoundModule Hir, TransitionOutcomeFunctions.Projection? Transition)>();
         for (var i = 0; i < modules.Count; i++)
         {
@@ -61,13 +62,17 @@ public static class DeadOutcomeRule
             if (limitToModules is not null && !limitToModules.Contains(name))
                 continue;
             bool Asked(CheckOwner owner) => targets is null || targets.Contains(owner.Target);
-            bool AskedOwner(TransitionOwners.Owner owner) => targets is null || targets.Contains(owner.Target) || targets.Contains(owner.Host);
+            bool AskedTransition(string target, string host) => targets is null || targets.Contains(target) || targets.Contains(host);
             if (!CheckOwners.Of(modules[i]).Any(owner => owner.Evaluates && Asked(owner))
-                && !TransitionOwners.Of(modules[i]).Any(AskedOwner))
+                && !transitionTargetsByModule[i].Any(entry => AskedTransition(entry.Target, entry.Host)))
                 continue;
             var hir = ProofClaimKeys.Bind(modules, i);
             var normalized = hir.Syntax;
-            var projections = TransitionOutcomeFunctions.Build(hir, moduleLookup).ToList();
+            var projections = TransitionOutcomeFunctions.Build(hir, moduleLookup)
+                .GroupBy(p => p.Owner.Target, StringComparer.Ordinal)
+                .Where(g => g.Count() == 1)
+                .Select(g => g.Single())
+                .ToList();
             if (projections.Count > 0)
             {
                 normalized = normalized with { Declarations = [.. normalized.Declarations, .. projections.SelectMany(p => p.Dependencies.Append(p.Function))] };
@@ -80,16 +85,10 @@ public static class DeadOutcomeRule
             foreach (var owner in CheckOwners.Of(normalized))
                 if (owner.Evaluates && written.TryGetValue(owner.Target, out var original))
                     work.Add((i, original, owner, hir, null));
-            if (projections.Count > 0)
-            {
-                var transitionSources = TransitionOutcomeFunctions.Build(EngineModules.Bind(modules[i], modules), moduleLookup)
-                    .GroupBy(p => p.Owner.Target, StringComparer.Ordinal).Where(g => g.Count() == 1)
-                    .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
-                foreach (var projection in projections)
-                    if (AskedOwner(projection.Owner) && transitionSources.TryGetValue(projection.Owner.Target, out var original))
-                        work.Add((i, CheckOwner.OfFunction(name, original.Function),
-                            CheckOwner.OfFunction(name, normalized.Declarations.OfType<FunctionDecl>().Single(f => f.Name == projection.Function.Name)), hir, original));
-            }
+            foreach (var projection in projections)
+                if (AskedTransition(projection.Owner.Target, projection.Owner.Host))
+                    work.Add((i, CheckOwner.OfFunction(name, projection.Function),
+                        CheckOwner.OfFunction(name, normalized.Declarations.OfType<FunctionDecl>().Single(f => f.Name == projection.Function.Name)), hir, projection));
         }
 
         var answers = new IReadOnlyList<OutcomeReachability.DeadOutcome>[work.Count];
@@ -154,7 +153,7 @@ public static class DeadOutcomeRule
         if (projection.Conditions.TryGetValue((new SourceLocation(key.Line, key.Column), key.Kind), out var condition))
         {
             if (key.Kind == BranchSiteKind.Guard && projection.Owner.Arrows.Any(arrow => arrow.Guard?.Location == condition.Location
-                && dead.Contains(OutcomeKey.At(arrow.Location, BranchSiteKind.Arrow, 0)))) return null;
+                && dead.Contains(OutcomeKey.At(projection.Owner.SiteOf(arrow).Location, BranchSiteKind.Arrow, 0)))) return null;
             var leaves = GuardLeaves.Of(condition);
             if (key.OutcomeId / 2 >= leaves.Count) return null;
             var leaf = leaves[key.OutcomeId / 2];
@@ -183,6 +182,9 @@ public static class DeadOutcomeRule
         var encoded = Smt.EncodedOwner.Of(owner);
         return LogicHasher.Combine(LogicHasher.NodeHash(encoded), EvidenceLocationFingerprint.Of(encoded));
     }
+
+    internal static ulong Fingerprint(BoundFunctionDecl function) =>
+        LogicHasher.Combine(LogicHasher.NodeHash(function.Written), EvidenceLocationFingerprint.Of(function.Written));
 
     private static bool Exits(BoundExpr block, BoundDecisionSites emitted, BoundModule hir) =>
         BodyFlow.FallOff(block, hir: null, match => emitted.Matches.TryGetValue(match.Location, out var normalized)
