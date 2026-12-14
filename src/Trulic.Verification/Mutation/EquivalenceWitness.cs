@@ -71,10 +71,6 @@ internal static class EquivalenceWitness
         BoundFunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments) =>
         NamedValues(function.Parameters.Select(parameter => parameter.Name), arguments);
 
-    internal static IReadOnlyList<EquivalenceNamedValue> NamedValues(
-        FunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments) =>
-        NamedValues(function.Params.Select(parameter => parameter.Name), arguments);
-
     private static EquivalenceNamedValue[] NamedValues(
         IEnumerable<string> parameterNames, IReadOnlyDictionary<string, object> arguments) =>
         parameterNames.Select(name =>
@@ -124,7 +120,7 @@ internal static class EquivalenceWitness
         if (aliasOwner is not null || kind.Variant.Fields.Count == 0) return member;
         if (rejected.Payload is null || rejected.Payload.Count != kind.Variant.Fields.Count) return null;
         var payload = kind.Variant.Fields.Select((field, index) =>
-            (field.Name, Text: Literal(rejected.Payload[index], field.Type, analysis))).ToArray();
+            (field.Name, Text: Literal(rejected.Payload[index], analysis.BindType(field.Type), analysis))).ToArray();
         if (payload.Any(field => field.Text is null)) return null;
         return kind.Variant.Fields.Count == 1
             ? member + "(" + payload[0].Text + ")"
@@ -161,9 +157,6 @@ internal static class EquivalenceWitness
         if (baseType != "Decimal") return null;
         return ToDecimal(numerator, denominator);
     }
-
-    internal static string? Literal(object value, TypeRef type, ModuleAnalysis analysis) =>
-        Literal(value, analysis.BindType(type), analysis);
 
     internal static string? Literal(object value, BoundTypeRef type, ModuleAnalysis analysis) =>
         Literal(value, type.Type ?? type.Bind(analysis), analysis);

@@ -9,6 +9,7 @@ using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Docs;
 
@@ -766,7 +767,7 @@ public static partial class DocSystemBuilder
             if (ifs.Else is { } otherwise)
             {
                 text += " else " + (otherwise.Statements.Length == 1 && otherwise.Result is null
-                    && otherwise.Statements[0] is BoundIf elseIf && otherwise.Syntax is Block { IsElseIf: true }
+                    && otherwise.Statements[0] is BoundIf elseIf && ViewOf(ifs, map) is IfStatementSyntax { IsElseIf: true }
                         ? IfStatement(elseIf, redacted, map)
                         : BlockText(otherwise, redacted, map));
             }
@@ -782,18 +783,16 @@ public static partial class DocSystemBuilder
                 BoundWildcardPattern => "_",
                 BoundBinderPattern binder => binder.Name,
                 BoundNonePattern => "None",
-                BoundSomePattern some => some.Syntax is SomeExpr { NoPayload: true }
+                BoundSomePattern some => ViewOf(some, map) is SomePatternSyntax { NoPayload: true }
                     ? "Some"
                     : "Some(" + PatternText(some.Value, redacted, map) + ")",
                 BoundLiteralPattern literal => Expr(literal.Value, redacted, map),
                 BoundComparisonPattern cmp => cmp.Operator + " " + ComparisonOperand(cmp.Operand, redacted, map),
-                BoundEnumPattern en => !en.Synthesized && en.Syntax is QualifiedIdentifierExpr q
-                    ? q.Spelling()
-                    : en.WrittenPath is { Count: > 0 } parts ? string.Join(".", parts) : en.Member,
+                BoundEnumPattern en => QualifiedSpelling(en, map)
+                    ?? (en.WrittenPath is { Count: > 0 } parts ? string.Join(".", parts) : en.Member),
                 BoundVariantPattern variant => variant.Head is null
-                    ? (!variant.Synthesized && variant.Syntax is QualifiedIdentifierExpr q
-                        ? q.Spelling()
-                        : variant.WrittenPath is { Count: > 0 } parts ? string.Join(".", parts) : variant.Variant)
+                    ? QualifiedSpelling(variant, map)
+                        ?? (variant.WrittenPath is { Count: > 0 } parts ? string.Join(".", parts) : variant.Variant)
                     : Expr(variant.Head, redacted, map) + "(" + string.Join(", ", variant.Payload.Select(p => PatternText(p, redacted, map))) + ")",
                 BoundRecordPattern record =>
                     (record.Head is null ? "" : record.Head.Spelling + " ") + RecordPatternFields(record, redacted, map),
@@ -814,7 +813,7 @@ public static partial class DocSystemBuilder
         private static string RecordPatternFields(BoundRecordPattern record, ISet<AstNode>? redacted, AstSyntaxMap? map) =>
             Delimited("{ ", " }", record.Fields.Select(f =>
                 string.Join(".", f.Path) + ": " + PatternText(f.Pattern, redacted, map)),
-                record.Syntax is ConstructExpr { TrailingComma: true });
+                HasTrailingComma(record, map));
 
         private static string Expr(BoundNode node, ISet<AstNode>? redacted, AstSyntaxMap? map)
         {
@@ -837,9 +836,7 @@ public static partial class DocSystemBuilder
                 BoundFieldReference { WrittenWithSelf: true, Name: "self" } => "self",
                 BoundFieldReference { WrittenWithSelf: true } field => "self." + field.Name,
                 BoundReference reference => reference.Name,
-                BoundPath path => !path.Synthesized && path.Syntax is QualifiedIdentifierExpr q
-                    ? q.Spelling()
-                    : string.Join(".", path.Parts),
+                BoundPath path => QualifiedSpelling(path, map) ?? string.Join(".", path.Parts),
                 BoundBinary binary => Binary(binary, redacted, map),
                 BoundUnary unary => unary.Operator + Operand(unary.Operand, redacted, map),
                 BoundRounded rounded => Operand(rounded.Operand, redacted, map) + " rounded " + rounded.Mode
@@ -851,18 +848,18 @@ public static partial class DocSystemBuilder
                 BoundMemberAccess member => MemberAccess(member, redacted, map),
                 BoundIndex index => Operand(index.Collection, redacted, map) + "[" + Expr(index.Index, redacted, map) + "]",
                 BoundWith with => Operand(with.Base, redacted, map) + " with "
-                    + Delimited("{ ", " }", with.Updates.Select(u => Expr(u, redacted, map)), with.Syntax is WithExpr { TrailingComma: true }),
+                    + Delimited("{ ", " }", with.Updates.Select(u => Expr(u, redacted, map)), HasTrailingComma(with, map)),
                 BoundRecord record => (record.Bare || record.Written.Spelling.Length == 0 ? "" : record.Written.Spelling + " ")
-                    + Delimited("{ ", " }", record.Fields.Select(f => Expr(f, redacted, map)), record.Syntax is ConstructExpr { TrailingComma: true }),
+                    + Delimited("{ ", " }", record.Fields.Select(f => Expr(f, redacted, map)), HasTrailingComma(record, map)),
                 BoundMap mapExpr => (mapExpr.Written.Spelling.Length == 0 ? "" : mapExpr.Written.Spelling + " ")
-                    + Delimited("{ ", " }", mapExpr.Entries.Select(e => Expr(e, redacted, map)), mapExpr.Syntax is ConstructExpr { TrailingComma: true }),
+                    + Delimited("{ ", " }", mapExpr.Entries.Select(e => Expr(e, redacted, map)), HasTrailingComma(mapExpr, map)),
                 BoundSome some => "Some(" + Expr(some.Value, redacted, map) + ")",
                 BoundNone => "None",
                 BoundConditional ife => "if (" + Expr(ife.Condition, redacted, map) + ") { " + Expr(ife.Then, redacted, map)
-                    + (ife.Syntax is IfExpr { IsElseIf: true }
+                    + (ViewOf(ife, map) is IfExpressionSyntax { IsElseIf: true }
                         ? " } else " + Expr(ife.Else, redacted, map)
                         : " } else { " + Expr(ife.Else, redacted, map) + " }"),
-                BoundList list => Delimited("[", "]", list.Elements.Select(e => Expr(e, redacted, map)), list.Syntax is ListExpr { TrailingComma: true }),
+                BoundList list => Delimited("[", "]", list.Elements.Select(e => Expr(e, redacted, map)), HasTrailingComma(list, map)),
                 BoundLambda lambda => lambda.Parameter + " => " + Expr(lambda.Body, redacted, map),
                 BoundMatch match => "match " + Expr(match.Subject, redacted, map) + " {\n"
                     + string.Join("\n", match.Arms.Select(a => MatchArm(a, redacted, map))) + "\n}",
@@ -890,13 +887,36 @@ public static partial class DocSystemBuilder
         {
             var obj = HirBinder.Unwrap(m.Object);
             var objText = !IsRedacted(m.Object, redacted)
-                && m.Syntax is MemberAccessExpr
+                && ViewOf(m, map) is MemberAccessExpressionSyntax or MemberAccessPatternSyntax
                 && (obj is BoundReference { SelfObject: null, Name: var objName } && Syntax.Parsing.Parser.StartsAQualifiedName(objName)
                     || obj is BoundPath)
                 ? "(" + Expr(m.Object, redacted, map) + ")"
                 : Operand(m.Object, redacted, map);
             return objText + "." + m.Member;
         }
+
+        private static SyntaxView? ViewOf(BoundNode node, AstSyntaxMap? map) =>
+            map is not null && !node.Synthesized && map.NodeOf(node.Syntax) is { } syntax
+                ? SyntaxView.Of(syntax)
+                : null;
+
+        private static string? QualifiedSpelling(BoundNode node, AstSyntaxMap? map) => ViewOf(node, map) switch
+        {
+            QualifiedNameExpressionSyntax q => q.Spelling(),
+            CasePatternSyntax c => c.Spelling(),
+            _ => null,
+        };
+
+        private static bool HasTrailingComma(BoundNode node, AstSyntaxMap? map) => ViewOf(node, map) switch
+        {
+            ConstructExpressionSyntax c => c.TrailingComma,
+            RecordPatternSyntax r => r.TrailingComma,
+            BoundCasePatternSyntax b => b.TrailingComma,
+            WithExpressionSyntax w => w.TrailingComma,
+            ListExpressionSyntax l => l.TrailingComma,
+            ListPatternSyntax l => l.TrailingComma,
+            _ => false,
+        };
 
         private static string Binary(BoundBinary b, ISet<AstNode>? redacted, AstSyntaxMap? map)
         {

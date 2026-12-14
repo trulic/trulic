@@ -183,9 +183,9 @@ public class SharedDefectEquivalenceTests
             """);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
             diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
-        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
-        var result = ProofDischargeEngine.Discharge(Assert.Single(function.ForallBlocks), function,
-            HirBinder.Bind(module, [module]));
+        var hir = HirBinder.Bind(module, [module]);
+        var function = Assert.Single(hir.DeclarationsOf<BoundFunctionDecl>());
+        var result = ProofDischargeEngine.Discharge(Assert.Single(function.Forall), function, hir);
         Trulic.Verification.Tests.Smt.ReachableDefect.IsFailedByZ3(result, DefectKind.ArithmeticOverflow);
     }
 }

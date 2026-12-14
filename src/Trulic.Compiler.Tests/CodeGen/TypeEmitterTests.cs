@@ -1,5 +1,5 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.CodeGen;
@@ -9,8 +9,9 @@ public class TypeEmitterTests
     private static string EmitType(string source)
     {
         var module = TrulicParser.Parse(source);
-        var decl = module.Declarations.OfType<TypeAliasDecl>().Single();
-        return TypeEmitter.Emit(decl);
+        var session = CodeGenSession.ForModule(module);
+        var decl = session.Core!.Source.DeclarationsOf<BoundTypeAliasDecl>().Single();
+        return TypeEmitter.Emit(decl, parserRegistry: null, docCrefs: null, chainConversionTypes: null, rejectionIdentity: null, boxValue: false, session);
     }
 
     [Fact]
@@ -117,9 +118,10 @@ public class TypeEmitterTests
             type Mid: Decimal
             type Outer: Mid
             """);
-        var outer = module.Declarations.OfType<TypeAliasDecl>().Single(t => t.Name == "Outer");
+        var session = CodeGenSession.ForModule(module);
+        var outer = session.Declared<BoundTypeAliasDecl>("Outer");
 
-        var code = TypeEmitter.Emit(outer, chainConversionTypes: ["decimal"]);
+        var code = TypeEmitter.Emit(outer, parserRegistry: null, docCrefs: null, chainConversionTypes: ["decimal"], rejectionIdentity: null, boxValue: false, session);
 
         Assert.Contains("public static implicit operator Outer(decimal value) => (Outer)(Mid)value;", code);
         Assert.Contains("public static implicit operator decimal(Outer self) => (decimal)self.Value;", code);

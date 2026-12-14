@@ -1931,13 +1931,14 @@ public class TrulicCoverageTests : IDisposable
         Assert.Contains(run.Results, r => VerificationStatePolicy.IsForall(r) && r.SampledCases is > 0);
 
         var module = Assert.Single(run.Modules);
-        var function = Assert.Single(module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>());
+        var hir = Trulic.Verification.Smt.EngineModules.Bind(module);
+        var function = Assert.Single(hir.DeclarationsOf<Trulic.Compiler.Hir.BoundFunctionDecl>());
         var sites = run.BranchTables["Test.CoverageSampledSites.Grade"];
         var taken = new HashSet<OutcomeKey>();
         foreach (var seed in Enumerable.Range(0, 8))
         {
             var sampled = Trulic.Verification.Smt.ConjectureSampler.Sample(
-                function.ForallBlocks[0], function, module, (ulong)seed, caseCount: 2000);
+                function.Forall[0], function, hir, (ulong)seed, caseCount: 2000);
             Assert.Equal(Trulic.Verification.Smt.ConjectureSampler.Outcome.Verified, sampled.Outcome);
             Assert.Equal((ulong)seed, sampled.Seed);
             Assert.True(sampled.CasesRun > 0);
@@ -3641,7 +3642,8 @@ public class TrulicCoverageTests : IDisposable
         // 29, 39 and 45, are statements the emitter stores.
         Assert.Superset(new HashSet<int> { 18, 21, 22, 25, 26, 29, 39, 45 }, stored);
 
-        var body = module.Declarations.OfType<Compiler.Ast.FunctionDecl>().Single().Body!;
+        var hir = Trulic.Compiler.Hir.HirBinder.Bind([module])[0];
+        var body = hir.DeclarationsOf<Trulic.Compiler.Hir.BoundFunctionDecl>().Single().Body!;
         var ends = TrulicCoverage.StatementEnds(body);
 
         Assert.Empty(stored.Where(line => !ends.ContainsKey(line)).Order());

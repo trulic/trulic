@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
@@ -28,13 +27,6 @@ public sealed partial class ConjectureSampler
         VerificationFailureReason? Reason = null,
         SubjectOutcome? Original = null,
         SubjectOutcome? Candidate = null);
-
-    internal static ReplayResult Replay(
-        ForallBlock conjecture,
-        FunctionDecl enclosingFunction,
-        BoundModule hir,
-        IReadOnlyDictionary<string, object> assignment) =>
-        Replay(hir.BindForall(conjecture), hir.BindFunction(enclosingFunction), hir, assignment);
 
     internal static ReplayResult Replay(
         BoundForall conjecture,

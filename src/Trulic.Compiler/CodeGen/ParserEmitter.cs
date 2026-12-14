@@ -105,35 +105,26 @@ public static class ParserEmitter
     /// <summary>The parser members of <paramref name="decl"/>, a declaration of the module <paramref name="registry"/>
     /// emits. A declaration of any other module is refused: the registry's typed IR cannot describe it, and a
     /// declaration of the same name there is another type.</summary>
-    public static string? EmitMembers(
-        Ast.AstNode decl,
-        Registry registry,
-        IReadOnlyDictionary<string, string>? genericParameterNames = null)
-    {
-        if (registry.Session.Core?.Source is not { } source)
-            return null;
-        var name = LogicHasher.DeclName(decl);
-        var declared = source.Declarations.FirstOrDefault(d => ReferenceEquals(d.Syntax, decl))
-            ?? (name is not null && source.Syntax.Declarations.Any(d => ReferenceEquals(d, decl))
-                ? source.Declaration<BoundDecl>(name)
-                : null);
-        if (declared is null)
-            throw new ArgumentException(
-                $"'{name}' is not a declaration of {source.Syntax.Name}, the module the parser registry emits.", nameof(decl));
-        return EmitMembers(declared, registry, genericParameterNames);
-    }
-
     internal static string? EmitMembers(
         BoundDecl decl,
         Registry registry,
-        IReadOnlyDictionary<string, string>? genericParameterNames = null) => decl switch
+        IReadOnlyDictionary<string, string>? genericParameterNames = null)
     {
-        BoundTypeAliasDecl a => EmitAlias(a, registry),
-        BoundShapeDecl or BoundEntityDecl => EmitShapeLike((BoundRecordDecl)decl, registry, genericParameterNames),
-        BoundUnionDecl u => EmitUnion(u, registry),
-        BoundEnumDecl en => EmitEnum(en, registry),
-        _ => null,
-    };
+        if (registry.Session.Core?.Source is { } source
+            && !source.Declarations.Any(d => ReferenceEquals(d, decl)))
+        {
+            throw new ArgumentException(
+                $"'{decl.Name}' is not a declaration of {source.Name}, the module the parser registry emits.", nameof(decl));
+        }
+        return decl switch
+        {
+            BoundTypeAliasDecl a => EmitAlias(a, registry),
+            BoundShapeDecl or BoundEntityDecl => EmitShapeLike((BoundRecordDecl)decl, registry, genericParameterNames),
+            BoundUnionDecl u => EmitUnion(u, registry),
+            BoundEnumDecl en => EmitEnum(en, registry),
+            _ => null,
+        };
+    }
 
     private static string EmitAlias(BoundTypeAliasDecl decl, Registry registry)
     {

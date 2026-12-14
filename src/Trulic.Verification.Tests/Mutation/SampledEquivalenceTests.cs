@@ -24,9 +24,9 @@ public class SampledEquivalenceTests
     public void WitnessValueWithoutSourceSyntax_HasANonEmptyDisplayOnlyForm()
     {
         var module = TrulicParser.Parse("module Probe.Display pure F(id: Uuid): Uuid { return id; }");
-        var analysis = ModuleAnalysis.Build(module, [module]);
-        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
-        var shown = Assert.Single(EquivalenceWitness.NamedValues(function, analysis,
+        var hir = HirBinder.Bind(module, [module]);
+        var function = Assert.Single(hir.DeclarationsOf<BoundFunctionDecl>());
+        var shown = Assert.Single(EquivalenceWitness.NamedValues(function, hir.Analysis,
             new Dictionary<string, object> { ["id"] = Guid.Parse("00000000-0000-0000-0000-000000000001") }));
 
         Assert.Equal("00000000-0000-0000-0000-000000000001", shown.Display);
@@ -71,7 +71,7 @@ public class SampledEquivalenceTests
     {
         var module = TrulicParser.Parse("module Probe.LostSample pure Compute(n: Integer): Integer { return n; }");
         var hir = HirBinder.Bind(module, [module]);
-        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var function = Assert.Single(hir.DeclarationsOf<BoundFunctionDecl>());
 
         var result = ConjectureSampler.SampleEquivalence(function, function, hir, hir, [], 1285, 10,
             default, () => throw new InvalidOperationException("seeded sampler failure"));

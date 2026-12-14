@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.VerificationPolicy;
@@ -26,8 +25,16 @@ internal static class RejectionCompletenessGenerator
     {
         var subjects = new List<ModuleVcSubject>();
         // One scan of the module serves every function's handed-on lookup.
-        var conversions = new System.Lazy<IReadOnlyDictionary<CallExpr, TemporalMembers.Member>>(
-            () => ContractValidator.TemporalConversions(hir.Analysis));
+        var handedOnFor = new System.Lazy<System.Func<BoundFunctionDecl, IReadOnlyList<BoundNode>, IReadOnlyList<RejectionKind>>>(() =>
+        {
+            var conversions = ContractValidator.TemporalConversions(hir.Analysis);
+            return (function, skippedRoots) =>
+            {
+                var skippedCalls = RejectionSites.NewCallSiteSet();
+                skippedCalls.UnionWith(skippedRoots.SelectMany(root => RejectionSites.FindCallSites(root.Syntax, hir.Analysis)).Select(site => site.Call));
+                return ContractValidator.HandedOnRejections(function, hir.Analysis, conversions, skippedCalls);
+            };
+        });
 
         foreach (var decl in hir.Declarations)
         {
@@ -41,7 +48,7 @@ internal static class RejectionCompletenessGenerator
                     && DeclaredVariants(whole, hir) is { } variants)
                 {
                     var at = whole.DeclaringModule == hir.Name ? null : entry.Location;
-                    CollectFunction(sourceFile, fn, whole, entry.Spelling, variants, at, constructions, hir, conversions, family);
+                    CollectFunction(sourceFile, fn, whole, entry.Spelling, variants, at, constructions, hir, handedOnFor, family);
                 }
             }
 
@@ -70,7 +77,7 @@ internal static class RejectionCompletenessGenerator
         SourceLocation? at,
         RejectionConstructions constructions,
         BoundModule hir,
-        System.Lazy<IReadOnlyDictionary<CallExpr, TemporalMembers.Member>> conversions,
+        System.Lazy<System.Func<BoundFunctionDecl, IReadOnlyList<BoundNode>, IReadOnlyList<RejectionKind>>> handedOnFor,
         List<(ModuleVcSubject Subject, string Identity)> family)
     {
         var constructed = new HashSet<string>(System.StringComparer.Ordinal);
@@ -100,12 +107,7 @@ internal static class RejectionCompletenessGenerator
         }
 
         var hostOnly = ContractValidator.AliasEntryOnlyRejections(fn, constructions.Channels, hir.Analysis);
-        var handedOn = new System.Lazy<IReadOnlyList<RejectionKind>>(() =>
-        {
-            var skippedCalls = RejectionSites.NewCallSiteSet();
-            skippedCalls.UnionWith(skippedRoots.SelectMany(root => RejectionSites.FindCallSites(root.Syntax, hir.Analysis)).Select(site => site.Call));
-            return ContractValidator.HandedOnRejections(fn, hir.Analysis, conversions.Value, skippedCalls);
-        });
+        var handedOn = new System.Lazy<IReadOnlyList<RejectionKind>>(() => handedOnFor.Value(fn, skippedRoots));
 
         var target = $"{hir.Name}.{fn.Name}";
         foreach (var variant in variants)

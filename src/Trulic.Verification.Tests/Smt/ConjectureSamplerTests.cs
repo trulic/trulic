@@ -1,5 +1,6 @@
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -16,8 +17,9 @@ public class ConjectureSamplerTests
     private static ConjectureSampler.Result Sample(string source, ulong seed = 0xC0FFEE)
     {
         var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
-        return ConjectureSampler.Sample(fn.ForallBlocks[0], fn, module, seed, caseCount: 50);
+        var hir = EngineModules.Bind(module);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Forall.Length > 0);
+        return ConjectureSampler.Sample(fn.Forall[0], fn, hir, seed, caseCount: 50);
     }
 
     [Fact]
@@ -321,10 +323,11 @@ pure DoubleHalf(n: Integer): Rational
               return flag;
             }
             """);
-        var fn = app.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        var hir = EngineModules.Bind(app, [app, library]);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Forall.Length > 0);
 
         var r = ConjectureSampler.Sample(
-            fn.ForallBlocks[0], fn, EngineModules.Bind(app, [app, library]), 0xC0FFEE, caseCount: 50);
+            fn.Forall[0], fn, hir, 0xC0FFEE, caseCount: 50);
 
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
     }
@@ -554,8 +557,9 @@ pure Echo(n: Integer): Integer
   return n;
 }
 ");
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
-        var r = ConjectureSampler.Sample(fn.ForallBlocks[0], fn, module, 0xC0FFEE, caseCount: 0);
+        var hir = EngineModules.Bind(module);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Forall.Length > 0);
+        var r = ConjectureSampler.Sample(fn.Forall[0], fn, hir, 0xC0FFEE, caseCount: 0);
 
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
         Assert.Equal(0, r.CasesRun);
@@ -1197,8 +1201,9 @@ pure Double(n: Integer): Integer
   return n * 2;
 }
 ");
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
-        var r = ConjectureSampler.Sample(fn.ForallBlocks[0], fn, module, 0xBEEF, caseCount: 20);
+        var hir = EngineModules.Bind(module);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Forall.Length > 0);
+        var r = ConjectureSampler.Sample(fn.Forall[0], fn, hir, 0xBEEF, caseCount: 20);
         // Bounded so full-width boundaries don't overflow `n * 2` (ADR-0009);
         // the two width-boundary draws are filtered, so CasesRun may be < 20.
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1636,10 +1641,10 @@ pure Id(n: {typeName}): {typeName}
         if (typeName == "Decimal")
         {
             Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
-            var exactModule = TrulicParser.Parse(source);
-            var exactFunction = exactModule.Declarations.OfType<FunctionDecl>().Single();
+            var exactHir = EngineModules.Bind(TrulicParser.Parse(source));
+            var exactFunction = exactHir.DeclarationsOf<BoundFunctionDecl>().Single();
             Assert.Equal(ProofDischargeEngine.Outcome.Failed,
-                ProofDischargeEngine.Discharge(exactFunction.ForallBlocks[0], exactFunction, exactModule).Outcome);
+                ProofDischargeEngine.Discharge(exactFunction.Forall[0], exactFunction, exactHir).Outcome);
             Assert.DoesNotContain("the domain filter could not be evaluated", sampled.Detail, StringComparison.Ordinal);
             return;
         }
@@ -1652,9 +1657,9 @@ pure Id(n: {typeName}): {typeName}
         Assert.Contains(
             "the domain filter could not be evaluated", sampled.Detail, System.StringComparison.Ordinal);
 
-        var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
-        var proof = ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
+        var hir = EngineModules.Bind(TrulicParser.Parse(source));
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Forall.Length > 0);
+        var proof = ProofDischargeEngine.Discharge(fn.Forall[0], fn, hir);
         Assert.Equal(
             proved ? ProofDischargeEngine.Outcome.Verified : ProofDischargeEngine.Outcome.Refused,
             proof.Outcome);

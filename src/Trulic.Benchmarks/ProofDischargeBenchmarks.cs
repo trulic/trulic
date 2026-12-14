@@ -4,6 +4,7 @@ using Trulic.Cli;
 using Trulic.Cli.ProofChecking;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 using Trulic.Verification.Smt;
@@ -29,13 +30,14 @@ public class ProofDischargeBenchmarks : IDisposable
     private const string IncrementalSimplifierName = "propagate-ineqs";
 
     private ModuleDecl _proofModule = null!;
+    private BoundModule _proofHir = null!;
     private string[] _modulePaths = null!;
     private IReadOnlyDictionary<string, ulong> _targetHashes = null!;
 
-    private (ForallBlock Proof, FunctionDecl Function) _integerProof;
-    private (ForallBlock Proof, FunctionDecl Function) _decimalProof;
-    private (ForallBlock Proof, FunctionDecl Function) _defectProof;
-    private (ForallBlock Proof, FunctionDecl Function) _falseProof;
+    private (BoundForall Proof, BoundFunctionDecl Function) _integerProof;
+    private (BoundForall Proof, BoundFunctionDecl Function) _decimalProof;
+    private (BoundForall Proof, BoundFunctionDecl Function) _defectProof;
+    private (BoundForall Proof, BoundFunctionDecl Function) _falseProof;
 
     private string _cacheParentDir = null!;
     private string _warmCacheDir = null!;
@@ -55,6 +57,7 @@ public class ProofDischargeBenchmarks : IDisposable
             throw new InvalidOperationException(
                 $"Benchmark proof module failed to parse: {string.Join("; ", diagnostics.Select(d => d.Message))}");
         _proofModule = module;
+        _proofHir = EngineModules.Bind(_proofModule);
         // Write the source the module path points at: the dispatcher only
         // reads ASTs today, but a path that resolves to a real file keeps the
         // benchmark environment consistent with an actual `trulic compile` run.
@@ -168,7 +171,7 @@ public class ProofDischargeBenchmarks : IDisposable
     /// </summary>
     [Benchmark(Description = "Exact Decimal representation obligation")]
     public ProofDischargeEngine.Result Smt_ExactConversionDefect() =>
-        ProofDischargeEngine.Discharge(_defectProof.Proof, _defectProof.Function, _proofModule);
+        ProofDischargeEngine.Discharge(_defectProof.Proof, _defectProof.Function, _proofHir);
 
     // ----- Checked proof artifacts over canonical queries exported by the runner
 
@@ -249,12 +252,12 @@ public class ProofDischargeBenchmarks : IDisposable
 
     // ----- Helpers
 
-    private (ForallBlock Proof, FunctionDecl Function) FindProof(string functionName)
+    private (BoundForall Proof, BoundFunctionDecl Function) FindProof(string functionName)
     {
-        var fn = _proofModule.Declarations.OfType<FunctionDecl>().Single(f => f.Name == functionName);
-        if (fn.ForallBlocks.Count == 0)
+        var fn = _proofHir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Name == functionName);
+        if (fn.Forall.Length == 0)
             throw new InvalidOperationException($"Benchmark function '{functionName}' has no forall blocks.");
-        return (fn.ForallBlocks[0], fn);
+        return (fn.Forall[0], fn);
     }
 
     private static void AssertOutcome(
@@ -267,18 +270,18 @@ public class ProofDischargeBenchmarks : IDisposable
     }
 
     private ProofDischargeEngine.Result DischargeBare(
-        (ForallBlock Proof, FunctionDecl Function) claim) =>
-        ProofDischargeEngine.Discharge(claim.Proof, claim.Function, _proofModule);
+        (BoundForall Proof, BoundFunctionDecl Function) claim) =>
+        ProofDischargeEngine.Discharge(claim.Proof, claim.Function, _proofHir);
 
     private ProofDischargeEngine.Result DischargeWithSimplifier(
-        (ForallBlock Proof, FunctionDecl Function) claim)
+        (BoundForall Proof, BoundFunctionDecl Function) claim)
     {
         using var experiment = SolverBounds.UseSimplifierForExperiment(IncrementalSimplifierName);
         return DischargeBare(claim);
     }
 
     private ProofDischargeEngine.Result DischargeWithInitialValues(
-        (ForallBlock Proof, FunctionDecl Function) claim,
+        (BoundForall Proof, BoundFunctionDecl Function) claim,
         params SmtInitialValue[] initialValues)
     {
         using var experiment = SolverBounds.UseInitialValuesForExperiment(initialValues);

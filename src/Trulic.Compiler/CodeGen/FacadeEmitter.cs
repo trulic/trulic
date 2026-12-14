@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
@@ -12,16 +11,6 @@ namespace Trulic.Compiler.CodeGen;
 /// declaration.</summary>
 public static class FacadeEmitter
 {
-    public static string? Emit(IReadOnlyList<FunctionDecl> functions, IReadOnlyList<TypeAliasDecl> typeAliases,
-        string? functionsClassName = null, EmitContext? context = null,
-        IReadOnlyDictionary<string, string>? inferredEmits = null, string? emittedNamespace = null)
-    {
-        var session = CodeGenSession.ForDeclarations(null, [.. functions, .. typeAliases]);
-        var module = session.Core!.Source;
-        return Emit([.. module.DeclarationsOf<BoundFunctionDecl>()], [.. module.DeclarationsOf<BoundTypeAliasDecl>()],
-            functionsClassName, context, inferredEmits, emittedNamespace, session);
-    }
-
     internal static string? Emit(IReadOnlyList<BoundFunctionDecl> functions, IReadOnlyList<BoundTypeAliasDecl> typeAliases,
         string? functionsClassName, EmitContext? context,
         IReadOnlyDictionary<string, string>? inferredEmits, string? emittedNamespace, CodeGenSession session)

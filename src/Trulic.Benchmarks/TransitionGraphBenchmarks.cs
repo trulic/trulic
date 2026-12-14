@@ -1,7 +1,7 @@
 using BenchmarkDotNet.Attributes;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Benchmarks;
@@ -10,41 +10,40 @@ namespace Trulic.Benchmarks;
 [ShortRunJob]
 public class TransitionGraphBenchmarks
 {
-    private ShapeDecl _smallShape = null!;
-    private ShapeDecl _mediumShape = null!;
-    private ShapeDecl _largeShape = null!;
-    private SymbolTable _smallSymbols = null!;
-    private SymbolTable _mediumSymbols = null!;
-    private SymbolTable _largeSymbols = null!;
+    private BoundShapeDecl _smallShape = null!;
+    private BoundShapeDecl _mediumShape = null!;
+    private BoundShapeDecl _largeShape = null!;
+    private BoundModule _smallHir = null!;
+    private BoundModule _mediumHir = null!;
+    private BoundModule _largeHir = null!;
 
     [GlobalSetup]
     public void Setup()
     {
-        (_smallShape, _smallSymbols) = ParseGraph(3);
-        (_mediumShape, _mediumSymbols) = ParseGraph(10);
-        (_largeShape, _largeSymbols) = ParseGraph(30);
+        (_smallShape, _smallHir) = ParseGraph(3);
+        (_mediumShape, _mediumHir) = ParseGraph(10);
+        (_largeShape, _largeHir) = ParseGraph(30);
     }
 
     [Benchmark(Description = "GraphAnalysis: 3 states")]
     public IReadOnlyList<Diagnostic> Small() =>
-        TransitionGraphAnalyzer.Analyze(_smallShape, _smallSymbols);
+        TransitionGraphAnalyzer.Analyze(_smallShape, _smallHir);
 
     [Benchmark(Description = "GraphAnalysis: 10 states")]
     public IReadOnlyList<Diagnostic> Medium() =>
-        TransitionGraphAnalyzer.Analyze(_mediumShape, _mediumSymbols);
+        TransitionGraphAnalyzer.Analyze(_mediumShape, _mediumHir);
 
     [Benchmark(Description = "GraphAnalysis: 30 states")]
     public IReadOnlyList<Diagnostic> Large() =>
-        TransitionGraphAnalyzer.Analyze(_largeShape, _largeSymbols);
+        TransitionGraphAnalyzer.Analyze(_largeShape, _largeHir);
 
-    private static (ShapeDecl, SymbolTable) ParseGraph(int stateCount)
+    private static (BoundShapeDecl, BoundModule) ParseGraph(int stateCount)
     {
         var source = GenerateTransitionModule(stateCount);
         var module = TrulicParser.Parse(source);
-        var symbols = new SymbolTable(module.Name);
-        symbols.Register(module);
-        var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
-        return (shape, symbols);
+        var hir = HirBinder.Bind([module])[0];
+        var shape = hir.DeclarationsOf<BoundShapeDecl>().First(s => s.Transitions is not null);
+        return (shape, hir);
     }
 
     private static string GenerateTransitionModule(int stateCount)

@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.Lowering;
 
@@ -25,8 +24,8 @@ internal static class ImportQualifiers
                 ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                 : null;
             var names = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var name in EmittedTypeNames.DeclaredIn(source))
-                if (selected is null || selected.Contains(name))
+            foreach (var (name, kind, _) in ModuleVisibility.DeclaredNamesIn(source))
+                if (kind is not null && (selected is null || selected.Contains(name)))
                     names.Add(name);
             if (names.Count == 0)
                 continue;

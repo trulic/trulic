@@ -6,6 +6,7 @@ using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -81,16 +82,16 @@ public class SamplerBoundaryTests
     private static ConjectureSampler.Result Sample(
         string source, ulong seed = 0xC0FFEE, int caseCount = 50)
     {
-        var module = Analysed(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
-        return ConjectureSampler.Sample(fn.ForallBlocks[0], fn, module, seed, caseCount);
+        var hir = EngineModules.Bind(Analysed(source));
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Forall.Length > 0);
+        return ConjectureSampler.Sample(fn.Forall[0], fn, hir, seed, caseCount);
     }
 
     private static ProofDischargeEngine.Result Discharge(string source)
     {
-        var module = Analysed(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
-        return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
+        var hir = EngineModules.Bind(Analysed(source));
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Forall.Length > 0);
+        return ProofDischargeEngine.Discharge(fn.Forall[0], fn, hir);
     }
 
     /// <summary>The magnitudes a <c>Decimal</c> binding must reach. Each filter

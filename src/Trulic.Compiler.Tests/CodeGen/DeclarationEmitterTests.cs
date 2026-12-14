@@ -1,5 +1,6 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 
@@ -44,8 +45,9 @@ public sealed class DeclarationEmitterTests
         """;
 
     private static readonly ModuleDecl Module = TrulicParser.Parse(Source);
+    private static readonly CodeGenSession Session = CodeGenSession.ForModule(Module);
 
-    private static T Declaration<T>() where T : AstNode => Module.Declarations.OfType<T>().Single();
+    private static T Declaration<T>() where T : BoundDecl => Session.Core!.Source.DeclarationsOf<T>().Single();
 
     private static string Normalized(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
 
@@ -62,7 +64,7 @@ public sealed class DeclarationEmitterTests
     [Fact]
     public void Trait_WritesAnInterfaceOfItsFields_AsTheModuleEmitterDoes()
     {
-        var emitted = TraitEmitter.Emit(Declaration<TraitDecl>());
+        var emitted = TraitEmitter.Emit(Declaration<BoundTraitDecl>(), docCrefs: null, Session);
 
         Assert.Equal(
             Normalized("""
@@ -85,8 +87,8 @@ public sealed class DeclarationEmitterTests
     [Fact]
     public void Tags_WriteAttributeClasses_AsTheModuleEmitterDoes()
     {
-        var tags = Module.Declarations.OfType<TagDecl>().ToList();
-        var emitted = tags.Select(TagEmitter.Emit).ToList();
+        var tags = Session.Core!.Source.DeclarationsOf<BoundTagDecl>().ToList();
+        var emitted = tags.Select(tag => TagEmitter.Emit(tag, Session)).ToList();
 
         Assert.Equal(
             [
@@ -117,7 +119,7 @@ public sealed class DeclarationEmitterTests
     [Fact]
     public void Enum_WritesItsMembersInOrder_WithTheirAliasesAndDiscriminants()
     {
-        var emitted = EnumEmitter.Emit(Declaration<EnumDecl>());
+        var emitted = EnumEmitter.Emit(Declaration<BoundEnumDecl>(), parserRegistry: null, docCrefs: null, Session);
 
         Assert.Equal(
             Normalized("""
@@ -168,7 +170,8 @@ public sealed class DeclarationEmitterTests
     public void Facade_TakesTheAliasesBaseValue_ChecksIt_AndCallsTheFunction()
     {
         var emitted = FacadeEmitter.Emit(
-            [Declaration<FunctionDecl>()], [Declaration<TypeAliasDecl>()], functionsClassName: "DeclarationsFunctions");
+            [Declaration<BoundFunctionDecl>()], [Declaration<BoundTypeAliasDecl>()],
+            functionsClassName: "DeclarationsFunctions", context: null, inferredEmits: null, emittedNamespace: null, Session);
 
         Assert.Equal(
             Normalized("""
@@ -210,12 +213,17 @@ public sealed class DeclarationEmitterTests
             }
             """);
 
-        var abstractUnion = module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "Choice");
-        var typeCaseUnion = module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "Payment");
+        var session = CodeGenSession.ForModule(module);
+        var abstractUnion = session.Declared<BoundUnionDecl>("Choice");
+        var typeCaseUnion = session.Declared<BoundUnionDecl>("Payment");
 
         const string member = "    public int Count => 1;";
-        var emittedAbstract = Normalized(UnionEmitter.EmitUnion(abstractUnion, nestedMembers: member));
-        var emittedTypeCase = Normalized(UnionEmitter.EmitUnion(typeCaseUnion, nestedMembers: member));
+        var emittedAbstract = Normalized(UnionEmitter.EmitUnion(
+            abstractUnion, isDomainEvent: false, parserRegistry: null, docCrefs: null, isTrait: null, statusColumn: false,
+            nestedMembers: member, session));
+        var emittedTypeCase = Normalized(UnionEmitter.EmitUnion(
+            typeCaseUnion, isDomainEvent: false, parserRegistry: null, docCrefs: null, isTrait: null, statusColumn: false,
+            nestedMembers: member, session));
 
         Assert.Contains(member + "\n}\n", emittedAbstract, StringComparison.Ordinal);
         Assert.Contains(member + "\n}\n", emittedTypeCase, StringComparison.Ordinal);

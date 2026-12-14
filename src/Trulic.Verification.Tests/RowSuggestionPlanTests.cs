@@ -49,9 +49,10 @@ public class RowSuggestionPlanTests
         // The planner takes the parsed source, so a batch parses the module once, not once for each function.
         var source = "module M\n" + string.Concat(Enumerable.Range(0, 50).Select(i =>
             $"pure F{i}(n: Integer): Integer\n  verify \"f{i}\" {{\n    (1) == 1\n  }}\n{{ return n; }}\n"));
-        var (module, _, tree) = TrulicParser.TryParseWithTree(source);
+        var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source);
+        var module = Trulic.Compiler.Syntax.Views.ModuleSyntax.Of(tree)!;
 
-        var insertions = module!.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>()
+        var insertions = module.Declarations.OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>()
             .Select(function => RowSuggestion.Plan(tree, function, [Row])!.Value)
             .ToList();
 

@@ -1,4 +1,5 @@
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.CodeGen;
@@ -362,8 +363,8 @@ public class ParserEmitterTests
             enum State { Draft }
             """);
         var registry = ParserEmitter.Registry.Build(app, [app, lib]);
-        var foreign = lib.Declarations.OfType<Trulic.Compiler.Ast.EnumDecl>().Single();
-        var own = app.Declarations.OfType<Trulic.Compiler.Ast.EnumDecl>().Single();
+        var foreign = HirBinder.Bind(lib, [lib, app]).Declaration<BoundEnumDecl>("State")!;
+        var own = registry.Session.Declared<BoundEnumDecl>("State");
 
         Assert.Throws<ArgumentException>(() => ParserEmitter.EmitMembers(foreign, registry));
         Assert.Contains("\"Draft\"", ParserEmitter.EmitMembers(own, registry), StringComparison.Ordinal);
@@ -391,16 +392,16 @@ public class ParserEmitterTests
             """);
 
         var registry = ParserEmitter.Registry.Build(module, [module]);
-        var aliases = module.Declarations.OfType<Trulic.Compiler.Ast.TypeAliasDecl>().ToList();
-        var shape = module.Declarations.OfType<Trulic.Compiler.Ast.ShapeDecl>().Single();
-        var entity = module.Declarations.OfType<Trulic.Compiler.Ast.EntityDecl>().Single();
+        var aliases = registry.Session.Core!.Source.DeclarationsOf<BoundTypeAliasDecl>().ToList();
+        var shape = registry.Session.Declared<BoundShapeDecl>("Box");
+        var entity = registry.Session.Declared<BoundEntityDecl>("Item");
 
         Assert.Contains("ParseAt(", ParserEmitter.EmitMembers(aliases[0], registry), StringComparison.Ordinal);
         Assert.Contains("ParseAt(", ParserEmitter.EmitMembers(aliases[1], registry), StringComparison.Ordinal);
         Assert.Contains("ParseAt(", ParserEmitter.EmitMembers(shape, registry), StringComparison.Ordinal);
         Assert.Contains("ParseAt(", ParserEmitter.EmitMembers(entity, registry), StringComparison.Ordinal);
-        Assert.Contains("readonly record struct First", TypeEmitter.Emit(aliases[0], registry), StringComparison.Ordinal);
-        Assert.Contains("readonly record struct Second", TypeEmitter.Emit(aliases[1], registry), StringComparison.Ordinal);
+        Assert.Contains("readonly record struct First", TypeEmitter.Emit(aliases[0], registry, docCrefs: null, chainConversionTypes: null, rejectionIdentity: null, boxValue: false, registry.Session), StringComparison.Ordinal);
+        Assert.Contains("readonly record struct Second", TypeEmitter.Emit(aliases[1], registry, docCrefs: null, chainConversionTypes: null, rejectionIdentity: null, boxValue: false, registry.Session), StringComparison.Ordinal);
     }
 
     private static int Occurrences(string text, string needle)

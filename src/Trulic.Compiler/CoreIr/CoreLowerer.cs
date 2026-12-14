@@ -271,27 +271,8 @@ internal sealed partial class CoreLowerer
     {
         if (function.Kind == FunctionKind.Extern)
             return null;
-        var channels = ChannelsOf(function, _analysis.RejectionDomains);
+        var channels = function.ChannelsIn(_analysis.RejectionDomains);
         return channels is { HasProblem: false, Groups.Count: > 0, Kinds.Count: > 0 } ? channels : null;
-    }
-
-    /// <summary>The rejection channels <paramref name="function"/> declares, resolved in <paramref name="domains"/>,
-    /// including for a synthesized function that holds no <see cref="Ast.FunctionDecl"/> syntax.</summary>
-    internal static ChannelSet ChannelsOf(BoundFunctionDecl function, VariantDomainIndex domains)
-    {
-        if (!function.Synthesized)
-            return function.ChannelsIn(domains);
-        if (function.Rejects.IsEmpty)
-            return ChannelSet.Empty;
-        var entries = new List<ChannelEntry>(function.Rejects.Length);
-        foreach (var rejects in function.Rejects)
-        {
-            var typeRef = rejects.Synthesized
-                ? new Ast.TypeRef(rejects.Head, [], rejects.Location)
-                : rejects.Written;
-            entries.Add(RejectionChannels.Resolve(typeRef, domains));
-        }
-        return new ChannelSet(entries);
     }
 
     private BoundType? DeclaredType(BoundDecl declaration)

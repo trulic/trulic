@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.VerificationPolicy;
@@ -57,33 +56,6 @@ public static class ProofDischargeEngine
                 Transient: found.Reason is VerificationFailureReason.TimeoutInDischarge or VerificationFailureReason.OperationalResourceFailure,
                 Reason: found.Reason),
         };
-    }
-
-    public static Result Discharge(
-        ForallBlock proof,
-        FunctionDecl enclosingFunction,
-        ModuleDecl module,
-        bool collectProofEvidence = false)
-        => Discharge(
-            proof, enclosingFunction, EngineModules.Bind(module),
-            collectProofEvidence: collectProofEvidence,
-            captureVerifiedQuery: null);
-
-    internal static Result Discharge(
-        ForallBlock proof, FunctionDecl enclosingFunction, BoundModule hir,
-        ExternTaintAnalyzer? externTaint = null,
-        bool collectProofEvidence = false,
-        Action<string>? captureVerifiedQuery = null,
-        bool resolveRecordWitnesses = false,
-        bool compareCalleeRejections = false)
-    {
-        ArgumentNullException.ThrowIfNull(proof);
-        ArgumentNullException.ThrowIfNull(enclosingFunction);
-        ArgumentNullException.ThrowIfNull(hir);
-        return Discharge(
-            hir.BindForall(proof), hir.BindFunction(enclosingFunction), hir,
-            externTaint, collectProofEvidence, captureVerifiedQuery,
-            resolveRecordWitnesses, compareCalleeRejections);
     }
 
     internal static Result Discharge(

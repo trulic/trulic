@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
@@ -21,31 +20,6 @@ public static class ProofRefusalPredicate
     }
 
     public sealed record Refusal(string Reason, SourceLocation Location, Kind RefusalKind = Kind.Operator, string? ExternFqn = null);
-
-    public static Refusal? Check(
-        AstNode? proofWhere,
-        IReadOnlyList<VerifyAssertion> proofAssertions,
-        FunctionDecl enclosingFunction,
-        ModuleDecl module)
-        => Check(proofWhere, proofAssertions, enclosingFunction, EngineModules.Bind(module));
-
-    internal static Refusal? Check(
-        AstNode? proofWhere,
-        IReadOnlyList<VerifyAssertion> proofAssertions,
-        FunctionDecl enclosingFunction,
-        BoundModule hir,
-        ExternTaintAnalyzer? externTaint = null)
-    {
-        ArgumentNullException.ThrowIfNull(proofAssertions);
-        ArgumentNullException.ThrowIfNull(enclosingFunction);
-        ArgumentNullException.ThrowIfNull(hir);
-        return Check(
-            proofWhere is null ? null : hir.Bind(proofWhere),
-            [.. proofAssertions.Select(hir.BindRow)],
-            hir.BindFunction(enclosingFunction),
-            hir,
-            externTaint);
-    }
 
     internal static Refusal? Check(
         BoundExpr? proofWhere,

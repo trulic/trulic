@@ -51,22 +51,16 @@ internal static class ReservedMemberNames
         "Parse", "ParseDraft", "ParseAt", "Checked", "Validate",
     };
 
-    internal static IEnumerable<string> RejectionMemberNames(string owner, IReadOnlyList<CheckClause> checks) =>
-        RejectionMemberNames(InlineRejectionsOf(owner, checks), checks.Count);
-
-    internal static IEnumerable<string> RejectionMemberNames(string owner, System.Collections.Immutable.ImmutableArray<Hir.BoundCheck> checks) =>
-        RejectionMemberNames(Hir.BoundChecks.InlineRejections(owner, checks), checks.Length);
-
-    private static IEnumerable<string> RejectionMemberNames(VariantDomain? inline, int checks)
+    internal static IEnumerable<string> RejectionMemberNames(string owner, System.Collections.Immutable.ImmutableArray<Hir.BoundCheck> checks)
     {
-        if (inline is not null)
+        if (Hir.BoundChecks.InlineRejections(owner, checks) is { } inline)
         {
             yield return InlineRejectionType;
             yield return InlineVariantsHolder;
             foreach (var variant in inline.EffectiveVariants)
                 yield return variant.Name;
         }
-        if (checks > 0)
+        if (checks.Length > 0)
             yield return CreateRejectionName;
     }
 

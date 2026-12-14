@@ -6,8 +6,8 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Coverage;
 
-/// <summary>The decision sites of an owner's checks and body, in the order <see cref="DecisionSites"/> lists them,
-/// read from the typed IR: each check, each <c>if</c> and its compound condition, each <c>match</c> and each arm
+/// <summary>The decision sites of an owner's checks and body, read from the typed IR in source order:
+/// each check, each <c>if</c> and its compound condition, each <c>match</c> and each arm
 /// guard, with the bound node at each.</summary>
 internal sealed class BoundDecisionSites
 {
@@ -23,7 +23,7 @@ internal sealed class BoundDecisionSites
 
     private readonly Dictionary<BoundIf, (BoundIf Parent, BoundExpr? Sibling)> _parents = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>As <see cref="DecisionSites.After"/>: the <c>if</c> whose follower a statement that exits its branch
+    /// <summary>The <c>if</c> whose follower a statement that exits its branch
     /// falls through to, with that follower.</summary>
     public (BoundIf Owner, BoundNode? Following) After(BoundIf statement, System.Func<BoundExpr, bool> exits)
     {

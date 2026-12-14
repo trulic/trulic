@@ -535,9 +535,6 @@ public static class TrulicCoverage
             ? own == clause && call.Exit is not null : call.ChecksReached > clause);
     }
 
-    internal static Dictionary<int, int> StatementEnds(Block body) =>
-        StatementEnds(new UnboundHir(null).Block(body));
-
     internal static Dictionary<int, int> StatementEnds(BoundBlock body)
     {
         var ends = new Dictionary<int, int>();

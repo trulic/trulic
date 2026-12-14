@@ -8,7 +8,6 @@ using Status = Microsoft.Z3.Status;
 using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Coverage;
@@ -62,25 +61,11 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private int _bodyDepth;
 
-    public SmtEncoder(FunctionDecl function, ModuleDecl module)
-        : this(BindFunction(function, module)) { }
-
     internal bool ResolveRecordWitnesses { get; init; }
 
     internal bool CompareCalleeRejections { get; init; }
 
     internal Action<IReadOnlyList<BoolExpr>>? AntecedentSink { get; init; }
-
-    private SmtEncoder((BoundFunctionDecl Function, BoundModule Hir) bound)
-        : this(bound.Function, bound.Hir) { }
-
-    private static (BoundFunctionDecl Function, BoundModule Hir) BindFunction(FunctionDecl function, ModuleDecl module)
-    {
-        ArgumentNullException.ThrowIfNull(function);
-        ArgumentNullException.ThrowIfNull(module);
-        var hir = EngineModules.Bind(module);
-        return (hir.BindFunction(function), hir);
-    }
 
     internal SmtEncoder(BoundFunctionDecl function, BoundModule hir, IReadOnlyList<BoundFunctionDecl>? extraFunctions = null)
     {
@@ -195,15 +180,6 @@ internal sealed partial class SmtEncoder : IDisposable
         Unverified,
 
         Refused,
-    }
-
-    public DischargeResult Discharge(
-        ForallBlock proof,
-        bool collectProofEvidence = false,
-        Action<string>? captureVerifiedQuery = null)
-    {
-        ArgumentNullException.ThrowIfNull(proof);
-        return Discharge(_hir.BindForall(proof), collectProofEvidence, captureVerifiedQuery);
     }
 
     internal DischargeResult Discharge(

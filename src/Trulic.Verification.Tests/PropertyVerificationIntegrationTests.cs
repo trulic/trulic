@@ -438,8 +438,9 @@ public class PropertyVerificationIntegrationTests : IDisposable
         System.Collections.Generic.IReadOnlyList<ModuleDecl> modules, string function)
     {
         var module = Assert.Single(modules, m => m.Name == "Test.ForeignPredicate");
-        var fn = Assert.Single(module.Declarations.OfType<FunctionDecl>(), f => f.Name == function);
-        return ProofDischargeEngine.Discharge(Assert.Single(fn.ForallBlocks), fn, HirBinder.Bind(module, modules));
+        var hir = HirBinder.Bind(module, modules);
+        var fn = Assert.Single(hir.DeclarationsOf<BoundFunctionDecl>(), f => f.Name == function);
+        return ProofDischargeEngine.Discharge(Assert.Single(fn.Forall), fn, hir);
     }
 
     [Fact]
@@ -1141,9 +1142,10 @@ public class PropertyVerificationIntegrationTests : IDisposable
     {
         var module = Trulic.Compiler.Syntax.TrulicParser.Parse(ShadowedSubjectSource("Pick").Replace(
             "(n) is { match it(n) { _ => true } }", "(n) is { match it(n - 1) { _ => n > 0 } }", StringComparison.Ordinal));
-        var fn = Assert.Single(module.Declarations.OfType<FunctionDecl>(), f => f.Name == "Pick");
+        var hir = EngineModules.Bind(module);
+        var fn = Assert.Single(hir.DeclarationsOf<BoundFunctionDecl>(), f => f.Name == "Pick");
 
-        var result = ProofDischargeEngine.Discharge(Assert.Single(fn.ForallBlocks), fn, module);
+        var result = ProofDischargeEngine.Discharge(Assert.Single(fn.Forall), fn, hir);
 
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, result.Outcome);
     }

@@ -154,8 +154,9 @@ public sealed class DeadOutcomeRemovalTests
     {
         // A published TRULIC3005 carries the fingerprint of its owner, and its quick fix is offered only while
         // the fingerprint still matches. A doc comment on a checked type must not hide the fix.
-        static ulong Of(string source) => DeadOutcomeRule.Fingerprint(Compiler.Analysis.CheckOwners
-            .Of(Compiler.Syntax.TrulicParser.Parse(source)).Single(owner => owner.Name == "Limit"));
+        static ulong Of(string source) => DeadOutcomeRule.Fingerprint(Compiler.Hir.BoundCheckOwner
+            .Of(Compiler.Hir.HirBinder.Bind([Compiler.Syntax.TrulicParser.Parse(source)])[0])
+            .Single(owner => owner.Name == "Limit").AsBoundFunction());
         const string plain = "module M\n\nprivate type Limit: Integer\n    check value > 0 rejects Fault.Bad\n    verify \"limit\" { (1) == 1 }\n";
 
         var documented = plain.Replace("\n\nprivate", "\n/// Positive limit.\nprivate", StringComparison.Ordinal);
@@ -634,8 +635,9 @@ public sealed class DeadOutcomeRemovalTests
               return {{condition}};
             }
             """);
-        var body = parsed.Declarations.OfType<Compiler.Ast.FunctionDecl>().Single().Body!;
-        var returned = Assert.IsType<Compiler.Ast.ReturnStatement>(Assert.Single(body.Statements));
+        var hir = Compiler.Hir.HirBinder.Bind([parsed])[0];
+        var body = hir.DeclarationsOf<Compiler.Hir.BoundFunctionDecl>().Single().Body!;
+        var returned = Assert.IsType<Compiler.Hir.BoundReturn>(Assert.Single(body.Statements));
 
         Assert.Equal(cannotFail, DeadOutcomeRemoval.CannotFail(returned.Value));
     }

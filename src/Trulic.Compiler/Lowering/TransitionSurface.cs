@@ -41,29 +41,10 @@ internal static class TransitionSurface
             Facts: typeParams.Count == 0 && block.Handles.Length > 0);
     }
 
-    internal static BlockPlan PlanOf(IReadOnlyList<string> typeParams, TransitionsBlock block)
-    {
-        var initialRecord = TransitionOwnership.GeneratesInitial(block, typeParams) && block.InitRecord is not null;
-        var seedState = !initialRecord && block.TargetField is null && block.InitState is not null;
-        var commands = TransitionOwnership.GeneratesCommands(block, typeParams);
-        return new BlockPlan(
-            IsTerminal: !block.WholeRecord,
-            InitialRecord: initialRecord,
-            SeedState: seedState,
-            Commands: commands,
-            CommandReplay: commands
-                && (initialRecord || seedState || (block.TargetField is null && block.Entries.Any(e => e.IsCreation))),
-            Facts: typeParams.Count == 0 && block.Handles.Count > 0);
-    }
-
     internal static IReadOnlyDictionary<string, string> EmittedBlockMembers(
         string declName, IReadOnlyList<string> typeParams, Hir.BoundTransitions block) =>
         EmittedBlockMembers(declName, PlanOf(typeParams, block),
             block.Decorating ? block.Lent.Select(lent => lent.Name) : block.Entries.Select(entry => entry.Name));
-
-    internal static IReadOnlyDictionary<string, string> EmittedBlockMembers(
-        string declName, IReadOnlyList<string> typeParams, TransitionsBlock block) =>
-        EmittedBlockMembers(declName, PlanOf(typeParams, block), block.Entries.Select(entry => entry.Name));
 
     private static Dictionary<string, string> EmittedBlockMembers(
         string declName, BlockPlan plan, IEnumerable<string> entryNames)

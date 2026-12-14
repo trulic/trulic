@@ -7,7 +7,6 @@ using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
@@ -47,29 +46,6 @@ public sealed partial class ConjectureSampler
         bool LandingThrew = false,
         VerificationFailureReason? Reason = null,
         ThrownValidation? ThrownValidation = null);
-
-    public static Result Sample(
-        ForallBlock conjecture,
-        FunctionDecl enclosingFunction,
-        ModuleDecl module,
-        ulong seed,
-        int caseCount = DefaultCaseCount)
-        => Sample(
-            conjecture, enclosingFunction, EngineModules.Bind(module), seed, caseCount);
-
-    internal static Result Sample(
-        ForallBlock conjecture,
-        FunctionDecl enclosingFunction,
-        BoundModule hir,
-        ulong seed,
-        int caseCount = DefaultCaseCount)
-    {
-        ArgumentNullException.ThrowIfNull(conjecture);
-        ArgumentNullException.ThrowIfNull(enclosingFunction);
-        ArgumentNullException.ThrowIfNull(hir);
-
-        return Sample(hir.BindForall(conjecture), hir.BindFunction(enclosingFunction), hir, seed, caseCount);
-    }
 
     internal static Result Sample(
         BoundForall conjecture,

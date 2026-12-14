@@ -7,7 +7,6 @@ using Status = Microsoft.Z3.Status;
 using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
@@ -427,6 +426,7 @@ internal sealed class SmtExprEncoder
     internal void AssumeRecordChecks(Expr record, Trulic.Compiler.Analysis.CheckedType? recordType)
     {
         if (recordType is not { IsRecord: true, Checks.Count: > 0 } type
+            || Hir is not { } hir
             || !IsInput(record) || _recordDepth >= MaxRecordDepth
             || !_domainAxiomSeen.Add(("record", record)))
             return;
@@ -441,7 +441,7 @@ internal sealed class SmtExprEncoder
                 var axioms = new List<BoolExpr>();
                 try
                 {
-                    var boundCheck = Hir is { } hir ? hir.CheckOf(check) : new UnboundHir(null).Check(check);
+                    var boundCheck = hir.CheckOf(check);
                     var read = new HashSet<string>(StringComparer.Ordinal);
                     CollectEvaluatedHeads(boundCheck.Condition, read);
                     var env = new Dictionary<string, Expr>(StringComparer.Ordinal);
@@ -546,46 +546,6 @@ internal sealed class SmtExprEncoder
         _equality = equality;
         _memberChecks = memberChecks;
         _variants = variants;
-    }
-
-    public SmtExprEncoder(
-        Context ctx,
-        Func<BoundExpr, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
-        Func<string, string, string?>? memberType,
-        DeclaredEqualityModel? equality,
-        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks,
-        MatchVariantModel? variants)
-    {
-        ArgumentNullException.ThrowIfNull(ctx);
-        _ctx = ctx;
-        _fallback = fallback;
-        _memberType = memberType;
-        _equality = equality;
-        _memberChecks = memberChecks is null
-            ? null
-            : (owner, member) =>
-            {
-                var raw = memberChecks(owner, member);
-                if (raw.Count == 0) return Array.Empty<BoundCheck>();
-                return Hir is { } hir
-                    ? hir.Checks(raw)
-                    : [.. raw.Select(c => new UnboundHir(null).Check(c))];
-            };
-        _variants = variants;
-    }
-
-    /// <summary>The value <paramref name="node"/> holds as typed IR, read through the typed IR of the module that
-    /// declares it; a construct no binding reached, such as one the engine builds, is read off its written form.</summary>
-    internal BoundExpr Bind(AstNode node) =>
-        Hir is { } hir ? hir.Owning(node).Bind(node) : new UnboundHir(null).Expression(node);
-
-    /// <summary>As <see cref="Encode(BoundExpr, IReadOnlyDictionary{string, Expr}, string?, bool)"/>, for a
-    /// construct that is not yet read as typed IR.</summary>
-    public Expr Encode(
-        AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType = null, bool beforeCase = false)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return Encode(Bind(node), env, expectedBaseType, beforeCase);
     }
 
     public Expr Encode(
@@ -790,14 +750,6 @@ internal sealed class SmtExprEncoder
         return target.WrittenMemberAccess is var (_, member) ? member
             : target.WrittenPath is { Count: >= 1 } parts ? parts[^1]
             : target.WrittenName;
-    }
-
-    /// <summary>As <see cref="EncodeBool(BoundExpr, IReadOnlyDictionary{string, Expr})"/>, for a construct that is not
-    /// yet read as typed IR.</summary>
-    public BoolExpr EncodeBool(AstNode node, IReadOnlyDictionary<string, Expr> env)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return EncodeBool(Bind(node), env);
     }
 
     public BoolExpr EncodeBool(BoundExpr node, IReadOnlyDictionary<string, Expr> env)
@@ -1668,19 +1620,6 @@ internal sealed class SmtExprEncoder
             result = Ite(conditions[i], bodies[i], result, "a `match` arm yields");
         }
         return result;
-    }
-
-    /// <summary>As <see cref="ArmCoverage(BoundMatch, Expr, IReadOnlyDictionary{string, Expr}, string?, IReadOnlyList{EffectiveVariant}?)"/>,
-    /// for a <c>match</c> that is not yet read as typed IR.</summary>
-    internal BoolExpr ArmCoverage(
-        MatchExpr match,
-        Expr subject,
-        IReadOnlyDictionary<string, Expr> env,
-        string? subjectUnion,
-        IReadOnlyList<EffectiveVariant>? subjectVariants)
-    {
-        ArgumentNullException.ThrowIfNull(match);
-        return ArmCoverage((BoundMatch)HirBinder.Unwrap(Bind(match)), subject, env, subjectUnion, subjectVariants);
     }
 
     internal BoolExpr ArmCoverage(

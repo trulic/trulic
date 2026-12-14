@@ -14,17 +14,17 @@ namespace Trulic.Verification.Tests.Smt;
 /// </summary>
 public class ProofRefusalPredicateTests
 {
-    private static (ForallBlock, FunctionDecl, ModuleDecl) Parse(string source)
+    private static (BoundForall, BoundFunctionDecl, BoundModule) Parse(string source)
     {
-        var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
-        return (fn.ForallBlocks[0], fn, module);
+        var hir = EngineModules.Bind(TrulicParser.Parse(source));
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Forall.Length > 0);
+        return (fn.Forall[0], fn, hir);
     }
 
     private static ProofRefusalPredicate.Refusal? Check(string source)
     {
-        var (p, fn, m) = Parse(source);
-        return ProofRefusalPredicate.Check(p.Where, p.Assertions, fn, m);
+        var (p, fn, hir) = Parse(source);
+        return ProofRefusalPredicate.Check(p.Where, p.Rows, fn, hir);
     }
 
     // ----------------------------------------------------------------------
@@ -491,11 +491,12 @@ pure Pick(n: Integer): Integer
               };
             }
             """);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Pick");
+        var hir = HirBinder.Bind(module, [module]);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Name == "Pick");
         var taint = ExternTaintAnalyzer.Analyze(new[] { module });
 
         var r = ProofRefusalPredicate.Check(
-            fn.ForallBlocks[0].Where, fn.ForallBlocks[0].Assertions, fn, HirBinder.Bind(module, [module]), taint);
+            fn.Forall[0].Where, fn.Forall[0].Rows, fn, hir, taint);
 
         Assert.True(taint.ReachesExtern("Test.Refuse.Pick"));
         Assert.NotNull(r);
@@ -528,11 +529,12 @@ pure Pick(n: Integer): Integer
               return 1;
             }
             """);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Pick");
+        var hir = HirBinder.Bind(module, [module]);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Name == "Pick");
         var taint = ExternTaintAnalyzer.Analyze(new[] { module });
 
         var r = ProofRefusalPredicate.Check(
-            fn.ForallBlocks[0].Where, fn.ForallBlocks[0].Assertions, fn, HirBinder.Bind(module, [module]), taint);
+            fn.Forall[0].Where, fn.Forall[0].Rows, fn, hir, taint);
 
         Assert.NotNull(r);
         Assert.Equal((ProofRefusalPredicate.Kind.ExternTaint, 12, 49), (r!.RefusalKind, r.Location.Line, r.Location.Column));
@@ -1454,12 +1456,13 @@ pure F(x: Decimal, n: Decimal): Decimal
             }
             """);
 
-        var fn = app.Declarations.OfType<FunctionDecl>().Single();
-        var proof = fn.ForallBlocks.Single();
+        var hir = HirBinder.Bind(app, [app]);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single();
+        var proof = fn.Forall.Single();
         var taint = ExternTaintAnalyzer.Analyze(new[] { crypto, app });
 
         var refusal = ProofRefusalPredicate.Check(
-            proof.Where, proof.Assertions, fn, HirBinder.Bind(app, [app]), taint);
+            proof.Where, proof.Rows, fn, hir, taint);
 
         Assert.NotNull(refusal);
         Assert.Equal(ProofRefusalPredicate.Kind.ExternTaint, refusal!.RefusalKind);
@@ -1506,8 +1509,9 @@ pure F(x: Decimal, n: Decimal): Decimal
             }
             """);
 
-        var fn = app.Declarations.OfType<FunctionDecl>().Single();
-        var proof = fn.ForallBlocks.Single();
+        var hir = HirBinder.Bind(app, [app]);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single();
+        var proof = fn.Forall.Single();
         var taint = ExternTaintAnalyzer.Analyze(new[] { crypto, app });
 
         // The taint analyzer and this predicate answer the same question, so
@@ -1518,7 +1522,7 @@ pure F(x: Decimal, n: Decimal): Decimal
             taint.ReachesExtern("App.Core.Read"));
 
         return ProofRefusalPredicate.Check(
-            proof.Where, proof.Assertions, fn, HirBinder.Bind(app, [app]), taint);
+            proof.Where, proof.Rows, fn, hir, taint);
     }
 
     /// <summary>

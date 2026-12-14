@@ -23,21 +23,23 @@ public class BindingPipelineBenchmarks
     {
         _parser = Read("binding-pipeline-corpus", "parser.trulic");
         _orders = Read("examples", "Orders.trulic");
-        var parser = Analyze(_parser).Modules.Single();
-        var basket = parser.Declarations.OfType<ShapeDecl>().Single(shape => shape.Name == "Basket");
-        if (parser.Name != "Snapshot.Parsers" || parser.Imports.Count != 0 || basket.Checks.Count != 2
+        var parserAnalyzed = Analyze(_parser);
+        var parser = parserAnalyzed.Modules.Single();
+        var basket = parserAnalyzed.Hir.Single().DeclarationsOf<BoundShapeDecl>().Single(shape => shape.Name == "Basket");
+        if (parser.Name != "Snapshot.Parsers" || parser.Imports.Count != 0 || basket.Checks.Length != 2
             || !basket.Fields.Select(field => field.Name).SequenceEqual(
                 ["Owner", "Lines", "Labels", "Note", "Pay", "PlacedAt", "Count", "Capacity"], StringComparer.Ordinal))
             throw new InvalidOperationException("Parser snapshot binding population changed.");
         AssertRoots(parser, basket, [(CodeRootKind.CheckCondition, 8, 2), (CodeRootKind.RejectionPayload, 8, 2)]);
 
-        var orders = Analyze(_orders).Modules.Single();
-        var order = orders.Declarations.OfType<EntityDecl>().Single(entity => entity.Name == "Order");
+        var ordersAnalyzed = Analyze(_orders);
+        var orders = ordersAnalyzed.Modules.Single();
+        var order = ordersAnalyzed.Hir.Single().DeclarationsOf<BoundEntityDecl>().Single(entity => entity.Name == "Order");
         if (orders.Name != "Commerce.Orders" || orders.Imports.Count != 0
             || !order.Fields.Select(field => field.Name).SequenceEqual(["Id", "Total", "DueAt", "Status"], StringComparer.Ordinal)
-            || order.Transitions is not { Entries.Count: 3 } transitions
+            || order.Transitions is not { Entries.Length: 3 } transitions
             || !transitions.Entries.Select(entry => entry.Name).SequenceEqual(["Pay", "Ship", "Cancel"], StringComparer.Ordinal)
-            || !transitions.Entries[0].Params.Select(parameter => parameter.Name).SequenceEqual(["amount"], StringComparer.Ordinal))
+            || !transitions.Entries[0].Parameters.Select(parameter => parameter.Name).SequenceEqual(["amount"], StringComparer.Ordinal))
             throw new InvalidOperationException("Order transition binding population changed.");
         AssertRoots(orders, order, [(CodeRootKind.CheckCondition, 5, 1), (CodeRootKind.RejectionPayload, 5, 1),
             (CodeRootKind.TransitionTarget, 5, 2), (CodeRootKind.TransitionTarget, 4, 1)]);
@@ -83,10 +85,10 @@ public class BindingPipelineBenchmarks
         return output;
     }
 
-    private static void AssertRoots(ModuleDecl module, AstNode declaration,
+    private static void AssertRoots(ModuleDecl module, BoundRecordDecl declaration,
         (CodeRootKind Kind, int Width, int Count)[] expected)
     {
-        var roots = CodeRootEnumerator.Enumerate(module, declaration).ToArray();
+        var roots = CodeRootEnumerator.Enumerate(module, declaration.Syntax).ToArray();
         if (roots.Length != expected.Sum(group => group.Count)
             || expected.Any(group => roots.Count(root => root.Kind == group.Kind
                 && root.Scope.Count == group.Width && root.Types?.Count == group.Width) != group.Count))

@@ -5,7 +5,6 @@ using System.Linq;
 using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Coverage;
@@ -27,15 +26,6 @@ internal static class OutcomeReachability
     }
 
     internal static IReadOnlyList<OutcomeKey>? ReachedByClaim(
-        ForallBlock claim, FunctionDecl fn, BoundModule hir)
-    {
-        ArgumentNullException.ThrowIfNull(claim);
-        ArgumentNullException.ThrowIfNull(fn);
-        ArgumentNullException.ThrowIfNull(hir);
-        return ReachedByClaim(hir.BindForall(claim), hir.BindFunction(fn), hir);
-    }
-
-    internal static IReadOnlyList<OutcomeKey>? ReachedByClaim(
         BoundForall claim, BoundFunctionDecl fn, BoundModule hir)
     {
         ArgumentNullException.ThrowIfNull(claim);
@@ -47,17 +37,6 @@ internal static class OutcomeReachability
         if (!BodyReached(encoder, encoding)) return null;
         var (reached, _, _) = Enumerate(encoder, encoding, Keys(encoding));
         return [.. reached.OrderBy(k => k.Line).ThenBy(k => k.Column).ThenBy(k => k.Kind).ThenBy(k => k.OutcomeId)];
-    }
-
-    internal static IReadOnlyList<DeadOutcome> DeadIn(
-        FunctionDecl fn,
-        BoundModule hir,
-        ExternTaintAnalyzer? externTaint,
-        IReadOnlySet<OutcomeKey> reachable,
-        Func<OutcomeKey, bool>? skipCandidate = null)
-    {
-        ArgumentNullException.ThrowIfNull(fn);
-        return DeadIn(hir.BindFunction(fn), hir, externTaint, reachable, skipCandidate);
     }
 
     internal static IReadOnlyList<DeadOutcome> DeadIn(
