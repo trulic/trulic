@@ -119,7 +119,7 @@ public class SyntaxViewTests
                 (0, 0) >= 0
               }
             {
-              return a + b;
+              return a + b
             }
             """);
         var rows = Assert.Single(function.VerifyBlocks).Assertions;
@@ -205,7 +205,7 @@ public class SyntaxViewTests
                 (o) is { Lines: [], Total: > 0 && < 9, Home: { City: "Oslo" }, (Lines == []) }
               }
             {
-              return o;
+              return o
             }
             """);
         var items = Assert.Single(Assert.Single(function.VerifyBlocks).Assertions).Expected!.PatternItems!;
@@ -296,7 +296,7 @@ public class SyntaxViewTests
               fulfills ("REQ-1")
               check amount > 0 rejects E1.A because "positive"
             {
-              return amount;
+              return amount
             }
 
             extern Host(x: Integer): Integer
@@ -365,8 +365,8 @@ public class SyntaxViewTests
             }
 
             pure F(o: Order): String {
-              let v = Opt<Integer>.Empty;
-              return (o.Home).City;
+              let v = Opt<Integer>.Empty
+              return (o.Home).City
             }
             """.Replace("\r\n", "\n"));
         Assert.Empty(diags);
@@ -415,21 +415,21 @@ public class SyntaxViewTests
             pure F(o: Order, s: Shape, n: Integer): Integer {
               let a = match s {
                 Square q { Side: w, } => w,
-              };
+              }
               let b = match o {
                 Order { Home.City: c } => 1,
-              };
+              }
               let d = match n {
                 -(42) => 1,
                 -n => 2,
                 _ => 0,
-              };
+              }
               if (n > 0) {
-                return a;
+                return a
               } else if (n < 0) {
-                return b;
+                return b
               } else {
-                return d;
+                return d
               }
             }
             """.Replace("\r\n", "\n"));
@@ -502,7 +502,7 @@ public class SyntaxViewTests
                 (x, 0) == x
               }
             {
-              return a + b;
+              return a + b
             }
 
             projection Counter handles Ev rejects E {
@@ -510,7 +510,7 @@ public class SyntaxViewTests
                 Count: 0
               }
               when Ping(e) {
-                return self;
+                return self
               }
             }
             """.Replace("\r\n", "\n"));
@@ -567,7 +567,7 @@ public class SyntaxViewTests
                 (o) is { Lines: > 0 && < 9, Home: { City: "Oslo", } }
               }
             {
-              return o;
+              return o
             }
             """);
         var items = Assert.Single(Assert.Single(function.VerifyBlocks).Assertions).Expected!.PatternItems!;
@@ -588,7 +588,7 @@ public class SyntaxViewTests
     {
         var function = Function("""
             pure F(xs: List<Option<Integer>>): Map<String, Integer> {
-              return Map<String, Integer> {};
+              return Map<String, Integer> {}
             }
             """);
         var paramType = function.Params[0].Type!;
@@ -692,23 +692,23 @@ public class SyntaxViewTests
             """;
         string[] bodies =
         [
-            "pure Fix(o: Order): Order {\n  return o with { Items[0].Qty: 1, Items[1].Note: \"x\", };\n}\n",
-            "pure Pick(s: Shape): Integer {\n  return match s {\n    Circle c(r) => r,\n    Circle whole() => 0,\n    Square q { Side: w } => w,\n  };\n}\n",
-            "pure Sign(n: Integer): Integer {\n  return match n {\n    -(1) => 1,\n    (2) => 2,\n    -n => 3,\n    1 + 2 => 4,\n    m.Abs => 5,\n    _ => 0,\n  };\n}\n",
-            "pure Many(xs: List<Integer>): Integer {\n  return match xs {\n    [a, b] => a,\n    _ => 0,\n  };\n}\n",
-            "pure Unbox(b: Box<Integer>): Integer {\n  return match b {\n    Box<Integer> x => 1,\n    Box<Integer> whole { Value: v } => v,\n    _ => 0,\n  };\n}\n",
-            "pure City(o: Order): String {\n  return match o {\n    Order { Home.City: c, Home.Zip: z } => c,\n  };\n}\n",
-            "pure Same(o: Order): Order\n  verify \"nested\" {\n    (Order { Items: [], Home: Address { City: \"Oslo\", Zip: \"1\" } }) is { Home: { City: \"Oslo\", Zip: > \"0\" && < \"9\" } }\n    (Order { Items: [], Home: Address { City: \"Oslo\", Zip: \"1\" } }) is not Order { Items: [], Home: Address { City: \"Rome\", Zip: \"1\" } }\n  }\n{\n  return o;\n}\n",
+            "pure Fix(o: Order): Order {\n  return o with { Items[0].Qty: 1, Items[1].Note: \"x\", }\n}\n",
+            "pure Pick(s: Shape): Integer {\n  return match s {\n    Circle c(r) => r,\n    Circle whole() => 0,\n    Square q { Side: w } => w,\n  }\n}\n",
+            "pure Sign(n: Integer): Integer {\n  return match n {\n    -(1) => 1,\n    (2) => 2,\n    -n => 3,\n    1 + 2 => 4,\n    m.Abs => 5,\n    _ => 0,\n  }\n}\n",
+            "pure Many(xs: List<Integer>): Integer {\n  return match xs {\n    [a, b] => a,\n    _ => 0,\n  }\n}\n",
+            "pure Unbox(b: Box<Integer>): Integer {\n  return match b {\n    Box<Integer> x => 1,\n    Box<Integer> whole { Value: v } => v,\n    _ => 0,\n  }\n}\n",
+            "pure City(o: Order): String {\n  return match o {\n    Order { Home.City: c, Home.Zip: z } => c,\n  }\n}\n",
+            "pure Same(o: Order): Order\n  verify \"nested\" {\n    (Order { Items: [], Home: Address { City: \"Oslo\", Zip: \"1\" } }) is { Home: { City: \"Oslo\", Zip: > \"0\" && < \"9\" } }\n    (Order { Items: [], Home: Address { City: \"Oslo\", Zip: \"1\" } }) is not Order { Items: [], Home: Address { City: \"Rome\", Zip: \"1\" } }\n  }\n{\n  return o\n}\n",
             "union S {\n  A\n  B\n\n  transitions {\n    init A\n    Ev {\n      Ping: A => B when true\n      Ping: _ => unchanged\n    }\n\n    verify \"rows\" {\n      [Ev.Ping] from B is B\n    }\n  }\n}\n",
             "union T {\n  A\n  B\n\n  transitions {\n    Go: A => B\n    forbidden {\n      B => A because \"one way\"\n    }\n  }\n}\n",
 
             // Parentheses on the left edge: the Ast starts some constructs at their `(` and some inside it.
-            "pure Round(x: Decimal): Decimal {\n  return (x) rounded HalfUp to 0;\n}\n",
-            "pure Band(n: Integer, s: Shape): Integer {\n  let a = match n {\n    (> 0) && (< 5) => 1,\n    ((> 5)) || (< 0) => 2,\n    (m).Abs => 3,\n    _ => 0,\n  };\n  return match s {\n    (Circle)(r) => r,\n    _ => a,\n  };\n}\n",
-            "pure Paren(x: Integer, o: Order, f: Integer): Integer {\n  let a = if (x > 0) { (x) + 1 } else { (x) };\n  let b = (x).Abs + (o.Items)[0].Qty + (f)(1);\n  let c = (o) with { Home: o.Home };\n  (o).Home;\n  return (a) * b;\n}\n",
-            "pure Keys(): Map<String, Integer> {\n  return Map<String, Integer> { (\"a\"): 1, (\"b\") + \"c\": 2 };\n}\n",
-            "pure Same(o: Order): Order\n  verify \"items\" {\n    (o) is { (Items == []), Home: { City: \"Oslo\" }, Home.Zip: > \"0\" && < \"9\", Home.City: \"Oslo\" }\n    (o) is { ((Items == [])) }\n  }\n{\n  return o;\n}\n",
-            "pure Quiet(x: Integer): Integer\n  verify \"no events\" {\n    (1) == 1 emits []\n  }\n{\n  return x;\n}\n",
+            "pure Round(x: Decimal): Decimal {\n  return (x) rounded HalfUp to 0\n}\n",
+            "pure Band(n: Integer, s: Shape): Integer {\n  let a = match n {\n    (> 0) && (< 5) => 1,\n    ((> 5)) || (< 0) => 2,\n    (m).Abs => 3,\n    _ => 0,\n  }\n  return match s {\n    (Circle)(r) => r,\n    _ => a,\n  }\n}\n",
+            "pure Paren(x: Integer, o: Order, f: Integer): Integer {\n  let a = x > 0 ? (x) + 1 : (x)\n  let b = (x).Abs + (o.Items)[0].Qty + (f)(1)\n  let c = (o) with { Home: o.Home }\n  (o).Home\n  return (a) * b\n}\n",
+            "pure Keys(): Map<String, Integer> {\n  return Map<String, Integer> { (\"a\"): 1, (\"b\") + \"c\": 2 }\n}\n",
+            "pure Same(o: Order): Order\n  verify \"items\" {\n    (o) is { (Items == []), Home: { City: \"Oslo\" }, Home.Zip: > \"0\" && < \"9\", Home.City: \"Oslo\" }\n    (o) is { ((Items == [])) }\n  }\n{\n  return o\n}\n",
+            "pure Quiet(x: Integer): Integer\n  verify \"no events\" {\n    (1) == 1 emits []\n  }\n{\n  return x\n}\n",
         ];
 
         for (var i = 0; i < bodies.Length; i++)

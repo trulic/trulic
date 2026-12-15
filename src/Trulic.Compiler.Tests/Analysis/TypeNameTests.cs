@@ -81,7 +81,7 @@ public class TypeNameTests
     {
         var padding = new string('\n', leadingNewlines);
         var function = (FunctionDeclarationSyntax)TrulicParser.Parse(
-            $"module M\n{padding}\npure F(x: {spelled}): Boolean {{\n  return true;\n}}\n").Declarations.Single();
+            $"module M\n{padding}\npure F(x: {spelled}): Boolean {{\n  return true\n}}\n").Declarations.Single();
         return function.Params.Single().Type!;
     }
 

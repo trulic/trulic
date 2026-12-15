@@ -54,9 +54,9 @@ public sealed class ExecutionStageTests : IDisposable
           }
         {
           if (n > 0) {
-            return 1;
+            return 1
           }
-          return 0;
+          return 0
         }
 
         pure Double(n: Integer): Integer
@@ -64,7 +64,7 @@ public sealed class ExecutionStageTests : IDisposable
             (2) == 4
           }
         {
-          return n * 2;
+          return n * 2
         }
         """;
 
@@ -83,7 +83,7 @@ public sealed class ExecutionStageTests : IDisposable
             (n) == n + n
           }
         {
-          return n * 2;
+          return n * 2
         }
         """;
 
@@ -310,7 +310,7 @@ public sealed class ExecutionStageTests : IDisposable
             (1) is { Value: 1 }
           }
         {
-          return Box { Value: n };
+          return Box { Value: n }
         }
 
         pure Unwrap(b: Box): Integer
@@ -318,7 +318,7 @@ public sealed class ExecutionStageTests : IDisposable
             (Box { Value: 2 }) == 2
           }
         {
-          return b.Value;
+          return b.Value
         }
 
         pure Check(n: Integer): Integer
@@ -329,7 +329,7 @@ public sealed class ExecutionStageTests : IDisposable
             (-1) rejects E.Negative
           }
         {
-          return n;
+          return n
         }
 
         pure Square(n: Integer): Integer
@@ -337,7 +337,7 @@ public sealed class ExecutionStageTests : IDisposable
             (5000000000) == 0
           }
         {
-          return n * n;
+          return n * n
         }
         """;
 

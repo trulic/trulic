@@ -28,8 +28,8 @@ public sealed class MutationRatchetTests
     [InlineData(true)]
     public void VisibilityToggle_InvalidatesMeasurementsWithoutChangingExecutableHash(bool baseline)
     {
-        var publicModule = TrulicParser.Parse("module Probe.Visibility pure Same(n: Integer): Integer verify \"one\" { (1) == 1 } { return n; }");
-        var privateModule = TrulicParser.Parse("module Probe.Visibility private pure Same(n: Integer): Integer verify \"one\" { (1) == 1 } { return n; }");
+        var publicModule = TrulicParser.Parse("module Probe.Visibility pure Same(n: Integer): Integer verify \"one\" { (1) == 1 } { return n }");
+        var privateModule = TrulicParser.Parse("module Probe.Visibility private pure Same(n: Integer): Integer verify \"one\" { (1) == 1 } { return n }");
         Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([publicModule]).Diagnostics);
         Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([privateModule]).Diagnostics);
         const string target = "Probe.Visibility.Same";
@@ -56,7 +56,7 @@ public sealed class MutationRatchetTests
             (1) == 1
           }
         {
-          return n;
+          return n
         }
 
         /// Successor.
@@ -65,7 +65,7 @@ public sealed class MutationRatchetTests
             (1) == 2
           }
         {
-          return n + 1;
+          return n + 1
         }
         """;
 
@@ -247,7 +247,7 @@ public sealed class MutationRatchetTests
             (1) == 2
           }
         {
-          return n + 1;
+          return n + 1
         }
 
         pure Outer(n: Integer): Integer
@@ -255,7 +255,7 @@ public sealed class MutationRatchetTests
             (1) == 4
           }
         {
-          return Inner(n) * 2;
+          return Inner(n) * 2
         }
 
         pure Apart(n: Integer): Integer
@@ -263,7 +263,7 @@ public sealed class MutationRatchetTests
             (1) == 1
           }
         {
-          return n;
+          return n
         }
         """;
 

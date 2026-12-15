@@ -69,17 +69,17 @@ public class LandingQuickFixTests
         var (sourceLf, expectedLf) = placement switch
         {
             "rows" => (
-                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"v\" {\n    (1) == 1\n  }\n{ return n; }",
-                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"v\" {\n    (1) == 1\n    (2) == 2\n  }\n{ return n; }"),
+                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"v\" {\n    (1) == 1\n  }\n{ return n }",
+                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"v\" {\n    (1) == 1\n    (2) == 2\n  }\n{ return n }"),
             "inline rows" => (
-                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"v\" { (1) == 1 }\n{ return n; }",
-                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"v\" { (1) == 1\n    (2) == 2\n  }\n{ return n; }"),
+                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"v\" { (1) == 1 }\n{ return n }",
+                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"v\" { (1) == 1\n    (2) == 2\n  }\n{ return n }"),
             "body" => (
-                "module Test.Insert\npure Echo(n: Integer): Integer\n{ return n; }",
-                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"boundary\" {\n    (2) == 2\n  }\n{ return n; }"),
+                "module Test.Insert\npure Echo(n: Integer): Integer\n{ return n }",
+                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"boundary\" {\n    (2) == 2\n  }\n{ return n }"),
             _ => (
-                "module Test.Insert\npure Echo(n: Integer): Integer { return n; }",
-                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"boundary\" {\n    (2) == 2\n  }\n{ return n; }"),
+                "module Test.Insert\npure Echo(n: Integer): Integer { return n }",
+                "module Test.Insert\npure Echo(n: Integer): Integer\n  verify \"boundary\" {\n    (2) == 2\n  }\n{ return n }"),
         };
         var source = sourceLf.ReplaceLineEndings(newline);
         var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source);
@@ -107,7 +107,7 @@ public class LandingQuickFixTests
     [Fact]
     public void VerifyRowEdits_DefaultToLf_WhenTheSourceHasNoNewline()
     {
-        const string source = "module Test.Insert pure Echo(n: Integer): Integer { return n; }";
+        const string source = "module Test.Insert pure Echo(n: Integer): Integer { return n }";
         var tree = Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source);
         var function = Assert.Single(Trulic.Compiler.Syntax.Views.ModuleSyntax.Of(tree)!.Declarations
             .OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>());
@@ -142,8 +142,8 @@ public class LandingQuickFixTests
             (1) == 1
           }
         {
-          let w: WireId = i;
-          return w.Value;
+          let w: WireId = i
+          return w.Value
         }
         """;
 
@@ -331,8 +331,8 @@ public class LandingQuickFixTests
                 (-1) rejects WireId.OutOfRange
               }
             {
-              let w: WireId = i;
-              return w.Value;
+              let w: WireId = i
+              return w.Value
             }
             """.ReplaceLineEndings(newline),
             Apply(source, action));
@@ -363,8 +363,8 @@ public class LandingQuickFixTests
               let w: WireId = match WireId(i) {
                 WireId.OutOfRange => 0
                 landed => landed
-              };
-              return w.Value;
+              }
+              return w.Value
             }
             """.ReplaceLineEndings(newline),
             Apply(source, action));
@@ -414,8 +414,8 @@ public class LandingQuickFixTests
                 (true) == true
               }
             {
-              let o: On = b;
-              return o.Value;
+              let o: On = b
+              return o.Value
             }
             """.ReplaceLineEndings(newline);
         const string message =
@@ -456,9 +456,9 @@ public class LandingQuickFixTests
                 (11) rejects Small.TooBig
               }
             {
-              let s: Small = i;
-              let w: WireId = i;
-              return s.Value + w.Value;
+              let s: Small = i
+              let w: WireId = i
+              return s.Value + w.Value
             }
             """.ReplaceLineEndings(newline);
 
@@ -499,9 +499,9 @@ public class LandingQuickFixTests
                 (11) rejects Small.TooBig
               }
             {
-              let s: Small = i;
-              let w: WireId = i;
-              return s.Value + w.Value;
+              let s: Small = i
+              let w: WireId = i
+              return s.Value + w.Value
             }
             """.ReplaceLineEndings(newline);
 
@@ -536,8 +536,8 @@ public class LandingQuickFixTests
 
             pure Bare(i: Integer): Integer
             {
-              let w: WireId = i;
-              return w.Value;
+              let w: WireId = i
+              return w.Value
             }
             """.ReplaceLineEndings(newline);
 
@@ -557,8 +557,8 @@ public class LandingQuickFixTests
                 (-1) rejects WireId.OutOfRange
               }
             {
-              let w: WireId = i;
-              return w.Value;
+              let w: WireId = i
+              return w.Value
             }
             """.ReplaceLineEndings(newline),
             Apply(source, action));
@@ -583,8 +583,8 @@ public class LandingQuickFixTests
                 (1, 2) == 1
               }
             {
-              let w: WireId = i;
-              return w.Value;
+              let w: WireId = i
+              return w.Value
             }
             """;
 
@@ -603,7 +603,7 @@ public class LandingQuickFixTests
         static Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax Function(Trulic.Compiler.Syntax.Tree.SyntaxTree tree) =>
             Trulic.Compiler.Syntax.Views.ModuleSyntax.Of(tree)!.Declarations.OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single();
         var bare = Function(tree);
-        var noParameters = Function(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse("module Test.Landing\npure F(): Integer { return 1; }"));
+        var noParameters = Function(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse("module Test.Landing\npure F(): Integer { return 1 }"));
         var reading = LandingQuickFixes.Read(Counterexample)!;
 
         Assert.Null(LandingQuickFixes.DeclareRejection(tree, bare, reading with { Rejection = null }));
@@ -656,7 +656,7 @@ public class LandingQuickFixTests
                 (1) == [1, 1]
               }
             {
-              return [1, 2].map(x => WireId(i));
+              return [1, 2].map(x => WireId(i))
             }
             """;
         const string message =
@@ -686,7 +686,7 @@ public class LandingQuickFixTests
 
             pure Echo(Raw: Integer): Integer
             {
-              return Raw;
+              return Raw
             }
 
             shape Holder {

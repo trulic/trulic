@@ -192,7 +192,7 @@ public partial class CodegenPathParityTests
             pure Pick(b: Boolean): Integer
               verify "both" { (true) == 1
                 (false) == 0 }
-            { return if (b) { 1 } else { 0 }; }
+            { return b ? 1 : 0 }
             """;
         var config = "{\"complexity\":{\"max\":1}" + (severity is null ? "" : ",\"diagnostics\":{\"TRULIC3023\":\"" + severity + "\"}") + "}";
         var (_, diagnostics) = RunGenerator([(Path: "/g/Ceiling.trulic", Source: source)], (Path: "/g/trulic.json", Source: config));
@@ -209,7 +209,7 @@ public partial class CodegenPathParityTests
             union State { A, B }
             pure Pick(s: State): Integer
               verify "a" { (State.A) == 1 }
-            { return match s { A => 1 }; }
+            { return match s { A => 1 } }
             """;
         var input = new[] { (Path: "/g/Incomplete.trulic", Source: source) };
         var (cli, cliDiagnostics) = RunCliEmit(input, TrulicProjectConfig.Empty);
@@ -648,14 +648,14 @@ public partial class CodegenPathParityTests
             module Alpha
 
             pure Good(x: Integer): Integer {
-              return x + 1;
+              return x + 1
             }
             """;
         const string betaSource = """
             module Beta
 
             pure Bad(x: Integer): Integer {
-              return unknownName;
+              return unknownName
             }
             """;
 

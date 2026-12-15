@@ -44,7 +44,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (2.5) == 3
           }
         {
-          return value rounded HalfEven to 0;
+          return value rounded HalfEven to 0
         }
 
         pure Floors(value: Rational): Rational
@@ -52,7 +52,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (-2.5) == -3
           }
         {
-          return value rounded Floor to 0;
+          return value rounded Floor to 0
         }
 
         pure Truncates(value: Rational): Rational
@@ -60,7 +60,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (-2.5) == -2
           }
         {
-          return value rounded Truncate to 0;
+          return value rounded Truncate to 0
         }
 
         pure HalfDowns(value: Rational): Rational
@@ -69,7 +69,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (-2.25) == -2.3
           }
         {
-          return (value rounded HalfDown to 0) + (value rounded Away to 1) - (value rounded Away to 1);
+          return (value rounded HalfDown to 0) + (value rounded Away to 1) - (value rounded Away to 1)
         }
 
         pure Mod(value: Integer, divisor: Integer): Integer
@@ -81,7 +81,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (7, -3) == -2
           }
         {
-          return value.mod(divisor);
+          return value.mod(divisor)
         }
 
         pure Rem(value: Integer, divisor: Integer): Integer
@@ -93,7 +93,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (-7, 3) == 1
           }
         {
-          return value.rem(divisor);
+          return value.rem(divisor)
         }
 
         pure Grow(value: Integer): Integer
@@ -102,7 +102,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (9223372036854775807) == 0
           }
         {
-          return value + 1;
+          return value + 1
         }
 
         pure Share(part: Integer, whole: Integer): Rational
@@ -114,7 +114,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (1, 4) == 0.25
           }
         {
-          return part / whole;
+          return part / whole
         }
 
         pure Scale(value: Decimal, factor: Decimal): Rational
@@ -123,7 +123,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (0.1, 0.2) == 0.03
           }
         {
-          return value * factor;
+          return value * factor
         }
 
         pure Area(figure: Shape): Rational
@@ -137,7 +137,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             Circle(r) => 3 * r * r
             Square(s) => s * s
             Dot => 0
-          };
+          }
         }
 
         pure Surface(box: Box): Integer
@@ -146,7 +146,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             ({ Width: 2, Height: 3 }) == 5
           }
         {
-          return box.Width * box.Height;
+          return box.Width * box.Height
         }
 
         pure Shrink(value: Integer): Size
@@ -155,7 +155,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (1) == 1
           }
         {
-          return value - 1;
+          return value - 1
         }
         """;
 
@@ -201,7 +201,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (0) == 0
           }
         {
-          return x;
+          return x
         }
         """;
 
@@ -237,9 +237,9 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (20) rejects NumErr.TooBig
           }
         {
-          let p: Pos = x;
-          let s: SmallPos = p;
-          return s;
+          let p: Pos = x
+          let s: SmallPos = p
+          return s
         }
 
         pure Direct(x: Integer): SmallPos
@@ -250,7 +250,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (20) rejects NumErr.TooBig
           }
         {
-          return x;
+          return x
         }
 
         pure Handle(x: Integer): Integer
@@ -260,7 +260,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (0) == 0
           }
         {
-          return match SmallPos(x) { NumErr.TooBig => 0, s => 1 };
+          return match SmallPos(x) { NumErr.TooBig => 0, s => 1 }
         }
         """;
 
@@ -319,7 +319,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (Status.Closed, -3) == { Mark: Status.Open, Text: "a", Amount: 1.5, Delta: -3, Flag: true, Nested: { Count: 1 }, Remark: Note.Plain("x") }
           }
         {
-          return { Mark: mark, Text: "a", Amount: 1.5, Delta: delta, Flag: true, Nested: { Count: 2 }, Remark: Note.Marked { Mark: mark, Text: "y" } };
+          return { Mark: mark, Text: "a", Amount: 1.5, Delta: delta, Flag: true, Nested: { Count: 2 }, Remark: Note.Marked { Mark: mark, Text: "y" } }
         }
 
         pure Remark(mark: Status): Note
@@ -327,7 +327,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (Status.Closed) == Note.Plain("z")
           }
         {
-          return Note.Marked { Mark: mark, Text: "y" };
+          return Note.Marked { Mark: mark, Text: "y" }
         }
         """;
 
@@ -349,7 +349,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (Channel.Phone) == "call_center"
           }
         {
-          return channel.Text;
+          return channel.Text
         }
 
         pure ArmText(channel: Channel): String
@@ -362,7 +362,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             Web => "online"
             Store => "in store"
             Phone => channel.Text
-          };
+          }
         }
 
         pure IntegerText(n: Integer): String
@@ -372,7 +372,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (9223372036854775807) == "9223372036854775807"
           }
         {
-          return n.Text;
+          return n.Text
         }
 
         pure DecimalText(amount: Decimal): String
@@ -382,7 +382,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (0) == "0"
           }
         {
-          return amount.Text;
+          return amount.Text
         }
 
         pure LiteralText(flag: Boolean): String
@@ -391,8 +391,8 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (false) == "0"
           }
         {
-          let amount: Decimal = if (flag) { 1.50 } else { -0.0 };
-          return amount.Text;
+          let amount: Decimal = flag ? 1.50 : -0.0
+          return amount.Text
         }
 
         pure ProductText(a: Decimal, b: Decimal): String
@@ -401,7 +401,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (0.1, 3) == "3/10"
           }
         {
-          return (a * b).Text;
+          return (a * b).Text
         }
 
         pure FlagText(flag: Boolean): String
@@ -410,7 +410,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (false) == "false"
           }
         {
-          return flag.Text;
+          return flag.Text
         }
 
         pure BytesText(bytes: Bytes): String
@@ -419,7 +419,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (Bytes.Empty) == ""
           }
         {
-          return bytes.Text;
+          return bytes.Text
         }
 
         pure UuidText(flag: Boolean): String
@@ -427,7 +427,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (true) == "00000000-0000-0000-0000-000000000000"
           }
         {
-          return Uuid.Empty.Text;
+          return Uuid.Empty.Text
         }
 
         type Name: String
@@ -440,7 +440,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             ("ab") == "ab"
           }
         {
-          return name.Text;
+          return name.Text
         }
 
         pure AmountText(amount: Amount): String
@@ -448,7 +448,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (-2.5) == "-2.5"
           }
         {
-          return amount.Text;
+          return amount.Text
         }
 
         pure StringText(text: String): String
@@ -457,7 +457,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             ("") == "!"
           }
         {
-          return text.Text + "!";
+          return text.Text + "!"
         }
         """;
 
@@ -489,7 +489,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (Holder.Two) rejects Decimals.MissingOne
           }
         {
-          return holder.Items;
+          return holder.Items
         }
 
         type Integers: List<Integer>
@@ -502,13 +502,13 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (Holder.Two) rejects Integers.NoOne
           }
         {
-          return holder.Items;
+          return holder.Items
         }
 
         pure Count(items: Decimals): Integer
           verify "counts" { ([1.0]) == 1 }
         {
-          return items.Length;
+          return items.Length
         }
 
         pure ArgumentIntoAlias(holder: Holder): Integer
@@ -518,7 +518,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (Holder.Two) rejects Decimals.MissingOne
           }
         {
-          return Count(holder.Items);
+          return Count(holder.Items)
         }
 
         pure FromList(n: Integer): Decimals
@@ -528,7 +528,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (2) rejects Decimals.MissingOne
           }
         {
-          return [n];
+          return [n]
         }
 
         pure FromRepeat(n: Integer): Decimals
@@ -538,7 +538,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (2) rejects Decimals.MissingOne
           }
         {
-          return List.Repeat(n, 2);
+          return List.Repeat(n, 2)
         }
 
         pure FromSome(n: Integer): MaybeDecimals
@@ -548,7 +548,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (2) rejects MaybeDecimals.Missing
           }
         {
-          return Some(n);
+          return Some(n)
         }
 
         type Ints: List<Integer>
@@ -566,7 +566,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (Aliased.Two) rejects Decimals.MissingOne
           }
         {
-          return aliased.Items;
+          return aliased.Items
         }
 
         type ShortDecimals: Decimals
@@ -579,7 +579,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (Holder.Two) rejects Decimals.MissingOne
           }
         {
-          return holder.Items;
+          return holder.Items
         }
 
         pure IntoTheOuterLayer(holder: Holder): ShortDecimals
@@ -589,7 +589,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (Holder.Long) rejects ShortDecimals.TooLong
           }
         {
-          return holder.Items;
+          return holder.Items
         }
 
         pure ExpectedWidened(holder: Holder): Decimals
@@ -599,7 +599,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (Holder.Two) rejects Decimals.MissingOne
           }
         {
-          return holder.Items;
+          return holder.Items
         }
 
         pure OptionIntoAlias(holder: Holder): MaybeDecimals
@@ -610,7 +610,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (Holder.Empty) rejects MaybeDecimals.Missing
           }
         {
-          return holder.Maybe;
+          return holder.Maybe
         }
         """;
 
@@ -671,8 +671,8 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (1) == "Point { X = 1 }"
           }
         {
-          let point: Point = { X: x };
-          return point.Text;
+          let point: Point = { X: x }
+          return point.Text
         }
         """, "EvaluatedRecord")]
     [InlineData("""
@@ -688,7 +688,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (Channel.Phone) == "call_center"
           }
         {
-          return channel.Text;
+          return channel.Text
         }
         """, "EvaluatedAlias")]
     [InlineData("""
@@ -697,7 +697,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (1) == "Some(1)"
           }
         {
-          return Some(x).Text;
+          return Some(x).Text
         }
         """, "Option`1")]
     public void TheTextProjectionOfAValueInTheEvaluatorsOwnForm_IsRefused_NotJudged(string declarations, string kind)
@@ -762,7 +762,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
                 (2) == 3
               }
             {
-              return value + 1;
+              return value + 1
             }
 
             pure Outer(value: Integer): Integer
@@ -770,7 +770,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
                 (1) == 2
               }
             {
-              return Inner(value);
+              return Inner(value)
             }
             """;
         var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("probe-depth.trulic", calls)]);
@@ -810,7 +810,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
                 (1) == 2
               }
             {
-              return missing + value;
+              return missing + value
             }
             """;
         var (module, _) = Trulic.Compiler.Syntax.TrulicParser.TryParse(unresolved);

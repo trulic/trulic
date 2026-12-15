@@ -23,11 +23,11 @@ pure Describe(s: Shape, factor: Integer): Integer
         (Shape.Point, 2) == 4
     }
 {
-    let r = factor * 2;
+    let r = factor * 2
     return match s {
         Circle(r) => r
         _ => r
-    };
+    }
 }
 
 /// Named-record spelling shadowing a parameter; the second field stays a
@@ -41,7 +41,7 @@ pure Pick(s: Shape, w: Integer): Integer
     return match s {
         Rect { Width: w, Height: _ } => w
         _ => w
-    };
+    }
 }
 
 /// A guard reads the ARM's binding; a later guarded wildcard reads the outer
@@ -59,7 +59,7 @@ pure Classify(s: Shape, r: Integer): String
         Circle(_) => "small"
         _ when r > 0 => "pos"
         _ => "other"
-    };
+    }
 }
 
 /// Nested matches: the OUTER arm shadows nothing and keeps its plain name;
@@ -77,7 +77,7 @@ pure Nested(a: Shape, b: Shape): Integer
             _ => r
         }
         _ => 0
-    };
+    }
 }
 
 /// Statement-shaped match: case-label pattern variables collide with
@@ -92,15 +92,15 @@ pure Bucket(s: Shape, r: Integer): Integer
 {
     match s {
         Circle(r) when r > 3 => {
-            return r * 10;
+            return r * 10
         }
         Circle(r) => {
-            return r;
+            return r
         }
         _ => {
-            return r;
+            return r
         }
-    };
+    }
 }
 
 /// A `let` AFTER the match claims the name in the emitted C# block's
@@ -115,9 +115,9 @@ pure Later(s: Shape): Integer
     let picked = match s {
         Circle(r) => r
         _ => 0
-    };
-    let r = 10;
-    return picked + r;
+    }
+    let r = 10
+    return picked + r
 }
 
 /// A `let` INSIDE the arm body re-binding the arm's name: the `let` is
@@ -131,14 +131,14 @@ pure Rebound(s: Shape): Integer
 {
     match s {
         Circle(r) => {
-            let doubled = r * 2;
-            let r = doubled + 1;
-            return r;
+            let doubled = r * 2
+            let r = doubled + 1
+            return r
         }
         _ => {
-            return 0;
+            return 0
         }
-    };
+    }
 }
 
 /// Table rows use the same pattern grammar: a row binding shadowing an
@@ -152,7 +152,7 @@ pure Score(s: Shape, r: Integer): Integer
     return table (s, r) {
         (Circle(r), _) => r * 2
         (_, _) => r
-    };
+    }
 }
 
 /// A shape check's condition is inlined into several generated scopes: the
@@ -181,11 +181,11 @@ pure Gate(s: Shape): Integer
         _ => true
     } rejects GateFault.NonPositiveCircle
 {
-    let r = 5;
+    let r = 5
     return match s {
         Circle(q) => q + r
         _ => r
-    };
+    }
 }
 
 /// A guard lambda re-binding the arm binder: the lambda parameter keeps its
@@ -201,7 +201,7 @@ pure AnyBig(s: Shape, xs: List<Integer>): Boolean
     return match s {
         Circle(r) when xs.any(r => r > 5) => true
         _ => false
-    };
+    }
 }
 
 /// A refined alias's check is emitted into `Create(value)`, `Validate(value)`
@@ -228,7 +228,7 @@ pure Rightmost(p: Pairing): Integer
     return match p {
         Both { Left: r, Right: r } => r
         _ => 0
-    };
+    }
 }
 
 /// The subject of the repeated-binder arm above.
@@ -252,7 +252,7 @@ pure Rightward(a: Pairing, b: Pairing): Integer
     return table (a, b) {
         (Both { Left: r, Right: _ }, Both { Left: r, Right: _ }) => r
         (_, _) => 0
-    };
+    }
 }
 
 /// A NESTED binder position binds a name just as a top-level one does, so it
@@ -266,7 +266,7 @@ pure Unwrap(w: Wrapper, r: Integer): Integer
     return match w {
         Holds(One(r)) => r
         _ => r
-    };
+    }
 }
 
 /// The payload of the nested-binder arm above.
@@ -298,7 +298,7 @@ contextual Stamp(s: Shape, fallback: Integer): Integer
     return match s {
         Circle(moment) => moment
         _ => fallback
-    };
+    }
 }
 
 error GateFault {

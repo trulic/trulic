@@ -8,11 +8,11 @@ entity Order {
 contextual Touch(order: Order): Order
   using [Moment]
 {
-  return Stamp(order);
+  return Stamp(order)
 }
 
 contextual Stamp(order: Order): Order
   using [Moment]
 {
-  return order with { UpdatedAt: Some(Moment) };
+  return order with { UpdatedAt: Some(Moment) }
 }

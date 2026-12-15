@@ -52,7 +52,7 @@ public class IncrementalDriverTests : IDisposable
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -88,7 +88,7 @@ public class IncrementalDriverTests : IDisposable
 
             pure Pick(value: Integer): Integer
               verify "boundary" { (1) == 1 }
-            { return value; }
+            { return value }
             """);
 
         using var driver = IncrementalDriver.Create(new[] { ("shared.trulic", module) }, configuredSeverities: null);
@@ -135,7 +135,7 @@ public class IncrementalDriverTests : IDisposable
                 (n) == n + 1
               }
             {
-              return n + 1;
+              return n + 1
             }
             """);
 
@@ -166,7 +166,7 @@ public class IncrementalDriverTests : IDisposable
                 (3) == 6
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -198,7 +198,7 @@ public class IncrementalDriverTests : IDisposable
                 (n) == n * 2
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -241,7 +241,7 @@ public class IncrementalDriverTests : IDisposable
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """);
 
@@ -292,7 +292,7 @@ public class IncrementalDriverTests : IDisposable
                 (o) != 1.0
               }
             {
-              return o.Rate * 2.0;
+              return o.Rate * 2.0
             }
             """;
         var libPath = Path.Combine(_tempDir, "lib.trulic");
@@ -349,7 +349,7 @@ public class IncrementalDriverTests : IDisposable
                 (x) == x / 2.0
               }
             {
-              return x;
+              return x
             }
             """;
         var appSource = """
@@ -363,7 +363,7 @@ public class IncrementalDriverTests : IDisposable
                 (n) == n + n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """;
         var libPath = Path.Combine(_tempDir, "lib.trulic");
@@ -402,10 +402,10 @@ public class IncrementalDriverTests : IDisposable
                 (200) == 5
               }
             {
-              if (n > 100) { return 4; }
-              if (n > 50)  { return 3; }
-              if (n > 0)   { return 1; }
-              return 0;
+              if (n > 100) { return 4 }
+              if (n > 50)  { return 3 }
+              if (n > 0)   { return 1 }
+              return 0
             }
             """);
 
@@ -440,8 +440,8 @@ public class IncrementalDriverTests : IDisposable
                 ("2026-01-03") == 3
               }
             {
-              if (day.Day == 3) { return 3; }
-              return 2;
+              if (day.Day == 3) { return 3 }
+              return 2
             }
 
             pure Twice(n: Integer): Integer
@@ -449,7 +449,7 @@ public class IncrementalDriverTests : IDisposable
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -483,11 +483,11 @@ public class IncrementalDriverTests : IDisposable
                 (10) == 1
               }
             {
-              if (n > 100) { return 4; }
-              if (n > 50)  { return 3; }
-              if (n > 25)  { return 2; }
-              if (n > 0)   { return 1; }
-              return 0;
+              if (n > 100) { return 4 }
+              if (n > 50)  { return 3 }
+              if (n > 25)  { return 2 }
+              if (n > 0)   { return 1 }
+              return 0
             }
             """);
 
@@ -528,7 +528,7 @@ public class IncrementalDriverTests : IDisposable
                 (1) == 2
               }
             {
-              return n + 1;
+              return n + 1
             }
             """);
 
@@ -558,7 +558,7 @@ public class IncrementalDriverTests : IDisposable
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var after = Parse("""
@@ -570,7 +570,7 @@ public class IncrementalDriverTests : IDisposable
                 (2) == 5
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -613,7 +613,7 @@ public class IncrementalDriverTests : IDisposable
                 (n) == n + n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var after = Parse("""
@@ -627,7 +627,7 @@ public class IncrementalDriverTests : IDisposable
                 (n) >= n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -655,7 +655,7 @@ public class IncrementalDriverTests : IDisposable
         var before = Parse("""
             module Test.ClaimHelper
 
-            pure Spec(n: Integer): Integer { return n + n; }
+            pure Spec(n: Integer): Integer { return n + n }
 
             pure Double(n: Integer): Integer
               verify "matches spec" forall (n) {
@@ -665,13 +665,13 @@ public class IncrementalDriverTests : IDisposable
                 (n) == Spec(n)
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var after = Parse("""
             module Test.ClaimHelper
 
-            pure Spec(n: Integer): Integer { return n + n + 1; }
+            pure Spec(n: Integer): Integer { return n + n + 1 }
 
             pure Double(n: Integer): Integer
               verify "matches spec" forall (n) {
@@ -681,7 +681,7 @@ public class IncrementalDriverTests : IDisposable
                 (n) == Spec(n)
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -711,27 +711,27 @@ public class IncrementalDriverTests : IDisposable
         var before = Parse("""
             module Test.VerifyHelper
 
-            pure Spec(n: Integer): Integer { return n + n; }
+            pure Spec(n: Integer): Integer { return n + n }
 
             pure Double(n: Integer): Integer
               verify "matches spec" {
                 (3) == Spec(3)
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var after = Parse("""
             module Test.VerifyHelper
 
-            pure Spec(n: Integer): Integer { return n + n + 1; }
+            pure Spec(n: Integer): Integer { return n + n + 1 }
 
             pure Double(n: Integer): Integer
               verify "matches spec" {
                 (3) == Spec(3)
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -762,7 +762,7 @@ public class IncrementalDriverTests : IDisposable
                 (n) >= n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var after = Parse("""
@@ -777,7 +777,7 @@ public class IncrementalDriverTests : IDisposable
                 (n) >= n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -806,7 +806,7 @@ public class IncrementalDriverTests : IDisposable
                 (1) == 2
               }
             {
-              return n + 1;
+              return n + 1
             }
             """);
 
@@ -822,7 +822,7 @@ public class IncrementalDriverTests : IDisposable
                 (1) == 2
               }
             {
-              return n + 100;
+              return n + 100
             }
             """);
         driver.ApplyEdit("edit.trulic", after);
@@ -845,7 +845,7 @@ public class IncrementalDriverTests : IDisposable
                 (1) == 2
               }
             {
-              return n;
+              return n
             }
             """);
 
@@ -863,7 +863,7 @@ public class IncrementalDriverTests : IDisposable
               }
             {
               // commentary
-              return n;
+              return n
             }
             """);
         driver.ApplyEdit("c.trulic", after);
@@ -885,7 +885,7 @@ public class IncrementalDriverTests : IDisposable
                 (1) == 2
               }
             {
-              return n;
+              return n
             }
             """);
         driver.ApplyEdit("new.trulic", module);
@@ -907,7 +907,7 @@ public class IncrementalDriverTests : IDisposable
                 (1) == 2
               }
             {
-              return n;
+              return n
             }
             """);
 
@@ -932,7 +932,7 @@ public class IncrementalDriverTests : IDisposable
                 (2) == 6
               }
             {
-              return n * 3;
+              return n * 3
             }
             """);
 
@@ -986,7 +986,7 @@ public class IncrementalDriverTests : IDisposable
 
             pure Seed(): Integer
             {
-              return 1;
+              return 1
             }
 
             pure Sign(n: Integer): Integer
@@ -995,9 +995,9 @@ public class IncrementalDriverTests : IDisposable
               }
             {
               if (n > 0) {
-                return 1;
+                return 1
               }
-              return 0;
+              return 0
             }
             """;
         (ulong Row, ulong Dead) Hashes(string text)
@@ -1035,9 +1035,9 @@ public class IncrementalDriverTests : IDisposable
               }
             {
               if (n > 1) {
-                return true;
+                return true
               }
-              return false;
+              return false
             }
 
             pure Door(n: Integer): Boolean
@@ -1045,7 +1045,7 @@ public class IncrementalDriverTests : IDisposable
                 (1) == true
               }
             {
-              return n > 0;
+              return n > 0
             }
 
             union Door {
@@ -1103,7 +1103,7 @@ public class IncrementalDriverTests : IDisposable
                 (2) == 4
               }
             {
-              return n + 2;
+              return n + 2
             }
             """);
 
@@ -1124,7 +1124,7 @@ public class IncrementalDriverTests : IDisposable
                 (2) == 4
               }
             {
-              return n + 100;
+              return n + 100
             }
             """);
         driver.ApplyEdit("o.trulic", failing);
@@ -1146,7 +1146,7 @@ public class IncrementalDriverTests : IDisposable
                 (3) == 6
               }
             {
-              return n * 2;
+              return n * 2
             }
             """;
 
@@ -1192,7 +1192,7 @@ public class IncrementalDriverTests : IDisposable
               verify "rejects negative" { (-1) rejects E.Bad }
               verify "c" forall (n) { (n) == n + 1 }
             {
-              return n + 1;
+              return n + 1
             }
 
             pure Unrelated(n: Integer): Integer
@@ -1201,7 +1201,7 @@ public class IncrementalDriverTests : IDisposable
               verify "ok" { (5) == 6 }
               verify "rejects negative" { (-1) rejects E.Bad }
             {
-              return n + 1;
+              return n + 1
             }
             """);
         using var driver = IncrementalDriver.Create(new[] { ("scope.trulic", module) }, configuredSeverities: null);
@@ -1271,7 +1271,7 @@ public class IncrementalDriverTests : IDisposable
                 (-1) rejects E.Missing
               }
             {
-              return n;
+              return n
             }
             """);
         using var driver = IncrementalDriver.Create(new[] { ("mvc.trulic", module) }, configuredSeverities: null);
@@ -1464,7 +1464,7 @@ public class IncrementalDriverTests : IDisposable
               verify "sample" { (2) == 4 }
               verify "twice is plus self" forall (n) { (n) == n + n }
             {
-              return n * 2;
+              return n * 2
             }
             """;
         var path = Path.Combine(_tempDir, "reqmod.trulic");
@@ -1504,7 +1504,7 @@ public class IncrementalDriverTests : IDisposable
               verify "ok" { (5) == 5 }
               verify "bad witness" { (0 - 1) rejects E.Bad }
             {
-              return n;
+              return n
             }
             """);
         var after = Parse("""
@@ -1518,7 +1518,7 @@ public class IncrementalDriverTests : IDisposable
               verify "ok" { (5) == 5 }
               verify "bad witness" { (0 - 2) rejects E.Bad }
             {
-              return n;
+              return n
             }
             """);
         using var driver = IncrementalDriver.Create(new[] { ("we.trulic", before) }, configuredSeverities: null);
@@ -1589,7 +1589,7 @@ public class IncrementalDriverTests : IDisposable
                 ("2026-01-03") == 3
               }
             {
-              return day.Day;
+              return day.Day
             }
             """);
         var driver = IncrementalDriver.Create(
@@ -1678,7 +1678,7 @@ public class IncrementalDriverTests : IDisposable
             (n) == n
           }
         {
-          return n;
+          return n
         }
 
         pure Twice(n: Integer): Integer
@@ -1686,7 +1686,7 @@ public class IncrementalDriverTests : IDisposable
             (2) == 5
           }
         {
-          return n * 2;
+          return n * 2
         }
         """;
 

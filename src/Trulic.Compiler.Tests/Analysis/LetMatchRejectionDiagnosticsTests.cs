@@ -28,9 +28,9 @@ public sealed class LetMatchRejectionDiagnosticsTests
           }
         {
           if (n < 0) {
-            reject E.Neg;
+            reject E.Neg
           }
-          return n;
+          return n
         }
 
         pure Host(n: Integer): Integer
@@ -38,11 +38,11 @@ public sealed class LetMatchRejectionDiagnosticsTests
             (1) == 2
           }
         {
-          let r = Risky(n);
+          let r = Risky(n)
           return match r {
             Neg => 0
             v => v + 1
-          };
+          }
         }
         """;
 
@@ -99,8 +99,8 @@ public sealed class LetMatchRejectionDiagnosticsTests
               verify "int" { (1) == 1
                 (-1) rejects E.Neg }
             {
-              if (n < 0) { reject E.Neg; }
-              return n;
+              if (n < 0) { reject E.Neg }
+              return n
             }
 
             pure RiskyOpt(n: Integer): Option<Integer>
@@ -108,8 +108,8 @@ public sealed class LetMatchRejectionDiagnosticsTests
               verify "opt" { (1) == Some(1)
                 (-1) rejects E.Neg }
             {
-              if (n < 0) { reject E.Neg; }
-              return Some(n);
+              if (n < 0) { reject E.Neg }
+              return Some(n)
             }
 
             pure RiskyStatus(n: Integer): Status
@@ -117,43 +117,43 @@ public sealed class LetMatchRejectionDiagnosticsTests
               verify "status" { (1) == Status.Active
                 (-1) rejects E.Neg }
             {
-              if (n < 0) { reject E.Neg; }
-              return Status.Active;
+              if (n < 0) { reject E.Neg }
+              return Status.Active
             }
 
             pure OverInt(n: Integer): Integer
               rejects E
               verify "x" { (1) == 1 }
             {
-              let r = RiskyInt(n);
+              let r = RiskyInt(n)
               return match r {
                 E.Neg => 0
                 v => v
-              };
+              }
             }
 
             pure OverOpt(n: Integer): Integer
               rejects E
               verify "x" { (1) == 1 }
             {
-              let r = RiskyOpt(n);
+              let r = RiskyOpt(n)
               return match r {
                 E.Neg => 0
                 Some(v) => v
                 None => 0
-              };
+              }
             }
 
             pure OverStatus(n: Integer): Integer
               rejects E
               verify "x" { (1) == 1 }
             {
-              let r = RiskyStatus(n);
+              let r = RiskyStatus(n)
               return match r {
                 E.Neg => 0
                 Active => 1
                 Closed => 2
-              };
+              }
             }
             """;
 
@@ -192,42 +192,42 @@ public sealed class LetMatchRejectionDiagnosticsTests
               verify "r" { (1) == 1
                 (-1) rejects E.Neg }
             {
-              if (n < 0) { reject E.Neg; }
-              return n;
+              if (n < 0) { reject E.Neg }
+              return n
             }
 
             pure Chained(n: Integer): Integer
               rejects E
               verify "c" { (1) == 1 }
             {
-              let a = Risky(n);
-              let b = a;
+              let a = Risky(n)
+              let b = a
               return match b {
                 Neg => 0
                 v => v
-              };
+              }
             }
 
             pure Temporal(dt: LocalDateTime, z: Zone): Instant
               rejects DaylightSavingFault
               verify "t" { (LocalDateTime("2026-01-10T10:00"), Zone.Of("UTC")) == Instant("2026-01-10T10:00:00Z") }
             {
-              let at = dt.at(z);
+              let at = dt.at(z)
               return match at {
                 AmbiguousByDaylightSaving => Instant("2026-01-10T10:00:00Z")
                 v => v
-              };
+              }
             }
 
             pure AliasLet(n: Integer): Integer
               rejects Positive.Low
               verify "a" { (1) == 1 }
             {
-              let p = Positive(n);
+              let p = Positive(n)
               return match p {
                 Positive.Low => 0
                 v => v.Value
-              };
+              }
             }
             """;
 
@@ -261,20 +261,20 @@ public sealed class LetMatchRejectionDiagnosticsTests
                 (0) rejects A.Bad
                 (-1) rejects B.Worse }
             {
-              if (n == 0) { reject A.Bad; }
-              if (n < 0) { reject B.Worse; }
-              return n;
+              if (n == 0) { reject A.Bad }
+              if (n < 0) { reject B.Worse }
+              return n
             }
 
             pure Host(n: Integer): Integer
               rejects A | B
               verify "h" { (1) == 1 }
             {
-              let r = BothErrs(n);
+              let r = BothErrs(n)
               return match r {
                 Bad => 0
                 v => v
-              };
+              }
             }
             """;
 
@@ -299,17 +299,17 @@ public sealed class LetMatchRejectionDiagnosticsTests
             pure Safe(n: Integer): Integer
               verify "s" { (1) == 1 }
             {
-              return n;
+              return n
             }
 
             pure Host(n: Integer): Integer
               verify "h" { (1) == 1 }
             {
-              let r = Safe(n);
+              let r = Safe(n)
               return match r {
                 Neg => 0
                 v => v
-              };
+              }
             }
             """;
 
@@ -342,15 +342,15 @@ public sealed class LetMatchRejectionDiagnosticsTests
             pure Risky(n: Integer): Integer rejects E
               verify "r" { (1) == 1
                 (-1) rejects E.Neg }
-            { if (n < 0) { reject E.Neg; } return n; }
+            { if (n < 0) { reject E.Neg } return n }
             pure Host(n: Integer): Integer rejects E
               verify "h" { (1) == 3 }
             {
-              let r = Risky(n);
+              let r = Risky(n)
               return match r {
                 Neg => 0
                 v => v + r
-              };
+              }
             }
             """;
         Assert.Equal(0, LetMatchRejectionRewriter.Rewrite(multiUse).Applied);
@@ -361,16 +361,16 @@ public sealed class LetMatchRejectionDiagnosticsTests
             pure Risky(n: Integer): Integer rejects E
               verify "r" { (1) == 1
                 (-1) rejects E.Neg }
-            { if (n < 0) { reject E.Neg; } return n; }
+            { if (n < 0) { reject E.Neg } return n }
             pure Host(n: Integer): Integer rejects E
               verify "h" { (1) == 2 }
             {
-              let r = Risky(n);
-              let x = 1;
+              let r = Risky(n)
+              let x = 1
               return match r {
                 Neg => 0
                 v => v + x
-              };
+              }
             }
             """;
         Assert.Equal(0, LetMatchRejectionRewriter.Rewrite(intervening).Applied);
@@ -383,15 +383,15 @@ public sealed class LetMatchRejectionDiagnosticsTests
               verify "b" { (1) == 1
                 (0) rejects A.Bad
                 (-1) rejects B.Worse }
-            { if (n == 0) { reject A.Bad; } if (n < 0) { reject B.Worse; } return n; }
+            { if (n == 0) { reject A.Bad } if (n < 0) { reject B.Worse } return n }
             pure Host(n: Integer): Integer rejects A | B
               verify "h" { (1) == 1 }
             {
-              let r = BothErrs(n);
+              let r = BothErrs(n)
               return match r {
                 Bad => 0
                 v => v
-              };
+              }
             }
             """;
         Assert.Equal(0, LetMatchRejectionRewriter.Rewrite(multiOwner).Applied);
@@ -402,15 +402,15 @@ public sealed class LetMatchRejectionDiagnosticsTests
             pure Risky(n: Integer): Integer rejects E
               verify "r" { (1) == 1
                 (-1) rejects E.Neg }
-            { if (n < 0) { reject E.Neg; } return n; }
+            { if (n < 0) { reject E.Neg } return n }
             pure Host(n: Integer): Integer
               verify "h" { (1) == 2 }
             {
-              let r = Risky(n); // keep this comment
+              let r = Risky(n) // keep this comment
               return match r {
                 Neg => 0
                 v => v + 1
-              };
+              }
             }
             """;
         Assert.Equal(0, LetMatchRejectionRewriter.Rewrite(withComment).Applied);
@@ -454,10 +454,10 @@ public sealed class LetMatchRejectionDiagnosticsTests
                 (-1) rejects CardError.Blocked
               }
             {
-              if (n == 0) { reject CardError.Expired; }
-              if (n < 0) { reject CardError.Blocked; }
-              if (n == 2) { return Status.Expired; }
-              return Status.Active;
+              if (n == 0) { reject CardError.Expired }
+              if (n < 0) { reject CardError.Blocked }
+              if (n == 2) { return Status.Expired }
+              return Status.Active
             }
             pure ReadStatus(n: Integer): Integer
               rejects CardError
@@ -468,11 +468,11 @@ public sealed class LetMatchRejectionDiagnosticsTests
                 (-1) rejects CardError.Blocked
               }
             {
-              let s = StatusOf(n);
+              let s = StatusOf(n)
               return match s {
                 Expired => 2
                 Active => 1
-              };
+              }
             }
             pure ReadWildcard(n: Integer): Integer
               rejects CardError
@@ -483,11 +483,11 @@ public sealed class LetMatchRejectionDiagnosticsTests
                 (-1) rejects CardError.Blocked
               }
             {
-              let s = StatusOf(n);
+              let s = StatusOf(n)
               return match s {
                 Expired => 2
                 _ => 1
-              };
+              }
             }
             """;
         Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(validSuccessCollision)]).Diagnostics

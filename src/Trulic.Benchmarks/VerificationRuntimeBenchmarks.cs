@@ -173,7 +173,7 @@ public partial class VerificationRuntimeBenchmarks
             (2) == 4
           }
         {
-          return n * 2;
+          return n * 2
         }
         """;
 

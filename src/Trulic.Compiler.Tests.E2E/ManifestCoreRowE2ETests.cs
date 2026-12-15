@@ -38,7 +38,7 @@ public class ManifestCoreRowE2ETests
                 () is { R: -1 }
               }
             {
-              return Box { R: 1 };
+              return Box { R: 1 }
             }
 
             pure Ping(): Radius
@@ -47,8 +47,8 @@ public class ManifestCoreRowE2ETests
                 () == -2 emits [Ev.Pinged { N: 2 }]
               }
             {
-              emit Ev.Pinged { N: 2 };
-              return 2;
+              emit Ev.Pinged { N: 2 }
+              return 2
             }
             """;
 
@@ -87,13 +87,13 @@ public class ManifestCoreRowE2ETests
             pure Inc(n: Integer): Integer
               verify "inc" { (1) == 2 }
             {
-              return n + 1;
+              return n + 1
             }
 
             pure HelperRefuses(v: Integer): Integer
               verify "ok" { (1) == 0 }
             {
-              return [v].map(x => Box { R: x, N: 0 }.N).sum(n => n);
+              return [v].map(x => Box { R: x, N: 0 }.N).sum(n => n)
             }
 
             pure Make(): Box
@@ -106,11 +106,11 @@ public class ManifestCoreRowE2ETests
                 () is not Box { R: -1, N: 0 }
                 () == Box { R: match 1 { 1 => -1, _ => 1 }, N: 0 }
                 () is not Box { R: match 1 { 1 => -1, _ => 1 }, N: 0 }
-                () == Box { R: 1, N: if (true) { 0 } else { Inc(9223372036854775807) } }
+                () == Box { R: 1, N: true ? 0 : Inc(9223372036854775807) }
                 () == Box { R: 1, N: 0 }
               }
             {
-              return Box { R: 1, N: 0 };
+              return Box { R: 1, N: 0 }
             }
             """;
 
@@ -171,13 +171,13 @@ public class ManifestCoreRowE2ETests
             pure Read(r: Radius): Integer
               verify "read" { (1) == 1 }
             {
-              return r;
+              return r
             }
 
             pure HelperRefuses(v: Integer): Integer
               verify "ok" { (1) == 0 }
             {
-              return [v].map(x => Box { R: x, N: 0 }.N).sum(n => n);
+              return [v].map(x => Box { R: x, N: 0 }.N).sum(n => n)
             }
 
             pure MakeChecked(): Checked
@@ -186,7 +186,7 @@ public class ManifestCoreRowE2ETests
                 () is not Checked { N: -1 }
               }
             {
-              return Checked { N: 1 };
+              return Checked { N: 1 }
             }
 
             pure MakeWrapped(): Wrapped
@@ -195,7 +195,7 @@ public class ManifestCoreRowE2ETests
                 () is not Box { R: -1, N: 0 }
               }
             {
-              return Box { R: 1, N: 0 };
+              return Box { R: 1, N: 0 }
             }
 
             pure MakeBox(): Box
@@ -206,7 +206,7 @@ public class ManifestCoreRowE2ETests
                 () is not Box { R: match Some(-1) { Some(n) => HelperRefuses(n), None => -1 }, N: 0 }
               }
             {
-              return Box { R: 1, N: 0 };
+              return Box { R: 1, N: 0 }
             }
 
             pure MakeOuter(): Outer
@@ -216,7 +216,7 @@ public class ManifestCoreRowE2ETests
                 () is not MakeOuter() with { C.N: Read(-1) }
               }
             {
-              return Outer { C: Checked { N: 1 } };
+              return Outer { C: Checked { N: 1 } }
             }
             """;
 
@@ -285,7 +285,7 @@ public class ManifestCoreRowE2ETests
                 ("2001-03-04") == 2000
               }
             {
-              return b.Year;
+              return b.Year
             }
             """;
 

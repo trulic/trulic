@@ -22,7 +22,7 @@ public sealed class ProofArtifactCommandTests : IDisposable
             (n) == n
           }
         {
-          return n;
+          return n
         }
 
         pure DecimalIdentity(n: Decimal): Decimal
@@ -31,7 +31,7 @@ public sealed class ProofArtifactCommandTests : IDisposable
             (n) == n
           }
         {
-          return n;
+          return n
         }
 
         pure MultirowIdentity(n: Integer): Integer
@@ -41,7 +41,7 @@ public sealed class ProofArtifactCommandTests : IDisposable
             (n + 1) == n + 1
           }
         {
-          return n;
+          return n
         }
         """;
 
@@ -119,7 +119,7 @@ public sealed class ProofArtifactCommandTests : IDisposable
                 (n) == n / 4.0
               }
             {
-              return n * 0.25;
+              return n * 0.25
             }
             """);
         var outputDirectory = Path.Combine(_workspace, "artifacts");
@@ -142,7 +142,7 @@ public sealed class ProofArtifactCommandTests : IDisposable
             module Test.NoProof
             pure Identity(n: Integer): Integer
               verify "identity" { (1) == 1 }
-            { return n; }
+            { return n }
             """);
         var outputDirectory = Path.Combine(_workspace, "artifacts");
 

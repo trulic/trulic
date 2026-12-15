@@ -24,13 +24,13 @@ public sealed class ProofClaimKeyTests : IDisposable
         pure Grow(b: Box): Integer
           verify "grows" { (Box { Size: 1 }) == 2 }
         {
-          return b.Size + 1;
+          return b.Size + 1
         }
 
         pure Twice(n: Integer): Integer
           verify "doubles" { (2) == 4 }
         {
-          return n * 2;
+          return n * 2
         }
 
         pure Measure(b: Box): Integer
@@ -45,10 +45,10 @@ public sealed class ProofClaimKeyTests : IDisposable
             (Box { Size: n }) == n
           }
           verify "applications under a branch" forall (b) where b.Size >= 0 {
-            (b) == if (b.Size > 0) { it(b) } else { it(Box { Size: 0 }) + b.Size }
+            (b) == (b.Size > 0 ? it(b) : it(Box { Size: 0 }) + b.Size)
           }
         {
-          return b.Size;
+          return b.Size
         }
 
         pure Sum(a: Integer, b: Integer): Integer
@@ -58,7 +58,7 @@ public sealed class ProofClaimKeyTests : IDisposable
             (a, 0) == match a { 0 => it(0, 0), _ => it(0, a) }
           }
         {
-          return a + b;
+          return a + b
         }
 
         pure Zero(): Integer
@@ -68,7 +68,7 @@ public sealed class ProofClaimKeyTests : IDisposable
             () == match it { 0 => it, _ => n }
           }
         {
-          return 0;
+          return 0
         }
         """;
 

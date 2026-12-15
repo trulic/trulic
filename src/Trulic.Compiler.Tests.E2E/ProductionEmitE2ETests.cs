@@ -48,8 +48,8 @@ public sealed class ProductionEmitE2ETests
                 (0) == 0
               }
             {
-              if (x > 0) { return x * 2; }
-              return 0;
+              if (x > 0) { return x * 2 }
+              return 0
             }
             """;
 

@@ -32,7 +32,7 @@ pure OwnRowsOwed(isPublic: Boolean): Integer
     (false) == 0
   }
 {
-  return if (isPublic) { 1 } else { 0 };
+  return isPublic ? 1 : 0
 }
 
 /// The judgement before any row runs: a function with fewer happy-path
@@ -47,9 +47,9 @@ pure JudgeOwnRows(isPublic: Boolean, ownHappyPaths: Integer): HappyPathObligatio
   }
 {
   if (ownHappyPaths < OwnRowsOwed(isPublic)) {
-    return HappyPathObligation.MissingHappyPath;
+    return HappyPathObligation.MissingHappyPath
   }
-  return HappyPathObligation.Satisfied;
+  return HappyPathObligation.Satisfied
 }
 
 /// The judgement after the rows ran: every outcome requires evidence,
@@ -62,9 +62,9 @@ pure JudgeRun(untakenOutcomes: Integer): HappyPathObligation
   }
 {
   if (untakenOutcomes > 0) {
-    return HappyPathObligation.UntakenOutcomes(untakenOutcomes);
+    return HappyPathObligation.UntakenOutcomes(untakenOutcomes)
   }
-  return HappyPathObligation.Satisfied;
+  return HappyPathObligation.Satisfied
 }
 
 /// An alias or record rejection outside a function's clause is not a false claim.
@@ -80,7 +80,7 @@ pure RefuseForeignOwnedRow(isFunction: Boolean, isForeign: Boolean, isOwned: Boo
     (isFunction: true, isForeign: true, isOwned: true) == true
   }
 {
-  return isFunction && isForeign && isOwned;
+  return isFunction && isForeign && isOwned
 }
 
 /// A rejection value must be an error whose members the clause carries.
@@ -92,7 +92,7 @@ pure CarriesRejectionValue(isError: Boolean, carriesEveryMember: Boolean): Boole
     (isError: true, carriesEveryMember: true) == true
   }
 {
-  return isError && carriesEveryMember;
+  return isError && carriesEveryMember
 }
 
 /// Function checks read members of bound values without admitting bare parameter heads.
@@ -104,5 +104,5 @@ pure FunctionCheckReadsMemberValue(isMemberAccess: Boolean, isBoundValuePath: Bo
     (isMemberAccess: true, isBoundValuePath: true) == true
   }
 {
-  return isMemberAccess || isBoundValuePath;
+  return isMemberAccess || isBoundValuePath
 }

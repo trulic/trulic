@@ -172,7 +172,7 @@ public class InferredTypeHoverTests
                 ("ab") == 2
               }
             {
-              return s.Length;
+              return s.Length
             }
 
             shape Name {
@@ -297,9 +297,9 @@ public class InferredTypeHoverTests
 
             pure Probe(n: Integer, xs: List<Money>, s: Status, prices: Map<String, Integer>): Integer
             {
-              let m = Money { Amount: 1.5, Currency: "SEK" };
+              let m = Money { Amount: 1.5, Currency: "SEK" }
               {{statement}}
-              return n;
+              return n
             }
             """.Split('\n');
         var line = Array.FindIndex(lines, l => l.Contains(Marker));

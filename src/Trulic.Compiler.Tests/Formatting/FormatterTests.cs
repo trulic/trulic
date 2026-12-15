@@ -32,7 +32,7 @@ public class FormatterTests
                 (right: 2, left: 1, Moment: "2026-01-01T00:00:00Z") == 3
               }
             {
-              return left + right;
+              return left + right
             }
 
             """;
@@ -40,7 +40,7 @@ public class FormatterTests
             module M
             contextual F(left: Integer,right: Integer): Integer using [Moment]
             verify "labels"{(right:2,left:1,Moment:"2026-01-01T00:00:00Z")==3}
-            {return left+right;}
+            {return left+right}
             """));
     }
 
@@ -61,7 +61,7 @@ public class FormatterTests
                 { In.A: 5 } => 2
                 Wrap.Boxed { B.In.A: 6 } => 3
                 _ => 0
-              };
+              }
             }
 
             """;
@@ -86,7 +86,7 @@ public class FormatterTests
     [InlineData("Größe { Maß.Wert: 1, Maß.Ä: 2 }")]
     public void APathInARecordPattern_RoundTripsAndIsAFixedPoint(string pattern)
     {
-        var source = $"module M\n\npure F(b: Box): Integer\n{{\n  return match b {{\n    {pattern} => 1\n    _ => 0\n  }};\n}}\n";
+        var source = $"module M\n\npure F(b: Box): Integer\n{{\n  return match b {{\n    {pattern} => 1\n    _ => 0\n  }}\n}}\n";
         Assert.Equal(source, Fmt(source));
         Assert.Equal(Fmt(source), Fmt(Fmt(source)));
         var body = Trulic.Compiler.Syntax.TrulicParser.Parse(source).Declarations.OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single().Body!;
@@ -97,7 +97,7 @@ public class FormatterTests
     [Fact]
     public void APathInARecordPattern_OnItsOwnLines_KeepsItsLines()
     {
-        const string source = "module M\n\npure F(b: Box): Integer\n{\n  return match b {\n    Box {\n      In.A: 1,\n      A: 2,\n      In.B: 3,\n    } => 1\n    _ => 0\n  };\n}\n";
+        const string source = "module M\n\npure F(b: Box): Integer\n{\n  return match b {\n    Box {\n      In.A: 1,\n      A: 2,\n      In.B: 3,\n    } => 1\n    _ => 0\n  }\n}\n";
         Assert.Equal(source, Fmt(source));
         Assert.Equal(source, Fmt(Fmt(source)));
     }
@@ -155,7 +155,7 @@ public class FormatterTests
                 (2) != 4
               }
             {
-              return n + 1;
+              return n + 1
             }
 
             """;
@@ -191,7 +191,7 @@ public class FormatterTests
                 (1) == 2
               }
             {
-              return n + 1;
+              return n + 1
             }
 
             projection Count handles OrderEvent {
@@ -200,7 +200,7 @@ public class FormatterTests
               }
 
               when Placed(evt) {
-                return state with { Total: state.Total + 1 };
+                return state with { Total: state.Total + 1 }
               }
 
               verify "counts" fulfills("REQ-9") {
@@ -260,7 +260,7 @@ public class FormatterTests
                 (0) == Point { X: 0 }
               }
             {
-              return { X: x };
+              return { X: x }
             }
 
             """;
@@ -308,10 +308,10 @@ public class FormatterTests
     [Fact]
     public void TrailingComma_ForcesOnePerLineBreak_EvenWhenItWouldFit()
     {
-        var src = "module M\nshape S { A: Integer }\npure F(s: S): S\n  verify \"v\" { (S.X) is { A: 1, } }\n{ return s; }\n";
+        var src = "module M\nshape S { A: Integer }\npure F(s: S): S\n  verify \"v\" { (S.X) is { A: 1, } }\n{ return s }\n";
         var output = Fmt(src);
         Assert.Equal(
-            "module M\n\nshape S {\n  A: Integer\n}\n\npure F(s: S): S\n  verify \"v\" {\n    (S.X) is {\n      A: 1,\n    }\n  }\n{\n  return s;\n}\n",
+            "module M\n\nshape S {\n  A: Integer\n}\n\npure F(s: S): S\n  verify \"v\" {\n    (S.X) is {\n      A: 1,\n    }\n  }\n{\n  return s\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -319,10 +319,10 @@ public class FormatterTests
     [Fact]
     public void NoTrailingComma_StaysInlineWhenItFits()
     {
-        var src = "module M\nshape S { A: Integer }\npure F(s: S): S\n  verify \"v\" { (S.X) is { A: 1 } }\n{ return s; }\n";
+        var src = "module M\nshape S { A: Integer }\npure F(s: S): S\n  verify \"v\" { (S.X) is { A: 1 } }\n{ return s }\n";
         var output = Fmt(src);
         Assert.Equal(
-            "module M\n\nshape S {\n  A: Integer\n}\n\npure F(s: S): S\n  verify \"v\" {\n    (S.X) is { A: 1 }\n  }\n{\n  return s;\n}\n",
+            "module M\n\nshape S {\n  A: Integer\n}\n\npure F(s: S): S\n  verify \"v\" {\n    (S.X) is { A: 1 }\n  }\n{\n  return s\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -330,10 +330,10 @@ public class FormatterTests
     [Fact]
     public void OperatorPrecedence_ParenthesesArePreserved()
     {
-        var src = "module M\npure F(a: Decimal, b: Decimal): Decimal { return a * (1.0 - b); }\n";
+        var src = "module M\npure F(a: Decimal, b: Decimal): Decimal { return a * (1.0 - b) }\n";
         var output = Fmt(src);
         Assert.Equal(
-            "module M\n\npure F(a: Decimal, b: Decimal): Decimal\n{\n  return a * (1.0 - b);\n}\n",
+            "module M\n\npure F(a: Decimal, b: Decimal): Decimal\n{\n  return a * (1.0 - b)\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -341,10 +341,10 @@ public class FormatterTests
     [Fact]
     public void OperatorPrecedence_RedundantParensAreDropped()
     {
-        var src = "module M\npure F(a: Integer, b: Integer): Integer { return (a + b) + 1; }\n";
+        var src = "module M\npure F(a: Integer, b: Integer): Integer { return (a + b) + 1 }\n";
         var output = Fmt(src);
         Assert.Equal(
-            "module M\n\npure F(a: Integer, b: Integer): Integer\n{\n  return a + b + 1;\n}\n",
+            "module M\n\npure F(a: Integer, b: Integer): Integer\n{\n  return a + b + 1\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -408,10 +408,10 @@ public class FormatterTests
     [Fact]
     public void ComparisonPatternInTable_RendersWithoutWildcardPlaceholder()
     {
-        var src = "module M\npure F(x: Integer): Integer {\n  return table (x) {\n    (>= 10) => 1\n    (_) => 0\n  };\n}\n";
+        var src = "module M\npure F(x: Integer): Integer {\n  return table (x) {\n    (>= 10) => 1\n    (_) => 0\n  }\n}\n";
         var output = Fmt(src);
         Assert.Equal(
-            "module M\n\npure F(x: Integer): Integer\n{\n  return table (x) {\n    (>= 10) => 1\n    (_) => 0\n  };\n}\n",
+            "module M\n\npure F(x: Integer): Integer\n{\n  return table (x) {\n    (>= 10) => 1\n    (_) => 0\n  }\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -421,10 +421,10 @@ public class FormatterTests
     {
         // #289: match arms admit the same comparison-predicate patterns as
         // table rows; the synthetic `_` placeholder must not leak into output.
-        var src = "module M\npure F(x: Integer): Integer {\n  return match x {\n    >= 10 => 1\n    _ => 0\n  };\n}\n";
+        var src = "module M\npure F(x: Integer): Integer {\n  return match x {\n    >= 10 => 1\n    _ => 0\n  }\n}\n";
         var output = Fmt(src);
         Assert.Equal(
-            "module M\n\npure F(x: Integer): Integer\n{\n  return match x {\n    >= 10 => 1\n    _ => 0\n  };\n}\n",
+            "module M\n\npure F(x: Integer): Integer\n{\n  return match x {\n    >= 10 => 1\n    _ => 0\n  }\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -444,7 +444,7 @@ public class FormatterTests
     [Fact]
     public void Format_IsIdempotent_OnAReflowedSnippet()
     {
-        var src = "module M\n\n\nimport Z\nimport A\n// c\npure F(aaaaaaaaaa: Integer, bbbbbbbbbb: Integer, cccccccccc: Integer, dddddddddd: Integer): Integer { return aaaaaaaaaa; }\n";
+        var src = "module M\n\n\nimport Z\nimport A\n// c\npure F(aaaaaaaaaa: Integer, bbbbbbbbbb: Integer, cccccccccc: Integer, dddddddddd: Integer): Integer { return aaaaaaaaaa }\n";
         var once = Fmt(src);
         var twice = Fmt(once);
         Assert.Equal(once, twice);
@@ -473,9 +473,9 @@ public class FormatterTests
     [Fact]
     public void DecoratedDivision_ScaleTarget_IsFormatted()
     {
-        var output = Fmt("module M\npure Ratio(a: Integer, b: Integer): Decimal\n{ return a / b rounded HalfUp to 2; }\n");
+        var output = Fmt("module M\npure Ratio(a: Integer, b: Integer): Decimal\n{ return a / b rounded HalfUp to 2 }\n");
         Assert.Equal(
-            "module M\n\npure Ratio(a: Integer, b: Integer): Decimal\n{\n  return a / b rounded HalfUp to 2;\n}\n",
+            "module M\n\npure Ratio(a: Integer, b: Integer): Decimal\n{\n  return a / b rounded HalfUp to 2\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -483,9 +483,9 @@ public class FormatterTests
     [Fact]
     public void DecoratedDivision_IncrementTarget_IsFormatted()
     {
-        var output = Fmt("module M\npure Price(raw: Decimal): Decimal\n{ return raw rounded HalfUp by 0.05; }\n");
+        var output = Fmt("module M\npure Price(raw: Decimal): Decimal\n{ return raw rounded HalfUp by 0.05 }\n");
         Assert.Equal(
-            "module M\n\npure Price(raw: Decimal): Decimal\n{\n  return raw rounded HalfUp by 0.05;\n}\n",
+            "module M\n\npure Price(raw: Decimal): Decimal\n{\n  return raw rounded HalfUp by 0.05\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -493,9 +493,9 @@ public class FormatterTests
     [Fact]
     public void EmptyList_IsFormatted()
     {
-        var output = Fmt("module M\npure Empty(): List<Integer>\n{ return []; }\n");
+        var output = Fmt("module M\npure Empty(): List<Integer>\n{ return [] }\n");
         Assert.Equal(
-            "module M\n\npure Empty(): List<Integer>\n{\n  return [];\n}\n",
+            "module M\n\npure Empty(): List<Integer>\n{\n  return []\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -506,7 +506,7 @@ public class FormatterTests
     public void ProjectionRejectsContract_RoundTripsInTheHeader()
     {
         var output = Fmt(
-            "module M\nprojection L handles E rejects Err { init { X: 0 }\nwhen A(e) { return state; } }\n");
+            "module M\nprojection L handles E rejects Err { init { X: 0 }\nwhen A(e) { return state } }\n");
         Assert.Equal(
             "module M\n\nprojection L handles E rejects Err {\n  init {\n    X: 0,\n  }\n\n"
             + "  when A(e) {\n    return state;\n  }\n}\n",
@@ -518,7 +518,7 @@ public class FormatterTests
     public void TotalProjection_HeaderCarriesNoRejectsClause()
     {
         var output = Fmt(
-            "module M\nprojection L handles E { init { X: 0 }\nwhen A(e) { return state; } }\n");
+            "module M\nprojection L handles E { init { X: 0 }\nwhen A(e) { return state } }\n");
         Assert.Equal(
             "module M\n\nprojection L handles E {\n  init {\n    X: 0,\n  }\n\n"
             + "  when A(e) {\n    return state;\n  }\n}\n",

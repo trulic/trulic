@@ -43,13 +43,13 @@ public sealed class GovernanceAndIsolationTests
             pure Direct(): Item
               verify "direct" { () == Item.Sample }
             {
-              return Item.Sample;
+              return Item.Sample
             }
 
             pure FieldRead(): Integer
               verify "read" { () == 10 }
             {
-              return Item.Sample.Price;
+              return Item.Sample.Price
             }
             """);
 
@@ -80,7 +80,7 @@ public sealed class GovernanceAndIsolationTests
             pure ReadDefault(): Integer
               verify "read" { () == 100 }
             {
-              return L.Account.Seeded.Balance;
+              return L.Account.Seeded.Balance
             }
             """;
 
@@ -103,7 +103,7 @@ public sealed class GovernanceAndIsolationTests
               verify "uses example" { (L.Account.Seeded) == 100 }
               verify "nonneg" forall (a) { (a) == a.Balance }
             {
-              return a.Balance;
+              return a.Balance
             }
             """;
 
@@ -141,13 +141,13 @@ public sealed class GovernanceAndIsolationTests
             pure MakeOmitted(): Order
               verify "omitted" { () is { Status: OrderStatus.Draft } }
             {
-              return Order { Id: "o1", Total: 10 };
+              return Order { Id: "o1", Total: 10 }
             }
 
             pure MakeExplicit(): Order
               verify "explicit" { () is { Status: OrderStatus.Draft } }
             {
-              return Order { Id: "o2", Total: 10, Status: OrderStatus.Draft };
+              return Order { Id: "o2", Total: 10, Status: OrderStatus.Draft }
             }
             """));
 
@@ -157,7 +157,7 @@ public sealed class GovernanceAndIsolationTests
             pure MakePaid(): Order
               verify "paid" { () is { Status: OrderStatus.Paid } }
             {
-              return Order { Id: "o3", Total: 10, Status: OrderStatus.Paid };
+              return Order { Id: "o3", Total: 10, Status: OrderStatus.Paid }
             }
             """), d => d.Code == DiagnosticCodes.GovernedCreationStateNotInitial);
         Assert.Contains("Draft", nonInitial.Message, StringComparison.Ordinal);
@@ -168,7 +168,7 @@ public sealed class GovernanceAndIsolationTests
             pure MakeDynamic(s: OrderStatus): Order
               verify "dyn" { (OrderStatus.Draft) is { Status: OrderStatus.Draft } }
             {
-              return Order { Id: "o4", Total: 10, Status: s };
+              return Order { Id: "o4", Total: 10, Status: s }
             }
             """), d => d.Code == DiagnosticCodes.GovernedCreationStateNotInitial);
         Assert.Contains("Draft", dynamicStatus.Message, StringComparison.Ordinal);
@@ -193,7 +193,7 @@ public sealed class GovernanceAndIsolationTests
             pure Make(): Order
               verify "make" { () is { Status: Status.Draft } }
             {
-              return Order { Status: Status.Draft };
+              return Order { Status: Status.Draft }
             }
             """);
         Assert.Single(noInitErrors, d => d.Code == DiagnosticCodes.GovernedCreationNotAllowed);
@@ -217,7 +217,7 @@ public sealed class GovernanceAndIsolationTests
             pure Forge(): Tally
               verify "forge" { () is { Count: 5 } }
             {
-              return Tally { Count: 5 };
+              return Tally { Count: 5 }
             }
             """);
         Assert.Single(readModelErrors, d => d.Code == DiagnosticCodes.GovernedCreationNotAllowed);
@@ -246,7 +246,7 @@ public sealed class GovernanceAndIsolationTests
             pure Start(): DeletionStatus
               verify "start" { () == DeletionStatus.NotAttempted }
             {
-              return DeletionStatus.NotAttempted;
+              return DeletionStatus.NotAttempted
             }
 
             pure Label(s: DeletionStatus): String
@@ -255,7 +255,7 @@ public sealed class GovernanceAndIsolationTests
               return match s {
                 NotAttempted => "new"
                 Deleted => "done"
-              };
+              }
             }
             """));
 
@@ -265,7 +265,7 @@ public sealed class GovernanceAndIsolationTests
             pure ForgeDeleted(): DeletionStatus
               verify "forge" { () == DeletionStatus.Deleted }
             {
-              return DeletionStatus.Deleted;
+              return DeletionStatus.Deleted
             }
             """), d => d.Code == DiagnosticCodes.GovernedCreationStateNotInitial);
         Assert.Contains("NotAttempted", bad.Message, StringComparison.Ordinal);
@@ -287,7 +287,7 @@ public sealed class GovernanceAndIsolationTests
             pure Direct(): Seat
               verify "direct" { () == Seat.Open }
             {
-              return Seat.Open;
+              return Seat.Open
             }
             """), d => d.Code == DiagnosticCodes.GovernedCreationNotAllowed);
         Assert.Contains("Seat", guarded.Message, StringComparison.Ordinal);
@@ -328,7 +328,7 @@ public sealed class GovernanceAndIsolationTests
                 (CheckedBox { Width: 2, Height: 2 }, -1) rejects OrderError.BadTotal
               }
             {
-              return b with { Width: b.Width + 1, Height: b.Height + delta };
+              return b with { Width: b.Width + 1, Height: b.Height + delta }
             }
             """;
 
@@ -339,7 +339,7 @@ public sealed class GovernanceAndIsolationTests
             pure TamperTotal(o: Order, amount: Integer): Order rejects OrderError
               verify "tamper" { (Order { Id: "1", Total: 5 }, 9) is { Total: 9 } }
             {
-              return o with { Total: amount };
+              return o with { Total: amount }
             }
             """), d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.Contains("'Total'", badEdit.Message, StringComparison.Ordinal);
@@ -368,7 +368,7 @@ public sealed class GovernanceAndIsolationTests
             pure Forge(c: Card): Post
               verify "forge" { (Card { Title: "a" }) == Post.Draft }
             {
-              return c;
+              return c
             }
             """;
         Assert.Single(Errors(withInit), d => d.Code == DiagnosticCodes.GovernedCreationStateNotInitial);
@@ -392,7 +392,7 @@ public sealed class GovernanceAndIsolationTests
             pure ForgeAll(cs: List<Card>): List<Post>
               verify "forge all" { ([Card { Title: "a" }]) == [Post.Draft] }
             {
-              return cs;
+              return cs
             }
             """;
         Assert.Single(Errors(containerConversion), d => d.Code == DiagnosticCodes.GovernedCreationStateNotInitial);
@@ -415,7 +415,7 @@ public sealed class GovernanceAndIsolationTests
             pure Forge(c: Card): Post
               verify "forge" { (Card { Title: "a" }) == Post.Draft }
             {
-              return c;
+              return c
             }
             """;
         Assert.Single(Errors(noInit), d => d.Code == DiagnosticCodes.GovernedCreationNotAllowed);

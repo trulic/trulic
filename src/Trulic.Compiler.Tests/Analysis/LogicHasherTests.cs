@@ -41,7 +41,7 @@ public class LogicHasherTests
                 import Lib.Crypto
                 pure Digest(d: Bytes): Bytes
                 {
-                  return Hash(d);
+                  return Hash(d)
                 }
                 """));
 
@@ -125,7 +125,7 @@ public class LogicHasherTests
     {
         var compactModule = Parse("""
             module Test.H
-            pure Add(a: Integer, b: Integer): Integer { return a + b; }
+            pure Add(a: Integer, b: Integer): Integer { return a + b }
             """)[0];
 
         var spacedModule = Parse("""
@@ -133,7 +133,7 @@ public class LogicHasherTests
 
             // a leading comment that carries no logic
             pure Add(a:    Integer,   b: Integer):    Integer {
-                return a   +   b;
+                return a   +   b
             }
             """)[0];
 
@@ -150,11 +150,11 @@ public class LogicHasherTests
     {
         var addModule = Parse("""
             module Test.H
-            pure F(a: Integer, b: Integer): Integer { return a + b; }
+            pure F(a: Integer, b: Integer): Integer { return a + b }
             """)[0];
         var subModule = Parse("""
             module Test.H
-            pure F(a: Integer, b: Integer): Integer { return a - b; }
+            pure F(a: Integer, b: Integer): Integer { return a - b }
             """)[0];
 
         var add = BoundFunction(addModule, "F");
@@ -172,7 +172,7 @@ public class LogicHasherTests
             pure Double(x: Integer): Integer
             verify "doubles" { (2) == 4 }
             {
-              return x + x;
+              return x + x
             }
             """)[0], "Double");
 
@@ -182,7 +182,7 @@ public class LogicHasherTests
             verify "doubles" { (2) == 4 }
             verify "more" { (3) == 6 }
             {
-              return x + x;
+              return x + x
             }
             """)[0], "Double");
 
@@ -202,14 +202,14 @@ public class LogicHasherTests
 
             shape Box { Size: Integer }
 
-            pure Grow(b: Box): Integer { return b.Size + 1; }
+            pure Grow(b: Box): Integer { return b.Size + 1 }
 
             pure Evaluate(b: Box, c: Color): Decimal {
-              let next = b.Grow();
+              let next = b.Grow()
               return match c {
                 Color.Red => next + 1.5
                 Color.Blue => 0.0
-              };
+              }
             }
             """)[0];
 
@@ -234,7 +234,7 @@ public class LogicHasherTests
     {
         var modules = Parse("""
             module Test.H
-            pure Add(a: Integer, b: Integer): Integer { return a + b; }
+            pure Add(a: Integer, b: Integer): Integer { return a + b }
             """);
 
         var hashes = LogicHasher.ComputeTargetHashes(modules);
@@ -255,7 +255,7 @@ public class LogicHasherTests
             """, $$"""
             module Test.H
             import Test.Lib
-            pure Double(x: Integer): Integer { return {{call}}; }
+            pure Double(x: Integer): Integer { return {{call}} }
             """));
 
         // Double's body is byte-for-byte identical, but its callee Add changed,
@@ -268,14 +268,14 @@ public class LogicHasherTests
     {
         var before = LogicHasher.ComputeTargetHashes(Parse("""
             module Test.H
-            pure Add(a: Integer, b: Integer): Integer { return a + b; }
-            pure Negate(x: Integer): Integer { return 0 - x; }
+            pure Add(a: Integer, b: Integer): Integer { return a + b }
+            pure Negate(x: Integer): Integer { return 0 - x }
             """));
 
         var after = LogicHasher.ComputeTargetHashes(Parse("""
             module Test.H
-            pure Add(a: Integer, b: Integer): Integer { return a - b; }
-            pure Negate(x: Integer): Integer { return 0 - x; }
+            pure Add(a: Integer, b: Integer): Integer { return a - b }
+            pure Negate(x: Integer): Integer { return 0 - x }
             """));
 
         // Negate does not call Add; its hash is stable across Add's edit.
@@ -290,14 +290,14 @@ public class LogicHasherTests
         // invalidate the cache. `Call` exists in both P and E; Helper's body is
         // byte-identical across both trees, only its import changes.
         var before = LogicHasher.ComputeTargetHashes(Parse(
-            "module P\npure Call(): Integer { return 1; }",
-            "module E\npure Call(): Integer { return 2; }",
-            "module H\nimport P\npure Helper(): Integer { return Call(); }"));
+            "module P\npure Call(): Integer { return 1 }",
+            "module E\npure Call(): Integer { return 2 }",
+            "module H\nimport P\npure Helper(): Integer { return Call() }"));
 
         var after = LogicHasher.ComputeTargetHashes(Parse(
-            "module P\npure Call(): Integer { return 1; }",
-            "module E\npure Call(): Integer { return 2; }",
-            "module H\nimport E\npure Helper(): Integer { return Call(); }"));
+            "module P\npure Call(): Integer { return 1 }",
+            "module E\npure Call(): Integer { return 2 }",
+            "module H\nimport E\npure Helper(): Integer { return Call() }"));
 
         Assert.NotEqual(before["H.Helper"], after["H.Helper"]);
     }
@@ -309,14 +309,14 @@ public class LogicHasherTests
         // so the dependent hash is unchanged when the same imports appear in a
         // different order.
         var a = LogicHasher.ComputeTargetHashes(Parse(
-            "module P\npure PFn(): Integer { return 1; }",
-            "module Q\npure QFn(): Integer { return 2; }",
-            "module H\nimport P\nimport Q\npure Helper(): Integer { return PFn() + QFn(); }"));
+            "module P\npure PFn(): Integer { return 1 }",
+            "module Q\npure QFn(): Integer { return 2 }",
+            "module H\nimport P\nimport Q\npure Helper(): Integer { return PFn() + QFn() }"));
 
         var b = LogicHasher.ComputeTargetHashes(Parse(
-            "module P\npure PFn(): Integer { return 1; }",
-            "module Q\npure QFn(): Integer { return 2; }",
-            "module H\nimport Q\nimport P\npure Helper(): Integer { return PFn() + QFn(); }"));
+            "module P\npure PFn(): Integer { return 1 }",
+            "module Q\npure QFn(): Integer { return 2 }",
+            "module H\nimport Q\nimport P\npure Helper(): Integer { return PFn() + QFn() }"));
 
         Assert.Equal(a["H.Helper"], b["H.Helper"]);
     }
@@ -336,7 +336,7 @@ public class LogicHasherTests
               check Balance >= 0 rejects AccountError
             }
             error AccountError { Negative }
-            pure ReadBalance(a: Account): Integer { return a.Balance; }
+            pure ReadBalance(a: Account): Integer { return a.Balance }
             """));
 
         var after = LogicHasher.ComputeTargetHashes(Parse("""
@@ -347,7 +347,7 @@ public class LogicHasherTests
               check Balance > 0 rejects AccountError
             }
             error AccountError { Negative }
-            pure ReadBalance(a: Account): Integer { return a.Balance; }
+            pure ReadBalance(a: Account): Integer { return a.Balance }
             """));
 
         Assert.NotEqual(before["Test.H.ReadBalance"], after["Test.H.ReadBalance"]);
@@ -368,7 +368,7 @@ public class LogicHasherTests
                 }
 
                 pure Use(p: Pick): Integer {
-                  return p;
+                  return p
                 }
                 """));
 
@@ -419,12 +419,12 @@ public class LogicHasherTests
         // hashes differ.
         var pure = LogicHasher.ComputeTargetHashes(Parse("""
             module Test.H
-            pure Stamp(x: Integer): Integer { return x; }
+            pure Stamp(x: Integer): Integer { return x }
             """))["Test.H.Stamp"];
 
         var contextual = LogicHasher.ComputeTargetHashes(Parse("""
             module Test.H
-            contextual Stamp(x: Integer): Integer using [Seed] { return x; }
+            contextual Stamp(x: Integer): Integer using [Seed] { return x }
             """))["Test.H.Stamp"];
 
         Assert.NotEqual(pure, contextual);
@@ -527,7 +527,7 @@ public class LogicHasherTests
             contextual Stamp(label: String): String
               using [Moment]
             {
-              return label;
+              return label
             }
             """;
         var first = LogicHasher.ComputeTargetHashes(Parse(source));
@@ -550,8 +550,8 @@ public class LogicHasherTests
         // must fold to the identical transitive hash.
         var hashes = LogicHasher.ComputeTargetHashes(Parse("""
             module M
-            pure A(n: Integer): Integer { return B(n); }
-            pure B(n: Integer): Integer { return A(n); }
+            pure A(n: Integer): Integer { return B(n) }
+            pure B(n: Integer): Integer { return A(n) }
             """));
         Assert.Equal(hashes["M.A"], hashes["M.B"]);
     }
@@ -561,9 +561,9 @@ public class LogicHasherTests
     {
         static string Chain(string leaf) => $$"""
             module M
-            pure A(n: Integer): Integer { return B(n); }
-            pure B(n: Integer): Integer { return C(n); }
-            pure C(n: Integer): Integer { return {{leaf}}; }
+            pure A(n: Integer): Integer { return B(n) }
+            pure B(n: Integer): Integer { return C(n) }
+            pure C(n: Integer): Integer { return {{leaf}} }
             """;
         var before = LogicHasher.ComputeTargetHashes(Parse(Chain("n")));
         var after = LogicHasher.ComputeTargetHashes(Parse(Chain("n + 1")));
@@ -581,10 +581,10 @@ public class LogicHasherTests
         // ancestor A, but leave C and the shared sink D untouched.
         static string Diamond(string bExtra) => $$"""
             module M
-            pure A(n: Integer): Integer { return B(n) + C(n); }
-            pure B(n: Integer): Integer { return D(n) + {{bExtra}}; }
-            pure C(n: Integer): Integer { return D(n); }
-            pure D(n: Integer): Integer { return n; }
+            pure A(n: Integer): Integer { return B(n) + C(n) }
+            pure B(n: Integer): Integer { return D(n) + {{bExtra}} }
+            pure C(n: Integer): Integer { return D(n) }
+            pure D(n: Integer): Integer { return n }
             """;
         var before = LogicHasher.ComputeTargetHashes(Parse(Diamond("0")));
         var after = LogicHasher.ComputeTargetHashes(Parse(Diamond("1")));
@@ -600,12 +600,12 @@ public class LogicHasherTests
     {
         const string m1 = """
             module M1
-            pure F(n: Integer): Integer { return G(n); }
-            pure G(n: Integer): Integer { return n; }
+            pure F(n: Integer): Integer { return G(n) }
+            pure G(n: Integer): Integer { return n }
             """;
         const string m2 = """
             module M2
-            pure H(n: Integer): Integer { return F(n); }
+            pure H(n: Integer): Integer { return F(n) }
             """;
         var forward = LogicHasher.ComputeTargetHashes(Parse(m1, m2));
         var reversed = LogicHasher.ComputeTargetHashes(Parse(m2, m1));
@@ -621,7 +621,7 @@ public class LogicHasherTests
         module Probe.Specified
 
         pure Threshold(): Integer {
-          return 10;
+          return 10
         }
 
         pure Grade(n: Integer): Integer
@@ -631,9 +631,9 @@ public class LogicHasherTests
           }
         {
           if (n < 10) {
-            return 0;
+            return 0
           }
-          return 1;
+          return 1
         }
         """;
 
@@ -675,7 +675,7 @@ public class LogicHasherTests
         var after = GradeHashes(Graded + """
 
             pure Unrelated(): Integer {
-              return 1;
+              return 1
             }
             """);
 
@@ -698,7 +698,7 @@ public class LogicHasherTests
             (Sample.One.N) == 1
           }
         {
-          return n * n;
+          return n * n
         }
         """;
 
@@ -727,7 +727,7 @@ public class LogicHasherTests
                 (0) == 0
               }
             {
-              return n + n;
+              return n + n
             }
             """;
         var before = GradeHashes(source);
@@ -805,16 +805,16 @@ public class LogicHasherTests
           }
         {
           if (qty < 5) {
-            return 0;
+            return 0
           } else if (qty < 10) {
-            return 1;
+            return 1
           }
-          return 2;
+          return 2
         }
 
         pure Total(line: Line): Integer {
-          let made = Line { Qty: line.Qty, Note: "made" };
-          return Band(made.Qty);
+          let made = Line { Qty: line.Qty, Note: "made" }
+          return Band(made.Qty)
         }
         """;
 
@@ -864,13 +864,13 @@ public class LogicHasherTests
             (5) == 1
             (50) == 2 }
         {
-          if (qty < 5) { return 0; } else if (qty < 10) { return 1; }
-          return 2;
+          if (qty < 5) { return 0 } else if (qty < 10) { return 1 }
+          return 2
         }
         /// The band of a line.
         pure Total(line: Line): Integer {
-          let made = Line { Qty: line.Qty, Note: "made", };
-          return Band(made.Qty);
+          let made = Line { Qty: line.Qty, Note: "made", }
+          return Band(made.Qty)
         }
         """;
 
@@ -980,7 +980,7 @@ public class LogicHasherTests
               return match Outer(x) {
                 Outer.Bad => 2
                 ok => ok
-              };
+              }
             }
             """;
         var written = LogicHasher.ComputeTargetHashes(Parse(source));
@@ -1004,7 +1004,7 @@ public class LogicHasherTests
               return match {{subject}} {
                 A.T.Bad => 10
                 ok => 0
-              };
+              }
             }
             """.ReplaceLineEndings("\n");
         var first = "module Probe.First\n\n" + owner + "\n";

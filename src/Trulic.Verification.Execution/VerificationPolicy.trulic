@@ -95,7 +95,7 @@ pure RefusalOutcome(kind: RefusalKind): ProofEngineOutcome
   return match kind {
     ExternTaint => ProofEngineOutcome.ExternTainted
     _ => ProofEngineOutcome.Refused
-  };
+  }
 }
 
 /// The name a verdict prints for a defect (ADR-0009). One phrase per kind, so
@@ -115,7 +115,7 @@ pure DefectLabel(kind: DefectKind): String
     DivisionByZero => "division by zero"
     OutOfBoundsIndex => "out-of-bounds indexing"
     NonRepresentableConversion => "non-representable conversion"
-  };
+  }
 }
 
 /// TRX per-test outcome attribute. Unverified counts as failed so CI never
@@ -136,7 +136,7 @@ pure TrxOutcome(state: VerificationState): String
     Failed => "Failed"
     Unverified => "Failed"
     Refused => "NotExecuted"
-  };
+  }
 }
 
 /// JUnit testcase outcome. Same policy as TRX in JUnit's vocabulary:
@@ -155,7 +155,7 @@ pure JUnitOutcome(state: VerificationState): String
     Failed => "failure"
     Unverified => "failure"
     Refused => "skipped"
-  };
+  }
 }
 
 /// Microsoft.Testing.Platform test node outcome (ADR-0025). Unverified maps
@@ -177,7 +177,7 @@ pure TestNodeOutcome(state: VerificationState): String
     Failed => "Failed"
     Unverified => "Error"
     Refused => "Skipped"
-  };
+  }
 }
 
 /// Whether a state counts as a failure in export counters and summary
@@ -194,7 +194,7 @@ pure CountsAsFailure(state: VerificationState): Boolean
     Failed => true
     Unverified => true
     _ => false
-  };
+  }
 }
 
 /// Whether a state counts as skipped in export counters (TRX notExecuted,
@@ -210,7 +210,7 @@ pure CountsAsSkipped(state: VerificationState): Boolean
   return match state {
     Refused => true
     _ => false
-  };
+  }
 }
 
 /// The badge of a verify block's outcome in the docs (#407).
@@ -227,7 +227,7 @@ pure DocBadge(state: VerificationState): ClaimBadge
     Failed => ClaimBadge.Failed
     Unverified => ClaimBadge.Unverified
     Refused => ClaimBadge.Refused
-  };
+  }
 }
 
 /// The badge of a forall claim's outcome in the docs. A Verified claim is
@@ -249,7 +249,7 @@ pure ForallDocBadge(state: VerificationState, sampled: Boolean): ClaimBadge
     (Verified, false) => ClaimBadge.Proven
     (Verified, true) => ClaimBadge.Sampled
     (_, _) => DocBadge(state)
-  };
+  }
 }
 
 /// Badge precedence when folding several assertion outcomes into one
@@ -267,7 +267,7 @@ pure SeverityRank(state: VerificationState): Integer
     Unverified => 2
     Refused => 1
     Verified => 0
-  };
+  }
 }
 
 /// Fold two outcomes into the one that dominates the block badge.
@@ -279,7 +279,7 @@ pure WorstOf(a: VerificationState, b: VerificationState): VerificationState
     (a: VerificationState.Verified, b: VerificationState.Verified) == VerificationState.Verified
   }
 {
-  return if (SeverityRank(a) >= SeverityRank(b)) { a } else { b };
+  return SeverityRank(a) >= SeverityRank(b) ? a : b
 }
 
 /// Fold a module's answered worst outcome with whether the module also
@@ -298,7 +298,7 @@ pure FoldWithUnanswered(answered: VerificationState, hasUnanswered: Boolean): Ve
     (answered: VerificationState.Failed, hasUnanswered: true) == VerificationState.Failed
   }
 {
-  return if (hasUnanswered) { WorstOf(answered, VerificationState.Unverified) } else { answered };
+  return hasUnanswered ? WorstOf(answered, VerificationState.Unverified) : answered
 }
 
 /// Map a proof-discharge engine outcome onto the four-state model.
@@ -319,7 +319,7 @@ pure ProofOutcomeState(outcome: ProofEngineOutcome): VerificationState
     Refused => VerificationState.Refused
     Unverified => VerificationState.Unverified
     ExternTainted => VerificationState.Unverified
-  };
+  }
 }
 
 /// The state of a forall claim Z3 refused, from the sampler's state (#922).
@@ -340,7 +340,7 @@ pure SampledForallState(sampled: VerificationState): VerificationState
     Failed => VerificationState.Failed
     Refused => VerificationState.Refused
     Unverified => VerificationState.Refused
-  };
+  }
 }
 
 /// Resource loss leaves no completed verification outcome.
@@ -356,7 +356,7 @@ pure StateAfterResourceLoss(state: VerificationState, resourceLoss: Boolean): Ve
     (VerificationState.Unverified, true) == VerificationState.Unverified
   }
 {
-  return if (resourceLoss) { VerificationState.Unverified } else { state };
+  return resourceLoss ? VerificationState.Unverified : state
 }
 
 /// Whether a claim outcome may enter the proof cache. Unverified is
@@ -374,7 +374,7 @@ pure IsCacheable(state: VerificationState): Boolean
   return match state {
     Unverified => false
     _ => true
-  };
+  }
 }
 
 /// Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016/3018/3024/3025).
@@ -513,7 +513,7 @@ pure DiagnosticFor(
       Severity: DiagnosticSeverity.Error,
     }
     (_, _, _, _, _, _, _, _) => DiagnosticChoice.NoDiagnostic
-  };
+  }
 }
 
 /// Symbolic producibility of a declared rejection variant (ADR-0010, tier 2):
@@ -572,7 +572,7 @@ pure RejectionVerdict(
     (_, _, _, Producible) => RejectionDischarge.SymbolicLive
     (_, _, _, Dead) => RejectionDischarge.DeadUnsat
     (_, _, _, _) => RejectionDischarge.RefusedUnknown
-  };
+  }
 }
 
 /// The four-state verification outcome for a rejection discharge form.
@@ -593,7 +593,7 @@ pure RejectionState(discharge: RejectionDischarge): VerificationState
     HandedOnUnwitnessed => VerificationState.Failed
     DeadUnsat => VerificationState.Failed
     RefusedUnknown => VerificationState.Refused
-  };
+  }
 }
 
 /// How many result rows flip the build, given the states `verify.failOn`
@@ -621,11 +621,11 @@ pure FailingCount(
     (failed: 2, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false) == 1
   }
 {
-  let f = if (failOnFailed) { failed } else { 0 };
-  let u = if (failOnUnverified) { unverified } else { 0 };
-  let r = if (failOnRefused) { refused } else { 0 };
-  let s = if (failOnSampled) { sampled } else { 0 };
-  return f + u + r + s;
+  let f = failOnFailed ? failed : 0
+  let u = failOnUnverified ? unverified : 0
+  let r = failOnRefused ? refused : 0
+  let s = failOnSampled ? sampled : 0
+  return f + u + r + s
 }
 
 /// The `trulic compile` process exit code: non-zero iff any state counted
@@ -651,7 +651,7 @@ pure VerifyExitCode(
     (failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false) == 1
   }
 {
-  return if (FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnUnverified, failOnRefused, failOnSampled) > 0) { 1 } else { 0 };
+  return FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnUnverified, failOnRefused, failOnSampled) > 0 ? 1 : 0
 }
 
 /// The badge a claim's outcome renders as in the docs (#407, #922, #1392).

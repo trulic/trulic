@@ -96,10 +96,10 @@ public sealed class MutationRunnerTests : IDisposable
     {
         var baseline = Baseline("""
             module Probe.PrivateMutation
-            private pure Bump(n: Integer): Integer { return n + 1; }
+            private pure Bump(n: Integer): Integer { return n + 1 }
             pure Caller(n: Integer): Integer
               verify "caller" { (3) == 4 }
-            { return Bump(n); }
+            { return Bump(n) }
             """);
         using var runner = new MutationRunner();
         var report = runner.Run(baseline);
@@ -123,7 +123,7 @@ public sealed class MutationRunnerTests : IDisposable
                 (2, 1) == 1
                 (1, 1) == 1
               }
-            { return if (a < b) { 0 } else { 1 }; }
+            { return a < b ? 0 : 1 }
 
             pure Labelled(a: Integer, b: Integer): Integer
               verify "rows" {
@@ -131,7 +131,7 @@ public sealed class MutationRunnerTests : IDisposable
                 (a: 2, b: 1) == 1
                 (a: 1, b: 1) == 1
               }
-            { return if (a < b) { 0 } else { 1 }; }
+            { return a < b ? 0 : 1 }
 
             pure Reordered(a: Integer, b: Integer): Integer
               verify "rows" {
@@ -139,7 +139,7 @@ public sealed class MutationRunnerTests : IDisposable
                 (b: 1, a: 2) == 1
                 (b: 1, a: 1) == 1
               }
-            { return if (a < b) { 0 } else { 1 }; }
+            { return a < b ? 0 : 1 }
             """);
         using var runner = new MutationRunner();
         var report = runner.Run(baseline);
@@ -158,15 +158,15 @@ public sealed class MutationRunnerTests : IDisposable
 
             pure Positional(a: Decimal, b: Decimal): Rational
               verify "rows" { (10.0, 2.0) == 10.00 }
-            { return a rounded HalfUp to 2; }
+            { return a rounded HalfUp to 2 }
 
             pure Labelled(a: Decimal, b: Decimal): Rational
               verify "rows" { (a: 10.0, b: 2.0) == 10.00 }
-            { return a rounded HalfUp to 2; }
+            { return a rounded HalfUp to 2 }
 
             pure Reordered(a: Decimal, b: Decimal): Rational
               verify "rows" { (b: 2.0, a: 10.0) == 10.00 }
-            { return a rounded HalfUp to 2; }
+            { return a rounded HalfUp to 2 }
             """);
         using var weakRunner = new MutationRunner();
         var weakByTarget = weakRunner.Run(weak).Variants.GroupBy(variant => variant.Variant.TargetFqn)
@@ -191,7 +191,7 @@ public sealed class MutationRunnerTests : IDisposable
             (20) == 1
           }
         {
-          return if (n < 10) { 0 } else { 1 };
+          return n < 10 ? 0 : 1
         }
         """;
 
@@ -205,7 +205,7 @@ public sealed class MutationRunnerTests : IDisposable
             (10) == 1
           }
         {
-          return if (n < 10) { 0 } else { 1 };
+          return n < 10 ? 0 : 1
         }
         """;
 
@@ -289,9 +289,9 @@ public sealed class MutationRunnerTests : IDisposable
           }
         {
           if (loyal) {
-            return 10;
+            return 10
           } else {
-            return 0;
+            return 0
           }
         }
         """,
@@ -307,9 +307,9 @@ public sealed class MutationRunnerTests : IDisposable
           }
         {
           if (age > 17) {
-            return true;
+            return true
           }
-          return false;
+          return false
         }
         """,
         "    (20) == true", "    (10) == false", nameof(MutationOp.VariantValueStep), "true", "")]
@@ -322,7 +322,7 @@ public sealed class MutationRunnerTests : IDisposable
             (0) == 0
           }
         {
-          return -amount;
+          return -amount
         }
         """,
         "    (0) == 0", "    (5) == -5", nameof(MutationOp.NegationRemoval), "amount",
@@ -336,7 +336,7 @@ public sealed class MutationRunnerTests : IDisposable
             (2, 2) == 4
           }
         {
-          return quantity * packs;
+          return quantity * packs
         }
         """,
         "    (2, 2) == 4", "    (2, 3) == 6", nameof(MutationOp.ArithmeticSwap), "+",
@@ -374,9 +374,9 @@ public sealed class MutationRunnerTests : IDisposable
               }
             {
               if (loyal) {
-                return base;
+                return base
               } else {
-                return 10;
+                return 10
               }
             }
             """;
@@ -434,7 +434,7 @@ public sealed class MutationRunnerTests : IDisposable
             contextual Rank(values: List<String>): List<String>
               using [Collation]
               verify "same order" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
-            { return values.sort(value => value, Collation); }
+            { return values.sort(value => value, Collation) }
             """;
         const string strongSource = """
             module Probe.CollationMutation
@@ -443,7 +443,7 @@ public sealed class MutationRunnerTests : IDisposable
               using [Collation]
               verify "same order" { (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"] }
               verify "different order" { (["Zed", "aron"], "sv-SE") == ["aron", "Zed"] }
-            { return values.sort(value => value, Collation); }
+            { return values.sort(value => value, Collation) }
             """;
         using var runner = new MutationRunner();
 
@@ -469,7 +469,7 @@ public sealed class MutationRunnerTests : IDisposable
                 ("trulic", 0, 6) == "trulic"
               }
             {
-              return value.slice(start, count);
+              return value.slice(start, count)
             }
             """;
         const string strongSource = """
@@ -481,7 +481,7 @@ public sealed class MutationRunnerTests : IDisposable
                 ("trulic", 1, 3) == "rul"
               }
             {
-              return value.slice(start, count);
+              return value.slice(start, count)
             }
             """;
         using var runner = new MutationRunner();
@@ -516,15 +516,15 @@ public sealed class MutationRunnerTests : IDisposable
 
             pure Window(value: WorkText): String
               verify "window" { ("abc") == "b" }
-            { return value.slice(1, 1); }
+            { return value.slice(1, 1) }
 
             pure Unique(values: WorkValues): List<Integer>
               verify "unique" { ([1, 2, 1]) == [1, 2] }
-            { return values.Distinct; }
+            { return values.Distinct }
 
             pure Without(values: WorkIndex): Map<String, Integer>
               verify "without" { (Map<String, Integer> { "a": 1 }) == Map<String, Integer> { } }
-            { return values.remove("a"); }
+            { return values.remove("a") }
             """;
         using var runner = new MutationRunner();
 
@@ -568,7 +568,7 @@ public sealed class MutationRunnerTests : IDisposable
 
                 pure {{cell.Name}}(a: {{cell.receiver.Item2}}, b: {{cell.argument.Item2}}): Boolean
                   verify "case" { (a: "a", b: "A") == true }
-                { return a.equalsIgnoringCase(b); }
+                { return a.equalsIgnoringCase(b) }
 
                 """));
         using var runner = new MutationRunner();
@@ -639,7 +639,7 @@ public sealed class MutationRunnerTests : IDisposable
                 (Lamp { State: LampState.Off, Level: 10 }) == 10
               }
             {
-              return lamp.Level;
+              return lamp.Level
             }
 
             pure MakeLamp(): Lamp
@@ -647,7 +647,7 @@ public sealed class MutationRunnerTests : IDisposable
                 () == Lamp { Level: 10 }
               }
             {
-              return Lamp { Level: 10 };
+              return Lamp { Level: 10 }
             }
             """;
         // MakeLamp builds a constant Lamp: a level it took unguarded would
@@ -689,7 +689,7 @@ public sealed class MutationRunnerTests : IDisposable
                 (3) == 4
               }
             {
-              return n + 1;
+              return n + 1
             }
 
             pure Twice(n: Integer): Integer
@@ -697,7 +697,7 @@ public sealed class MutationRunnerTests : IDisposable
                 (3) == Bump(4)
               }
             {
-              return Bump(Bump(n));
+              return Bump(Bump(n))
             }
             """;
         using var runner = new MutationRunner();
@@ -739,7 +739,7 @@ public sealed class MutationRunnerTests : IDisposable
                 (3) == 4
               }
             {
-              return n + 1;
+              return n + 1
             }
 
             pure Route(n: Integer): Integer
@@ -750,7 +750,7 @@ public sealed class MutationRunnerTests : IDisposable
                 (-1) rejects RouteError.Bad(Bump(-2))
               }
             {
-              return Bump(n) - 1;
+              return Bump(n) - 1
             }
             """;
         var baseline = Baseline(source);
@@ -796,7 +796,7 @@ public sealed class MutationRunnerTests : IDisposable
                 (Wallet { Balance: 10 }, 3) == 7
               }
             {
-              return w.Balance - amount;
+              return w.Balance - amount
             }
             """;
         using var runner = new MutationRunner();
@@ -855,9 +855,9 @@ public sealed class MutationRunnerTests : IDisposable
               }
             {
               if (n < ghost) {
-                return 0;
+                return 0
               }
-              return 1;
+              return 1
             }
             """);
         Assert.NotNull(broken);
@@ -900,7 +900,7 @@ public sealed class MutationRunnerTests : IDisposable
           return match n {
             < 10 => 0
             > 10 => 1
-          };
+          }
         }
         """;
 
@@ -976,7 +976,7 @@ public sealed class MutationRunnerTests : IDisposable
                 (9223372036854775807) == 9223372036854775806
               }
             {
-              return n - 1;
+              return n - 1
             }
             """;
         using var runner = new MutationRunner();
@@ -1009,9 +1009,9 @@ public sealed class MutationRunnerTests : IDisposable
               }
             {
               if (n > 0.0) {
-                return 100.0 / n;
+                return 100.0 / n
               }
-              return 0.0;
+              return 0.0
             }
             """;
         var stage = new CountingStage();
@@ -1052,9 +1052,9 @@ public sealed class MutationRunnerTests : IDisposable
           }
         {
           if (n > 0) {
-            return n + 1;
+            return n + 1
           } else {
-            return n - 1;
+            return n - 1
           }
         }
         """;
@@ -1091,7 +1091,7 @@ public sealed class MutationRunnerTests : IDisposable
         var type = kind == "alias"
             ? "type Item: Integer check value > 0 rejects Fault.Bad\n verify \"alias\" { (1) == " + (failedAlias ? "2" : "1") + "\n (0) rejects Fault.Bad }\n"
             : kind + " Item { Id: Integer\n check Id > 0 rejects Fault.Bad }\n"
-                + "pure Build(n: Integer): Integer rejects Fault verify \"record\" { (1) == 1\n (0) rejects Fault.Bad } { let item = Item { Id: n }; return n; }\n";
+                + "pure Build(n: Integer): Integer rejects Fault verify \"record\" { (1) == 1\n (0) rejects Fault.Bad } { let item = Item { Id: n }; return n }\n";
         var source = "module Probe.SkipOwner\nerror Fault { Bad }\n" + type
             + "pure Item(flag: Boolean): Integer verify \"function\" { (false) == " + (failedAlias ? "0" : "1") + " } { return 0; }\n";
         var path = Path.Combine(_tempDir, "skip.trulic");
@@ -1144,7 +1144,7 @@ public sealed class MutationRunnerTests : IDisposable
           return match n {
             _ when n >= 0 => 1
             _ => 0
-          };
+          }
         }
 
         pure Big(n: Integer): Integer
@@ -1155,7 +1155,7 @@ public sealed class MutationRunnerTests : IDisposable
           return match n {
             _ when n > 10 => 2
             _ => 0
-          };
+          }
         }
 
         pure Band(n: Integer): Integer
@@ -1166,7 +1166,7 @@ public sealed class MutationRunnerTests : IDisposable
           return table (n) {
             (< 0) => 0
             (_) => 1
-          };
+          }
         }
         """;
 
@@ -1211,9 +1211,9 @@ public sealed class MutationRunnerTests : IDisposable
           }
         {
           if (n > 0) {
-            return n + 1;
+            return n + 1
           }
-          return n - 1;
+          return n - 1
         }
 
         pure Both(n: Integer): Integer
@@ -1224,7 +1224,7 @@ public sealed class MutationRunnerTests : IDisposable
           return match n {
             _ when n > 0 && n < 10 => 1
             _ => 0
-          };
+          }
         }
         """;
 
@@ -1278,9 +1278,9 @@ public sealed class MutationRunnerTests : IDisposable
                 match b {
                   true => return n + 1
                   false => return 3{{dropped}}
-                };
+                }
               }
-              return n - 1;
+              return n - 1
             }
             """;
         var baseline = Baseline(source);
@@ -1352,7 +1352,7 @@ public sealed class MutationRunnerTests : IDisposable
               return match status {
                 Pending when days > 30 => Status.Overdue
                 _ => status
-              };
+              }
             }
             """);
         using var runner = new MutationRunner();
@@ -1380,9 +1380,9 @@ public sealed class MutationRunnerTests : IDisposable
               }
             {
               if (n > 0.0) {
-                return 100.0 / n;
+                return 100.0 / n
               }
-              return 0.0;
+              return 0.0
             }
             """,
             """
@@ -1394,9 +1394,9 @@ public sealed class MutationRunnerTests : IDisposable
               }
             {
               if (n > 0) {
-                return n + 1;
+                return n + 1
               } else {
-                return n - 1;
+                return n - 1
               }
             }
             """);

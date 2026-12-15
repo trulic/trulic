@@ -25,5 +25,5 @@ pure Label(order: Order): String
     Web => "online"
     Store => "in store"
     Phone => order.Channel.Text
-  };
+  }
 }

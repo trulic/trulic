@@ -33,9 +33,9 @@ public class UndefinedReferenceAnalyzerTests
     {
         var diags = Analyze("""
             module Test.Undef
-            pure Clamp(raw: Integer): Integer { return raw; }
+            pure Clamp(raw: Integer): Integer { return raw }
             pure Use(x: Integer): Integer {
-              return Clamps(x);
+              return Clamps(x)
             }
             """);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -52,7 +52,7 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze("""
             module Test.Undef
             pure Use(x: Integer): Integer {
-              return Zzzzqqq(x);
+              return Zzzzqqq(x)
             }
             """);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -65,9 +65,9 @@ public class UndefinedReferenceAnalyzerTests
     {
         var diags = Analyze("""
             module Test.Undef
-            pure Clamp(raw: Integer): Integer { return raw; }
+            pure Clamp(raw: Integer): Integer { return raw }
             pure Use(x: Integer): Integer {
-              return Clamp(x);
+              return Clamp(x)
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -82,7 +82,7 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze($$"""
             module Test.Undef
             pure Use(): Integer {
-              return {{call}};
+              return {{call}}
             }
             """);
 
@@ -103,7 +103,7 @@ public class UndefinedReferenceAnalyzerTests
               return match value {
                 Date(n) => n
                 Other => 0
-              };
+              }
             }
             """);
 
@@ -116,19 +116,19 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze("""
             module Test.Undef
             pure Lambda(xs: List<Integer>): List<Integer> {
-              return xs.map(x => Integer(x));
+              return xs.map(x => Integer(x))
             }
             pure Match(flag: Boolean): Integer {
               return match flag {
                 true => Integer(1)
                 false => 0
-              };
+              }
             }
             pure Table(flag: Boolean): Integer {
               return table (flag) {
                 (true) => Integer(1)
                 (_) => 0
-              };
+              }
             }
             """);
 
@@ -162,7 +162,7 @@ public class UndefinedReferenceAnalyzerTests
               verify "claim call" forall ({{parameter}}){{where}} {
                 ({{input}}) == {{expected}}
               }
-            { return {{parameter}}; }
+            { return {{parameter}} }
             """;
 
         var errors = Analyze(source)
@@ -201,7 +201,7 @@ public class UndefinedReferenceAnalyzerTests
               verify "claim scope" {{bindings}} {
                 (n) == Integer()
               }
-            { return n; }
+            { return n }
             """)
             .Where(d => d.Code == DiagnosticCodes.UndefinedSymbol
                 && d.Message.Contains("built-in type", StringComparison.Ordinal))
@@ -239,7 +239,7 @@ public class UndefinedReferenceAnalyzerTests
             module Test.Undef
             pure Use(listed: Integer): Integer
               verify "scope" forall (listed) { (listed) == typo }
-            { return listed; }
+            { return listed }
             """;
         var errors = Analyze(source);
 
@@ -264,10 +264,10 @@ public class UndefinedReferenceAnalyzerTests
                 Value(k) => k
                 _ => 0
               } }
-            { return k; }
+            { return k }
             pure Keep(V: Integer, h: Holder): Holder
               verify "field" forall (h) { (h) is { V: 0 } }
-            { return h; }
+            { return h }
             """);
 
         Assert.DoesNotContain(errors, d => d.Code == "TRULIC2184");
@@ -288,7 +288,7 @@ public class UndefinedReferenceAnalyzerTests
             }
             pure Keep(V: Integer, Amount: Integer, amount: Integer, h: Holder): Holder
               verify "field" forall (h, amount) { {{row}} }
-            { return h; }
+            { return h }
             """);
 
         Assert.DoesNotContain(diagnostics,
@@ -322,7 +322,7 @@ public class UndefinedReferenceAnalyzerTests
             shape Holder { V: Integer }
             pure Keep(v: {{type}}): {{type}}
               verify "member" forall (v) { (v) is { {{item}} } }
-            { return v; }
+            { return v }
             """)]).Diagnostics;
 
         // A claim alone leaves the happy path unverified; that is all it may report.
@@ -343,7 +343,7 @@ public class UndefinedReferenceAnalyzerTests
             shape Holder { V: Integer }
             pure Keep(v: {{type}}): {{type}}
               verify "member" forall (v) { (v) is { {{item}} } }
-            { return v; }
+            { return v }
             """)]).Diagnostics;
 
         var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -365,7 +365,7 @@ public class UndefinedReferenceAnalyzerTests
             shape Holder { V: Integer }
             pure Keep(v: Holder): Holder
               verify "member" forall (v) { (v) is { {{item}} } }
-            { return v; }
+            { return v }
             """)]).Diagnostics;
 
         var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -398,7 +398,7 @@ public class UndefinedReferenceAnalyzerTests
             shape Tagged { Kind: Markup, Text: Markup }
             pure Keep(d: {{type}}): {{type}}
               verify "member" forall (d) { (d) is { {{item}} } }
-            { return d; }
+            { return d }
             """;
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
@@ -434,7 +434,7 @@ public class UndefinedReferenceAnalyzerTests
             shape Titled { Kind: Markup, Text: String }
             pure Keep(d: {{type}}): {{type}}
               verify "member" forall (d) { (d) is { {{item}} } }
-            { return d; }
+            { return d }
             """;
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
@@ -452,7 +452,7 @@ public class UndefinedReferenceAnalyzerTests
             shape Holder { V: Integer }
             pure Keep(amount: Integer, h: Holder): Holder
               verify "tag" {{bindings}} { (h) is h tagged [@Flag(V: amount)] }
-            { return h; }
+            { return h }
             """);
 
         Assert.Equal(expected, diagnostics.Count(d => d.Code == DiagnosticCodes.ForallParameterNotBound));
@@ -467,7 +467,7 @@ public class UndefinedReferenceAnalyzerTests
             shape Holder { V: Integer }
             pure Keep(omitted: Holder, listed: Holder): Holder
               verify "scope" forall (listed) { (listed) == omitted.V }
-            { return listed; }
+            { return listed }
             """;
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
@@ -572,7 +572,7 @@ public class UndefinedReferenceAnalyzerTests
             module Test.Undef
             pure Use(k: Integer): Integer
               verify "scope" {{bindings}} { (k) == k }
-            { return k; }
+            { return k }
             """);
 
         Assert.DoesNotContain(errors, d => d.Code is "TRULIC2184" or DiagnosticCodes.UndefinedSymbol);
@@ -597,7 +597,7 @@ public class UndefinedReferenceAnalyzerTests
                   _ => 0
                 }
               }
-            { return n; }
+            { return n }
             """);
 
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol
@@ -617,7 +617,7 @@ public class UndefinedReferenceAnalyzerTests
             pure Use(value: Outer): Integer {
               return match value {
                 Wrap(Value(integer)) => integer
-              };
+              }
             }
             """);
 
@@ -633,7 +633,7 @@ public class UndefinedReferenceAnalyzerTests
         // is ONE symbol, not a baffling undefined-symbol error between two
         // visually identical names.
         var diags = Analyze("module Test.Undef\n"
-            + "pure Caf\u00e9(raw: Integer): Integer { return raw; }\n"
+            + "pure Caf\u00e9(raw: Integer): Integer { return raw }\n"
             + "pure Use(x: Integer): Integer {\n"
             + "  return Cafe\u0301(x);\n"
             + "}\n");
@@ -645,7 +645,7 @@ public class UndefinedReferenceAnalyzerTests
     {
         // The mirror direction: declared NFD, referenced NFC.
         var diags = Analyze("module Test.Undef\n"
-            + "pure Cafe\u0301(raw: Integer): Integer { return raw; }\n"
+            + "pure Cafe\u0301(raw: Integer): Integer { return raw }\n"
             + "pure Use(x: Integer): Integer {\n"
             + "  return Caf\u00e9(x);\n"
             + "}\n");
@@ -676,7 +676,7 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze("""
             module Test.Undef
             pure Double(total: Integer): Integer {
-              return totall + totall;
+              return totall + totall
             }
             """);
         var errors = diags.Where(d => d.Code == DiagnosticCodes.UndefinedSymbol).ToList();
@@ -696,7 +696,7 @@ public class UndefinedReferenceAnalyzerTests
             module Test.Undef
             shape Order { Total: Decimal }
             pure Total(order: Order): Decimal {
-              return orderr.Total;
+              return orderr.Total
             }
             """);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -710,8 +710,8 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze("""
             module Test.Undef
             pure Sum(items: List<Integer>): List<Integer> {
-              let doubled = items.map(i => i + i);
-              return doubled;
+              let doubled = items.map(i => i + i)
+              return doubled
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -728,7 +728,7 @@ public class UndefinedReferenceAnalyzerTests
                 Ok(score) when score > 0 => "positive"
                 Ok(score) => "zero"
                 Failed(reason) => reason
-              };
+              }
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -757,15 +757,15 @@ public class UndefinedReferenceAnalyzerTests
             pure Describe(s: Shape): Integer {
               match s {
                 Rect { Width: w, Height: h } when h > w => {
-                  return h - w;
+                  return h - w
                 }
                 Rect { Width: w, Height: h } => {
-                  return w * h;
+                  return w * h
                 }
                 Circle { Radius: r } => {
-                  return r;
+                  return r
                 }
-              };
+              }
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -790,7 +790,7 @@ public class UndefinedReferenceAnalyzerTests
                 (Circle(r), false) => r
                 (Rect { Width: w, Height: h }, _) => w * h
                 (_, _) => 0
-              };
+              }
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -809,7 +809,7 @@ public class UndefinedReferenceAnalyzerTests
               return table (s, urgent) {
                 (Circle(r), true) => r + depth
                 (_, _) => 0
-              };
+              }
             }
             """);
 
@@ -833,7 +833,7 @@ public class UndefinedReferenceAnalyzerTests
                 (Circle(r), true) => r
                 (Point, false) => r
                 (_, _) => 0
-              };
+              }
             }
             """);
 
@@ -854,7 +854,7 @@ public class UndefinedReferenceAnalyzerTests
               return match s {
                 Rect { Width: w, Height: _ } when depth > w => "deep"
                 _ => "flat"
-              };
+              }
             }
             """);
 
@@ -901,7 +901,7 @@ public class UndefinedReferenceAnalyzerTests
               return match n {
                 m when m > 0 => k
                 _ => 0
-              };
+              }
             }
             """);
 
@@ -955,7 +955,7 @@ public class UndefinedReferenceAnalyzerTests
                 Maybe(Some(Full(p))) => p
                 Nothing => 0
                 whole => missing
-              };
+              }
             }
             """);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -972,7 +972,7 @@ public class UndefinedReferenceAnalyzerTests
             contextual MakeStamp(): Stamp
               using [Moment]
             {
-              return Stamp { At: Moment };
+              return Stamp { At: Moment }
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -986,7 +986,7 @@ public class UndefinedReferenceAnalyzerTests
             error Limits { TooBig }
             pure Guard(amount: Integer): Integer
               check amuont > 0 rejects Limits.TooBig
-            { return amount; }
+            { return amount }
             """);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
         Assert.Contains("'amuont'", error.Message);
@@ -1074,8 +1074,8 @@ public class UndefinedReferenceAnalyzerTests
           Cancelled(Reason: String)
         }
         error Bad { Nope }
-        pure Describe(text: String): String { return text; }
-        pure Summarize(o: Order): String { return o.Note; }
+        pure Describe(text: String): String { return text }
+        pure Summarize(o: Order): String { return o.Note }
         shape Order {
           Status: St
           Note: String
@@ -1380,7 +1380,7 @@ public class UndefinedReferenceAnalyzerTests
               return match s {
                 Point => zzzUndefinedInArmBody
                 Circle(r) => r
-              };
+              }
             }
             """);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -1414,8 +1414,8 @@ public class UndefinedReferenceAnalyzerTests
             module Test.Undef
             union Shape { Circle(Radius: Integer), Point }
             pure A(s: Shape): Integer {
-              let n: Integer = 1;
-              return {{body}};
+              let n: Integer = 1
+              return {{body}}
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -1488,7 +1488,7 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze("""
             module Test.Undef
             pure Names(items: List<String>): List<String> {
-              return items.Select(i => i);
+              return items.Select(i => i)
             }
             """);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -1507,7 +1507,7 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze($$"""
             module Test.Undef
             pure Use(items: List<String>): List<String> {
-              return items.{{linqName}}(i => i);
+              return items.{{linqName}}(i => i)
             }
             """);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -1585,7 +1585,7 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze("""
             module Test.Undef
             pure Use(items: List<String>): String {
-              return string.Join(",", items);
+              return string.Join(",", items)
             }
             """);
         var join = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol
@@ -1600,7 +1600,7 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze($$"""
             module Test.Undef
             pure Use(items: List<String>): Boolean {
-              return items.{{call}};
+              return items.{{call}}
             }
             """);
         return Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol
@@ -1613,7 +1613,7 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze("""
             module Test.Undef
             pure Use(items: List<String>): List<String> {
-              return items.mapp(i => i);
+              return items.mapp(i => i)
             }
             """);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -1627,7 +1627,7 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze("""
             module Test.Undef
             pure Use(items: List<Integer>): List<Integer> {
-              return items.filter(i => i > 0).map(i => i + 1);
+              return items.filter(i => i > 0).map(i => i + 1)
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -1641,9 +1641,9 @@ public class UndefinedReferenceAnalyzerTests
         // unknown member.
         var diags = Analyze("""
             module Test.Undef
-            pure Clamp(raw: Integer, lo: Integer, hi: Integer): Integer { return raw; }
+            pure Clamp(raw: Integer, lo: Integer, hi: Integer): Integer { return raw }
             pure Use(x: Integer): Integer {
-              return x.Clamp(0, 10);
+              return x.Clamp(0, 10)
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -1655,7 +1655,7 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze("""
             module Test.Undef
             pure Use(): Zone {
-              return Zone.Of("UTC");
+              return Zone.Of("UTC")
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -1669,7 +1669,7 @@ public class UndefinedReferenceAnalyzerTests
         var diags = Analyze("""
             module Test.Undef
             pure Count(items: List<Integer>): Integer {
-              return items.Length;
+              return items.Length
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -1684,11 +1684,11 @@ public class UndefinedReferenceAnalyzerTests
     {
         var diags = Analyze("""
             module Test.Undef
-            pure Clamp(raw: Integer): Integer { return raw; }
+            pure Clamp(raw: Integer): Integer { return raw }
             pure Use(total: Integer): Integer {
-              let a = Clamps(total);
-              let b = totall;
-              return a + b + missing;
+              let a = Clamps(total)
+              let b = totall
+              return a + b + missing
             }
             """);
         var errors = diags.Where(d => d.Code == DiagnosticCodes.UndefinedSymbol).ToList();
@@ -1704,7 +1704,7 @@ public class UndefinedReferenceAnalyzerTests
         var module = TrulicParser.Parse("""
             module Test.Undef
             pure Use(x: Integer): Integer {
-              return Clamps(x);
+              return Clamps(x)
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
@@ -1719,13 +1719,13 @@ public class UndefinedReferenceAnalyzerTests
     {
         var shared = TrulicParser.Parse("""
             module Test.Shared
-            pure Clamp(raw: Integer): Integer { return raw; }
+            pure Clamp(raw: Integer): Integer { return raw }
             """);
         var consumer = TrulicParser.Parse("""
             module Test.Consumer
             import Test.Shared
             pure Use(x: Integer): Integer {
-              return Clamp(x);
+              return Clamp(x)
             }
             """);
         var result = SemanticAnalyzer.Analyze([shared, consumer]);
@@ -1741,7 +1741,7 @@ public class UndefinedReferenceAnalyzerTests
               verify "doubles" {
                 (2) == 4
               }
-            { return n + n; }
+            { return n + n }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
     }
@@ -1759,7 +1759,7 @@ public class UndefinedReferenceAnalyzerTests
             }
             pure Make(n: Integer): Holder
               verify "row" { (1) == Holder { V: {{value}} } }
-            { return Holder { V: n }; }
+            { return Holder { V: n } }
             """;
         var diagnostics = Analyze(source);
         var diagnostic = Assert.Single(diagnostics);
@@ -1807,7 +1807,7 @@ public class UndefinedReferenceAnalyzerTests
             module Test.Scope
             tag Flag { V: Integer }
             shape Holder { V: Integer }
-            pure Bound(unboundNumber: Integer): Integer { return unboundNumber; }
+            pure Bound(unboundNumber: Integer): Integer { return unboundNumber }
             {{body}}
             """;
         var diagnostic = Assert.Single(Analyze(source));
@@ -1826,7 +1826,7 @@ public class UndefinedReferenceAnalyzerTests
             shape Holder { V: Integer }
             pure Make(EnclosingParameter: Holder): Holder
               verify "row" { (Holder { V: 1 }) == Holder { V: EnclosingParameter.V } }
-            { return EnclosingParameter; }
+            { return EnclosingParameter }
             """;
         var diagnostic = Assert.Single(Analyze(source));
         Assert.Equal(DiagnosticCodes.UndefinedSymbol, diagnostic.Code);
@@ -1846,7 +1846,7 @@ public class UndefinedReferenceAnalyzerTests
             shape Holder { V: Marked }
             pure Make(V: String): Holder
               verify "field" { ("a") is { V.contains("a") } }
-            { return Holder { V: Marked(V) }; }
+            { return Holder { V: Marked(V) } }
             """);
         var root = Assert.Single(Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(module),
             candidate => candidate.PredicateSubject is not null);
@@ -1868,7 +1868,7 @@ public class UndefinedReferenceAnalyzerTests
             }
             pure Make(): Holder
               verify "field" { () is { V.contains("a") } }
-            { return Holder { V: "a" }; }
+            { return Holder { V: "a" } }
             """);
 
         var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
@@ -1895,14 +1895,14 @@ public class UndefinedReferenceAnalyzerTests
               rejects MathError
               check n != 0 rejects MathError.DivideByZero
             {
-              return n - 1;
+              return n - 1
             }
 
             pure PredecessorOr(n: Integer): Integer {
               return match Predecessor(n) {
                 DivideByZero => -1
                 previous => previous
-              };
+              }
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);

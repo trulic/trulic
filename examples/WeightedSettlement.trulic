@@ -48,7 +48,7 @@ pure Entitlement(total: Money, weight: Rational, totalWeight: Rational): Rationa
     }
   }
 {
-  return total * weight / totalWeight;
+  return total * weight / totalWeight
 }
 
 /// Recipient order decides who receives the remainder; domain checks run on both outputs.
@@ -74,11 +74,11 @@ pure Allocate(total: Money, firstWeight: Rational, secondWeight: Rational): Sett
     (total, firstWeight, secondWeight) is { First + Second == total.Value }
   }
 {
-  let divisor = firstWeight + secondWeight;
-  let entitlement = Entitlement(total, firstWeight, divisor);
-  let first = entitlement rounded Floor by 0.01;
-  let second = total - first;
-  return Settlement { First: first, Second: second, ExactFirst: entitlement };
+  let divisor = firstWeight + secondWeight
+  let entitlement = Entitlement(total, firstWeight, divisor)
+  let first = entitlement rounded Floor by 0.01
+  let second = total - first
+  return Settlement { First: first, Second: second, ExactFirst: entitlement }
 }
 
 /// Storage conversion checks the representation after the domain has settled its amounts.
@@ -90,7 +90,7 @@ pure ToStorage(amount: Money): Decimal
     (amount) == amount.Value
   }
 {
-  return amount.Value.toDecimalExact();
+  return amount.Value.toDecimalExact()
 }
 
 shape AllocationRequest {
@@ -125,10 +125,10 @@ pure AllocateStored(request: AllocationRequest): StoredSettlement
     }) rejects AllocationError.ZeroWeight
   }
 {
-  let settled = Allocate(request.Total, request.FirstWeight, request.SecondWeight);
+  let settled = Allocate(request.Total, request.FirstWeight, request.SecondWeight)
   return StoredSettlement {
     First: ToStorage(settled.First),
     Second: ToStorage(settled.Second),
     ExactFirst: settled.ExactFirst,
-  };
+  }
 }

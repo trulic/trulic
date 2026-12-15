@@ -317,7 +317,7 @@ public sealed class LivingDocsAndPerSourceCitationsTests
             pure Pay(id: String): String
               verify "other pay" { ("p-1") == "p-1" }
             {
-              return id;
+              return id
             }
             """;
 

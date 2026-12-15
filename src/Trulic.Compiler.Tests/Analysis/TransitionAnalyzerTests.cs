@@ -278,21 +278,21 @@ public class TransitionAnalyzerTests
             pure Owned(flag: Boolean, left: Alpha, right: Alpha): String
               verify "sample" { (true, Alpha.X, Alpha.Y) == "x" }
             {
-              let selected = if (flag) { left } else { right };
+              let selected = flag ? left : right
               return match selected {
                 X => "x"
                 Y => "y"
-              };
+              }
             }
 
             pure Mismatch(flag: Boolean): String
               verify "sample" { (true) == "x" }
             {
-              let mixed = if (flag) { 1 } else { "s" };
+              let mixed = flag ? 1 : "s"
               return match mixed {
                 X => "x"
                 Y => "y"
-              };
+              }
             }
             """);
 
@@ -314,16 +314,16 @@ public class TransitionAnalyzerTests
             union Alpha { X, Y, Z }
 
             pure ThroughAliasThenShadow(flag: Boolean): String {
-              let source = if (flag) { 1 } else { "s" };
-              let selected = source;
-              let source = 1;
-              return match selected { X => "x", Y => "y" };
+              let source = flag ? 1 : "s"
+              let selected = source
+              let source = 1
+              return match selected { X => "x", Y => "y" }
             }
             pure Known(value: Alpha): String {
-              let source = value;
-              let selected = source;
-              let source = 1;
-              return match selected { X => "x", Y => "y" };
+              let source = value
+              let selected = source
+              let source = 1
+              return match selected { X => "x", Y => "y" }
             }
             """);
 
@@ -440,7 +440,7 @@ public class TransitionAnalyzerTests
                 (true,  false) => "Regular"
                 (false, true)  => "Dormant VIP"
                 (false, false) => "Inactive"
-              };
+              }
             }
             """);
 
@@ -459,7 +459,7 @@ public class TransitionAnalyzerTests
                 (true,  true)  => "VIP"
                 (true,  false) => "Regular"
                 (false, true)  => "Dormant VIP"
-              };
+              }
             }
             """);
 
@@ -482,7 +482,7 @@ public class TransitionAnalyzerTests
             pure Describe(err: DecodeError): String {
               return match err {
                 DecodeError.Bad(_) => "bad"
-              };
+              }
             }
             """);
 
@@ -504,7 +504,7 @@ public class TransitionAnalyzerTests
               return table (amount) {
                 (_)        => "default"
                 (> 100.00) => "high"
-              };
+              }
             }
             """);
 
@@ -540,7 +540,7 @@ public class TransitionAnalyzerTests
               return match s {
                 Draft  => "draft"
                 Active => "active"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -557,7 +557,7 @@ public class TransitionAnalyzerTests
               return match s {
                 Draft  => "draft"
                 Active => "active"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -582,7 +582,7 @@ public class TransitionAnalyzerTests
               return match s {
                 Draft  => "draft"
                 Active => "active"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -610,7 +610,7 @@ public class TransitionAnalyzerTests
               return match s {
                 Draft => "draft"
                 _     => "other"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -632,7 +632,7 @@ public class TransitionAnalyzerTests
               return match s {
                 Draft  when flag => "draft"
                 Active when flag => "active"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -654,7 +654,7 @@ public class TransitionAnalyzerTests
               return match s {
                 Draft       => "draft"
                 _ when flag => "other"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -673,7 +673,7 @@ public class TransitionAnalyzerTests
               return match amount {
                 1.00 => "one"
                 2.00 => "two"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -690,7 +690,7 @@ public class TransitionAnalyzerTests
               return match s {
                 Draft  => "draft"
                 Active => "active"
-              };
+              }
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
@@ -706,7 +706,7 @@ public class TransitionAnalyzerTests
             pure Describe(s: Status): String {
               return match s {
                 Draft => "draft"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -724,7 +724,7 @@ public class TransitionAnalyzerTests
               return match s {
                 Status.Draft  => "draft"
                 Status.Active => "active"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -741,7 +741,7 @@ public class TransitionAnalyzerTests
               return match s {
                 Status.Draft  => "draft"
                 Status.Active => "active"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -766,7 +766,7 @@ public class TransitionAnalyzerTests
               return match a + b {
                 X => "x"
                 Y => "y"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -786,7 +786,7 @@ public class TransitionAnalyzerTests
               return match a + b {
                 X => "x"
                 Y => "y"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -813,7 +813,7 @@ public class TransitionAnalyzerTests
               return match h.S {
                 Active => "a"
                 Closed => "c"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -835,7 +835,7 @@ public class TransitionAnalyzerTests
               return match h.S {
                 Active => "a"
                 Closed => "c"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -859,7 +859,7 @@ public class TransitionAnalyzerTests
               return match h.Count {
                 Active => "a"
                 Closed => "c"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -874,9 +874,9 @@ public class TransitionAnalyzerTests
             union Status { Draft, Active, Archived }
             pure Check(s: Status, flag: Boolean): String {
               if (flag) {
-                return match s { Draft => "d", Active => "a" };
+                return match s { Draft => "d", Active => "a" }
               }
-              return "other";
+              return "other"
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -895,8 +895,8 @@ public class TransitionAnalyzerTests
               let label = match s {
                 Draft  => "draft"
                 Active => "active"
-              };
-              return label;
+              }
+              return label
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -912,7 +912,7 @@ public class TransitionAnalyzerTests
             module Test.Match
             union Status { Draft, Active, Archived }
             pure Describe(s: Status): String {
-              return match s { Draft => "a", Active => "b" } + "!";
+              return match s { Draft => "a", Active => "b" } + "!"
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -935,7 +935,7 @@ public class TransitionAnalyzerTests
                 }
                 Active   => "active"
                 Archived => "archived"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -952,10 +952,10 @@ public class TransitionAnalyzerTests
             module Test.Match
             union Status { Draft, Active, Archived }
             pure Upper(s: String): String {
-              return s;
+              return s
             }
             pure Describe(s: Status): String {
-              return Upper(match s { Draft => "d", Active => "a" });
+              return Upper(match s { Draft => "d", Active => "a" })
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -973,7 +973,7 @@ public class TransitionAnalyzerTests
             union Status { Draft, Active, Archived }
             shape Order { Label: String }
             pure Update(s: Status, o: Order): Order {
-              return o with { Label: match s { Draft => "d", Active => "a" } };
+              return o with { Label: match s { Draft => "d", Active => "a" } }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -991,7 +991,7 @@ public class TransitionAnalyzerTests
             union Status { Draft, Active, Archived }
             shape Order { Label: String }
             pure Create(s: Status): Order {
-              return Order { Label: match s { Draft => "d", Active => "a" } };
+              return Order { Label: match s { Draft => "d", Active => "a" } }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -1008,7 +1008,7 @@ public class TransitionAnalyzerTests
             module Test.Match
             union Status { Draft, Active, Archived }
             pure Labels(s: Status): List<String> {
-              return [match s { Draft => "d", Active => "a" }];
+              return [match s { Draft => "d", Active => "a" }]
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -1025,7 +1025,7 @@ public class TransitionAnalyzerTests
             module Test.Match
             union Status { Draft, Active, Archived }
             pure MaybeLabel(s: Status): Option<String> {
-              return Some(match s { Draft => "d", Active => "a" });
+              return Some(match s { Draft => "d", Active => "a" })
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -1045,7 +1045,7 @@ public class TransitionAnalyzerTests
               return table (flag) {
                 (true)  => match s { Draft => "d", Active => "a" }
                 (false) => "none"
-              };
+              }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -1068,7 +1068,7 @@ public class TransitionAnalyzerTests
               return match e {
                 NotFound             => "not found"
                 InvalidPayment(r)    => r
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -1089,7 +1089,7 @@ public class TransitionAnalyzerTests
               return match e {
                 NotFound             => "not found"
                 InvalidPayment(r)    => r
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -1112,7 +1112,7 @@ public class TransitionAnalyzerTests
                 > 100.00 => "high"
                 > 10.00  => "medium"
                 _        => "low"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -1128,7 +1128,7 @@ public class TransitionAnalyzerTests
               return match amount {
                 > 100.00 => "high"
                 <= 100.00 => "low"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -1157,7 +1157,7 @@ public class TransitionAnalyzerTests
               return match amount {
                 > {{operand}} => "high"
                 <= {{operand}} => "low"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -1176,7 +1176,7 @@ public class TransitionAnalyzerTests
               return match amount {
                 > 100.00 => "high"
                 _ when amount > 0.00 => "positive"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -1196,7 +1196,7 @@ public class TransitionAnalyzerTests
               return match s {
                 Draft  => "draft"
                 Active => "active"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -1212,7 +1212,7 @@ public class TransitionAnalyzerTests
               return match amount {
                 _        => "low"
                 > 100.00 => "high"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -1230,7 +1230,7 @@ public class TransitionAnalyzerTests
               return match amount {
                 > 100.00 => "high"
                 _        => "low"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -1249,7 +1249,7 @@ public class TransitionAnalyzerTests
                 _ when amount > 100.00 => "high"
                 > 10.00 => "medium"
                 _       => "low"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -2448,7 +2448,7 @@ public class TransitionAnalyzerTests
                   (true) => "yes"
                 }
                 Fancy => "fancy"
-              };
+              }
             }
             """);
         var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnreachableTableRow);
@@ -2466,12 +2466,10 @@ public class TransitionAnalyzerTests
         var diags = TableRules("""
             module Test.Table
             pure Price(cond: Boolean, flag: Boolean): String {
-              return if (cond) {
-                table (flag) {
+              return cond ? table (flag) {
                   (_)    => "any"
                   (true) => "yes"
-                }
-              } else { "no" };
+                } : "no"
             }
             """);
         var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnreachableTableRow);
@@ -2489,7 +2487,7 @@ public class TransitionAnalyzerTests
               return ns.filter(x => table (x) {
                 (_) => true
                 (2) => false
-              });
+              })
             }
             """);
         var warning = Assert.Single(diags);
@@ -2547,7 +2545,7 @@ public class TransitionAnalyzerTests
                 (Choice.A, _) => 1
                 (Choice.B, _) => 2
                 (_, _) => 3
-              };
+              }
             }
             """);
 
@@ -2570,7 +2568,7 @@ public class TransitionAnalyzerTests
                   (2) => 2
                 } => 1
                 _ => 0
-              };
+              }
             }
             """);
         Assert.Empty(diags);
@@ -2586,7 +2584,7 @@ public class TransitionAnalyzerTests
             error Limits { TooBig }
             pure Guard(a: Boolean, b: Boolean): Boolean
               check table (a, b) { (true, true) => true } rejects Limits.TooBig
-            { return a; }
+            { return a }
             """);
         var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveTable);
         Assert.Contains("3", warning.Message); // 4 combinations, 1 covered
@@ -2644,7 +2642,7 @@ public class TransitionAnalyzerTests
                 }
                 Fancy => "fancy"
                 _ => "other"
-              };
+              }
             }
             entity Order {
               Id: Uuid
@@ -2684,7 +2682,7 @@ public class TransitionAnalyzerTests
                 Active            => "active"
                 Active when cond  => "special"
                 Draft             => "draft"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -2711,7 +2709,7 @@ public class TransitionAnalyzerTests
                 "a\"b\\c" => "x"
                 "a\"b\\c" => "y"
                 _         => "z"
-              };
+              }
             }
             """");
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -2734,7 +2732,7 @@ public class TransitionAnalyzerTests
                 Draft  => "draft"
                 Active => "active"
                 Active => "again"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -2761,7 +2759,7 @@ public class TransitionAnalyzerTests
                 Active when cold => "cold"
                 Draft            => "draft"
                 _                => "other"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -2781,7 +2779,7 @@ public class TransitionAnalyzerTests
                 Active when hot => "hot"
                 Active          => "active"
                 Draft           => "draft"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -2803,7 +2801,7 @@ public class TransitionAnalyzerTests
                 Rect { Width: 1, Height: 1 } => 1
                 Rect { Width: > 0, Height: h } => 2
                 Dot => 0
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -2823,7 +2821,7 @@ public class TransitionAnalyzerTests
                 Rect { Width: w, Height: h } => 1
                 Rect { Width: 1, Height: 1 } => 2
                 Dot => 0
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -2845,7 +2843,7 @@ public class TransitionAnalyzerTests
                 _      => "other"
                 Active => "a"
                 Active => "b"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -2866,7 +2864,7 @@ public class TransitionAnalyzerTests
                 _    => "c"
                 1.0  => "a"
                 1.00 => "b"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -2904,7 +2902,7 @@ public class TransitionAnalyzerTests
                 1.0  => "a"
                 1.00 => "b"
                 _    => "c"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -2938,7 +2936,7 @@ public class TransitionAnalyzerTests
                 1.00  => "b"
                 1.000 => "c"
                 _     => "d"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -2972,7 +2970,7 @@ public class TransitionAnalyzerTests
                 1.0          => "a"
                 1.00 when hi => "b"
                 _            => "c"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -2998,7 +2996,7 @@ public class TransitionAnalyzerTests
                 "yes" => "a"
                 "yes" => "b"
                 _     => "c"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -3021,7 +3019,7 @@ public class TransitionAnalyzerTests
                 -1.0  => "a"
                 -1.00 => "b"
                 _     => "c"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -3043,7 +3041,7 @@ public class TransitionAnalyzerTests
                 1.0  => "a"
                 -1.0 => "b"
                 _    => "c"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -3060,7 +3058,7 @@ public class TransitionAnalyzerTests
                 1.0 => "a"
                 2.0 => "b"
                 _   => "c"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -3079,7 +3077,7 @@ public class TransitionAnalyzerTests
                 1.0  when hi => "a"
                 1.00 when lo => "b"
                 _            => "c"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -3098,7 +3096,7 @@ public class TransitionAnalyzerTests
                 1 => "a"
                 2 => "b"
                 _ => "c"
-              };
+              }
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
@@ -3125,7 +3123,7 @@ public class TransitionAnalyzerTests
                 {{first}} => "a"
                 {{second}} => "b"
                 _ => "c"
-              };
+              }
             }
             """);
 
@@ -3159,7 +3157,7 @@ public class TransitionAnalyzerTests
               }
             }
             pure Reset(o: Order): Order {
-              return o with { Status: OrderStatus.Draft };
+              return o with { Status: OrderStatus.Draft }
             }
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
@@ -3195,7 +3193,7 @@ public class TransitionAnalyzerTests
               }
             }
             pure Reset(o: Order): Order {
-              return o with { Status: OrderStatus.Draft };
+              return o with { Status: OrderStatus.Draft }
             }
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
@@ -3224,9 +3222,9 @@ public class TransitionAnalyzerTests
             }
             pure Churn(o: Order, flag: Boolean): Order {
               if (flag) {
-                return o with { Status: OrderStatus.Draft };
+                return o with { Status: OrderStatus.Draft }
               }
-              return o with { Status: OrderStatus.Shipped, Note: "direct" };
+              return o with { Status: OrderStatus.Shipped, Note: "direct" }
             }
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
@@ -3255,7 +3253,7 @@ public class TransitionAnalyzerTests
               }
             }
             pure Create(): Order {
-              return Order { Status: OrderStatus.Draft };
+              return Order { Status: OrderStatus.Draft }
             }
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
@@ -3280,7 +3278,7 @@ public class TransitionAnalyzerTests
               }
             }
             pure Annotate(o: Order): Order {
-              return o with { Note: "checked" };
+              return o with { Note: "checked" }
             }
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
@@ -3309,7 +3307,7 @@ public class TransitionAnalyzerTests
               Status: OrderStatus
             }
             pure Reset(f: Free): Free {
-              return f with { Status: OrderStatus.Draft };
+              return f with { Status: OrderStatus.Draft }
             }
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
@@ -3336,7 +3334,7 @@ public class TransitionAnalyzerTests
               Items: List<Item>
             }
             pure PackFirst(o: Order): Order {
-              return o with { Items[0].Status: ItemStatus.Packed };
+              return o with { Items[0].Status: ItemStatus.Packed }
             }
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
@@ -3365,7 +3363,7 @@ public class TransitionAnalyzerTests
               Inner: Item
             }
             pure PackInner(w: Wrapper): Wrapper {
-              return w with { Inner.Status: ItemStatus.Packed };
+              return w with { Inner.Status: ItemStatus.Packed }
             }
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
@@ -3395,7 +3393,7 @@ public class TransitionAnalyzerTests
               Items: List<Item>
             }
             pure AnnotateFirst(o: Order): Order {
-              return o with { Items[0].Note: "fragile" };
+              return o with { Items[0].Note: "fragile" }
             }
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
@@ -3421,8 +3419,8 @@ public class TransitionAnalyzerTests
               }
             }
             pure Reset(o: Order): Order {
-              let copy = o;
-              return copy with { Status: OrderStatus.Draft };
+              let copy = o
+              return copy with { Status: OrderStatus.Draft }
             }
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
@@ -3510,7 +3508,7 @@ public class TransitionAnalyzerTests
               }
             }
             pure Reset(d: Dash): Dash {
-              return d with { Phase: Phase.Empty };
+              return d with { Phase: Phase.Empty }
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
@@ -3544,7 +3542,7 @@ public class TransitionAnalyzerTests
               }
             }
             pure Reset(o: Order): Order {
-              return o with { Status: OrderStatus.Draft };
+              return o with { Status: OrderStatus.Draft }
             }
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
@@ -3620,10 +3618,10 @@ public class TransitionAnalyzerTests
               }
             }
             pure MakeOrder(): Order {
-              return Order { Status: OrderStatus.Draft };
+              return Order { Status: OrderStatus.Draft }
             }
             pure Reset(): Order {
-              return MakeOrder() with { Status: OrderStatus.Draft };
+              return MakeOrder() with { Status: OrderStatus.Draft }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -3655,11 +3653,11 @@ public class TransitionAnalyzerTests
               }
             }
             pure MakeOrder(): Order {
-              return Order { Status: OrderStatus.Draft };
+              return Order { Status: OrderStatus.Draft }
             }
             pure Reset(): Order {
-              let o = MakeOrder();
-              return o with { Status: OrderStatus.Draft };
+              let o = MakeOrder()
+              return o with { Status: OrderStatus.Draft }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -3694,7 +3692,7 @@ public class TransitionAnalyzerTests
               return match maybe {
                 Some(o) => o with { Status: OrderStatus.Draft }
                 None    => fallback
-              };
+              }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -3729,7 +3727,7 @@ public class TransitionAnalyzerTests
               return match h {
                 Loaded(o) => o with { Status: OrderStatus.Draft }
                 Empty     => fallback
-              };
+              }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -3764,7 +3762,7 @@ public class TransitionAnalyzerTests
               return match h {
                 Loaded { Value: o, Tag: t } => o with { Status: OrderStatus.Draft }
                 Empty                       => fallback
-              };
+              }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -3800,7 +3798,7 @@ public class TransitionAnalyzerTests
               Items: List<Order>
             }
             pure ResetAll(c: Cart): Cart {
-              return c with { Items: c.Items.map(o => o with { Status: OrderStatus.Draft }) };
+              return c with { Items: c.Items.map(o => o with { Status: OrderStatus.Draft }) }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -3830,7 +3828,7 @@ public class TransitionAnalyzerTests
               }
             }
             pure ResetAll(seed: Order, items: List<Order>): Order {
-              return items.fold(seed, acc => item => acc with { Status: (item with { Status: OrderStatus.Draft }).Status });
+              return items.fold(seed, acc => item => acc with { Status: (item with { Status: OrderStatus.Draft }).Status })
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -3868,7 +3866,7 @@ public class TransitionAnalyzerTests
             module Test.With
             import Shared { OrderStatus, Order, Orders }
             pure ResetAll(seed: Order, items: Orders): Order {
-              return items.fold(seed, acc => item => acc with { Status: (item with { Status: OrderStatus.Draft }).Status });
+              return items.fold(seed, acc => item => acc with { Status: (item with { Status: OrderStatus.Draft }).Status })
             }
             """);
 
@@ -3930,7 +3928,7 @@ public class TransitionAnalyzerTests
               return items.map(item => item with {
                 Status: item.Status,
                 Detail.Status: item.Detail.Status
-              });
+              })
             }
             """);
         var symbols = new SymbolTable(consumer.Name);
@@ -3967,7 +3965,7 @@ public class TransitionAnalyzerTests
                 (Order { Status: OrderStatus.Draft }, []) == Order { Status: OrderStatus.Draft }
               }
             {
-              return items.map(item => item).fold(seed, acc => item => acc with { Status: (item with { Status: OrderStatus.Draft }).Status });
+              return items.map(item => item).fold(seed, acc => item => acc with { Status: (item with { Status: OrderStatus.Draft }).Status })
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -4022,7 +4020,7 @@ public class TransitionAnalyzerTests
               return match h {
                 Loaded(o) => o with { Status: OrderStatus.Draft }
                 Empty     => Free { Status: OrderStatus.Draft }
-              };
+              }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -4092,7 +4090,7 @@ public class TransitionAnalyzerTests
               Items: List<Order>
             }
             pure ResetFirst(c: Cart): Order {
-              return c.Items[0] with { Status: OrderStatus.Draft };
+              return c.Items[0] with { Status: OrderStatus.Draft }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -4123,7 +4121,7 @@ public class TransitionAnalyzerTests
               }
             }
             pure Pick(a: Order, b: Order, cond: Boolean): Order {
-              return (if (cond) { a } else { b }) with { Status: OrderStatus.Draft };
+              return (cond ? a : b) with { Status: OrderStatus.Draft }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -4157,7 +4155,7 @@ public class TransitionAnalyzerTests
               Status: OrderStatus
             }
             pure Pick(a: Order, b: Free, cond: Boolean): Free {
-              return (if (cond) { a } else { b }) with { Status: OrderStatus.Draft };
+              return (cond ? a : b) with { Status: OrderStatus.Draft }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -4188,10 +4186,10 @@ public class TransitionAnalyzerTests
             }
             union Extra { Missing, Cancelled(Reason: String) }
             pure Cancelled(reason: String): Item {
-              return Item { Status: ItemStatus.Pending };
+              return Item { Status: ItemStatus.Pending }
             }
             pure Probe(): Extra {
-              return Extra.Cancelled("x") with { Status: ItemStatus.Packed };
+              return Extra.Cancelled("x") with { Status: ItemStatus.Packed }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -4220,7 +4218,7 @@ public class TransitionAnalyzerTests
               }
             }
             pure MakeOrder(): Order {
-              return Order { Status: OrderStatus.Draft };
+              return Order { Status: OrderStatus.Draft }
             }
             """);
         var sharedTable = new SymbolTable(sharedModule.Name);
@@ -4230,7 +4228,7 @@ public class TransitionAnalyzerTests
             module Test.Probe
             import Shared
             pure Reset(): Order {
-              return Shared.MakeOrder() with { Status: OrderStatus.Draft };
+              return Shared.MakeOrder() with { Status: OrderStatus.Draft }
             }
             """);
         var probeTable = new SymbolTable(probeModule.Name);
@@ -4265,7 +4263,7 @@ public class TransitionAnalyzerTests
             module Consumer
             import Shared
             pure Reset(o: Order): Order {
-              return o with { Status: State.Open };
+              return o with { Status: State.Open }
             }
             """);
         var consumerTable = new SymbolTable(consumerModule.Name);
@@ -4303,7 +4301,7 @@ public class TransitionAnalyzerTests
               MaybeOrder: Option<Order>
             }
             pure Reset(h: Holder): Order {
-              return h.MaybeOrder.Value with { Status: OrderStatus.Draft };
+              return h.MaybeOrder.Value with { Status: OrderStatus.Draft }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -4337,7 +4335,7 @@ public class TransitionAnalyzerTests
               Items: List<Order>
             }
             pure ShipDrafts(c: Cart): Cart {
-              return c with { Items: c.Items.filter(o => o.Status == OrderStatus.Draft).map(o => o with { Status: OrderStatus.Shipped }) };
+              return c with { Items: c.Items.filter(o => o.Status == OrderStatus.Draft).map(o => o with { Status: OrderStatus.Shipped }) }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -4370,7 +4368,7 @@ public class TransitionAnalyzerTests
               Items: List<Order>
             }
             pure Reset(c: Cart): List<Order> {
-              return c.Items.map(o => o).map(o => o with { Status: OrderStatus.Draft });
+              return c.Items.map(o => o).map(o => o with { Status: OrderStatus.Draft })
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -4442,7 +4440,7 @@ public class TransitionAnalyzerTests
               return match r {
                 Ok(o)    => o with { Status: OrderStatus.Draft }
                 Error(e) => fallback
-              };
+              }
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -4474,7 +4472,7 @@ public class TransitionAnalyzerTests
               }
             }
             pure Reset(o: Unknown): Unknown {
-              return o with { Status: OrderStatus.Draft };
+              return o with { Status: OrderStatus.Draft }
             }
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);

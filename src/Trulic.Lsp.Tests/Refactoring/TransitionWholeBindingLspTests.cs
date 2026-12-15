@@ -34,7 +34,7 @@ public class TransitionWholeBindingLspTests
             (2) == 4
           }
         {
-          return k * 2;
+          return k * 2
         }
         
         union Ev {

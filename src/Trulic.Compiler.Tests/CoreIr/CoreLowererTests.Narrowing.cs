@@ -48,7 +48,7 @@ public sealed partial class CoreLowererTests
           return match p {
             Pair { A: 2 } => 1
             _ => 0
-          };
+          }
         }
 
         pure Size(s: Option<String>): Integer
@@ -56,9 +56,9 @@ public sealed partial class CoreLowererTests
           verify "none" { (None) == 0 }
         {
           if (s != None) {
-            return s.Length;
+            return s.Length
           }
-          return 0;
+          return 0
         }
 
         pure Nested(b: Holder): Integer
@@ -66,15 +66,15 @@ public sealed partial class CoreLowererTests
           verify "none" { (Holder { N: Some("ab"), Item: None }) == 0 }
         {
           if (b.N != None && b.Item != None) {
-            return b.N.Length + b.Item.Count;
+            return b.N.Length + b.Item.Count
           }
-          return 0;
+          return 0
         }
 
         pure Total(xs: List<Decimal>): Integer
           verify "v" { ([1.5]) == 1 }
         {
-          return xs.Length;
+          return xs.Length
         }
 
         pure Held(o: Option<List<Integer>>): Integer
@@ -82,9 +82,9 @@ public sealed partial class CoreLowererTests
           verify "none" { (None) == 0 }
         {
           if (o != None) {
-            return Total(o);
+            return Total(o)
           }
-          return 0;
+          return 0
         }
 
         pure Member(n: Integer): Integer
@@ -93,9 +93,9 @@ public sealed partial class CoreLowererTests
           verify "bad" { (0) rejects Bad.Worse }
         {
           if (n <= 0) {
-            reject Bad.Worse;
+            reject Bad.Worse
           }
-          return n;
+          return n
         }
 
         pure Both(n: Integer): Integer
@@ -106,15 +106,15 @@ public sealed partial class CoreLowererTests
           verify "gone" { (2) rejects Other.Gone }
         {
           if (n == 0) {
-            reject Bad.Worse;
+            reject Bad.Worse
           }
           if (n == 1) {
-            reject Bad.Broken;
+            reject Bad.Broken
           }
           if (n == 2) {
-            reject Other.Gone;
+            reject Other.Gone
           }
-          return n;
+          return n
         }
 
         pure Calls(n: Integer): Integer
@@ -124,8 +124,8 @@ public sealed partial class CoreLowererTests
           verify "broken" { (1) rejects Bad.Broken }
           verify "gone" { (2) rejects Other.Gone }
         {
-          let m = Member(n);
-          return m + Both(n);
+          let m = Member(n)
+          return m + Both(n)
         }
         """;
 

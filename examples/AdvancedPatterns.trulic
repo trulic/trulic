@@ -70,7 +70,7 @@ pure AttachmentSize(a: Attachment): Integer
     (Attachment.Tiny) == 2
   }
 {
-  return a.Content.Length;
+  return a.Content.Length
 }
 
 // -----------------------------------------------------------------------------
@@ -94,7 +94,7 @@ pure DiscountTier(amount: Money): String
     >= 1000.00 => "platinum"
     >= 100.00 => "gold"
     _ => "standard"
-  };
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -114,7 +114,7 @@ contextual CreateAuditStamp(userId: UserId): String
     ("user-1", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001") == "user-1"
   }
 {
-  return userId;
+  return userId
 }
 
 pure FirstPage(products: List<Product>): Page<Product>
@@ -131,5 +131,5 @@ pure FirstPage(products: List<Product>): Page<Product>
     PageNumber: 1,
     PageSize: 50,
     TotalCount: products.Length,
-  };
+  }
 }

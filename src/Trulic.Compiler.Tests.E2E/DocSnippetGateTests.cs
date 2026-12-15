@@ -96,8 +96,8 @@ public class DocSnippetGateTests
     /// </summary>
     private static readonly Dictionary<string, string> RowSpellings = new(StringComparer.Ordinal)
     {
-        ["verify"] = "pure F(): Boolean\n  verify \"holds\" { () == true }\n{ return true; }",
-        ["forall"] = "pure F(x: Integer): Integer\n  verify \"identity\" forall (x) { (x) == x }\n{ return x; }",
+        ["verify"] = "pure F(): Boolean\n  verify \"holds\" { () == true }\n{ return true }",
+        ["forall"] = "pure F(x: Integer): Integer\n  verify \"identity\" forall (x) { (x) == x }\n{ return x }",
     };
 
     /// <summary>
@@ -162,8 +162,8 @@ public class DocSnippetGateTests
     // Read off the lexer, which is why placement and spacing do not matter and
     // why the word in a comment or a string is not a row. The kind axis is the
     // census above; these rows vary the SPELLING at one kind.
-    [InlineData("pure F(): Boolean verify \"holds\" { () == true } { return true; }", true)]
-    [InlineData("pure F(): Boolean\n  verify\"holds\" { () == true }\n{ return true; }", true)]
+    [InlineData("pure F(): Boolean verify \"holds\" { () == true } { return true }", true)]
+    [InlineData("pure F(): Boolean\n  verify\"holds\" { () == true }\n{ return true }", true)]
     [InlineData("shape S { verifyThreshold: Integer }", false)]
     [InlineData("// verify this later\nshape S { A: Integer }", false)]
     [InlineData("shape S { Note: String = \"verify me\" }", false)]
@@ -194,7 +194,7 @@ public class DocSnippetGateTests
               rejects E
               check n > 0 rejects E.Bad
               verify "happy only" { (1) == 1 }
-            { return n; }
+            { return n }
             """;
 
         Assert.Contains(
@@ -215,7 +215,7 @@ public class DocSnippetGateTests
         const string noVerify = """
             module M
 
-            pure P(n: Integer): Integer { return n + 1; }
+            pure P(n: Integer): Integer { return n + 1 }
             """;
 
         Assert.Empty(DocSnippetChecker.Check(noVerify));
@@ -293,7 +293,7 @@ public class DocSnippetGateTests
     public void Check_RejectsUnknownIntrinsic()
     {
         var fatal = DocSnippetChecker.Check(
-            "module M\n\npure P(xs: List<Integer>): Integer {\n  return xs.average();\n}\n");
+            "module M\n\npure P(xs: List<Integer>): Integer {\n  return xs.average()\n}\n");
         Assert.Contains(fatal, d => d.Code == DiagnosticCodes.UndefinedSymbol);
     }
 
@@ -302,7 +302,7 @@ public class DocSnippetGateTests
     {
         // A function with no verify block trips TRULIC3001, which is allowed —
         // an incomplete example is not an untrue one.
-        var fatal = DocSnippetChecker.Check("module M\n\npure P(n: Integer): Integer {\n  return n;\n}\n");
+        var fatal = DocSnippetChecker.Check("module M\n\npure P(n: Integer): Integer {\n  return n\n}\n");
         Assert.Empty(fatal);
     }
 

@@ -256,7 +256,7 @@ public class SemanticScalingBenchmarks
             (5) == 6
           }
         {
-          return amount + 1;
+          return amount + 1
         }
 
         pure Compute{{index}}(a: Integer, b: Integer): Integer
@@ -266,9 +266,9 @@ public class SemanticScalingBenchmarks
           }
         {
           if (a > b) {
-            return a + b;
+            return a + b
           } else {
-            return a * b;
+            return a * b
           }
         }
         """;

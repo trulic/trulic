@@ -36,8 +36,8 @@ public class ContractValidatorTests
                 ("bad") rejects ProcessError.Invalid
               }
             {
-              reject ProcessError.Invalid;
-              return "ok";
+              reject ProcessError.Invalid
+              return "ok"
             }
             """);
 
@@ -61,8 +61,8 @@ public class ContractValidatorTests
                 ("bad") rejects ProcessError.Invalid
               }
             {
-              reject ProcessError.Invalid;
-              return "ok";
+              reject ProcessError.Invalid
+              return "ok"
             }
             """);
 
@@ -85,8 +85,8 @@ public class ContractValidatorTests
                 ("input") == "output"
               }
             {
-              reject ProcessError.Invalid;
-              return "ok";
+              reject ProcessError.Invalid
+              return "ok"
             }
             """);
 
@@ -114,8 +114,8 @@ public class ContractValidatorTests
                 ("bad") rejects ProcessError.NotAVariant
               }
             {
-              reject ProcessError.NotAVariant;
-              return "ok";
+              reject ProcessError.NotAVariant
+              return "ok"
             }
             """);
 
@@ -144,7 +144,7 @@ public class ContractValidatorTests
                 (0) rejects E2.Boom
               }
             {
-              reject E2.Boom;
+              reject E2.Boom
             }
             """);
 
@@ -176,7 +176,7 @@ public class ContractValidatorTests
                 (1) is 1
                 (0) rejects E2.Boom
               }
-            { return n; }
+            { return n }
             """);
 
         var d = Assert.Single(diagnostics, x => x.Code == DiagnosticCodes.ClosedRejectionSetViolation);
@@ -204,7 +204,7 @@ public class ContractValidatorTests
                 (0) rejects E1.Boom
               }
             {
-              reject E1.Boom;
+              reject E1.Boom
             }
             """);
 
@@ -233,8 +233,8 @@ public class ContractValidatorTests
                 ("bad") rejects ProcessError.Invalid
               }
             {
-              reject ProcessError.Invalid;
-              return "ok";
+              reject ProcessError.Invalid
+              return "ok"
             }
             """);
 
@@ -269,10 +269,10 @@ public class ContractValidatorTests
             {
               match subject {
                 _ => {
-                  reject ProcessError.Invalid;
+                  reject ProcessError.Invalid
                 }
-              };
-              return "ok";
+              }
+              return "ok"
             }
             """);
 
@@ -300,7 +300,7 @@ public class ContractValidatorTests
             {
               return match subject {
                 _ => reject ProcessError.Invalid
-              };
+              }
             }
             """);
 
@@ -326,8 +326,8 @@ public class ContractValidatorTests
             {
               let r = match subject {
                 _ => reject ProcessError.Invalid
-              };
-              return r;
+              }
+              return r
             }
             """);
 
@@ -416,18 +416,18 @@ public class ContractValidatorTests
               if (a > 0) {
                 if (b > 0) {
                   if (c > 0) {
-                    return "c";
+                    return "c"
                   } else {
-                    return "d";
+                    return "d"
                   }
                 } else {
-                  return "e";
+                  return "e"
                 }
               } else {
                 if (d > 0) {
-                  return "f";
+                  return "f"
                 } else {
-                  return "g";
+                  return "g"
                 }
               }
             }
@@ -466,7 +466,7 @@ public class ContractValidatorTests
             pure Process(): String
               fulfills("SPEC-101")
             {
-              return "ok";
+              return "ok"
             }
             """);
 
@@ -485,7 +485,7 @@ public class ContractValidatorTests
                 () == "ok"
               }
             {
-              return "ok";
+              return "ok"
             }
             """);
 
@@ -515,7 +515,7 @@ public class ContractValidatorTests
                     (n) == n * 2
                   }
                 {
-                  return n * 2;
+                  return n * 2
                 }
                 """));
     }
@@ -531,7 +531,7 @@ public class ContractValidatorTests
                 pure Double(n: Integer): Integer
                   fulfills("SPEC-101")
                 {
-                  return n * 2;
+                  return n * 2
                 }
                 """));
     }
@@ -547,7 +547,7 @@ public class ContractValidatorTests
                 () == "ok"
               }
             {
-              return "ok";
+              return "ok"
             }
             """);
 
@@ -577,7 +577,7 @@ public class ContractValidatorTests
                 (10) == 10
               }
             {
-              return n;
+              return n
             }
             """);
 
@@ -606,7 +606,7 @@ public class ContractValidatorTests
                 (3) rejects GuardError.TooSmall(3)
               }
             {
-              return n;
+              return n
             }
             """);
 
@@ -633,7 +633,7 @@ public class ContractValidatorTests
                 (3) rejects GuardError.TooSmall(3)
               }
             {
-              return n;
+              return n
             }
             """);
 
@@ -670,8 +670,8 @@ public class ContractValidatorTests
                 ("bad") rejects GuardError.TooSmall
               }
             {
-              reject GuardError.TooSmall { Reason: "too small" };
-              return "ok";
+              reject GuardError.TooSmall { Reason: "too small" }
+              return "ok"
             }
             """);
 
@@ -699,8 +699,8 @@ public class ContractValidatorTests
                 ("bad") rejects GuardError.Nonexistent
               }
             {
-              reject GuardError.Nonexistent { Reason: "missing" };
-              return "ok";
+              reject GuardError.Nonexistent { Reason: "missing" }
+              return "ok"
             }
             """);
 
@@ -727,8 +727,8 @@ public class ContractValidatorTests
                 ("input") == "output"
               }
             {
-              reject GuardError.TooSmall { Reason: "too small" };
-              return "ok";
+              reject GuardError.TooSmall { Reason: "too small" }
+              return "ok"
             }
             """);
 
@@ -757,7 +757,7 @@ public class ContractValidatorTests
                 (10) == "ok"
               }
             {
-              return "ok";
+              return "ok"
             }
             """);
 

@@ -49,9 +49,9 @@ public sealed class MutationExecutionTests : IDisposable
           }
         {
           if (n < 10) {
-            return 0;
+            return 0
           }
-          return 1;
+          return 1
         }
         """;
 
@@ -65,9 +65,9 @@ public sealed class MutationExecutionTests : IDisposable
           }
         {
           if (n > 0.0) {
-            return 100.0 / n;
+            return 100.0 / n
           }
-          return 0.0;
+          return 0.0
         }
         """;
 
@@ -81,9 +81,9 @@ public sealed class MutationExecutionTests : IDisposable
           }
         {
           if (n > 0) {
-            return n + 1;
+            return n + 1
           } else {
-            return n - 1;
+            return n - 1
           }
         }
         """;
@@ -259,9 +259,9 @@ public sealed class MutationExecutionTests : IDisposable
               }
             {
               if (day.Day == 3) {
-                return 3;
+                return 3
               }
-              return 2;
+              return 2
             }
             """;
         var baseline = Baseline(lower, Grade);
@@ -293,7 +293,7 @@ public sealed class MutationExecutionTests : IDisposable
                 ("2026-01-03") == 3
               }
             {
-              return day.Day;
+              return day.Day
             }
 
             pure Late(n: Integer): Integer
@@ -303,9 +303,9 @@ public sealed class MutationExecutionTests : IDisposable
               }
             {
               if (n < 9) {
-                return 1;
+                return 1
               }
-              return DayOf("2026-01-03");
+              return DayOf("2026-01-03")
             }
             """;
         var baseline = Baseline(late);
@@ -370,9 +370,9 @@ public sealed class MutationExecutionTests : IDisposable
           }
         {
           if (n > 10) {
-            return 10;
+            return 10
           }
-          return n;
+          return n
         }
         """;
 
@@ -387,7 +387,7 @@ public sealed class MutationExecutionTests : IDisposable
             (20) == 11
           }
         {
-          return Limit(n) + 1;
+          return Limit(n) + 1
         }
         """;
 
@@ -497,14 +497,14 @@ public sealed class MutationExecutionTests : IDisposable
                 import Probe.HostWide
 
                 pure Shift(n: Integer): Integer {
-                  return n;
+                  return n
                 }
                 """),
             Parse("""
                 module Probe.HostWideOther
 
                 pure Same(n: Integer): Integer {
-                  return n;
+                  return n
                 }
                 """),
         ];
@@ -526,7 +526,7 @@ public sealed class MutationExecutionTests : IDisposable
                 (3) == 3
               }
             {
-              return n;
+              return n
             }
 
             pure Cap(n: Integer): Integer
@@ -535,7 +535,7 @@ public sealed class MutationExecutionTests : IDisposable
                 (20) == 20
               }
             {
-              return Limit(n);
+              return Limit(n)
             }
             """;
         var baseline = Baseline(Lib, twin);
@@ -647,9 +647,9 @@ public sealed class MutationExecutionTests : IDisposable
               }
             {
               if (n < 0) {
-                return 0;
+                return 0
               }
-              return Offset(n);
+              return Offset(n)
             }
             """);
         var gradePath = Path.Combine(directory, "Grade.trulic");

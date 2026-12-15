@@ -107,7 +107,7 @@ public sealed class DeadOutcomeRemovalTests
               }
             {
               if (n < 0) {
-                return -1;
+                return -1
               } else {
             {{(removed
                 ? "    return 1;"
@@ -140,7 +140,7 @@ public sealed class DeadOutcomeRemovalTests
               }
             {
               if (n < 0) {
-                return -1;
+                return -1
               } else {
             {{Level(depth, "    ")}}
               }
@@ -210,9 +210,9 @@ public sealed class DeadOutcomeRemovalTests
               }
             {
               if (n < 0) {
-                return -1;
+                return -1
               } else {
-                return 1;
+                return 1
               }
             }
             """), output);
@@ -234,13 +234,13 @@ public sealed class DeadOutcomeRemovalTests
                 }
             {
                 if (n < 0) {
-                    return -1;
+                    return -1
                 } else {
                     if (n >= 0) {
-                        let m = n * 2;
-                        return m - n;
+                        let m = n * 2
+                        return m - n
                     } else {
-                        return 0;
+                        return 0
                     }
                 }
             }
@@ -275,13 +275,13 @@ public sealed class DeadOutcomeRemovalTests
                 }
             {
                 if (n < 0) {
-                    return -1;
+                    return -1
                 } else {
                     if (n >= 0) {
-                        let m = n * 2;
-                        return m - n;
+                        let m = n * 2
+                        return m - n
                     } else {
-                        return 0;
+                        return 0
                     }
                 }
             }
@@ -301,10 +301,10 @@ public sealed class DeadOutcomeRemovalTests
                 }
             {
                 if (n < 0) {
-                    return -1;
+                    return -1
                 } else {
-                    let m = n * 2;
-                    return m - n;
+                    let m = n * 2
+                    return m - n
                 }
             }
 
@@ -330,9 +330,9 @@ public sealed class DeadOutcomeRemovalTests
               }
             {
               if (n < 0) {
-                return 0;
+                return 0
               }
-              return n + 1;
+              return n + 1
             }
             """);
 
@@ -352,7 +352,7 @@ public sealed class DeadOutcomeRemovalTests
                 (-1) rejects E.Negative
               }
             {
-              return n + 1;
+              return n + 1
             }
             """), output);
     }
@@ -377,7 +377,7 @@ public sealed class DeadOutcomeRemovalTests
                 _ when n < 10 => 1
                 _ when n == 100 => 3
                 _ => 0
-              };
+              }
             }
             """);
 
@@ -394,7 +394,7 @@ public sealed class DeadOutcomeRemovalTests
               return match n {
                 _ when n >= 10 => 2
                 _ when n < 10 => 1
-              };
+              }
             }
             """), output);
     }
@@ -420,11 +420,11 @@ public sealed class DeadOutcomeRemovalTests
                 (-1) rejects E.Negative
               }
             {
-              let m = n + 1;
+              let m = n + 1
               if (n >= 0) {
-                return m;
+                return m
               } else {
-                return 0;
+                return 0
               }
             }
             """);
@@ -445,8 +445,8 @@ public sealed class DeadOutcomeRemovalTests
                 (-1) rejects E.Negative
               }
             {
-              let m = n + 1;
-              return m;
+              let m = n + 1
+              return m
             }
             """), output);
     }
@@ -479,7 +479,7 @@ public sealed class DeadOutcomeRemovalTests
                 Draft when n > 0 => 1
                 Draft => 2
                 Active => 3
-              };
+              }
             }
             """;
         Assert.Contains(
@@ -510,7 +510,7 @@ public sealed class DeadOutcomeRemovalTests
             (-1) rejects E.Negative
           }
         {
-          return n;
+          return n
         }
 
         pure F(n: Integer): Integer
@@ -521,9 +521,9 @@ public sealed class DeadOutcomeRemovalTests
           }
         {
           if (Id(n) < 0) {
-            return 1;
+            return 1
           }
-          return 2;
+          return 2
         }
         """;
 
@@ -555,9 +555,9 @@ public sealed class DeadOutcomeRemovalTests
               }
             {
               if (n + 1 > n) {
-                return 1;
+                return 1
               } else {
-                return 2;
+                return 2
               }
             }
             """;
@@ -590,7 +590,7 @@ public sealed class DeadOutcomeRemovalTests
                 (-1) rejects E.Negative
               }
             {
-              return n;
+              return n
             }
 
             pure Size(n: Integer): Integer
@@ -603,7 +603,7 @@ public sealed class DeadOutcomeRemovalTests
               return match n {
                 _ when Id(n) < 0 => 2
                 _ => 1
-              };
+              }
             }
             """;
         Assert.Contains(
@@ -632,7 +632,7 @@ public sealed class DeadOutcomeRemovalTests
 
             pure F(n: Integer): Boolean
             {
-              return {{condition}};
+              return {{condition}}
             }
             """);
         var hir = Compiler.Hir.HirBinder.Bind([parsed])[0];
@@ -684,9 +684,9 @@ public sealed class DeadOutcomeRemovalTests
               }
             {
               if (n < 0) {
-                return -1;
+                return -1
               } else {
-                return 1;
+                return 1
               }
             }
             """), Formatted(result.Output));
@@ -706,7 +706,7 @@ public sealed class DeadOutcomeRemovalTests
           return match n {
             >= 10 => 2
             < 9 => 1
-          };
+          }
         }
         """;
 
@@ -720,8 +720,8 @@ public sealed class DeadOutcomeRemovalTests
               verify "f" { (1) == 1
                 (2) rejects E.Bad }
             {
-              if (n == 2) { reject E.Bad; }
-              return n;
+              if (n == 2) { reject E.Bad }
+              return n
             }
             """;
         var promoted = Compiler.Config.TrulicProjectConfig.Empty with
@@ -790,7 +790,7 @@ public sealed class DeadOutcomeRemovalTests
                 (-1) rejects E.Negative
               }
             {
-              return n;
+              return n
             }
 
             pure Dup(n: Integer): Integer
@@ -798,7 +798,7 @@ public sealed class DeadOutcomeRemovalTests
                 (1) == 1
               }
             {
-              return n;
+              return n
             }
 
             pure F(n: Integer): Integer
@@ -807,11 +807,11 @@ public sealed class DeadOutcomeRemovalTests
                 (1) == 1
               }
             {
-              let y = Dup(n);
+              let y = Dup(n)
               if (n < 0) {
-                return 0;
+                return 0
               }
-              return y;
+              return y
             }
             """;
         var module = Compiler.Syntax.TrulicParser.Parse(source);

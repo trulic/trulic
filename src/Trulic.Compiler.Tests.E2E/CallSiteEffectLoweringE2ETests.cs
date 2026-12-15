@@ -65,9 +65,9 @@ public class CallSiteEffectLoweringE2ETests
           }
         {
           if (n < 0) {
-            reject E.Bad("negative");
+            reject E.Bad("negative")
           }
-          return n * 2;
+          return n * 2
         }
 
         /// Pings and doubles a number.
@@ -76,8 +76,8 @@ public class CallSiteEffectLoweringE2ETests
             (2) == 4 emits [Ping.Pinged { N: 2 }]
           }
         {
-          emit Ping.Pinged { N: n };
-          return n * 2;
+          emit Ping.Pinged { N: n }
+          return n * 2
         }
 
         /// Returns its input.
@@ -86,7 +86,7 @@ public class CallSiteEffectLoweringE2ETests
             (2) == 2
           }
         {
-          return n;
+          return n
         }
         """;
 
@@ -695,8 +695,8 @@ public class CallSiteEffectLoweringE2ETests
                 (-1) rejects E.Bad
               }
             {
-              emit Ping.Pinged { N: n };
-              return Risky(n);
+              emit Ping.Pinged { N: n }
+              return Risky(n)
             }
 
             /// The host.
@@ -710,7 +710,7 @@ public class CallSiteEffectLoweringE2ETests
                 Bad(_) => 0
                 4 => 1
                 _ => 2
-              };
+              }
             }
             """);
         var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
@@ -754,8 +754,8 @@ public class CallSiteEffectLoweringE2ETests
                 (-1) rejects E.Bad
               }
             {
-              emit Ping.Pinged { N: n };
-              return Risky(n);
+              emit Ping.Pinged { N: n }
+              return Risky(n)
             }
 
             /// The host.
@@ -764,15 +764,11 @@ public class CallSiteEffectLoweringE2ETests
                 (2, false) == 0
               }
             {
-              return if (flag) {
-                match Both(n) {
+              return flag ? match Both(n) {
                   Bad(_) => 0
                   4 => 1
                   _ => 2
-                }
-              } else {
-                0
-              };
+                } : 0
             }
             """;
         var refusal = Assert.Single(
@@ -824,8 +820,8 @@ public class CallSiteEffectLoweringE2ETests
                 (2) == 2 emits [Ping.Pinged { N: 2 }]
               }
             {
-              emit Ping.Pinged { N: n };
-              return n;
+              emit Ping.Pinged { N: n }
+              return n
             }
 
             /// Classifies a number.
@@ -835,7 +831,7 @@ public class CallSiteEffectLoweringE2ETests
                 (0) == Kind.Idle
               }
             {
-              return if (n > 0) { Kind.Ready(n) } else { Kind.Idle };
+              return n > 0 ? Kind.Ready(n) : Kind.Idle
             }
 
             /// A running total.
@@ -903,7 +899,7 @@ public class CallSiteEffectLoweringE2ETests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
 
             /// Adds one to a doubled number through a BARE call.
@@ -915,7 +911,7 @@ public class CallSiteEffectLoweringE2ETests
                 (2) == 5
               }
             {
-              return Risky(n) + 1;
+              return Risky(n) + 1
             }
             """);
         var foreign = TrulicParser.Parse("""
@@ -938,9 +934,9 @@ public class CallSiteEffectLoweringE2ETests
               }
             {
               if (n < 0) {
-                reject E.Bad("negative");
+                reject E.Bad("negative")
               }
-              return n * 2;
+              return n * 2
             }
             """);
         var assembly = Load([app, foreign], ["App.trulic", "Foreign.trulic"], "a bare namesake in an operand");
@@ -989,7 +985,7 @@ public class CallSiteEffectLoweringE2ETests
                 (-1) rejects E.Bad
               }
             {
-              return Send(n) + Risky(n);
+              return Send(n) + Risky(n)
             }
 
             /// Reads an emitting callee twice.
@@ -998,7 +994,7 @@ public class CallSiteEffectLoweringE2ETests
                 (2) == 8 emits [Ping.Pinged { N: 2 }, Ping.Pinged { N: 2 }]
               }
             {
-              return Send(n) + Send(n);
+              return Send(n) + Send(n)
             }
 
             /// Reads an emitting callee through a sibling that emits transitively.
@@ -1007,8 +1003,8 @@ public class CallSiteEffectLoweringE2ETests
                 (2) == 5 emits [Ping.Pinged { N: 2 }]
               }
             {
-              let doubled = Send(n);
-              return doubled + 1;
+              let doubled = Send(n)
+              return doubled + 1
             }
 
             /// Reads the relay: the intent arrives once, not once per hop.
@@ -1017,7 +1013,7 @@ public class CallSiteEffectLoweringE2ETests
                 (2) == 6 emits [Ping.Pinged { N: 2 }]
               }
             {
-              return Relay(n) + 1;
+              return Relay(n) + 1
             }
             """);
         var assembly = Load([module], ["App.trulic"], "both callees in one expression");

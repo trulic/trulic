@@ -112,7 +112,7 @@ public class BytesConstructorAnalyzerTests
         // case, which stays Standard.Encoding.FromHex → Result.
         var diags = Analyze("""
             module Test.App
-            pure F(s: String): Bytes { return Bytes.FromHex(s); }
+            pure F(s: String): Bytes { return Bytes.FromHex(s) }
             """);
         var d = Assert.Single(diags);
         Assert.Contains("string literal", d.Message);
@@ -123,7 +123,7 @@ public class BytesConstructorAnalyzerTests
     {
         var diags = Analyze("""
             module Test.App
-            pure F(): Bytes { return Bytes.FromHex("0g"); }
+            pure F(): Bytes { return Bytes.FromHex("0g") }
             """);
         Assert.Single(diags);
     }
@@ -133,7 +133,7 @@ public class BytesConstructorAnalyzerTests
     {
         var diags = Analyze("""
             module Test.App
-            pure F(): Bytes { return Bytes.Empty(); }
+            pure F(): Bytes { return Bytes.Empty() }
             """);
         var d = Assert.Single(diags);
         Assert.Contains("without parentheses", d.Message);
@@ -144,7 +144,7 @@ public class BytesConstructorAnalyzerTests
     {
         var diags = Analyze("""
             module Test.App
-            pure F(s: String): Bytes { return Bytes.FromString(s); }
+            pure F(s: String): Bytes { return Bytes.FromString(s) }
             """);
         Assert.Single(diags);
     }
@@ -160,7 +160,7 @@ public class BytesConstructorAnalyzerTests
               return table (data) {
                 (Bytes.FromHex("zz")) => 1
                 (_) => 0
-              };
+              }
             }
             """);
         var d = Assert.Single(diags);
@@ -178,7 +178,7 @@ public class BytesConstructorAnalyzerTests
               return match data {
                 Bytes.FromHex("zz") => 1
                 _ => 0
-              };
+              }
             }
             """);
         var d = Assert.Single(diags);
@@ -321,9 +321,9 @@ public class BytesConstructorAnalyzerTests
         var diags = Analyze("""
             module Test.App
             pure F(xs: List<Bytes>, i: Integer): Bytes {
-              let idx = xs[i];
-              let lst = [Bytes.FromHex("00"), Bytes.FromString("x"), Bytes.FromHex("zz")];
-              return Bytes.Empty;
+              let idx = xs[i]
+              let lst = [Bytes.FromHex("00"), Bytes.FromString("x"), Bytes.FromHex("zz")]
+              return Bytes.Empty
             }
             """);
         var d = Assert.Single(diags);
@@ -342,16 +342,16 @@ public class BytesConstructorAnalyzerTests
 
         pure FromHex(b: Blob, s: String): Integer
         {
-          return b.A;
+          return b.A
         }
 
         """;
 
     [Theory]
     // A parameter: the call is `FromHex(Bytes, s)` through the receiver.
-    [InlineData("pure F(Bytes: Blob, s: String): Integer\n{\n  return Bytes.FromHex(s);\n}")]
+    [InlineData("pure F(Bytes: Blob, s: String): Integer\n{\n  return Bytes.FromHex(s)\n}")]
     // A lambda parameter.
-    [InlineData("pure F(xs: List<Blob>, s: String): List<Integer>\n{\n  return xs.map(Bytes => Bytes.FromHex(s));\n}")]
+    [InlineData("pure F(xs: List<Blob>, s: String): List<Integer>\n{\n  return xs.map(Bytes => Bytes.FromHex(s))\n}")]
     // No match-arm payload row: an arm binder is lowercase (#1241, D16), so
     // `Some(Bytes)` names a case and binds nothing.
     public void AValueNamedBytes_IsNotTheConstructor(string function)
@@ -369,7 +369,7 @@ public class BytesConstructorAnalyzerTests
         var d = Assert.Single(Analyze("""
             module Test.App
             pure F(Bytes: Bytes): Bytes {
-              return Bytes.FromHex("zz");
+              return Bytes.FromHex("zz")
             }
             """));
         Assert.Contains("zz", d.Message);
@@ -386,14 +386,14 @@ public class BytesConstructorAnalyzerTests
         var lib = TrulicParser.Parse("""
             module Test.Lib
             pure FromHex(s: String): Integer {
-              return 7;
+              return 7
             }
             """);
         var app = TrulicParser.Parse("""
             module Test.App
             import Test.Lib as Bytes
             pure F(s: String): Integer {
-              return Bytes.FromHex(s);
+              return Bytes.FromHex(s)
             }
             """);
 

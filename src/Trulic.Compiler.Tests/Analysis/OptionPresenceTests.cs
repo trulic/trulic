@@ -21,7 +21,7 @@ public sealed class OptionPresenceTests
         }
         pure Id(o: Option<Integer>): Option<Integer>
           verify "same" { (None) == None }
-        { return o; }
+        { return o }
 
         """;
 
@@ -90,7 +90,7 @@ public sealed class OptionPresenceTests
                 (None) rejects Bad
               }
             {
-              return o.Value;
+              return o.Value
             }
             """);
         Assert.Equal(
@@ -107,25 +107,25 @@ public sealed class OptionPresenceTests
     {
         Assert.Empty(Errors(Prelude + """
             pure Payload(o: Option<Integer>): Integer {
-              if (o == None) { return 0; }
-              return o;
+              if (o == None) { return 0 }
+              return o
             }
             pure Operand(o: Option<Integer>): Integer {
-              return if (o != None) { o * 2 } else { 0 };
+              return o != None ? o * 2 : 0
             }
             pure Bound(o: Option<Integer>): Integer {
-              if (o == None) { return 0; }
-              let n = o;
-              return n + 1;
+              if (o == None) { return 0 }
+              let n = o
+              return n + 1
             }
             pure Kept(o: Option<Integer>, p: Option<Integer>): Option<Integer> {
-              if (o == None) { return None; }
-              if (o == p) { return o; }
-              if (o < Some(9)) { return o; }
+              if (o == None) { return None }
+              if (o == p) { return o }
+              if (o < Some(9)) { return o }
               return match o {
                 Some(x) => Some(x + 1)
                 None => None
-              };
+              }
             }
             """));
     }
@@ -142,15 +142,15 @@ public sealed class OptionPresenceTests
               N: Option<String>
             }
             pure Length(s: Option<String>, b: Named): Integer {
-              if (s == None || b.N == None) { return 0; }
-              return s.Length + b.N.Length + (if (s.contains("a")) { 1 } else { 0 });
+              if (s == None || b.N == None) { return 0 }
+              return s.Length + b.N.Length + (s.contains("a") ? 1 : 0)
             }
             pure Missing(s: Option<String>): Integer {
-              if (s == None) { return 0; }
-              return s.Missing;
+              if (s == None) { return 0 }
+              return s.Missing
             }
             pure Open(s: Option<String>): Integer {
-              return s.Length;
+              return s.Length
             }
             """);
         Assert.Equal(
@@ -177,7 +177,7 @@ public sealed class OptionPresenceTests
               N: Option<String>
               check I == None || I.Value.L > 2 rejects E.Bad
               check I == None || I.L > 2 rejects E.Bad
-              check if (I != None) { I.Value.L > 2 } else { true } rejects E.Bad
+              check (I != None ? I.Value.L > 2 : true) rejects E.Bad
               check N == None || N.Value.contains("a") rejects E.Bad
               check N == None || N.Length > 0 rejects E.Bad
               check N == None || N.contains("a") rejects E.Bad
@@ -197,8 +197,8 @@ public sealed class OptionPresenceTests
                 (Some(Inner { L: 1 })) rejects Bad
               }
             {
-              if (i == None) { return 0; }
-              return i.Value.L + i.L;
+              if (i == None) { return 0 }
+              return i.Value.L + i.L
             }
             """));
     }
@@ -218,7 +218,7 @@ public sealed class OptionPresenceTests
               I: Option<Inner>
             }
             pure Read(i: Option<Inner>, b: Outer): Integer {
-              return i.Value.L + b.I.Value.L;
+              return i.Value.L + b.I.Value.L
             }
             """);
         Assert.Equal(
@@ -263,8 +263,8 @@ public sealed class OptionPresenceTests
               check Status == None || Status != Status.Live rejects E.Bad
             }
             pure IsDraft(d: Doc): Boolean {
-              if (d.Status == None) { return false; }
-              return d.Status == Status.Draft;
+              if (d.Status == None) { return false }
+              return d.Status == Status.Draft
             }
             """));
     }
@@ -276,7 +276,7 @@ public sealed class OptionPresenceTests
     {
         var diagnostic = Assert.Single(Errors(Prelude + """
             pure Read(o: Option<Integer>): Integer {
-              return o;
+              return o
             }
             """));
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, diagnostic.Code);
@@ -289,10 +289,10 @@ public sealed class OptionPresenceTests
     {
         var errors = Errors(Prelude + """
             pure Read(r: Result<Integer, E>): Integer {
-              return r.Value;
+              return r.Value
             }
             pure Other(o: Option<Integer>): Integer {
-              return o.Value;
+              return o.Value
             }
             """).Where(d => d.Code == DiagnosticCodes.UnwrapRefused);
         Assert.Equal(
@@ -311,8 +311,8 @@ public sealed class OptionPresenceTests
     {
         var diagnostic = Assert.Single(Errors(Prelude + """
             pure Read(o: Option<Integer>): Integer {
-              if (Id(o) == None) { return 0; }
-              return Id(o).Value;
+              if (Id(o) == None) { return 0 }
+              return Id(o).Value
             }
             """));
         Assert.Equal(
@@ -331,7 +331,7 @@ public sealed class OptionPresenceTests
             module Test.AliasUnwrap
             type Maybe: Option<Integer>
             pure Read(m: Maybe): Option<Integer> {
-              return m.Value;
+              return m.Value
             }
             """));
     }

@@ -68,7 +68,7 @@ public class MatchEncodingTests
               return match n {
                 -1 => 5
                 _ => 7
-              };
+              }
             }
             """);
 
@@ -111,13 +111,13 @@ public class MatchEncodingTests
                 (0) == 7
               }
               verify "the literal pattern" forall (n) {
-                (n) == if (n == -1) { 5 } else { 7 }
+                (n) == (n == -1 ? 5 : 7)
               }
             {
               return match n {
                 -(1) => 5
                 _ => 7
-              };
+              }
             }
             """);
 
@@ -947,7 +947,7 @@ public class MatchEncodingTests
             pure Sink(k: Integer): Integer
               verify "identity" { (1) == 1 }
             {
-              return k;
+              return k
             }
 
             pure Grade(n: Integer, limit: Integer): Integer
@@ -959,7 +959,7 @@ public class MatchEncodingTests
               return match n {
                 _ => 7
                 {{arm}}
-              };
+              }
             }
             """);
 
@@ -984,7 +984,7 @@ public class MatchEncodingTests
                 () == match 7 { _ => 7, it => 7 } {{tail}}
               }
             {
-              return 7;
+              return 7
             }
             """);
 

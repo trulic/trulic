@@ -25,7 +25,7 @@ pure ProgressStyleOf(outputRedirected: Boolean, consoleInteractive: Boolean): Pr
     (outputRedirected: true, consoleInteractive: false) == ProgressStyle.Lines
   }
 {
-  return if (!outputRedirected && consoleInteractive) { ProgressStyle.Live } else { ProgressStyle.Lines };
+  return !outputRedirected && consoleInteractive ? ProgressStyle.Live : ProgressStyle.Lines
 }
 
 /// Whether a log gets a progress line now: when the phase passes into a new tenth, and
@@ -46,7 +46,7 @@ pure HeartbeatDue(
     (secondsSinceStart: 40, tenthsDone: 4, tenthsAtLastLine: 3, secondsSinceLastLine: 0) == true
   }
 {
-  return secondsSinceStart >= 5 && (tenthsDone > tenthsAtLastLine || secondsSinceLastLine >= 30);
+  return secondsSinceStart >= 5 && (tenthsDone > tenthsAtLastLine || secondsSinceLastLine >= 30)
 }
 
 /// The severity of a diagnostic the build prints.
@@ -69,5 +69,5 @@ pure AnnotationCommandOf(severity: BuildSeverity): String
     Error => "error"
     Warning => "warning"
     Info => "notice"
-  };
+  }
 }

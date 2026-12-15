@@ -33,7 +33,7 @@ public sealed class TernaryAndContextualKeywordsE2ETests
                 (10, 5) == 15
               }
             {
-              return to + by;
+              return to + by
             }
 
             pure SafeDivide(n: Integer, denom: Integer): Rational
@@ -42,7 +42,7 @@ public sealed class TernaryAndContextualKeywordsE2ETests
                 (10, 0) == 0.00
               }
             {
-              return denom == 0 ? 0.00 : (n / denom rounded Floor to 2);
+              return denom == 0 ? 0.00 : (n / denom rounded Floor to 2)
             }
 
             pure Adjust(lease: Lease, side: Side): Lease
@@ -51,7 +51,7 @@ public sealed class TernaryAndContextualKeywordsE2ETests
                 (Lease { Floor: 1, Ceiling: 10.00 }, Side.Home) == Lease { Floor: 1, Ceiling: 10.00 }
               }
             {
-              return side == Side.Away ? lease with { Floor: lease.Floor + 1 } : lease;
+              return side == Side.Away ? lease with { Floor: lease.Floor + 1 } : lease
             }
             """;
 
@@ -72,7 +72,7 @@ public sealed class TernaryAndContextualKeywordsE2ETests
                 (2) == 5.00
               }
             {
-              return divisor == 0 ? 42.00 : (10 / divisor rounded HalfUp to 2);
+              return divisor == 0 ? 42.00 : (10 / divisor rounded HalfUp to 2)
             }
             """;
 
@@ -103,7 +103,7 @@ public sealed class TernaryAndContextualKeywordsE2ETests
               return match c {
                 Choice.Card when (outer) => 1
                 _ => 0
-              };
+              }
             }
             """;
 
@@ -133,7 +133,7 @@ public sealed class TernaryAndContextualKeywordsE2ETests
               return match c {
                 Choice.Ready when when - 1 > 0 => 1
                 _ => 0
-              };
+              }
             }
             """;
 
@@ -164,7 +164,7 @@ public sealed class TernaryAndContextualKeywordsE2ETests
                 Choice.Card(gate) when => 1
                 Choice.Ready when when (-x > 0) => 2
                 _ => 0
-              };
+              }
             }
             """;
 

@@ -33,8 +33,8 @@ public class RefactoringEdgeCaseTests
 
             pure Use(h: Holder): UnknownReturn
             {
-              let x = UnknownFunction(h);
-              return Unknown.Qualified.Thing(x);
+              let x = UnknownFunction(h)
+              return Unknown.Qualified.Thing(x)
             }
             """;
         var workspace = Workspace(("file:///u.trulic", source));
@@ -66,7 +66,7 @@ public class RefactoringEdgeCaseTests
                 Red => return "stop"
                 Green => return "go"
                 _ => return "?"
-              };
+              }
             }
             """;
         var workspace = Workspace(("file:///m.trulic", source));
@@ -100,7 +100,7 @@ public class RefactoringEdgeCaseTests
               match anything {
                 Red => return "ambiguous"
                 _ => return "?"
-              };
+              }
             }
             """;
         var workspace = Workspace(("file:///a.trulic", source));
@@ -152,7 +152,7 @@ public class RefactoringEdgeCaseTests
                   return match x {
                     Active => 1
                     _ => 0
-                  };
+                  }
                 }
                 """));
         var graph = workspace.GetSymbolGraph();
@@ -181,7 +181,7 @@ public class RefactoringEdgeCaseTests
               return match x {
                 Active => 1
                 _ => 0
-              };
+              }
             }
             """));
         var graph = workspace.GetSymbolGraph();
@@ -212,7 +212,7 @@ public class RefactoringEdgeCaseTests
               return match {{subject}} {
                 {{arm}} => 1
                 _ => 0
-              };
+              }
             }
             """));
         var graph = workspace.GetSymbolGraph();
@@ -267,7 +267,7 @@ public class RefactoringEdgeCaseTests
               return match e {
                 Nope => 1
                 Unexpected { Extern: x, ExceptionType: t, Detail: d } => 2
-              };
+              }
             }
             """),
             ("file:///b.trulic", """
@@ -303,7 +303,7 @@ public class RefactoringEdgeCaseTests
                 (Red, true) => 2
                 (Green, _) => 1
                 (_, _) => 0
-              };
+              }
             }
             """));
         var graph = workspace.GetSymbolGraph();
@@ -338,7 +338,7 @@ public class RefactoringEdgeCaseTests
                 }
               }
             {
-              return 0;
+              return 0
             }
             """));
         var graph = workspace.GetSymbolGraph();
@@ -363,7 +363,7 @@ public class RefactoringEdgeCaseTests
               return xs.any(s => match s {
                 Active => true
                 _ => false
-              });
+              })
             }
             """));
         var graph = workspace.GetSymbolGraph();
@@ -380,7 +380,7 @@ public class RefactoringEdgeCaseTests
 
             pure Read(thing: Mystery): String
             {
-              return thing.SomeField.Nested;
+              return thing.SomeField.Nested
             }
             """;
         var workspace = Workspace(("file:///mem.trulic", source));
@@ -401,7 +401,7 @@ public class RefactoringEdgeCaseTests
 
             pure Touch(thing: Mystery): Mystery
             {
-              return thing with { Whatever: 1, Deep.Path: 2 };
+              return thing with { Whatever: 1, Deep.Path: 2 }
             }
             """;
         var workspace = Workspace(("file:///w.trulic", source));
@@ -506,7 +506,7 @@ public class RefactoringEdgeCaseTests
 
         pure Open(name: String, code: String): Account
         {
-          return Account { Owner: name };
+          return Account { Owner: name }
         }
         """;
 
@@ -576,7 +576,7 @@ public class RefactoringEdgeCaseTests
                 (o) == o.Amount
               }
             {
-              return 0;
+              return 0
             }
             """));
 
@@ -630,7 +630,7 @@ public class RefactoringEdgeCaseTests
         /// A documented function.
         pure Snap(input: Alias): Alias
         {
-          return input;
+          return input
         }
         """;
 
@@ -751,9 +751,9 @@ public class RefactoringEdgeCaseTests
 
         pure Combine(pair: Pair, items: List<Integer>, idx: Integer): Integer
         {
-          let annotated: Integer = pair.First;
-          let built = Pair { First: 1, Second: 2 };
-          return -items[idx] + annotated;
+          let annotated: Integer = pair.First
+          let built = Pair { First: 1, Second: 2 }
+          return -items[idx] + annotated
         }
         """;
 
@@ -924,12 +924,12 @@ public class RefactoringEdgeCaseTests
             Items[0].Qty: 5,
             Items[idx].Price: 9.99,
             Owner: "changed",
-          };
+          }
         }
 
         pure Names(carts: List<Cart>): List<String>
         {
-          return carts.map(c => c.Owner);
+          return carts.map(c => c.Owner)
         }
         """;
 
@@ -980,7 +980,7 @@ public class RefactoringEdgeCaseTests
 
         pure Format(c: Currency): String
         {
-          return c;
+          return c
         }
         """;
 
@@ -995,7 +995,7 @@ public class RefactoringEdgeCaseTests
 
         pure Show(w: Wallet): String
         {
-          return P.Format(w.Denomination);
+          return P.Format(w.Denomination)
         }
         """;
 
@@ -1076,11 +1076,11 @@ public class RefactoringEdgeCaseTests
           let graded = match score {
             >= 50 => Grade.Pass
             _ => Grade.Fail
-          };
-          let chosen = if (score > 0) { score } else { bonus };
-          let listed = [score, bonus, 0];
-          let opt = Some(score);
-          return chosen + bonus;
+          }
+          let chosen = score > 0 ? score : bonus
+          let listed = [score, bonus, 0]
+          let opt = Some(score)
+          return chosen + bonus
         }
         """;
 
@@ -1171,19 +1171,19 @@ public class RefactoringEdgeCaseTests
 
         pure Make(label: String): Box
         {
-          return Box { Lid: Stage.Open, Label: label };
+          return Box { Lid: Stage.Open, Label: label }
         }
 
         pure Inspect(crate: Crate): String
         {
-          let viaCall = Make("x") with { Label: "made" };
-          let viaMember = crate.Inner with { Label: "nested" };
-          let viaConstruct = Box { Lid: Stage.Sealed, Label: "c" } with { Label: "built" };
-          let chained = viaCall with { Label: "again" };
+          let viaCall = Make("x") with { Label: "made" }
+          let viaMember = crate.Inner with { Label: "nested" }
+          let viaConstruct = Box { Lid: Stage.Sealed, Label: "c" } with { Label: "built" }
+          let chained = viaCall with { Label: "again" }
           match Make("y").Lid {
             Open => return "open"
             Sealed => return "sealed"
-          };
+          }
         }
         """;
 
@@ -1229,7 +1229,7 @@ public class RefactoringEdgeCaseTests
             Signal.Go => return "go"
             Signal.Stop(why) => return why
             _ => return "?"
-          };
+          }
         }
         """;
 
@@ -1260,9 +1260,9 @@ public class RefactoringEdgeCaseTests
 
         pure Total(price: Decimal, quantity: Decimal): Decimal
         {
-          let subtotal = price * quantity;
-          let withTax = subtotal * 1.25;
-          return subtotal + withTax;
+          let subtotal = price * quantity
+          let withTax = subtotal * 1.25
+          return subtotal + withTax
         }
         """;
 
@@ -1339,8 +1339,8 @@ public class RefactoringEdgeCaseTests
 
             pure Process(data: List<Integer>): {{result}}
             {
-              let mystery = {{initializer}};
-              return {{expression}};
+              let mystery = {{initializer}}
+              return {{expression}}
             }
             """;
         var workspace = Workspace(("file:///untypable.trulic", source));
@@ -1388,7 +1388,7 @@ public class RefactoringEdgeCaseTests
                 it(a, b) == it(b, a)
               }
             {
-              return a + b;
+              return a + b
             }
             """;
         var workspace = Workspace(("file:///it.trulic", source));
@@ -1413,10 +1413,10 @@ public class RefactoringEdgeCaseTests
                 it(a, b) == it(b, a)
               }
             {
-              return a + b;
+              return a + b
             }
             pure Caller(): Integer {
-              return Sum(1, 2);
+              return Sum(1, 2)
             }
             """;
         var workspace = Workspace(("file:///itrename.trulic", source));

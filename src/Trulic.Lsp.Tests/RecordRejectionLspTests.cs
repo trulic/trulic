@@ -40,9 +40,9 @@ public class RecordRejectionLspTests
           }
         {
           if (balance < 0) {
-            reject Account.Negative;
+            reject Account.Negative
           }
-          return balance;
+          return balance
         }
 
         pure Post(total: Integer): Integer
@@ -53,9 +53,9 @@ public class RecordRejectionLspTests
           }
         {
           if (total < 0) {
-            reject Overdrawn;
+            reject Overdrawn
           }
-          return total;
+          return total
         }
         """;
 

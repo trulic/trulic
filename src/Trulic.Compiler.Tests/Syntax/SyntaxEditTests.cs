@@ -14,11 +14,11 @@ public class SyntaxEditTests
         pure F(x: Integer): Integer
           check x > 0 rejects E
         {
-          let a = 1;
-          let b = 2;
+          let a = 1
+          let b = 2
 
-          let c = 3;
-          return a;
+          let c = 3
+          return a
         }
 
         """;
@@ -92,7 +92,7 @@ public class SyntaxEditTests
     [Fact]
     public void An_ast_record_finds_the_node_it_was_parsed_from()
     {
-        const string source = "module M\npure F(a: Boolean, b: Boolean, c: Boolean): Boolean\n  check a && b && c rejects E\n{ return a; }\n";
+        const string source = "module M\npure F(a: Boolean, b: Boolean, c: Boolean): Boolean\n  check a && b && c rejects E\n{ return a }\n";
         var (module, _, tree) = TrulicParser.TryParseWithTree(source);
         var outer = (BinaryExpressionSyntax)((FunctionDeclarationSyntax)module!.Declarations[0]).Checks[0].Condition!;
         var inner = (BinaryExpressionSyntax)outer.Left!;
@@ -106,7 +106,7 @@ public class SyntaxEditTests
     [Fact]
     public void A_documented_declaration_is_found_from_its_keyword()
     {
-        const string source = "module M\n/// About F.\npure F(x: Integer): Integer\n  /// About the rows.\n  verify \"v\" { (1) == 1 }\n{ return x; }\n";
+        const string source = "module M\n/// About F.\npure F(x: Integer): Integer\n  /// About the rows.\n  verify \"v\" { (1) == 1 }\n{ return x }\n";
         var (module, _, tree) = TrulicParser.TryParseWithTree(source);
         var function = (FunctionDeclarationSyntax)module!.Declarations[0];
 
@@ -122,7 +122,7 @@ public class SyntaxEditTests
     [Fact]
     public void The_covering_node_keeps_the_parentheses_an_ast_span_cuts()
     {
-        const string source = "module M\npure F(a: Boolean, b: Boolean): Boolean\n  check (a) && b rejects E\n{ return a; }\n";
+        const string source = "module M\npure F(a: Boolean, b: Boolean): Boolean\n  check (a) && b rejects E\n{ return a }\n";
         var (module, _, tree) = TrulicParser.TryParseWithTree(source);
         var condition = (BinaryExpressionSyntax)((FunctionDeclarationSyntax)module!.Declarations[0]).Checks[0].Condition!;
         var start = tree.GetOffset(condition.Left!.Location);
@@ -179,7 +179,7 @@ public class SyntaxEditTests
     [MemberData(nameof(LineBreaks))]
     public void A_removal_refuses_the_doc_comment_of_a_declaration(string lineBreak)
     {
-        var tree = Parse("module M\n/// keep this\npure F(): Integer { return 1; }\n", lineBreak);
+        var tree = Parse("module M\n/// keep this\npure F(): Integer { return 1 }\n", lineBreak);
         var declaration = tree.Root.DescendantNodes().Single(n => n.Kind == SyntaxKind.FunctionDeclaration);
 
         Assert.Null(SyntaxEdits.Remove(declaration));
@@ -241,8 +241,8 @@ public class SyntaxEditTests
     }
 
     [Theory]
-    [InlineData("module M /* a\n*/ /* b */ pure F(): Integer { return 1; }", "/* b */")]
-    [InlineData("module M /* a */ // b\npure F(): Integer { return 1; }", "// b")]
+    [InlineData("module M /* a\n*/ /* b */ pure F(): Integer { return 1 }", "/* b */")]
+    [InlineData("module M /* a */ // b\npure F(): Integer { return 1 }", "// b")]
     [InlineData("module M /* a\n*/ /* b */", "/* b */")]
     public void The_line_end_comes_after_each_comment_of_a_run(string source, string lastComment)
     {

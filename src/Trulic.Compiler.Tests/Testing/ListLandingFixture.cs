@@ -138,11 +138,11 @@ internal static class MapReceiverFixture
         pure Direct(o: Other): Integer rejects E.Bad
           verify "directOk" { (Other(Map { "a": 1 })) == 2 }
           verify "directBad" { (Other(Map { "b": 1 })) rejects E.Bad }
-        { let p: Prices = o.set("b", 2); return p.Length; }
+        { let p: Prices = o.set("b", 2); return p.Length }
         pure Branch(o: Other, q: Other, flag: Boolean): Integer rejects E.Bad
           verify "leftOk" { (Other(Map { "a": 1 }), Other(Map { "b": 1 }), true) == 2 }
           verify "rightBad" { (Other(Map { "a": 1 }), Other(Map { "b": 1 }), false) rejects E.Bad }
-        { let p: Prices = (if (flag) { o } else { q }).set("b", 2); return p.Length; }
+        { let p: Prices = (flag ? o : q).set("b", 2); return p.Length }
         """;
 
     internal static readonly string[] Forms = ["direct", "if", "match", "table", "chain", "mixed"];

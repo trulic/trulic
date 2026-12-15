@@ -44,7 +44,7 @@ public class CallerRowGatingTests
               }
             pure G(x: Integer): Integer
               verify "g" { (1) == 1 }
-            { return x; }
+            { return x }
             """;
         var module = Parse(source);
         Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module.Module]).Diagnostics,
@@ -86,7 +86,7 @@ public class CallerRowGatingTests
             module SuggestionLoss
             pure F(x: Rational, flag: Boolean): Rational
               verify "zero" { (1, false) == 0 }
-            { if (flag) { return x rounded Floor to {{precision}}; } return 0; }
+            { if (flag) { return x rounded Floor to {{precision}} } return 0 }
             """);
         Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module.Module]).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -314,7 +314,7 @@ public class CallerRowGatingTests
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         string Source(int copies) => "module Edit.Owners\nerror Fault { Bad }\n"
             + string.Join("\n", Enumerable.Repeat(declaration.Replace("rejects Bad", "rejects Fault.Bad", System.StringComparison.Ordinal), copies))
-            + "\npure F(): Integer verify \"ok\" { () == 1 } { return 1; }\n";
+            + "\npure F(): Integer verify \"ok\" { () == 1 } { return 1 }\n";
         workspace.OpenDocument(uri, Source(1));
         await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
         workspace.UpdateDocument(uri, Source(count));
@@ -343,8 +343,8 @@ public class CallerRowGatingTests
             pure Other(flag: Boolean): Integer
               verify "other" { (false) == 0 }
             {
-              if (flag) { return 1; }
-              return 0;
+              if (flag) { return 1 }
+              return 0
             }
             """;
         const string appSource = """
@@ -356,7 +356,7 @@ public class CallerRowGatingTests
                 (1) == 1
                 (10) rejects Fault.Bad
               }
-            { let item = Item(n); return n; }
+            { let item = Item(n); return n }
             """;
         const string sentinel = "TRULIC3005: Other: then branch of `if (flag)` (line 8) is reached by no verify row. "
             + "The inputs (flag = true) reach it: `trulic compile fix` adds the row `(true) == ___`, and the expected value is yours to state";
@@ -399,12 +399,12 @@ public class CallerRowGatingTests
           }
         {
           if (n < 0) {
-            return 0;
+            return 0
           }
           if (n > 100) {
-            return 100;
+            return 100
           }
-          return n;
+          return n
         }
 
         pure Other(n: Integer): Integer
@@ -413,9 +413,9 @@ public class CallerRowGatingTests
           }
         {
           if (n > 9) {
-            return 9;
+            return 9
           }
-          return n;
+          return n
         }
         """;
 
@@ -429,7 +429,7 @@ public class CallerRowGatingTests
             (-3) == 0
           }
         {
-          return Clamp(n);
+          return Clamp(n)
         }
         """;
 
@@ -501,8 +501,8 @@ public class CallerRowGatingTests
 
     private static async Task PartialCallbacksAsync(bool closeCallee, bool rejectRecheck, int finalRace = 0, int wrongPopulation = 0)
     {
-        const string dependency = "module Gate.Dependency\npure Normalize(n: Integer): Integer verify \"own\" { (5) == 5 } { return n; }";
-        const string sentinelSource = "module Gate.Sentinel\npure Sentinel(flag: Boolean): Integer verify \"own\" { (false) == 0 } { if (flag) { return 1; } return 0; }";
+        const string dependency = "module Gate.Dependency\npure Normalize(n: Integer): Integer verify \"own\" { (5) == 5 } { return n }";
+        const string sentinelSource = "module Gate.Sentinel\npure Sentinel(flag: Boolean): Integer verify \"own\" { (false) == 0 } { if (flag) { return 1 } return 0 }";
         const string sentinelOwed = "TRULIC3005 (2,81): Sentinel: then branch of `if (flag)` (line 2) is reached by no verify row. The inputs (flag = true) reach it: `trulic compile fix` adds the row `(true) == ___`, and the expected value is yours to state";
         var lib = Parse(Lib.Replace("module Gate.Lib", "module Gate.Lib\nimport Gate.Dependency { Normalize }", System.StringComparison.Ordinal)
             .Replace("return n;", "return Normalize(n);", System.StringComparison.Ordinal));
@@ -800,12 +800,12 @@ public class CallerRowGatingTests
           }
         {
           if (n > 1) {
-            return true;
+            return true
           }
           if (n < -5) {
-            return true;
+            return true
           }
-          return false;
+          return false
         }
 
         union Door {

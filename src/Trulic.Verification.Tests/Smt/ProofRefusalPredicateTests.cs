@@ -41,7 +41,7 @@ pure Double(n: Integer): Integer
     (n) == n + n
   }
 {
-  return n * 2;
+  return n * 2
 }
 ");
         Assert.Null(r);
@@ -58,7 +58,7 @@ pure Clamp(x: Integer): Integer
     (x) >= 0
   }
 {
-  if (x < 0) { return 0; } else { return x; }
+  if (x < 0) { return 0 } else { return x }
 }
 ");
         Assert.Null(r);
@@ -75,7 +75,7 @@ pure Scale(x: Decimal, factor: Decimal): Decimal
     (x, 1.0) == x
   }
 {
-  return x * factor;
+  return x * factor
 }
 ");
         Assert.Null(r);
@@ -92,7 +92,7 @@ pure DivByOne(x: Decimal): Decimal
     (x) == x
   }
 {
-  return x / 1.0;
+  return x / 1.0
 }
 ");
         Assert.Null(r);
@@ -109,7 +109,7 @@ pure IsPositive(n: Integer): Boolean
     (n) == n > 0
   }
 {
-  return n > 0;
+  return n > 0
 }
 ");
         Assert.Null(r);
@@ -132,7 +132,7 @@ pure Half(x: Decimal): Decimal
     (x) == x / 2.0
   }
 {
-  return x;
+  return x
 }
 ");
         Assert.Null(r);
@@ -149,7 +149,7 @@ pure Split(total: Decimal, n: Decimal): Decimal
     (total, 2.0) >= 0
   }
 {
-  return total / n;
+  return total / n
 }
 ");
         Assert.Null(r);
@@ -166,7 +166,7 @@ pure Split(total: Decimal, n: Decimal): Decimal
     (total, 2.0) >= 0
   }
 {
-  return total / n rounded HalfUp to 2;
+  return total / n rounded HalfUp to 2
 }
 ");
         Assert.Null(r);
@@ -183,7 +183,7 @@ pure Identity(x: Decimal): Decimal
     (x) == x / 3.0 rounded Floor to 2
   }
 {
-  return x;
+  return x
 }
 ");
         Assert.Null(r);
@@ -197,7 +197,7 @@ module Test.Refuse
 
 pure Round2(x: Decimal): Decimal
 {
-  return x / 3.0 rounded HalfUp to 2;
+  return x / 3.0 rounded HalfUp to 2
 }
 
 pure Outer(x: Decimal): Decimal
@@ -205,7 +205,7 @@ pure Outer(x: Decimal): Decimal
     (x) == x
   }
 {
-  return Round2(x);
+  return Round2(x)
 }
 ");
         Assert.Null(r);
@@ -227,7 +227,7 @@ pure Echo(n: Integer): Integer
     (n) == n
   }
 {
-  return Hash(n);
+  return Hash(n)
 }
 ");
         Assert.NotNull(r);
@@ -252,9 +252,9 @@ pure Mixed(n: Decimal): Decimal
     (n) == n
   }
 {
-  let half = n / 2.0;
-  let h = Hash(1);
-  return half;
+  let half = n / 2.0
+  let h = Hash(1)
+  return half
 }
 ");
         Assert.NotNull(r);
@@ -332,7 +332,7 @@ pure Bump(c: Cart, n: Decimal): Cart
 {
   return c with {
     Total: Opaque(c.Total),
-  };
+  }
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -353,7 +353,7 @@ pure Build(x: Decimal, n: Decimal): Cart
     (x, 1.0) == Cart { Total: x }
   }
 {
-  return Cart { Total: Opaque(x) };
+  return Cart { Total: Opaque(x) }
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -370,7 +370,7 @@ pure Pick(x: Decimal, n: Decimal, flag: Boolean): Decimal
     (x, 1.0, true) == x
   }
 {
-  if (flag) { return Opaque(x); } else { return x; }
+  if (flag) { return Opaque(x) } else { return x }
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -487,7 +487,7 @@ pure Pick(n: Integer): Integer
               return match n {
                 _ => 1
                 5 when Hash(n) > 0 => 2
-              };
+              }
             }
             """);
         var hir = HirBinder.Bind(module, [module]);
@@ -523,9 +523,9 @@ pure Pick(n: Integer): Integer
             {
               match n {
                 0 => return 1
-                _ => if (n < 0) { return 1; } else { return Hash(n); }
-              };
-              return 1;
+                _ => if (n < 0) { return 1 } else { return Hash(n) }
+              }
+              return 1
             }
             """);
         var hir = HirBinder.Bind(module, [module]);
@@ -551,7 +551,7 @@ pure Tally(x: Decimal, n: Decimal): List<Decimal>
     (x, 1.0) == [x]
   }
 {
-  return [Opaque(x)];
+  return [Opaque(x)]
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -569,7 +569,7 @@ pure Apply(xs: List<Decimal>, n: Decimal): List<Decimal>
     (xs, 1.0) == xs
   }
 {
-  return xs.map(x => Opaque(x));
+  return xs.map(x => Opaque(x))
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -590,7 +590,7 @@ pure F(c: Cart, n: Decimal): Decimal
     (c, 1.0) == c.Total
   }
 {
-  return (c with { Total: Opaque(c.Total) }).Total;
+  return (c with { Total: Opaque(c.Total) }).Total
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -607,7 +607,7 @@ pure F(x: Decimal, n: Decimal): Decimal
     (x, 1.0) == 0.0 - x
   }
 {
-  return -(Opaque(x));
+  return -(Opaque(x))
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -619,14 +619,14 @@ pure F(x: Decimal, n: Decimal): Decimal
         var r = Check(@"
 module Test.Refuse
 
-pure Identity(d: Decimal): Decimal { return d; }
+pure Identity(d: Decimal): Decimal { return d }
 
 pure F(x: Decimal, n: Decimal): Decimal
   verify ""thread"" forall (x) {
     (x, 1.0) == x
   }
 {
-  return Identity(Opaque(x));
+  return Identity(Opaque(x))
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -648,8 +648,8 @@ pure F(x: Decimal, n: Decimal): Decimal
     (x, 2.0) == x
   }
 {
-  let half = Opaque(x);
-  return half;
+  let half = Opaque(x)
+  return half
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -668,7 +668,7 @@ pure F(x: Decimal, n: Decimal): Decimal
     (x, 2.0) == x
   }
 {
-  if (Opaque(x) > 0.0) { return x; } else { return x; }
+  if (Opaque(x) > 0.0) { return x } else { return x }
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -685,7 +685,7 @@ pure F(x: Decimal, n: Decimal): Decimal
     (x, 2.0) == x
   }
 {
-  if (x > 0.0) { return x; } else { return Opaque(x); }
+  if (x > 0.0) { return x } else { return Opaque(x) }
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -708,9 +708,9 @@ pure F(x: Decimal, n: Decimal): Decimal
   }
 {
   if (x < 0.0) {
-    reject F_Error.Bad(Opaque(x));
+    reject F_Error.Bad(Opaque(x))
   }
-  return x;
+  return x
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -733,7 +733,7 @@ pure F(x: Decimal, n: Decimal): Decimal
     (x, 1.0) == x
   }
 {
-  return x;
+  return x
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -755,7 +755,7 @@ pure Id(n: Integer): Integer
     (n) == n
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Null(r);
@@ -777,7 +777,7 @@ pure F(x: Decimal, n: Decimal): Decimal
     (x, 1.0) == x
   }
 {
-  return Opaque(x) / 1.0;
+  return Opaque(x) / 1.0
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -800,7 +800,7 @@ pure F(x: Decimal): Decimal
     (x) == x
   }
 {
-  return x / 1.00;
+  return x / 1.00
 }
 ");
         Assert.Null(r);
@@ -822,7 +822,7 @@ pure F(x: Decimal): Decimal
     (x) == x
   }
 {
-  return x / 1.5;
+  return x / 1.5
 }
 ");
         Assert.Null(r);
@@ -848,7 +848,7 @@ pure GetTotal(c: Cart): Decimal
     (c) == c.Total
   }
 {
-  return c.Total;
+  return c.Total
 }
 ");
         Assert.Null(r);
@@ -867,7 +867,7 @@ pure Bump(c: Cart, n: Decimal): Cart
     (c, 0.0) == c
   }
 {
-  return c with { Total: c.Total + n };
+  return c with { Total: c.Total + n }
 }
 ");
         Assert.Null(r);
@@ -886,7 +886,7 @@ pure Build(n: Integer): Box
     (n) == Box { Value: n }
   }
 {
-  return Box { Value: n };
+  return Box { Value: n }
 }
 ");
         Assert.Null(r);
@@ -905,7 +905,7 @@ pure Wrap(n: Integer): Option<Integer>
     (n) == Some(n)
   }
 {
-  return Some(n);
+  return Some(n)
 }
 ");
         Assert.Null(r);
@@ -922,7 +922,7 @@ pure Tally(n: Integer): List<Integer>
     (n) == [n]
   }
 {
-  return [n];
+  return [n]
 }
 ");
         Assert.Null(r);
@@ -940,7 +940,7 @@ pure Clamp(x: Integer): Integer
     (x) >= 0
   }
 {
-  if (x < 0) { return 0; } else { return x; }
+  if (x < 0) { return 0 } else { return x }
 }
 ");
         Assert.Null(r);
@@ -957,8 +957,8 @@ pure Twice(n: Integer): Integer
     (n) == n + n
   }
 {
-  let t = n + n;
-  return t;
+  let t = n + n
+  return t
 }
 ");
         Assert.Null(r);
@@ -972,14 +972,14 @@ pure Twice(n: Integer): Integer
         var r = Check(@"
 module Test.Accept
 
-pure Helper(n: Integer): Integer { return n + 1; }
+pure Helper(n: Integer): Integer { return n + 1 }
 
 pure Outer(n: Integer): Integer
   verify ""outer"" forall (n) {
     (n) >= n
   }
 {
-  return Helper(n);
+  return Helper(n)
 }
 ");
         Assert.Null(r);
@@ -1009,11 +1009,11 @@ pure F(x: Decimal, n: Decimal, c: Choice): Decimal
     (x, 1.0, Choice.Yes) == x
   }
 {
-  let y = Opaque(x);
+  let y = Opaque(x)
   return match c {
     Choice.Yes => y
     Choice.No => y
-  };
+  }
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -1030,7 +1030,7 @@ pure F(x: Decimal, n: Decimal): Option<Decimal>
     (x, 1.0) == Some(x)
   }
 {
-  return Some(Opaque(x));
+  return Some(Opaque(x))
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -1047,7 +1047,7 @@ pure F(x: Decimal, n: Decimal): List<Decimal>
     (x, 1.0) == [x]
   }
 {
-  return [Opaque(x)];
+  return [Opaque(x)]
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -1064,7 +1064,7 @@ pure F(x: Decimal, n: Decimal, flag: Boolean): Decimal
     (x, 1.0, true) == x
   }
 {
-  if (flag) { return x; } else { return Opaque(x); }
+  if (flag) { return x } else { return Opaque(x) }
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -1090,7 +1090,7 @@ pure F(n: Integer): Integer
     (n) == n
   }
 {
-  return Other.Hash(n);
+  return Other.Hash(n)
 }
 ");
         Assert.NotNull(r);
@@ -1113,7 +1113,7 @@ pure F(items: List<Decimal>, n: Decimal): Decimal
     (items, 1.0) == items.first()
   }
 {
-  return [Opaque(n)][0];
+  return [Opaque(n)][0]
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -1130,7 +1130,7 @@ pure F(items: List<Decimal>, n: Integer): Decimal
     (items, 1) == items.first()
   }
 {
-  return items[Opaque(n)];
+  return items[Opaque(n)]
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -1151,7 +1151,7 @@ pure First(items: List<Integer>): Integer
     (items) == items.first()
   }
 {
-  return items[0];
+  return items[0]
 }
 ");
         Assert.Null(r);
@@ -1175,7 +1175,7 @@ pure Fee(zip: String, x: Decimal, n: Decimal): Decimal
   return table (zip) {
     (""90210"") => Opaque(x)
     (_) => 0.0
-  };
+  }
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -1195,7 +1195,7 @@ pure Fee(zip: String): Decimal
   return table (zip) {
     (""90210"") => 15.0
     (_) => 10.0
-  };
+  }
 }
 ");
         Assert.Null(r);
@@ -1223,7 +1223,7 @@ pure Fee(zip: String): Decimal
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """);
         AssertRefusedAtTheOpaqueCall(r);
@@ -1240,7 +1240,7 @@ pure Fee(zip: String): Decimal
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """);
         Assert.NotNull(r);
@@ -1259,7 +1259,7 @@ pure Fee(zip: String): Decimal
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """);
         AssertRefusedAtTheOpaqueCall(r);
@@ -1276,7 +1276,7 @@ pure Fee(zip: String): Decimal
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """);
         AssertRefusedAtTheOpaqueCall(r);
@@ -1294,7 +1294,7 @@ pure Fee(zip: String): Decimal
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """);
         Assert.Null(r);
@@ -1316,7 +1316,7 @@ pure Fee(zip: String): Decimal
                 (b, n) == b
               }
             {
-              return b with { Items[0]: Opaque(n) };
+              return b with { Items[0]: Opaque(n) }
             }
             """);
         AssertRefusedAtTheOpaqueCall(r);
@@ -1337,7 +1337,7 @@ pure Fee(zip: String): Decimal
                 (b, n) == b
               }
             {
-              return b with { Items[Opaque(n)]: n };
+              return b with { Items[Opaque(n)]: n }
             }
             """);
         AssertRefusedAtTheOpaqueCall(r);
@@ -1350,11 +1350,11 @@ pure Fee(zip: String): Decimal
             module Test.AST
 
             pure F(n: Integer): Integer
-              verify "p" forall (n) where (if (Opaque(n)) { n } else { n }) == n {
+              verify "p" forall (n) where (Opaque(n) ? n : n) == n {
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """);
         AssertRefusedAtTheOpaqueCall(r);
@@ -1367,11 +1367,11 @@ pure Fee(zip: String): Decimal
             module Test.AST
 
             pure F(n: Integer): Integer
-              verify "p" forall (n) where (if (n > 0) { Opaque(n) } else { n }) == n {
+              verify "p" forall (n) where (n > 0 ? Opaque(n) : n) == n {
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """);
         AssertRefusedAtTheOpaqueCall(r);
@@ -1384,11 +1384,11 @@ pure Fee(zip: String): Decimal
             module Test.AST
 
             pure F(n: Integer): Integer
-              verify "p" forall (n) where (if (n > 0) { n } else { Opaque(n) }) == n {
+              verify "p" forall (n) where (n > 0 ? n : Opaque(n)) == n {
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """);
         AssertRefusedAtTheOpaqueCall(r);
@@ -1412,8 +1412,8 @@ pure F(x: Decimal, n: Decimal): Decimal
     (x, 1.0) == x
   }
 {
-  emit Computed.Done(Opaque(x));
-  return x;
+  emit Computed.Done(Opaque(x))
+  return x
 }
 ");
         AssertRefusedAtTheOpaqueCall(r);
@@ -1451,7 +1451,7 @@ pure F(x: Decimal, n: Decimal): Decimal
                 (d) == d
               }
             {
-              return d;
+              return d
             }
             """);
 
@@ -1590,7 +1590,7 @@ pure Thirds(m: Map<String, {{type}}>): Rational
     (m) >= 0
   }
 {
-  return m.sum(kv => {{division}});
+  return m.sum(kv => {{division}})
 }
 """;
 

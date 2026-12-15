@@ -82,7 +82,7 @@ public class PatternGrammarParserTests
         const string source = """
             module Test.SignedFormat
             pure Pick(n: Integer): Integer {
-              return match n { -1 => 5, _ => 7 };
+              return match n { -1 => 5, _ => 7 }
             }
             """;
 
@@ -231,7 +231,7 @@ public class PatternGrammarParserTests
 
             pure F(n: Integer): Integer {
               {{statement}}
-              return n;
+              return n
             }
             """);
         Assert.NotEmpty(diagnostics);
@@ -269,7 +269,7 @@ public class PatternGrammarParserTests
                 (P { X: 1 }) is { X: 1 }
               }
             {
-              return p;
+              return p
             }
             """);
         Assert.NotNull(module);

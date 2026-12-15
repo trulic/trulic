@@ -47,7 +47,7 @@ pure DiscountedTotal(order: Order, rate: Rate): Money
     (Order.Draft, 0.10) == 108.00
   }
 {
-  return ApplyDiscount(order, rate);
+  return ApplyDiscount(order, rate)
 }
 
 // -----------------------------------------------------------------------------
@@ -92,11 +92,11 @@ contextual SubmitOrder(order: Order): Order
         OrderId: order.Id,
         CustomerId: order.CustomerId,
         At: Moment,
-      };
-      return order with { Status: OrderStatus.Submitted };
+      }
+      return order with { Status: OrderStatus.Submitted }
     }
     _ => reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Submitted" }
-  };
+  }
 }
 
 // -----------------------------------------------------------------------------

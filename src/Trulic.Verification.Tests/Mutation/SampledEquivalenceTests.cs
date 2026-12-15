@@ -22,7 +22,7 @@ public class SampledEquivalenceTests
     [Fact]
     public void WitnessValueWithoutSourceSyntax_HasANonEmptyDisplayOnlyForm()
     {
-        var module = TrulicParser.Parse("module Probe.Display pure F(id: Uuid): Uuid { return id; }");
+        var module = TrulicParser.Parse("module Probe.Display pure F(id: Uuid): Uuid { return id }");
         var hir = HirBinder.Bind(module, [module]);
         var function = Assert.Single(hir.DeclarationsOf<BoundFunctionDecl>());
         var shown = Assert.Single(EquivalenceWitness.NamedValues(function, hir.Analysis,
@@ -35,7 +35,7 @@ public class SampledEquivalenceTests
     public void RejectionOutcome_DisplaysTheObservedDecimalPayload()
     {
         var module = TrulicParser.Parse("module Probe.Decimal error RateError { Off(Value: Decimal) } "
-            + "pure F(n: Integer): Integer rejects RateError { return n; }");
+            + "pure F(n: Integer): Integer rejects RateError { return n }");
         var analysis = ModuleAnalysis.Build(module, [module]);
         var function = Assert.Single(module.Declarations.OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>());
         var kind = Assert.Single(RejectionChannels.Of(function, analysis.RejectionDomains).Kinds);
@@ -51,7 +51,7 @@ public class SampledEquivalenceTests
     public void RejectionOutcome_DisplaysAPayloadWithoutClaimingSource()
     {
         var module = TrulicParser.Parse("module Probe.Display error E { Bad(Id: Uuid) } "
-            + "pure F(id: Uuid): Uuid rejects E { return id; }");
+            + "pure F(id: Uuid): Uuid rejects E { return id }");
         var analysis = ModuleAnalysis.Build(module, [module]);
         var function = Assert.Single(module.Declarations.OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>());
         var kind = Assert.Single(RejectionChannels.Of(function, analysis.RejectionDomains).Kinds);
@@ -68,7 +68,7 @@ public class SampledEquivalenceTests
     [Fact]
     public void ExceptionBeforeTheFirstDraw_RecordsOneLostAttemptThatTheRatchetReads()
     {
-        var module = TrulicParser.Parse("module Probe.LostSample pure Compute(n: Integer): Integer { return n; }");
+        var module = TrulicParser.Parse("module Probe.LostSample pure Compute(n: Integer): Integer { return n }");
         var hir = HirBinder.Bind(module, [module]);
         var function = Assert.Single(hir.DeclarationsOf<BoundFunctionDecl>());
 
@@ -356,7 +356,7 @@ public class SampledEquivalenceTests
               check n == 0.0 rejects Fault.Stop(BODY)
               verify "zero" { (0.0) == 0.0 }
               verify "stop" { (3.0) rejects Fault.Stop(3.0) }
-            { return n; }
+            { return n }
             """;
         var shared = Check(source, "(n * 2.0).toDecimalExact() / 2.0", "(n * 2.0).toDecimalExact() / 2.0", new RefusingProver());
         Assert.Equal(EquivalenceVerdict.EquivalentBySampling, shared.Verdict);
@@ -488,7 +488,7 @@ public class SampledEquivalenceTests
             pure Compute(n: Decimal): Rational
               rejects ExternFault
               verify "zero" { (0.0) == 0.0 }
-            { if (n == 0.0) { return 0.0; } return Magic(n); }
+            { if (n == 0.0) { return 0.0 } return Magic(n) }
             """);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([library, module]).Diagnostics,
             diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
@@ -509,20 +509,20 @@ public class SampledEquivalenceTests
             module Lib.Scope
             private pure Helper(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
-            { return n / 3.0; }
+            { return n / 3.0 }
             pure Route(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
-            { return Helper(n); }
+            { return Helper(n) }
             """);
         const string source = """
             module Probe.SampledScope
             import Lib.Scope { Route }
             private pure Helper(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
-            { return n / 4.0; }
+            { return n / 4.0 }
             pure Compute(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
-            { return TARGET(n); }
+            { return TARGET(n) }
             """;
         var original = TrulicParser.Parse(source.Replace("TARGET", "Route", StringComparison.Ordinal));
         var candidate = TrulicParser.Parse(source.Replace("TARGET", "Helper", StringComparison.Ordinal));
@@ -545,13 +545,13 @@ public class SampledEquivalenceTests
             error Fault { Stop(Value: Rational) }
             private pure Helper(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
-            { return n / 3.0; }
+            { return n / 3.0 }
             pure Route(n: Decimal): Rational
               rejects Fault
               check n == 0.0 rejects Fault.Stop(Helper(n))
               verify "zero" { (0.0) == 0.0 }
               verify "stop" { (3.0) rejects Fault.Stop(1.0) }
-            { return n; }
+            { return n }
             """);
         const string source = """
             module Probe.SampledPayload
@@ -609,7 +609,7 @@ public class SampledEquivalenceTests
             module Probe.SampledEquivalent
             pure Divide(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
-            { return n / 3.0; }
+            { return n / 3.0 }
             """);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
             diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);

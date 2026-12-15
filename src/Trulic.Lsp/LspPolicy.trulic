@@ -77,7 +77,7 @@ pure CompletionRendering(kind: CompletionKind): LspCompletionKind
     Field => LspCompletionKind.Field
     Variable => LspCompletionKind.Variable
     EnumMember => LspCompletionKind.EnumMember
-  };
+  }
 }
 
 /// How each outline construct renders as an LSP symbol kind: unions and
@@ -113,5 +113,5 @@ pure SymbolRendering(decl: OutlineDecl): LspSymbolKind
     Field => LspSymbolKind.Field
     Variant => LspSymbolKind.EnumMember
     Member => LspSymbolKind.EnumMember
-  };
+  }
 }

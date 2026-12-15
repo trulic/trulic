@@ -274,12 +274,12 @@ public sealed class DeadOutcomeRuleTests : IDisposable
           }
         {
           if (n < 0) {
-            return -1;
+            return -1
           } else {
             if (n >= 0) {
-              return 1;
+              return 1
             } else {
-              return 0;
+              return 0
             }
           }
         }
@@ -335,7 +335,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
                 (-1) rejects E.Negative
               }
             {
-              return n;
+              return n
             }
 
             pure F(n: Integer): Integer
@@ -346,9 +346,9 @@ public sealed class DeadOutcomeRuleTests : IDisposable
               }
             {
               if (Id(n) < 0) {
-                return 1;
+                return 1
               }
-              return 2;
+              return 2
             }
             """);
 
@@ -381,9 +381,9 @@ public sealed class DeadOutcomeRuleTests : IDisposable
               }
             {
               if (n < 0) {
-                reject E.Negative;
+                reject E.Negative
               }
-              return n;
+              return n
             }
 
             pure H(n: Integer): Integer
@@ -394,9 +394,9 @@ public sealed class DeadOutcomeRuleTests : IDisposable
               }
             {
               if (G(n) < 0) {
-                return 1;
+                return 1
               }
-              return 2;
+              return 2
             }
             """);
 
@@ -429,15 +429,15 @@ public sealed class DeadOutcomeRuleTests : IDisposable
               }
             {
               if (n < 0) {
-                return -1;
+                return -1
               } else {
                 if (n < 0) {
                   if (n > 5) {
-                    return 7;
+                    return 7
                   }
-                  return 0;
+                  return 0
                 }
-                return 1;
+                return 1
               }
             }
             """);
@@ -466,7 +466,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
                 _ when n >= 10 => 2
                 _ when n < 10 => 1
                 _ => 0
-              };
+              }
             }
             """);
 
@@ -644,7 +644,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
                 >= 10 => "big"
                 < 10 => "small"
                 _ => "never"
-              };
+              }
             }
             """);
 
@@ -721,15 +721,15 @@ public sealed class DeadOutcomeRuleTests : IDisposable
                       }
                     {
                       if (n < 0) {
-                        return -1;
+                        return -1
                       } else {
                         if (n < 0) {
                           if (n > 5) {
-                            return 7;
+                            return 7
                           }
-                          return 0;
+                          return 0
                         }
-                        return 1;
+                        return 1
                       }
                     }
                     """),
@@ -743,12 +743,12 @@ public sealed class DeadOutcomeRuleTests : IDisposable
                       }
                     {
                       if (n < 0) {
-                        return -1;
+                        return -1
                       }
                       if (n >= 0) {
-                        return 1;
+                        return 1
                       }
-                      return 0;
+                      return 0
                     }
                     """),
                 Spans("""
@@ -764,7 +764,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
                         _ when n >= 10 => 2
                         _ when n < 10 => 1
                         _ => 0
-                      };
+                      }
                     }
                     """)));
     }
@@ -829,12 +829,12 @@ public sealed class DeadOutcomeRuleTests : IDisposable
                   }
                 {
                   if (balance < 0) {
-                    reject Account.Negative;
+                    reject Account.Negative
                   }
                   if (balance < -5) {
-                    return 0;
+                    return 0
                   }
-                  return balance;
+                  return balance
                 }
 
                 pure Held(a: Account): Integer
@@ -843,9 +843,9 @@ public sealed class DeadOutcomeRuleTests : IDisposable
                   }
                 {
                   if (a.Balance < 0) {
-                    return 0;
+                    return 0
                   }
-                  return a.Balance;
+                  return a.Balance
                 }
                 """)));
     }

@@ -21,12 +21,12 @@ public class BareVariantReferenceTests
 
         pure Clear(h: Holder): Holder
         {
-          return Nothing;
+          return Nothing
         }
 
         pure Fill(n: Integer): Holder
         {
-          return if (n == 0) { Holds(n) } else { Holds { Slot: n } };
+          return n == 0 ? Holds(n) : Holds { Slot: n }
         }
 
         pure IsEmpty(h: Holder): Boolean
@@ -34,12 +34,12 @@ public class BareVariantReferenceTests
             (Nothing) == true
           }
         {
-          return h == Nothing;
+          return h == Nothing
         }
 
         pure Keep(Nothing: Holder): Holder
         {
-          return Nothing;
+          return Nothing
         }
         """;
 
@@ -50,7 +50,7 @@ public class BareVariantReferenceTests
 
         pure Use(n: Integer): Boolean
         {
-          return IsEmpty(Nothing);
+          return IsEmpty(Nothing)
         }
         """;
 
@@ -151,8 +151,8 @@ public class BareVariantReferenceTests
 
             pure Count(n: Integer): Integer
             {
-              let x = Nothing;
-              return n;
+              let x = Nothing
+              return n
             }
             {{(twoUnions ? "union Other {\n  Nothing\n}" : "")}}
             """);

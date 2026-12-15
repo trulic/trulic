@@ -100,7 +100,7 @@ public class SemanticTokensHandlerTests
         {
             "module Test",
             "module Test\ntype A: String\ntype B: Integer",
-            "pure Foo(x: Integer): Integer { return x; }",
+            "pure Foo(x: Integer): Integer { return x }",
             "module Test\nshape Order { Id: String }",
             "module Test\nunion Status { Draft Paid }",
             "module Test\nenum Channel { Web Store }",
@@ -157,7 +157,7 @@ public class SemanticTokensHandlerTests
             module Test.Tokens
 
             pure Greet(name: String): String {
-                return name;
+                return name
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -182,7 +182,7 @@ public class SemanticTokensHandlerTests
             module Test.Tokens
 
             pure Greet(name: String): String {
-                return name;
+                return name
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -212,7 +212,7 @@ public class SemanticTokensHandlerTests
             }
 
             pure Pick(): Channel {
-                return Channel.Web;
+                return Channel.Web
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -252,7 +252,7 @@ public class SemanticTokensHandlerTests
             }
 
             pure ReadDate(w: Wrapper): Date {
-                return w.Date;
+                return w.Date
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -276,7 +276,7 @@ public class SemanticTokensHandlerTests
             module Test.Tokens
 
             pure Greet(name: String): String {
-                return name;
+                return name
             }
             """;
         var tokens = Tokenize(source);
@@ -354,7 +354,7 @@ public class SemanticTokensHandlerTests
             pure Transfer(to: Decimal, by: Decimal): Decimal
               verify "p" forall (a, b) where a > 0 { (a, b) == ((a + b) / 2 rounded Floor to 2) }
             {
-              return (to + by) / 2 rounded Floor to 2;
+              return (to + by) / 2 rounded Floor to 2
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -410,7 +410,7 @@ public class SemanticTokensHandlerTests
                 (false, 5.00) == 0.00
               }
             {
-              return flag ? (a / 2 rounded Floor to 2) : 0.00;
+              return flag ? (a / 2 rounded Floor to 2) : 0.00
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -498,11 +498,11 @@ public class SemanticTokensHandlerTests
     [InlineData("by")]
     public void ReleasedMemberNames_ColourAsFunctionAfterDotAndVariableElsewhere(string name)
     {
-        var memberTokens = Tokenize($"module T.M\npure F(): Boolean {{ return x.{name}(y); }}");
+        var memberTokens = Tokenize($"module T.M\npure F(): Boolean {{ return x.{name}(y) }}");
         var member = Single(memberTokens, name);
         Assert.Equal(TrulicSemanticTokenTypes.Function, member.Type);
 
-        var valueTokens = Tokenize($"module T.M\npure F({name}: Integer): Integer {{ return {name}; }}");
+        var valueTokens = Tokenize($"module T.M\npure F({name}: Integer): Integer {{ return {name} }}");
         var rows = Decode(SemanticTokensEncoder.Encode(valueTokens));
         var occurrences = valueTokens.Where(t => t.Value == name).ToList();
         Assert.Equal(2, occurrences.Count);

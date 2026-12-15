@@ -66,18 +66,18 @@ public sealed partial class CoreLowererTests
           verify "none" { (None) == false }
         {
           if (s != None) {
-            return s.startsWith("a");
+            return s.startsWith("a")
           }
-          return false;
+          return false
         }
 
         pure FieldStarts(b: Holder): Boolean
           verify "some" { (Holder { N: Some("ab") }) == true }
         {
           if (b.N != None) {
-            return b.N.startsWith("a");
+            return b.N.startsWith("a")
           }
-          return false;
+          return false
         }
 
         pure Braced(n: Integer): Choice
@@ -87,7 +87,7 @@ public sealed partial class CoreLowererTests
           return table (n) {
             (1) => Choice.Emit { Code: "x" }
             (_) => Choice.Nothing
-          };
+          }
         }
 
         pure Describe(c: Color): String
@@ -97,7 +97,7 @@ public sealed partial class CoreLowererTests
           return match c {
             Color.Red => "red"
             Color.Blue => "blue"
-          };
+          }
         }
 
         pure Positive(n: Integer): Integer
@@ -106,9 +106,9 @@ public sealed partial class CoreLowererTests
           verify "low" { (0) rejects Code.Low }
         {
           if (n <= 0) {
-            reject Code.Low;
+            reject Code.Low
           }
-          return n;
+          return n
         }
 
         pure Small(n: Integer): Integer
@@ -117,7 +117,7 @@ public sealed partial class CoreLowererTests
           verify "ok" { (1) == 1 }
           verify "big" { (10) rejects Bad.Worse }
         {
-          return n;
+          return n
         }
 
         shape LastView {
@@ -128,14 +128,14 @@ public sealed partial class CoreLowererTests
         pure LowMessage(): String
           verify "m" { () == "low" }
         {
-          let m = Code.Low.Message;
-          return m;
+          let m = Code.Low.Message
+          return m
         }
 
         pure DescribeRed(): String
           verify "red" { () == "red" }
         {
-          return Color.Red.Describe();
+          return Color.Red.Describe()
         }
         """;
 
@@ -220,17 +220,17 @@ public sealed partial class CoreLowererTests
         var right = """
             module Links.Right
             shape Item { V: String }
-            pure Item(n: Integer): Integer verify "one" { (1) == 1 } { return n; }
-            pure Leaf(n: Integer): Integer verify "one" { (1) == 1 } { return n; }
+            pure Item(n: Integer): Integer verify "one" { (1) == 1 } { return n }
+            pure Leaf(n: Integer): Integer verify "one" { (1) == 1 } { return n }
             """;
         var use = """
             module Links.Use
             import Links.Right as R { Item, Leaf }
-            pure Run(n: Integer): Integer verify "two" { (1) == 2 } { return R.Item(R.Leaf(n)); }
+            pure Run(n: Integer): Integer verify "two" { (1) == 2 } { return R.Item(R.Leaf(n)) }
             """;
         var unrelated = """
             module R
-            pure Other(n: Integer): Integer verify "one" { (1) == 1 } { return n; }
+            pure Other(n: Integer): Integer verify "one" { (1) == 1 } { return n }
             """;
         string[] sources = unrelatedModuleNamedAsTheAlias ? [unrelated, right, use] : [right, use];
         var result = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]);

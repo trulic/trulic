@@ -12,10 +12,10 @@ pure IsOpen(status: Lifecycle): Boolean
     Draft => return true
     Active => return true
     Closed(reason) => return false
-  };
+  }
 }
 
 pure Close(status: Lifecycle): Lifecycle
 {
-  return Lifecycle.Closed("done");
+  return Lifecycle.Closed("done")
 }

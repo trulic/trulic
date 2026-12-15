@@ -21,10 +21,10 @@ shape Linked {
 
 pure UseStandalone(s: Standalone): String
 {
-  return s.Name;
+  return s.Name
 }
 
 pure UseLinked(l: Linked): Keep
 {
-  return l.Label;
+  return l.Label
 }

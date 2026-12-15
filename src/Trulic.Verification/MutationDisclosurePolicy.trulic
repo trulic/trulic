@@ -93,7 +93,7 @@ pure TextOf(op: EditOperator, byIncrement: Boolean): EditText
     (GuardDeletion, _) => EditText.Guard
     (ConditionNegation, _) => EditText.Guard
     (_, _) => EditText.Expression
-  };
+  }
 }
 
 /// Whether a page shows an edit's text: an expression in a value position
@@ -112,5 +112,5 @@ pure ShowsEdit(text: EditText, position: EditPosition, returnRedacts: Boolean): 
   return table (text, position, returnRedacts) {
     (Expression, Value, true) => false
     (_, _, _) => true
-  };
+  }
 }

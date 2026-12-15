@@ -70,7 +70,7 @@ pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
   return MoneyValue {
     Amount: a.Amount + b.Amount,
     Currency: a.Currency,
-  };
+  }
 }
 
 pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue
@@ -90,7 +90,7 @@ pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue
   return MoneyValue {
     Amount: a.Amount - b.Amount,
     Currency: a.Currency,
-  };
+  }
 }
 
 pure Multiply(money: MoneyValue, factor: Decimal): MoneyValue
@@ -101,7 +101,7 @@ pure Multiply(money: MoneyValue, factor: Decimal): MoneyValue
   return MoneyValue {
     Amount: money.Amount * factor,
     Currency: money.Currency,
-  };
+  }
 }
 
 // Comparisons are guarded exactly like Add/Subtract: comparing money in
@@ -124,7 +124,7 @@ pure LessThan(a: MoneyValue, b: MoneyValue): Boolean
     }
   }
 {
-  return a.Amount < b.Amount;
+  return a.Amount < b.Amount
 }
 
 pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean
@@ -145,7 +145,7 @@ pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean
     }
   }
 {
-  return a.Amount > b.Amount;
+  return a.Amount > b.Amount
 }
 
 /// Splits `total` across `weights` proportionally without losing or
@@ -199,14 +199,14 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
     }]
   }
 {
-  let weightSum = weights.fold(0.0, acc => x => acc + x);
+  let weightSum = weights.fold(0.0, acc => x => acc + x)
   if (weightSum == 0.0) {
-    reject AllocationError.InvalidWeights("weights sum to zero");
+    reject AllocationError.InvalidWeights("weights sum to zero")
   }
 
-  let unitsPerMajor = 100.0;
-  let minorUnit = 0.01;
-  let totalMinor = total.Amount * unitsPerMajor;
+  let unitsPerMajor = 100.0
+  let minorUnit = 0.01
+  let totalMinor = total.Amount * unitsPerMajor
 
   // Pass 1: floor every part's exact share to the minor-unit grid.
   // `List.Repeat(_, 0)` seeds the fold with a typed empty list.
@@ -218,7 +218,7 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
     Index: acc.Length,
     Weight: x,
     BaseMinor: totalMinor * x / weightSum rounded Floor to 0,
-  }));
+  }))
 
   // Pass 2: give the leftover minor units one each to the parts with the
   // largest remainders. A part's remainder is `totalMinor * Weight -
@@ -226,12 +226,12 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
   // scaled by weightSum), so ranking needs no further division. A part
   // is bumped when fewer parts than there are leftover units outrank it,
   // where an equal remainder at an earlier index also outranks.
-  let baseSum = shares.fold(0.0, acc => s => acc + s.BaseMinor);
-  let leftover = totalMinor - baseSum;
+  let baseSum = shares.fold(0.0, acc => s => acc + s.BaseMinor)
+  let leftover = totalMinor - baseSum
   return shares.map(s => MoneyValue {
-    Amount: (s.BaseMinor + (if (shares.fold(0.0, outranked => o => outranked + (if (totalMinor * o.Weight - o.BaseMinor * weightSum > totalMinor * s.Weight - s.BaseMinor * weightSum || totalMinor * o.Weight - o.BaseMinor * weightSum == totalMinor * s.Weight - s.BaseMinor * weightSum && o.Index < s.Index) { 1.0 } else { 0.0 })) < leftover) { 1.0 } else { 0.0 })) * minorUnit,
+    Amount: (s.BaseMinor + (shares.fold(0.0, outranked => o => outranked + (totalMinor * o.Weight - o.BaseMinor * weightSum > totalMinor * s.Weight - s.BaseMinor * weightSum || totalMinor * o.Weight - o.BaseMinor * weightSum == totalMinor * s.Weight - s.BaseMinor * weightSum && o.Index < s.Index ? 1.0 : 0.0)) < leftover ? 1.0 : 0.0)) * minorUnit,
     Currency: total.Currency,
-  });
+  })
 }
 
 /// Even N-way split: allocation with equal weights.
@@ -251,7 +251,7 @@ pure AllocateEvenly(total: MoneyValue, parts: Integer): List<MoneyValue>
     (MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, 1) rejects AllocationError.OffGridTotal
   }
 {
-  return Allocate(total, List.Repeat(1.0, parts));
+  return Allocate(total, List.Repeat(1.0, parts))
 }
 
 /// Conservation witness: whatever the weights, the allocated parts sum
@@ -279,7 +279,7 @@ pure AllocationDrift(total: MoneyValue, weights: List<Decimal>): Rational
     }, [-1.0]) rejects AllocationError.InvalidWeights("negative weight")
   }
 {
-  let parts: List<MoneyValue> = Allocate(total, weights);
-  let allocated = parts.fold(0.00, acc => m => acc + m.Amount);
-  return allocated - total.Amount;
+  let parts: List<MoneyValue> = Allocate(total, weights)
+  let allocated = parts.fold(0.00, acc => m => acc + m.Amount)
+  return allocated - total.Amount
 }

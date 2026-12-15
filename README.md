@@ -95,7 +95,7 @@ pure AmountDue(order: Order, discount: Rate): Money
     (order, 0.0) == order.Total
   }
 {
-  return order.Total * (1.0 - discount);
+  return order.Total * (1.0 - discount)
 }
 
 contextual IsOverdue(order: Order): Boolean
@@ -107,7 +107,7 @@ contextual IsOverdue(order: Order): Boolean
     (Order.Draft with { Status: OrderStatus.Paid }, Moment: "2026-03-02T00:00:00Z") == false
   }
 {
-  return order.Status == OrderStatus.Draft && Moment > order.DueAt;
+  return order.Status == OrderStatus.Draft && Moment > order.DueAt
 }
 ```
 

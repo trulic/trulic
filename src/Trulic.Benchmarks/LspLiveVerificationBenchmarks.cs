@@ -164,7 +164,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
                 (n) >= n + n
               }
             {
-              return n * 3;
+              return n * 3
             }
             """;
         var module = SourceModule.Parse(source);
@@ -240,7 +240,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """;
         const string moduleBSource = """
@@ -251,7 +251,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
                 (2) == 4
               }
             {
-              return n * 2 + 0;
+              return n * 2 + 0
             }
             """;
         // Keep the source in memory for the parse-phase benchmark (the module
@@ -274,7 +274,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
                 (1) == 2
               }
             {
-              return n;
+              return n
             }
             """;
         return (
@@ -295,7 +295,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
                 (n) == n + n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """;
         return (
@@ -320,7 +320,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
                 (n) >= n + n
               }
             {
-              return n * 3;
+              return n * 3
             }
             """;
         return (

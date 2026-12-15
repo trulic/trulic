@@ -62,12 +62,12 @@ public class CodeGenExecutionTests
         var exceptionalHelpers = string.Join("\n", exceptional.Select(item => $$"""
             pure {{item.Name}}(): {{Type(expected)}}
               verify "{{item.Name}}Source" { () == {{Value(expected, item.Value)}} }
-            { return {{Value(expected, item.Value)}}; }
+            { return {{Value(expected, item.Value)}} }
             """));
         var helper = $$"""
             pure Expected(): {{Type(expected)}}
               verify "source" { () == {{Zero(expected)}} }
-            { return {{Zero(expected)}}; }
+            { return {{Zero(expected)}} }
             {{exceptionalHelpers}}
             """;
         var subject = $$"""
@@ -79,7 +79,7 @@ public class CodeGenExecutionTests
               {{string.Join("\n", exceptional.Select(item =>
                   "verify \"" + item.Name + "Same\" { () == " + (qualified ? "Lib." : "") + item.Name + "() }\n"
                   + "verify \"" + item.Name + "Different\" { () != " + (qualified ? "Lib." : "") + item.Name + "() }"))}}
-            { return {{Zero(actual)}}; }
+            { return {{Zero(actual)}} }
             {{(qualified ? "" : helper)}}
             """;
         var assembly = qualified
@@ -135,7 +135,7 @@ public class CodeGenExecutionTests
         var helper = $$"""
             pure Expected(n: Integer): {{expected}}
               verify "source" { (0) == 0 }
-            { return if (n == 0) { 0 } else { 1 }; }
+            { return n == 0 ? 0 : 1 }
             """;
         var declaration = root switch
         {
@@ -144,7 +144,7 @@ public class CodeGenExecutionTests
                 pure Subject(): Number
                   verify "same" { () == Expected(0) }
                   verify "different" { () == Expected(1) }
-                { return 0; }
+                { return 0 }
                 """,
             "AliasRow" => $$"""
                 type Number: {{actual}}
@@ -156,14 +156,14 @@ public class CodeGenExecutionTests
                 pure Subject(): {{actual}}
                   verify "same" { () == Expected(0) emits [ Event.Done ] }
                   verify "different" { () == Expected(1) emits [ Event.Done ] }
-                { emit Event.Done; return 0; }
+                { emit Event.Done; return 0 }
                 """,
             "PatternField" => $$"""
                 shape Item { Number: {{actual}} }
                 pure Subject(): Item
                   verify "same" { () is { Number: Expected(0) } }
                   verify "different" { () is { Number: Expected(1) } }
-                { return Item { Number: 0 }; }
+                { return Item { Number: 0 } }
                 """,
             "PayloadField" => $$"""
                 error Fault { Bad(Number: {{actual}}) }
@@ -171,7 +171,7 @@ public class CodeGenExecutionTests
                   verify "same" { (true) rejects Fault.Bad { Number: Expected(0) } }
                   verify "different" { (true) rejects Fault.Bad { Number: Expected(1) } }
                   verify "success" { (false) == 0 }
-                { if (n) { reject Fault.Bad { Number: 0 }; } return 0; }
+                { if (n) { reject Fault.Bad { Number: 0 } } return 0 }
                 """,
             _ => throw new InvalidOperationException(root),
         };
@@ -264,7 +264,7 @@ public class CodeGenExecutionTests
             module Test.ExactWholeCapture
             pure F(): {{type}}
               verify "capture" { () == {{literal}} }
-            { return {{literal}}; }
+            { return {{literal}} }
             """);
         var actual = GetFunction(assembly, "Test.ExactWholeCapture", "F").Invoke(null, null);
         object expected = type == "Integer" ? (object)long.MinValue
@@ -309,15 +309,15 @@ public class CodeGenExecutionTests
                 Chained: Map<Key, Count> { "c": 1 },
                 Rows: [Row { Values: [1] }],
                 ByRow: Map<Key, WrappedRow> { "r": Row { Values: [1] } }
-              };
+              }
               let after = before with {
                 Plain["p"]: 2,
                 Direct["new"]: 3,
                 Chained["c"]: 4,
                 Rows[0].Values[0]: 5,
                 ByRow["r"].Values[0]: 6
-              };
-              return after;
+              }
+              return after
             }
 
             pure Missing(): Holder {
@@ -327,8 +327,8 @@ public class CodeGenExecutionTests
                 Chained: Map<Key, Count> { },
                 Rows: [],
                 ByRow: Map<Key, WrappedRow> { }
-              };
-              return before with { ByRow["missing"].Values[0]: 9 };
+              }
+              return before with { ByRow["missing"].Values[0]: 9 }
             }
             """);
 
@@ -357,19 +357,19 @@ public class CodeGenExecutionTests
             union ChainedU { V(N: Chained), W }
 
             pure DirectNamed(n: Integer): Integer {
-              return match DirectU.V(n) { V { N: 7 } => 1, _ => 0 };
+              return match DirectU.V(n) { V { N: 7 } => 1, _ => 0 }
             }
 
             pure DirectPositional(n: Integer): Integer {
-              return match DirectU.V(n) { V(7) => 1, _ => 0 };
+              return match DirectU.V(n) { V(7) => 1, _ => 0 }
             }
 
             pure ChainedNamed(n: Integer): Integer {
-              return match ChainedU.V(n) { V { N: 7 } => 1, _ => 0 };
+              return match ChainedU.V(n) { V { N: 7 } => 1, _ => 0 }
             }
 
             pure ChainedPositional(n: Integer): Integer {
-              return match ChainedU.V(n) { V(7) => 1, _ => 0 };
+              return match ChainedU.V(n) { V(7) => 1, _ => 0 }
             }
             """);
 
@@ -394,11 +394,11 @@ public class CodeGenExecutionTests
             type StatusAlias: Status
 
             pure Positional(): Integer {
-              return match StatusAlias.Active(7) { Active(level) => level, _ => 0 };
+              return match StatusAlias.Active(7) { Active(level) => level, _ => 0 }
             }
 
             pure Named(): Integer {
-              return match StatusAlias.Active { Level: 9 } { Active(level) => level, _ => 0 };
+              return match StatusAlias.Active { Level: 9 } { Active(level) => level, _ => 0 }
             }
             """);
 
@@ -426,13 +426,13 @@ public class CodeGenExecutionTests
             pure Positional(): Integer
               verify "positional" { () == 11 }
             {
-              return match StatusAlias.Active(11) { Status.Active(level) => level, _ => 0 };
+              return match StatusAlias.Active(11) { Status.Active(level) => level, _ => 0 }
             }
 
             pure Named(): Integer
               verify "named" { () == 13 }
             {
-              return match StatusAlias.Active { Level: 13 } { Status.Active(level) => level, _ => 0 };
+              return match StatusAlias.Active { Level: 13 } { Status.Active(level) => level, _ => 0 }
             }
             """);
 
@@ -454,15 +454,15 @@ public class CodeGenExecutionTests
             union U { V(N: A3), W }
 
             pure Named(u: U): Integer {
-              return match u { V { N: x } => x.Value.Value.Value, _ => 0 };
+              return match u { V { N: x } => x.Value.Value.Value, _ => 0 }
             }
 
             pure Positional(u: U): Integer {
-              return match u { V(x) => x.Value.Value.Value, _ => 0 };
+              return match u { V(x) => x.Value.Value.Value, _ => 0 }
             }
 
-            pure RunNamed(): Integer { return Named(U.V(7)); }
-            pure RunPositional(): Integer { return Positional(U.V(9)); }
+            pure RunNamed(): Integer { return Named(U.V(7)) }
+            pure RunPositional(): Integer { return Positional(U.V(9)) }
             """);
 
         Assert.Equal(7L, GetFunction(asm, "Test.AliasPayloadBindings", "RunNamed").Invoke(null, null));
@@ -476,19 +476,19 @@ public class CodeGenExecutionTests
             module Test.ListComposition
             type Quantity: Integer
 
-            pure ReadSecond(values: List<Rational>): Rational { return values[1]; }
-            pure Numeric(): Rational { return match [1, 2.5].Last { Some(value) => value, None => 0.0 }; }
-            pure NumericReverse(): Rational { return match [2.5, 1].Last { Some(value) => value, None => 0.0 }; }
-            pure NumericUfcs(): Rational { return [1, 2.5].ReadSecond(); }
+            pure ReadSecond(values: List<Rational>): Rational { return values[1] }
+            pure Numeric(): Rational { return match [1, 2.5].Last { Some(value) => value, None => 0.0 } }
+            pure NumericReverse(): Rational { return match [2.5, 1].Last { Some(value) => value, None => 0.0 } }
+            pure NumericUfcs(): Rational { return [1, 2.5].ReadSecond() }
             pure Alias(): Integer {
-              let q: Quantity = 2;
-              let values: List<Quantity> = [1, q];
-              return match values.Last { Some(value) => value.Value, None => 0 };
+              let q: Quantity = 2
+              let values: List<Quantity> = [1, q]
+              return match values.Last { Some(value) => value.Value, None => 0 }
             }
             pure Base(): Integer {
-              let q: Quantity = 2;
-              let values: List<Integer> = [1, q];
-              return values[1];
+              let q: Quantity = 2
+              let values: List<Integer> = [1, q]
+              return values[1]
             }
             """);
 
@@ -510,14 +510,14 @@ public class CodeGenExecutionTests
               check value > 0 rejects QuantityError.NotPositive
 
             pure Valid(): Integer {
-              let q: Positive = 2;
-              let values: List<Positive> = [1, q];
-              return values[0].Value;
+              let q: Positive = 2
+              let values: List<Positive> = [1, q]
+              return values[0].Value
             }
             pure Invalid(): Integer {
-              let q: Positive = 2;
-              let values: List<Positive> = [0, q];
-              return values[0].Value;
+              let q: Positive = 2
+              let values: List<Positive> = [0, q]
+              return values[0].Value
             }
             """);
 
@@ -567,7 +567,7 @@ public class CodeGenExecutionTests
             module Test.OperatorResults
             type String: Integer
 
-            pure DirectOperator(): Boolean { return ("a" + "b").startsWith("a"); }
+            pure DirectOperator(): Boolean { return ("a" + "b").startsWith("a") }
             """);
         Assert.Equal(true, GetFunction(
             operatorAsm, "Test.OperatorResults", "DirectOperator").Invoke(null, null));
@@ -580,14 +580,14 @@ public class CodeGenExecutionTests
               example Sample { Text: "old" }
             }
             pure HasPrefix(value: String, prefix: String): Boolean {
-              return value.startsWith(prefix);
+              return value.startsWith(prefix)
             }
-            pure UfcsOperator(): Boolean { return ("a" + "b").HasPrefix("a"); }
+            pure UfcsOperator(): Boolean { return ("a" + "b").HasPrefix("a") }
             pure DirectWith(): Boolean {
-              return (Box { Text: "old" } with { Text: "new" }).Text.startsWith("n");
+              return (Box { Text: "old" } with { Text: "new" }).Text.startsWith("n")
             }
             pure UfcsWith(): Boolean {
-              return (Box { Text: "old" } with { Text: "new" }).Text.HasPrefix("n");
+              return (Box { Text: "old" } with { Text: "new" }).Text.HasPrefix("n")
             }
             """);
 
@@ -660,11 +660,11 @@ public class CodeGenExecutionTests
             shape Box { Value: {{scalar}} }
             pure Keep(value: {{scalar}}): {{scalar}}
               verify "keeps" { ({{one}}) == {{one}} }
-            { return value; }
+            { return value }
             pure Choose(flag: Boolean, left: {{input}}, right: {{input}}): {{result}}
               verify "first" { (true, {{one}}, {{two}}) == {{expectedOne}} }
               verify "second" { (false, {{one}}, {{two}}) == {{expectedTwo}} }
-            { return {{expression}}; }
+            { return {{expression}} }
             """);
     }
 
@@ -679,7 +679,7 @@ public class CodeGenExecutionTests
             error E { Bad }
             pure F(n: Integer): Integer
               check n != 7 rejects E.Bad
-            { if (n == 8) { return F(7); } return n; }
+            { if (n == 8) { return F(7) } return n }
             """);
         var subject = GetFunction(asm, "Test.ReentrantCheck", "F").CreateDelegate<Func<long, long>>();
         const string name = "Test.ReentrantCheck.F";
@@ -706,7 +706,7 @@ public class CodeGenExecutionTests
             type Copy: E
             pure F(n: Integer): Integer
               check n > 0 rejects {{head}}
-            { return n; }
+            { return n }
             """);
         var subject = GetFunction(asm, "Test.ThrowingJoinedError", "F").CreateDelegate<Func<long, long>>();
         Assert.Equal("Unexpected rejection: Bad { N = 0 }", Assert.Throws<InvalidOperationException>(() => subject(0)).Message);
@@ -776,7 +776,7 @@ public class CodeGenExecutionTests
             contextual Stamp(): Instant
               using [Moment]
             {
-              return Moment;
+              return Moment
             }
             """);
 
@@ -801,7 +801,7 @@ public class CodeGenExecutionTests
             contextual Stamp(): Instant
               using [Moment]
             {
-              return Moment;
+              return Moment
             }
             """);
 
@@ -827,7 +827,7 @@ public class CodeGenExecutionTests
             module Test.Lambda
             pure Transform(items: List<Integer>): List<Integer>
             {
-              return items.map(x => x + 1);
+              return items.map(x => x + 1)
             }
             """);
 
@@ -845,7 +845,7 @@ public class CodeGenExecutionTests
             module Test.Lambda
             pure Positives(items: List<Integer>): List<Integer>
             {
-              return items.filter(x => x > 0);
+              return items.filter(x => x > 0)
             }
             """);
 
@@ -863,7 +863,7 @@ public class CodeGenExecutionTests
             module Test.Lambda
             pure Zeros(items: List<Integer>): List<Integer>
             {
-              return items.map(_ => 0);
+              return items.map(_ => 0)
             }
             """);
 
@@ -1019,7 +1019,7 @@ public class CodeGenExecutionTests
             module Test.Lambda
             pure Shift(items: List<Integer>): List<Integer>
             {
-              return items.map(params => params + 1);
+              return items.map(params => params + 1)
             }
             """);
 
@@ -1042,9 +1042,9 @@ public class CodeGenExecutionTests
     {
         var asm = CompileToAssembly("""
             module Test.Ufcs
-            pure Double(n: Integer): Integer { return n * 2; }
+            pure Double(n: Integer): Integer { return n * 2 }
             pure Run(x: Integer): Integer {
-              return x.Double();
+              return x.Double()
             }
             """);
 
@@ -1062,9 +1062,9 @@ public class CodeGenExecutionTests
         // produce the wrong answer for non-commutative functions.
         var asm = CompileToAssembly("""
             module Test.Ufcs
-            pure Subtract(a: Integer, b: Integer): Integer { return a - b; }
+            pure Subtract(a: Integer, b: Integer): Integer { return a - b }
             pure Run(x: Integer, y: Integer): Integer {
-              return x.Subtract(y);
+              return x.Subtract(y)
             }
             """);
 
@@ -1083,9 +1083,9 @@ public class CodeGenExecutionTests
         var asm = CompileToAssembly("""
             module Test.Ufcs
             shape Box { Value: Integer }
-            pure Triple(n: Integer): Integer { return n * 3; }
+            pure Triple(n: Integer): Integer { return n * 3 }
             pure Make(i: Integer): Box {
-              return Box { Value: i.Triple() };
+              return Box { Value: i.Triple() }
             }
             """);
 
@@ -1453,7 +1453,7 @@ public class CodeGenExecutionTests
                   Sent => 2
                 }
                 _ => 3
-              };
+              }
             }
             """);
 
@@ -1501,7 +1501,7 @@ public class CodeGenExecutionTests
             (Invoice { Amount: 21, Total: 63 }) == 63
           }
         {
-          return x.Total;
+          return x.Total
         }
         """;
 
@@ -1548,7 +1548,7 @@ public class CodeGenExecutionTests
                 (Subscription.Basic, 0.10) == 9.00
               }
             {
-              return item.Total * (1.0 - rate);
+              return item.Total * (1.0 - rate)
             }
             """,
             """
@@ -1571,7 +1571,7 @@ public class CodeGenExecutionTests
                 (Invoice.Sample, 0.10) == 90.00
               }
             {
-              return ApplyDiscount(invoice, rate);
+              return ApplyDiscount(invoice, rate)
             }
             """);
 
@@ -1693,7 +1693,7 @@ public class CodeGenExecutionTests
             type String: Integer
 
             pure HasPrefix(): Boolean {
-              return "alphabet".startsWith("alpha");
+              return "alphabet".startsWith("alpha")
             }
             """);
 
@@ -1707,23 +1707,23 @@ public class CodeGenExecutionTests
             module Test.ConditionalIntrinsics
 
             pure Inspect(value: Boolean): Integer {
-              return if (value) { 1 } else { 0 };
+              return value ? 1 : 0
             }
             pure Direct(flag: Boolean): Boolean {
-              return (if (flag) { "alpha" } else { "beta" }).startsWith("a");
+              return (flag ? "alpha" : "beta").startsWith("a")
             }
             pure Let(flag: Boolean): String {
-              let selected = if (flag) { "alpha" } else { "beta" };
-              return selected.slice(0, 1);
+              let selected = flag ? "alpha" : "beta"
+              return selected.slice(0, 1)
             }
             pure Argument(flag: Boolean): Boolean {
-              return "alpha".startsWith(if (flag) { "a" } else { "z" });
+              return "alpha".startsWith(flag ? "a" : "z")
             }
             pure DirectInspect(flag: Boolean): Integer {
-              return (if (flag) { "alpha" } else { "beta" }).startsWith("a").Inspect();
+              return (flag ? "alpha" : "beta").startsWith("a").Inspect()
             }
             pure CollectionInspect(values: List<Integer>): Integer {
-              return values.any(value => value > 0).Inspect();
+              return values.any(value => value > 0).Inspect()
             }
             """);
 
@@ -1756,43 +1756,43 @@ public class CodeGenExecutionTests
             shape Settings { Enabled: Boolean }
             shape TextSource { Value: String }
 
-            pure Read(value: Settings): Boolean { return value.Enabled; }
-            pure ReadText(value: TextSource): String { return value.Value; }
+            pure Read(value: Settings): Boolean { return value.Enabled }
+            pure ReadText(value: TextSource): String { return value.Value }
             pure MatchArgument(flag: Boolean): Boolean {
               return "alpha".startsWith(match flag {
                 true => "a"
                 false => "z"
-              });
+              })
             }
             pure TableArgument(flag: Boolean): Boolean {
               return "alpha".startsWith(table (flag) {
                 (true) => "a"
                 (false) => "z"
-              });
+              })
             }
             pure AliasArgument(flag: Boolean, left: WorkPrefix, right: WorkPrefix): Boolean {
               return "alpha".startsWith(match flag {
                 true => left
                 false => right
-              });
+              })
             }
             pure ConditionalUfcs(flag: Boolean, left: Settings, right: Settings): Boolean {
-              return match if (flag) { left.Read() } else { right.Read() } {
+              return match (flag ? left.Read() : right.Read()) {
                 true => true
                 false => false
-              };
+              }
             }
             pure MatchArgumentUfcs(flag: Boolean, left: TextSource, right: TextSource): Boolean {
               return "alpha".startsWith(match flag {
                 true => left.ReadText()
                 false => right.ReadText()
-              });
+              })
             }
             pure TableArgumentUfcs(flag: Boolean, left: TextSource, right: TextSource): Boolean {
               return "alpha".startsWith(table (flag) {
                 (true) => left.ReadText()
                 (false) => right.ReadText()
-              });
+              })
             }
             """);
 
@@ -1854,7 +1854,7 @@ public class CodeGenExecutionTests
                 (Subject.Sample.Items) == Some(2)
               }
             {
-              return items.Last;
+              return items.Last
             }
             """], withActual: true);
 
@@ -1874,7 +1874,7 @@ public class CodeGenExecutionTests
             pure Double(x: Integer): Integer
               verify "doubles" { (2) == 4 }
             {
-              return x * 2;
+              return x * 2
             }
 
             pure F(n: Integer): Integer
@@ -1885,8 +1885,8 @@ public class CodeGenExecutionTests
                 (1) rejects Wrap { N: 3.Double() }
               }
             {
-              if (n == 1) { reject E.Wrap { N: 3.Double() }; }
-              return n;
+              if (n == 1) { reject E.Wrap { N: 3.Double() } }
+              return n
             }
             """, withManifest: true);
 
@@ -1919,18 +1919,18 @@ public class CodeGenExecutionTests
 
             pure HasPrefix(text: String, prefix: WorkPrefix): Boolean
               verify "matches" { ("alpha", "al") == true }
-            { return text.startsWith(prefix); }
+            { return text.startsWith(prefix) }
 
             pure Piece(text: String, start: WorkOffset): String
               verify "slice" { ("abc", 1) == "b" }
-            { return text.slice(start, 1); }
+            { return text.slice(start, 1) }
 
             pure Without(values: Map<String, Integer>, key: WorkPrefix): Map<String, Integer>
               verify "remove" { (Map<String, Integer> { "a": 1 }, "a") == Map<String, Integer> { } }
-            { return values.remove(key); }
+            { return values.remove(key) }
 
             pure RemoveAliasKey(): Map<Prefix, Integer> {
-              return Map<Prefix, Integer> { "a": 1 }.remove("a");
+              return Map<Prefix, Integer> { "a": 1 }.remove("a")
             }
             """);
 
@@ -1966,7 +1966,7 @@ public class CodeGenExecutionTests
 
             pure Seed(): Values
               verify "seed" { () == Map<Key, Integer> { "a": 1 } }
-            { return Map<Key, Integer> { "a": 1 }; }
+            { return Map<Key, Integer> { "a": 1 } }
             """,
             """
             module Test.KeyConsumer
@@ -1976,7 +1976,7 @@ public class CodeGenExecutionTests
 
             pure WithoutA(): Values
               verify "removes" { () == Seed().remove("a") }
-            { return Seed().remove("a"); }
+            { return Seed().remove("a") }
             """);
 
         var without = GetFunction(asm, "Test.KeyConsumer", "WithoutA")
@@ -1996,13 +1996,13 @@ public class CodeGenExecutionTests
 
             pure Alpha(): Money
               verify "alpha" { () == "alpha" }
-            { return "alpha"; }
+            { return "alpha" }
             pure Beta(): Money
               verify "beta" { () == "beta" }
-            { return "beta"; }
+            { return "beta" }
             pure Values(): Texts
               verify "values" { () == [Alpha(), Beta()] }
-            { return [Alpha(), Beta()]; }
+            { return [Alpha(), Beta()] }
             """,
             """
             module Test.ReduceConsumer
@@ -2013,7 +2013,7 @@ public class CodeGenExecutionTests
             pure StartsWithA(): Boolean
               verify "starts" { () == true }
             {
-              return Values().reduce(left => _ => left).startsWith("a");
+              return Values().reduce(left => _ => left).startsWith("a")
             }
             """);
 
@@ -2254,8 +2254,8 @@ public class CodeGenExecutionTests
             module Test.Kw
 
             pure Handle(event: String): String {
-              let lock = event;
-              return lock;
+              let lock = event
+              return lock
             }
             """);
 
@@ -2270,8 +2270,8 @@ public class CodeGenExecutionTests
             module Test.Big
 
             pure Grow(x: Integer): Integer {
-              let base = 3000000000;
-              return base + x;
+              let base = 3000000000
+              return base + x
             }
             """);
 
@@ -2286,7 +2286,7 @@ public class CodeGenExecutionTests
             module Test.Empty
 
             pure NoItems(): List<Integer> {
-              return [];
+              return []
             }
             """);
 
@@ -2302,7 +2302,7 @@ public class CodeGenExecutionTests
             module Test.Widths
 
             pure Items(): List<Integer> {
-              return [1, 2, 3];
+              return [1, 2, 3]
             }
             """);
 
@@ -2318,7 +2318,7 @@ public class CodeGenExecutionTests
             module Test.Heads
 
             pure SameHead(a: List<Integer>, b: List<Integer>): Boolean {
-              return a.Head == b.Head;
+              return a.Head == b.Head
             }
             """);
 
@@ -2343,7 +2343,7 @@ public class CodeGenExecutionTests
             }
 
             pure MatchesBumped(p: Pt, q: Pt): Boolean {
-              return q == (p with { X: 1 });
+              return q == (p with { X: 1 })
             }
             """);
 

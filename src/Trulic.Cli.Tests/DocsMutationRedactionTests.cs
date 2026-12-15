@@ -34,7 +34,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
         pure Issue(n: Integer): Grant
           verify "issues" { (1) == Grant.Open { S: 987654, V: 555111, P: 777333 } }
         {
-          return Grant.Open { S: 987654, V: 555111, P: 777333 };
+          return Grant.Open { S: 987654, V: 555111, P: 777333 }
         }
 
         pure Gate(pin: @Secret Integer): Boolean
@@ -43,7 +43,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             (2000001) == true
           }
         {
-          return pin > 1000001;
+          return pin > 1000001
         }
 
         pure Locked(code: @Vault Integer): Boolean
@@ -52,7 +52,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             (4000002) == true
           }
         {
-          return code > 2000002;
+          return code > 2000002
         }
 
         pure Mailed(mail: @PII Integer): Boolean
@@ -61,7 +61,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             (6000003) == true
           }
         {
-          return mail > 3000003;
+          return mail > 3000003
         }
         """;
 
@@ -125,7 +125,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             50 => false
             101 => false
             _ => true
-          };
+          }
         }
 
         private pure Inner(n: Integer): Integer
@@ -136,7 +136,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             (101) rejects CapError.TooBig(200)
           }
         {
-          return n;
+          return n
         }
 
         pure Outer(n: @Secret Integer): Integer
@@ -151,7 +151,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             (101) rejects CapError.TooBig(100)
           }
         {
-          return Inner(n);
+          return Inner(n)
         }
         """;
 
@@ -230,7 +230,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             (1) == Grant.Open(987654)
           }
         {
-          return Grant.Open(987654);
+          return Grant.Open(987654)
         }
 
         pure Stash(n: Integer): @Vault Grant
@@ -238,7 +238,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             (1) == Grant.Open(555111)
           }
         {
-          return Grant.Open(555111);
+          return Grant.Open(555111)
         }
 
         pure Mail(n: Integer): @PII Grant
@@ -246,7 +246,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             (1) == Grant.Open(777333)
           }
         {
-          return Grant.Open(777333);
+          return Grant.Open(777333)
         }
 
         pure Plain(n: Integer): Grant
@@ -254,7 +254,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             (1) == Grant.Open(333222)
           }
         {
-          return Grant.Open(333222);
+          return Grant.Open(333222)
         }
 
         pure Above(n: Integer): @Secret Boolean
@@ -270,12 +270,12 @@ public sealed class DocsMutationRedactionTests : IDisposable
           }
         {
           if (n > 9000) {
-            reject GateError.TooBig(4242);
+            reject GateError.TooBig(4242)
           }
           if (n < -9000) {
-            reject GateError.TooSmall(4243);
+            reject GateError.TooSmall(4243)
           }
-          return n > 40;
+          return n > 40
         }
 
         pure Diff(a: Integer, b: Integer): @Secret Integer
@@ -283,7 +283,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             (a: 5, b: 1) == 4
           }
         {
-          return a - b;
+          return a - b
         }
 
         pure Third(n: Decimal): @Secret Rational
@@ -292,7 +292,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             (0.3) == 0.10
           }
         {
-          return n / 3.0 rounded HalfUp to 2;
+          return n / 3.0 rounded HalfUp to 2
         }
 
         pure Nickel(n: Decimal): @Secret Rational
@@ -302,7 +302,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             (1.025) == 1.05
           }
         {
-          return n rounded HalfUp by 0.05;
+          return n rounded HalfUp by 0.05
         }
 
         pure Spread(a: Integer, b: Integer): Integer
@@ -312,9 +312,9 @@ public sealed class DocsMutationRedactionTests : IDisposable
           }
         {
           if (a > b) {
-            return a - b;
+            return a - b
           }
-          return b - a;
+          return b - a
         }
 
         pure Blend(op: String): @Secret Integer
@@ -326,7 +326,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
           return match op {
             "+" => Spread(987654, 555111)
             _ => 7
-          };
+          }
         }
         """;
 

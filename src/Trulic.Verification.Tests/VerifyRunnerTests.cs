@@ -53,7 +53,7 @@ public class VerifyRunnerTests : IDisposable
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -87,7 +87,7 @@ public class VerifyRunnerTests : IDisposable
                 ([1, 2].map(x => x * 2)) == 6
               }
             {
-              return xs.reduce(acc => x => acc + x);
+              return xs.reduce(acc => x => acc + x)
             }
 
             pure MissedTotal(xs: List<Integer>): Integer
@@ -95,7 +95,7 @@ public class VerifyRunnerTests : IDisposable
                 ([1, 2].map(x => x * 2)) == 7
               }
             {
-              return xs.reduce(acc => x => acc + x);
+              return xs.reduce(acc => x => acc + x)
             }
             """);
 
@@ -129,7 +129,7 @@ public class VerifyRunnerTests : IDisposable
                 ([5, 10].fold(-3, acc => x => acc + x)) == 12
               }
             {
-              return n;
+              return n
             }
 
             pure MissedIdentity(n: Integer): Integer
@@ -137,7 +137,7 @@ public class VerifyRunnerTests : IDisposable
                 ([1, 2, 3].fold(0, acc => x => acc + x)) == 7
               }
             {
-              return n;
+              return n
             }
 
             pure PassThrough(d: Decimal): Decimal
@@ -145,7 +145,7 @@ public class VerifyRunnerTests : IDisposable
                 ([1.5, 2.5].fold(0, acc => x => acc + x).toDecimalExact()) == 4.0
               }
             {
-              return d;
+              return d
             }
             """);
 
@@ -183,11 +183,11 @@ public class VerifyRunnerTests : IDisposable
                 (false) == 7
               }
             {
-              let c = if (flag) { Channel.RowFailure } else { Channel.Defect(7) };
+              let c = flag ? Channel.RowFailure : Channel.Defect(7)
               return match c {
                 RowFailure => 1
                 Defect(code) => code
-              };
+              }
             }
 
             pure Misclassify(flag: Boolean): Integer
@@ -195,11 +195,11 @@ public class VerifyRunnerTests : IDisposable
                 (true) == 2
               }
             {
-              let c = if (flag) { Channel.RowFailure } else { Channel.Defect(7) };
+              let c = flag ? Channel.RowFailure : Channel.Defect(7)
               return match c {
                 RowFailure => 1
                 Defect(code) => code
-              };
+              }
             }
             """);
 
@@ -230,7 +230,7 @@ public class VerifyRunnerTests : IDisposable
                 (3) == -3
               }
             {
-              return 0 - n;
+              return 0 - n
             }
 
             pure Halve(d: Decimal): Rational
@@ -238,7 +238,7 @@ public class VerifyRunnerTests : IDisposable
                 (-5.0) == -2.5
               }
             {
-              return d / 2.0;
+              return d / 2.0
             }
             """);
 
@@ -263,7 +263,7 @@ public class VerifyRunnerTests : IDisposable
                 (2) <= 5
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -289,7 +289,7 @@ public class VerifyRunnerTests : IDisposable
                 (2) < 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -318,7 +318,7 @@ public class VerifyRunnerTests : IDisposable
                 (Status.Draft) is not Status.Draft
               }
             {
-              return Status.Active;
+              return Status.Active
             }
             """);
 
@@ -353,7 +353,7 @@ public class VerifyRunnerTests : IDisposable
                 }
               }
             {
-              return Order { Total: 60.00, Status: "Submitted", Items: ["widget"] };
+              return Order { Total: 60.00, Status: "Submitted", Items: ["widget"] }
             }
             """);
 
@@ -384,7 +384,7 @@ public class VerifyRunnerTests : IDisposable
                 (0.00) == false
               }
             {
-              return amount > 0.00;
+              return amount > 0.00
             }
 
             pure Build(): Account
@@ -394,7 +394,7 @@ public class VerifyRunnerTests : IDisposable
                 }
               }
             {
-              return Account { Amount: 10.00 };
+              return Account { Amount: 10.00 }
             }
             """);
 
@@ -426,7 +426,7 @@ public class VerifyRunnerTests : IDisposable
                 }
               }
             {
-              return Order { Total: 10.00 };
+              return Order { Total: 10.00 }
             }
             """);
 
@@ -454,7 +454,7 @@ public class VerifyRunnerTests : IDisposable
                 (n) == n + n
               }
             {
-              return n * 2;
+              return n * 2
             }
 
             pure Right(n: Integer): Integer
@@ -465,7 +465,7 @@ public class VerifyRunnerTests : IDisposable
                 (n) == n + n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -491,7 +491,7 @@ public class VerifyRunnerTests : IDisposable
                 (2) == 5
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -521,7 +521,7 @@ public class VerifyRunnerTests : IDisposable
                 (5) == 10
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -555,7 +555,7 @@ public class VerifyRunnerTests : IDisposable
 
             pure NoSuchShape(x: NotDeclared): Integer
               verify "v" { (0) == 0 }
-            { return 0; }
+            { return 0 }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -579,7 +579,7 @@ public class VerifyRunnerTests : IDisposable
                 module Test.Cancel{{i}}
                 pure F(): Integer
                   verify "v" { () == 1 }
-                { return 1; }
+                { return 1 }
                 """);
         }
 
@@ -611,11 +611,11 @@ public class VerifyRunnerTests : IDisposable
                 (10) == 1
               }
             {
-              if (n > 100) { return 4; }
-              if (n > 50)  { return 3; }
-              if (n > 25)  { return 2; }
-              if (n > 0)   { return 1; }
-              return 0;
+              if (n > 100) { return 4 }
+              if (n > 50)  { return 3 }
+              if (n > 25)  { return 2 }
+              if (n > 0)   { return 1 }
+              return 0
             }
             """);
 
@@ -655,11 +655,11 @@ public class VerifyRunnerTests : IDisposable
                 (0) == 0
               }
             {
-              if (n > 100) { return 4; }
-              if (n > 50)  { return 3; }
-              if (n > 25)  { return 2; }
-              if (n > 0)   { return 1; }
-              return 0;
+              if (n > 100) { return 4 }
+              if (n > 50)  { return 3 }
+              if (n > 25)  { return 2 }
+              if (n > 0)   { return 1 }
+              return 0
             }
             """);
 
@@ -772,7 +772,7 @@ public class VerifyRunnerTests : IDisposable
                 (10001) => 0.00
                 (30301) => 10.00
                 (_) => 5.00
-              };
+              }
             }
             """);
 
@@ -820,10 +820,10 @@ public class VerifyRunnerTests : IDisposable
             {
               match o.Status {
                 Draft => {
-                  return o with { Status: OrderStatus.Submitted };
+                  return o with { Status: OrderStatus.Submitted }
                 }
                 _ => reject OrderError.InvalidStateTransition { From: o.Status, To: OrderStatus.Submitted }
-              };
+              }
             }
             """);
 
@@ -864,7 +864,7 @@ public class VerifyRunnerTests : IDisposable
                 ("c-1") == Order { Buyer: Customer { Id: "c-1", Name: "Bob" }, Qty: 3 }
               }
             {
-              return Order { Buyer: Customer { Id: id, Name: "Alice" }, Qty: 3 };
+              return Order { Buyer: Customer { Id: id, Name: "Alice" }, Qty: 3 }
             }
             """);
 
@@ -902,7 +902,7 @@ public class VerifyRunnerTests : IDisposable
                 ("c-1") == Order { Buyer: Customer { Id: "c-2", Name: "Alice" }, Qty: 3 }
               }
             {
-              return Order { Buyer: Customer { Id: id, Name: "Alice" }, Qty: 3 };
+              return Order { Buyer: Customer { Id: id, Name: "Alice" }, Qty: 3 }
             }
             """);
 
@@ -928,7 +928,7 @@ public class VerifyRunnerTests : IDisposable
               verify "value" {
                 () == 1
               }
-            { return 1; }
+            { return 1 }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -946,14 +946,14 @@ public class VerifyRunnerTests : IDisposable
 
             pure One(): Integer
               verify "a" { () == 1 }
-            { return 1; }
+            { return 1 }
             """);
         WriteSource("b.trulic", """
             module Test.B
 
             pure Two(): Integer
               verify "b" { () == 2 }
-            { return 2; }
+            { return 2 }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -973,7 +973,7 @@ public class VerifyRunnerTests : IDisposable
                 () == 1
               }
             {
-              return 1;
+              return 1
             }
             """);
 
@@ -1006,7 +1006,7 @@ public class VerifyRunnerTests : IDisposable
                 () == 1
               }
             {
-              return 1;
+              return 1
             }
             """);
 
@@ -1064,7 +1064,7 @@ public class VerifyRunnerTests : IDisposable
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -1094,8 +1094,8 @@ public class VerifyRunnerTests : IDisposable
                 (5, 0, 100) == 5
               }
             {
-              if (value < min) { return min; }
-              return value;
+              if (value < min) { return min }
+              return value
             }
             """);
         WriteSource("app.trulic", """
@@ -1108,7 +1108,7 @@ public class VerifyRunnerTests : IDisposable
                 (-5) == 0
               }
             {
-              return Shared.Clamp(raw, 0, 100);
+              return Shared.Clamp(raw, 0, 100)
             }
             """);
 
@@ -1138,8 +1138,8 @@ public class VerifyRunnerTests : IDisposable
                 (90, 100) == 100
               }
             {
-              let shortfall = total - amount;
-              return amount;
+              let shortfall = total - amount
+              return amount
             }
             """);
 
@@ -1176,8 +1176,8 @@ public class VerifyRunnerTests : IDisposable
                 (Status.Ready("a")) == Status.Active
               }
             {
-              let next = s;
-              return next;
+              let next = s
+              return next
             }
             """);
 

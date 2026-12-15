@@ -13,7 +13,7 @@ public class VerifyCodeLensProviderTests
         const string uri = "file:///lenses.trulic";
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(uri, "module M\ntype Item: Integer check value > 0 rejects Bad\n verify \"alias\" { (1) == 1 }\n"
-            + "pure Item(flag: Boolean): Integer verify \"function\" { (false) == 0 } { return 0; }\n");
+            + "pure Item(flag: Boolean): Integer verify \"function\" { (false) == 0 } { return 0 }\n");
         using var coordinator = new LiveVerificationCoordinator(new NullPublisher(), configuredSeverities: null);
         var handler = new TrulicCodeLensHandler(workspace, () => coordinator);
         var lenses = await handler.Handle(new OmniSharp.Extensions.LanguageServer.Protocol.Models.CodeLensParams {
@@ -61,7 +61,7 @@ public class VerifyCodeLensProviderTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var store = new VerificationStateStore();
@@ -102,7 +102,7 @@ public class VerifyCodeLensProviderTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var store = new VerificationStateStore();
@@ -124,7 +124,7 @@ public class VerifyCodeLensProviderTests
                 (2) == 4
               }
             {
-              return n + 1;
+              return n + 1
             }
             """);
         var store = new VerificationStateStore();
@@ -149,7 +149,7 @@ public class VerifyCodeLensProviderTests
                 (n) == n * 2
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var store = new VerificationStateStore();
@@ -180,7 +180,7 @@ public class VerifyCodeLensProviderTests
                 (n) == n * 2
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var store = new VerificationStateStore();
@@ -207,7 +207,7 @@ public class VerifyCodeLensProviderTests
                 (3) == 6
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var store = new VerificationStateStore();

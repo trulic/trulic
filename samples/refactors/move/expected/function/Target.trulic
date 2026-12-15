@@ -5,5 +5,5 @@ type Unrelated: Integer
 
 pure UseStandalone(s: Standalone): String
 {
-  return s.Name;
+  return s.Name
 }

@@ -13,7 +13,7 @@ public class MutationEvidenceTests
     [Fact]
     public void EveryEquivalenceAssessment_PreservesItsVerdictAndWitnessProvenance()
     {
-        var module = TrulicParser.Parse("module Probe.Evidence pure F(n: Integer): Integer { return n + 1; }");
+        var module = TrulicParser.Parse("module Probe.Evidence pure F(n: Integer): Integer { return n + 1 }");
         var variant = new MutationVariant(module, "Probe.Evidence.F", MutationOp.ArithmeticSwap,
             new SourceLocation(1, 74), null, "+", "-", MutationSubjectKind.Function);
         var sample = new EquivalenceSamplingEvidence(1285, 1000, 3, 2, 0, 1, 2, true,

@@ -69,7 +69,7 @@ public class LspHandlerCleanupTests
                 rejects Err.Unused | /* keep */ Err.Used
                 check x >= 0 rejects Err.Used
             {
-                return x;
+                return x
             }
             """;
         var workspace = new TrulicWorkspace();

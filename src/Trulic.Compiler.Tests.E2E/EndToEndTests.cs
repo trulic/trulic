@@ -40,7 +40,7 @@ public class EndToEndTests
                 (Order.Sample) == 42
               }
             {
-              return order.Total;
+              return order.Total
             }
 
             pure Process(order: Order): Integer
@@ -48,7 +48,7 @@ public class EndToEndTests
                 (Order.Sample) == 42
               }
             {
-              return order.GetTotal();
+              return order.GetTotal()
             }
             """);
 

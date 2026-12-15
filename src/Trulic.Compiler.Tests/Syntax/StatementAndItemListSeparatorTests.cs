@@ -71,6 +71,35 @@ public sealed class StatementAndItemListSeparatorTests
     }
 
     [Fact]
+    public void AnIfStatementTakesItsBracesAndElseOnTheirOwnLines()
+    {
+        var f = Function("""
+            module Probe.Allman
+
+            pure F(x: Integer): Integer
+            {
+              if (x > 0)
+              {
+                return 1
+              }
+              else
+              if (x < 0)
+              {
+                return -1
+              }
+              else
+              {
+                return 0
+              }
+            }
+            """, "F");
+
+        var outer = Assert.IsType<IfStatementSyntax>(Assert.Single(f.Body!.Statements));
+        var inner = Assert.IsType<IfStatementSyntax>(outer.ElseIf);
+        Assert.NotNull(inner.ElseBlock);
+    }
+
+    [Fact]
     public void TwoStatementsOnOneLineWithoutASemicolon_AskForALineBreakOrASemicolon()
     {
         var error = FirstError("module Probe.Semi\npure F(x: Integer): Integer {\n  let y = x + 1 return y\n}\n");

@@ -21,7 +21,7 @@ pure NeedsCompileDefault(command: String, buildInvocation: Boolean, requestsHelp
     (command: "init", buildInvocation: false, requestsHelp: true) == false
   }
 {
-  return command == "compile" && buildInvocation && !requestsHelp;
+  return command == "compile" && buildInvocation && !requestsHelp
 }
 
 /// A `--report <kind>=<path>` kind after vocabulary translation.
@@ -56,7 +56,7 @@ pure ReportKindOf(name: String): ReportKind
     "cobertura" => ReportKind.Cobertura
     "proofs" => ReportKind.Proofs
     _ => ReportKind.Unknown
-  };
+  }
 }
 
 /// The result of a requested proof artifact operation.
@@ -84,5 +84,5 @@ pure ProofArtifactIsChecked(status: ProofArtifactStatus): Boolean
   return match status {
     GeneratedAndChecked => true
     _ => false
-  };
+  }
 }

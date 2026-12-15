@@ -111,7 +111,7 @@ pure ClassOfType(name: String): ScalarClass
     "CalendarDuration" => ScalarClass.Opaque
     "Zone" => ScalarClass.Opaque
     _ => ScalarClass.Unclassified
-  };
+  }
 }
 
 /// The scalar class a lexed literal kind denotes. HexByte is Integral:
@@ -135,7 +135,7 @@ pure ClassOfLiteral(kind: String): ScalarClass
     "Decimal" => ScalarClass.Fractional
     "String" => ScalarClass.Text
     _ => ScalarClass.Unclassified
-  };
+  }
 }
 
 /// The verdict for a literal pattern of class `literal` against a subject
@@ -203,7 +203,7 @@ pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): Literal
     (Fractional, Fractional) => LiteralPatternFit.Compatible
     (Text, Text) => LiteralPatternFit.Compatible
     (_, _) => LiteralPatternFit.Incompatible
-  };
+  }
 }
 
 /// Whether a subject of this class has a domain the value-match
@@ -235,7 +235,7 @@ pure ClosableByWildcard(subject: ScalarClass): Boolean
     Text => true
     Opaque => true
     Unclassified => false
-  };
+  }
 }
 
 /// The remedies a TRULIC2101 message may name, beyond the guard and the
@@ -259,7 +259,7 @@ pure RemediesFor(subject: ScalarClass): LiteralRemedy
     Text => LiteralRemedy.LiteralOnly
     Opaque => LiteralRemedy.NoLiteral
     Unclassified => LiteralRemedy.NoLiteral
-  };
+  }
 }
 
 /// What owns a case that a pattern position can match: a variant of a
@@ -285,7 +285,7 @@ pure SpellsCase(binder: String, caseName: String): Boolean
     (binder: "in_review", caseName: "InReview") == false
   }
 {
-  return binder.equalsIgnoringCase(caseName);
+  return binder.equalsIgnoringCase(caseName)
 }
 
 /// The word a message uses for a case of each owner.
@@ -302,5 +302,5 @@ pure CaseNoun(owner: CaseOwner): String
     Member => "member"
     TypeCase => "case"
     Kind => "kind"
-  };
+  }
 }

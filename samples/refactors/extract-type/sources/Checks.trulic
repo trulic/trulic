@@ -3,29 +3,29 @@ module Fix.Checks
 pure Withdraw(amount: Decimal, balance: Decimal): Decimal
   check amount >= 0.0 rejects InvalidAmount("negative")
 {
-  return balance - amount;
+  return balance - amount
 }
 
 pure Deposit(sum: Decimal, balance: Decimal): Decimal
   check sum >= 0.0 rejects InvalidAmount("negative")
 {
-  return balance + sum;
+  return balance + sum
 }
 
 pure Register(email: String, name: String): String
   check email.contains("@") rejects InvalidEmail("missing @")
 {
-  return email;
+  return email
 }
 
 pure Reserve(quantity: Integer, stock: Integer): Integer
   check quantity > 0 rejects InvalidQuantity("must be positive")
 {
-  return stock - quantity;
+  return stock - quantity
 }
 
 pure Settle(paid: Decimal, owed: Decimal): Decimal
   check paid == owed rejects Mismatch("amounts differ")
 {
-  return paid;
+  return paid
 }

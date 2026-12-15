@@ -464,7 +464,7 @@ public class ParserRecoveryTests
 
             pure Add(a: Integer, b: Integer): Integer
             {
-              return a + b;
+              return a + b
             }
             """);
 

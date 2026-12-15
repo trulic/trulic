@@ -193,7 +193,7 @@ public class TrulicCoverageTests : IDisposable
                 Put(c: Card): Empty => c
               }
             }
-            pure Seed(): Integer verify "row" { () == 0 } { return 0; }
+            pure Seed(): Integer verify "row" { () == 0 } { return 0 }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != "TRULIC3005");
         var owner = Assert.Single(TrulicCoverage.Compute(run), owner => owner.Target == "Test.PayloadOwner.State.Put");
@@ -348,7 +348,7 @@ public class TrulicCoverageTests : IDisposable
             pure Pick(b: Boolean): Integer
               verify "both" { (true) == 1
                 (false) == 0 }
-            { return if (b) { 1 } else { 0 }; }
+            { return b ? 1 : 0 }
             type Positive: Integer
               check value > 0 rejects Fault.Bad
               verify "alias" { (1) == 1
@@ -413,7 +413,7 @@ public class TrulicCoverageTests : IDisposable
                     module Test.Use
                     import Lib.Names { Name }
 
-                    pure F(s: Name): Integer verify "length" { ("abc") == 3 } { return {{value}}; }
+                    pure F(s: Name): Integer verify "length" { ("abc") == 3 } { return {{value}} }
                     """);
                 target = "Test.Use.F";
             }
@@ -493,7 +493,7 @@ public class TrulicCoverageTests : IDisposable
               return table (b) {
                 (true) => 7
                 (false) => 8{{deadRow}}
-              };
+              }
             }
             """.ReplaceLineEndings("\n"));
         var config = Compiler.Config.TrulicProjectConfig.Empty with { Complexity = new Compiler.Config.ComplexityConfig(2) };
@@ -583,7 +583,7 @@ public class TrulicCoverageTests : IDisposable
                 true => 1
                 false => 2
                 _ when n > 0 => 99
-              };
+              }
             }
             """.ReplaceLineEndings("\n");
         var run = RunSource("FallOff.trulic", source);
@@ -619,11 +619,11 @@ public class TrulicCoverageTests : IDisposable
             {
               if (n > 0) {
                 match b {
-                  true => { return 1; }
-                  false => {{falseArm}}{{deadArm}}
-                };
+                  true => { return 1 }
+                  false => return {{falseArm}}{{deadArm}}
+                }
               }
-              return 0;
+              return 0
             }
             """.ReplaceLineEndings("\n");
         var run = RunSource("ExitArm.trulic", source);
@@ -666,7 +666,7 @@ public class TrulicCoverageTests : IDisposable
               verify "one" { (Holder { {{field}}: {{Holding(0)}} }, true) == Holder { {{field}}: {{Holding(1)}} } }
               verify "two" { (Holder { {{field}}: {{Holding(0)}} }, false) == Holder { {{field}}: {{Holding(2)}} } }
             {
-              return h with { {{target}}: if (flag) { 1 } else { 2 } };
+              return h with { {{target}}: flag ? 1 : 2 }
             }
             """;
         var run = RunSource("UpdateBranch.trulic", source);
@@ -699,15 +699,15 @@ public class TrulicCoverageTests : IDisposable
                 (1, false) == 3
               }
             {
-              if (n < 0) { return 1; } else {
+              if (n < 0) { return 1 } else {
                 if (n >= 0) {
                   match b {
                     true => return 2
                     false => return 3{{dropped}}
-                  };
+                  }
                 }
               }
-              return 99;
+              return 99
             }
             """.ReplaceLineEndings("\n");
         var run = RunSource("ChainArm.trulic", source);
@@ -1032,10 +1032,10 @@ public class TrulicCoverageTests : IDisposable
                 (1) == 1
               }
             {
-              let alias = Alias(n);
-              let shapeValue = Shape { N: n };
-              let entityValue = Entity { Id: n };
-              return if (n > 1 && n < 3) { 2 } else { 1 };
+              let alias = Alias(n)
+              let shapeValue = Shape { N: n }
+              let entityValue = Entity { Id: n }
+              return n > 1 && n < 3 ? 2 : 1
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != "TRULIC3005");
@@ -1102,7 +1102,7 @@ public class TrulicCoverageTests : IDisposable
                 (0) rejects Fault.Bad
                 (1) rejects Fault.Bad
               }
-            { return value; }
+            { return value }
             """;
         var run = RunSource("ImpossibleCheck.trulic", source);
         Assert.Equal(new[] { "TRULIC3022" }, run.Diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error).Select(d => d.Code));
@@ -1151,7 +1151,7 @@ public class TrulicCoverageTests : IDisposable
                 + "pure Caller(n: Integer): Integer rejects Fault\n" + rows + "{ let item = Item { Id: n }; return n; }\n",
         };
         var source = "module Test.DeadCheckLeaf\nerror Fault { Bad }\n" + declaration
-            + (collision ? "pure Item(flag: Boolean): Integer verify \"function\" { (false) == 0\n (true) == 1 } { if (flag) { return 1; } return 0; }\n" : "");
+            + (collision ? "pure Item(flag: Boolean): Integer verify \"function\" { (false) == 0\n (true) == 1 } { if (flag) { return 1 } return 0 }\n" : "");
         var run = RunSource("DeadCheck.trulic", source);
         Assert.Equal(new[] { "TRULIC3022" }, run.Diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error).Select(d => d.Code));
         var target = (kind == "function" ? "" : "check:") + "Test.DeadCheckLeaf.Item";
@@ -1196,7 +1196,7 @@ public class TrulicCoverageTests : IDisposable
             >= 10 => "big"
             >= 0 => "small"
             _ => "negative"
-          };
+          }
         }
         """;
 
@@ -1273,7 +1273,7 @@ public class TrulicCoverageTests : IDisposable
             (true) == 1
           }
         {
-          return if (c) { 1 } else { 2 };
+          return c ? 1 : 2
         }
         """;
 
@@ -1330,11 +1330,7 @@ public class TrulicCoverageTests : IDisposable
                 (true) == 10
               }
             {
-              return if (c) {
-                10
-              } else {
-                20
-              };
+              return c ? 10 : 20
             }
             """;
         var run = RunSource("IfExprMulti.trulic", source);
@@ -1368,7 +1364,7 @@ public class TrulicCoverageTests : IDisposable
           return match n {
             0 => None
             _ => Some(n * 2)
-          };
+          }
         }
         """;
 
@@ -1387,7 +1383,7 @@ public class TrulicCoverageTests : IDisposable
                 (false, 5) == None
               }
             {
-              return if (c) { Some(n) } else { None };
+              return c ? Some(n) : None
             }
             """;
         var run = RunSource("IfExprNone.trulic", source);
@@ -1417,13 +1413,13 @@ public class TrulicCoverageTests : IDisposable
             }
 
             pure Scale(n: Integer): Integer rejects GateError
-              check (if (n > 0) { true } else { false }) rejects GateError.TooSmall
+              check (n > 0 ? true : false) rejects GateError.TooSmall
               verify "happy and rejected" {
                 (5) == 10
                 (-1) rejects GateError.TooSmall
               }
             {
-              return n * 2;
+              return n * 2
             }
             """;
         var run = RunSource("CheckDecision.trulic", source);
@@ -1554,9 +1550,9 @@ public class TrulicCoverageTests : IDisposable
           }
         {
           if (n < 0) {
-            return 0 - n;
+            return 0 - n
           } else {
-            return n;
+            return n
           }
         }
         """;
@@ -1605,17 +1601,17 @@ public class TrulicCoverageTests : IDisposable
           }
         {
           if (n < 0) {
-            return 0 - n;
+            return 0 - n
           } else {
-            return n;
+            return n
           }
         }
 
         pure Sign(n: Integer): Integer {
           if (n < 0) {
-            return -1;
+            return -1
           }
-          return 1;
+          return 1
         }
         """;
 
@@ -1838,9 +1834,9 @@ public class TrulicCoverageTests : IDisposable
           }
         {
           if (x > 100.0) {
-            return x / 2.0;
+            return x / 2.0
           } else {
-            return x * 0.5;
+            return x * 0.5
           }
         }
         shape SampleScope { Values: List<Integer> }
@@ -1903,10 +1899,10 @@ public class TrulicCoverageTests : IDisposable
             {
               let y = match x {
                 _ when x > 100.0 && x < 1000.0 => 2.0
-                _ when x > 10.0 => if (x > 50.0) { 1.5 } else { 1.0 }
+                _ when x > 10.0 => x > 50.0 ? 1.5 : 1.0
                 _ => 1.0
-              };
-              return x / 2.0 * y;
+              }
+              return x / 2.0 * y
             }
             shape SampleScope { Values: List<Integer> }
             """);
@@ -1954,7 +1950,7 @@ public class TrulicCoverageTests : IDisposable
             (x) == ["a", "b"]
           }
         {
-          return ["b", "a"].sort(s => if (x / 2.0 > 50.0) { s } else { "z" }, Collation);
+          return ["b", "a"].sort(s => x / 2.0 > 50.0 ? s : "z", Collation)
         }
         shape SampleScope { Values: List<Integer> }
         """;
@@ -2015,9 +2011,9 @@ public class TrulicCoverageTests : IDisposable
               }
             {
               if (x > 100.0) {
-                return x / 2.0;
+                return x / 2.0
               } else {
-                return x * 0.5;
+                return x * 0.5
               }
             }
             shape SampleScope { Values: List<Integer> }
@@ -2051,9 +2047,9 @@ public class TrulicCoverageTests : IDisposable
               }
             {
               if (x < 0.0) {
-                return Root(x);
+                return Root(x)
               }
-              return x / 2.0;
+              return x / 2.0
             }
 
             pure Root(x: Decimal): Rational
@@ -2064,7 +2060,7 @@ public class TrulicCoverageTests : IDisposable
                 (-1.0) rejects E.Negative
               }
             {
-              return x / 2.0;
+              return x / 2.0
             }
             shape SampleScope { Values: List<Integer> }
             """);
@@ -2127,9 +2123,9 @@ public class TrulicCoverageTests : IDisposable
           }
         {
           if (x > 0.0) {
-            return x * 0.5;
+            return x * 0.5
           } else {
-            return x;
+            return x
           }
         }
         shape SampleScope { Values: List<Integer> }
@@ -2262,12 +2258,12 @@ public class TrulicCoverageTests : IDisposable
           }
         {
           if (n < 0) {
-            return -1;
+            return -1
           } else {
             if (n >= 0) {
-              return 1;
+              return 1
             } else {
-              return 0;
+              return 0
             }
           }
         }
@@ -2406,7 +2402,7 @@ public class TrulicCoverageTests : IDisposable
               return match n {
                 _ when n >= 0 => true
                 _ when n < 0 => false
-              };
+              }
             }
             """);
         Assert.Empty(run.Diagnostics);
@@ -2465,7 +2461,7 @@ public class TrulicCoverageTests : IDisposable
                 (-1) rejects GuardError.Negative
               }
             {
-              return n + 1;
+              return n + 1
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -2506,12 +2502,12 @@ public class TrulicCoverageTests : IDisposable
             {
               match n {
                 >= 100 => {
-                  reject SizeError.TooBig;
+                  reject SizeError.TooBig
                 }
                 _ => {
-                  return n;
+                  return n
                 }
-              };
+              }
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -2551,14 +2547,14 @@ public class TrulicCoverageTests : IDisposable
               if (n > 100) {
                 match n {
                   >= 1000 => {
-                    return 1;
+                    return 1
                   }
                   _ => {
-                    let ignored = n + 1;
+                    let ignored = n + 1
                   }
-                };
+                }
               }
-              return 42;
+              return 42
             }
             """);
         AssertErrorsAreTheUntakenOutcomes(
@@ -2598,7 +2594,7 @@ public class TrulicCoverageTests : IDisposable
                 2 => 20
                 1 => 10
                 _ => 0
-              };
+              }
             }
 
             pure Outer(n: Integer): Integer
@@ -2606,12 +2602,12 @@ public class TrulicCoverageTests : IDisposable
                 (2) == 120
               }
             {
-              let doubled = Inner(n);
+              let doubled = Inner(n)
               return match doubled {
                 10 => 110
                 20 => 120
                 _ => 100
-              };
+              }
             }
             """);
         AssertErrorsMatchUntakenOutcomes(
@@ -2656,9 +2652,9 @@ public class TrulicCoverageTests : IDisposable
               }
             {
               if (n > 10) {
-                return 10;
+                return 10
               }
-              return n;
+              return n
             }
 
             pure Fee(zone: Integer): Integer
@@ -2671,7 +2667,7 @@ public class TrulicCoverageTests : IDisposable
                 (1) => 5
                 (2) => 5
                 (_) => 12
-              };
+              }
             }
             """);
         AssertErrorsMatchUntakenOutcomes(
@@ -2713,7 +2709,7 @@ public class TrulicCoverageTests : IDisposable
           return match a {
             _ when a && b => 1
             _ => 0
-          };
+          }
         }
         """;
 
@@ -2764,7 +2760,7 @@ public class TrulicCoverageTests : IDisposable
           return match n {
             _ when (match m { 0 => true, 1 => true, _ => false }) => 1
             _ => 0
-          };
+          }
         }
         """;
 
@@ -2849,7 +2845,7 @@ public class TrulicCoverageTests : IDisposable
                 (500) rejects GateError.TooBig
               }
             {
-              return n;
+              return n
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -2905,7 +2901,7 @@ public class TrulicCoverageTests : IDisposable
                 (100) == 101
               }
             {
-              return n + 1;
+              return n + 1
             }
 
             pure Share(rate: Rate): Integer
@@ -2917,7 +2913,7 @@ public class TrulicCoverageTests : IDisposable
                 (Plus(100)) rejects RateError.OutOfRange
               }
             {
-              return rate.Value;
+              return rate.Value
             }
 
             pure RateBoundary(n: Integer): Integer rejects RateError.OutOfRange
@@ -2925,7 +2921,7 @@ public class TrulicCoverageTests : IDisposable
                 (-1) rejects RateError.OutOfRange
                 (0) == 0
               }
-            { let rate: Rate = n; return n; }
+            { let rate: Rate = n; return n }
             """, config);
         Assert.Equal(
             ["TRULIC2173 29"],
@@ -2969,9 +2965,9 @@ public class TrulicCoverageTests : IDisposable
               }
             {
               if (n < 0) {
-                return -1;
+                return -1
               }
-              return 1;
+              return 1
             }
 
             pure Guarded(n: Integer): Integer
@@ -2982,7 +2978,7 @@ public class TrulicCoverageTests : IDisposable
                 (-1) rejects GateError.Negative
               }
             {
-              return n + 1;
+              return n + 1
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -3025,9 +3021,9 @@ public class TrulicCoverageTests : IDisposable
                 (101) rejects RateError.OutOfRange
               }
             {
-              let percent = n;
-              let rate: Rate = percent;
-              return rate.Value;
+              let percent = n
+              let rate: Rate = percent
+              return rate.Value
             }
 
             pure RateBoundary(n: Integer): Integer rejects RateError.OutOfRange
@@ -3035,7 +3031,7 @@ public class TrulicCoverageTests : IDisposable
                 (-1) rejects RateError.OutOfRange
                 (0) == 0
               }
-            { let rate: Rate = n; return n; }
+            { let rate: Rate = n; return n }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
 
@@ -3070,7 +3066,7 @@ public class TrulicCoverageTests : IDisposable
             (500) rejects LimitError.TooBig
           }
         {
-          return n;
+          return n
         }
 
         pure Twice(n: Integer): Integer
@@ -3080,8 +3076,8 @@ public class TrulicCoverageTests : IDisposable
             (300) rejects LimitError.TooBig
           }
         {
-          let capped = Cap(n);
-          return capped * 2;
+          let capped = Cap(n)
+          return capped * 2
         }
         """;
 
@@ -3147,8 +3143,8 @@ public class TrulicCoverageTests : IDisposable
                 ("2026-03-01T00:00:00Z") == false
               }
             {
-              let cause = CauseId;
-              return Moment > deadline;
+              let cause = CauseId
+              return Moment > deadline
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -3179,10 +3175,10 @@ public class TrulicCoverageTests : IDisposable
           }
         {
           if (n < 0) {
-            let square = n * n;
-            return square;
+            let square = n * n
+            return square
           }
-          return n * n;
+          return n * n
         }
         """;
 
@@ -3309,13 +3305,13 @@ public class TrulicCoverageTests : IDisposable
             {
               match n {
                 0 => {
-                  return 1;
+                  return 1
                 }
                 _ => {
-                  let other = n;
+                  let other = n
                 }
-              };
-              return 2;
+              }
+              return 2
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -3358,16 +3354,16 @@ public class TrulicCoverageTests : IDisposable
               if (n < 5) {
                 match n {
                   1 => {
-                    let one = n;
-                    return 1;
+                    let one = n
+                    return 1
                   }
                   _ => {
-                    let other = n;
+                    let other = n
                   }
-                };
-                return 2;
+                }
+                return 2
               }
-              return 3;
+              return 3
             }
             """);
         // The `_` arm is left untaken on purpose.
@@ -3422,8 +3418,8 @@ public class TrulicCoverageTests : IDisposable
                   < 0 => 0 - 1
                   _ => 1
                 }
-              };
-              return pair.Square + pair.Sign;
+              }
+              return pair.Square + pair.Sign
             }
             """);
         // The `< 0` arm is left untaken on purpose: the row that would take it
@@ -3473,7 +3469,7 @@ public class TrulicCoverageTests : IDisposable
                   }
                 }
                 _ => return 0
-              };
+              }
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -3516,7 +3512,7 @@ public class TrulicCoverageTests : IDisposable
                 (-1) rejects E.Negative
               }
             {
-              return n;
+              return n
             }
 
             pure Route(n: Integer, m: Integer): Integer
@@ -3529,12 +3525,12 @@ public class TrulicCoverageTests : IDisposable
             {
               match n {
                 1 => return 1
-                _ => Check(m + match m {
+                _ => return Check(m + match m {
                   1 => 0
                   _ => 1
                 })
-              };
-              return n;
+              }
+              return n
             }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -3577,9 +3573,9 @@ public class TrulicCoverageTests : IDisposable
             {
               let a = n + match m {
                 _ => 1
-              };
+              }
               if (n > 0) {
-                let b = n;
+                let b = n
               }
               match m {
                 1 => let c = m + match n {
@@ -3587,33 +3583,33 @@ public class TrulicCoverageTests : IDisposable
                 }
                 2 => reject E.Negative
                 3 => if (n > 1) {
-                  return 3;
+                  return 3
                 }
                 4 => match n {
                   1 => return 4 + match m {
                     _ => 1
                   }
-                  _ => n + match m {
+                  _ => return n + match m {
                     4 => 1
                     _ => 2
                   }
                 }
                 _ => {
-                  let d = m;
+                  let d = m
                 }
-              };
+              }
               match n {
                 1 => return 1 + match m {
                   _ => 1
                 }
                 2 => {
-                  return 2;
+                  return 2
                 }
                 _ => return match m {
                   1 => 0
                   _ => 1
                 }
-              };
+              }
             }
             """);
         var emitted = string.Join("\n", Compiler.CodeGen.CSharpEmitter.Emit(module, sourceFile: "Sweep.trulic").Select(e => e.SourceText));

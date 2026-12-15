@@ -54,7 +54,7 @@ public class ContextualCapabilityThreadingTests
                 (0{{calleeMoment}}) == false
               }
             {
-              return n > 0;
+              return n > 0
             }
 
             contextual Pick(n: Integer): Integer
@@ -66,7 +66,7 @@ public class ContextualCapabilityThreadingTests
               return match {{call}} {
                 true => 1
                 false => 2
-              };
+              }
             }
             """;
     }
@@ -88,7 +88,7 @@ public class ContextualCapabilityThreadingTests
             (Settings.One, Moment: "2026-01-01T00:00:00Z") == true
           }
         {
-          return s.N > 0;
+          return s.N > 0
         }
 
         contextual Pick(s: Settings): Integer
@@ -100,7 +100,7 @@ public class ContextualCapabilityThreadingTests
           return match s.Read() {
             true => 1
             false => 2
-          };
+          }
         }
         """;
 
@@ -247,7 +247,7 @@ public class ContextualCapabilityThreadingTests
                     (1) == Bump(1)
                   }
                 {
-                  return n;
+                  return n
                 }
                 """),
             ["TRULIC2119"], [], "probes/979-a-contextual-call-in-a-verify-row"),
@@ -322,7 +322,7 @@ public class ContextualCapabilityThreadingTests
                     (1) == 1
                   }
                 {
-                  return n;
+                  return n
                 }
                 """),
             ["TRULIC2119"], [], "a name is not an identity: the check keeps its own scope"),
@@ -384,7 +384,7 @@ public class ContextualCapabilityThreadingTests
                     (Settings.One, Moment: "{{Moment}}") == true
                   }
                 {
-                  return s.N > 0;
+                  return s.N > 0
                 }
 
                 pure Pick(other: Widget): Boolean
@@ -392,7 +392,7 @@ public class ContextualCapabilityThreadingTests
                     (Widget.One) == false
                   }
                 {
-                  return other.Read();
+                  return other.Read()
                 }
                 """,
             ["TRULIC2119", "TRULIC2123"], [],
@@ -420,7 +420,7 @@ public class ContextualCapabilityThreadingTests
             (Settings.One, Moment: "{{Moment}}") == true
           }
         {
-          return s.N > 0;
+          return s.N > 0
         }
 
         pure Echo(s: Settings): Settings
@@ -428,7 +428,7 @@ public class ContextualCapabilityThreadingTests
             (Settings.One) == Settings.One
           }
         {
-          return s;
+          return s
         }
 
         pure Pick(s: Settings): Boolean
@@ -455,7 +455,7 @@ public class ContextualCapabilityThreadingTests
             (1, Moment: "{{Moment}}") == true
           }
         {
-          return n > 0;
+          return n > 0
         }
 
         {{caller}}
@@ -482,7 +482,7 @@ public class ContextualCapabilityThreadingTests
             (0, Moment: "{{Moment}}") == false
           }
         {
-          return n > 0;
+          return n > 0
         }
 
         entity Item {
@@ -535,7 +535,7 @@ public class ContextualCapabilityThreadingTests
                 ("x"{{calleeMoment}}) == "x"
               }
             {
-              return s;
+              return s
             }
 
             pure Caller(s: String): String
@@ -543,7 +543,7 @@ public class ContextualCapabilityThreadingTests
                 ("p") == "p"
               }
             {
-              return {{call}};
+              return {{call}}
             }
             """;
     }
@@ -567,7 +567,7 @@ public class ContextualCapabilityThreadingTests
             (1, Moment: "{{Moment}}") == true
           }
         {
-          return n > 0;
+          return n > 0
         }
 
         pure Fold(s: Signal, flag: Boolean): Integer
@@ -593,7 +593,7 @@ public class ContextualCapabilityThreadingTests
             (1, Moment: "{{Moment}}") == 2
           }
         {
-          return n + 1;
+          return n + 1
         }
 
         {{caller}}

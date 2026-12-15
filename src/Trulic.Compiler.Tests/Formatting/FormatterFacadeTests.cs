@@ -81,7 +81,7 @@ public class FormatterFacadeTests
     {
         Assert.Equal(expected, Formatter.FormatExpression(source), StringComparer.Ordinal);
 
-        var moduleSource = $"module M\n\npure F(): Integer {{\n  return {source};\n}}\n";
+        var moduleSource = $"module M\n\npure F(): Integer {{\n  return {source}\n}}\n";
         var (_, _, tree) = TrulicParser.TryParseWithTree(moduleSource);
         var fn = Trulic.Compiler.Syntax.Views.ModuleSyntax.Of(tree)!.Declarations
             .OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single();
@@ -101,7 +101,7 @@ public class FormatterFacadeTests
         Assert.Equal("(1) is { opaque }", Formatter.FormatVerifyRow("(1) is { opaque }", VerifyRowOwner.Function), StringComparer.Ordinal);
         Assert.Equal("(1) is { Total: opaque }", Formatter.FormatVerifyRow("(1) is { Total: opaque }", VerifyRowOwner.Function), StringComparer.Ordinal);
 
-        var bareSource = "module M\n\npure F(): Integer\n  verify \"v\" {\n    (1) is { opaque }\n  }\n{ return 1; }\n";
+        var bareSource = "module M\n\npure F(): Integer\n  verify \"v\" {\n    (1) is { opaque }\n  }\n{ return 1 }\n";
         var (_, _, bareTree) = TrulicParser.TryParseWithTree(bareSource);
         var bareRow = Trulic.Compiler.Syntax.Views.ModuleSyntax.Of(bareTree)!.Declarations
             .OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single()

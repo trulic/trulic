@@ -46,7 +46,7 @@ public sealed class ProjectReferenceTests : IDisposable
             (Amount(1), Amount(2)) == Amount(3)
           }
         {
-          return Amount(a.Value + b.Value);
+          return Amount(a.Value + b.Value)
         }
         """;
 
@@ -60,7 +60,7 @@ public sealed class ProjectReferenceTests : IDisposable
             (Amount(1), Amount(2)) == Amount(3)
           }
         {
-          return Add(a, b);
+          return Add(a, b)
         }
         """;
 
@@ -109,7 +109,7 @@ public sealed class ProjectReferenceTests : IDisposable
         Write("Core/trulic.json", "{}");
         Write("Core/Money.trulic", Money);
         Write("Lib/trulic.json", """{ "references": ["../Core"] }""");
-        Write("Lib/Prices.trulic", "module Lib.Prices\n\nimport Lib.Money\n\npure Twice(a: Amount): Amount {\n  return Add(a, a);\n}\n");
+        Write("Lib/Prices.trulic", "module Lib.Prices\n\nimport Lib.Money\n\npure Twice(a: Amount): Amount {\n  return Add(a, a)\n}\n");
         Write("App/trulic.json", """{ "references": ["../Lib"] }""");
         Write("App/Orders.trulic", Orders);
 

@@ -22,7 +22,7 @@ public class ParseDiagTests
               return table (x) {
                 ("a") => 1.00
                 ("b") => 2.00
-              };
+              }
             }
             """);
     }
@@ -37,7 +37,7 @@ public class ParseDiagTests
               return table (x) {
                 ("a") => 1.00
                 (_)   => 0.00
-              };
+              }
             }
             """);
     }
@@ -52,7 +52,7 @@ public class ParseDiagTests
               return table (x, y) {
                 ("a", _) => 1.00
                 (_, _)   => 0.00
-              };
+              }
             }
             """);
     }
@@ -67,7 +67,7 @@ public class ParseDiagTests
               return table (x, y) {
                 ("a", >= 100.00) => 1.00
                 (_, _)           => 0.00
-              };
+              }
             }
             """);
     }
@@ -88,7 +88,7 @@ public class ParseDiagTests
                   emits [OrderEvent.OrderSubmitted { OrderId: "aaa" }]
               }
             {
-              return "submitted";
+              return "submitted"
             }
             """);
     }
@@ -101,7 +101,7 @@ public class ParseDiagTests
             tag PII
             pure Extract(email: @PII String): String
             {
-              return email;
+              return email
             }
             """);
     }
@@ -174,7 +174,7 @@ public class ParseDiagTests
             contextual GetTime(label: String): String
               using [Moment]
             {
-              return label;
+              return label
             }
             """);
     }
@@ -191,7 +191,7 @@ public class ParseDiagTests
                   == "user-1"
               }
             {
-              return userId;
+              return userId
             }
             """);
     }
@@ -210,10 +210,10 @@ public class ParseDiagTests
             {
               return match x {
                 "a" => {
-                  return "yes";
+                  return "yes"
                 }
                 _ => "no"
-              };
+              }
             }
             """);
     }
@@ -232,11 +232,11 @@ public class ParseDiagTests
             {
               match status {
                 "draft" => {
-                  emit Evt.Happened("123");
-                  return "ok";
+                  emit Evt.Happened("123")
+                  return "ok"
                 }
                 _ => reject Err.Bad
-              };
+              }
             }
             """);
     }
@@ -257,10 +257,10 @@ public class ParseDiagTests
             {
               match x {
                 "a" => {
-                  return "yes";
+                  return "yes"
                 }
                 _ => reject Err.Bad
-              };
+              }
             }
             """);
     }
@@ -279,8 +279,8 @@ public class ParseDiagTests
             contextual Fn(id: String): String
               using [Moment]
             {
-              emit Evt.Happened(id, Moment);
-              return "done";
+              emit Evt.Happened(id, Moment)
+              return "done"
             }
             """);
     }
@@ -297,7 +297,7 @@ public class ParseDiagTests
             module Test.Diag
             pure Fn(s: String): String
             {
-              return s.split("@")[1];
+              return s.split("@")[1]
             }
             """);
     }
@@ -351,7 +351,7 @@ public class ParseDiagTests
                 PageNumber: 1,
                 PageSize: 50,
                 TotalCount: products.Length,
-              };
+              }
             }
             """);
     }
@@ -386,7 +386,7 @@ public class ParseDiagTests
                 PageNumber: 1,
                 PageSize: 50,
                 TotalCount: products.Length,
-              };
+              }
             }
             """);
     }
@@ -406,7 +406,7 @@ public class ParseDiagTests
                 ([Product.Widget]) == 1
               }
             {
-              return products.Length;
+              return products.Length
             }
             """);
     }
@@ -430,7 +430,7 @@ public class ParseDiagTests
                 (Attachment.Tiny) == 2
               }
             {
-              return a.Content.Length;
+              return a.Content.Length
             }
             """);
     }
@@ -461,11 +461,11 @@ public class ParseDiagTests
             {
               match status {
                 "draft" => {
-                  emit Evt.OrderSubmitted("123", Moment);
-                  return "submitted";
+                  emit Evt.OrderSubmitted("123", Moment)
+                  return "submitted"
                 }
                 _ => reject Err.InvalidStateTransition("NonDraft", "Submitted")
-              };
+              }
             }
             """);
     }
@@ -496,12 +496,12 @@ public class ParseDiagTests
               when OrderSubmitted(evt) {
                 return state with {
                   OrdersSubmitted: state.OrdersSubmitted + 1,
-                };
+                }
               }
               when PaymentCaptured(evt) {
                 return state with {
                   TotalPaid: state.TotalPaid + evt.Amount,
-                };
+                }
               }
             }
             """);
@@ -523,7 +523,7 @@ public class ParseDiagTests
                 ("alice@example.com") is "example.com" tagged [@PII]
               }
             {
-              return email;
+              return email
             }
             """);
     }
@@ -551,7 +551,7 @@ public class ParseDiagTests
               return match order.Status {
                 Draft => order with { Status: Status.Submitted }
                 _ => order
-              };
+              }
             }
             """);
     }
@@ -627,7 +627,7 @@ public class ParseDiagTests
               return Page<Product> {
                 Items: [p],
                 PageNumber: 1,
-              };
+              }
             }
             """);
     }
@@ -646,7 +646,7 @@ public class ParseDiagTests
             shape Product { Name: String }
             pure Fn(p: Product): Page<Product>
             {
-              return Page<Product> { Items: [p], PageNumber: 1 };
+              return Page<Product> { Items: [p], PageNumber: 1 }
             }
             """);
     }
@@ -667,7 +667,7 @@ public class ParseDiagTests
                 () is { X: 0, Y: 0 }
               }
             {
-              return Point { X: 0, Y: 0 };
+              return Point { X: 0, Y: 0 }
             }
             """);
     }
@@ -688,7 +688,7 @@ public class ParseDiagTests
                 ([Product.Widget]) == 1
               }
             {
-              return ps.Length;
+              return ps.Length
             }
             """);
     }
@@ -706,7 +706,7 @@ public class ParseDiagTests
             }
             pure MoveX(p: Point): Point
             {
-              return p with { X: p.X + 1 };
+              return p with { X: p.X + 1 }
             }
             """);
     }
@@ -727,7 +727,7 @@ public class ParseDiagTests
               return match s {
                 Draft => "d"
                 Submitted => "s"
-              };
+              }
             }
             """);
     }
@@ -786,7 +786,7 @@ public class ParseDiagTests
                   == "user-1"
               }
             {
-              return userId;
+              return userId
             }
             """);
     }
@@ -800,7 +800,7 @@ public class ParseDiagTests
             shape Product { Name: String }
             pure Count(ps: List<Product>): Integer
             {
-              return ps.Length;
+              return ps.Length
             }
             """);
     }
@@ -832,12 +832,12 @@ public class ParseDiagTests
             {
               match x {
                 "a" => {
-                  return "yes";
+                  return "yes"
                 }
                 _ => {
-                  return "no";
+                  return "no"
                 }
-              };
+              }
             }
             """);
     }
@@ -852,8 +852,8 @@ public class ParseDiagTests
             contextual Fn(id: String): String
               using [Moment]
             {
-              emit Evt.Happened(id);
-              return "done";
+              emit Evt.Happened(id)
+              return "done"
             }
             """);
     }
@@ -870,10 +870,10 @@ public class ParseDiagTests
             {
               match x {
                 "ok" => {
-                  return "yes";
+                  return "yes"
                 }
                 _ => reject Err.Bad
-              };
+              }
             }
             """);
     }
@@ -890,13 +890,13 @@ public class ParseDiagTests
             {
               match id {
                 "x" => {
-                  emit Evt.Happened(id);
-                  return "done";
+                  emit Evt.Happened(id)
+                  return "done"
                 }
                 _ => {
-                  return "skip";
+                  return "skip"
                 }
-              };
+              }
             }
             """);
     }
@@ -916,7 +916,7 @@ public class ParseDiagTests
                 Count: 0,
               }
               when Something(evt) {
-                return state with { Count: state.Count + 1 };
+                return state with { Count: state.Count + 1 }
               }
             }
             """);
@@ -939,8 +939,8 @@ public class ParseDiagTests
                   emits [Evt.Happened { Id: "x" }]
               }
             {
-              emit Evt.Happened(id);
-              return "done";
+              emit Evt.Happened(id)
+              return "done"
             }
             """);
     }
@@ -1136,7 +1136,7 @@ public class ParseDiagTests
             {
               return p with {
                 X: p.X + 1,
-              };
+              }
             }
             """);
     }
@@ -1155,7 +1155,7 @@ public class ParseDiagTests
             {
               return match x {
                 "a" => 1, "b" => 2, _ => 0
-              };
+              }
             }
             """);
     }
@@ -1172,7 +1172,7 @@ public class ParseDiagTests
                 "a" => 1,
                 "b" => 2,
                 _ => 0,
-              };
+              }
             }
             """);
     }
@@ -1187,7 +1187,7 @@ public class ParseDiagTests
             {
               return table (x) {
                 ("a") => 1.00, ("b") => 2.00
-              };
+              }
             }
             """);
     }
@@ -1203,7 +1203,7 @@ public class ParseDiagTests
               return table (x) {
                 ("a") => 1.00,
                 ("b") => 2.00,
-              };
+              }
             }
             """);
     }

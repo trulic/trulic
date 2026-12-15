@@ -260,7 +260,7 @@ public sealed class InitCommand : Command<InitCommand.Settings>
                 (3) == 6
             }
         {
-            return n * 2;
+            return n * 2
         }
 
         """;

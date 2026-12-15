@@ -58,7 +58,7 @@ public class TaintAnalyzerTests
 
             pure GetEmail(user: @PII String): String
             {
-              return user;
+              return user
             }
             """);
         // Output should inherit @PII tag — if verify asserts no tag, should fail
@@ -75,7 +75,7 @@ public class TaintAnalyzerTests
 
             pure HashData(input: @Secret String): String
             {
-              return input;
+              return input
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
@@ -91,7 +91,7 @@ public class TaintAnalyzerTests
 
             pure Transform(input: @Public String): String
             {
-              return input;
+              return input
             }
             """);
         // @Public does not propagate, so no violation
@@ -119,7 +119,7 @@ public class TaintAnalyzerTests
             {
               return PublicProfile {
                 DisplayName: user.Email,
-              };
+              }
             }
             """);
         // user.Email is @PII, but PublicProfile.DisplayName is not annotated
@@ -144,7 +144,7 @@ public class TaintAnalyzerTests
             contextual LogData(data: @Secret String): String
               using [Logging]
             {
-              return data;
+              return data
             }
             """);
         Assert.Contains(diags, d => d.Code == DiagnosticCodes.TagBlockingViolation);
@@ -161,7 +161,7 @@ public class TaintAnalyzerTests
             contextual Process(data: @Secret String): String
               using [Moment]
             {
-              return data;
+              return data
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagBlockingViolation);
@@ -182,7 +182,7 @@ public class TaintAnalyzerTests
 
             pure Anonymize(input: @PII String): @Public String
             {
-              return "REDACTED";
+              return "REDACTED"
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
@@ -200,7 +200,7 @@ public class TaintAnalyzerTests
 
             pure Leak(input: @PII String): @Public String
             {
-              return input;
+              return input
             }
             """);
         var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
@@ -225,9 +225,9 @@ public class TaintAnalyzerTests
             pure Leak(input: @PII String, flag: Boolean): @Public String
             {
               if (flag) {
-                return input;
+                return input
               }
-              return input;
+              return input
             }
             """);
         // One TRULIC2046 per offending return path — both must be reported.
@@ -245,7 +245,7 @@ public class TaintAnalyzerTests
 
             pure Leak(input: @PII String): @Public String
             {
-              input;
+              return input
             }
             """);
         Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
@@ -262,8 +262,8 @@ public class TaintAnalyzerTests
 
             pure Leak(input: @PII String): @Public String
             {
-              let copy = input;
-              return copy;
+              let copy = input
+              return copy
             }
             """);
         // A local rebinding must not launder the taint.
@@ -283,13 +283,13 @@ public class TaintAnalyzerTests
             {
               match kind {
                 "raw" => {
-                  input;
+                  return input
                 }
                 _ => {
-                  "clean";
+                  return "clean"
                 }
-              };
-              return "fallback";
+              }
+              return "fallback"
             }
             """);
         // A statement-position match lowers to a switch whose arm-block
@@ -311,9 +311,9 @@ public class TaintAnalyzerTests
             pure Leak(input: @PII String, flag: Boolean): @Public String
             {
               if (flag) {
-                input;
+                return input
               }
-              return "clean";
+              return "clean"
             }
             """);
         // If-branch trailing expressions emit as returns regardless of the
@@ -335,12 +335,12 @@ public class TaintAnalyzerTests
             {
               match kind {
                 "raw" => {
-                  input;
+                  return input
                 }
                 _ => {
-                  "clean";
+                  return "clean"
                 }
-              };
+              }
             }
             """);
         // A statement-shaped match as the body's trailing expression lowers to
@@ -362,10 +362,10 @@ public class TaintAnalyzerTests
             {
               return match kind {
                 "raw" => {
-                  input;
+                  return input
                 }
                 _ => "clean"
-              };
+              }
             }
             """);
         // The tainted arm is one return path — it must produce exactly one
@@ -390,7 +390,7 @@ public class TaintAnalyzerTests
 
             pure Leak(user: User): @Public User
             {
-              return user;
+              return user
             }
             """);
         // A User value contains PII (its Email field) — returning the whole
@@ -415,8 +415,8 @@ public class TaintAnalyzerTests
 
             pure Leak(user: User): @Public User
             {
-              let copy = user;
-              return copy;
+              let copy = user
+              return copy
             }
             """);
         // Rebinding the shape-typed parameter must not launder its containment taint.
@@ -441,7 +441,7 @@ public class TaintAnalyzerTests
 
             pure GetId(user: User): @Public String
             {
-              return user.Id;
+              return user.Id
             }
             """);
         // Accessing an untagged field extracts clean data: the shape's
@@ -468,8 +468,8 @@ public class TaintAnalyzerTests
 
             pure GetId(user: User): @Public String
             {
-              let u: User = user;
-              return u.Id;
+              let u: User = user
+              return u.Id
             }
             """);
         // A type-annotated let binding gets precise field-tag lookup: accessing
@@ -496,8 +496,8 @@ public class TaintAnalyzerTests
 
             pure Leak(user: User): @Public String
             {
-              let u: User = user;
-              return u.Email;
+              let u: User = user
+              return u.Email
             }
             """);
         // The precise lookup still catches the tagged field through the rebinding.
@@ -522,8 +522,8 @@ public class TaintAnalyzerTests
 
             pure GetId(user: User): @Public String
             {
-              let u = user;
-              return u.Id;
+              let u = user
+              return u.Id
             }
             """);
         // A let without an annotation takes its value's type, so it gets the
@@ -547,7 +547,7 @@ public class TaintAnalyzerTests
 
             pure Leak(user: User): @Public String
             {
-              return user.Email;
+              return user.Email
             }
             """);
         Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
@@ -563,7 +563,7 @@ public class TaintAnalyzerTests
 
             pure GetEmail(email: @PII String): @PII String
             {
-              return email;
+              return email
             }
             """);
         // Inferred {PII} ⊆ declared {PII} — the contract holds.
@@ -581,7 +581,7 @@ public class TaintAnalyzerTests
 
             pure Relabel(input: @Internal String): @Public String
             {
-              return input;
+              return input
             }
             """);
         // @Internal does not propagate, so it never reaches the contract check.
@@ -598,7 +598,7 @@ public class TaintAnalyzerTests
 
             pure GetEmail(email: @PII String): String
             {
-              return email;
+              return email
             }
             """);
         // No return annotation keeps the implicit behavior: output tags =
@@ -637,7 +637,7 @@ public class TaintAnalyzerTests
 
             pure Leak(input: @PII String): @Public String
             {
-              return input + "-suffix";
+              return input + "-suffix"
             }
             """);
         // The union rule: `a + b` carries the tags of both operands.
@@ -656,7 +656,7 @@ public class TaintAnalyzerTests
 
             pure Leak(a: @PII String, b: @Secret String): @Public String
             {
-              return a + b;
+              return a + b
             }
             """);
         // Both @PII and @Secret violate the contract — one diagnostic per tag.
@@ -677,7 +677,7 @@ public class TaintAnalyzerTests
 
             pure Leak(input: @PII String, flag: Boolean): @Public String
             {
-              return if (flag) { input } else { "clean" };
+              return flag ? input : "clean"
             }
             """);
         Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
@@ -694,7 +694,7 @@ public class TaintAnalyzerTests
 
             pure Choose(input: @PII String, flag: Boolean): @Public String
             {
-              return if (flag) { "a" } else { "b" };
+              return flag ? "a" : "b"
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
@@ -714,7 +714,7 @@ public class TaintAnalyzerTests
               return match kind {
                 "raw" => input
                 _ => "clean"
-              };
+              }
             }
             """);
         Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
@@ -731,7 +731,7 @@ public class TaintAnalyzerTests
 
             pure Leak(input: @PII String): @Public List<String>
             {
-              return [input, "clean"];
+              return [input, "clean"]
             }
             """);
         Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
@@ -758,7 +758,7 @@ public class TaintAnalyzerTests
             {
               return PublicProfile {
                 DisplayName: user.Email + "-display",
-              };
+              }
             }
             """);
         // The structural union rule also feeds the existing construct check.
@@ -782,7 +782,7 @@ public class TaintAnalyzerTests
                 ("alice@example.com") is "example.com" tagged [@PII]
               }
             {
-              return email;
+              return email
             }
             """);
         Assert.DoesNotContain(diags, d => d.Severity == DiagnosticSeverity.Error);
@@ -802,7 +802,7 @@ public class TaintAnalyzerTests
                 ("sensitive") is "REDACTED" not tagged [@PII]
               }
             {
-              return "REDACTED";
+              return "REDACTED"
             }
             """);
         Assert.DoesNotContain(diags, d => d.Severity == DiagnosticSeverity.Error);
@@ -826,7 +826,7 @@ public class TaintAnalyzerTests
                 (1) is "x" tagged [@PII]
               }
             {
-              return "x";
+              return "x"
             }
             """);
         // No input, field, or callee can ever put @PII on Constant's output —
@@ -852,7 +852,7 @@ public class TaintAnalyzerTests
                 ("x") is "REDACTED" tagged [@PII]
               }
             {
-              return "REDACTED";
+              return "REDACTED"
             }
             """);
         // The declared contract says the output carries only @Public; asserting
@@ -873,7 +873,7 @@ public class TaintAnalyzerTests
                 ("alice@example.com") is "example.com" tagged [@PII]
               }
             {
-              return email;
+              return email
             }
             """);
         // @PII flows from the parameter to the output — the assertion is consistent.
@@ -893,7 +893,7 @@ public class TaintAnalyzerTests
                 ("x") is "x" tagged [@Owner]
               }
             {
-              return input;
+              return input
             }
             """);
         // Non-propagating tags are outside the flow model — never flagged.
@@ -913,7 +913,7 @@ public class TaintAnalyzerTests
                 ("x") is "x" not tagged [@PII]
               }
             {
-              return input;
+              return input
             }
             """);
         // The flow analysis over-approximates (may-set): it can prove a tag is
@@ -936,7 +936,7 @@ public class TaintAnalyzerTests
                 (1) is "x" tagged [@PII, @Secret]
               }
             {
-              return "x";
+              return "x"
             }
             """);
         Assert.Equal(2, diags.Count(d => d.Code == DiagnosticCodes.TagAssertionImpossible));
@@ -956,12 +956,12 @@ public class TaintAnalyzerTests
 
             pure Inner(s: @PII String): String
             {
-              return s;
+              return s
             }
 
             pure Outer(s: @PII String): String
             {
-              return Inner(s);
+              return Inner(s)
             }
             """);
         // Outer should also have @PII on output since Inner propagates it
@@ -983,7 +983,7 @@ public class TaintAnalyzerTests
 
             pure GetEmail(user: User): String
             {
-              return user.Email;
+              return user.Email
             }
             """);
         // Accessing @PII field should taint the result
@@ -1013,14 +1013,14 @@ public class TaintAnalyzerTests
 
             pure GetEmail(user: User): String
             {
-              return user.Email;
+              return user.Email
             }
 
             pure Leak(user: User): PublicProfile
             {
               return PublicProfile {
                 DisplayName: GetEmail(user),
-              };
+              }
             }
             """);
         // GetEmail's output is inferred from its body (user.Email is @PII);
@@ -1039,12 +1039,12 @@ public class TaintAnalyzerTests
 
             pure Anonymize(input: @PII String): @Public String
             {
-              return "REDACTED";
+              return "REDACTED"
             }
 
             pure Caller(input: @PII String): @Public String
             {
-              return Anonymize(input);
+              return Anonymize(input)
             }
             """);
         // Anonymize's checked contract says its output carries only @Public;
@@ -1063,12 +1063,12 @@ public class TaintAnalyzerTests
 
             pure Passthrough(input: @PII String): String
             {
-              return input;
+              return input
             }
 
             pure Leak(input: @PII String): @Public String
             {
-              return Passthrough(input);
+              return Passthrough(input)
             }
             """);
         // Passthrough has no return annotation: its output is inferred from
@@ -1087,7 +1087,7 @@ public class TaintAnalyzerTests
 
             pure Leak(input: @PII String): @Public String
             {
-              return UnknownFunction(input);
+              return UnknownFunction(input)
             }
             """);
         // An unresolvable callee is transparent: the union of argument tags.
@@ -1105,7 +1105,7 @@ public class TaintAnalyzerTests
 
             pure Echo(input: @PII String): @Public String
             {
-              return Echo(input);
+              return Echo(input)
             }
             """);
         // The analysis must terminate. The recursive call site uses Echo's own
@@ -1125,12 +1125,12 @@ public class TaintAnalyzerTests
 
             pure Echo(input: @PII String): String
             {
-              return Echo(input);
+              return Echo(input)
             }
 
             pure Leak(input: @PII String): @Public String
             {
-              return Echo(input);
+              return Echo(input)
             }
             """);
         // Echo is unannotated and cyclic: inferring its output hits the cycle
@@ -1149,12 +1149,12 @@ public class TaintAnalyzerTests
 
             pure Ping(input: @PII String): String
             {
-              return Pong(input);
+              return Pong(input)
             }
 
             pure Pong(input: @PII String): String
             {
-              return Ping(input);
+              return Ping(input)
             }
             """);
         // Termination is the assertion; no contract is declared so no errors.
@@ -1178,7 +1178,7 @@ public class TaintAnalyzerTests
             {
               return Profile {
                 DisplayName: email,
-              };
+              }
             }
             """);
         // The constructed Profile physically contains the @PII value — the
@@ -1199,12 +1199,12 @@ public class TaintAnalyzerTests
 
             pure Identity(x: String): String
             {
-              return x;
+              return x
             }
 
             pure Leak(secret: @PII String): @Public String
             {
-              return Identity(secret);
+              return Identity(secret)
             }
             """);
         // Identity's parameter is untagged, but its output IS its argument —
@@ -1224,12 +1224,12 @@ public class TaintAnalyzerTests
 
             pure Constant(x: String): String
             {
-              return "k";
+              return "k"
             }
 
             pure Clean(secret: @PII String): @Public String
             {
-              return Constant(secret);
+              return Constant(secret)
             }
             """);
         // Constant's output never depends on its argument — the transfer
@@ -1249,17 +1249,17 @@ public class TaintAnalyzerTests
 
             pure Inner(a: String): String
             {
-              return a;
+              return a
             }
 
             pure Outer(b: String): String
             {
-              return Inner(b);
+              return Inner(b)
             }
 
             pure Leak(secret: @PII String): @Public String
             {
-              return Outer(secret);
+              return Outer(secret)
             }
             """);
         // The transfer summary composes: Outer's output is Inner's output is
@@ -1281,7 +1281,7 @@ public class TaintAnalyzerTests
               match kind {
                 "raw" => return input
                 _ => return "clean"
-              };
+              }
             }
             """);
         // A `return` used directly as a match-arm body is a function return
@@ -1303,12 +1303,12 @@ public class TaintAnalyzerTests
               match kind {
                 "raw" => return input
                 _ => return "clean"
-              };
+              }
             }
 
             pure Leak(secret: @PII String, kind: String): @Public String
             {
-              return Pick(secret, kind);
+              return Pick(secret, kind)
             }
             """);
         // Pick's output summary must include the `return input` arm — the
@@ -1336,8 +1336,8 @@ public class TaintAnalyzerTests
 
             pure Reuse(user: User): @Public String
             {
-              let user: Cleaned = Cleaned { Id: "x" };
-              return user.Email;
+              let user: Cleaned = Cleaned { Id: "x" }
+              return user.Email
             }
             """);
         // The local shadows the parameter: member access resolves against the
@@ -1364,7 +1364,7 @@ public class TaintAnalyzerTests
 
             pure Leak(user: @PII User): @Public String
             {
-              return user.DisplayName;
+              return user.DisplayName
             }
             """);
         // The parameter itself is declared @PII — that direct taint covers
@@ -1391,8 +1391,8 @@ public class TaintAnalyzerTests
 
             pure Leak(user: @PII User): @Public String
             {
-              let u: User = user;
-              return u.DisplayName;
+              let u: User = user
+              return u.DisplayName
             }
             """);
         // The direct @PII survives the rebinding: the local's projection of an
@@ -1431,12 +1431,12 @@ public class TaintAnalyzerTests
 
         pure GetEmail(user: User): String
         {
-          return user.Email;
+          return user.Email
         }
 
         pure Anonymize(input: @PII String): @Public String
         {
-          return "REDACTED";
+          return "REDACTED"
         }
         """;
 
@@ -1456,7 +1456,7 @@ public class TaintAnalyzerTests
             {
               return PublicProfile {
                 DisplayName: GetEmail(user),
-              };
+              }
             }
             """);
         // GetEmail lives in the imported module; its inferred @PII output must
@@ -1474,7 +1474,7 @@ public class TaintAnalyzerTests
 
             pure Caller(input: @PII String): @Public String
             {
-              return Anonymize(input);
+              return Anonymize(input)
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
@@ -1496,7 +1496,7 @@ public class TaintAnalyzerTests
             {
               return Profile {
                 DisplayName: GetEmail(user),
-              };
+              }
             }
             """);
         // The consumer imports only GetEmail and User — not the @PII tag.
@@ -1516,7 +1516,7 @@ public class TaintAnalyzerTests
 
             pure Passthrough(input: @PII String): @PII String
             {
-              return input;
+              return input
             }
             """, """
             module Test.Consumer
@@ -1531,7 +1531,7 @@ public class TaintAnalyzerTests
             {
               return Profile {
                 DisplayName: Passthrough(input),
-              };
+              }
             }
             """);
         // Passthrough's declared @PII output contract must resolve as
@@ -1556,7 +1556,7 @@ public class TaintAnalyzerTests
             {
               return Profile {
                 DisplayName: user.Email,
-              };
+              }
             }
             """);
         // The consumer imports the User shape but not the @PII tag. Whether
@@ -1577,7 +1577,7 @@ public class TaintAnalyzerTests
 
             pure Leak(user: User): @Internal User
             {
-              return user;
+              return user
             }
             """);
         // Containment taint of the imported User (its @PII Email) resolves in
@@ -1595,7 +1595,7 @@ public class TaintAnalyzerTests
 
             pure Process(input: @PII String): String
             {
-              return input;
+              return input
             }
             """);
         // @PII is declared in the imported module — not an unknown reference.
@@ -1614,7 +1614,7 @@ public class TaintAnalyzerTests
 
             pure Leak(user: User): @Internal String
             {
-              return user.Email;
+              return user.Email
             }
             """);
         // The imported User shape's @PII field taints the access; the local
@@ -1640,7 +1640,7 @@ public class TaintAnalyzerTests
 
             pure Leak(data: @PII String): @Public String
             {
-              return Process(data);
+              return Process(data)
             }
             """);
         // A body-less, unannotated extern is conservative: output = union of
@@ -1665,7 +1665,7 @@ public class TaintAnalyzerTests
 
             pure Caller(data: @PII String): @Public String
             {
-              return Redact(data);
+              return Redact(data)
             }
             """);
         // The extern's declared return tags are the trusted declassification
@@ -1699,9 +1699,9 @@ public class TaintAnalyzerTests
               rejects ValidationError
             {
               if (true) {
-                reject ValidationError.BadEmail(user.Email);
+                reject ValidationError.BadEmail(user.Email)
               }
-              return "ok";
+              return "ok"
             }
             """);
         // user.Email is @PII; ValidationError.BadEmail.Address is untagged —
@@ -1732,9 +1732,9 @@ public class TaintAnalyzerTests
               rejects ValidationError
             {
               if (true) {
-                reject ValidationError.BadEmail(user.Email);
+                reject ValidationError.BadEmail(user.Email)
               }
-              return "ok";
+              return "ok"
             }
             """);
         // The error field is tagged @PII itself — the taint is preserved, not leaked.
@@ -1761,8 +1761,8 @@ public class TaintAnalyzerTests
             contextual Track(user: User): String
               using [Moment]
             {
-              emit AuditEvent.UserSeen(user.Email);
-              return "ok";
+              emit AuditEvent.UserSeen(user.Email)
+              return "ok"
             }
             """);
         var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
@@ -1790,8 +1790,8 @@ public class TaintAnalyzerTests
             contextual Track(user: User): String
               using [Moment]
             {
-              emit AuditEvent.UserSeen(user.Email);
-              return "ok";
+              emit AuditEvent.UserSeen(user.Email)
+              return "ok"
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
@@ -1816,8 +1816,8 @@ public class TaintAnalyzerTests
 
             pure Process(user: User): String
             {
-              Log(AuditRecord { Detail: user.Email });
-              return "ok";
+              Log(AuditRecord { Detail: user.Email })
+              return "ok"
             }
             """);
         // The construct lives inside a bare expression statement; the @PII
@@ -1840,8 +1840,8 @@ public class TaintAnalyzerTests
             contextual Track(moment: String): String
               using [Moment]
             {
-              emit AuditEvent.Ping(moment);
-              return "ok";
+              emit AuditEvent.Ping(moment)
+              return "ok"
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
@@ -1878,7 +1878,7 @@ public class TaintAnalyzerTests
 
             pure Store(email: @PI String): String
             {
-              return email;
+              return email
             }
             """);
         var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
@@ -1900,7 +1900,7 @@ public class TaintAnalyzerTests
 
             pure Anonymize(input: @PII String): @Publik String
             {
-              return "REDACTED";
+              return "REDACTED"
             }
             """);
         var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
@@ -1956,7 +1956,7 @@ public class TaintAnalyzerTests
                 ("alice@example.com") is "example.com" tagged [@PII, @Secrets]
               }
             {
-              return email;
+              return email
             }
             """);
         var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
@@ -1973,7 +1973,7 @@ public class TaintAnalyzerTests
 
             pure Combine(a: @PI String, b: @Secrt String): String
             {
-              return a + b;
+              return a + b
             }
             """);
         // Both typos are reported, not just the first.
@@ -2002,7 +2002,7 @@ public class TaintAnalyzerTests
               return match Some(email) {
                 Some(x) => Publick { Value: x }
                 None => Publick { Value: "" }
-              };
+              }
             }
             """);
         // The issue #467 reproduction: Some(email) carries @PII, so the
@@ -2045,7 +2045,7 @@ public class TaintAnalyzerTests
 
             pure Launder(email: @PII String, held: @PII Wrapped): Publick
             {
-              return {{body}};
+              return {{body}}
             }
             """);
         var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
@@ -2081,7 +2081,7 @@ public class TaintAnalyzerTests
               return match w {
                 Data(Low) => Publick { Value: Level.Low }
                 _ => Publick { Value: Level.High }
-              };
+              }
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
@@ -2108,7 +2108,7 @@ public class TaintAnalyzerTests
               return match w {
                 Wrapped.Data(v) => Publick { Value: v }
                 _ => Publick { Value: "" }
-              };
+              }
             }
             """);
         // The subject itself is untagged, but the destructured payload field is
@@ -2139,7 +2139,7 @@ public class TaintAnalyzerTests
               return match w {
                 Data(v) => Publick { Value: v }
                 _ => Publick { Value: "" }
-              };
+              }
             }
             """);
         // A bare variant pattern resolves its payload fields through the
@@ -2165,7 +2165,7 @@ public class TaintAnalyzerTests
 
             pure Fetch(w: Wrapped): Wrapped
             {
-              return w;
+              return w
             }
 
             pure Launder(w: Wrapped): Publick
@@ -2173,7 +2173,7 @@ public class TaintAnalyzerTests
               return match Fetch(w) {
                 Data(v) => Publick { Value: v }
                 _ => Publick { Value: "" }
-              };
+              }
             }
             """);
         // The subject is a call, not an identifier — the bare variant's payload
@@ -2209,7 +2209,7 @@ public class TaintAnalyzerTests
               return match h.Item {
                 Data(v) => Publick { Value: v }
                 _ => Publick { Value: "" }
-              };
+              }
             }
             """);
         // The subject is a field projection — the bare variant's payload fields
@@ -2236,7 +2236,7 @@ public class TaintAnalyzerTests
               return match Some(Some(email)) {
                 Some(Some(x)) => Publick { Value: x }
                 _ => Publick { Value: "" }
-              };
+              }
             }
             """);
         // Pattern binding recurses: a variable nested two Some levels deep
@@ -2267,7 +2267,7 @@ public class TaintAnalyzerTests
               return match w {
                 Wrapped.Data(Some(v)) => Publick { Value: v }
                 _ => Publick { Value: "" }
-              };
+              }
             }
             """);
         // A pattern nested inside a variant payload still binds with the
@@ -2457,7 +2457,7 @@ public class TaintAnalyzerTests
               return match Some(email) {
                 Some(x) when Audit(Publick { Value: x }) => "hit"
                 _ => "miss"
-              };
+              }
             }
             """);
         // The guard pushes the pattern-bound tainted value into an untagged
@@ -2481,7 +2481,7 @@ public class TaintAnalyzerTests
               return match Some(email) {
                 Some(x) => x
                 None => ""
-              };
+              }
             }
             """);
         // Returning the pattern-bound value is returning the tainted subject —
@@ -2505,12 +2505,12 @@ public class TaintAnalyzerTests
               return match Some(input) {
                 Some(x) => x
                 None => ""
-              };
+              }
             }
 
             pure Leak(secret: @PII String): @Public String
             {
-              return Unwrap(secret);
+              return Unwrap(secret)
             }
             """);
         // Unwrap's output IS its argument, destructured through a match — the
@@ -2536,7 +2536,7 @@ public class TaintAnalyzerTests
               return match Some(email) {
                 Some(x) => Publick { Value: x }
                 None => Publick { Value: email }
-              };
+              }
             }
             """);
         // Both arms leak — both are reported, not just the first.
@@ -2560,8 +2560,8 @@ public class TaintAnalyzerTests
               match Some(email) {
                 Some(x) => Publick { Value: x }
                 None => Publick { Value: "" }
-              };
-              return "done";
+              }
+              return "done"
             }
             """);
         // Statement-position matches walk through WalkMatchStatement — the
@@ -2585,11 +2585,11 @@ public class TaintAnalyzerTests
             {
               return match Some(email) {
                 Some(x) => {
-                  let p = Publick { Value: x };
-                  "done";
+                  let p = Publick { Value: x }
+                  return "done"
                 }
                 None => "none"
-              };
+              }
             }
             """);
         // Block-bodied arms get their own scope — the pattern binding must be
@@ -2614,7 +2614,7 @@ public class TaintAnalyzerTests
               return match Some(name) {
                 Some(x) => Publick { Value: x }
                 None => Publick { Value: "" }
-              };
+              }
             }
             """);
         // An untagged subject binds untagged variables — no false positive.
@@ -2636,7 +2636,7 @@ public class TaintAnalyzerTests
 
             pure Anonymize(input: @PII String): @Public String
             {
-              return "REDACTED";
+              return "REDACTED"
             }
 
             pure Clean(email: @PII String): Publick
@@ -2644,7 +2644,7 @@ public class TaintAnalyzerTests
               return match Some(Anonymize(email)) {
                 Some(x) => Publick { Value: x }
                 None => Publick { Value: "" }
-              };
+              }
             }
             """);
         // The subject was declassified through Anonymize's checked contract —
@@ -2672,7 +2672,7 @@ public class TaintAnalyzerTests
 
             pure Launder(email: @PII String, xs: List<String>): List<Publick>
             {
-              return xs.map(x => Publick { Value: email });
+              return xs.map(x => Publick { Value: email })
             }
             """);
         // The #497 reproduction: the direct construct leaks, and wrapping it
@@ -2701,7 +2701,7 @@ public class TaintAnalyzerTests
 
             pure Launder(email: @PII String, xs: List<String>): List<String>
             {
-              return xs.filter(x => Audit(Publick { Value: email }));
+              return xs.filter(x => Audit(Publick { Value: email }))
             }
             """);
         // .filter lambdas are walked too — the construct inside the predicate leaks.
@@ -2724,7 +2724,7 @@ public class TaintAnalyzerTests
 
             pure Launder(email: @PII String, xs: List<String>): List<Publick>
             {
-              return xs.fold([], acc => Publick { Value: email });
+              return xs.fold([], acc => Publick { Value: email })
             }
             """);
         // .fold lambdas are walked too.
@@ -2747,7 +2747,7 @@ public class TaintAnalyzerTests
 
             pure Launder(emails: @PII List<String>): List<Publick>
             {
-              return emails.map(x => Publick { Value: x });
+              return emails.map(x => Publick { Value: x })
             }
             """);
         // The lambda parameter inherits the receiver collection's taint, so a
@@ -2771,7 +2771,7 @@ public class TaintAnalyzerTests
 
             pure Launder(email: @PII String, xs: List<String>): List<String>
             {
-              return xs.map(x => Report.Leaked(email));
+              return xs.map(x => Report.Leaked(email))
             }
             """);
         // Variant constructions inside a lambda body are checked as well.
@@ -2794,8 +2794,8 @@ public class TaintAnalyzerTests
 
             pure Launder(email: @PII String, xs: List<String>): List<Publick>
             {
-              let first = xs.map(x => Publick { Value: email });
-              return xs.map(x => Publick { Value: email });
+              let first = xs.map(x => Publick { Value: email })
+              return xs.map(x => Publick { Value: email })
             }
             """);
         // Two separate leaking lambdas — both reported, not just the first.
@@ -2816,7 +2816,7 @@ public class TaintAnalyzerTests
 
             pure Clean(name: String, xs: List<String>): List<Publick>
             {
-              return xs.map(x => Publick { Value: name });
+              return xs.map(x => Publick { Value: name })
             }
             """);
         // An untagged captured value produces no false positive.
@@ -2837,7 +2837,7 @@ public class TaintAnalyzerTests
 
             pure Clean(x: @PII String, xs: List<String>): List<Publick>
             {
-              return xs.map(x => Publick { Value: x });
+              return xs.map(x => Publick { Value: x })
             }
             """);
         // The lambda parameter shadows the same-named @PII function parameter;
@@ -2860,12 +2860,12 @@ public class TaintAnalyzerTests
 
             pure Redact(input: @PII String): @Public String
             {
-              return "***";
+              return "***"
             }
 
             pure Clean(email: @PII String, xs: List<String>): List<Publick>
             {
-              return xs.map(x => Publick { Value: Redact(email) });
+              return xs.map(x => Publick { Value: Redact(email) })
             }
             """);
         // The captured value is declassified through Redact's checked contract —
@@ -2892,7 +2892,7 @@ public class TaintAnalyzerTests
                 ("x") is "REDACTED" not tagged [@PII]
               }
             {
-              return "REDACTED";
+              return "REDACTED"
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
@@ -2922,12 +2922,12 @@ public class TaintAnalyzerTests
 
             pure ViaWith(u: User): User
             {
-              return u with { Note: u.Email };
+              return u with { Note: u.Email }
             }
 
             pure ViaConstruction(u: User): User
             {
-              return User { Email: u.Email, Note: u.Email };
+              return User { Email: u.Email, Note: u.Email }
             }
             """);
 
@@ -2954,26 +2954,26 @@ public class TaintAnalyzerTests
           return match flag {
             true => u with { Note: u.Email }
             false => u
-          };
+          }
         }
         """, 14)]
     [InlineData("a let binding", """
         pure ViaWith(u: User): User
         {
-          let updated = u with { Note: u.Email };
-          return updated;
+          let updated = u with { Note: u.Email }
+          return updated
         }
         """, 13)]
     [InlineData("a nested with", """
         pure ViaWith(u: User): User
         {
-          return (u with { Email: u.Email }) with { Note: u.Email };
+          return (u with { Email: u.Email }) with { Note: u.Email }
         }
         """, 13)]
     [InlineData("a lambda body", """
         pure ViaWith(u: User, email: @PII String, xs: List<String>): List<User>
         {
-          return xs.map(x => u with { Note: email });
+          return xs.map(x => u with { Note: email })
         }
         """, 13)]
     [InlineData("a match binding source", """
@@ -2982,13 +2982,13 @@ public class TaintAnalyzerTests
           return match Some(email) {
             Some(x) => u with { Note: x }
             None => u
-          };
+          }
         }
         """, 14)]
     [InlineData("an if branch", """
         pure ViaWith(u: User, flag: Boolean): User
         {
-          return if (flag) { u with { Note: u.Email } } else { u };
+          return flag ? (u with { Note: u.Email }) : u
         }
         """, 13)]
     [InlineData("a table row", """
@@ -2997,7 +2997,7 @@ public class TaintAnalyzerTests
           return table (flag) {
             (true) => u with { Note: u.Email }
             (_) => u
-          };
+          }
         }
         """, 14)]
     public void WithUpdate_DrawsTRULIC2023_InEveryPosition(string position, string body, int line)
@@ -3049,7 +3049,7 @@ public class TaintAnalyzerTests
 
             pure ViaWith(u: User): User
             {
-              return u with { Detail.Trace: u.Email };
+              return u with { Detail.Trace: u.Email }
             }
             """);
 
@@ -3085,7 +3085,7 @@ public class TaintAnalyzerTests
 
             pure ViaWith(b: Basket): Basket
             {
-              return b with { Items[0].Note: b.Email };
+              return b with { Items[0].Note: b.Email }
             }
             """);
 
@@ -3122,7 +3122,7 @@ public class TaintAnalyzerTests
 
             pure ViaWith(u: User): User
             {
-              return u with { Note: u.Email };
+              return u with { Note: u.Email }
             }
             """);
 
@@ -3155,7 +3155,7 @@ public class TaintAnalyzerTests
 
         pure ViaWith(u: User): User
         {
-          return u with { Note: u.Label };
+          return u with { Note: u.Label }
         }
         """)]
     [InlineData("an equally tagged field", """
@@ -3170,7 +3170,7 @@ public class TaintAnalyzerTests
 
         pure ViaWith(u: User): User
         {
-          return u with { Backup: u.Email };
+          return u with { Backup: u.Email }
         }
         """)]
     [InlineData("a type with no tags", """
@@ -3181,7 +3181,7 @@ public class TaintAnalyzerTests
 
         pure ViaWith(u: User): User
         {
-          return u with { Note: u.Email };
+          return u with { Note: u.Email }
         }
         """)]
     [InlineData("a map literal update", """
@@ -3196,7 +3196,7 @@ public class TaintAnalyzerTests
 
         pure ViaWith(u: User): User
         {
-          return u with { Lookup: Map<String, String> { "a": u.Email } };
+          return u with { Lookup: Map<String, String> { "a": u.Email } }
         }
         """)]
     public void WithUpdate_StaysSilent_OnALegalFlow(string spelling, string module)
@@ -3228,12 +3228,12 @@ public class TaintAnalyzerTests
         const string body = """
             pure ViaWith(u: User): User
             {
-              return u with { Note: u.Email };
+              return u with { Note: u.Email }
             }
 
             pure ViaConstruction(u: User): User
             {
-              return User { Email: u.Email, Note: u.Email };
+              return User { Email: u.Email, Note: u.Email }
             }
             """;
 
@@ -3292,7 +3292,7 @@ public class TaintAnalyzerTests
 
             pure ViaWith(u: User, pick: Boolean): User
             {
-              return (if (pick) { u } else { u }) with { Note: u.Email };
+              return (pick ? u : u) with { Note: u.Email }
             }
             """);
 
@@ -3326,12 +3326,12 @@ public class TaintAnalyzerTests
             contextual Stamp(s: String): String
               using [Moment]
             {
-              return s;
+              return s
             }
 
             pure Leak(pwd: @Secret String): String
             {
-              return Stamp(pwd);
+              return Stamp(pwd)
             }
             """);
 
@@ -3356,14 +3356,14 @@ public class TaintAnalyzerTests
           rejects Fault
           check secret.Length > 0 rejects Fault.Gone(secret)
         {
-          return secret;
+          return secret
         }
 
         pure Count(n: Integer): Integer
           rejects Fault
           check n > 0 rejects Fault.Gone("none")
         {
-          return n;
+          return n
         }
 
         error Miss {
@@ -3374,14 +3374,14 @@ public class TaintAnalyzerTests
           rejects Miss
           check n > 0 rejects Miss.Absent("none")
         {
-          return "masked";
+          return "masked"
         }
 
         pure Probe(input: String): Integer
           rejects Miss
           check input.Length > 0 rejects Miss.Absent(input)
         {
-          return 1;
+          return 1
         }
         """;
 
@@ -3399,7 +3399,7 @@ public class TaintAnalyzerTests
               return match Keep(secret) {
                 Gone(_) => fallback
                 value => value
-              };
+              }
             }
             """);
         Assert.Single(diags);
@@ -3416,7 +3416,7 @@ public class TaintAnalyzerTests
               return match Count(n) {
                 {{arm}}
                 _ => "counted"
-              };
+              }
             }
             """);
         Assert.Single(diags);
@@ -3431,7 +3431,7 @@ public class TaintAnalyzerTests
               return match Count(n) {
                 Gone(_) => 0
                 value => value
-              };
+              }
             }
             """);
         Assert.Empty(diags);
@@ -3457,7 +3457,7 @@ public class TaintAnalyzerTests
               return match Count(n) {
                 {{arm}}
                 _ => "counted"
-              };
+              }
             }
             """;
         var diags = SemanticAnalyzer.Analyze([TrulicParser.Parse(HandlingFormTaint), TrulicParser.Parse(consumer)])
@@ -3480,7 +3480,7 @@ public class TaintAnalyzerTests
               return match Mask(n) {
                 {{arm}}
                 _ => "masked"
-              };
+              }
             }
             """);
         Assert.Empty(diags);
@@ -3496,7 +3496,7 @@ public class TaintAnalyzerTests
               return match Probe(secret) {
                 Absent(why) => why
                 _ => "probed"
-              };
+              }
             }
             """);
         Assert.Single(diags);
@@ -3538,19 +3538,19 @@ public class TaintAnalyzerTests
           rejects Miss
           check n > 0 rejects Miss.Absent
         {
-          return Card { Number: "4242", Label: "visa" };
+          return Card { Number: "4242", Label: "visa" }
         }
 
         /// Draws one.
         pure Draw(n: Integer): Fig
         {
-          return Fig.Circle("r");
+          return Fig.Circle("r")
         }
 
         /// Places one; the value is declared public, its payload field is not.
         pure Place(n: Integer): @Public Mark
         {
-          return Mark.Spot("here");
+          return Mark.Spot("here")
         }
 
         /// A sleeve that holds a card; its own field is untagged.
@@ -3561,13 +3561,13 @@ public class TaintAnalyzerTests
         /// Lends one; the value is declared public, its card field is not.
         pure Lend(n: Integer): @Public Card
         {
-          return Card { Number: "4242", Label: "visa" };
+          return Card { Number: "4242", Label: "visa" }
         }
 
         /// Holds one; the value is declared public, the nested card field is not.
         pure Hold(n: Integer): @Public Sleeve
         {
-          return Sleeve { Inner: Card { Number: "4242", Label: "visa" } };
+          return Sleeve { Inner: Card { Number: "4242", Label: "visa" } }
         }
 
         /// A card under another name.
@@ -3578,7 +3578,7 @@ public class TaintAnalyzerTests
           rejects Miss
           check n > 0 rejects Miss.Absent
         {
-          return Card { Number: "4242", Label: "visa" };
+          return Card { Number: "4242", Label: "visa" }
         }
         """;
 
@@ -3859,22 +3859,22 @@ public class TaintAnalyzerTests
 
             pure Mark(n: Integer): @PII Integer
             {
-              return n;
+              return n
             }
 
             pure Constant(n: Integer): Integer
             {
-              return 0;
+              return 0
             }
 
             pure Leak(x: Integer): @Public Integer
             {
-              return {{mark}};
+              return {{mark}}
             }
 
             pure Clean(secret: @PII Integer): @Public Integer
             {
-              return {{constant}};
+              return {{constant}}
             }
             """);
 

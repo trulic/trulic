@@ -52,7 +52,7 @@ public class TimeTypeSetTests
                 () == "{{rendered}}"
               }
             {
-              return {{type}}("{{text}}").Text;
+              return {{type}}("{{text}}").Text
             }
             """));
 
@@ -84,7 +84,7 @@ public class TimeTypeSetTests
                 () == true
               }
             {
-              return {{type}}("{{rendered}}").Text == "{{rendered}}";
+              return {{type}}("{{rendered}}").Text == "{{rendered}}"
             }
             """));
 
@@ -117,7 +117,7 @@ public class TimeTypeSetTests
     {
         var source = $$"""
             module Test.Zones
-            pure Value(): {{type}} { return {{type}}("{{text}}"); }
+            pure Value(): {{type}} { return {{type}}("{{text}}") }
             """;
         var module = TrulicParser.Parse(source);
         var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics
@@ -152,7 +152,7 @@ public class TimeTypeSetTests
     {
         var spelled = Codes("""
             module Test.Both
-            pure Value(): LocalDateTime { return LocalDateTime("2026-01-01T00:00:00Z"); }
+            pure Value(): LocalDateTime { return LocalDateTime("2026-01-01T00:00:00Z") }
             """);
         var declared = Codes("""
             module Test.Both
@@ -160,10 +160,10 @@ public class TimeTypeSetTests
               Label: LocalDateTime
             }
             pure Value(s: S): LocalDateTime {
-              return s.Label;
+              return s.Label
             }
             pure Bad(): S {
-              return S { Label: "2026-01-01T00:00:00Z" };
+              return S { Label: "2026-01-01T00:00:00Z" }
             }
             """);
 
@@ -184,11 +184,11 @@ public class TimeTypeSetTests
         string type, string wellFormed, string nonsense, string wellFormedRemedy)
     {
         var first = Assert.Single(Diagnostics(
-            $"module Test.Two\npure A(): {type} {{ return {type}(\"{wellFormed}\"); }}"),
+            $"module Test.Two\npure A(): {type} {{ return {type}(\"{wellFormed}\") }}"),
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
                  && d.Code != DiagnosticCodes.MissingHappyPathVerification);
         var second = Assert.Single(Diagnostics(
-            $"module Test.Two\npure A(): {type} {{ return {type}(\"{nonsense}\"); }}"),
+            $"module Test.Two\npure A(): {type} {{ return {type}(\"{nonsense}\") }}"),
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
                  && d.Code != DiagnosticCodes.MissingHappyPathVerification);
 
@@ -237,7 +237,7 @@ public class TimeTypeSetTests
         var hit = Assert.Single(
             Diagnostics("""
                 module Test.Mixed
-                pure Op(a: Instant, d: Duration): Boolean { return a >= d; }
+                pure Op(a: Instant, d: Duration): Boolean { return a >= d }
                 """),
             d => d.Code == DiagnosticCodes.UndefinedTemporalArithmetic);
 
@@ -272,7 +272,7 @@ public class TimeTypeSetTests
     {
         var source = $$"""
             module Test.Remedy
-            pure Op({{parameters}}): Boolean { return {{body}}; }
+            pure Op({{parameters}}): Boolean { return {{body}} }
             """;
 
         // The WHOLE set, so a second refusal firing alongside fails here.
@@ -313,7 +313,7 @@ public class TimeTypeSetTests
     {
         var codes = Codes($$"""
             module Test.Zoneless
-            pure Op({{parameters}}): Boolean { let r = {{body}}; return r == r; }
+            pure Op({{parameters}}): Boolean { let r = {{body}}; return r == r }
             """);
 
         if (refused)
@@ -383,7 +383,7 @@ public class TimeTypeSetTests
     {
         var source = $$"""
             module Test.Mixup
-            pure Op({{parameters}}): Boolean { let r = {{body}}; return r == r; }
+            pure Op({{parameters}}): Boolean { let r = {{body}}; return r == r }
             """;
 
         // The WHOLE set, so a second refusal firing alongside fails here.
@@ -441,19 +441,19 @@ public class TimeTypeSetTests
     [Theory]
     // An instant text in an `Instant` position stays legal. The rule keys on
     // the declared type, never on the shape of the text.
-    [InlineData("pure F(): Instant { return Instant(\"2026-01-01T00:00:00Z\"); }")]
-    [InlineData("pure F(a: Instant): Boolean { return a >= \"2026-01-01T00:00:00Z\"; }")]
+    [InlineData("pure F(): Instant { return Instant(\"2026-01-01T00:00:00Z\") }")]
+    [InlineData("pure F(a: Instant): Boolean { return a >= \"2026-01-01T00:00:00Z\" }")]
     // A plain String holds any text at all. Neither rule reaches it.
-    [InlineData("pure F(): String { return \"2026-01-01T00:00:00Z\"; }")]
-    [InlineData("pure F(s: String): Boolean { return s >= \"2026-01-01T00:00:00Z\"; }")]
-    [InlineData("pure F(s: String): Boolean { return s == \"2026-01-01T09:30\"; }")]
+    [InlineData("pure F(): String { return \"2026-01-01T00:00:00Z\" }")]
+    [InlineData("pure F(s: String): Boolean { return s >= \"2026-01-01T00:00:00Z\" }")]
+    [InlineData("pure F(s: String): Boolean { return s == \"2026-01-01T09:30\" }")]
     // Two string literals name no type to read, so the operand rule declines.
-    [InlineData("pure F(): Boolean { return \"2026-01-01T00:00:00Z\" == \"2026-01-01T09:30\"; }")]
+    [InlineData("pure F(): Boolean { return \"2026-01-01T00:00:00Z\" == \"2026-01-01T09:30\" }")]
     // A zoneless text in a zoneless position is the accepted case.
-    [InlineData("pure F(): LocalDateTime { return LocalDateTime(\"2026-01-01T09:30\"); }")]
-    [InlineData("pure F(a: LocalDateTime): Boolean { return a >= \"2026-01-01T09:30\"; }")]
+    [InlineData("pure F(): LocalDateTime { return LocalDateTime(\"2026-01-01T09:30\") }")]
+    [InlineData("pure F(a: LocalDateTime): Boolean { return a >= \"2026-01-01T09:30\" }")]
     // A user declaration of the same name owns that call.
-    [InlineData("pure LocalDateTime(t: String): String { return t; }\npure F(): String { return LocalDateTime(\"2026-01-01T00:00:00Z\"); }")]
+    [InlineData("pure LocalDateTime(t: String): String { return t }\npure F(): String { return LocalDateTime(\"2026-01-01T00:00:00Z\") }")]
     public void TheNewRules_StaySilentOnLegalPrograms(string body)
     {
         Assert.Empty(Codes("module Test.Silence\n" + body));
@@ -488,16 +488,16 @@ public class TimeTypeSetTests
     {
         var lib = TrulicParser.Parse("""
             module Test.Lib
-            pure Instant(t: String): String { return t; }
-            pure LocalDateTime(t: String): String { return t; }
-            pure Duration(t: String): String { return t; }
+            pure Instant(t: String): String { return t }
+            pure LocalDateTime(t: String): String { return t }
+            pure Duration(t: String): String { return t }
             """);
         var caller = TrulicParser.Parse($$"""
             module Test.Caller
             import Test.Lib as L
-            pure UseInstant(): String { return {{qualifier}}.Instant("nope"); }
-            pure UseLocalDateTime(): String { return {{qualifier}}.LocalDateTime("nope"); }
-            pure UseDuration(): String { return {{qualifier}}.Duration("nope"); }
+            pure UseInstant(): String { return {{qualifier}}.Instant("nope") }
+            pure UseLocalDateTime(): String { return {{qualifier}}.LocalDateTime("nope") }
+            pure UseDuration(): String { return {{qualifier}}.Duration("nope") }
             """);
 
         var codes = SemanticAnalyzer.Analyze([lib, caller]).Diagnostics
@@ -529,13 +529,13 @@ public class TimeTypeSetTests
     {
         var lib = TrulicParser.Parse("""
             module Test.Lib
-            pure Instant(t: String): String { return t; }
-            pure Other(t: String): String { return t; }
+            pure Instant(t: String): String { return t }
+            pure Other(t: String): String { return t }
             """);
         var caller = TrulicParser.Parse("""
             module Test.Caller
             import Test.Lib { Other }
-            pure UseInstant(): String { return Test.Lib.Instant("nope"); }
+            pure UseInstant(): String { return Test.Lib.Instant("nope") }
             """);
 
         var codes = SemanticAnalyzer.Analyze([lib, caller]).Diagnostics
@@ -784,7 +784,7 @@ public class TimeTypeSetTests
             import Test.Ext
             pure F(): String
               rejects ExternFault
-            { return {{type}}("nope"); }
+            { return {{type}}("nope") }
             """);
 
         Assert.Empty(SemanticAnalyzer.Analyze([module, caller]).Diagnostics
@@ -824,14 +824,14 @@ public class TimeTypeSetTests
               verify "the rejection" {
                 ("") rejects TextError.Bad
               }
-            { return t; }
+            { return t }
 
             pure Use(): String
               rejects TextError
               verify "the call reaches the declaration" {
                 () == "{{text}}"
               }
-            { return {{type}}("{{text}}"); }
+            { return {{type}}("{{text}}") }
             """;
 
         CodeGenCompilationTests.AssertEmittedCodeCompiles(source);

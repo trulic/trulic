@@ -59,7 +59,7 @@ pure CsType(name: String): String
     "Void" => "void"
     "Bytes" => "TrulicBytes"
     _ => name
-  };
+  }
 }
 
 /// Whether the runtime type for a built-in scalar implements IComparable.
@@ -99,7 +99,7 @@ pure IsOrderable(name: String): Boolean
     "Time" => true
     "Duration" => true
     _ => false
-  };
+  }
 }
 
 /// Field types that need Trulic wire handling, exact numeric validation, or
@@ -130,7 +130,7 @@ pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean
     "Rational" => true
     "Decimal" => true
     _ => opaque || IsTimeScalar(name)
-  };
+  }
 }
 
 /// Fields whose wire form needs the boundary parser in a shape or entity,
@@ -164,7 +164,7 @@ pure NeedsBoundaryFieldConverter(name: String, genericCase: Boolean): Boolean
     "Boolean" => !genericCase
     "Uuid" => !genericCase
     _ => false
-  };
+  }
 }
 
 /// The time scalars, whose boundary text rule (an Instant only with an
@@ -189,5 +189,5 @@ pure IsTimeScalar(name: String): Boolean
     "Date" => true
     "Time" => true
     _ => false
-  };
+  }
 }

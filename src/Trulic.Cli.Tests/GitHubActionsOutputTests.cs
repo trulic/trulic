@@ -28,7 +28,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
             (10) == 5
           }
         {
-          return if (weightKg > 20) { 12 } else { 5 };
+          return weightKg > 20 ? 12 : 5
         }
         """;
 

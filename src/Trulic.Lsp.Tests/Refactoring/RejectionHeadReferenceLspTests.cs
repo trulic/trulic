@@ -33,7 +33,7 @@ public class RejectionHeadReferenceLspTests
           check n > 0 rejects {{check}}
           verify "f" { (1) == 1
             (0) rejects {{row}} }
-        { return n; }
+        { return n }
         {{rest}}
         """;
 
@@ -153,7 +153,7 @@ public class RejectionHeadReferenceLspTests
               check n > 0 rejects Low
               verify "g" { (1) == 1
                 (0) rejects Other.Low }
-            { return n; }
+            { return n }
             """));
 
         Assert.Equal(new[] { (AppUri, 6, 23), (AppUri, 8, 17) }, References(workspace, LibUri, 3, 11));
@@ -225,7 +225,7 @@ public class RejectionHeadReferenceLspTests
               check n > 0 rejects L.E.Low
               verify "f" { (1) == 1
                 (0) rejects {{row}} }
-            { return n; }
+            { return n }
             """);
 
         Assert.Equal(new[] { (AppUri, 5, 27), (AppUri, 7, rowColumn) }, References(workspace, LibUri, 3, 11));
@@ -292,7 +292,7 @@ public class RejectionHeadReferenceLspTests
               verify "f" { (1) == 1
                 (0) rejects L.E.Unexpected
                 (-1) rejects Unexpected }
-            { return Fetch(n); }
+            { return Fetch(n) }
             """);
         workspace.OpenDocument(HostUri, Host);
 
@@ -318,7 +318,7 @@ public class RejectionHeadReferenceLspTests
               rejects L.E
               verify "f" { (1) == 1
                 (-1) rejects Unexpected }
-            { return Fetch(n); }
+            { return Fetch(n) }
             """);
         injected.OpenDocument(HostUri, Host);
         injected.OpenDocument(RangeUri, Range.Replace("Low", "Unexpected", StringComparison.Ordinal));

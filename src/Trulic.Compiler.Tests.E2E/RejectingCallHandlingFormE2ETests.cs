@@ -105,9 +105,9 @@ public class RejectingCallHandlingFormE2ETests
           }
         {
           if (n < 0) {
-            reject MathError.Bad("negative");
+            reject MathError.Bad("negative")
           }
-          return n * 2;
+          return n * 2
         }
         """;
 
@@ -535,7 +535,7 @@ public class RejectingCallHandlingFormE2ETests
                 ({{zero}}) rejects MathError.DivideByZero
               }
             {
-              return {{alias.Alias}}({{(alias.Base == "Decimal" ? $"(n * {two}).toDecimalExact()" : $"n * {two}")}});
+              return {{alias.Alias}}({{(alias.Base == "Decimal" ? $"(n * {two}).toDecimalExact()" : $"n * {two}")}})
             }
 
             {{body}}
@@ -705,7 +705,7 @@ public class RejectingCallHandlingFormE2ETests
                 (3) rejects MathError.Bad
               }
             {
-              return n - 2;
+              return n - 2
             }
 
             /// A job.
@@ -1086,9 +1086,9 @@ public class RejectingCallHandlingFormE2ETests
               }
             {
               if (n > 5) {
-                return None;
+                return None
               }
-              return Some(n);
+              return Some(n)
             }
 
             /// The host.
@@ -1103,7 +1103,7 @@ public class RejectingCallHandlingFormE2ETests
                 DivideByZero => -1
                 Some(x) => x
                 None => 0
-              };
+              }
             }
             """;
         var reported = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
@@ -1155,7 +1155,7 @@ public class RejectingCallHandlingFormE2ETests
                 DivideByZero => 0
                 Bad(why) => why.Length
                 v => v
-              };
+              }
             }
             """;
         var assembly = Load(
@@ -1200,7 +1200,7 @@ public class RejectingCallHandlingFormE2ETests
                 L.MathError.DivideByZero => 0
                 L.MathError.Bad(why) => why.Length
                 v => v
-              };
+              }
             }
             """;
         var assembly = Load(
@@ -1241,7 +1241,7 @@ public class RejectingCallHandlingFormE2ETests
                 L.MathError.DivideByZero => 0
                 {{arm}}
                 v => v
-              };
+              }
             }
             """;
         var assembly = Load(
@@ -1299,7 +1299,7 @@ public class RejectingCallHandlingFormE2ETests
                 (0) rejects MathError.DivideByZero
               }
             {
-              return Pick.Wide;
+              return Pick.Wide
             }
 
             /// The host.
@@ -1354,7 +1354,7 @@ public class RejectingCallHandlingFormE2ETests
                 (0) rejects MathError.DivideByZero
               }
             {
-              return n * 2;
+              return n * 2
             }
 
             /// The host.
@@ -1366,7 +1366,7 @@ public class RejectingCallHandlingFormE2ETests
               return match Half(n) {
                 DivideByZero => 0
                 Integer => Integer + 1
-              };
+              }
             }
             """;
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
@@ -1419,7 +1419,7 @@ public class RejectingCallHandlingFormE2ETests
               }
             {{(host == "Flip" ? "  verify \"applies it\" {\n    " + row + "\n  }" : "")}}
             {
-              return !b;
+              return !b
             }
 
             /// Picks one.
@@ -1430,7 +1430,7 @@ public class RejectingCallHandlingFormE2ETests
               }
             {{(host == "Pick" ? "  verify \"applies it\" {\n    " + row + "\n  }" : "")}}
             {
-              reject Err.Bad;
+              reject Err.Bad
             }
             """;
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics;

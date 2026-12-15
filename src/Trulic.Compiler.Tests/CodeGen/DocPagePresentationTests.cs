@@ -85,7 +85,7 @@ public class DocPagePresentationTests
             (2) == 4
           }
         {
-          return n + n;
+          return n + n
         }
         """;
 
@@ -446,7 +446,7 @@ public class DocPagePresentationTests
           check value > 0 rejects Fault.Bad
 
         private pure Code(n: Integer): Integer {
-          return n;
+          return n
         }
         """;
 
@@ -584,7 +584,7 @@ public class DocPagePresentationTests
             (n) == n
           }
         {
-          return n;
+          return n
         }
         """;
 
@@ -600,7 +600,7 @@ public class DocPagePresentationTests
             (3) == 3
           }
         {
-          return n;
+          return n
         }
         """;
 

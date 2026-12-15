@@ -205,9 +205,9 @@ public class FragmentFormatTests
               }
             pure Pick(n: Integer): String {
               return match n {
-                1 => { if (n > 0) { return "one"; } else if (n < 0) { return "minus"; } return "zero"; }
+                1 => { if (n > 0) { return "one" } else if (n < 0) { return "minus" } return "zero" }
                 _ => reject E.Bad
-              };
+              }
             }
             entity Door {
               S: Status

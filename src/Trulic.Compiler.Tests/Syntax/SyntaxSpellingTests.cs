@@ -78,7 +78,7 @@ public class SyntaxSpellingTests
     {
         const int terms = 20000;
         var tree = TrulicParser.ParseSyntaxTree(
-            $"module M\n\npure F(): Integer {{\n  return {string.Join(" + ", Enumerable.Repeat("1", terms))}{tail};\n}}\n");
+            $"module M\n\npure F(): Integer {{\n  return {string.Join(" + ", Enumerable.Repeat("1", terms))}{tail}\n}}\n");
         var chain = First(tree.Root, SyntaxKind.BinaryExpression);
 
         string? spelled = null;
@@ -129,7 +129,7 @@ public class SyntaxSpellingTests
     }
 
     private static string Expectation(string item) =>
-        $"module M\n\npure Same(o: Order): Order\n  verify \"v\" {{\n    (o) is {{ {item} }}\n  }}\n{{\n  return o;\n}}\n";
+        $"module M\n\npure Same(o: Order): Order\n  verify \"v\" {{\n    (o) is {{ {item} }}\n  }}\n{{\n  return o\n}}\n";
 
     // The first node of the kind, outermost first, found without recursion.
     private static SyntaxNode First(SyntaxNode root, SyntaxKind kind)
@@ -154,7 +154,7 @@ public class SyntaxSpellingTests
     [InlineData("-(a + b).Abs", "-(a + b).Abs")]
     public void A_spelling_drops_trivia_and_writes_the_canonical_spaces_parentheses_and_literals(string written, string spelled)
     {
-        var source = $"module M\n\npure F(a: Integer, b: Integer, c: Integer): Integer {{\n  return {written};\n}}\n";
+        var source = $"module M\n\npure F(a: Integer, b: Integer, c: Integer): Integer {{\n  return {written}\n}}\n";
         var (module, diagnostics, tree) = TrulicParser.TryParseWithTree(source);
         Assert.True(module is not null, string.Join("\n", diagnostics.Select(d => d.Message)));
         var value = tree.Root.DescendantNodes().First(n => n.Kind == SyntaxKind.ReturnStatement).ChildNodes().First();

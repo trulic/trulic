@@ -45,12 +45,12 @@ public class SureLandingJudgeTests
 
             pure Minus(n: Integer): Integer
             {
-              return 0 - n;
+              return 0 - n
             }
 
             pure C(): {{baseType}}
             {
-              return {{value}};
+              return {{value}}
             }
             """);
         var bound = HirBinder.Bind([module])[0];
@@ -186,8 +186,8 @@ public class SureLandingJudgeTests
             pure Refund(): Decimal
               verify "rows" { () rejects MoneyError.Negative }
             {
-              let m: Money = -2.50;
-              return m.Value;
+              let m: Money = -2.50
+              return m.Value
             }
             """)]).Diagnostics;
 
@@ -213,8 +213,8 @@ public class SureLandingJudgeTests
             pure Whole(): Decimal
               verify "rows" { () rejects Rate.OutOfRange }
             {
-              let r: Rate = 2;
-              return r.Value;
+              let r: Rate = 2
+              return r.Value
             }
             """)]).Diagnostics;
 
@@ -238,7 +238,7 @@ public class SureLandingJudgeTests
             pure Same(n: List<Small>): Boolean
               verify "rows" { ([]) == false }
             {
-              return n == {{list}};
+              return n == {{list}}
             }
             """)]).Diagnostics;
 
@@ -259,7 +259,7 @@ public class SureLandingJudgeTests
             pure Wires(xs: List<Integer>): List<WireId>
               verify "rows" { ([]) == [] }
             {
-              return xs.map(x => WireId(-3));
+              return xs.map(x => WireId(-3))
             }
             """)]).Diagnostics;
 
@@ -282,8 +282,8 @@ public class SureLandingJudgeTests
             pure One(): Integer
               verify "rows" { () rejects Pair.TooSmall }
             {
-              let p: Pair = 1;
-              return p.Value;
+              let p: Pair = 1
+              return p.Value
             }
             """));
         Assert.StartsWith("1 is not a valid Pair: it fails `value / 2 >= 1` (Pair.TooSmall).", error.Message, System.StringComparison.Ordinal);
@@ -305,8 +305,8 @@ public class SureLandingJudgeTests
             pure Low(): Integer
               verify "rows" { () rejects Positive.NotPositive }
             {
-              let s: Small = -1;
-              return s.Value.Value;
+              let s: Small = -1
+              return s.Value.Value
             }
             """));
         Assert.StartsWith("-1 is not a valid Positive: it fails `value > 0` (Positive.NotPositive).", error.Message, System.StringComparison.Ordinal);
@@ -352,7 +352,7 @@ public class SureLandingJudgeTests
               rejects Two.Short
               verify "rows" { (1) rejects Two.Short }
             {
-              return [n];
+              return [n]
             }
             """));
     }
@@ -368,8 +368,8 @@ public class SureLandingJudgeTests
           check value >= 100 rejects Low("at least 100")
         pure F(): Integer
         {
-          let v: AtLeast100 = Positive(5);
-          return 0;
+          let v: AtLeast100 = Positive(5)
+          return 0
         }
         """, "`Positive(5)` is not a valid AtLeast100: it fails `value >= 100`")]
     [InlineData("""
@@ -382,7 +382,7 @@ public class SureLandingJudgeTests
         }
         pure F(): Account
         {
-          return Account { Balance: Positive(1), Limit: 100 };
+          return Account { Balance: Positive(1), Limit: 100 }
         }
         """, "`Account { Balance: Positive(1), Limit: 100 }` is not a valid Account: it fails `Balance >= Limit`")]
     [InlineData("""
@@ -398,7 +398,7 @@ public class SureLandingJudgeTests
         }
         pure F(): Account
         {
-          return Account { Items: Holder.One.Items };
+          return Account { Items: Holder.One.Items }
         }
         """, "`Account { Items: Holder.One.Items }` is not a valid Account: it fails `!Items.contains(1.0)`")]
     [InlineData("""
@@ -407,8 +407,8 @@ public class SureLandingJudgeTests
         pure F(flag: Boolean): NonEmpty
           rejects NonEmpty.Empty
         {
-          if (flag) { return [1]; }
-          return [];
+          if (flag) { return [1] }
+          return []
         }
         """, "`[]` is not a valid NonEmpty: it fails `value.Length >= 1`")]
     [InlineData("""
@@ -417,8 +417,8 @@ public class SureLandingJudgeTests
         pure F(flag: Boolean): Present
           rejects Present.Missing
         {
-          if (flag) { return Some(1); }
-          return None;
+          if (flag) { return Some(1) }
+          return None
         }
         """, "`None` is not a valid Present: it fails `value != None`")]
     [InlineData("""
@@ -430,7 +430,7 @@ public class SureLandingJudgeTests
         pure F(note: String): Order
           rejects Order.NonPositive
         {
-          return Order { Amount: -5, Note: note };
+          return Order { Amount: -5, Note: note }
         }
         """, "`Order { Amount: -5, Note: note }` is not a valid Order: it fails `Amount > 0`")]
     [InlineData("""
@@ -441,7 +441,7 @@ public class SureLandingJudgeTests
         }
         pure F(): Box
         {
-          return Box { U: 5 };
+          return Box { U: 5 }
         }
         """, "`Box { U: 5 }` is not a valid Box: it fails `U != Val.Integer(5)`")]
     [InlineData("""
@@ -452,7 +452,7 @@ public class SureLandingJudgeTests
         }
         pure F(): Box<String>
         {
-          return Box<String> { Item: "a", Count: 1 };
+          return Box<String> { Item: "a", Count: 1 }
         }
         """, "`Box<String> { Item: \"a\", Count: 1 }` is not a valid Box: it fails `Count >= 2`")]
     [InlineData("""
@@ -462,7 +462,7 @@ public class SureLandingJudgeTests
         pure F(): Val
           rejects Positive.NotPositive
         {
-          return -5;
+          return -5
         }
         """, "-5 is not a valid Positive: it fails `value > 0`")]
     [InlineData("""
@@ -472,7 +472,7 @@ public class SureLandingJudgeTests
         pure F(): Val
           rejects NonEmpty.Empty
         {
-          return "";
+          return ""
         }
         """, "\"\" is not a valid NonEmpty: it fails `value.Length >= 1`")]
     [InlineData("""
@@ -487,7 +487,7 @@ public class SureLandingJudgeTests
         pure F(): PosList
           rejects PosList.Short
         {
-          return Holder.One.Items;
+          return Holder.One.Items
         }
         """, "`Holder.One.Items` is not a valid PosList: it fails `value.Length >= 2`")]
     [InlineData("""
@@ -500,7 +500,7 @@ public class SureLandingJudgeTests
         pure F(): Decimals
           rejects Decimals.MissingOne
         {
-          return Holder.Two.Items;
+          return Holder.Two.Items
         }
         """, "`Holder.Two.Items` is not a valid Decimals: it fails `value.contains(1.0)`")]
     [InlineData("""
@@ -513,7 +513,7 @@ public class SureLandingJudgeTests
         pure F(): MaybeDecimal
           rejects MaybeDecimal.Missing
         {
-          return Holder.Two.Maybe;
+          return Holder.Two.Maybe
         }
         """, "`Holder.Two.Maybe` is not a valid MaybeDecimal: it fails `value == Some(1.0)`")]
     public void AValueLandsAsItsSlotGivesIt(string declarations, string failure)
@@ -530,7 +530,7 @@ public class SureLandingJudgeTests
           check value < 100 rejects Big("small")
         pure F(): Small
         {
-          return Positive(5);
+          return Positive(5)
         }
         """)]
     [InlineData("""
@@ -543,7 +543,7 @@ public class SureLandingJudgeTests
         }
         pure F(): Account
         {
-          return Account { Balance: Positive(5), Limit: 100 };
+          return Account { Balance: Positive(5), Limit: 100 }
         }
         """)]
     [InlineData("""
@@ -551,7 +551,7 @@ public class SureLandingJudgeTests
           check value.Length <= 2 rejects Long("short")
         pure F(): Short
         {
-          return [];
+          return []
         }
         """)]
     [InlineData("""
@@ -559,7 +559,7 @@ public class SureLandingJudgeTests
           check value == None || value == Some(1) rejects Other("none or one")
         pure F(): AnyOpt
         {
-          return None;
+          return None
         }
         """)]
     [InlineData("""
@@ -570,7 +570,7 @@ public class SureLandingJudgeTests
         }
         pure F(): Box<String>
         {
-          return Box<String> { Item: "a", Count: 4 };
+          return Box<String> { Item: "a", Count: 4 }
         }
         """)]
     [InlineData("""
@@ -579,7 +579,7 @@ public class SureLandingJudgeTests
         union Val(Positive, String)
         pure F(): Val
         {
-          return 5;
+          return 5
         }
         """)]
     [InlineData("""
@@ -593,7 +593,7 @@ public class SureLandingJudgeTests
         }
         pure F(): PosList
         {
-          return Holder.Two.Items;
+          return Holder.Two.Items
         }
         """)]
     [InlineData("""
@@ -605,7 +605,7 @@ public class SureLandingJudgeTests
         }
         pure F(): Decimals
         {
-          return Holder.One.Items;
+          return Holder.One.Items
         }
         """)]
     [InlineData("""
@@ -617,7 +617,7 @@ public class SureLandingJudgeTests
         }
         pure F(): MaybeDecimal
         {
-          return Holder.One.Maybe;
+          return Holder.One.Maybe
         }
         """)]
     public void APassingValue_IsDecided(string declarations)

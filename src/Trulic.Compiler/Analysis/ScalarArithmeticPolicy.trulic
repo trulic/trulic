@@ -50,7 +50,7 @@ pure WidthOf(name: String): NumericWidth
     "Decimal" => NumericWidth.Real
     "Rational" => NumericWidth.Real
     _ => NumericWidth.NotNumeric
-  };
+  }
 }
 
 /// Whether the name is one of the numeric scalars.
@@ -64,7 +64,7 @@ pure IsNumeric(name: String): Boolean
   return match WidthOf(name) {
     NotNumeric => false
     _ => true
-  };
+  }
 }
 
 /// The operators that ask for an ordering, so the arithmetic tables, the
@@ -85,7 +85,7 @@ pure IsOrderingOperator(op: String): Boolean
     ">" => true
     ">=" => true
     _ => false
-  };
+  }
 }
 
 /// What an operator over two numeric scalars denotes (#882). Every pairing
@@ -111,7 +111,7 @@ pure NumericResult(op: String, left: NumericKind, right: NumericKind): Arithmeti
     "-" => SumResult(left, right)
     "*" => SumResult(left, right)
     _ => OrderingResult(op)
-  };
+  }
 }
 
 /// The type a sum, difference or product over two numbers denotes.
@@ -123,9 +123,9 @@ pure SumResult(left: NumericKind, right: NumericKind): ArithmeticResult
   }
 {
   if (left == NumericKind.Decimal || right == NumericKind.Decimal) {
-    return ArithmeticResult.Denotes("Rational");
+    return ArithmeticResult.Denotes("Rational")
   }
-  return ArithmeticResult.Denotes("Integer");
+  return ArithmeticResult.Denotes("Integer")
 }
 
 /// Boolean for an ordering, refused for every other operator.
@@ -136,9 +136,9 @@ pure OrderingResult(op: String): ArithmeticResult
   }
 {
   if (IsOrderingOperator(op)) {
-    return ArithmeticResult.Denotes("Boolean");
+    return ArithmeticResult.Denotes("Boolean")
   }
-  return ArithmeticResult.Refused;
+  return ArithmeticResult.Refused
 }
 
 /// What an operator over two Strings denotes: + concatenates and ordering is
@@ -153,9 +153,9 @@ pure TextResult(op: String): ArithmeticResult
   }
 {
   if (op == "+") {
-    return ArithmeticResult.Denotes("String");
+    return ArithmeticResult.Denotes("String")
   }
-  return OrderingResult(op);
+  return OrderingResult(op)
 }
 
 /// Whether two values of the name order against each other on the timeline.
@@ -180,7 +180,7 @@ pure OrdersOnTimeline(name: String): Boolean
     "Time" => true
     "LocalDateTime" => true
     _ => false
-  };
+  }
 }
 
 /// What an operator with a temporal operand denotes (#793, #798). An Instant
@@ -221,7 +221,7 @@ pure TemporalResult(op: String, left: String, right: String): ArithmeticResult
     ("*", "Duration", _) => ScaledDuration(right)
     ("*", _, "Duration") => ScaledDuration(left)
     (_, _, _) => TimelineOrderResult(op, left, right)
-  };
+  }
 }
 
 /// Boolean for an ordering of two values of one timeline, refused for every
@@ -240,11 +240,11 @@ pure TimelineOrderResult(op: String, left: String, right: String): ArithmeticRes
   if (IsOrderingOperator(op)) {
     if (left == right) {
       if (OrdersOnTimeline(left)) {
-        return ArithmeticResult.Denotes("Boolean");
+        return ArithmeticResult.Denotes("Boolean")
       }
     }
   }
-  return ArithmeticResult.Refused;
+  return ArithmeticResult.Refused
 }
 
 /// A Duration scaled by a whole number is a Duration. A Decimal factor would
@@ -259,7 +259,7 @@ pure ScaledDuration(factor: String): ArithmeticResult
   return match WidthOf(factor) {
     Whole => ArithmeticResult.Denotes("Duration")
     _ => ArithmeticResult.Refused
-  };
+  }
 }
 
 /// The checked runtime operation for Integer arithmetic.
@@ -276,7 +276,7 @@ pure IntegerMethod(op: String): String
     "-" => "SubtractInteger"
     "*" => "MultiplyInteger"
     _ => ""
-  };
+  }
 }
 
 /// Whether a comparison against the bound's exact sign excludes zero.
@@ -311,7 +311,7 @@ pure GuardExcludesZero(op: String, boundSign: Integer): Boolean
     "<" => boundSign <= 0
     "<=" => boundSign < 0
     _ => false
-  };
+  }
 }
 
 /// The comparison with its operands exchanged.
@@ -331,5 +331,5 @@ pure MirrorComparison(op: String): String
     "<=" => ">="
     ">=" => "<="
     _ => op
-  };
+  }
 }

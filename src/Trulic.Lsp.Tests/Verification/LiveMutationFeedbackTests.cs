@@ -43,7 +43,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             (20) == true
           }
         {
-          return n > 12;
+          return n > 12
         }
         """;
 
@@ -56,7 +56,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             (20) == true
           }
         {
-          return n > 10;
+          return n > 10
         }
         """;
 
@@ -70,7 +70,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             (20) == true
           }
         {
-          return Passes(n);
+          return Passes(n)
         }
         """;
 
@@ -84,7 +84,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             (12) == false
           }
         {
-          return Passes(n);
+          return Passes(n)
         }
         """;
 
@@ -96,7 +96,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             (1) == 2
           }
         {
-          return n + 1;
+          return n + 1
         }
         """;
 
@@ -208,7 +208,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
                 (10) == false
               }
             {
-              return n > 20;
+              return n > 20
             }
             """;
         Write("trulic.json", """{ "projects": ["Lib", "App"] }""");
@@ -399,7 +399,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
                 (12) == true
               }
             {
-              return n > 0;
+              return n > 0
             }
             """;
         workspace.UpdateDocument(callerUri, callerNoImport.ReplaceLineEndings("\n"), version: 3);
@@ -422,7 +422,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
                 (13) == false
               }
             {
-              return Passes(n);
+              return Passes(n)
             }
             """.ReplaceLineEndings("\n");
         var extraUri = WriteFile("Extra.trulic", extraSource);
@@ -730,9 +730,9 @@ public sealed class LiveMutationFeedbackTests : IDisposable
               }
             {
               if (day.Day == 3) {
-                return 3;
+                return 3
               }
-              return 2;
+              return 2
             }
             """;
         var daysUri = WriteFile("Days.trulic", sizeInitial);
@@ -782,7 +782,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
                 (20) == true
               }
             {
-              return n > 10;
+              return n > 10
             }
             """;
         WriteFile("Ext.trulic", externSource);
@@ -822,7 +822,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
                 (20) == true
               }
             {
-              return n > 10;
+              return n > 10
             }
             """;
         var activeUri = WriteFile("Active.trulic", source);
@@ -883,7 +883,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
                 (20) == true
               }
             {
-              return n > 10;
+              return n > 10
             }
             """;
         var activeUri = WriteFile("Active.trulic", killedAtTen);
@@ -936,12 +936,12 @@ public sealed class LiveMutationFeedbackTests : IDisposable
                 (20) == true
               }
             {
-              return n > 10;
+              return n > 10
             }
 
             pure Helper(n: Integer): Integer
             {
-              return n + 1;
+              return n + 1
             }
             """;
         var activeUri = WriteFile("Active.trulic", activeWithHelper);
@@ -1112,7 +1112,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
                 (12) == true
               }
             {
-              return n > 0;
+              return n > 0
             }
             """;
         var hostImplPath = Path.Combine(_root, "SiblingHost.impl.cs");
@@ -1299,7 +1299,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
                 (12) == true
               }
             {
-              return n > 0;
+              return n > 0
             }
             """;
         var hostImplPath = Path.Combine(_root, "DelHelperHost.impl.cs");
@@ -1369,7 +1369,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
                 (12) == true
               }
             {
-              return n > 0;
+              return n > 0
             }
             """;
         var hostImplPath = Path.Combine(_root, "DelHelperBuildOnlyHost.impl.cs");
@@ -1755,13 +1755,13 @@ public sealed class LiveMutationFeedbackTests : IDisposable
                 return match CheckViaHost(n) {
                     Unexpected => true,
                     value => value,
-                };
+                }
             }
 
             pure Same(n: Integer): Integer
               verify "same row" { (1) == 1 }
               verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
-            { return n; }
+            { return n }
             """);
         var unrelatedUri = WriteFile("Unrelated.trulic", """
             module Editor.Unrelated
@@ -1769,7 +1769,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             pure Same(n: Integer): Integer
               verify "same row" { (1) == 1 }
               verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
-            { return n; }
+            { return n }
             """);
         var workspace = OpenWatchedHostWorkspace(hostUri);
         var publisher = new RecordingDecorationPublisher();
@@ -1830,7 +1830,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             pure Same(n: Integer): Integer
               verify "same row" { (1) == 1 }
               verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
-            { return n; }
+            { return n }
             """);
         var workspace = OpenWatchedHostWorkspace(hostUri);
         using var verification = new LiveVerificationCoordinator(
@@ -1878,7 +1878,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             pure Same(n: Integer): Integer
               verify "same row" { (1) == 1 }
               verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
-            { return n; }
+            { return n }
             """;
         var callerUri = WriteFile("Caller.trulic", callerSource);
         var workspace = OpenWatchedHostWorkspace(hostUri);
@@ -1932,14 +1932,14 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             {
               return match CheckViaHost(n) {
                 Unexpected => 0,
-                value => if (value) { 1 } else { 1 },
-              };
+                value => value ? 1 : 1,
+              }
             }
 
             pure Same(n: Integer): Integer
               verify "same row" { (1) == 1 }
               verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
-            { return n; }
+            { return n }
             """;
         var callerUri = WriteFile("Caller.trulic", callerSource);
         var workspace = OpenWatchedHostWorkspace(hostUri);
@@ -2001,7 +2001,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             pure Same(n: Integer): Integer
               verify "same row" { (1) == 1 }
               verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
-            { return n; }
+            { return n }
             """);
         var workspace = OpenWatchedHostWorkspace(hostUri);
         using var verification = new LiveVerificationCoordinator(

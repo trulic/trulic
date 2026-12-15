@@ -493,7 +493,7 @@ contextual Process(label: String): Instant
     ("standard", "2025-01-01T00:00:00Z") == "2025-01-01T00:00:00Z"
   }
 {
-  return Moment;
+  return Moment
 }
 ```
 
@@ -1105,7 +1105,7 @@ pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
       rejects DaylightSavingFault.AmbiguousByDaylightSaving
   }
 {
-  return local.at(zone);
+  return local.at(zone)
 }
 ```
 
@@ -1306,8 +1306,8 @@ pure Widen(n: Integer): Option<Decimal>
     (7) == Some(7)
   }
 {
-  let o: Option<Decimal> = Some(n);
-  return o;
+  let o: Option<Decimal> = Some(n)
+  return o
 }
 ```
 
@@ -1660,7 +1660,7 @@ pure NextAnniversary(start: Date, years: Integer): Date
     (Date("2024-02-29"), 4) == Date("2028-02-29")
   }
 {
-  return start.plusClamping(CalendarDuration.Of(years, 0, 0));
+  return start.plusClamping(CalendarDuration.Of(years, 0, 0))
 }
 
 /// The same shift, refusing rather than choosing.
@@ -1671,7 +1671,7 @@ pure ExactAnniversary(start: Date, years: Integer): Date
     (Date("2024-02-29"), 4) == Date("2028-02-29")
   }
 {
-  return start.plus(CalendarDuration.Of(years, 0, 0));
+  return start.plus(CalendarDuration.Of(years, 0, 0))
 }
 ```
 
@@ -2110,7 +2110,7 @@ pure Third(a: Decimal): Rational
     (1.0) == 1.0 / 3.0
   }
 {
-  return a / 3.0;
+  return a / 3.0
 }
 
 pure ThreeThirds(a: Decimal): Rational
@@ -2118,7 +2118,7 @@ pure ThreeThirds(a: Decimal): Rational
     (1.0) == 1.0
   }
 {
-  return (a / 3.0) * 3.0;
+  return (a / 3.0) * 3.0
 }
 ```
 
@@ -2321,8 +2321,8 @@ pure Wire(i: Integer): WireId
     (-1) rejects WireId.OutOfRange
   }
 {
-  let wire: WireId = i;
-  return wire;
+  let wire: WireId = i
+  return wire
 }
 
 /// Handles the rejection in place.
@@ -2335,7 +2335,7 @@ pure WireOrZero(i: Integer): Integer
   return match WireId(i) {
     WireId.OutOfRange => 0
     w => w.Value
-  };
+  }
 }
 ```
 
@@ -3074,7 +3074,7 @@ pure Clear(h: Holder): Holder
   return match h {
     Holds(_) => Nothing
     _ => h
-  };
+  }
 }
 
 pure IsEmpty(h: Holder): Boolean
@@ -3083,7 +3083,7 @@ pure IsEmpty(h: Holder): Boolean
     (Holds(3)) == false
   }
 {
-  return h == Nothing;
+  return h == Nothing
 }
 ```
 
@@ -3113,7 +3113,7 @@ pure Square(n: Integer): Fig
   }
 {
   // error TRULIC2067: Variant 'Fig.Rect' has 2 payload fields
-  return Rect(n, n);
+  return Rect(n, n)
 }
 ```
 
@@ -3131,7 +3131,7 @@ pure Square(n: Integer): Fig
     (1) == Fig.Rect { W: 1, H: 1 }
   }
 {
-  return Fig.Rect { W: n, H: n };
+  return Fig.Rect { W: n, H: n }
 }
 ```
 
@@ -3280,7 +3280,7 @@ pure Kind(m: Mail): Integer
   return match m {
     Email e => 1
     String s => 2
-  };
+  }
 }
 
 pure FromEmail(e: Email): Integer
@@ -3288,7 +3288,7 @@ pure FromEmail(e: Email): Integer
     ("a@b") == 1
   }
 {
-  return Kind(e) + Kind(Mail.Email(e)) - 1;
+  return Kind(e) + Kind(Mail.Email(e)) - 1
 }
 ```
 
@@ -3311,8 +3311,8 @@ pure F(): Integer
   }
 {
   // error TRULIC2168: `5` converts to both `Count` and `Age`
-  let t: Tally = 5;
-  return 1;
+  let t: Tally = 5
+  return 1
 }
 ```
 
@@ -3374,7 +3374,7 @@ pure Kind(c: Choice): Integer
   return match c {
     UserId u => 1
     Integer n => 2
-  };
+  }
 }
 
 pure Kinds(ids: List<UserId>): Integer
@@ -3382,8 +3382,8 @@ pure Kinds(ids: List<UserId>): Integer
     ([2, 3]) == 2
   }
 {
-  let choices: List<Choice> = ids;
-  return choices.fold(0, acc => c => acc + Kind(c));
+  let choices: List<Choice> = ids
+  return choices.fold(0, acc => c => acc + Kind(c))
 }
 ```
 
@@ -3441,7 +3441,7 @@ pure Amount(t: Tender): Integer
     Card c => c.Number
     Invoice { Total: total } => total
     Cash(amount) => amount
-  };
+  }
 }
 ```
 
@@ -4374,7 +4374,7 @@ trait Named {
 }
 
 pure SameParty(a: Named, b: Named): Boolean {
-  return a == b;   // TRULIC2079 — `Named` is a trait
+  return a == b   // TRULIC2079 — `Named` is a trait
 }
 ```
 
@@ -4395,12 +4395,12 @@ shape Pair {
 /// Legal — `Pair`'s structural equality compares each field by the
 /// concrete value's declared equality.
 pure SamePair(p: Pair, q: Pair): Boolean {
-  return p == q;
+  return p == q
 }
 
 /// Legal — the envelope delegates to its payload's declared equality.
 pure SameView(a: Option<Named>, b: Option<Named>): Boolean {
-  return a == b;
+  return a == b
 }
 ```
 
@@ -4668,7 +4668,7 @@ shape ShoppingCart {
 pure ValidateOrders(
   orders: List<Order>
 ): List<Result<Order, OrderError>> {
-  return orders.map(order => ValidateOrder(order));
+  return orders.map(order => ValidateOrder(order))
 }
 
 /// Finds a product by SKU in the catalog.
@@ -4677,7 +4677,7 @@ pure FindProduct(
   catalog: Map<Sku, Product>,
   sku: Sku
 ): Option<Product> {
-  return catalog.get(sku);
+  return catalog.get(sku)
 }
 
 ```
@@ -4754,7 +4754,7 @@ pure FirstPage(products: List<Product>): Page<Product> {
     PageNumber: 1,
     PageSize: 50,
     TotalCount: products.Length,
-  };
+  }
 }
 ```
 
@@ -5109,7 +5109,7 @@ pure EarlierDeadline(a: Option<Date>, b: Option<Date>): Boolean
     (None, None) == false
   }
 {
-  return a < b;
+  return a < b
 }
 ```
 
@@ -5160,9 +5160,9 @@ pure NextOrZero(o: Option<Integer>): Integer
   }
 {
   if (o == None) {
-    return 0;
+    return 0
   }
-  return o + 1;
+  return o + 1
 }
 ```
 
@@ -5408,7 +5408,7 @@ pure Largest(m: Map<String, Integer>): String
   return match m.max(kv => kv.Value) {
     Some(kv) => kv.Key
     None => ""
-  };
+  }
 }
 ```
 
@@ -5685,7 +5685,7 @@ pure Empty(): List<Integer>
     () == []
   }
 {
-  return [];
+  return []
 }
 
 // `None` takes `Option<Integer>` from the other branch.
@@ -5695,8 +5695,8 @@ pure Pick(c: Boolean, n: Integer): Option<Integer>
     (false, 3) == None
   }
 {
-  let picked = if (c) { Some(n) } else { None };
-  return picked;
+  let picked = c ? Some(n) : None
+  return picked
 }
 ```
 
@@ -5819,7 +5819,7 @@ pure Above(n: Integer, k: Integer): Integer
   return match n {
     > k => 1
     _ => 0
-  };
+  }
 }
 ```
 
@@ -5844,7 +5844,7 @@ pure Versioned(u: Uuid): Integer
   return match u {
     Uuid { Variant: 1 } => 1
     _ => 0
-  };
+  }
 }
 ```
 
@@ -5868,8 +5868,8 @@ pure Tags(name: String): List<String>
     ("a") == ["a"]
   }
 {
-  let tags = [];
-  return tags.add(name);
+  let tags = []
+  return tags.add(name)
 }
 ```
 
@@ -5913,16 +5913,16 @@ module Docs.LetUseLands
 
 type UserId: Integer
 
-private pure Other(): List<Integer> { return [1]; }
-private pure Valid(): List<UserId> { return [2]; }
+private pure Other(): List<Integer> { return [1] }
+private pure Valid(): List<UserId> { return [2] }
 
 pure Both(): List<List<UserId>>
   verify "both" {
     () == [[1], [2]]
   }
 {
-  let held = [Other(), Valid()];
-  return held;
+  let held = [Other(), Valid()]
+  return held
 }
 ```
 
@@ -5935,10 +5935,10 @@ pure Two(name: String, n: Integer): Integer
   }
 {
   // error TRULIC2157: `[]` is used as `List<String>` and as `List<Integer>`
-  let tags = [];
-  let a = tags.add(name);
-  let b = tags.add(n);
-  return 0;
+  let tags = []
+  let a = tags.add(name)
+  let b = tags.add(n)
+  return 0
 }
 ```
 
@@ -5963,8 +5963,8 @@ pure Waiting(): Boolean
     () == true
   }
 {
-  let s = Pending;
-  return s == Status.Pending;
+  let s = Pending
+  return s == Status.Pending
 }
 ```
 
@@ -6016,7 +6016,7 @@ pure Code(): Integer
   }
 {
   // error TRULIC2147: a `Status` cannot fill the `Integer` slot
-  return Status.Pending;
+  return Status.Pending
 }
 ```
 
@@ -6049,8 +6049,8 @@ pure Pick(p: Boolean, n: Integer): Integer
     (false, 3) == 4
   }
 {
-  let v = if (p) { Bill { Total: n } } else { Card { Total: n + 1 } };
-  return v.Total;
+  let v = p ? Bill { Total: n } : Card { Total: n + 1 }
+  return v.Total
 }
 ```
 
@@ -6092,8 +6092,8 @@ pure Pick(p: Boolean, n: Integer): Integer
   }
 {
   // error TRULIC2147: they share the traits `Totalled` and `Named`
-  let v = if (p) { Bill { Total: n, Name: "b" } } else { Card { Total: n, Name: "c" } };
-  return n;
+  let v = p ? Bill { Total: n, Name: "b" } : Card { Total: n, Name: "c" }
+  return n
 }
 ```
 
@@ -6115,8 +6115,8 @@ pure Has(k: String): Boolean
     ("a") == true
   }
 {
-  let prices = Map { "a": 3, "b": 7 };
-  return prices.containsKey(k);
+  let prices = Map { "a": 3, "b": 7 }
+  return prices.containsKey(k)
 }
 ```
 
@@ -6135,8 +6135,8 @@ pure Bad(): Integer
   }
 {
   // error TRULIC2157: the keys of this map are `String` and `Integer`
-  let bad = Map { "a": 1, 2: 3 };
-  return 0;
+  let bad = Map { "a": 1, 2: 3 }
+  return 0
 }
 ```
 
@@ -6206,7 +6206,7 @@ pure Total(m: Money): Decimal
     ({ Amount: 10, Currency: "SEK" }) == 10
   }
 {
-  return m.Amount;
+  return m.Amount
 }
 
 pure Pay(n: Decimal): Decimal
@@ -6214,7 +6214,7 @@ pure Pay(n: Decimal): Decimal
     (3) == 3
   }
 {
-  return Total({ Amount: n, Currency: "SEK" });
+  return Total({ Amount: n, Currency: "SEK" })
 }
 ```
 
@@ -6232,8 +6232,8 @@ pure Amount(n: Decimal): Decimal
   }
 {
   // error TRULIC2157: nothing here states the type that `{ … }` builds
-  let m = { Amount: n, Currency: "SEK" };
-  return n;
+  let m = { Amount: n, Currency: "SEK" }
+  return n
 }
 ```
 
@@ -6627,9 +6627,9 @@ pure Predecessor(n: Integer): Integer
   }
 {
   if (n < 0) {
-    reject MathError.Bad("negative");
+    reject MathError.Bad("negative")
   }
-  return n - 1;
+  return n - 1
 }
 
 /// Handles every outcome of the count-down in place.
@@ -6644,7 +6644,7 @@ pure PredecessorOr(n: Integer): Integer
     DivideByZero => -1
     Bad(why) => why.Length
     previous => previous
-  };
+  }
 }
 ```
 
@@ -6769,7 +6769,7 @@ pure DiscountRate(vip: Boolean): Rational
     (false) == 0.00
   }
 {
-  return vip ? 0.20 : 0.00;
+  return vip ? 0.20 : 0.00
 }
 ```
 
@@ -6869,8 +6869,8 @@ contextual ProcessOrder(order: Order): Receipt
   rejects OrderError
   using [Moment, CauseId] {
   // Access capabilities directly by name
-  let timestamp = Moment;
-  let correlationId = CauseId;
+  let timestamp = Moment
+  let correlationId = CauseId
 
   // Use in logic...
 }
@@ -6911,7 +6911,7 @@ contextual Stamp(s: String): String
     ("x") == "x"
   }
 {
-  return s;
+  return s
 }
 
 pure Caller(s: String): String
@@ -6919,7 +6919,7 @@ pure Caller(s: String): String
     ("p") == "p"
   }
 {
-  return Stamp(s);
+  return Stamp(s)
 }
 ```
 
@@ -7063,7 +7063,7 @@ pure CalculateShipping(zip: ZipCode, weight: WeightKg): Money {
     ("10001",              _)                  => 15.00   // NYC Light
     (_,                    > 50.0)             => 100.00  // Heavy anywhere else
     (_,                    _)                  => 10.00   // Standard flat rate
-  };
+  }
 }
 ```
 
@@ -7154,7 +7154,7 @@ pure CalculateShipping(zip: ZipCode, weight: WeightKg): Money
     ("10001", _)      => 15.00
     (_,       > 50.0) => 100.00
     (_,       _)      => 10.00
-  };
+  }
 }
 ```
 
@@ -7209,7 +7209,7 @@ pure DiscountTier(amount: Money): String {
     >= 1000.00 => "platinum"
     >= 100.00  => "gold"
     _          => "standard"
-  };
+  }
 }
 ```
 
@@ -7282,7 +7282,7 @@ pure Size(s: String): String
     String { Length: 0 } => "empty"
     String { Length: 1 } => "one"
     String { Length: n } => n.Text
-  };
+  }
 }
 ```
 
@@ -7331,7 +7331,7 @@ pure Timeliness(booking: Booking, cutoff: Integer): String
         Confirmed(at) when at > cutoff => "late"    // pattern matches, guard decides
         Confirmed(at) => "ontime"                   // reached only when that guard was false
         Pending => "waiting"
-    };
+    }
 }
 ```
 
@@ -7355,11 +7355,11 @@ contextual Timeliness(slot: Slot): String
         (Slot.Pending, Moment: "2026-01-01T00:00:00Z") == "ontime"
     }
 {
-    let now = Moment;                              // bind once, in the body
+    let now = Moment                              // bind once, in the body
     return match slot {
         Confirmed(at) when at > now => "late"
         _ => "ontime"
-    };
+    }
 }
 ```
 
@@ -7677,7 +7677,7 @@ pure SplitEvenly(total: Money, parts: Integer): Money
     (20.00, 2) == 10.00
     (20.00, 0) rejects SplitError.DivideByZero
   }
-{ return total / parts; }
+{ return total / parts }
 ```
 
 ### 4.8.4 Representation conversion is explicit
@@ -7699,15 +7699,15 @@ module Docs.ExactSettlement
 
 pure Third(): Rational
   verify "exact third" { () == 1 / 3 }
-{ return 1 / 3; }
+{ return 1 / 3 }
 
 pure Settle(): Decimal
   verify "explicit cents" { () == 0.33 }
-{ return (1 / 3 rounded Floor by 0.01).toDecimalExact(); }
+{ return (1 / 3 rounded Floor by 0.01).toDecimalExact() }
 
 pure Whole(): Integer
   verify "explicit whole" { () == 1 }
-{ return (1 / 3 rounded Ceiling to 0).toIntegerExact(); }
+{ return (1 / 3 rounded Ceiling to 0).toIntegerExact() }
 ```
 
 Grid operations retain Rational even when they select whole points:
@@ -7718,31 +7718,31 @@ module Docs.Rounding
 pure Capped(chosen: Decimal): Rational
   verify "two places, ties to even" { (2.345) == 2.34 }
 {
-  return chosen rounded HalfEven to 2;
+  return chosen rounded HalfEven to 2
 }
 
 pure Percent(share: Decimal): Rational
   verify "rounds the product" { (0.12345) == 12.3 }
 {
-  return share * 100.0 rounded HalfEven to 1;
+  return share * 100.0 rounded HalfEven to 1
 }
 
 pure Pages(items: Integer): Rational
   verify "105 items at 10 per page" { (105) == 11 }
 {
-  return items / 10 rounded Ceiling to 0;
+  return items / 10 rounded Ceiling to 0
 }
 
 pure Nickel(price: Decimal): Rational
   verify "nearest nickel" { (1.02) == 1.00 }
 {
-  return price rounded HalfUp by 0.05;
+  return price rounded HalfUp by 0.05
 }
 
 pure Band(headcount: Integer): Rational
   verify "nearest ten" { (123) == 120 }
 {
-  return headcount rounded HalfUp by 10;
+  return headcount rounded HalfUp by 10
 }
 ```
 
@@ -7755,7 +7755,7 @@ pure Twice(n: Integer): Integer
   verify "typed input" forall (n: Integer) where n >= 0 && n <= 1000 {
     (n / 1) >= n
   }
-{ return n + n; }
+{ return n + n }
 ```
 
 ### 4.8.6 Rounding Modes
@@ -7815,7 +7815,7 @@ pure RemainderInPack(quantity: Integer, packSize: Integer): Integer
     (quantity: 17, packSize: 0) rejects PackError.ZeroPack
   }
 {
-  return quantity.mod(packSize);
+  return quantity.mod(packSize)
 }
 ```
 
@@ -7837,7 +7837,7 @@ shape Order {
 }
 
 pure UpdateStatus(order: Order, newStatus: OrderStatus): Order {
-  return order with { Status: newStatus };
+  return order with { Status: newStatus }
 }
 ```
 
@@ -7978,7 +7978,7 @@ pure UpdateItemQuantity(
 ): Order {
   return order with {
       Items[itemIndex].Quantity: newQuantity
-  };
+  }
 }
 ```
 
@@ -8045,7 +8045,7 @@ contextual ProcessOrder(order: Order): Order
 
       // Update first item quantity
       Items[0].Quantity: 1
-  };
+  }
 }
 ```
 
@@ -8174,7 +8174,7 @@ pure UpdateOrderDetails(order: Order): Order {
       Items[0].Quantity: order.Items[0].Quantity + 1,
       Items[0].Product.Price: 15.99,
       Header.Audit.UpdatedBy: "Admin"
-  };
+  }
 }
 ```
 
@@ -8305,7 +8305,7 @@ pure Margin(revenue: Decimal, cost: Decimal, count: Integer): Rational
     (cost: 600.0, revenue: 1000.0, count: 3) == 400.0
   }
 {
-  return revenue - cost;
+  return revenue - cost
 }
 ```
 
@@ -8359,7 +8359,7 @@ pure Double(n: Integer): Integer
     (10) > 0     // passes: Double(10) = 20 > 0
   }
 {
-  return n * 2;
+  return n * 2
 }
 ```
 
@@ -8412,7 +8412,7 @@ pure Sum(a: Integer, b: Integer): Integer
     (a, b) == it(b, a)
   }
 {
-  return a + b;
+  return a + b
 }
 ```
 
@@ -8449,7 +8449,7 @@ pure Accept(n: Integer): Integer
     (11) rejects LimitError.TooBig { Max: 10 }
   }
 {
-  return n;
+  return n
 }
 ```
 
@@ -8558,9 +8558,9 @@ pure Clamp(n: Integer): Integer
   }
 {
   if (n > 10) {
-    reject LimitError.TooBig { Max: 10, Holder: Account { Id: "11111111-1111-1111-1111-111111111111", Label: "main" } };
+    reject LimitError.TooBig { Max: 10, Holder: Account { Id: "11111111-1111-1111-1111-111111111111", Label: "main" } }
   }
-  return n;
+  return n
 }
 ```
 
@@ -8651,7 +8651,7 @@ pure Bill(amount: Decimal): Receipt
     (35.0) is { Total: > 30.00 && < 100.00 }
   }
 {
-  return Receipt { Total: amount };
+  return Receipt { Total: amount }
 }
 ```
 
@@ -8797,7 +8797,7 @@ pure SplitEvenly(total: Decimal, parts: Integer): Rational
     (20.00, 2) == 10.00
   }
 {
-  return total / parts;
+  return total / parts
 }
 ```
 
@@ -9134,7 +9134,7 @@ pure ShippingFee(weightKg: Integer): Integer
     (10) == 20
   }
 {
-  return if (weightKg > 50) { 100 } else { 20 };
+  return weightKg > 50 ? 100 : 20
 }
 
 // Attached to a type alias's verify block
@@ -9155,7 +9155,7 @@ pure IsFreeShipping(orderTotal: Integer): Boolean
     (499) == false
   }
 {
-  return orderTotal >= 500;
+  return orderTotal >= 500
 }
 
 // Attached to a transition arrow
@@ -9230,7 +9230,7 @@ pure ApplyDiscount(item: Decimal, rate: Decimal): Rational
     (item, rate) <= item
   }
 {
-  return item * (1.0 - rate);
+  return item * (1.0 - rate)
 }
 ```
 
@@ -9682,11 +9682,11 @@ pure AddItem(count: Integer, sku: String): Integer
   }
 {
   if (count >= 10) {
-    emit OrderEvent.LimitExceeded;
-    reject OrderError.TooManyItems;
+    emit OrderEvent.LimitExceeded
+    reject OrderError.TooManyItems
   }
-  emit OrderEvent.ItemAdded(sku);
-  return count + 1;
+  emit OrderEvent.ItemAdded(sku)
+  return count + 1
 }
 ```
 
@@ -9757,8 +9757,8 @@ pure AddItem(count: Integer, sku: String): Integer
     (0, "A") == 1 emits [OrderEvent.ItemAdded("A")]
   }
 {
-  emit OrderEvent.ItemAdded(sku);
-  return count + 1;
+  emit OrderEvent.ItemAdded(sku)
+  return count + 1
 }
 
 /// Adds two items. It writes no `emit`, and emits through its calls.
@@ -9768,8 +9768,8 @@ pure AddTwo(count: Integer, first: String, second: String): Integer
       emits [OrderEvent.ItemAdded("A"), OrderEvent.ItemAdded("B")]
   }
 {
-  let once = AddItem(count, first);
-  return AddItem(once, second);
+  let once = AddItem(count, first)
+  return AddItem(once, second)
 }
 ```
 
@@ -9880,8 +9880,8 @@ pure DoWork(): Data
   rejects Error
 {
   // ... logic ...
-  emit Event.Something;
-  return data;
+  emit Event.Something
+  return data
 }
 ```
 
@@ -10006,7 +10006,7 @@ pure Doubled(b: Box<Integer>): Integer
     (Box.One) == 2
   }
 {
-  return b.Payload * 2;
+  return b.Payload * 2
 }
 ```
 
@@ -10072,11 +10072,11 @@ Tags marked `propagates` flow through transformations:
 type Email: String
 
 pure ExtractDomain(email: @PII Email): String {
-    return email.split("@")[1];  // Return is @PII String
+    return email.split("@")[1]  // Return is @PII String
 }
 
 pure Combine(a: @PII String, b: @Secret String): String {
-    return a + b;  // Return is @PII @Secret String (union rule)
+    return a + b  // Return is @PII @Secret String (union rule)
 }
 ```
 
@@ -10092,8 +10092,8 @@ union AuditEvent {
 }
 
 contextual Track(user: User): String using [Moment] {
-    emit AuditEvent.UserSeen(user.Email);  // ⚠️ TRULIC2023: @PII leaks into untagged field
-    return "ok";
+    emit AuditEvent.UserSeen(user.Email)  // ⚠️ TRULIC2023: @PII leaks into untagged field
+    return "ok"
 }
 ```
 
@@ -10108,11 +10108,11 @@ shape User {
 }
 
 pure ViaWith(u: User): User {
-    return u with { Note: u.Email };            // ⚠️ TRULIC2023 on 'Note'
+    return u with { Note: u.Email }            // ⚠️ TRULIC2023 on 'Note'
 }
 
 pure ViaConstruction(u: User): User {
-    return User { Email: u.Email, Note: u.Email };  // ⚠️ TRULIC2023 on 'Note'
+    return User { Email: u.Email, Note: u.Email }  // ⚠️ TRULIC2023 on 'Note'
 }
 ```
 
@@ -10150,11 +10150,11 @@ Return-type tags are a **checked contract**: on every return path, the inferred 
 
 ```trulic
 pure Anonymize(input: @PII String): @Public String {
-    return "REDACTED";       // ✅ a literal carries no tags — contract holds
+    return "REDACTED"       // ✅ a literal carries no tags — contract holds
 }
 
 pure Leak(input: @PII String): @Public String {
-    return input;            // ❌ TRULIC2046: @PII violates the declared contract
+    return input            // ❌ TRULIC2046: @PII violates the declared contract
 }
 ```
 
@@ -10171,7 +10171,7 @@ A bodied function can then build on it; its own contract is checked against the 
 
 ```trulic ignore
 pure Caller(input: @PII String): @Public String {
-    return Redact(input);    // ✅ Redact's output is @Public by contract
+    return Redact(input)    // ✅ Redact's output is @Public by contract
 }
 ```
 
@@ -10189,7 +10189,7 @@ pure ExtractDomain(email: @PII Email): String
     ("alice@example.com") is "example.com" tagged [@PII]
   }
 {
-    return email.split("@")[1];
+    return email.split("@")[1]
 }
 
 pure Anonymize(input: @PII String): @Public String
@@ -10197,7 +10197,7 @@ pure Anonymize(input: @PII String): @Public String
     ("sensitive@example.com") is "REDACTED" not tagged [@PII]
   }
 {
-    return "REDACTED";
+    return "REDACTED"
 }
 ```
 
@@ -10350,7 +10350,7 @@ falling through as a declared member call.
 
 ```trulic ignore
 pure Prefix(digest: Bytes): Bytes {
-  return digest.take(4);
+  return digest.take(4)
 }
 ```
 
@@ -10390,7 +10390,7 @@ already reject a weak salt through `SecurityError`.
 
 ```trulic ignore
 pure CheckIntegrity(data: Bytes, expected: Bytes): Boolean {
-    return Security.Sha256(data) == expected;
+    return Security.Sha256(data) == expected
 }
 ```
 

@@ -12,10 +12,10 @@ pure IsOpen(status: Status): Boolean
     Draft => return true
     Active => return true
     Done(reason) => return false
-  };
+  }
 }
 
 pure Close(status: Status): Status
 {
-  return Status.Done("done");
+  return Status.Done("done")
 }

@@ -42,7 +42,7 @@ public class LspRefactoringBenchmarks
 
             pure Discount(amount: Money, rate: Decimal): Money
             {
-              return amount * rate;
+              return amount * rate
             }
             """;
         File.WriteAllText(Path.Combine(_rootDir, "Core.trulic"), _coreContent);
@@ -62,7 +62,7 @@ public class LspRefactoringBenchmarks
 
                 pure Checkout{{i}}(cart: Cart{{i}}): Money
                 {
-                  return Discount(cart.Total, 0.1);
+                  return Discount(cart.Total, 0.1)
                 }
                 """;
             File.WriteAllText(Path.Combine(_rootDir, $"Consumer{i}.trulic"), consumer);

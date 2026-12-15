@@ -96,19 +96,19 @@ public sealed class SyntaxHelpersTests
             }
 
             pure F(u: U, n: Integer): Integer {
-              let k = 1;
+              let k = 1
               if (n > 0) {
-                k + 1;
+                return k + 1
               } else if (n < 0) {
                 match u {
                   A(x) => {
-                    let y = x + k;
-                    y;
+                    let y = x + k
+                    return y
                   },
-                  B => 0,
-                };
+                  B => return 0,
+                }
               } else {
-                2;
+                return 2
               }
             }
             """;
@@ -154,7 +154,7 @@ public sealed class SyntaxHelpersTests
                 Some(other) => 0,
                 None => 0,
                 _ => 0,
-              };
+              }
             }
             """;
 
@@ -194,7 +194,7 @@ public sealed class SyntaxHelpersTests
               return match x {
                 n when n > 0 => n + 1,
                 _ => 0,
-              };
+              }
             }
             """;
 
@@ -237,7 +237,7 @@ public sealed class SyntaxHelpersTests
                 (1, 2) == 3
               }
             {
-              return (a + secret) * 2;
+              return (a + secret) * 2
             }
             """;
 

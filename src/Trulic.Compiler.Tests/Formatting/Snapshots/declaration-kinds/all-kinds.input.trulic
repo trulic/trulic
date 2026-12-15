@@ -138,11 +138,11 @@ projection OrderCount handles OrderEvent rejects CountError {
   }
 
   when OrderPlaced(evt) {
-    return state with { Total: state.Total + 1 };
+    return state with { Total: state.Total + 1 }
   }
 
   when OrderPaid(evt) {
-    return state with { Paid: state.Paid + evt.Amount };
+    return state with { Paid: state.Paid + evt.Amount }
   }
 
   verify "counts placements" {

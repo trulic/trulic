@@ -450,7 +450,7 @@ public class ParserErrorPathTests
               return table (x) {
                 {{row}}
                 (_) => 0
-              };
+              }
             }
             """);
         Assert.NotNull(module);

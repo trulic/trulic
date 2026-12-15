@@ -20,15 +20,15 @@ public class MutationTextEditTests
             pure Pick(a: Boolean, b: Boolean, c: Boolean, x: Integer): Boolean
               check x >= 0 rejects Negative
             {
-              return a || b && c;
+              return a || b && c
             }
 
             pure Scale(x: Decimal): Decimal {
-              return x * 2.0 rounded HalfUp to 2;
+              return x * 2.0 rounded HalfUp to 2
             }
 
             pure Step(a: Integer, x: Integer): Integer {
-              return a - x * 2;
+              return a - x * 2
             }
             """;
         var source = SourceModule.Parse(text);
@@ -157,7 +157,7 @@ public class MutationTextEditTests
             module Probe.Commented
 
             pure Scale(x: Decimal): Rational {
-              return x*/* scale */2.0;
+              return x*/* scale */2.0
             }
             """);
 
@@ -215,11 +215,11 @@ public class MutationTextEditTests
             enum Status { Ready, Pending }
 
             pure Choose(a: Status, b: Status): Status {
-              return a;
+              return a
             }
 
             pure Pick(a: Integer, b: Integer): Integer {
-              return a;
+              return a
             }
 
             pure Probe(a: Status, n: Integer, m: Integer): {{type}} {
@@ -249,11 +249,11 @@ public class MutationTextEditTests
             enum Status { Ready, Pending }
 
             pure Choose(a: Status, b: Status): Status {
-              return a;
+              return a
             }
 
             pure WithReady(a: Status): Status {
-              return a.Choose(Ready);
+              return a.Choose(Ready)
             }
             """;
         var source = SourceModule.Parse(text);
@@ -357,7 +357,7 @@ public class MutationTextEditTests
             module Probe.RoundedOne
 
             pure Round(x: Decimal): Decimal {
-              return x * 1.0 rounded HalfUp to 1;
+              return x * 1.0 rounded HalfUp to 1
             }
             """);
 
@@ -379,7 +379,7 @@ public class MutationTextEditTests
             module Probe.Apart
 
             pure Pick(a: Boolean, b: Boolean): Boolean {
-              return a && b;
+              return a && b
             }
             """;
         var module = SourceModule.Parse(text).Module;

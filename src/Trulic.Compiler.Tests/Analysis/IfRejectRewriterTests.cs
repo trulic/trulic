@@ -24,7 +24,7 @@ public class IfRejectRewriterTests
                 }
             {
                 // Guard first.
-                if (n == 7) { reject E.Bad; } return n; // done
+                if (n == 7) { reject E.Bad } return n // done
             }
             """;
 
@@ -48,7 +48,7 @@ public class IfRejectRewriterTests
                 }
             {
                 // Guard first.
-                return n;  // done
+                return n  // done
             }
 
             """, result.Output);
@@ -67,7 +67,7 @@ public class IfRejectRewriterTests
                     (7) rejects E.Bad
                 }
             {
-                if (n == 7) { /* why */ reject E.Bad; } return n;
+                if (n == 7) { /* why */ reject E.Bad } return n
             }
             """;
 
@@ -91,7 +91,7 @@ public class IfRejectRewriterTests
                     (7) rejects E.Bad
                 }
             {
-                if (n == 7) { reject E.Bad; } return n;
+                if (n == 7) { reject E.Bad } return n
             }
             """;
 

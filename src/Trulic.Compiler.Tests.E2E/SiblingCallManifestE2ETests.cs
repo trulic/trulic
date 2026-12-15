@@ -40,7 +40,7 @@ public class SiblingCallManifestE2ETests
                 (3) == 4
               }
             {
-              return n + 1;
+              return n + 1
             }
 
             pure Twice(n: Integer): Integer
@@ -48,7 +48,7 @@ public class SiblingCallManifestE2ETests
                 (3) == Bump(4)
               }
             {
-              return Bump(Bump(n));
+              return Bump(Bump(n))
             }
             """);
 
@@ -68,7 +68,7 @@ public class SiblingCallManifestE2ETests
                 (3) == 4
               }
             {
-              return n + 1;
+              return n + 1
             }
 
             pure Twice(n: Integer): Integer
@@ -76,7 +76,7 @@ public class SiblingCallManifestE2ETests
                 (Bump(2)) == 5
               }
             {
-              return Bump(Bump(n));
+              return Bump(Bump(n))
             }
             """);
 
@@ -102,7 +102,7 @@ public class SiblingCallManifestE2ETests
                 (3) == 4
               }
             {
-              return n + 1;
+              return n + 1
             }
 
             pure Level(b: Box): Integer
@@ -110,7 +110,7 @@ public class SiblingCallManifestE2ETests
                 (Box { Level: Bump(1) }) == Bump(0) + 1
               }
             {
-              return b.Level;
+              return b.Level
             }
             """);
 
@@ -136,7 +136,7 @@ public class SiblingCallManifestE2ETests
                 (1) == 2
               }
             {
-              return n + 1;
+              return n + 1
             }
 
             shape Door {
@@ -183,7 +183,7 @@ public class SiblingCallManifestE2ETests
                 (3) == 4
               }
             {
-              return n + 1;
+              return n + 1
             }
 
             pure Wrap(n: Integer): Box
@@ -191,7 +191,7 @@ public class SiblingCallManifestE2ETests
                 (4) is { Level: Bump(3) }
               }
             {
-              return Box { Level: n };
+              return Box { Level: n }
             }
             """);
 
@@ -217,7 +217,7 @@ public class SiblingCallManifestE2ETests
                 (3) == 4
               }
             {
-              return n + 1;
+              return n + 1
             }
 
             pure Route(n: Integer): Integer
@@ -228,7 +228,7 @@ public class SiblingCallManifestE2ETests
                 (-1) rejects RouteError.Bad(Bump(-2))
               }
             {
-              return Bump(n) - 1;
+              return Bump(n) - 1
             }
             """);
 
@@ -255,7 +255,7 @@ public class SiblingCallManifestE2ETests
                 (1) == 2
               }
             {
-              return n + 1;
+              return n + 1
             }
 
             pure F(n: Integer): Integer
@@ -266,9 +266,9 @@ public class SiblingCallManifestE2ETests
               }
             {
               if (n > 10) {
-                reject Err.Bump { X: 8 };
+                reject Err.Bump { X: 8 }
               }
-              return n;
+              return n
             }
             """);
 
@@ -304,7 +304,7 @@ public class SiblingCallManifestE2ETests
                 (3) == 4
               }
             {
-              return n + 1;
+              return n + 1
             }
 
             pure Same(n: Integer): Integer
@@ -315,7 +315,7 @@ public class SiblingCallManifestE2ETests
                 }) == 8
               }
             {
-              return n;
+              return n
             }
             """);
 

@@ -35,9 +35,9 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
             }
         {
             if (n < 0) {
-                return -1;
+                return -1
             } else {
-                return 1;
+                return 1
             }
         }
         """.ReplaceLineEndings("\n");

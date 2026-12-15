@@ -73,9 +73,9 @@ public sealed partial class CoreLowererTests
           }
         {
           if (n < 0) {
-            reject MathError.Bad("negative");
+            reject MathError.Bad("negative")
           }
-          return n * 2;
+          return n * 2
         }
 
         pure Handle(n: Integer): Integer
@@ -89,7 +89,7 @@ public sealed partial class CoreLowererTests
             DivideByZero => -1
             Bad(why) => -2
             v => v
-          };
+          }
         }
 
         pure Area(s: Shape, scale: Option<Integer>): Integer
@@ -107,7 +107,7 @@ public sealed partial class CoreLowererTests
               Some(k) => side * side * k
               None => side * side
             }
-          };
+          }
         }
 
         pure Shadow(x: Integer): Integer
@@ -115,11 +115,11 @@ public sealed partial class CoreLowererTests
             (1) == 2
           }
         {
-          let y = x + 1;
+          let y = x + 1
           return match Some(y) {
             Some(x) => x
             None => x
-          };
+          }
         }
 
         pure Named(n: Integer): String
@@ -133,7 +133,7 @@ public sealed partial class CoreLowererTests
             0 => "zero"
             1 => "one"
             _ => "many"
-          };
+          }
         }
 
         pure Fee(zip: String, subtotal: Decimal): Decimal
@@ -149,7 +149,7 @@ public sealed partial class CoreLowererTests
             ("10001", >= 100.00) => 0.00
             ("10001", _) => 8.00
             (_, _) => 10.00
-          };
+          }
         }
 
         pure Half(x: Decimal): Rational
@@ -157,7 +157,7 @@ public sealed partial class CoreLowererTests
             (1.25) == 0.62
           }
         {
-          return x / 2 rounded HalfEven to 2;
+          return x / 2 rounded HalfEven to 2
         }
 
         pure Widen(n: Integer): Decimal
@@ -165,7 +165,7 @@ public sealed partial class CoreLowererTests
             (2) == 2.0
           }
         {
-          return n;
+          return n
         }
 
         pure Twice(n: Integer): Integer
@@ -173,7 +173,7 @@ public sealed partial class CoreLowererTests
             (2) == 4
           }
         {
-          return n * 2;
+          return n * 2
         }
 
         pure Quad(n: Integer): Integer
@@ -181,7 +181,7 @@ public sealed partial class CoreLowererTests
             (2) == 8
           }
         {
-          return n.Twice().Twice();
+          return n.Twice().Twice()
         }
 
         pure Prefixed(code: String): Boolean
@@ -190,7 +190,7 @@ public sealed partial class CoreLowererTests
             ("X") == false
           }
         {
-          return code.startsWith("INT-");
+          return code.startsWith("INT-")
         }
 
         shape Counter {
@@ -203,7 +203,7 @@ public sealed partial class CoreLowererTests
             (Counter { Status: Gate.Shut, Seen: 1 }, 2) is { Seen: 3 }
           }
         {
-          return d with { Seen: d.Seen + n };
+          return d with { Seen: d.Seen + n }
         }
         """;
 
@@ -293,7 +293,7 @@ public sealed partial class CoreLowererTests
             (0) rejects RadiusError.NotPositive
           }
         {
-          return RadiusKm(n);
+          return RadiusKm(n)
         }
 
         pure Nested(n: Integer): Integer rejects RadiusError
@@ -302,8 +302,8 @@ public sealed partial class CoreLowererTests
             (0) rejects RadiusError.NotPositive
           }
         {
-          let r: RadiusKm = RadiusKm(n);
-          return r.Value + 1;
+          let r: RadiusKm = RadiusKm(n)
+          return r.Value + 1
         }
 
         pure Builds(n: Integer): Disc rejects RadiusError
@@ -312,7 +312,7 @@ public sealed partial class CoreLowererTests
             (0) rejects RadiusError.NotPositive
           }
         {
-          return Disc { Radius: n };
+          return Disc { Radius: n }
         }
 
         pure Grows(d: Disc, n: Integer): Disc rejects RadiusError
@@ -321,7 +321,7 @@ public sealed partial class CoreLowererTests
             (Disc { Radius: 1 }, -1) rejects RadiusError.NotPositive
           }
         {
-          return d with { Radius: d.Radius + n };
+          return d with { Radius: d.Radius + n }
         }
 
         pure Guarded(n: Integer): Integer rejects RadiusError
@@ -331,7 +331,7 @@ public sealed partial class CoreLowererTests
             (0) rejects RadiusError.NotPositive
           }
         {
-          return n;
+          return n
         }
 
         pure Free(n: Integer): Integer
@@ -339,7 +339,7 @@ public sealed partial class CoreLowererTests
             (1) == 2
           }
         {
-          return n + 1;
+          return n + 1
         }
 
         pure Throws(n: Integer): RadiusKm
@@ -347,7 +347,7 @@ public sealed partial class CoreLowererTests
             (1) == 1
           }
         {
-          return RadiusKm(n);
+          return RadiusKm(n)
         }
         """;
 
@@ -658,7 +658,7 @@ public sealed partial class CoreLowererTests
               return match s {
                 Rect { W: w, H: h } => w * h
                 Circle(r) => r
-              };
+              }
             }
 
             pure Big(s: Option<Shape>): Integer
@@ -672,7 +672,7 @@ public sealed partial class CoreLowererTests
                 Some(Circle { Radius: >= 10 }) => 1
                 Some(_) => 2
                 None => 0
-              };
+              }
             }
 
             pure Unbox(b: Box<Integer>): Integer
@@ -684,7 +684,7 @@ public sealed partial class CoreLowererTests
               return match b {
                 Wide { W: > 3 } => 1
                 _ => 0
-              };
+              }
             }
             """;
 
@@ -793,7 +793,7 @@ public sealed partial class CoreLowererTests
               return match Plain(n) {
                 Unexpected { Extern: ext, ExceptionType: kind, Detail: detail } => -9
                 v => v
-              };
+              }
             }
             """;
         var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(library), TrulicParser.Parse(app)]);
@@ -819,11 +819,11 @@ public sealed partial class CoreLowererTests
 
             pure Marker(value: String): String
               verify "function" { ("x") == "function:x" }
-            { return "function:" + value; }
+            { return "function:" + value }
 
             pure Use(): String
               verify "call" { () == "function:x" }
-            { return Marker("x"); }
+            { return Marker("x") }
             """;
 
         var call = Assert.IsType<CoreCall>(Returned(Function(source, "Use")));
@@ -905,7 +905,7 @@ public sealed partial class CoreLowererTests
                 (Person { Home: Address { City: "A", Zip: "1" }, Backup: Address { City: "B", Zip: "2" }, Stops: [Address { City: "C", Zip: "3" }] }, "Oslo") is { Home: Address { City: "Oslo", Zip: "1" } }
               }
             {
-              return p with { Home.City: city };
+              return p with { Home.City: city }
             }
 
             pure MoveBackup(p: Person, city: String): Person
@@ -914,7 +914,7 @@ public sealed partial class CoreLowererTests
                 (Person { Home: Address { City: "A", Zip: "1" }, Backup: Address { City: "B", Zip: "2" }, Stops: [Address { City: "C", Zip: "3" }] }, "Oslo") is { Backup: Address { City: "Oslo", Zip: "2" } }
               }
             {
-              return p with { Backup.City: city };
+              return p with { Backup.City: city }
             }
 
             pure MoveStop(p: Person, city: String): Person
@@ -923,7 +923,7 @@ public sealed partial class CoreLowererTests
                 (Person { Home: Address { City: "A", Zip: "1" }, Backup: Address { City: "B", Zip: "2" }, Stops: [Address { City: "C", Zip: "3" }] }, "Oslo") is { Stops: [Address { City: "Oslo", Zip: "3" }] }
               }
             {
-              return p with { Stops[0].City: city };
+              return p with { Stops[0].City: city }
             }
             """;
         var module = Lower(source);
@@ -986,7 +986,7 @@ public sealed partial class CoreLowererTests
               return match light {
                 Green g => g with { Level: 2 },
                 Red => Light.Red
-              };
+              }
             }
             """;
         var decision = Assert.IsType<CoreDecision>(Returned(Function(source, "Brighten")));
@@ -1028,7 +1028,7 @@ public sealed partial class CoreLowererTests
                 (Store { Named: Map { "a": Bucket { Count: 1, Tag: "x" } }, Ordered: [Bucket { Count: 1, Tag: "x" }] }, 2) is { Named: Map { "a": Bucket { Count: 2, Tag: "x" } } }
               }
             {
-              return store with { Named["a"].Count: count };
+              return store with { Named["a"].Count: count }
             }
 
             pure BumpOrdered(store: Store, count: Integer): Store
@@ -1036,7 +1036,7 @@ public sealed partial class CoreLowererTests
                 (Store { Named: Map { "a": Bucket { Count: 1, Tag: "x" } }, Ordered: [Bucket { Count: 1, Tag: "x" }] }, 2) is { Ordered: [Bucket { Count: 2, Tag: "x" }] }
               }
             {
-              return store with { Ordered[0].Count: count };
+              return store with { Ordered[0].Count: count }
             }
             """;
         var module = Lower(source);
@@ -1097,7 +1097,7 @@ public sealed partial class CoreLowererTests
                 TooLow => 0,
                 TooHigh => 100,
                 v => v
-              };
+              }
             }
             """;
         var decision = Assert.IsType<CoreDecision>(Returned(Function(source, "Clamp")));
@@ -1139,7 +1139,7 @@ public sealed partial class CoreLowererTests
               return match pay {
                 Card c => c.Number,
                 Integer n => "int"
-              };
+              }
             }
             """;
         var decision = Assert.IsType<CoreDecision>(Returned(Function(source, "Label")));
@@ -1180,7 +1180,7 @@ public sealed partial class CoreLowererTests
                 (Sheet { Items: [Range { Low: 1, High: 2 }] }) is { Items: [Range { Low: 10, High: 20 }] }
               }
             {
-              return sheet with { Items[0].Low: 10, Items[0].High: 20 };
+              return sheet with { Items[0].Low: 10, Items[0].High: 20 }
             }
             """;
         var outer = Assert.IsType<CoreRecordUpdate>(Returned(Function(source, "ShiftBoth")));
@@ -1210,7 +1210,7 @@ public sealed partial class CoreLowererTests
                 (Sheet { Items: [] }) is { Items: [] }
               }
             {
-              return sheet with { {{chainEntries}} };
+              return sheet with { {{chainEntries}} }
             }
             """;
         var many = Function(chainSource, "Many");
@@ -1240,7 +1240,7 @@ public sealed partial class CoreLowererTests
                 (Sheet { Items: [Item { Low: 0, High: 0 }] }, 0, 0) == Sheet { Items: [Item { Low: 0, High: 2 }] }
               }
             {
-              return sheet with { Items[i].Low: 1, Items[j].High: 2 };
+              return sheet with { Items[i].Low: 1, Items[j].High: 2 }
             }
             """;
         var outer = Assert.IsType<CoreRecordUpdate>(Returned(Function(source, "Both")));
@@ -1274,7 +1274,7 @@ public sealed partial class CoreLowererTests
             {
               return table (n, n) {
                 (_, _) => column0
-              };
+              }
             }
             """;
         var fn = Function(source, "Pick");
@@ -1330,7 +1330,7 @@ public sealed partial class CoreLowererTests
               }
               check xs.Length > 0 rejects Bad.NonPositive
             {
-              return xs;
+              return xs
             }
             """;
         var fn = Function(source, "ToPositives");
@@ -1356,7 +1356,7 @@ public sealed partial class CoreLowererTests
                 ("ab") == 2
               }
             {
-              return raw.Length;
+              return raw.Length
             }
 
             type Marker: String
@@ -1367,7 +1367,7 @@ public sealed partial class CoreLowererTests
                 ("ab") == 2
               }
             {
-              return Marker(raw);
+              return Marker(raw)
             }
             """);
 
@@ -1386,7 +1386,7 @@ public sealed partial class CoreLowererTests
               return match Marker(raw) {
                 Ok(_) => true
                 Blank => false
-              };
+              }
             }
             pure PassThrough(raw: String): Marker rejects MarkerError
               verify "ok" {
@@ -1396,7 +1396,7 @@ public sealed partial class CoreLowererTests
                 ("") rejects MarkerError.Blank
               }
             {
-              return raw;
+              return raw
             }
             """);
 

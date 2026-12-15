@@ -8,5 +8,5 @@ shape Cart {
 
 pure Checkout(cart: Cart): Money
 {
-  return ApplyRate(cart.Total, 0.1);
+  return ApplyRate(cart.Total, 0.1)
 }

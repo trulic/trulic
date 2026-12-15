@@ -128,7 +128,7 @@ public class HostInstantEmitRuleTests
                 () == "{{text}}"
               }
             {
-              return "{{text}}";
+              return "{{text}}"
             }
             """);
 
@@ -177,7 +177,7 @@ public class HostInstantEmitRuleTests
                     () == "{{zoned}}"
                   }
                 {
-                  return "{{zoned}}";
+                  return "{{zoned}}"
                 }
                 """).Where(d => d.Code == DiagnosticCodes.InstantLiteralWithoutOffset).ToList();
 
@@ -212,7 +212,7 @@ public class HostInstantEmitRuleTests
                 () == "{{text}}"
               }
             {
-              return "{{text}}";
+              return "{{text}}"
             }
             """;
 
@@ -236,7 +236,7 @@ public class HostInstantEmitRuleTests
             "construction field",
             """
             shape Event { At: Instant }
-            pure Make(): Event { return Event { At: "@" }; }
+            pure Make(): Event { return Event { At: "@" } }
             """
         },
         {
@@ -253,34 +253,34 @@ public class HostInstantEmitRuleTests
             """
             pure Echo(at: Instant): Instant
               verify "echo" { ("@") == "@" }
-            { return at; }
+            { return at }
             """
         },
         {
             "annotated let",
             """
-            pure Make(): Instant { let a: Instant = "@"; return a; }
+            pure Make(): Instant { let a: Instant = "@"; return a }
             """
         },
         {
             "call argument",
             """
-            pure Echo(at: Instant): Instant { return at; }
-            pure Use(): Instant { return Echo("@"); }
+            pure Echo(at: Instant): Instant { return at }
+            pure Use(): Instant { return Echo("@") }
             """
         },
         {
             "option element",
             """
             shape Event { At: Option<Instant> }
-            pure Make(): Event { return Event { At: Some("@") }; }
+            pure Make(): Event { return Event { At: Some("@") } }
             """
         },
         {
             "list element",
             """
             shape Event { At: List<Instant> }
-            pure Make(): Event { return Event { At: ["@"] }; }
+            pure Make(): Event { return Event { At: ["@"] } }
             """
         },
         {
@@ -288,14 +288,14 @@ public class HostInstantEmitRuleTests
             """
             type Stamp: Instant
             shape Event { At: Stamp }
-            pure Make(): Event { return Event { At: "@" }; }
+            pure Make(): Event { return Event { At: "@" } }
             """
         },
         {
             "variant payload",
             """
             union Status { Ready(At: Instant) }
-            pure Make(): Status { return Status.Ready("@"); }
+            pure Make(): Status { return Status.Ready("@") }
             """
         },
     };
@@ -346,7 +346,7 @@ public class HostInstantEmitRuleTests
             pure Render(s: Stamped): String
               verify "render" { (Stamped { Label: "x", {{field.Split(':')[0]}}: {{Sample(label)}} }) == "x" }
             {
-              return s.Label + {{operand}};
+              return s.Label + {{operand}}
             }
             """);
 
@@ -375,7 +375,7 @@ public class HostInstantEmitRuleTests
             pure Render(s: Stamped): String
               verify "render" { (Stamped { Label: "x", At: "2026-01-01T00:00:00Z" }) == "x" }
             {
-              return s.At + s.Label;
+              return s.At + s.Label
             }
             """);
 
@@ -411,7 +411,7 @@ public class HostInstantEmitRuleTests
             pure Render(s: Stamped): String
               verify "render" { (Stamped { Label: "x", Code: "c" }) == "{{expected}}" }
             {
-              return {{expression}};
+              return {{expression}}
             }
             """;
 
@@ -444,7 +444,7 @@ public class HostInstantEmitRuleTests
             pure Compute({{parameter}}): {{returnType}}
               verify "arithmetic" { ({{input}}) == {{expectedLiteral}} }
             {
-              return {{expression}};
+              return {{expression}}
             }
             """;
 
@@ -481,7 +481,7 @@ public class HostInstantEmitRuleTests
                 (Window { From: "2026-01-01T00:00:00Z", To: "2026-01-02T00:00:00Z" }) == true
               }
             {
-              return w.From < w.To;
+              return w.From < w.To
             }
             """;
 
@@ -514,7 +514,7 @@ public class HostInstantEmitRuleTests
             pure Tag(b: Bag): List<String>
               verify "tag" { (Bag { Items: ["a"] }) == ["a!"] }
             {
-              return b.Items.map(i => i + "!");
+              return b.Items.map(i => i + "!")
             }
             """);
     }

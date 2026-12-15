@@ -54,7 +54,7 @@ public class SamplerBoundaryTests
                   verify "not the edge" forall (n) {
                     (n) != 0.9999999999999999999999999999
                   }
-                { return n; }
+                { return n }
                 """);
 
             Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
@@ -119,7 +119,7 @@ pure Id(x: Decimal): Rational
     (x) == x
   }}
 {{
-  return x;
+  return x
 }}
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -143,7 +143,7 @@ pure Id(n: {typeName}): {typeName}
     (n) == n
   }}
 {{
-  return n;
+  return n
 }}
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -206,7 +206,7 @@ pure Double(a: Decimal): Rational
     (a) >= 0.0
   }
 {
-  return a * 2;
+  return a * 2
 }
 ";
         Assert.Equal(ConjectureSampler.Outcome.Verified, Sample(source).Outcome);
@@ -267,7 +267,7 @@ pure Compute(a: {typeName}, b: {typeName}, c: {typeName}): {typeName}
     (a, b, c) == {body}
   }}
 {{
-  return {body};
+  return {body}
 }}
 ";
         var sampled = Sample(source, caseCount: ConjectureSampler.DefaultCaseCount);
@@ -304,7 +304,7 @@ pure Sum(a: Amount, b: Amount): Rational
     (a, b) <= 1000000.0
   }
 {
-  return a + b;
+  return a + b
 }
 ";
         var sampled = Sample(source);
@@ -419,7 +419,7 @@ pure Gap(p: Boolean, q: Boolean, r: Boolean, a: Integer, b: Integer): Integer
     (p, q, r, a, b) == a - b
   }
 {
-  return a - b;
+  return a - b
 }
 ";
         var sampled = Sample(source, caseCount: ConjectureSampler.DefaultCaseCount);
@@ -496,7 +496,7 @@ pure Pick(a: {typeName}, p: Boolean): {typeName}
     (a, p) < {extreme}
   }}
 {{
-  return if (p) {{ a }} else {{ {zero} }};
+  return p ? a : {zero}
 }}
 ";
         for (ulong seed = 1; seed <= 12; seed++)
@@ -550,7 +550,7 @@ pure Id(n: Narrow): {baseType}
     (n) != {edge}
   }}
 {{
-  return n;
+  return n
 }}
 ";
         var sampled = Sample(source, caseCount: ConjectureSampler.DefaultCaseCount);
@@ -611,7 +611,7 @@ pure Add(a: Amount, b: Amount): Rational
     (a, b) == b + a
   }
 {
-  return a + b;
+  return a + b
 }
 ";
         var truncated = Sample(pair, caseCount: ConjectureSampler.DefaultCaseCount);
@@ -644,7 +644,7 @@ pure Id(a: Amount): Rational
     (a) == a + 0.0
   }
 {
-  return a;
+  return a
 }
 ";
         var complete = Sample(single, caseCount: ConjectureSampler.DefaultCaseCount);

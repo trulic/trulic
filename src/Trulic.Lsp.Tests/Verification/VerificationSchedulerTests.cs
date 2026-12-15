@@ -33,7 +33,7 @@ public class VerificationSchedulerTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var decorations = new ConcurrentQueue<LiveDecoration>();
@@ -68,7 +68,7 @@ public class VerificationSchedulerTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -91,7 +91,7 @@ public class VerificationSchedulerTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         await scheduler.ApplyEditAsync("u.trulic", sameSemantics);
@@ -110,7 +110,7 @@ public class VerificationSchedulerTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -134,7 +134,7 @@ public class VerificationSchedulerTests
                 (2) == 4
               }
             {
-              return n + 100;
+              return n + 100
             }
             """);
         await scheduler.ApplyEditAsync("b.trulic", failing);
@@ -168,7 +168,7 @@ public class VerificationSchedulerTests
                 (n) == n + n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var v2 = Parse("""
@@ -182,7 +182,7 @@ public class VerificationSchedulerTests
                 (n) >= n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -232,7 +232,7 @@ public class VerificationSchedulerTests
                 (3) == 6
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -265,7 +265,7 @@ public class VerificationSchedulerTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var failingExpectation = Parse("""
@@ -276,7 +276,7 @@ public class VerificationSchedulerTests
                 (2) == 5
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -317,7 +317,7 @@ public class VerificationSchedulerTests
                 (n) == n * 2
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -356,7 +356,7 @@ public class VerificationSchedulerTests
                 (n) == n
               }
             {
-              return n;
+              return n
             }
 
             pure G(n: Integer): Integer
@@ -364,7 +364,7 @@ public class VerificationSchedulerTests
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """);
 
@@ -392,7 +392,7 @@ public class VerificationSchedulerTests
                 (n) == n
               }
             {
-              return n + 0;
+              return n + 0
             }
 
             pure G(n: Integer): Integer
@@ -400,7 +400,7 @@ public class VerificationSchedulerTests
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """);
         await scheduler.ApplyEditAsync("salv.trulic", v2);
@@ -426,7 +426,7 @@ public class VerificationSchedulerTests
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """);
         var driver = IncrementalDriver.Create(new[] { ("disp.trulic", module) }, configuredSeverities: null);
@@ -453,7 +453,7 @@ public class VerificationSchedulerTests
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """);
         var driver = IncrementalDriver.Create(new[] { ("rem.trulic", module) }, configuredSeverities: null);
@@ -496,7 +496,7 @@ public class VerificationSchedulerTests
                 (1) == 1
               }
             {
-              return n;
+              return n
             }
             """);
         await scheduler.ApplyEditAsync("new.trulic", module);
@@ -515,7 +515,7 @@ public class VerificationSchedulerTests
 
             pure Helper(n: Integer): Integer
             {
-              return n + 1;
+              return n + 1
             }
             """);
         var app = Parse("""
@@ -526,7 +526,7 @@ public class VerificationSchedulerTests
               verify "row" { (1) == 2 }
               verify "proof" forall (n) where n >= 0 && n <= 10 { (n) == n + 1 }
             {
-              return Helper(n);
+              return Helper(n)
             }
             """);
         var published = new ConcurrentQueue<IReadOnlyList<string>>();
@@ -551,7 +551,7 @@ public class VerificationSchedulerTests
 
             pure Helper(n: Integer): Integer
             {
-              return n + 2;
+              return n + 2
             }
             """);
         await scheduler.ApplyEditAsync("lib.trulic", editedLib);

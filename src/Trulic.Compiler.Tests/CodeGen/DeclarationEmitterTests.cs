@@ -39,7 +39,7 @@ public sealed class DeclarationEmitterTests
             ("a", 1) == 1
           }
         {
-          return count;
+          return count
         }
         """;
 

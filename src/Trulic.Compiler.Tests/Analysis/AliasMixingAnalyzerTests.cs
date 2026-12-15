@@ -47,7 +47,7 @@ public class AliasMixingAnalyzerTests
                 (1, 1) == 2
               }
             {
-              return a + b;
+              return a + b
             }
 
             pure Host(m: Meters, f: Feet): Integer
@@ -55,7 +55,7 @@ public class AliasMixingAnalyzerTests
                 (1, 1) == 2
               }
             {
-              return {{call}};
+              return {{call}}
             }
             """;
 
@@ -83,7 +83,7 @@ public class AliasMixingAnalyzerTests
             import C
             pure Other(o: OrderId): OrderId
             verify "other" { (1) == 1 }
-            { return o; }
+            { return o }
             """);
         var a = TrulicParser.Parse($$"""
             module A
@@ -92,7 +92,7 @@ public class AliasMixingAnalyzerTests
             type Mine: Integer
             pure Same(m: Mine): {{(body ? "Boolean" : "Mine")}}
             verify "mixed" { (1) == {{(body ? "true" : "Other(1)")}} }
-            { return {{(body ? "m == Other(1)" : "m")}}; }
+            { return {{(body ? "m == Other(1)" : "m")}} }
             """);
         var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([c, b, a]).Diagnostics);
         Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
@@ -117,7 +117,7 @@ public class AliasMixingAnalyzerTests
             import D { Other }
             pure Same(p: Pair, q: Other): Boolean
             verify "same" { (Pair { Item: 1 }, Other { Item: 1 }) == true }
-            { return p.Item == q.Item; }
+            { return p.Item == q.Item }
             """);
         var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([c, d, a]).Diagnostics);
         Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
@@ -142,7 +142,7 @@ public class AliasMixingAnalyzerTests
             type Bit: Integer
             pure Get(r: Row): Boolean
             verify "set" { (Row { F: true }) == true }
-            { return r.F.Value == true; }
+            { return r.F.Value == true }
             """);
         var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([b, a]).Diagnostics);
         Assert.Equal(DiagnosticCodes.AliasBaseComparison, diagnostic.Code);
@@ -161,10 +161,10 @@ public class AliasMixingAnalyzerTests
             type OrderId: Integer
             pure Other(o: OrderId): OrderId
             verify "other" { (1) == 1 }
-            { return o; }
+            { return o }
             pure Same(u: UserId): UserId
             verify "mixed" { (1) == Other(1) }
-            { return u; }
+            { return u }
             """);
         var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics);
         Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
@@ -230,7 +230,7 @@ public class AliasMixingAnalyzerTests
             }
             pure Takes(x: {{other}}): Boolean
             verify "takes" { (1) == true }
-            { return true; }
+            { return true }
             """);
         var value = carrier switch
         {
@@ -255,7 +255,7 @@ public class AliasMixingAnalyzerTests
             {{(direct ? "import C" : "")}}
             pure Same(p: Pair): Boolean
             verify "same" { (Pair { User: {{value}}, Order: {{value}}, Scalar: 1 }) == {{(carrier == "call" || op == "==" ? "true" : "false")}} }
-            { return {{expression}}; }
+            { return {{expression}} }
             """);
         var modules = new[] { c, b, a };
         var result = SemanticAnalyzer.Analyze(modules);
@@ -303,7 +303,7 @@ public class AliasMixingAnalyzerTests
     {
         string Wrap(string t) => carrier switch { "scalar" => t, "Map" => $"Map<String, {t}>", "MapKey" => $"Map<{t}, String>", "Nested" => $"List<Option<{t}>>", _ => $"{carrier}<{t}>" };
         var comparison = reverse ? $"b {op} a" : $"a {op} b";
-        var diagnostics = Analyze($"module Test.NumericAlias\ntype Price: {alias}\npure Equal(a: {Wrap("Price")}, b: {Wrap(raw)}): Boolean {{ return {comparison}; }}");
+        var diagnostics = Analyze($"module Test.NumericAlias\ntype Price: {alias}\npure Equal(a: {Wrap("Price")}, b: {Wrap(raw)}): Boolean {{ return {comparison} }}");
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticCodes.AliasBaseComparison, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
@@ -313,7 +313,7 @@ public class AliasMixingAnalyzerTests
             ? "unwrap the contained alias values through every alias layer before comparing the containers"
             : "unwrap every alias layer before comparing the underlying values", diagnostic.Help);
         Assert.Equal(3, diagnostic.Location.Line);
-        var line = $"pure Equal(a: {Wrap("Price")}, b: {Wrap(raw)}): Boolean {{ return {comparison}; }}";
+        var line = $"pure Equal(a: {Wrap("Price")}, b: {Wrap(raw)}): Boolean {{ return {comparison} }}";
         Assert.Equal(line.IndexOf(comparison, StringComparison.Ordinal) + 1, diagnostic.Location.Column);
     }
 
@@ -344,7 +344,7 @@ public class AliasMixingAnalyzerTests
         var built = Build("p");
         var expression = reverse ? $"xs {op} {built}" : $"{built} {op} xs";
         var slot = carrier switch { "Nested" => $"List<Option<{raw}>>", "ListRepeat" => $"List<{raw}>", _ => $"{carrier}<{raw}>" };
-        var line = $"pure Equal(p: Price, xs: {slot}): Boolean verify \"one\" {{ (1, {Build("1")}) == {(op == "==" ? "true" : "false")} }} {{ return {expression}; }}";
+        var line = $"pure Equal(p: Price, xs: {slot}): Boolean verify \"one\" {{ (1, {Build("1")}) == {(op == "==" ? "true" : "false")} }} {{ return {expression} }}";
         var source = $"module BuilderComparison\ntype Price: {alias}\n{line}";
         var diagnostic = Assert.Single(Analyze(source));
         Assert.Equal(DiagnosticCodes.AliasBaseComparison, diagnostic.Code);
@@ -378,7 +378,7 @@ public class AliasMixingAnalyzerTests
             type OrderId: Integer
 
             pure Same(a: UserId, b: OrderId): Boolean
-            { return a == b; }
+            { return a == b }
             """);
 
         Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
@@ -417,7 +417,7 @@ public class AliasMixingAnalyzerTests
             type UserId: Integer
 
             pure Cmp(e: Email, u: UserId): Boolean
-            { return e == u; }
+            { return e == u }
             """);
 
         var d = Assert.Single(diags);
@@ -437,7 +437,7 @@ public class AliasMixingAnalyzerTests
             type Email: String
 
             pure Check(e: Email, s: String): Boolean
-            { return e == s; }
+            { return e == s }
             """);
 
         Assert.Equal([new Diagnostic(DiagnosticCodes.AliasBaseComparison,
@@ -455,7 +455,7 @@ public class AliasMixingAnalyzerTests
             type Email: String
 
             pure Check(e: Email): Boolean
-            { return e == "junk"; }
+            { return e == "junk" }
             """);
 
         var d = Assert.Single(diags);
@@ -476,10 +476,10 @@ public class AliasMixingAnalyzerTests
             type OrderId: Integer
 
             pure Find(user: UserId): Boolean
-            { return true; }
+            { return true }
 
             pure Caller(o: OrderId): Boolean
-            { return Find(o); }
+            { return Find(o) }
             """);
 
         var d = Assert.Single(diags);
@@ -506,9 +506,9 @@ public class AliasMixingAnalyzerTests
 
             pure Multi(a: UserId, b: OrderId, n: Integer): Boolean
             {
-              let first = a == b;
-              let second = a == n;
-              return first && second;
+              let first = a == b
+              let second = a == n
+              return first && second
             }
             """);
 
@@ -566,7 +566,7 @@ public class AliasMixingAnalyzerTests
               return match r {
                 ById(id) => id == o
                 Anonymous => false
-              };
+              }
             }
             """);
 
@@ -589,7 +589,7 @@ public class AliasMixingAnalyzerTests
             type UserId: Integer
 
             pure Same(a: UserId, b: UserId): Boolean
-            { return a == b; }
+            { return a == b }
             """);
 
         Assert.Empty(diags);
@@ -602,7 +602,7 @@ public class AliasMixingAnalyzerTests
             module Test.Alias
 
             pure Same(a: Integer, b: Integer): Boolean
-            { return a == b; }
+            { return a == b }
             """);
 
         Assert.Empty(diags);
@@ -618,8 +618,8 @@ public class AliasMixingAnalyzerTests
 
             pure Widen(e: Email, s: String): Boolean
             {
-              let raw: String = e;
-              return raw == s;
+              let raw: String = e
+              return raw == s
             }
             """);
 
@@ -636,7 +636,7 @@ public class AliasMixingAnalyzerTests
             type A: B
 
             pure Chain(a: A, b: B): Boolean
-            { return a == b; }
+            { return a == b }
             """);
 
         Assert.Empty(diags);
@@ -652,10 +652,10 @@ public class AliasMixingAnalyzerTests
             type A: B
 
             pure TakesBase(b: B): Boolean
-            { return true; }
+            { return true }
 
             pure Caller(a: A): Boolean
-            { return TakesBase(a); }
+            { return TakesBase(a) }
             """);
 
         Assert.Empty(diags);
@@ -670,10 +670,10 @@ public class AliasMixingAnalyzerTests
             type Email: String
 
             pure TakesString(s: String): Boolean
-            { return true; }
+            { return true }
 
             pure Caller(e: Email): Boolean
-            { return TakesString(e); }
+            { return TakesString(e) }
             """);
 
         Assert.Empty(diags);
@@ -691,10 +691,10 @@ public class AliasMixingAnalyzerTests
             type Email: String
 
             pure TakesEmail(e: Email): Boolean
-            { return true; }
+            { return true }
 
             pure Caller(s: String): Boolean
-            { return TakesEmail(s); }
+            { return TakesEmail(s) }
             """);
 
         Assert.Empty(diags);
@@ -709,7 +709,7 @@ public class AliasMixingAnalyzerTests
             type Email: String
 
             pure Check(e: Email, s: String): Boolean
-            { return e.Value == s; }
+            { return e.Value == s }
             """);
 
         Assert.Empty(diags);
@@ -728,12 +728,12 @@ public class AliasMixingAnalyzerTests
             type OrderId: Integer
 
             pure Get(o: OrderId): OrderId
-            { return o; }
+            { return o }
 
             pure Cmp(u: UserId, o: OrderId): Boolean
             {
-              let x = Get(o);
-              return x == u;
+              let x = Get(o)
+              return x == u
             }
             """));
 
@@ -752,10 +752,10 @@ public class AliasMixingAnalyzerTests
             type OrderId: Integer
 
             pure Get(o: OrderId): OrderId
-            { return o; }
+            { return o }
 
             pure Cmp(u: UserId, o: OrderId): Boolean
-            { return Get(o) == u; }
+            { return Get(o) == u }
             """));
 
         Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diag.Code);
@@ -772,10 +772,10 @@ public class AliasMixingAnalyzerTests
             type OrderId: Integer
 
             pure Get(o: OrderId): OrderId
-            { return o; }
+            { return o }
 
             pure Cmp(a: OrderId, o: OrderId): Boolean
-            { return Get(o) == a; }
+            { return Get(o) == a }
             """));
     }
 
@@ -793,8 +793,8 @@ public class AliasMixingAnalyzerTests
 
             pure Cmp(u: UserId, o: OrderId): Boolean
             {
-              let x = Nowhere(o);
-              return x == u;
+              let x = Nowhere(o)
+              return x == u
             }
             """));
     }
@@ -823,7 +823,7 @@ public class AliasMixingAnalyzerTests
             import Test.ModA { A }
 
             pure H(a: A): Boolean
-            { return a == 0.0; }
+            { return a == 0.0 }
             """);
 
         var result = SemanticAnalyzer.Analyze(new[] { modB, modA, consumer });
@@ -855,7 +855,7 @@ public class AliasMixingAnalyzerTests
             import Test.Shared { A }
 
             pure H(a: A, n: Integer): Boolean
-            { return a == n; }
+            { return a == n }
             """);
 
         var result = SemanticAnalyzer.Analyze(new[] { shared, consumer });
@@ -883,7 +883,7 @@ public class AliasMixingAnalyzerTests
             import Test.Shared { UserId, OrderId }
 
             pure Same(a: UserId, b: OrderId): Boolean
-            { return a == b; }
+            { return a == b }
             """);
 
         var result = SemanticAnalyzer.Analyze(new[] { shared, consumer });
@@ -911,7 +911,7 @@ public class AliasMixingAnalyzerTests
             type Ledger: Map<String, Result<Integer, Ledger>>
 
             pure Same(p: Pile, q: Pile, l: Ledger, m: Ledger): Boolean
-            { return p == q && l == m && p == [Some([None]), None]; }
+            { return p == q && l == m && p == [Some([None]), None] }
             """);
 
         Assert.Empty(diags);

@@ -51,7 +51,7 @@ public class TransitionExpressionLspTests
             (2) == 4
           }
         {
-          return k * 2;
+          return k * 2
         }
 
         union Ev {
@@ -95,7 +95,7 @@ public class TransitionExpressionLspTests
 
           transitions on Spot {
             init { Spot: Slot.Empty, Seen: 0, Marks: [] }
-            Fill: Empty => if (Seen > Twice(1)) { Card { Number: Seen + 1 } } else { Card { Number: 0 } }
+            Fill: Empty => (Seen > Twice(1) ? Card { Number: Seen + 1 } : Card { Number: 0 })
             Hold(n: Integer): Empty => Held { Amount: Seen + n }
               check Marks.all(m => m < Seen + n) rejects DeskErr.Low(Seen)
             Note: Held h => with { Seen: Seen + h.Amount, Marks: Marks.map(p => p + Seen) }

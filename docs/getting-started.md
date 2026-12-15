@@ -73,7 +73,7 @@ pure Submit(order: Order, actor: User): Order rejects OrderError
   match order.Status {
     Draft => return order with { Status: OrderStatus.Submitted }
     _     => reject OrderError.InvalidStateTransition
-  };
+  }
 }
 ```
 

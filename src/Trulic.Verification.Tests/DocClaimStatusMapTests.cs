@@ -70,7 +70,7 @@ public class DocClaimStatusMapTests
             pure F(n: Integer): Integer
               verify "happy" { (1) == 1 }
               verify "identity" forall (n) { (n) == n }
-            { return n; }
+            { return n }
             """);
         var proof = Fn(module).ForallBlocks.Single();
         var row = new VerificationResult(
@@ -104,7 +104,7 @@ public class DocClaimStatusMapTests
             pure F(n: Integer): Integer
               verify "happy" { (1) == 1 }
               verify "identity" forall (n) { (n) == n }
-            { return n; }
+            { return n }
             """);
         var claim = Fn(module).ForallBlocks.Single();
         var row = new VerificationResult(
@@ -139,7 +139,7 @@ public class DocClaimStatusMapTests
             pure F(n: Integer): Integer
               verify "happy" { (1) == 1 }
               verify "identity" forall (n) { (n) == n }
-            { return n; }
+            { return n }
             """);
         var claim = Fn(module).ForallBlocks.Single();
         var skipped = new SkippedClaim(
@@ -162,7 +162,7 @@ public class DocClaimStatusMapTests
             pure F(n: Integer): Integer
               verify "happy" { (1) == 1 }
               verify "identity" forall (n) { (n) == n }
-            { return n; }
+            { return n }
             """);
         var proof = Fn(module).ForallBlocks.Single();
         // A module-VC row sits at the same coordinates but is not a claim row.
@@ -187,7 +187,7 @@ public class DocClaimStatusMapTests
                 (1) == 1
                 (2) == 2
               }
-            { return n; }
+            { return n }
             """);
         var block = Fn(module).VerifyBlocks.Single();
         var a0 = block.Assertions[0].Location;
@@ -261,7 +261,7 @@ public class DocClaimStatusMapTests
               verify "happy" { (1) == 1 }
               verify "one" forall (n) { (n) == n }
               verify "two" forall (n) { (n) == n }
-            { return n; }
+            { return n }
             """);
         var blocks = Fn(module).ForallBlocks.ToList();
         var rows = new[]
@@ -294,11 +294,11 @@ public class DocClaimStatusMapTests
             pure F(n: Integer): Integer
               verify "happy f" { (1) == 1 }
               verify "f" forall (n) { (n) == n }
-            { return n; }
+            { return n }
             pure G(n: Integer): Integer
               verify "happy g" { (1) == 1 }
               verify "g" forall (n) { (n) == n }
-            { return n; }
+            { return n }
             """);
         var fns = module.Declarations.OfType<FunctionDeclarationSyntax>().ToList();
         var f = fns.Single(x => x.Name == "F").ForallBlocks.Single();
@@ -434,7 +434,7 @@ public class DocClaimStatusMapTests
             module T
             pure F(n: Integer): Integer
               verify "identity" forall (n) { (n) == n }
-            { return n; }
+            { return n }
             """));
     }
 
@@ -460,7 +460,7 @@ public class DocClaimStatusMapTests
             pure F(n: Integer): Integer
               verify "answered" { (1) == 1 }
               verify "never answered" forall (n) { (n) == n }
-            { return n; }
+            { return n }
             """);
         var assertion = Fn(module).VerifyBlocks.Single().Assertions[0];
         var row = new VerificationResult("F_answered", "T.trulic",
@@ -484,7 +484,7 @@ public class DocClaimStatusMapTests
             module T
             pure F(n: Integer): Integer
               verify "happy" { (1) == 1 }
-            { return n; }
+            { return n }
             """);
 
         var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, []);
@@ -611,7 +611,7 @@ public class DocClaimStatusMapTests
             pure F(n: Integer): Integer
               verify "happy" { (1) == 1 }
               verify "identity" forall (n) { (n) == n }
-            { return n; }
+            { return n }
             """);
         var proof = Fn(module).ForallBlocks.Single();
         var rows = new[]

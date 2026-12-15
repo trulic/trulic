@@ -19,7 +19,7 @@ public class RowLabelQuickFixTests
             pure Margin(revenue: Decimal, n: Integer, cost: Decimal): Decimal
               verify "row" { (1000.0, 3, 600.0) == 400.0 }
             {
-              return revenue - cost;
+              return revenue - cost
             }
             """;
 
@@ -37,7 +37,7 @@ public class RowLabelQuickFixTests
             contextual Sum(a: Integer, b: Integer): Integer using [Moment]
               verify "row" { (1, 2, "2026-01-01T00:00:00Z") == 3 }
             {
-              return a + b;
+              return a + b
             }
             """;
         const string expected = """
@@ -46,7 +46,7 @@ public class RowLabelQuickFixTests
             contextual Sum(a: Integer, b: Integer): Integer using [Moment]
               verify "row" { (a: 1, b: 2, Moment: "2026-01-01T00:00:00Z") == 3 }
             {
-              return a + b;
+              return a + b
             }
             """;
 
@@ -72,7 +72,7 @@ public class RowLabelQuickFixTests
               verify "row" {
                 (((1 + /* keep this comment */ 2)), ((3))) == 6
               }
-            { return left + right; }
+            { return left + right }
             """;
         const string expected = """
             module Test.GroupedLabels
@@ -81,7 +81,7 @@ public class RowLabelQuickFixTests
               verify "row" {
                 (left: ((1 + /* keep this comment */ 2)), right: ((3))) == 6
               }
-            { return left + right; }
+            { return left + right }
             """;
 
         var fixedSource = await ApplyOnlyFixAsync(source, DiagnosticCodes.SameTypedRowInputsShouldBeLabelled);
@@ -113,10 +113,10 @@ public class RowLabelQuickFixTests
                 }
                 pure Double(n: Integer): Integer
                   verify "row" { (1) == 2 }
-                { return n * 2; }
+                { return n * 2 }
                 pure Pick(left: {{type}}, right: {{type}}): {{type}}
                   verify "row" { ({{writtenLeft}}, {{writtenRight}}) == {{writtenLeft}} }
-                { return left; }
+                { return left }
                 """;
             var expected = source.Replace($"({writtenLeft}, {writtenRight})",
                 $"(left: {writtenLeft}, right: {writtenRight})", StringComparison.Ordinal);
@@ -141,7 +141,7 @@ public class RowLabelQuickFixTests
             contextual Now(n: Integer): Instant using [Moment]
               verify "row" { (n: 1, moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
             {
-              return Moment;
+              return Moment
             }
             """;
 

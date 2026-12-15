@@ -28,42 +28,42 @@ public sealed class LandingConversionE2ETests
         ["result-success-arm"] = ("""
             module Landing
             type UserId: Integer
-            private pure Base(): List<Result<Integer, String>> { return []; }
+            private pure Base(): List<Result<Integer, String>> { return [] }
             pure Same(): List<Result<UserId, String>>
               verify "base" { () == Base() }
-            { return []; }
+            { return [] }
             """, ["base"]),
         ["result-error-arm"] = ("""
             module Landing
             type Name: String
-            private pure Base(): List<Result<Integer, String>> { return []; }
+            private pure Base(): List<Result<Integer, String>> { return [] }
             pure Same(): List<Result<Integer, Name>>
               verify "base" { () == Base() }
-            { return []; }
+            { return [] }
             """, ["base"]),
         ["result-body-return"] = ("""
             module Landing
             type UserId: Integer
-            private pure Base(): List<Result<Integer, String>> { return []; }
+            private pure Base(): List<Result<Integer, String>> { return [] }
             pure Same(): List<Result<UserId, String>>
               verify "base" { () == [] }
-            { return Base(); }
+            { return Base() }
             """, ["base"]),
         ["result-alias-to-base"] = ("""
             module Landing
             type UserId: Integer
-            private pure Held(): List<Result<UserId, String>> { return []; }
+            private pure Held(): List<Result<UserId, String>> { return [] }
             pure Same(): List<Result<Integer, String>>
               verify "base" { () == Held() }
-            { return Held(); }
+            { return Held() }
             """, ["base"]),
         ["result-in-map"] = ("""
             module Landing
             type UserId: Integer
-            private pure Base(): Map<String, Result<Integer, String>> { return Map { }; }
+            private pure Base(): Map<String, Result<Integer, String>> { return Map { } }
             pure Same(): Map<String, Result<UserId, String>>
               verify "base" { () == Base() }
-            { return Base(); }
+            { return Base() }
             """, ["base"]),
 
         // #1464: an unannotated `let` the `return` types.
@@ -71,60 +71,60 @@ public sealed class LandingConversionE2ETests
             module Claim
             type Id: Integer
             type UserId: Id
-            private pure Other(): List<Integer> { return [1]; }
-            private pure Valid(): List<UserId> { return [1]; }
+            private pure Other(): List<Integer> { return [1] }
+            private pure Valid(): List<UserId> { return [1] }
             pure Same(): List<List<UserId>>
               verify "cell" { () == [[1], [1]] }
             {
-              let x = [Other(), Valid()];
-              return x;
+              let x = [Other(), Valid()]
+              return x
             }
             """, ["cell"]),
         ["pinned-let-reversed"] = ("""
             module Claim
             type UserId: Integer
-            private pure Other(): List<Integer> { return [1]; }
-            private pure Valid(): List<UserId> { return [1]; }
+            private pure Other(): List<Integer> { return [1] }
+            private pure Valid(): List<UserId> { return [1] }
             pure Same(): List<List<UserId>>
               verify "cell" { () == [[1], [1]] }
             {
-              let x = [Valid(), Other()];
-              return x;
+              let x = [Valid(), Other()]
+              return x
             }
             """, ["cell"]),
         ["pinned-let-at-base"] = ("""
             module Claim
             type UserId: Integer
-            private pure Other(): List<Integer> { return [1]; }
-            private pure Valid(): List<UserId> { return [1]; }
+            private pure Other(): List<Integer> { return [1] }
+            private pure Valid(): List<UserId> { return [1] }
             pure Same(): List<List<Integer>>
               verify "cell" { () == [[1], [1]] }
             {
-              let x = [Other(), Valid()];
-              return x;
+              let x = [Other(), Valid()]
+              return x
             }
             """, ["cell"]),
         ["pinned-let-control"] = ("""
             module Claim
             type UserId: Integer
-            private pure Valid(): List<UserId> { return [1]; }
+            private pure Valid(): List<UserId> { return [1] }
             pure Same(): List<List<UserId>>
               verify "cell" { () == [[1], [1]] }
             {
-              let x = [Valid(), Valid()];
-              return x;
+              let x = [Valid(), Valid()]
+              return x
             }
             """, ["cell"]),
         ["pinned-let-option-of-map"] = ("""
             module Claim
             type Count: Integer
-            private pure Counted(): Option<Map<String, Count>> { return Some(Map { "a": 1 }); }
-            private pure Plain(): Option<Map<String, Integer>> { return Some(Map { "a": 1 }); }
+            private pure Counted(): Option<Map<String, Count>> { return Some(Map { "a": 1 }) }
+            private pure Plain(): Option<Map<String, Integer>> { return Some(Map { "a": 1 }) }
             pure Same(): List<Option<Map<String, Integer>>>
               verify "cell" { () == [Some(Map { "a": 1 }), Some(Map { "a": 1 })] }
             {
-              let x = [Counted(), Plain()];
-              return x;
+              let x = [Counted(), Plain()]
+              return x
             }
             """, ["cell"]),
 
@@ -132,66 +132,66 @@ public sealed class LandingConversionE2ETests
         ["fold-step"] = ("""
             module FoldLanding
             type UserId: Integer
-            private pure Base(): List<Integer> { return [1]; }
-            private pure Alias(): List<UserId> { return [1]; }
+            private pure Base(): List<Integer> { return [1] }
+            private pure Alias(): List<UserId> { return [1] }
             pure Same(): List<Integer>
               verify "one" { () == [1] }
             {
-              let xs = [1].fold(Base(), acc => i => Alias());
-              return xs;
+              let xs = [1].fold(Base(), acc => i => Alias())
+              return xs
             }
             """, ["one"]),
         ["fold-step-option"] = ("""
             module FoldLanding
             type UserId: Integer
-            private pure Base(): Option<Integer> { return Some(1); }
-            private pure Alias(): Option<UserId> { return Some(1); }
+            private pure Base(): Option<Integer> { return Some(1) }
+            private pure Alias(): Option<UserId> { return Some(1) }
             pure Same(): Option<Integer>
               verify "one" { () == Some(1) }
             {
-              let xs = [1].fold(Base(), acc => i => Alias());
-              return xs;
+              let xs = [1].fold(Base(), acc => i => Alias())
+              return xs
             }
             """, ["one"]),
         ["fold-step-nested"] = ("""
             module FoldLanding
             type UserId: Integer
-            private pure Base(): List<List<Integer>> { return [[1]]; }
-            private pure Alias(): List<List<UserId>> { return [[2]]; }
+            private pure Base(): List<List<Integer>> { return [[1]] }
+            private pure Alias(): List<List<UserId>> { return [[2]] }
             pure Same(): List<List<Integer>>
               verify "two" { () == [[2]] }
             {
-              let xs = [1].fold(Base(), acc => i => Alias());
-              return xs;
+              let xs = [1].fold(Base(), acc => i => Alias())
+              return xs
             }
             """, ["two"]),
         ["fold-step-at-return"] = ("""
             module FoldLanding
             type UserId: Integer
-            private pure Base(): List<Integer> { return [1]; }
-            private pure Alias(): List<UserId> { return [2]; }
+            private pure Base(): List<Integer> { return [1] }
+            private pure Alias(): List<UserId> { return [2] }
             pure Same(): List<Integer>
               verify "two" { () == [2] }
-            { return [1].fold(Base(), acc => i => Alias()); }
+            { return [1].fold(Base(), acc => i => Alias()) }
             """, ["two"]),
         ["fold-step-into-alias"] = ("""
             module FoldLanding
             type UserId: Integer
-            private pure Base(): List<Integer> { return [2]; }
-            private pure Alias(): List<UserId> { return [1]; }
+            private pure Base(): List<Integer> { return [2] }
+            private pure Alias(): List<UserId> { return [1] }
             pure Same(): List<UserId>
               verify "two" { () == [2] }
             {
-              let xs = [1].fold(Alias(), acc => i => Base());
-              return xs;
+              let xs = [1].fold(Alias(), acc => i => Base())
+              return xs
             }
             """, ["two"]),
         ["fold-step-control"] = ("""
             module FoldLanding
-            private pure Base(): List<Integer> { return [1]; }
+            private pure Base(): List<Integer> { return [1] }
             pure Same(): List<Integer>
               verify "one" { () == [1] }
-            { return [1].fold(Base(), acc => i => Base()); }
+            { return [1].fold(Base(), acc => i => Base()) }
             """, ["one"]),
 
         // A step that builds its value lands at the accumulator as a return
@@ -199,32 +199,32 @@ public sealed class LandingConversionE2ETests
         ["fold-step-literal-at-alias"] = ("""
             module FoldLanding
             type UserId: Integer
-            private pure Seed(): List<UserId> { return [1]; }
+            private pure Seed(): List<UserId> { return [1] }
             pure Same(): List<UserId>
               verify "two" { () == [2] }
-            { return [1].fold(Seed(), acc => i => [2]); }
+            { return [1].fold(Seed(), acc => i => [2]) }
             """, ["two"]),
         ["fold-step-literal-at-decimal"] = ("""
             module FoldLanding
-            private pure Decs(): List<Decimal> { return [1.5]; }
+            private pure Decs(): List<Decimal> { return [1.5] }
             pure Same(): List<Decimal>
               verify "one" { () == [1] }
-            { return [1].fold(Decs(), acc => i => [1]); }
+            { return [1].fold(Decs(), acc => i => [1]) }
             """, ["one"]),
         ["fold-step-element-at-alias"] = ("""
             module FoldLanding
             type UserId: Integer
-            private pure Seed(): List<UserId> { return [1]; }
+            private pure Seed(): List<UserId> { return [1] }
             pure Same(n: Integer): List<UserId>
               verify "two" { (2) == [2] }
-            { return [1].fold(Seed(), acc => i => [n]); }
+            { return [1].fold(Seed(), acc => i => [n]) }
             """, ["two"]),
         ["fold-step-some-at-decimal"] = ("""
             module FoldLanding
-            private pure Half(): Option<Decimal> { return Some(1.5); }
+            private pure Half(): Option<Decimal> { return Some(1.5) }
             pure Same(n: Integer): Option<Decimal>
               verify "two" { (2) == Some(2) }
-            { return [1].fold(Half(), acc => i => Some(n)); }
+            { return [1].fold(Half(), acc => i => Some(n)) }
             """, ["two"]),
 
         // #1469: a `Some` at an alias over an option of a list, and the
@@ -235,14 +235,14 @@ public sealed class LandingConversionE2ETests
             type Landing: Option<List<UserId>>
             pure F(): Landing
               verify "cell" { () == Some([1]) }
-            { return Landing(Some([1])); }
+            { return Landing(Some([1])) }
             """, ["cell"]),
         ["alias-expectation-no-alias"] = ("""
             module Probe
             type UserId: Integer
             pure F(): Option<List<UserId>>
               verify "cell" { () == Some([1]) }
-            { return Some([1]); }
+            { return Some([1]) }
             """, ["cell"]),
         ["alias-expectation-nested"] = ("""
             module Probe
@@ -250,16 +250,16 @@ public sealed class LandingConversionE2ETests
             type Landing: Option<Option<List<UserId>>>
             pure F(): Landing
               verify "cell" { () == Some(Some([1])) }
-            { return Landing(Some(Some([1]))); }
+            { return Landing(Some(Some([1]))) }
             """, ["cell"]),
         ["alias-expectation-call"] = ("""
             module Probe
             type UserId: Integer
             type Landing: Option<List<UserId>>
-            private pure Exp(): Option<List<Integer>> { return Some([1]); }
+            private pure Exp(): Option<List<Integer>> { return Some([1]) }
             pure F(): Landing
               verify "cell" { () == Exp() }
-            { return Landing(Some([1])); }
+            { return Landing(Some([1])) }
             """, ["cell"]),
 
         // #1479: a whole-number literal takes the `Integer` case, not the
@@ -268,14 +268,14 @@ public sealed class LandingConversionE2ETests
             module U
             type UserId: Integer
             union Choice(UserId, Integer)
-            private pure Expected(): Choice { return 2; }
+            private pure Expected(): Choice { return 2 }
             pure Same(): Integer
               verify "cell" { () == 2 }
             {
               return match Expected() {
                 UserId u => 0
                 Integer i => i
-              };
+              }
             }
             """, ["cell"]),
         ["union-literal-let"] = ("""
@@ -285,11 +285,11 @@ public sealed class LandingConversionE2ETests
             pure Same(): Integer
               verify "cell" { () == 2 }
             {
-              let c: Choice = 2;
+              let c: Choice = 2
               return match c {
                 UserId u => 0
                 Integer i => i
-              };
+              }
             }
             """, ["cell"]),
         ["union-literal-argument"] = ("""
@@ -300,11 +300,11 @@ public sealed class LandingConversionE2ETests
               return match c {
                 UserId u => 0
                 Integer i => i
-              };
+              }
             }
             pure Same(): Integer
               verify "cell" { () == 2 }
-            { return Take(2); }
+            { return Take(2) }
             """, ["cell"]),
         ["union-literal-list-element"] = ("""
             module U
@@ -312,44 +312,44 @@ public sealed class LandingConversionE2ETests
             union Choice(UserId, Integer)
             pure Same(): List<Choice>
               verify "cell" { () == [2] }
-            { return [2]; }
+            { return [2] }
             """, ["cell"]),
         ["union-literal-negative"] = ("""
             module U
             type UserId: Integer
             union Choice(UserId, Integer)
-            private pure Expected(): Choice { return -2; }
+            private pure Expected(): Choice { return -2 }
             pure Same(): Integer
               verify "cell" { () == -2 }
             {
               return match Expected() {
                 UserId u => 0
                 Integer i => i
-              };
+              }
             }
             """, ["cell"]),
         ["union-literal-reversed"] = ("""
             module U
             type UserId: Integer
             union Choice(Integer, UserId)
-            private pure Expected(): Choice { return 2; }
+            private pure Expected(): Choice { return 2 }
             pure Same(): Integer
               verify "cell" { () == 2 }
             {
               return match Expected() {
                 Integer i => i
                 UserId u => 0
-              };
+              }
             }
             """, ["cell"]),
         ["union-literal-row-some"] = ("""
             module U
             type UserId: Integer
             union Choice(UserId, Integer)
-            private pure Other(): Option<Integer> { return Some(2); }
+            private pure Other(): Option<Integer> { return Some(2) }
             pure Same(): Option<Choice>
               verify "cell" { () == Some(2) }
-            { return Other(); }
+            { return Other() }
             """, ["cell"]),
 
         // #1215: a conversion through a recursive alias ends.
@@ -358,14 +358,14 @@ public sealed class LandingConversionE2ETests
             type A: List<A>
             pure F(x: A): List<A>
               verify "row" { (A([])) == [] }
-            { return x; }
+            { return x }
             """, ["row"]),
         ["recursive-into-alias"] = ("""
             module P
             type A: List<A>
             pure F(x: List<A>): A
               verify "row" { ([]) == A([]) }
-            { return x; }
+            { return x }
             """, ["row"]),
         ["recursive-chain"] = ("""
             module P
@@ -373,14 +373,14 @@ public sealed class LandingConversionE2ETests
             type C: A
             pure F(x: List<C>): List<A>
               verify "row" { ([]) == [] }
-            { return x; }
+            { return x }
             """, ["row"]),
         ["recursive-unrolled"] = ("""
             module P
             type A: List<A>
             pure F(x: A): List<List<A>>
               verify "row" { (A([])) == [] }
-            { return x; }
+            { return x }
             """, ["row"]),
         ["recursive-map"] = ("""
             module P
@@ -388,7 +388,7 @@ public sealed class LandingConversionE2ETests
             type C: A
             pure F(x: Option<C>): Option<A>
               verify "row" { (None) == None }
-            { return x; }
+            { return x }
             """, ["row"]),
         // Two recursive aliases over one container: the conversion recurses.
         ["recursive-two-aliases"] = ("""
@@ -397,7 +397,7 @@ public sealed class LandingConversionE2ETests
             type B: List<B>
             pure F(x: List<A>): List<B>
               verify "row" { ([A([A([])])]) == [B([B([])])] }
-            { return x; }
+            { return x }
             """, ["row"]),
         ["recursive-result-arm"] = ("""
             module P
@@ -405,7 +405,7 @@ public sealed class LandingConversionE2ETests
             type Pile: List<Result<Integer, Pile>>
             pure F(x: List<Result<Count, Pile>>): Pile
               verify "row" { ([]) == Pile([]) }
-            { return x; }
+            { return x }
             """, ["row"]),
     };
 
@@ -461,17 +461,17 @@ public sealed class LandingConversionE2ETests
         var module = TrulicParser.Parse($$"""
             module K
             type UserId: Integer
-            private pure Other(): List<Integer> { return [1]; }
-            private pure Others(): List<List<Integer>> { return [[1]]; }
-            private pure Ids(): List<UserId> { return [1]; }
-            private pure Take(x: List<UserId>): Integer { return 1; }
-            private pure Opt(): Option<List<Integer>> { return None; }
-            private pure OptId(): Option<UserId> { return None; }
-            private pure OptOpt(): Option<Option<List<Integer>>> { return None; }
-            private pure TakeOpt(x: Option<UserId>): Integer { return 1; }
-            private pure OptRes(): Option<Result<List<Integer>, String>> { return None; }
-            private pure TakeRes(x: Result<UserId, String>): Integer { return 1; }
-            private pure TakeErr(x: Result<Integer, UserId>): Integer { return 1; }
+            private pure Other(): List<Integer> { return [1] }
+            private pure Others(): List<List<Integer>> { return [[1]] }
+            private pure Ids(): List<UserId> { return [1] }
+            private pure Take(x: List<UserId>): Integer { return 1 }
+            private pure Opt(): Option<List<Integer>> { return None }
+            private pure OptId(): Option<UserId> { return None }
+            private pure OptOpt(): Option<Option<List<Integer>>> { return None }
+            private pure TakeOpt(x: Option<UserId>): Integer { return 1 }
+            private pure OptRes(): Option<Result<List<Integer>, String>> { return None }
+            private pure TakeRes(x: Result<UserId, String>): Integer { return 1 }
+            private pure TakeErr(x: Result<Integer, UserId>): Integer { return 1 }
             private pure F(xs: List<Integer>, r: Result<List<Integer>, String>, e: Result<Integer, List<Integer>>): {{returns}} { {{body}} }
             """);
         var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
@@ -486,18 +486,18 @@ public sealed class LandingConversionE2ETests
     /// lands at a list of an alias over it, and their rows pass.
     /// </summary>
     [Theory]
-    [InlineData("pure F(): List<List<UserId>>\n  verify \"r\" { () == [[1]] }\n{ let held = [Other()]; return held; }")]
-    [InlineData("pure F(): List<List<UserId>>\n  verify \"r\" { () == [[1]] }\n{ return [Other()]; }")]
-    [InlineData("pure F(): Integer\n  verify \"r\" { () == 1 }\n{ let held = [Other()]; return Take(held); }")]
-    [InlineData("pure F(): Integer\n  verify \"r\" { () == 1 }\n{ let held: List<List<UserId>> = [Other()]; return held.Length; }")]
-    [InlineData("pure F(xs: List<Integer>): List<List<UserId>>\n  verify \"r\" { ([1]) == [[1]] }\n{ return xs.fold([Other()], acc => x => acc); }")]
+    [InlineData("pure F(): List<List<UserId>>\n  verify \"r\" { () == [[1]] }\n{ let held = [Other()]; return held }")]
+    [InlineData("pure F(): List<List<UserId>>\n  verify \"r\" { () == [[1]] }\n{ return [Other()] }")]
+    [InlineData("pure F(): Integer\n  verify \"r\" { () == 1 }\n{ let held = [Other()]; return Take(held) }")]
+    [InlineData("pure F(): Integer\n  verify \"r\" { () == 1 }\n{ let held: List<List<UserId>> = [Other()]; return held.Length }")]
+    [InlineData("pure F(xs: List<Integer>): List<List<UserId>>\n  verify \"r\" { ([1]) == [[1]] }\n{ return xs.fold([Other()], acc => x => acc) }")]
     public void AContainerElement_AtAContainerElement_Lands(string function)
     {
         var source = $$"""
             module K
             type UserId: Integer
-            private pure Other(): List<Integer> { return [1]; }
-            private pure Take(x: List<List<UserId>>): Integer { return x.Length; }
+            private pure Other(): List<Integer> { return [1] }
+            private pure Take(x: List<List<UserId>>): Integer { return x.Length }
             {{function}}
             """;
         Assert.Equal(["r: Pass"], ListSlotElementGridTests.RunRows([source], withActual: true));
@@ -531,8 +531,8 @@ public sealed class LandingConversionE2ETests
             private pure Raw(n: Integer): {{raw}}
               rejects E
             {
-              if (n < 0) { reject E.Bad; }
-              return {{rawValue}};
+              if (n < 0) { reject E.Bad }
+              return {{rawValue}}
             }
             pure F(n: Integer): {{returns}}
               rejects E
@@ -565,8 +565,8 @@ public sealed class LandingConversionE2ETests
             private pure Raw(n: Integer): Integer
               rejects E
             {
-              if (n > 100) { reject E.Bad; }
-              return n;
+              if (n > 100) { reject E.Bad }
+              return n
             }
             pure F(n: Integer): UserId
               rejects E
@@ -599,7 +599,7 @@ public sealed class LandingConversionE2ETests
             module U
             type UserId: Integer
             union Choice({{cases}})
-            pure F(): Choice { return 2; }
+            pure F(): Choice { return 2 }
             """);
         var analysis = SemanticAnalyzer.Analyze([module]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
@@ -621,9 +621,9 @@ public sealed class LandingConversionE2ETests
             module U
             union Num(Integer, Decimal)
             union Frac(Integer, Rational)
-            private pure Pick(): Num { return 2; }
-            private pure Neg(): Frac { return -3; }
-            pure Use(): Integer { let a = Pick(); let b = Neg(); let c: Num = 4; return 1; }
+            private pure Pick(): Num { return 2 }
+            private pure Neg(): Frac { return -3 }
+            pure Use(): Integer { let a = Pick(); let b = Neg(); let c: Num = 4; return 1 }
             """);
         var functions = Assert.Single(
             CodeGenPipeline.EmitProject([module], ["U.trulic"], config: null), e => e.HintName == "UFunctions.g.cs");
@@ -698,73 +698,73 @@ public sealed class LandingConversionE2ETests
         pure GenericIdentity(n: Integer): Map<UserId, Result<Integer, String>>
           rejects ExternFault
         {
-          let m = ResultMap(n);
-          let b: Box<Map<UserId, Result<Integer, String>>> = Box.Full(m);
-          return match b { Box.Full(v) => v };
+          let m = ResultMap(n)
+          let b: Box<Map<UserId, Result<Integer, String>>> = Box.Full(m)
+          return match b { Box.Full(v) => v }
         }
 
         pure Landed(n: Integer): List<Result<UserId, String>>
           rejects ExternFault
         {
-          let xs = Pairs(n);
-          return xs;
+          let xs = Pairs(n)
+          return xs
         }
 
         pure LandedList(n: Integer): List<UserId>
           rejects ExternFault
         {
-          let xs = Numbers(n);
-          return xs;
+          let xs = Numbers(n)
+          return xs
         }
 
-        private pure Seed(): List<UserId> { return [1]; }
+        private pure Seed(): List<UserId> { return [1] }
 
-        private pure Raw(n: Integer): List<Integer> { return [n]; }
+        private pure Raw(n: Integer): List<Integer> { return [n] }
 
         pure Folded(n: Integer): List<UserId> {
-          return [1].fold(Seed(), acc => i => Raw(n));
+          return [1].fold(Seed(), acc => i => Raw(n))
         }
 
         pure Mapped(n: Integer): List<List<UserId>> {
-          return [1].map(i => Raw(n));
+          return [1].map(i => Raw(n))
         }
 
         pure Returned(n: Integer): List<Result<UserId, String>>
           rejects ExternFault
         {
-          return Pairs(n);
+          return Pairs(n)
         }
 
         pure ReturnedList(n: Integer): List<UserId>
           rejects ExternFault
         {
-          return Numbers(n);
+          return Numbers(n)
         }
 
         pure Annotated(n: Integer): List<Result<UserId, String>>
           rejects ExternFault
         {
-          let xs: List<Result<UserId, String>> = Pairs(n);
-          return xs;
+          let xs: List<Result<UserId, String>> = Pairs(n)
+          return xs
         }
 
         pure AnnotatedList(n: Integer): List<UserId>
           rejects ExternFault
         {
-          let xs: List<UserId> = Numbers(n);
-          return xs;
+          let xs: List<UserId> = Numbers(n)
+          return xs
         }
 
         pure SameWhole(n: Integer): Boolean
           rejects ExternFault
         {
-          return Pairs(n) == Decs(n, false);
+          return Pairs(n) == Decs(n, false)
         }
 
         pure SameFrac(n: Integer): Boolean
           rejects ExternFault
         {
-          return Pairs(n) == Decs(n, true);
+          return Pairs(n) == Decs(n, true)
         }
         """;
 

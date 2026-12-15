@@ -232,14 +232,14 @@ Most domain logic lives in `pure` functions. They take inputs, return outputs, a
 ```trulic ignore
 pure AddItem(order: Order, item: LineItem): Order rejects OrderError {
   if (order.Items.Length >= 10) {
-    reject OrderError.TooManyItems(order.Items.Length + 1, 10);
+    reject OrderError.TooManyItems(order.Items.Length + 1, 10)
   }
 
-  let lineTotal = item.UnitPrice * item.Quantity;
+  let lineTotal = item.UnitPrice * item.Quantity
   return order with {
     Items: order.Items.add(item),
     Total: order.Total + lineTotal,
-  };
+  }
 }
 ```
 
@@ -310,7 +310,7 @@ pure Double(n: Integer): Integer
     (n) == n + n
   }
 {
-  return n * 2;
+  return n * 2
 }
 ```
 
@@ -335,7 +335,7 @@ pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational
     (amount, rate) <= amount
   }
 {
-  return amount * (1.0 - rate);
+  return amount * (1.0 - rate)
 }
 ```
 
@@ -455,7 +455,7 @@ pure ShippingFee(zip: ZipCode, subtotal: Money): Money
     ("10001", >= 100.00) => 0.00
     ("10001", _)        => 8.00
     (_, _)              => 10.00
-  };
+  }
 }
 ```
 
@@ -465,7 +465,7 @@ Patterns support exact values, wildcards (`_`), and comparison guards (`>=`, `<=
 
 ```trulic ignore
 pure SplitBill(total: Money, guests: Quantity): Money {
-  return total / guests rounded HalfUp to 2;
+  return total / guests rounded HalfUp to 2
 }
 ```
 
@@ -485,13 +485,13 @@ contextual RecordPayment(order: Order, amount: Money): Order
   }
 {
   if (amount != order.Total) {
-    reject OrderError.InvalidPayment(order.Total, amount);
+    reject OrderError.InvalidPayment(order.Total, amount)
   }
 
   return order with {
     Status: OrderStatus.Paid,
     Audit.UpdatedAt: Some(Moment),
-  };
+  }
 }
 ```
 
@@ -529,11 +529,11 @@ contextual SubmitOrder(order: Order): Order
 {
   match order.Status {
     Draft => {
-      emit OrderEvent.OrderSubmitted(order.Id, order.CustomerId, Moment);
-      return order with { Status: OrderStatus.Submitted };
+      emit OrderEvent.OrderSubmitted(order.Id, order.CustomerId, Moment)
+      return order with { Status: OrderStatus.Submitted }
     }
     _ => reject OrderError.InvalidStateTransition("NonDraft", "Submitted")
-  };
+  }
 }
 ```
 
@@ -600,7 +600,7 @@ type Rate: Decimal
   check value >= 0.0 && value <= 1.0 rejects InvalidRate("Rate must be between 0.0 and 1.0")
 
 pure ApplyDiscount(item: Billable, rate: Rate): Money {
-  return item.Total * (1.0 - rate);
+  return item.Total * (1.0 - rate)
 }
 ```
 
@@ -646,7 +646,7 @@ pure FirstPage(products: List<Product>): Page<Product> {
     PageNumber: 1,
     PageSize: 50,
     TotalCount: products.Length,
-  };
+  }
 }
 ```
 
@@ -696,7 +696,7 @@ pure ExtractEmailDomain(email: @PII Email): String
     ("alice@example.com") is "example.com" tagged [@PII]
   }
 {
-  return email.split("@")[1];
+  return email.split("@")[1]
 }
 ```
 
@@ -735,7 +735,7 @@ pure CreateCustomer(
   check pre.CustomerBelowDailyLimit
     rejects CustomerError.DailyLimitExceeded
 {
-  return Customer { Email: email, Name: name };
+  return Customer { Email: email, Name: name }
 }
 ```
 
@@ -1154,9 +1154,9 @@ pure AddItem(order: Order, item: LineItem): Order
   rejects ItemLimitError
 {
   if (order.Items.Length >= 10) {
-    reject ItemLimitError.TooManyItems { Count: order.Items.Length + 1, Limit: 10 };
+    reject ItemLimitError.TooManyItems { Count: order.Items.Length + 1, Limit: 10 }
   }
-  return order with { Items: order.Items.add(item) };
+  return order with { Items: order.Items.add(item) }
 }
 ```
 
@@ -1167,7 +1167,7 @@ pure AddItem(order: Order, item: LineItem): Order
   rejects ItemLimitError
   check order.Items.Length < 10 rejects ItemLimitError.TooManyItems { Count: order.Items.Length + 1, Limit: 10 }
 {
-  return order with { Items: order.Items.add(item) };
+  return order with { Items: order.Items.add(item) }
 }
 ```
 

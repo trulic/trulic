@@ -68,7 +68,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               return ns.filter(x => match n {
                 _ when n > 0 => true,
                 _ when n < 0 => false,
-              });
+              })
             }
             """);
 
@@ -103,7 +103,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               return ns.filter(x => match n {
                 0 => true,
                 _ when n > 0 => true,
-              });
+              })
             }
             """);
 
@@ -150,7 +150,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               return rs.filter(r => match r {
                 Sensor(v) when v > 0 => true
                 Missing when true => false
-              }).Length;
+              }).Length
             }
             """);
 
@@ -192,7 +192,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
                 Sensor(v) when v > 0 => true
                 Sensor(v) when v <= 0 => false
                 Missing when true => false
-              }).Length;
+              }).Length
             }
             """);
 
@@ -224,7 +224,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
                 0 => true,
                 _ when n > 0 => true,
                 _ when n < 0 => false,
-              });
+              })
             }
             """);
 
@@ -257,7 +257,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               return xs.filter(n => match n {
                 _ when n >= 1 => true,
                 _ when n <= 0 => false,
-              });
+              })
             }
             """);
 
@@ -295,9 +295,9 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               if (n > 5) {
                 return xs.filter(x => match n {
                   _ when n > 3 => true,
-                });
+                })
               }
-              return xs;
+              return xs
             }
             """);
 
@@ -326,10 +326,10 @@ public class MatchExhaustivenessPipelineTests : IDisposable
                 ([1, 2], 9) == [1, 2]
               }
             {
-              if (n <= 5) { return xs; }
+              if (n <= 5) { return xs }
               return xs.filter(q => match n {
                 _ when n > 3 => true,
-              });
+              })
             }
             """);
 
@@ -360,10 +360,10 @@ public class MatchExhaustivenessPipelineTests : IDisposable
                 (false, [1], [-2]) == []
               }
             {
-              return (if (flag) { left } else { right }).filter(n => match n {
+              return (flag ? left : right).filter(n => match n {
                 _ when n >= 0 => true
                 _ when n < 0 => false
-              });
+              })
             }
 
             pure Hole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
@@ -374,10 +374,10 @@ public class MatchExhaustivenessPipelineTests : IDisposable
                 (false, [1], [-2]) == []
               }
             {
-              return (if (flag) { left } else { right }).filter(n => match n {
+              return (flag ? left : right).filter(n => match n {
                 _ when n > 0 => true
                 _ when n < 0 => false
-              });
+              })
             }
             """);
 
@@ -451,7 +451,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               }).filter(n => match n {
                 _ when n >= 0 => true
                 _ when n < 0 => false
-              });
+              })
             }
 
             pure MatchHole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
@@ -468,7 +468,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               }).filter(n => match n {
                 _ when n > 0 => true
                 _ when n < 0 => false
-              });
+              })
             }
 
             pure TableTotal(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
@@ -483,7 +483,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               }).filter(n => match n {
                 _ when n >= 0 => true
                 _ when n < 0 => false
-              });
+              })
             }
 
             pure TableHole(flag: Boolean, left: List<Integer>, right: List<Integer>): List<Integer>
@@ -498,7 +498,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               }).filter(n => match n {
                 _ when n > 0 => true
                 _ when n < 0 => false
-              });
+              })
             }
             """);
 
@@ -563,7 +563,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               return (holder with { Items: left }).Items.filter(n => match n {
                 _ when n >= 0 => true
                 _ when n < 0 => false
-              });
+              })
             }
 
             pure WithHole(holder: Holder, left: List<Integer>): List<Integer>
@@ -572,7 +572,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               return (holder with { Items: left }).Items.filter(n => match n {
                 _ when n > 0 => true
                 _ when n < 0 => false
-              });
+              })
             }
             """);
         WriteSource("mixed.trulic", """
@@ -584,7 +584,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               return [whole, part].filter(n => match n {
                 _ when n >= 0.0 => true
                 _ when n < 0.0 => false
-              });
+              })
             }
 
             pure MixedHole(whole: Integer, part: Decimal): List<Decimal>
@@ -593,7 +593,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               return [whole, part].filter(n => match n {
                 _ when n > 0.0 => true
                 _ when n < 0.0 => false
-              });
+              })
             }
             """);
 
@@ -653,8 +653,8 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             pure Check(q: Positive): Integer
               verify "invalid alias element" { (2) == 2 }
             {
-              let items: List<Positive> = [0, q];
-              return items.Length;
+              let items: List<Positive> = [0, q]
+              return items.Length
             }
             """);
         WriteSource("Base.trulic", """
@@ -666,8 +666,8 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             pure Check(q: Positive): Integer
               verify "base elements" { (2) == 2 }
             {
-              let items: List<Integer> = [0, q];
-              return items.Length;
+              let items: List<Integer> = [0, q]
+              return items.Length
             }
             """);
 
@@ -699,13 +699,13 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             pure MakeInvalid(): Integer
               verify "zero" { () == 0 }
             {
-              return 0;
+              return 0
             }
 
             pure Sum(good: Positive, bad: Positive): Integer
               verify "named" { (good: 1, bad: MakeInvalid()) == 1 }
             {
-              return good + bad;
+              return good + bad
             }
             """);
 

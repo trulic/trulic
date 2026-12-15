@@ -32,12 +32,12 @@ public class DeadOutcomeLiveTests
             }
         {
             if (n < 0) {
-                return -1;
+                return -1
             } else {
                 if (n >= 0) {
-                    return 1;
+                    return 1
                 } else {
-                    return 0;
+                    return 0
                 }
             }
         }
@@ -215,12 +215,12 @@ public class DeadOutcomeLiveTests
 
         pure Sign(n: Integer): Integer {
             if (n < 0) {
-                return -1;
+                return -1
             } else {
                 if (n >= 0) {
-                    return 1;
+                    return 1
                 } else {
-                    return 0;
+                    return 0
                 }
             }
         }
@@ -290,9 +290,9 @@ public class DeadOutcomeLiveTests
                 }
             {
                 if (n < 0) {
-                    return -1;
+                    return -1
                 } else {
-                    return 1;
+                    return 1
                 }
             }
 
@@ -313,13 +313,13 @@ public class DeadOutcomeLiveTests
                 }
             {
                 if (n < 0) {
-                    return 1;
+                    return 1
                 } else if (n < -5) {
-                    return 99;
+                    return 99
                 } else if (n == 0) {
-                    return 2;
+                    return 2
                 }
-                return 3;
+                return 3
             }
             """.ReplaceLineEndings("\n");
         var expected = """
@@ -333,11 +333,11 @@ public class DeadOutcomeLiveTests
                 }
             {
                 if (n < 0) {
-                    return 1;
+                    return 1
                 } else if (n == 0) {
-                    return 2;
+                    return 2
                 }
-                return 3;
+                return 3
             }
             """.ReplaceLineEndings("\n");
         var workspace = new TrulicWorkspace();
@@ -432,9 +432,9 @@ public class DeadOutcomeLiveTests
           }
         {
           if (q <= 0) {
-            return 0;
+            return 0
           }
-          return 1;
+          return 1
         }
 
         """;

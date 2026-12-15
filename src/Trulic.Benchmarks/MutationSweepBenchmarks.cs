@@ -215,7 +215,7 @@ public class MutationSweepBenchmarks
             (10, 0) == 10
           }
         {
-          return a + b;
+          return a + b
         }
 
         pure Grade(n: Integer): Integer
@@ -226,9 +226,9 @@ public class MutationSweepBenchmarks
           }
         {
           if (n < 10) {
-            return 0;
+            return 0
           }
-          return 1;
+          return 1
         }
         """;
 }

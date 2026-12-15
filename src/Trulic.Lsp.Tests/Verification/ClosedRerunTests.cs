@@ -8,7 +8,7 @@ namespace Trulic.Lsp.Tests.Verification;
 
 public sealed class ClosedRerunTests
 {
-    private static SourceModule Module(int n) => SourceModule.Parse($"module M\npure F(): Integer {{ return {n}; }}");
+    private static SourceModule Module(int n) => SourceModule.Parse($"module M\npure F(): Integer {{ return {n} }}");
     private static DeadOutcomeReport Report(SourceModule m) => new("dead", "M.F", "closed", IncrementalDriver.DeadOutcomeHashes([m.Module])["M.F"], 0, []);
     private static void Ask(LiveVerificationCoordinator c, SourceModule m) => typeof(LiveVerificationCoordinator).GetMethod("RunClosedAgain", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c, [new List<SourceModule> { m }, new List<DeadOutcomeReport> { Report(m) }, IncrementalDriver.DeadOutcomeHashes([m.Module])]);
     private static DeadOutcomeReport? Stored(LiveVerificationCoordinator c)

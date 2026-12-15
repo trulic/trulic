@@ -19,7 +19,7 @@ public sealed class CoreEvaluatorRationalOrderTests
             (3) >= 0.5
           }
         {
-          return a / 4;
+          return a / 4
         }
         """);
 
@@ -32,7 +32,7 @@ public sealed class CoreEvaluatorRationalOrderTests
             ([5, 1, 3]) == [1, 3, 5]
           }
         {
-          return xs.sort(x => x / 3);
+          return xs.sort(x => x / 3)
         }
         """);
 
@@ -48,7 +48,7 @@ public sealed class CoreEvaluatorRationalOrderTests
             ([5, 1, 3]) == [1, 3, 5]
           }
         {
-          return xs.sort(x => Share(x / 3));
+          return xs.sort(x => Share(x / 3))
         }
         """);
 

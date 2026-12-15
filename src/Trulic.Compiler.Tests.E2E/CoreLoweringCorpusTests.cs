@@ -174,7 +174,7 @@ public sealed class CoreLoweringCorpusTests
                 (0) rejects NumError.Bad
               }
             {
-              return Positive(n);
+              return Positive(n)
             }
 
             pure Builds(n: Integer): Box
@@ -184,7 +184,7 @@ public sealed class CoreLoweringCorpusTests
                 (0) rejects NumError.Bad
               }
             {
-              return Box { Count: n };
+              return Box { Count: n }
             }
 
             pure NestedWith(h: Holder, n: Integer): Holder
@@ -193,7 +193,7 @@ public sealed class CoreLoweringCorpusTests
                 (Holder { Inner: Box { Count: 1 } }, 2) is { Inner: Box { Count: 2 } }
               }
             {
-              return h with { Inner.Count: n };
+              return h with { Inner.Count: n }
             }
 
             pure Free(n: Integer): Integer
@@ -201,7 +201,7 @@ public sealed class CoreLoweringCorpusTests
                 (1) == 2
               }
             {
-              return n + 1;
+              return n + 1
             }
             """;
         var parsed = new[] { TrulicParser.Parse(fixture) };

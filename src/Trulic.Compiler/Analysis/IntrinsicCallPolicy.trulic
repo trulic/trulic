@@ -335,7 +335,7 @@ pure Lookup(name: String): SignatureLookup
       Mutation: MutationContract.ReplaceMember("mod"),
     })
     _ => SignatureLookup.Unknown
-  };
+  }
 }
 
 /// A receiver contract of a collection operation. `SequenceReceiver` is a
@@ -731,7 +731,7 @@ pure CollectionOperationOf(name: String): CollectionOperationLookup
       AllowsProperty: false,
     })
     _ => CollectionOperationLookup.Unknown
-  };
+  }
 }
 
 /// Whether this call shape is the contextual linguistic sort overload.
@@ -742,7 +742,7 @@ pure IsCollatedSort(name: String, arity: Integer): Boolean
     ("map", 2) == false
   }
 {
-  return name == "sort" && arity == 2;
+  return name == "sort" && arity == 2
 }
 
 union ArgumentLookup {
@@ -834,7 +834,7 @@ pure ArgumentsOf(kind: String, member: String): ArgumentLookup
     ("Time", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
     ("Duration", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
     (_, _) => ArgumentLookup.Unknown
-  };
+  }
 }
 
 union ResultLookup {
@@ -891,7 +891,7 @@ pure ResultOf(kind: String, member: String): ResultLookup
     ("Time", "add") => ResultLookup.Found(ResultContract.Exact("Time"))
     ("Duration", "add") => ResultLookup.Found(ResultContract.Exact("Duration"))
     (_, _) => ResultLookup.Unknown
-  };
+  }
 }
 
 /// `NoTrulicMember` is a host spelling known to do a job no Trulic member
@@ -968,5 +968,5 @@ pure HostSpelling(
     ("EqualsIgnoreCase", _, _, _) => HostSpellingLookup.Found("equalsIgnoringCase")
     ("Equals", "OrdinalIgnoreCase", _, _) => HostSpellingLookup.Found("equalsIgnoringCase")
     (_, _, _, _) => HostSpellingLookup.Unknown
-  };
+  }
 }

@@ -24,9 +24,9 @@ public class SourceFixLineBreakTests
                 }
             {
                 if (n == 7) {
-                    reject E.Bad;
+                    reject E.Bad
                 }
-                return n;
+                return n
             }
             """;
 
@@ -44,7 +44,7 @@ public class SourceFixLineBreakTests
                     (7) rejects E.Bad
                 }
             {
-                return n;
+                return n
             }
             """.ReplaceLineEndings(lineBreak), result.Output);
     }
@@ -54,13 +54,13 @@ public class SourceFixLineBreakTests
     public void A_new_import_line_takes_the_file_line_break(string lineBreak)
     {
         const string declaring = "module R.C\n\nshape Line {\n  Price: Decimal\n}\n";
-        const string using_ = "module R.E\n\npure Uses(l: Line): Decimal\n{\n  return l.Price;\n}\n";
+        const string using_ = "module R.E\n\npure Uses(l: Line): Decimal\n{\n  return l.Price\n}\n";
 
         var result = MissingImportRewriter.Rewrite([declaring.ReplaceLineEndings(lineBreak), using_.ReplaceLineEndings(lineBreak)]);
 
         Assert.Equal(1, result[1].Applied);
         Assert.Equal(
-            "module R.E\n\nimport R.C { Line }\n\npure Uses(l: Line): Decimal\n{\n  return l.Price;\n}\n".ReplaceLineEndings(lineBreak),
+            "module R.E\n\nimport R.C { Line }\n\npure Uses(l: Line): Decimal\n{\n  return l.Price\n}\n".ReplaceLineEndings(lineBreak),
             result[1].Output);
     }
 
@@ -71,7 +71,7 @@ public class SourceFixLineBreakTests
     {
         const string declaring = "module R.C\n\nshape Line {\n  Price: Decimal\n}\n";
         const string other = "module R.D\n\nshape Unused {\n  Count: Integer\n}\n";
-        const string body = "\npure Uses(l: Line): Decimal\n{\n  return l.Price;\n}\n";
+        const string body = "\npure Uses(l: Line): Decimal\n{\n  return l.Price\n}\n";
 
         var result = MissingImportRewriter.Rewrite([declaring, other, head + body]);
 
@@ -83,7 +83,7 @@ public class SourceFixLineBreakTests
     public void A_new_import_line_keeps_a_comment_run_together_and_ends_before_the_code()
     {
         const string declaring = "module R.C\n\nshape Line {\n  Price: Decimal\n}\n";
-        const string code = "pure Uses(l: Line): Decimal { return l.Price; }\n";
+        const string code = "pure Uses(l: Line): Decimal { return l.Price }\n";
 
         var result = MissingImportRewriter.Rewrite([declaring, "module R.E /* block\n*/ /* keep */ " + code]);
 
@@ -100,7 +100,7 @@ public class SourceFixLineBreakTests
 
             pure Echo(Value: String): String
             {
-              return Value;
+              return Value
             }
             """;
 
@@ -123,17 +123,17 @@ public class SourceFixLineBreakTests
                 (1) == 1
                 (-1) rejects E.Neg
               }
-            { if (n < 0) { reject E.Neg; } return n; }
+            { if (n < 0) { reject E.Neg } return n }
             pure Host(n: Integer): Integer
               verify "host" {
                 (1) == 2
               }
             {
-              let r = Risky(n);
+              let r = Risky(n)
               return match r {
                 Neg => 0
                 v => v + 1
-              };
+              }
             }
             """;
 

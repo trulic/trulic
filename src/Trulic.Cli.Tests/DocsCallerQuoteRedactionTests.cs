@@ -37,7 +37,7 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
         }
 
         private pure Step(n: Integer): Integer {
-          return n + 1;
+          return n + 1
         }
 
         pure Token(n: Integer): @Secret Integer
@@ -47,7 +47,7 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
             (3) is not 4
           }
         {
-          return Step(n) + 7919000;
+          return Step(n) + 7919000
         }
 
         pure Clamp(n: Integer): Integer
@@ -56,16 +56,16 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
           }
         {
           if (n > 100) {
-            return 100;
+            return 100
           }
-          return n;
+          return n
         }
 
         private pure Guard(n: Integer): Integer
           rejects GateError
           check n <= 1000 rejects GateError.TooBig(4242)
         {
-          return n;
+          return n
         }
 
         pure Vaulted(n: Integer): @Vault Integer
@@ -76,11 +76,11 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
             (9000) rejects GateError.TooBig(4242)
           }
         {
-          return Clamp(Guard(n)) + 555000;
+          return Clamp(Guard(n)) + 555000
         }
 
         private pure Pad(n: Integer): Integer {
-          return n + 4;
+          return n + 4
         }
 
         pure Sealed(n: Integer): @Secret Card
@@ -88,11 +88,11 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
             (1) is { N: 6006005, M: > 6006000 }
           }
         {
-          return Card { N: Pad(n) + 6006000, M: 6006007 };
+          return Card { N: Pad(n) + 6006000, M: 6006007 }
         }
 
         private pure Bump(n: Integer): Integer {
-          return n + 2;
+          return n + 2
         }
 
         pure Mailed(n: Integer): @PII Integer
@@ -100,11 +100,11 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
             (1) == 777003
           }
         {
-          return Bump(n) + 777000;
+          return Bump(n) + 777000
         }
 
         private pure Nudge(n: Integer): Integer {
-          return n + 3;
+          return n + 3
         }
 
         pure Plain(n: Integer): Integer
@@ -112,7 +112,7 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
             (1) == 333004
           }
         {
-          return Nudge(n) + 333000;
+          return Nudge(n) + 333000
         }
         """;
 

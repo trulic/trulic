@@ -2,5 +2,5 @@ module Test.Exprs
 
 pure Max(a: Integer, b: Integer): Integer
 {
-  return if (a > b) { a };
+  return if (a > b) { a } else { b }
 }

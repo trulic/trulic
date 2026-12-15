@@ -14,7 +14,7 @@ public class ForallBindingQuickFixTests
         module Test.Claim
         pure Same(z: Integer, b: Integer, a: Integer): Integer
           verify "scope" forall (b) where a >= 0 { (z, b, a) == b }
-        { return b; }
+        { return b }
         """;
 
     [Fact]
@@ -89,7 +89,7 @@ public class ForallBindingQuickFixTests
               verify "scope" forall (h) {
                 (V: 0, omitted: 0, h: h) is { V >= omitted }
               }
-            { return h; }
+            { return h }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(libUri, "module Lib\nshape Holder { V: Integer }");
@@ -127,7 +127,7 @@ public class ForallBindingQuickFixTests
               verify "scope" forall (listed) {
                 (omitted: 0, listed: listed) == Map<Integer, Integer> { omitted: listed }
               }
-            { return true; }
+            { return true }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);

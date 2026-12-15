@@ -25,8 +25,8 @@ public class RecursionAnalyzerTests
     {
         var diags = AnalyzeSources("""
             module Test.Rec
-            pure Add(a: Integer, b: Integer): Integer { return a + b; }
-            pure Double(x: Integer): Integer { return Add(x, x); }
+            pure Add(a: Integer, b: Integer): Integer { return a + b }
+            pure Double(x: Integer): Integer { return Add(x, x) }
             """);
 
         Assert.Empty(diags);
@@ -38,7 +38,7 @@ public class RecursionAnalyzerTests
         var diags = AnalyzeSources("""
             module Test.Rec
             pure Loop(n: Integer): Integer {
-              return Loop(n);
+              return Loop(n)
             }
             """);
 
@@ -55,8 +55,8 @@ public class RecursionAnalyzerTests
     {
         var diags = AnalyzeSources("""
             module Test.Rec
-            pure A(n: Integer): Integer { return B(n); }
-            pure B(n: Integer): Integer { return A(n); }
+            pure A(n: Integer): Integer { return B(n) }
+            pure B(n: Integer): Integer { return A(n) }
             """);
 
         // Both A and B participate in the cycle and must be reported so the
@@ -75,9 +75,9 @@ public class RecursionAnalyzerTests
     {
         var diags = AnalyzeSources("""
             module Test.Rec
-            pure A(n: Integer): Integer { return B(n); }
-            pure B(n: Integer): Integer { return C(n); }
-            pure C(n: Integer): Integer { return A(n); }
+            pure A(n: Integer): Integer { return B(n) }
+            pure B(n: Integer): Integer { return C(n) }
+            pure C(n: Integer): Integer { return A(n) }
             """);
 
         Assert.Equal(3, diags.Count);
@@ -109,7 +109,7 @@ public class RecursionAnalyzerTests
         var diags = AnalyzeSources("""
             module Test.Rec
             contextual Loop(n: Integer): Integer using [Moment] {
-              return Loop(n);
+              return Loop(n)
             }
             """);
 
@@ -125,14 +125,14 @@ public class RecursionAnalyzerTests
             module Test.A
             import Test.B
             pure CallB(n: Integer): Integer {
-              return InB(n);
+              return InB(n)
             }
             """,
             """
             module Test.B
             import Test.A
             pure InB(n: Integer): Integer {
-              return CallB(n);
+              return CallB(n)
             }
             """);
 
@@ -153,14 +153,14 @@ public class RecursionAnalyzerTests
             module Test.A
             import Test.B
             pure CallB(n: Integer): Integer {
-              return InB(n);
+              return InB(n)
             }
             """,
             """
             module Test.B
             import Test.A
             pure InB(n: Integer): Integer {
-              return CallB(n);
+              return CallB(n)
             }
             """,
         }.Select(TrulicParser.Parse).ToList();
@@ -182,9 +182,9 @@ public class RecursionAnalyzerTests
         // surface a diagnostic.
         var diags = AnalyzeSources("""
             module Test.Rec
-            pure Helper(n: Integer): Integer { return n + 1; }
-            pure First(n: Integer): Integer { return Helper(n); }
-            pure Second(n: Integer): Integer { return Helper(n); }
+            pure Helper(n: Integer): Integer { return n + 1 }
+            pure First(n: Integer): Integer { return Helper(n) }
+            pure Second(n: Integer): Integer { return Helper(n) }
             """);
 
         Assert.Empty(diags);
@@ -197,10 +197,10 @@ public class RecursionAnalyzerTests
         // analyser must not report only the first cycle and stop.
         var diags = AnalyzeSources("""
             module Test.Rec
-            pure A(n: Integer): Integer { return B(n); }
-            pure B(n: Integer): Integer { return A(n); }
-            pure C(n: Integer): Integer { return D(n); }
-            pure D(n: Integer): Integer { return C(n); }
+            pure A(n: Integer): Integer { return B(n) }
+            pure B(n: Integer): Integer { return A(n) }
+            pure C(n: Integer): Integer { return D(n) }
+            pure D(n: Integer): Integer { return C(n) }
             """);
 
         Assert.Equal(4, diags.Count);
@@ -219,7 +219,7 @@ public class RecursionAnalyzerTests
         var diags = AnalyzeSources("""
             module Test.Rec
             pure Loop(n: Integer): Integer {
-              return n.Loop();
+              return n.Loop()
             }
             """);
 
@@ -238,7 +238,7 @@ public class RecursionAnalyzerTests
             pure IsValid(n: Integer): Boolean
               check IsValid(n) rejects ValidationError
             {
-              return n > 0;
+              return n > 0
             }
             error ValidationError { Bad }
             """);
@@ -260,14 +260,14 @@ public class RecursionAnalyzerTests
             module Test.A
             import Test.B as B
             pure CallB(n: Integer): Integer {
-              return B.InB(n);
+              return B.InB(n)
             }
             """,
             """
             module Test.B
             import Test.A
             pure InB(n: Integer): Integer {
-              return CallB(n);
+              return CallB(n)
             }
             """);
 
@@ -287,8 +287,8 @@ public class RecursionAnalyzerTests
             pure Loop(n: Integer): Integer {
               return match n {
                 0 => Loop(n) + 1,
-                _ => if (n > 0) { Loop(n - 1) } else { 0 },
-              };
+                _ => n > 0 ? Loop(n - 1) : 0,
+              }
             }
             """);
 
@@ -307,14 +307,14 @@ public class RecursionAnalyzerTests
             module Test.A
             import Test.B
             pure Hop(n: Integer): Integer {
-              return Test.B.Back(n);
+              return Test.B.Back(n)
             }
             """,
             """
             module Test.B
             import Test.A
             pure Back(n: Integer): Integer {
-              return Hop(n);
+              return Hop(n)
             }
             """);
 
@@ -338,7 +338,7 @@ public class RecursionAnalyzerTests
                 (Loop(0)) == 0
               }
             {
-              return n;
+              return n
             }
             """));
     }
@@ -358,7 +358,7 @@ public class RecursionAnalyzerTests
                 (Loop(0)) == 0
               }
             {
-              return Loop(n);
+              return Loop(n)
             }
             """);
 
@@ -380,12 +380,12 @@ public class RecursionAnalyzerTests
             pure Double(n: Integer): Integer
               verify "via Half" { (Half(4)) == 4 }
             {
-              return n * 2;
+              return n * 2
             }
             pure Half(n: Integer): Integer
               verify "half" { (4) == 2 }
             {
-              return Double(n) / 4 rounded Floor to 0;
+              return Double(n) / 4 rounded Floor to 0
             }
             """));
     }
@@ -403,7 +403,7 @@ public class RecursionAnalyzerTests
             pure Clamp(n: Integer): Integer
               verify "idempotent" { (Clamp(5)) == 5 }
             {
-              return n;
+              return n
             }
             """));
     }
@@ -422,7 +422,7 @@ public class RecursionAnalyzerTests
             pure Guarded(n: Integer): Integer
               check Guarded(n) > 0 rejects MathError.DivideByZero
             {
-              return n;
+              return n
             }
             """);
 
@@ -451,7 +451,7 @@ public class RecursionAnalyzerTests
               return match s {
                 Ready(a) => a
                 Idle => 0.0
-              };
+              }
             }
             """));
     }
@@ -474,7 +474,7 @@ public class RecursionAnalyzerTests
               return table (s) {
                 (Ready(a)) => a
                 (_) => 0.0
-              };
+              }
             }
             """));
     }
@@ -497,7 +497,7 @@ public class RecursionAnalyzerTests
               return match s {
                 Ready(a) => a
                 Idle => Ready(s)
-              };
+              }
             }
             """);
 
@@ -521,8 +521,8 @@ public class RecursionAnalyzerTests
               Cancelled(Reason: String)
             }
 
-            pure Cancelled(s: String): String { return s; }
-            pure Caller(s: String): Status { return Status.Cancelled(s); }
+            pure Cancelled(s: String): String { return s }
+            pure Caller(s: String): Status { return Status.Cancelled(s) }
             """);
 
         Assert.Empty(diags);
@@ -541,14 +541,14 @@ public class RecursionAnalyzerTests
             module Test.A
             import Test.B
             pure CallB(n: Integer): Integer {
-              return B.InB(n);
+              return B.InB(n)
             }
             """,
             """
             module Test.B
             import Test.A
             pure InB(n: Integer): Integer {
-              return CallB(n);
+              return CallB(n)
             }
             """);
 
@@ -567,7 +567,7 @@ public class RecursionAnalyzerTests
         var diags = AnalyzeSources("""
             module Test.Rec
             pure Doubled(items: List<Integer>): List<Integer> {
-              return items.map(x => x * 2);
+              return items.map(x => x * 2)
             }
             """);
 
@@ -584,9 +584,9 @@ public class RecursionAnalyzerTests
         // different.
         var diags = AnalyzeSources("""
             module Test.Rec
-            pure A(n: Integer): Integer { return B(n); }
-            pure B(n: Integer): Integer { return C(n); }
-            pure C(n: Integer): Integer { return A(n); }
+            pure A(n: Integer): Integer { return B(n) }
+            pure B(n: Integer): Integer { return C(n) }
+            pure C(n: Integer): Integer { return A(n) }
             """);
 
         Assert.Equal(3, diags.Count);
@@ -613,8 +613,8 @@ public class RecursionAnalyzerTests
             type T: Integer
               check Reenter(value) rejects E
             pure Reenter(d: Integer): Boolean {
-              let x = T.Create(d);
-              return true;
+              let x = T.Create(d)
+              return true
             }
             """);
 
@@ -635,8 +635,8 @@ public class RecursionAnalyzerTests
               check Valid(Count) rejects E
             }
             pure Valid(n: Integer): Boolean {
-              let x = S { Count: n };
-              return true;
+              let x = S { Count: n }
+              return true
             }
             """);
 
@@ -663,8 +663,8 @@ public class RecursionAnalyzerTests
             module Main
             import Lib
             pure Reenter(n: Integer): Boolean {
-              let x = Lib.S { Count: n };
-              return true;
+              let x = Lib.S { Count: n }
+              return true
             }
             """);
 
@@ -681,8 +681,8 @@ public class RecursionAnalyzerTests
             type T: Integer
               check value > 0 rejects E
             pure Make(d: Integer): Boolean {
-              let x = T.Create(d);
-              return true;
+              let x = T.Create(d)
+              return true
             }
             """);
 
@@ -711,7 +711,7 @@ public class RecursionAnalyzerTests
               return match n {
                 Positive { Value: 1 } => true
                 _ => false
-              };
+              }
             }
             """));
     }
