@@ -103,10 +103,19 @@ Indistinguishable.
 
 **Rule:** conditional
 
-| when | result | shown by |
-|---|---|---|
-| `analysisRejected` | `MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)` | ["Variant classification", row 1](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/1), ["Variant classification", row 2](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/2) |
-| _otherwise_ | `if (oracleEmpty) { MutationOutcome.NoIndependentOracle } else { match folded { Distinguishes(channel) => MutationOutcome.Distinguished(channel) NoEvidence => MutationOutcome.Unassessed Agrees => MutationOutcome.Indistinguishable } }` | ["Variant classification", row 3](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/3), ["Variant classification", row 4](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/4), ["Variant classification", row 5](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/5), ["Variant classification", row 6](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/6), ["Variant classification", row 7](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/7) |
+**when** `analysisRejected` — shown by ["Variant classification", row 1](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/1), ["Variant classification", row 2](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/2):
+
+`MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)`
+
+_otherwise_ — shown by ["Variant classification", row 3](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/3), ["Variant classification", row 4](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/4), ["Variant classification", row 5](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/5), ["Variant classification", row 6](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/6), ["Variant classification", row 7](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/7):
+
+```trulic
+if (oracleEmpty) { MutationOutcome.NoIndependentOracle } else { match folded {
+    Distinguishes(channel) => MutationOutcome.Distinguished(channel)
+    NoEvidence => MutationOutcome.Unassessed
+    Agrees => MutationOutcome.Indistinguishable
+} }
+```
 
 **Verified behaviors:**
 

@@ -29,21 +29,21 @@ built-in. Empty for a name that is no known foreign spelling.
 
 | case | result | shown by |
 |---|---|---|
-| `"Int64"` | `"write `Integer`; bound it with a `check` clause"` | ["whole-number spellings", row 1](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/1) |
-| `"Int32"` | `"write `Integer`; bound it with a `check` clause"` | ["whole-number spellings", row 2](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/2) |
-| `"Byte"` | `"write `Integer`; bound it with a `check` clause"` | ["whole-number spellings", row 3](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/3) |
-| `"int"` | `"write `Integer`; bound it with a `check` clause"` | ["whole-number spellings", row 4](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/4) |
-| `"long"` | `"write `Integer`; bound it with a `check` clause"` | ["whole-number spellings", row 5](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/5) |
-| `"short"` | `"write `Integer`; bound it with a `check` clause"` | ["whole-number spellings", row 6](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/6) |
-| `"uint"` | `"write `Integer`; bound it with a `check` clause"` | ["whole-number spellings", row 7](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/7) |
-| `"ulong"` | `"write `Integer`; bound it with a `check` clause"` | ["whole-number spellings", row 8](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/8) |
-| `"DateTime"` | `"it names no zone; write `LocalDateTime`, or `Instant` for a point in time"` | ["the other spellings", row 1](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/2/row/1) |
-| `"Guid"` | `"write `Uuid`"` | ["the other spellings", row 2](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/2/row/2) |
-| `"string"` | `"write `String`"` | ["the other spellings", row 3](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/2/row/3) |
-| `"bool"` | `"write `Boolean`"` | ["the other spellings", row 4](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/2/row/4) |
-| `"decimal"` | `"write `Decimal`"` | ["the other spellings", row 5](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/2/row/5) |
-| `"double"` | `"Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"` | ["the other spellings", row 6](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/2/row/6) |
-| `"float"` | `"Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"` | ["the other spellings", row 7](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/2/row/7) |
+| `"Int64"` | ``"write `Integer`; bound it with a `check` clause"`` | ["whole-number spellings", row 1](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/1) |
+| `"Int32"` | ``"write `Integer`; bound it with a `check` clause"`` | ["whole-number spellings", row 2](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/2) |
+| `"Byte"` | ``"write `Integer`; bound it with a `check` clause"`` | ["whole-number spellings", row 3](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/3) |
+| `"int"` | ``"write `Integer`; bound it with a `check` clause"`` | ["whole-number spellings", row 4](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/4) |
+| `"long"` | ``"write `Integer`; bound it with a `check` clause"`` | ["whole-number spellings", row 5](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/5) |
+| `"short"` | ``"write `Integer`; bound it with a `check` clause"`` | ["whole-number spellings", row 6](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/6) |
+| `"uint"` | ``"write `Integer`; bound it with a `check` clause"`` | ["whole-number spellings", row 7](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/7) |
+| `"ulong"` | ``"write `Integer`; bound it with a `check` clause"`` | ["whole-number spellings", row 8](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/1/row/8) |
+| `"DateTime"` | ``"it names no zone; write `LocalDateTime`, or `Instant` for a point in time"`` | ["the other spellings", row 1](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/2/row/1) |
+| `"Guid"` | ``"write `Uuid`"`` | ["the other spellings", row 2](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/2/row/2) |
+| `"string"` | ``"write `String`"`` | ["the other spellings", row 3](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/2/row/3) |
+| `"bool"` | ``"write `Boolean`"`` | ["the other spellings", row 4](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/2/row/4) |
+| `"decimal"` | ``"write `Decimal`"`` | ["the other spellings", row 5](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/2/row/5) |
+| `"double"` | ``"Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"`` | ["the other spellings", row 6](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/2/row/6) |
+| `"float"` | ``"Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"`` | ["the other spellings", row 7](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/2/row/7) |
 | `_` | `""` | ["names that are no foreign spelling", row 1](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/3/row/1), ["names that are no foreign spelling", row 2](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/3/row/2), ["names that are no foreign spelling", row 3](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/3/row/3), ["names that are no foreign spelling", row 4](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/3/row/4), ["names that are no foreign spelling", row 5](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/ForeignSpellingAdvice/verify/3/row/5) |
 
 **Verified behaviors:**
