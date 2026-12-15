@@ -542,34 +542,6 @@ public sealed partial class Parser
         }
     }
 
-    private void WithoutMatchGuard(Action production)
-    {
-        var outer = _canFollowWithMatchGuard;
-        _canFollowWithMatchGuard = false;
-        try
-        {
-            production();
-        }
-        finally
-        {
-            _canFollowWithMatchGuard = outer;
-        }
-    }
-
-    private T WithoutMatchGuard<T>(Func<T> production)
-    {
-        var outer = _canFollowWithMatchGuard;
-        _canFollowWithMatchGuard = false;
-        try
-        {
-            return production();
-        }
-        finally
-        {
-            _canFollowWithMatchGuard = outer;
-        }
-    }
-
     private void InPatternContext(Action production)
     {
         _patternContextDepth++;

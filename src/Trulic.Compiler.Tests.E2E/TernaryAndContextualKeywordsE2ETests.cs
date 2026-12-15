@@ -141,4 +141,36 @@ public sealed class TernaryAndContextualKeywordsE2ETests
         Assert.Equal(3, rows.Count);
         Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void FormattedParenthesizedWhenPayloadPattern_PreservesRuntimeSemantics()
+    {
+        const string source = """
+            module Probe.FormattedWhenPatternE2E
+
+            union Choice {
+              Ready
+              Card(Amount: Integer)
+            }
+
+            pure MatchCase(c: Choice, gate: Boolean, x: Integer): Integer
+              verify "formatted parenthesized pattern and guard keep semantics" {
+                (Choice.Card(10), false, 0) == 1
+                (Choice.Ready, false, -2) == 2
+                (Choice.Ready, false, 1) == 0
+              }
+            {
+              return match c {
+                (Choice.Card when(gate)) => 1
+                Choice.Ready when when (-x > 0) => 2
+                _ => 0
+              };
+            }
+            """;
+
+        var formatted = Trulic.Compiler.Formatting.Formatter.Format(source).Output!;
+        var rows = ListSlotElementGridTests.RunRows([formatted], withActual: true);
+        Assert.Equal(3, rows.Count);
+        Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
+    }
 }

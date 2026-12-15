@@ -684,11 +684,82 @@ public sealed class ContextualKeywordsAndTernaryTests
             pure Paren(c: Choice, flag: Boolean): Boolean { return {{parenthesized}}; }
             """;
 
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        var (_, parseDiags) = TrulicParser.TryParse(source);
-        sw.Stop();
+        // Run on a 4 MiB stack so Debug builds on macOS (512 KiB thread-pool default) still exercise 200 levels.
+        IReadOnlyList<Diagnostic>? parseDiags = null;
+        long elapsedMs = 0;
+        Exception? failure = null;
+        var thread = new System.Threading.Thread(() =>
+        {
+            try
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                (_, parseDiags) = TrulicParser.TryParse(source);
+                sw.Stop();
+                elapsedMs = sw.ElapsedMilliseconds;
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        }, 4 * 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
+        Assert.NotNull(parseDiags);
+        Assert.DoesNotContain(parseDiags!, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.True(elapsedMs < 2000, $"Expected linear-time parse, took {elapsedMs} ms");
+    }
+
+    [Fact]
+    public void Formatter_PreservesDisambiguatingParensAroundContextualKeywords()
+    {
+        const string source = """
+            module Probe.ContextualFormatParens
+
+            union Choice {
+              Ready
+              Card(Amount: Integer)
+            }
+
+            pure MatchCases(c: Choice, gate: Boolean, x: Integer, xs: List<Integer>): Integer
+              verify "parens keep payload binder and guarded when-binder intact" {
+                (Choice.Card(10), false, 0, []) == 1
+                (Choice.Ready, false, -2, []) == 2
+                (Choice.Ready, false, 1, [1]) == 3
+                (Choice.Ready, false, 1, []) == 0
+              }
+            {
+              return match c {
+                (Choice.Card when(gate)) => 1
+                Choice.Ready when when (-x > 0) => 2
+                Choice.Ready when when ([1] == xs) => 3
+                _ => 0
+              };
+            }
+
+            pure EchoNot(not: Integer): Integer
+              verify "concrete" {
+                (1) == 1
+              }
+              verify "is (not) stays equality expectation" forall (not: Integer) {
+                (not) is (not)
+              }
+            {
+              return not;
+            }
+            """;
+
+        var formatted = Formatter.Format(source).Output!;
+        Assert.Contains("(Choice.Card when(gate)) => 1", formatted, StringComparison.Ordinal);
+        Assert.Contains("Choice.Ready when when (-x > 0) => 2", formatted, StringComparison.Ordinal);
+        Assert.Contains("Choice.Ready when when ([1] == xs) => 3", formatted, StringComparison.Ordinal);
+        Assert.Contains("(not) is (not)", formatted, StringComparison.Ordinal);
+        Assert.Equal(formatted, Formatter.Format(formatted).Output!);
+
+        var (mod, parseDiags) = TrulicParser.TryParse(formatted);
         Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.True(sw.ElapsedMilliseconds < 2000, $"Expected linear-time parse, took {sw.ElapsedMilliseconds} ms");
+        var analysis = SemanticAnalyzer.Analyze([mod!]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
     [Fact]

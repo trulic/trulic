@@ -215,7 +215,8 @@ internal sealed partial class TreeDocBuilder
                 var not = tagged.ChildToken(TokenKind.Not) is not null ? " not" : string.Empty;
                 var tags = "[" + string.Join(", ", tagged.ChildNodes(SyntaxKind.TagApplication)
                     .Select(t => "@" + t.ChildToken(TokenKind.TypeIdentifier)!.Value)) + "]";
-                return Doc.Concat(T("is "), Expr(e.ChildNodes().First()), T(not + " tagged " + tags));
+                var expectedExpr = e.ChildNodes().First();
+                return Doc.Concat(T("is "), FormatIsExpectedExpr(expectedExpr), T(not + " tagged " + tags));
 
             case SyntaxKind.RejectsExpectation:
                 return Doc.Concat(T("rejects "), Expr(e.ChildNodes().Single()));
@@ -234,8 +235,20 @@ internal sealed partial class TreeDocBuilder
                     SyntaxKind.ComparisonExpectation => e.ChildTokens().First().Value,
                     _ => "==",
                 };
-                return Doc.Concat(T(keyword + " "), Expr(e.ChildNodes().First()));
+                var expected = e.ChildNodes().First();
+                var expectedDoc = e.Kind == SyntaxKind.IsExpectation
+                    ? FormatIsExpectedExpr(expected)
+                    : Expr(expected);
+                return Doc.Concat(T(keyword + " "), expectedDoc);
         }
+    }
+
+    private Doc FormatIsExpectedExpr(SyntaxNode expr)
+    {
+        var first = FirstEmittedToken(expr);
+        var needsParens = first is { Kind: TokenKind.LBrace }
+            || first is { Kind: TokenKind.Identifier, Value: "not" };
+        return ParenIf(expr, needsParens);
     }
 
     private Doc BuildForall(SyntaxNode block)
@@ -412,7 +425,8 @@ internal sealed partial class TreeDocBuilder
         {
             var target = afterArrow is null or { Kind: SyntaxKind.UnchangedTarget }
                 ? T("unchanged")
-                : ParenIf(afterArrow, Prec(afterArrow) < PostfixLevel);
+                : ParenIf(afterArrow, Prec(afterArrow) < PostfixLevel
+                    || FirstEmittedToken(afterArrow) is { Kind: TokenKind.Identifier, Value: "unchanged" });
             head = Doc.Concat(source, T(" => "), target);
         }
         if (arrow.ChildNode(SyntaxKind.GuardClause) is { } guard)
