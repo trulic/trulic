@@ -1089,7 +1089,7 @@ public sealed partial class Parser
         var depth = 0;
         do
         {
-            if (Kind == TokenKind.Eof || (depth > 0 && OnlyStartsADeclaration(Kind)))
+            if (Kind == TokenKind.Eof || (depth > 0 && AtDeclarationLine))
                 return false;
             if (Kind == open)
                 depth++;

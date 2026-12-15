@@ -363,6 +363,46 @@ public sealed class StatementAndItemListSeparatorTests
     }
 
     [Fact]
+    public void Fix_KeepsAWrittenConjunctionInsideANestedExpectationOneEntry()
+    {
+        const string source = """
+            module Probe.Enum
+            enum Color { Red = 1, Blue = 2 }
+            shape R { Color: Color }
+            pure F(n: Integer): R
+              verify "v" {
+                (2) is { Color: { Text: == "Blue" && (Color.Text == "Blue" && Color.Red == Color.Red) } }
+              }
+            { return R { Color: Color.Blue } }
+            """;
+
+        var formatted = Formatter.FormatOrThrow(source, new FormattingOptions(100, IndentStyle.Spaces2));
+
+        Assert.Equal("""
+            module Probe.Enum
+
+            enum Color {
+              Red = 1
+              Blue = 2
+            }
+
+            shape R {
+              Color: Color
+            }
+
+            pure F(n: Integer): R
+              verify "v" {
+                (2) is { Color: { Text: == "Blue" && Color.Text == "Blue" && Color.Red == Color.Red } }
+              }
+            {
+              return R { Color: Color.Blue }
+            }
+
+            """, formatted, StringComparer.Ordinal);
+        _ = Module(formatted);
+    }
+
+    [Fact]
     public void Fix_KeepsEveryComparisonOfANestedExpectationOverTwoFields()
     {
         const string source = """

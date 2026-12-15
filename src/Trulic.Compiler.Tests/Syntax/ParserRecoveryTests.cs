@@ -192,6 +192,38 @@ public class ParserRecoveryTests
         "5:23 expected an expression, found `*`",
         "7:3 expected `}` to close the block, found `pure`",
         "11:12 expected a line break or `;` after the `let` binding, found `return`")]
+    [InlineData("""
+        module Test.R
+        shape Line { Qty: Integer }
+        pure F(on: Boolean): Integer
+        {
+          if (on) {
+            let l = Line { Qty: * 2
+            return 1
+          }
+          return 2
+        }
+        pure G(): Integer
+        {
+          let a = 1 return a
+        }
+        """,
+        "6:25 expected an expression, found `*`",
+        "10:3 expected `}` to close the block, found `pure`",
+        "13:12 expected a line break or `;` after the `let` binding, found `return`")]
+    [InlineData("""
+        module Test.R
+        pure F(): Integer
+        {
+          return 1
+
+        pure G(): Integer
+        {
+          let a = 1 return a
+        }
+        """,
+        "4:12 expected `}` to close the block, found `pure`",
+        "8:12 expected a line break or `;` after the `let` binding, found `return`")]
     public void AStatementErrorInsideABrace_ResumesAtTheNextStatementOfItsBlock(string source, params string[] expected)
     {
         var errors = ParseErrors(source);

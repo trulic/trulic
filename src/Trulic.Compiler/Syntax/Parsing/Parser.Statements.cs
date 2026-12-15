@@ -13,7 +13,7 @@ public sealed partial class Parser
             Expect(TokenKind.LBrace, "to open the block");
             SkipNewlines();
 
-            while (Kind != TokenKind.RBrace && Kind != TokenKind.Eof)
+            while (Kind != TokenKind.RBrace && Kind != TokenKind.Eof && !AtDeclarationLine)
             {
                 var before = _pos;
                 var depth = TreeDepth;
@@ -26,8 +26,6 @@ public sealed partial class Parser
                     if (_speculationDepth > 0)
                         throw;
                     Recover(depth, before, () => SyncToStatement(before));
-                    if (OnlyStartsADeclaration(Kind))
-                        break;
                 }
                 SkipNewlines();
             }
