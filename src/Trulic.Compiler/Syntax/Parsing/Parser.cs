@@ -720,7 +720,7 @@ public sealed partial class Parser
             else if (_tokens[i].Kind == TokenKind.RBrace && depth > 0)
                 depth--;
         }
-        while (Kind != TokenKind.Eof && !OnlyStartsADeclaration(Kind))
+        while (Kind != TokenKind.Eof && !AtDeclarationLine)
         {
             switch (Kind)
             {
@@ -773,8 +773,15 @@ public sealed partial class Parser
         or TokenKind.Extern or TokenKind.Public or TokenKind.Private
         || (token.Kind == TokenKind.Identifier && token.Value is "tag" or "projection");
 
-    /// <summary>Whether <paramref name="kind"/> can start a declaration and nothing inside a body, so that recovery
-    /// inside a body can stop at it even when a brace is left open.</summary>
+    /// <summary>Whether a declaration header starts a line here: a keyword that starts a declaration and nothing inside
+    /// a body, followed on its line by a type name or another such keyword. Recovery inside a body stops there even
+    /// when a brace is left open; elsewhere such a keyword is a word misused as a name.</summary>
+    private bool AtDeclarationLine =>
+        OnlyStartsADeclaration(Kind)
+        && (_pos == 0 || Previous.Kind == TokenKind.Newline)
+        && TokenAt(_pos + 1).Kind is var next
+        && (next is TokenKind.TypeIdentifier or TokenKind.Module || OnlyStartsADeclaration(next));
+
     private static bool OnlyStartsADeclaration(TokenKind kind) => kind is TokenKind.Pure or TokenKind.Contextual
         or TokenKind.Extern or TokenKind.Shape or TokenKind.Entity or TokenKind.Union or TokenKind.Public or TokenKind.Private;
 

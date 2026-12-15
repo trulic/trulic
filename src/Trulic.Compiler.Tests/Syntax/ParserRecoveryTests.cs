@@ -238,6 +238,28 @@ public class ParserRecoveryTests
         "4:11 expected an expression, found `*`",
         "4:15 expected `}` to close the block, found `private`",
         "8:12 expected a line break or `;` after the `let` binding, found `return`")]
+    [InlineData("""
+        module Test.R
+        pure F(n: Integer): Integer
+        {
+          let shape = n + 1
+          let b = shape * 2
+          return b
+        }
+        """,
+        "4:7 expected an identifier after `let` to name the binding, found `shape`",
+        "5:11 expected an expression, found `shape`")]
+    [InlineData("""
+        module Test.R
+        pure F(x: Integer): Integer
+        {
+          return x.
+            private
+          let a = * 2
+        }
+        """,
+        "5:5 expected a member name after `.`, found `private`",
+        "6:11 expected an expression, found `*`")]
     public void AStatementErrorInsideABrace_ResumesAtTheNextStatementOfItsBlock(string source, params string[] expected)
     {
         var errors = ParseErrors(source);
