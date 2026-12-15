@@ -20,6 +20,13 @@ public static partial class DocSystemBuilder
                 when HirBinder.Unwrap(statement) is BoundMatch match => match with { Arms = [.. match.Arms.Select(ReturnedValue)] },
             _ => null,
         };
+        if (returned is null && TwoWayReturn(body) is var (decision, whenTrue, otherwise))
+            return new DocRule.Conditional(
+                disclosure.Value(decision.Condition, [], ModuleScope.FormatExpression),
+                disclosure.Result(whenTrue, [], ModuleScope.FormatExpression),
+                disclosure.Result(otherwise, [], ModuleScope.FormatExpression),
+                Outcome(target, decision.Location, BranchSiteKind.If, 1),
+                Outcome(target, decision.Location, BranchSiteKind.If, 0));
         switch (returned is null ? null : HirBinder.Unwrap(returned))
         {
             case BoundConditional conditional:
@@ -64,6 +71,22 @@ public static partial class DocSystemBuilder
             default:
                 return new DocRule.Formula(disclosure.Result(returned!, [], ModuleScope.FormatExpression));
         }
+    }
+
+    /// <summary>The <c>if</c> and the two values of a body written <c>if (c) { return a } else { return b }</c> or
+    /// <c>if (c) { return a } return b</c>; null for any other body.</summary>
+    private static (BoundIf Decision, BoundExpr WhenTrue, BoundExpr Otherwise)? TwoWayReturn(BoundBlock body)
+    {
+        static BoundExpr? Returned(BoundBlock? block) =>
+            block is { Statements: [BoundReturn returned], Result: null } ? returned.Value : null;
+        return body switch
+        {
+            { Statements: [BoundIf { Else: { } otherwise } decision], Result: null }
+                when Returned(decision.Then) is { } whenTrue && Returned(otherwise) is { } value => (decision, whenTrue, value),
+            { Statements: [BoundIf { Else: null } decision, BoundReturn after], Result: null }
+                when Returned(decision.Then) is { } whenTrue => (decision, whenTrue, after.Value),
+            _ => null,
+        };
     }
 
     /// <summary>A statement <c>match</c> arm whose body only returns a value, with that value as its body.</summary>

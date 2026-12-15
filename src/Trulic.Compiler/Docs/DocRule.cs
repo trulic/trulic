@@ -20,7 +20,7 @@ public abstract record DocRule
         [property: Description("The returned expression as canonical source.")]
         DocValue Text) : DocRule;
 
-    [Description("A body that returns a conditional value expression (`when`/`otherwise`): its condition, its two results, and both outcomes.")]
+    [Description("A body that returns `condition ? whenTrue : whenFalse`, or an `if` that returns one of two values: its condition, its two results, and both outcomes.")]
     public sealed record Conditional(
         [property: Description("The condition, as canonical source.")]
         DocValue Condition,
@@ -41,7 +41,7 @@ public abstract record DocRule
         [property: Description("Every row the source writes, in source order, a row no run can reach included.")]
         IReadOnlyList<DocRuleRow> Rows) : DocRule;
 
-    [Description("A body that returns a match: its subject and its cases, in source order.")]
+    [Description("A body that returns a match, or is a statement `match`: its subject and its cases, in source order.")]
     public sealed record Cases(
         [property: Description("The value the cases match.")]
         DocValue Subject,

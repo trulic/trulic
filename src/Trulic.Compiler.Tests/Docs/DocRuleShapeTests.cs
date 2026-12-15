@@ -1,0 +1,108 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Docs;
+
+/// <summary>The rule a function body documents as, for each way the statement grammar writes a decision.</summary>
+public sealed class DocRuleShapeTests
+{
+    private const string Source = """
+        module Probe.Shapes
+
+        error E {
+          Off
+        }
+
+        pure IfElse(flag: Boolean): Integer
+          verify "v" {
+            (true) == 1
+            (false) == 2
+          }
+        {
+          if (flag) {
+            return 1
+          } else {
+            return 2
+          }
+        }
+
+        pure IfThenReturn(flag: Boolean): Integer
+          verify "v" {
+            (true) == 1
+            (false) == 2
+          }
+        {
+          if (flag) {
+            return 1
+          }
+          return 2
+        }
+
+        pure MatchWithReject(flag: Boolean): Integer
+          rejects E
+          verify "v" {
+            (true) == 1
+            (false) rejects E.Off
+          }
+        {
+          match flag {
+            true => return 1
+            false => reject E.Off
+          }
+        }
+
+        pure Chain(n: Integer): Integer
+          verify "v" {
+            (1) == 1
+            (2) == 2
+            (3) == 3
+          }
+        {
+          if (n == 1) {
+            return 1
+          } else if (n == 2) {
+            return 2
+          }
+          return 3
+        }
+        """;
+
+    private static DocRule? RuleOf(string name)
+    {
+        var module = TrulicParser.Parse(Source);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        return DocSystemBuilder.Build([module], analysis).System.Modules.Single().Functions.Single(f => f.Name == name).Rule;
+    }
+
+    [Theory]
+    [InlineData("IfElse", 13)]
+    [InlineData("IfThenReturn", 26)]
+    public void AnIfThatReturnsOneOfTwoValues_IsAConditional(string name, int ifLine)
+    {
+        var rule = Assert.IsType<DocRule.Conditional>(RuleOf(name));
+
+        Assert.Equal(new DocValue.Shown("flag", null), rule.Condition);
+        Assert.Equal(new DocValue.Shown("1", null), rule.Then);
+        Assert.Equal(new DocValue.Shown("2", null), rule.Else);
+        Assert.Equal((ifLine, 3, BranchSiteKind.If, 1), (rule.ThenOutcome.Line, rule.ThenOutcome.Column, rule.ThenOutcome.Kind, rule.ThenOutcome.Ordinal));
+        Assert.Equal((ifLine, 3, BranchSiteKind.If, 0), (rule.ElseOutcome.Line, rule.ElseOutcome.Column, rule.ElseOutcome.Kind, rule.ElseOutcome.Ordinal));
+    }
+
+    [Fact]
+    public void AStatementMatch_IsCases_WithEachReturnedValueAndEachOtherArmAsWritten()
+    {
+        var rule = Assert.IsType<DocRule.Cases>(RuleOf("MatchWithReject"));
+
+        Assert.Equal(["1", "reject E.Off"], rule.Arms.Select(arm => Assert.IsType<DocValue.Shown>(arm.Result).Text));
+    }
+
+    [Fact]
+    public void AnElseIfChain_IsSource()
+    {
+        Assert.IsType<DocRule.Source>(RuleOf("Chain"));
+    }
+}
