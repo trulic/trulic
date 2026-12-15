@@ -421,15 +421,18 @@ public class ExpressionParserTests
             d => Assert.Equal((8, 1), (d.Location.Line, d.Location.Column)));
     }
 
-    [Fact]
-    public void IfAsAValueWithADeclarationKeywordInItsCondition_IsTheSameOneError()
+    [Theory]
+    [InlineData("(shape)")]
+    [InlineData("(\n  shape\n  )")]
+    public void IfAsAValueWithADeclarationKeywordInItsCondition_IsTheSameOneError(string condition)
     {
         var (_, diagnostics) = TrulicParser.TryParse(
-            "module Test.If\npure F(n: Integer): Integer {\n  return if (shape) { 1 } else { 2 }\n}\n\npure G(): Integer {\n  return\n}\n");
+            "module Test.If\npure F(n: Integer): Integer {\n  return if " + condition + " { 1 } else { 2 }\n}\n\npure G(): Integer {\n  return\n}\n");
+        var shift = condition.Count(c => c == '\n');
 
         Assert.Collection(diagnostics,
             d => Assert.Equal((3, 10), (d.Location.Line, d.Location.Column)),
-            d => Assert.Equal((8, 1), (d.Location.Line, d.Location.Column)));
+            d => Assert.Equal((8 + shift, 1), (d.Location.Line, d.Location.Column)));
     }
 
     [Fact]

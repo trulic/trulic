@@ -1080,8 +1080,8 @@ public sealed partial class Parser
         }
     }
 
-    /// <summary>Advances past a bracketed group that starts at the current token. A group that a declaration keyword
-    /// interrupts, or that the input ends inside, does not close.</summary>
+    /// <summary>Advances past a bracketed group that starts at the current token, or returns false when the input
+    /// ends inside it.</summary>
     private bool TrySkipBalanced(TokenKind open, TokenKind close)
     {
         if (Kind != open)
@@ -1089,7 +1089,7 @@ public sealed partial class Parser
         var depth = 0;
         do
         {
-            if (Kind == TokenKind.Eof || (depth > 0 && AtDeclarationLine))
+            if (Kind == TokenKind.Eof)
                 return false;
             if (Kind == open)
                 depth++;

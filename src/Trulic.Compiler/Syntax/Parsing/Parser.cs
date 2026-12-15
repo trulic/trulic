@@ -720,7 +720,7 @@ public sealed partial class Parser
             else if (_tokens[i].Kind == TokenKind.RBrace && depth > 0)
                 depth--;
         }
-        while (Kind != TokenKind.Eof && !AtDeclarationLine)
+        while (Kind != TokenKind.Eof && !OnlyStartsADeclaration(Kind))
         {
             switch (Kind)
             {
@@ -773,11 +773,10 @@ public sealed partial class Parser
         or TokenKind.Extern or TokenKind.Public or TokenKind.Private
         || (token.Kind == TokenKind.Identifier && token.Value is "tag" or "projection");
 
-    /// <summary>Whether the current token starts a line with a keyword that can start a declaration and nothing
-    /// inside a body, so that recovery inside a body can stop there even when a brace is left open.</summary>
-    private bool AtDeclarationLine =>
-        (Kind is TokenKind.Pure or TokenKind.Contextual or TokenKind.Extern or TokenKind.Shape or TokenKind.Entity or TokenKind.Union)
-        && (_pos == 0 || Previous.Kind == TokenKind.Newline);
+    /// <summary>Whether <paramref name="kind"/> can start a declaration and nothing inside a body, so that recovery
+    /// inside a body can stop at it even when a brace is left open.</summary>
+    private static bool OnlyStartsADeclaration(TokenKind kind) => kind is TokenKind.Pure or TokenKind.Contextual
+        or TokenKind.Extern or TokenKind.Shape or TokenKind.Entity or TokenKind.Union or TokenKind.Public or TokenKind.Private;
 
     private static bool IsStatementStart(TokenKind kind) => kind is
         TokenKind.Let or TokenKind.Return or TokenKind.Reject or TokenKind.Emit or TokenKind.If or TokenKind.Match;

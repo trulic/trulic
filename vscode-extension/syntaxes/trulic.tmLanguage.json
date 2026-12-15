@@ -1885,8 +1885,8 @@
           }
         },
         {
-          "comment": "A rounding clause broken before its mode: `rounded` ends a line, after an operand or alone, and `HalfUp to 2` starts the next. After a keyword such as `return`, `rounded` is an ordinary name.",
-          "match": "(?:(?<=[\\w)\\]}])(?<!\\breturn|\\bemit|\\breject|\\bnot|\\bis|\\blet)\\s+|^\\s*)(rounded)\\s*(?=$|//)",
+          "comment": "A rounding clause broken before its mode: `rounded` ends a line after an operand, and `HalfUp to 2` starts the next. After a keyword such as `return`, or alone on its line, `rounded` is an ordinary name; the editor's semantic tokens settle that case.",
+          "match": "(?<=[\\w)\\]}])(?<!\\breturn|\\bemit|\\breject|\\bnot|\\bis|\\blet)\\s+(rounded)\\s*(?=$|//)",
           "captures": {
             "1": {
               "name": "keyword.operator.rounding.trulic"

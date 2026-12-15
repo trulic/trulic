@@ -658,17 +658,17 @@ describe("P10 — a rounding clause broken across lines and contextual rounding 
     },
   );
 
-  it.each([
-    ["alone on its line", ["  return 1 / 3", "    rounded", "    HalfUp to 2"]],
-    ["after a closing brace", ["  return match 1 { _ => 1 / 3 } rounded", "    HalfUp to 2"]],
-  ])("scopes `rounded` %s when the mode starts the next line", (_, lines) => {
-    const all = tokens((lines as string[]).join("\n"));
+  it("scopes `rounded` after a closing brace when the mode starts the next line", () => {
+    const all = tokens(["  return match 1 { _ => 1 / 3 } rounded", "    HalfUp to 2"].join("\n"));
     expect(scopeOf(all, "rounded")).toBe("keyword.operator.rounding.trulic");
     expect(scopeOf(all, "HalfUp")).toBe("support.constant.rounding-mode.trulic");
   });
 
-  it("leaves a name `rounded` at the end of a line an ordinary identifier", () => {
-    const all = tokens(["pure F(rounded: Integer): Integer {", "  return rounded", "}"].join("\n"));
+  it.each([
+    ["after `return`", ["pure F(rounded: Integer): Integer {", "  return rounded", "}"]],
+    ["alone on its line", ["pure F(rounded: Integer): Integer {", "  return", "    rounded", "}"]],
+  ])("leaves a name `rounded` %s at the end of a line an ordinary identifier", (_, lines) => {
+    const all = tokens((lines as string[]).join("\n"));
     expect(allScopesOn(all, "rounded")).not.toContain("keyword.operator.rounding.trulic");
   });
 

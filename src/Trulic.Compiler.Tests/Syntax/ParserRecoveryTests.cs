@@ -224,6 +224,20 @@ public class ParserRecoveryTests
         """,
         "4:12 expected `}` to close the block, found `pure`",
         "8:12 expected a line break or `;` after the `let` binding, found `return`")]
+    [InlineData("""
+        module Test.R
+        pure F(): Integer
+        {
+          let a = * 2
+
+        private pure G(): Integer
+        {
+          let b = 1 return b
+        }
+        """,
+        "4:11 expected an expression, found `*`",
+        "4:15 expected `}` to close the block, found `private`",
+        "8:12 expected a line break or `;` after the `let` binding, found `return`")]
     public void AStatementErrorInsideABrace_ResumesAtTheNextStatementOfItsBlock(string source, params string[] expected)
     {
         var errors = ParseErrors(source);
