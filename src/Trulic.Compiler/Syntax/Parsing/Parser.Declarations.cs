@@ -632,11 +632,12 @@ public sealed partial class Parser
             label = Advance().Value;
 
         if (label is not null && IsContextual("rejects")
-            && !Probe(() =>
+            && Probe(() =>
             {
+                var startPos = _pos;
                 _ = ParseExpr();
                 SkipNewlines();
-                return IsContextual("rejects");
+                return _pos == startPos + 1 && !IsContextual("rejects");
             }))
         {
             throw Error(

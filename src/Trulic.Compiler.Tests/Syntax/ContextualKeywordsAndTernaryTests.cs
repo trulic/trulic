@@ -916,6 +916,72 @@ public sealed class ContextualKeywordsAndTernaryTests
             """);
         var missingErr = Assert.Single(missingCondDiags, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Contains("expected a condition after the check label `allowed`", missingErr.Message, StringComparison.Ordinal);
+
+        // A syntax error inside a condition starting with `rejects` reports the expression diagnostic, not a missing condition.
+        var (_, nestedInCheckDiags) = TrulicParser.TryParse("""
+            module Probe.NestedInLabelCheck
+            error Bad { Fail }
+            pure F(rejects: Boolean, flag: Boolean): Boolean
+              check "allowed" rejects ? flag ? true : false : false rejects Bad.Fail
+            { return rejects; }
+            """);
+        var nestedErr = Assert.Single(nestedInCheckDiags, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("nested `? :` conditionals must be parenthesized", nestedErr.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DivisionByTernaryDivisor_SuggestsLocalGuardThatClearsTRULIC2053()
+    {
+        const string unguarded = """
+            module Probe.TernaryDivisor
+
+            error MathError {
+              DivideByZero
+            }
+
+            pure Div(gate: Boolean, left: Integer, right: Integer): Rational
+              rejects MathError
+              verify "divides" {
+                (true, 2, 5) == 5
+                (false, 2, 5) == 2
+              }
+            {
+              return 10 / (gate ? left : right);
+            }
+            """;
+
+        var (mod, parseDiags) = TrulicParser.TryParse(unguarded);
+        Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
+        var analysis = SemanticAnalyzer.Analyze([mod!]);
+        var err = Assert.Single(analysis.Diagnostics, d => d.Code == DiagnosticCodes.DivisionByZeroNotGuarded);
+        Assert.Contains("let d = gate ? left : right; if (d == 0) { reject MathError.DivideByZero; }", err.Help ?? "", StringComparison.Ordinal);
+        Assert.DoesNotContain("check gate ? left : right != 0", err.Help ?? "", StringComparison.Ordinal);
+
+        const string guarded = """
+            module Probe.TernaryDivisor
+
+            error MathError {
+              DivideByZero
+            }
+
+            pure Div(gate: Boolean, left: Integer, right: Integer): Rational
+              rejects MathError
+              verify "divides" {
+                (true, 2, 5) == 5
+                (false, 2, 5) == 2
+                (true, 0, 5) rejects MathError.DivideByZero
+              }
+            {
+              let d = gate ? left : right;
+              if (d == 0) { reject MathError.DivideByZero; }
+              return 10 / d;
+            }
+            """;
+
+        var (guardedMod, guardedParseDiags) = TrulicParser.TryParse(guarded);
+        Assert.DoesNotContain(guardedParseDiags, d => d.Severity == DiagnosticSeverity.Error);
+        var guardedAnalysis = SemanticAnalyzer.Analyze([guardedMod!]);
+        Assert.DoesNotContain(guardedAnalysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
     [Fact]
