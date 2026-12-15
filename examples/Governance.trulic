@@ -103,14 +103,14 @@ pure SanitizeForPublic(user: User): PublicProfile
   fulfills("PRIV-12")
   verify "Sanitize profile" {
     (User.Standard) is {
-      DisplayName: "Member",
-      EmailDomain: "***",
+      DisplayName: "Member"
+      EmailDomain: "***"
     }
   }
 {
   return PublicProfile {
-    Id: user.Id,
-    DisplayName: RedactName(user.FullName),
-    EmailDomain: RedactEmail(user.Email),
+    Id: user.Id
+    DisplayName: RedactName(user.FullName)
+    EmailDomain: RedactEmail(user.Email)
   }
 }

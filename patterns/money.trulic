@@ -62,14 +62,14 @@ pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
   }
   verify "different currency rejects" {
     (a: MoneyValue.TenUsd, b: MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch {
-      Expected: "USD",
-      Actual: "EUR",
+      Expected: "USD"
+      Actual: "EUR"
     }
   }
 {
   return MoneyValue {
-    Amount: a.Amount + b.Amount,
-    Currency: a.Currency,
+    Amount: a.Amount + b.Amount
+    Currency: a.Currency
   }
 }
 
@@ -82,14 +82,14 @@ pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue
   }
   verify "different currency rejects" {
     (a: MoneyValue.TenUsd, b: MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch {
-      Expected: "USD",
-      Actual: "EUR",
+      Expected: "USD"
+      Actual: "EUR"
     }
   }
 {
   return MoneyValue {
-    Amount: a.Amount - b.Amount,
-    Currency: a.Currency,
+    Amount: a.Amount - b.Amount
+    Currency: a.Currency
   }
 }
 
@@ -99,8 +99,8 @@ pure Multiply(money: MoneyValue, factor: Decimal): MoneyValue
   }
 {
   return MoneyValue {
-    Amount: money.Amount * factor,
-    Currency: money.Currency,
+    Amount: money.Amount * factor
+    Currency: money.Currency
   }
 }
 
@@ -113,14 +113,14 @@ pure LessThan(a: MoneyValue, b: MoneyValue): Boolean
   verify "orders by amount" {
     (a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd) == true
     (a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue {
-      Amount: 0.0,
-      Currency: "A",
+      Amount: 0.0
+      Currency: "A"
     }) == false
   }
   verify "different currency rejects" {
     (a: MoneyValue.TenUsd, b: MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch {
-      Expected: "USD",
-      Actual: "EUR",
+      Expected: "USD"
+      Actual: "EUR"
     }
   }
 {
@@ -134,14 +134,14 @@ pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean
   verify "orders by amount" {
     (a: MoneyValue.TenUsd, b: MoneyValue.UsdRefund) == true
     (a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue {
-      Amount: 0.0,
-      Currency: "A",
+      Amount: 0.0
+      Currency: "A"
     }) == false
   }
   verify "different currency rejects" {
     (a: MoneyValue.TenUsd, b: MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch {
-      Expected: "USD",
-      Actual: "EUR",
+      Expected: "USD"
+      Actual: "EUR"
     }
   }
 {
@@ -164,26 +164,26 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
   check weights.forall(x => x >= 0.0) rejects AllocationError.InvalidWeights("negative weight")
   verify "even three-way split gives the extra cent to the first part" {
     (MoneyValue.TenUsd, [1.0, 1.0, 1.0]) == [MoneyValue {
-      Amount: 3.34,
-      Currency: "USD",
+      Amount: 3.34
+      Currency: "USD"
     }, MoneyValue { Amount: 3.33, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }]
   }
   verify "largest remainder wins the leftover cent" {
     (MoneyValue.TenUsd, [1.0, 1.0, 7.0]) == [MoneyValue {
-      Amount: 1.11,
-      Currency: "USD",
+      Amount: 1.11
+      Currency: "USD"
     }, MoneyValue { Amount: 1.11, Currency: "USD" }, MoneyValue { Amount: 7.78, Currency: "USD" }]
   }
   verify "negative totals allocate symmetrically" {
     (MoneyValue.UsdRefund, [1.0, 1.0]) == [MoneyValue {
-      Amount: -1.25,
-      Currency: "USD",
+      Amount: -1.25
+      Currency: "USD"
     }, MoneyValue { Amount: -1.25, Currency: "USD" }]
   }
   verify "zero-weight parts get nothing" {
     (MoneyValue.TenUsd, [1.0, 0.0]) == [MoneyValue { Amount: 10.00, Currency: "USD" }, MoneyValue {
-      Amount: 0.00,
-      Currency: "USD",
+      Amount: 0.00
+      Currency: "USD"
     }]
   }
   verify "unusable weights reject" {
@@ -194,8 +194,8 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
     (MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0]) rejects AllocationError.OffGridTotal
     (MoneyValue { Amount: 0.015, Currency: "USD" }, [1.0]) rejects AllocationError.OffGridTotal
     (MoneyValue { Amount: 0.01, Currency: "USD" }, [1.0]) == [MoneyValue {
-      Amount: 0.01,
-      Currency: "USD",
+      Amount: 0.01
+      Currency: "USD"
     }]
   }
 {
@@ -211,13 +211,13 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
   // Pass 1: floor every part's exact share to the minor-unit grid.
   // `List.Repeat(_, 0)` seeds the fold with a typed empty list.
   let shares = weights.fold(List.Repeat(AllocationShare {
-    Index: 0,
-    Weight: 0.0,
-    BaseMinor: 0.0,
+    Index: 0
+    Weight: 0.0
+    BaseMinor: 0.0
   }, 0), acc => x => acc.add(AllocationShare {
-    Index: acc.Length,
-    Weight: x,
-    BaseMinor: totalMinor * x / weightSum rounded Floor to 0,
+    Index: acc.Length
+    Weight: x
+    BaseMinor: totalMinor * x / weightSum rounded Floor to 0
   }))
 
   // Pass 2: give the leftover minor units one each to the parts with the
@@ -229,8 +229,8 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
   let baseSum = shares.fold(0.0, acc => s => acc + s.BaseMinor)
   let leftover = totalMinor - baseSum
   return shares.map(s => MoneyValue {
-    Amount: (s.BaseMinor + (shares.fold(0.0, outranked => o => outranked + (totalMinor * o.Weight - o.BaseMinor * weightSum > totalMinor * s.Weight - s.BaseMinor * weightSum || totalMinor * o.Weight - o.BaseMinor * weightSum == totalMinor * s.Weight - s.BaseMinor * weightSum && o.Index < s.Index ? 1.0 : 0.0)) < leftover ? 1.0 : 0.0)) * minorUnit,
-    Currency: total.Currency,
+    Amount: (s.BaseMinor + (shares.fold(0.0, outranked => o => outranked + (totalMinor * o.Weight - o.BaseMinor * weightSum > totalMinor * s.Weight - s.BaseMinor * weightSum || totalMinor * o.Weight - o.BaseMinor * weightSum == totalMinor * s.Weight - s.BaseMinor * weightSum && o.Index < s.Index ? 1.0 : 0.0)) < leftover ? 1.0 : 0.0)) * minorUnit
+    Currency: total.Currency
   })
 }
 
@@ -240,8 +240,8 @@ pure AllocateEvenly(total: MoneyValue, parts: Integer): List<MoneyValue>
   check parts > 0 rejects AllocationError.InvalidWeights("no parts")
   verify "three-way split distributes the extra cent first" {
     (MoneyValue.TenUsd, 3) == [MoneyValue { Amount: 3.34, Currency: "USD" }, MoneyValue {
-      Amount: 3.33,
-      Currency: "USD",
+      Amount: 3.33
+      Currency: "USD"
     }, MoneyValue { Amount: 3.33, Currency: "USD" }]
   }
   verify "zero parts reject" {
@@ -274,8 +274,8 @@ pure AllocationDrift(total: MoneyValue, weights: List<Decimal>): Rational
   verify "off-grid total rejects" {
     (MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0]) rejects AllocationError.OffGridTotal
     (MoneyValue {
-      Amount: 1.0 / 3.0,
-      Currency: "USD",
+      Amount: 1.0 / 3.0
+      Currency: "USD"
     }, [-1.0]) rejects AllocationError.InvalidWeights("negative weight")
   }
 {

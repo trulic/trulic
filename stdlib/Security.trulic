@@ -96,12 +96,12 @@ public extern Pbkdf2(
   }
   verify "parameter floors reject" {
     ("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256) rejects SecurityError.WeakSalt {
-      ActualLength: 4,
-      MinimumLength: 8,
+      ActualLength: 4
+      MinimumLength: 8
     }
     ("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256) rejects SecurityError.WeakIterations {
-      Actual: 99999,
-      Minimum: 100000,
+      Actual: 99999
+      Minimum: 100000
     }
   }
 
@@ -125,12 +125,12 @@ public extern Pbkdf2Bytes(
   }
   verify "parameter floors reject" {
     ("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256) rejects SecurityError.WeakSalt {
-      ActualLength: 4,
-      MinimumLength: 8,
+      ActualLength: 4
+      MinimumLength: 8
     }
     ("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256) rejects SecurityError.WeakIterations {
-      Actual: 99999,
-      Minimum: 100000,
+      Actual: 99999
+      Minimum: 100000
     }
   }
 

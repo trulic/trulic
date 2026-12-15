@@ -289,7 +289,7 @@ internal sealed partial class TreeDocBuilder
     private Doc BuildInitBlock(SyntaxNode init)
     {
         var fields = init.ChildNodes(SyntaxKind.FieldAssignment)
-            .Select(f => Member(f, () => Doc.Concat(BuildFieldAssignment(f), T(","))))
+            .Select(f => Member(f, () => BuildFieldAssignment(f)))
             .ToList();
         return BracedMembers(T("init"), SelfLine(init), fields, Closing(init));
     }

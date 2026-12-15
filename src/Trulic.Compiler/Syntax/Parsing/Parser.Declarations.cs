@@ -1586,7 +1586,7 @@ public sealed partial class Parser
             node.Retag(SyntaxKind.IsPatternExpectation);
             Advance();
             SkipNewlines();
-            InPatternContext(() => _ = ParseCommaSepTrailing(ParseVerifyPatternItem, TokenKind.RBrace));
+            InPatternContext(() => _ = ParseMemberSepTrailing(ParseVerifyPatternItem, TokenKind.RBrace));
             SkipNewlines();
             Expect(TokenKind.RBrace, "to close the `is` pattern");
             return;
@@ -1689,7 +1689,7 @@ public sealed partial class Parser
         Advance(); // {
         SkipNewlines();
         var entryCount = InPatternContext(
-            () => ParseCommaSepTrailing(ParseNestedEntry, TokenKind.RBrace));
+            () => ParseMemberSepTrailing(ParseNestedEntry, TokenKind.RBrace));
         SkipNewlines();
         Expect(TokenKind.RBrace, "to close the nested field expectation");
 
@@ -2008,7 +2008,7 @@ public sealed partial class Parser
         }
         Advance(); // {
         SkipNewlines();
-        var fieldCount = ParseCommaSepTrailing(() => _ = ParseFieldAssignmentInternal(), TokenKind.RBrace);
+        var fieldCount = ParseMemberSepTrailing(() => _ = ParseFieldAssignmentInternal(), TokenKind.RBrace);
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the `init` record");
         if (fieldCount == 0)
@@ -2345,7 +2345,7 @@ public sealed partial class Parser
             AdvanceContextual(TokenKind.With); // with
             Expect(TokenKind.LBrace, "after `with` to open the field updates");
             SkipNewlines();
-            var updateCount = ParseCommaSepTrailing(() => _ = ParseFieldAssignmentInternal(), TokenKind.RBrace);
+            var updateCount = ParseMemberSepTrailing(() => _ = ParseFieldAssignmentInternal(), TokenKind.RBrace);
             SkipNewlines();
             Expect(TokenKind.RBrace, "to close the `with` updates");
             emptyWith = updateCount == 0;

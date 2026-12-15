@@ -107,7 +107,7 @@ pure Accumulate(acc: Map<String, Integer>, row: MediaImpression): Map<String, In
 pure Totals(rows: List<MediaImpression>): Map<String, Integer>
   verify "sums the two spellings into one entry" {
     ([Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]) == Map<String, Integer> {
-      "aftonbladet.se": 100,
+      "aftonbladet.se": 100
     }
   }
   verify "drops the rows that do not count" {

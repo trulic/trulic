@@ -120,16 +120,16 @@ contextual CreateAuditStamp(userId: UserId): String
 pure FirstPage(products: List<Product>): Page<Product>
   verify "First page envelope" {
     ([Product.Widget]) is {
-      PageNumber: 1,
-      PageSize: 50,
-      TotalCount: 1,
+      PageNumber: 1
+      PageSize: 50
+      TotalCount: 1
     }
   }
 {
   return Page<Product> {
-    Items: products,
-    PageNumber: 1,
-    PageSize: 50,
-    TotalCount: products.Length,
+    Items: products
+    PageNumber: 1
+    PageSize: 50
+    TotalCount: products.Length
   }
 }

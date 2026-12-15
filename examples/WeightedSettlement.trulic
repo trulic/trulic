@@ -44,7 +44,7 @@ pure Entitlement(total: Money, weight: Rational, totalWeight: Rational): Rationa
   }
   verify "variable divisor" forall (total, weight, totalWeight) {
     (total, weight, totalWeight) is {
-      it(total, weight, totalWeight) * totalWeight == total * weight,
+      it(total, weight, totalWeight) * totalWeight == total * weight
     }
   }
 {
@@ -58,9 +58,9 @@ pure Allocate(total: Money, firstWeight: Rational, secondWeight: Rational): Sett
   check secondWeight >= 0.0 rejects AllocationError.NegativeWeight("2nd")
   verify "weighted settlement and final balance" {
     (10.0, firstWeight: 1.0, secondWeight: 2.0) is {
-      First: 3.33,
-      Second: 6.67,
-      ExactFirst: 10.0 / 3.0,
+      First: 3.33
+      Second: 6.67
+      ExactFirst: 10.0 / 3.0
     }
     (0.01, firstWeight: 1.0, secondWeight: 1.0) is { First: 0.0, Second: 0.01, ExactFirst: 0.005 }
     (0.0, firstWeight: 1.0, secondWeight: 1.0) is { First: 0.0, Second: 0.0, ExactFirst: 0.0 }
@@ -109,26 +109,26 @@ pure AllocateStored(request: AllocationRequest): StoredSettlement
   rejects AllocationError
   verify "storage boundary" {
     (AllocationRequest { Total: 10.0, FirstWeight: 0.1, SecondWeight: 0.2 }) is {
-      First: 3.33,
-      Second: 6.67,
-      ExactFirst: 10.0 / 3.0,
+      First: 3.33
+      Second: 6.67
+      ExactFirst: 10.0 / 3.0
     }
     (AllocationRequest {
-      Total: 10.0,
-      FirstWeight: -1.0,
-      SecondWeight: 2.0,
+      Total: 10.0
+      FirstWeight: -1.0
+      SecondWeight: 2.0
     }) rejects AllocationError.NegativeWeight("1st")
     (AllocationRequest {
-      Total: 10.0,
-      FirstWeight: 0.0,
-      SecondWeight: 0.0,
+      Total: 10.0
+      FirstWeight: 0.0
+      SecondWeight: 0.0
     }) rejects AllocationError.ZeroWeight
   }
 {
   let settled = Allocate(request.Total, request.FirstWeight, request.SecondWeight)
   return StoredSettlement {
-    First: ToStorage(settled.First),
-    Second: ToStorage(settled.Second),
-    ExactFirst: settled.ExactFirst,
+    First: ToStorage(settled.First)
+    Second: ToStorage(settled.Second)
+    ExactFirst: settled.ExactFirst
   }
 }

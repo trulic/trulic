@@ -211,4 +211,46 @@ public sealed class StatementAndItemListSeparatorTests
 
             """, Formatter.FormatOrThrow(source, new FormattingOptions(100, IndentStyle.Spaces2)), StringComparer.Ordinal);
     }
+
+    [Fact]
+    public void InitWithAndIsListsOnSeparateLines_NeedNoCommas_AndFixKeepsThem()
+    {
+        const string source = """
+            module Probe.Lists
+
+            union Tick {
+              Added(Amount: Integer)
+            }
+
+            shape Tally {
+              Count: Integer
+              Sum: Integer
+
+              transitions {
+                init {
+                  Count: 0
+                  Sum: 0
+                }
+
+                Tick {
+                  Added evt: _ => with {
+                    Count: Count + 1
+                    Sum: Sum + evt.Amount
+                  }
+                }
+
+                verify "adds each tick" {
+                  [Tick.Added { Amount: 2 }, Tick.Added { Amount: 3 }] is {
+                    Count: 2
+                    Sum: 5
+                  }
+                }
+              }
+            }
+
+            """;
+
+        _ = Module(source);
+        Assert.Equal(source, Formatter.FormatOrThrow(source, new FormattingOptions(100, IndentStyle.Spaces2)), StringComparer.Ordinal);
+    }
 }

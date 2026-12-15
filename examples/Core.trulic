@@ -130,8 +130,8 @@ entity Order : Billable {
     AddItem(item: LineItem): Draft => unchanged
       check Items.Length < 10 rejects OrderError.TooManyItems { Current: Items.Length + 1, Max: 10 }
       with {
-        Items: Items.add(item),
-        Total: Total + item.UnitPrice * item.Quantity,
+        Items: Items.add(item)
+        Total: Total + item.UnitPrice * item.Quantity
       }
 
     MarkPriority: [Draft, Confirmed] => unchanged
@@ -155,16 +155,16 @@ entity Order : Billable {
 
     verify "lifecycle transitions" {
       AddItem(Order.Draft, LineItem.Standard) is {
-        Items.Length: 2,
-        Total: > 30.00,
-        Items.contains(LineItem.Standard),
+        Items.Length: 2
+        Total: > 30.00
+        Items.contains(LineItem.Standard)
       }
       AddItem(Order.Draft with {
-        Items: List.Repeat(LineItem.Standard, 10),
+        Items: List.Repeat(LineItem.Standard, 10)
       }, LineItem.Standard) rejects OrderError.TooManyItems { Current: 11, Max: 10 }
       MarkPriority(Order.Draft) is {
-        Flags.Priority: true,
-        Flags.GiftWrap: false,
+        Flags.Priority: true
+        Flags.GiftWrap: false
       }
       Confirm(Order.Draft) is { Status: OrderStatus.Confirmed }
       Pay(Order.Confirmed, 20.00) is { Status: OrderStatus.Paid }
@@ -172,7 +172,7 @@ entity Order : Billable {
       Ship(Order.Paid) is { Status: OrderStatus.Shipped }
       Ship(Order.Draft) rejects NotAllowed
       Cancel(Order.Draft, "customer request") is {
-        Status: OrderStatus.Cancelled("customer request"),
+        Status: OrderStatus.Cancelled("customer request")
       }
     }
   }
