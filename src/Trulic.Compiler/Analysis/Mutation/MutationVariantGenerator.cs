@@ -590,7 +590,8 @@ internal static class MutationVariantGenerator
                 AddConditionNegation(ctx, HirBinder.Unwrap(branch.Condition), targetFqn);
                 break;
             case BoundConditional branch:
-                AddConditionNegation(ctx, HirBinder.Unwrap(branch.Condition), targetFqn);
+                AddConditionNegation(ctx, HirBinder.Unwrap(branch.Condition), targetFqn,
+                    isTernary: branch.Syntax.Kind == SyntaxKind.TernaryExpression);
                 break;
             case BoundLiteral literal:
                 if (!ctx.Claimed.Contains(literal))
@@ -1157,13 +1158,15 @@ internal static class MutationVariantGenerator
         }
     }
 
-    private static void AddConditionNegation(Context ctx, BoundExpr condition, string targetFqn)
+    private static void AddConditionNegation(Context ctx, BoundExpr condition, string targetFqn, bool isTernary = false)
     {
         if (HoldsAConditionEdit(condition)) return;
         var negated = new BoundUnary(Synthesis.NoSyntax, null, "!", condition) { Synthesized = true };
+        var originalLabel = isTernary ? $"{AstShape.Format(condition)} ? …" : $"if ({AstShape.Format(condition)})";
+        var mutatedLabel = isTernary ? $"{AstShape.Format(negated)} ? …" : $"if ({AstShape.Format(negated)})";
         Emit(ctx, condition, negated, MutationOp.ConditionNegation, targetFqn,
-            $"if ({AstShape.Format(condition)})",
-            $"if ({AstShape.Format(negated)})",
+            originalLabel,
+            mutatedLabel,
             edit: source => source.Negate(condition));
     }
 

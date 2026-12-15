@@ -27,15 +27,20 @@ _Project: `src/Trulic.Compiler`_
 The verify rows a function owes of its own: one for a public function,
 none for a private one.
 
-**Rule:** `if (isPublic) { 1 } else { 0 }`
+**Rule:** conditional
+
+| when | result | shown by |
+|---|---|---|
+| `isPublic` | `1` | ["Own rows before the run", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/1), ["Own rows before the run", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/2), ["Own rows before the run", row 3](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/3), ["Own rows per visibility", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/OwnRowsOwed/verify/1/row/1) |
+| _otherwise_ | `0` | ["Own rows before the run", row 4](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/4), ["Own rows before the run", row 5](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/5), ["Own rows per visibility", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/OwnRowsOwed/verify/1/row/2) |
 
 **Called by Trulic functions:** [Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a756467654f776e526f7773)
 
 **Verified behaviors:**
 
 - **Own rows per visibility** _[verified]_ — listed examples checked
-  - `true` == 1
-  - `false` == 0
+  - <a id="/functions/OwnRowsOwed/verify/1/row/1"></a>`true` == 1
+  - <a id="/functions/OwnRowsOwed/verify/1/row/2"></a>`false` == 0
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -68,11 +73,11 @@ rows of its own than it owes has nothing guarding it.
 **Verified behaviors:**
 
 - **Own rows before the run** _[verified]_ — listed examples checked
-  - `(true, 0)` == HappyPathObligation.MissingHappyPath
-  - `(true, 1)` == HappyPathObligation.Satisfied
-  - `(true, 3)` == HappyPathObligation.Satisfied
-  - `(false, 0)` == HappyPathObligation.Satisfied
-  - `(false, 2)` == HappyPathObligation.Satisfied
+  - <a id="/functions/JudgeOwnRows/verify/1/row/1"></a>`(true, 0)` == HappyPathObligation.MissingHappyPath
+  - <a id="/functions/JudgeOwnRows/verify/1/row/2"></a>`(true, 1)` == HappyPathObligation.Satisfied
+  - <a id="/functions/JudgeOwnRows/verify/1/row/3"></a>`(true, 3)` == HappyPathObligation.Satisfied
+  - <a id="/functions/JudgeOwnRows/verify/1/row/4"></a>`(false, 0)` == HappyPathObligation.Satisfied
+  - <a id="/functions/JudgeOwnRows/verify/1/row/5"></a>`(false, 2)` == HappyPathObligation.Satisfied
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

@@ -28,6 +28,12 @@ public sealed partial class Parser
 
     private int _armPatternDepth;
 
+    private bool _canFollowWithMatchGuard;
+
+    private int[]? _matchingDelimiters;
+
+    private int _verifyBlockDepth;
+
     private string? _bindingPatternRole;
 
     private int _lastErrorPos = -1;
@@ -232,6 +238,60 @@ public sealed partial class Parser
         return token;
     }
 
+    private Token AdvanceContextual(TokenKind contextualKind)
+    {
+        var token = _tokens[_pos];
+        if (_pos < _tokens.Count - 1)
+        {
+            _cst.Token(_pos, contextualKind);
+            _pos++;
+        }
+        return token;
+    }
+
+    private bool IsContextual(string word, int offset = 0)
+    {
+        var tok = offset == 0 ? Current : Peek(offset);
+        return tok.Kind == TokenKind.Identifier && tok.Value == word;
+    }
+
+    private bool MatchContextual(string word, TokenKind contextualKind)
+    {
+        if (!IsContextual(word))
+            return false;
+        AdvanceContextual(contextualKind);
+        return true;
+    }
+
+    private Token ExpectContextual(string word, TokenKind contextualKind, string context, string? help = null)
+    {
+        if (IsContextual(word))
+            return AdvanceContextual(contextualKind);
+
+        throw Error(
+            $"expected {Describe(contextualKind)} {context}, found {DescribeActual(Current)}",
+            Current,
+            label: $"expected {Describe(contextualKind)} here",
+            help: help,
+            expected: [contextualKind.ToString()]);
+    }
+
+    private bool NextPastNewlinesIsContextual(string word)
+    {
+        var i = _pos;
+        while (TokenAt(i).Kind == TokenKind.Newline)
+            i++;
+        var tok = TokenAt(i);
+        return tok.Kind == TokenKind.Identifier && tok.Value == word;
+    }
+
+    private ParseFailureException ItCannotBeBinderError(Token at) =>
+        Error(
+            "`it` names the verification subject inside `verify` blocks and cannot be used as a binding name",
+            at,
+            label: "`it` is reserved for the subject inside `verify`",
+            help: "choose another binding name inside the `verify` block; `it` always refers to the subject under test");
+
     /// <summary>Opens a node of the lossless tree; disposing the scope closes it, and every node opened
     /// inside it, so a parse failure unwinding through a production still leaves the tree balanced.</summary>
     private NodeScope Node(SyntaxKind kind)
@@ -433,6 +493,26 @@ public sealed partial class Parser
         }
     }
 
+    /// <summary>Runs <paramref name="probe"/> speculatively without recording diagnostics, and always rewinds.</summary>
+    private bool Probe(Func<bool> probe)
+    {
+        var mark = Mark();
+        _speculationDepth++;
+        try
+        {
+            return probe();
+        }
+        catch (ParseFailureException)
+        {
+            return false;
+        }
+        finally
+        {
+            _speculationDepth--;
+            Reset(mark);
+        }
+    }
+
     private void InArmPattern(Action production)
     {
         _armPatternDepth++;
@@ -488,6 +568,19 @@ public sealed partial class Parser
         }
     }
 
+    private void InVerifyBlock(Action production)
+    {
+        _verifyBlockDepth++;
+        try
+        {
+            production();
+        }
+        finally
+        {
+            _verifyBlockDepth--;
+        }
+    }
+
     private void SyncToDeclaration()
     {
         var depth = 0;
@@ -502,7 +595,7 @@ public sealed partial class Parser
                     depth--;
                     break;
                 default:
-                    if (depth <= 0 && IsDeclarationStart(Kind))
+                    if (depth <= 0 && IsDeclarationStart(Current))
                         return;
                     break;
             }
@@ -560,10 +653,11 @@ public sealed partial class Parser
         }
     }
 
-    private static bool IsDeclarationStart(TokenKind kind) => kind is
+    private static bool IsDeclarationStart(Token token) => token.Kind is
         TokenKind.Type or TokenKind.Trait or TokenKind.Union or TokenKind.Enum or TokenKind.Error
         or TokenKind.Entity or TokenKind.Shape or TokenKind.Pure or TokenKind.Contextual
-        or TokenKind.Extern or TokenKind.Public or TokenKind.Private or TokenKind.Tag or TokenKind.Projection;
+        or TokenKind.Extern or TokenKind.Public or TokenKind.Private
+        || (token.Kind == TokenKind.Identifier && token.Value is "tag" or "projection");
 
     private static bool IsStatementStart(TokenKind kind) => kind is
         TokenKind.Let or TokenKind.Return or TokenKind.Reject or TokenKind.Emit or TokenKind.If;
@@ -599,6 +693,7 @@ public sealed partial class Parser
     internal static string Describe(TokenKind kind) => kind switch
     {
         TokenKind.Semicolon => "`;`",
+        TokenKind.Question => "`?`",
         TokenKind.Colon => "`:`",
         TokenKind.Comma => "`,`",
         TokenKind.Dot => "`.`",

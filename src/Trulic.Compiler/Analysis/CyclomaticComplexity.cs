@@ -108,7 +108,7 @@ public static class CyclomaticComplexity
                         ? ComputeNodeComplexity(ifStmt.ElseBlock, analysis)
                         : ComputeNodeComplexity(ifStmt.ElseIf, analysis));
 
-            case IfExpressionSyntax ifExpr:
+            case ConditionalExpressionSyntax ifExpr:
                 return 1
                     + (ifExpr.Condition is null ? 0 : CountBranchingInCondition(ifExpr.Condition, analysis))
                     + ComputeNodeComplexity(ifExpr.ThenBranch, analysis)

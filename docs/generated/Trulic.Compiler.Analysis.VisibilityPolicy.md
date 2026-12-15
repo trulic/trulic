@@ -52,16 +52,21 @@ Whether the host can name the emitted declaration.
 
 The accessibility keyword of the emitted declaration.
 
-**Rule:** `if (EmitsPublic(value)) { "public" } else { "internal" }`
+**Rule:** conditional
+
+| when | result | shown by |
+|---|---|---|
+| `EmitsPublic(value)` | `"public"` | ["emitted accessibility", row 1](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/1) |
+| _otherwise_ | `"internal"` | ["emitted accessibility", row 2](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/2), ["emitted accessibility", row 3](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/3) |
 
 **Calls:** [Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/456d6974735075626c6963)
 
 **Verified behaviors:**
 
 - **emitted accessibility** _[verified]_ — listed examples checked
-  - `DeclarationVisibility.Public` == "public"
-  - `DeclarationVisibility.Internal` == "internal"
-  - `DeclarationVisibility.Private` == "internal"
+  - <a id="/functions/CSharpAccessibility/verify/1/row/1"></a>`DeclarationVisibility.Public` == "public"
+  - <a id="/functions/CSharpAccessibility/verify/1/row/2"></a>`DeclarationVisibility.Internal` == "internal"
+  - <a id="/functions/CSharpAccessibility/verify/1/row/3"></a>`DeclarationVisibility.Private` == "internal"
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

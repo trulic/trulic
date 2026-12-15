@@ -115,6 +115,8 @@ public sealed partial class Parser
 
         var name = Expect(TokenKind.Identifier, "after `let` to name the binding",
             help: "bindings are written `let name = value;`");
+        if (_verifyBlockDepth > 0 && name.Value == "it")
+            throw ItCannotBeBinderError(name);
 
         if (Kind == TokenKind.Colon)
         {
@@ -151,8 +153,23 @@ public sealed partial class Parser
 
     private void ParseExpressionStatement()
     {
+        var startToken = Current;
+        var startPos = _pos;
+        var isCheck = IsContextual("check");
+        var isRejects = !isCheck && IsContextual("rejects");
         using var node = Node(SyntaxKind.ExpressionStatement);
         _ = ParseExpr();
+        if ((isCheck || isRejects)
+            && Kind is not (TokenKind.Semicolon or TokenKind.Comma or TokenKind.Newline or TokenKind.RBrace or TokenKind.Eof)
+            && (_pos == startPos + 1 || IsContextual("rejects") || IsContextual("because")))
+        {
+            throw Error(
+                $"expected a statement, found {DescribeActual(startToken)}",
+                startToken,
+                help: isCheck
+                    ? "`check` clauses appear after the function signature, before the body — they are not statements"
+                    : "`rejects` is declared on the function signature, not inside the body");
+        }
     }
 
     private void ExpectElseBranch()

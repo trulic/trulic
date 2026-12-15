@@ -165,8 +165,8 @@ describe("keyword highlighting", () => {
     expect(keywordTexts).toContain("table");
   });
 
-  it("highlights the 'it' subject keyword (ADR-0012)", () => {
-    const lines = tokenize("    it(a, b) == it(b, a)");
+  it("highlights the 'it' subject keyword inside a verify block (ADR-0012)", () => {
+    const lines = tokenize('verify "commutes" forall (a, b) {\n  it(a, b) == it(b, a)\n}');
     const subjectTexts = lines
       .flat()
       .filter((t) => t.scopes.some((s) => s.startsWith("variable.language")))

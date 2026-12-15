@@ -145,8 +145,8 @@ public class DocSnippetGateTests
         Assert.True(snippet.DeclaresRows, $"A `{keyword}` row is not read as a row.");
 
         var carried = Lexer.Tokenize(snippet.Code).Tokens
-            .Select(token => token.Kind)
-            .Where(RowBearingBlocks.TokenKinds.Contains)
+            .Select(RowBearingBlocks.RowBearingKind)
+            .OfType<TokenKind>()
             .Distinct()
             .ToList();
 
@@ -154,7 +154,7 @@ public class DocSnippetGateTests
         // both keywords; every other kind carries its own alone.
         var expected = keyword == "forall"
             ? new[] { TokenKind.Verify, TokenKind.Forall }
-            : new[] { Token.Keywords[keyword] };
+            : new[] { Token.Keywords.TryGetValue(keyword, out var k) ? k : Token.ContextualKeywords[keyword] };
         Assert.Equal(expected, carried);
     }
 

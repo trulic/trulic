@@ -147,6 +147,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.ScalarFieldPattern",
         "docs/language-reference.md#Docs.SlotCaseNamed",
         "docs/language-reference.md#Docs.Tender",
+        "docs/language-reference.md#Docs.TernaryConditional",
         "docs/language-reference.md#Docs.Traceability",
         "docs/language-reference.md#Docs.TraitJoin",
         "docs/language-reference.md#Docs.TypeCases",
@@ -409,6 +410,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.ScalarFieldPattern", 3),
         ("docs/language-reference.md#Docs.SlotCaseNamed", 1),
         ("docs/language-reference.md#Docs.Tender", 3),
+        ("docs/language-reference.md#Docs.TernaryConditional", 2),
         ("docs/language-reference.md#Docs.Traceability", 6),
         ("docs/language-reference.md#Docs.TraitJoin", 2),
         // §3.6.1's type cases (#744 with #1241, D8): three command rows and

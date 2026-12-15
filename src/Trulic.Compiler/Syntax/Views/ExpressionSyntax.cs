@@ -290,21 +290,52 @@ public sealed class PathSegmentSyntax : SyntaxView
     public SyntaxView? Index => ValueAt(0);
 }
 
+/// <summary>A conditional value expression: <c>condition ? a : b</c> or <c>if (c) { a } else { b }</c>.</summary>
+public abstract class ConditionalExpressionSyntax : ExpressionSyntax
+{
+    private protected ConditionalExpressionSyntax(SyntaxNode node) : base(node) { }
+
+    public abstract SyntaxView? Condition { get; }
+
+    public abstract SyntaxView? ThenBranch { get; }
+
+    public abstract SyntaxView? ElseBranch { get; }
+
+    /// <summary>The unique token location that keys this conditional's decision site
+    /// (<c>if</c> for an <c>if</c>-expression, <c>?</c> for a ternary).</summary>
+    public virtual SourceLocation DecisionLocation => Location;
+}
+
 /// <summary><c>if (c) { a } else { b }</c>.</summary>
-public sealed class IfExpressionSyntax : ExpressionSyntax
+public sealed class IfExpressionSyntax : ConditionalExpressionSyntax
 {
     internal IfExpressionSyntax(SyntaxNode node) : base(node) { }
 
-    public SyntaxView? Condition => ValueAt(0);
+    public override SyntaxView? Condition => ValueAt(0);
 
-    public SyntaxView? ThenBranch => ValueAt(1);
+    public override SyntaxView? ThenBranch => ValueAt(1);
 
     /// <summary>The value of the <c>else</c> branch; for <c>else if</c>, the inner
     /// <see cref="IfExpressionSyntax"/>.</summary>
-    public SyntaxView? ElseBranch => Child(SyntaxKind.ElseExpressionClause) is { } clause ? ValueAt(clause, 0) : null;
+    public override SyntaxView? ElseBranch => Child(SyntaxKind.ElseExpressionClause) is { } clause ? ValueAt(clause, 0) : null;
 
     public bool IsElseIf =>
         Child(SyntaxKind.ElseExpressionClause) is { } clause && clause.ChildToken(TokenKind.LBrace) is null;
+}
+
+/// <summary><c>condition ? whenTrue : whenFalse</c>.</summary>
+public sealed class TernaryExpressionSyntax : ConditionalExpressionSyntax
+{
+    internal TernaryExpressionSyntax(SyntaxNode node) : base(node) { }
+
+    public override SyntaxView? Condition => ValueAt(0);
+
+    public override SyntaxView? ThenBranch => ValueAt(1);
+
+    public override SyntaxView? ElseBranch => ValueAt(2);
+
+    public override SourceLocation DecisionLocation =>
+        Token(TokenKind.Question)?.Location ?? Location;
 }
 
 /// <summary><c>match subject { arms }</c>.</summary>

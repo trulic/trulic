@@ -137,6 +137,8 @@ internal sealed partial class TreeDocBuilder
                 return T(TypeText(node.ChildNode(SyntaxKind.TypeReference)!));
             case SyntaxKind.IfExpression:
                 return BuildIfExpression(node);
+            case SyntaxKind.TernaryExpression:
+                return BuildTernaryExpression(node);
             case SyntaxKind.ListExpression:
             case SyntaxKind.ListPattern:
                 var elements = node.ChildNodes().Select(Expr).ToList();
@@ -221,6 +223,20 @@ internal sealed partial class TreeDocBuilder
     private Doc ConstructFields(SyntaxNode list) =>
         BraceFields(list.ChildNodes().Select(BuildFieldAssignment).ToList(), HasTrailingComma(list, TokenKind.RBrace));
 
+    private Doc BuildTernaryExpression(SyntaxNode ternary)
+    {
+        var nodes = ternary.ChildNodes().ToList();
+        return Doc.Concat(
+            TernaryPart(nodes[0]),
+            T(" ? "),
+            TernaryPart(nodes[1]),
+            T(" : "),
+            TernaryPart(nodes[2]));
+    }
+
+    private Doc TernaryPart(SyntaxNode part) =>
+        ParenIf(part, Unwrap(part).Kind is SyntaxKind.TernaryExpression or SyntaxKind.RoundedExpression or SyntaxKind.LambdaExpression);
+
     private Doc BuildIfExpression(SyntaxNode ife)
     {
         var nodes = ife.ChildNodes().ToList();
@@ -302,15 +318,103 @@ internal sealed partial class TreeDocBuilder
     private Doc BuildMatchArm(SyntaxNode arm, bool elideBlock = false)
     {
         var nodes = arm.ChildNodes().ToList();
-        var head = BuildPattern(nodes[0]);
-        var guard = arm.ChildNode(SyntaxKind.GuardClause) is { } g
-            ? Doc.Concat(T(" when "), Expr(g.ChildNodes().Single()))
-            : Doc.Nil;
+        var guardClause = arm.ChildNode(SyntaxKind.GuardClause);
+        var head = BuildArmPattern(nodes[0], hasGuard: guardClause is not null);
+        Doc guard;
+        if (guardClause is not null)
+        {
+            var guardExpr = guardClause.ChildNodes().Single();
+            var wrapGuard = EndsWithUnpayloadedWhenBinder(nodes[0])
+                && FirstEmittedToken(guardExpr)?.Kind is TokenKind.Minus or TokenKind.LBracket;
+            guard = wrapGuard
+                ? Doc.Concat(T(" when ("), Expr(guardExpr), T(")"))
+                : Doc.Concat(T(" when "), Expr(guardExpr));
+        }
+        else
+        {
+            guard = Doc.Nil;
+        }
         var body = nodes[nodes.Count - 1];
         var bodyDoc = body.Kind != SyntaxKind.Block ? Doc.Concat(T(" "), BuildStatement(body, semicolon: false))
             : elideBlock ? T(" { … }")
             : Doc.Concat(T(" "), BuildBlock(body));
         return Doc.Concat(head, guard, T(" =>"), bodyDoc);
+    }
+
+    private Doc BuildArmPattern(SyntaxNode pattern, bool hasGuard)
+    {
+        if (IsRedacted(pattern))
+            return T(DocRedaction.Placeholder);
+        var unwrapped = Unwrap(pattern);
+        if (IsRedacted(unwrapped))
+            return T(DocRedaction.Placeholder);
+        if (!hasGuard
+            && unwrapped.Kind == SyntaxKind.BoundCasePattern
+            && unwrapped.ChildToken(TokenKind.Identifier)?.Value == "when"
+            && EmittedBindingPayload(unwrapped).Args is { } args
+            && !ArgListHasPayloadMarker(args))
+        {
+            return Doc.Concat(T("("), BuildPattern(unwrapped), T(")"));
+        }
+        return BuildPattern(pattern);
+    }
+
+    private static (SyntaxNode? Args, SyntaxNode? Fields) EmittedBindingPayload(SyntaxNode binding)
+    {
+        if (binding.ChildNode(SyntaxKind.ArgumentList) is { } args)
+            return (args, null);
+        if (binding.ChildNode(SyntaxKind.ConstructFieldList) is { } fields)
+            return (null, fields);
+        var head = Unwrap(binding.ChildNodes().First());
+        if (head.Kind is SyntaxKind.CasePayloadPattern or SyntaxKind.CallExpression)
+            return (head.ChildNodes().Last(), null);
+        if (head.Kind is SyntaxKind.RecordPattern or SyntaxKind.ConstructExpression
+            && head.ChildNode(SyntaxKind.TypeReference) is not null)
+            return (null, head.ChildNode(SyntaxKind.ConstructFieldList));
+        return (null, null);
+    }
+
+    private static bool ArgListHasPayloadMarker(SyntaxNode argList)
+    {
+        var items = argList.ChildNodes().ToList();
+        if (items.Count > 1)
+            return true;
+        if (items.Count == 0)
+            return false;
+        var single = Unwrap(items[0]);
+        return single.Kind is SyntaxKind.ComparisonPattern or SyntaxKind.WildcardPattern or SyntaxKind.FieldAssignment
+            || IsLeadingOperatorPattern(single);
+    }
+
+    private static bool EndsWithUnpayloadedWhenBinder(SyntaxNode pattern)
+    {
+        var unwrapped = Unwrap(pattern);
+        if (unwrapped.Kind != SyntaxKind.BoundCasePattern
+            || unwrapped.ChildToken(TokenKind.Identifier)?.Value != "when")
+            return false;
+        var (args, fields) = EmittedBindingPayload(unwrapped);
+        return args is null && fields is null;
+    }
+
+    private SyntaxToken? FirstEmittedToken(SyntaxNode node)
+    {
+        while (true)
+        {
+            if (IsRedacted(node))
+                return null;
+            node = Unwrap(node);
+            if (IsRedacted(node))
+                return null;
+            var first = node.Children.Count > 0 ? node.Children[0] : null;
+            if (first is SyntaxToken tok)
+                return tok;
+            if (first is SyntaxNode child)
+            {
+                node = child;
+                continue;
+            }
+            return null;
+        }
     }
 
     private Doc BuildTable(SyntaxNode tb)
@@ -502,7 +606,9 @@ internal sealed partial class TreeDocBuilder
                 or SyntaxKind.FieldComparisonExpectation => OpPrec(BinaryParts(node).Op),
             SyntaxKind.UnaryExpression or SyntaxKind.UnaryPattern => 7,
             SyntaxKind.RoundedExpression => 5,
-            SyntaxKind.WithExpression or SyntaxKind.LambdaExpression => 0,
+            SyntaxKind.WithExpression => 0,
+            SyntaxKind.TernaryExpression => -1,
+            SyntaxKind.LambdaExpression => -2,
             _ => PostfixLevel,
         };
     }

@@ -706,20 +706,26 @@ public static class DivisionGuardAnalyzer
     {
         var unwrapped = HirBinder.Unwrap(divisor);
         var rendered = FormatDivisor(unwrapped, byName, hir);
+        var help = unwrapped is BoundConditional { Syntax.Kind: SyntaxKind.TernaryExpression }
+            ? $"bind the divisor to a local before dividing and guard it: `let d = {rendered}; if (d == 0) {{ reject MathError.DivideByZero; }}` (then divide by `d`; the `reject` carries a variant of your own domain error); " +
+              "where no statement reaches the division — a lambda body, a decision-table row, an expression-bodied match arm — " +
+              "pass the divisor to a non-rejecting helper that handles `d == 0` with a fallback or `Option` (`if (d == 0) { return None; } return Some(n / d);`), or branch on the condition before dividing; " +
+              "a non-zero literal divisor needs no guard"
+            : $"guard it with a precondition such as `check {rendered} != 0 rejects MathError.DivideByZero`, " +
+              $"or an early return `if {rendered} == 0 {{ reject MathError.DivideByZero }}` before dividing — " +
+              "a block-bodied match arm takes that early return as well; " +
+              "where no statement reaches the division — a lambda body, a decision-table row, an " +
+              $"expression-bodied match arm — write the guard into the expression, as " +
+              $"`if ({rendered} != 0) {{ <the division> }} else {{ ... }}`, or, where the position holds a " +
+              $"`Boolean`, as `{rendered} != 0 && <a comparison over the division>`; " +
+              "the rejection carries a variant of your own domain error, and a non-zero literal divisor needs no guard";
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.DivisionByZeroNotGuarded,
             $"divisor `{rendered}` is not guaranteed to be non-zero, so this division can throw at runtime",
             DiagnosticSeverity.Error,
             unwrapped.Location)
         {
-            Help = $"guard it with a precondition such as `check {rendered} != 0 rejects MathError.DivideByZero`, " +
-                   $"or an early return `if {rendered} == 0 {{ reject MathError.DivideByZero }}` before dividing — " +
-                   "a block-bodied match arm takes that early return as well; " +
-                   "where no statement reaches the division — a lambda body, a decision-table row, an " +
-                   $"expression-bodied match arm — write the guard into the expression, as " +
-                   $"`if ({rendered} != 0) {{ <the division> }} else {{ ... }}`, or, where the position holds a " +
-                   $"`Boolean`, as `{rendered} != 0 && <a comparison over the division>`; " +
-                   "the rejection carries a variant of your own domain error, and a non-zero literal divisor needs no guard",
+            Help = help,
         });
     }
 
@@ -775,6 +781,8 @@ public static class DivisionGuardAnalyzer
             BoundFieldReference { WrittenWithSelf: true } field => field.Name,
             BoundPath { Parts: ["self", _, ..] } path => string.Join(".", path.Parts.Skip(1)),
             BoundMemberAccess member when HirBinder.Unwrap(member.Object) is BoundReference { Name: "self" } => member.Member,
+            BoundConditional cond when cond.Syntax.Kind == SyntaxKind.TernaryExpression =>
+                $"{FormatWithoutSelf(cond.Condition)} ? {FormatWithoutSelf(cond.Then)} : {FormatWithoutSelf(cond.Else)}",
             BoundConditional cond => $"if ({FormatWithoutSelf(cond.Condition)}) {{ {FormatWithoutSelf(cond.Then)} }} else {{ {FormatWithoutSelf(cond.Else)} }}",
             _ => Mutation.AstShape.Format(StripSelf(unwrapped)),
         };

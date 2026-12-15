@@ -106,7 +106,7 @@ public sealed class FailedBuildDocsTests : IDisposable
 
         var (failExit, failOutput) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
         Assert.Equal(1, failExit);
-        Assert.Contains("TRULIC1006", failOutput, StringComparison.Ordinal);
+        Assert.Contains("TRULIC1001", failOutput, StringComparison.Ordinal);
 
         // Previous module page is gone; all requested formats are refreshed as a unit.
         Assert.Equal(["README.md", "docs.json", "index.html"], GeneratedEntries(root));
@@ -119,7 +119,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         var build = json.RootElement.GetProperty("build");
         Assert.Equal("failed", build.GetProperty("outcome").GetString());
         Assert.Contains(build.GetProperty("diagnostics").EnumerateArray(),
-            d => d.GetProperty("code").GetString() == "TRULIC1006"
+            d => d.GetProperty("code").GetString() == "TRULIC1001"
                 && d.GetProperty("file").GetString() == "Orders.trulic");
         var unavailable = Assert.Single(build.GetProperty("unavailableModules").EnumerateArray());
         Assert.Equal("Commerce.Orders", unavailable.GetProperty("name").GetString());
@@ -128,7 +128,7 @@ public sealed class FailedBuildDocsTests : IDisposable
 
         var readme = ReadGenerated(root, "README.md");
         Assert.Contains("Build failed", readme, StringComparison.Ordinal);
-        Assert.Contains("TRULIC1006", readme, StringComparison.Ordinal);
+        Assert.Contains("TRULIC1001", readme, StringComparison.Ordinal);
         Assert.Contains("Commerce.Orders", readme, StringComparison.Ordinal);
         Assert.Contains("No valid module model is available", readme, StringComparison.Ordinal);
         Assert.DoesNotContain("Commerce.Orders.md", readme, StringComparison.Ordinal);
@@ -137,7 +137,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         Assert.Contains("<title>Build failed — Documentation</title>", html, StringComparison.Ordinal);
         Assert.Contains("class=\"build-banner\"", html, StringComparison.Ordinal);
         Assert.Contains("class=\"build-alert\"", html, StringComparison.Ordinal);
-        Assert.Contains("TRULIC1006", html, StringComparison.Ordinal);
+        Assert.Contains("TRULIC1001", html, StringComparison.Ordinal);
         Assert.DoesNotContain("id=\"m-Commerce.Orders\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("id=\"trust-report\"", html, StringComparison.Ordinal);
     }

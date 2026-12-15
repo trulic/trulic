@@ -135,8 +135,8 @@ public class CompletionContractTests
         Assert.NotEmpty(keywords);
         foreach (var kw in keywords)
             Assert.True(
-                Token.Keywords.ContainsKey(kw),
-                $"completion suggests keyword '{kw}' that is not a lexer keyword");
+                Token.Keywords.ContainsKey(kw) || Token.ContextualKeywords.ContainsKey(kw),
+                $"completion suggests keyword '{kw}' that is not a Trulic keyword");
     }
 
     private static readonly string TransitionsSource = """
@@ -277,7 +277,7 @@ public class CompletionContractTests
         string[] contextual = ["ever", "unchanged", "NotAllowed", "otherwise", "from"];
         foreach (var keyword in completions.Where(c => c.Kind == CompKind.Keyword).Select(c => c.Label))
             Assert.True(
-                Token.Keywords.ContainsKey(keyword) || contextual.Contains(keyword),
+                Token.Keywords.ContainsKey(keyword) || Token.ContextualKeywords.ContainsKey(keyword) || contextual.Contains(keyword),
                 $"transitions completion suggests '{keyword}', which neither lexes as a keyword nor is a contextual word");
     }
 

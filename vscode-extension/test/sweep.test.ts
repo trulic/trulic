@@ -14,7 +14,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as textmate from "vscode-textmate";
-import { builtInGenericNames, builtInTypeNames, lexerKeywords, retiredSpellings } from "./compilerFacts";
+import {
+  builtInGenericNames,
+  builtInTypeNames,
+  hardLexerKeywords,
+  lexerKeywords,
+  retiredSpellings,
+} from "./compilerFacts";
 import {
   builtInAsVariant,
   genericOverValue,
@@ -28,6 +34,7 @@ import { REPO_ROOT, Token, loadTrulicGrammar, paintedScope, tokenizeWith } from 
 // retired `projection` as written are not unhighlighted keywords.
 const RETIRED = retiredSpellings();
 const KEYWORDS = new Set([...lexerKeywords()].filter((word) => !RETIRED.has(word)));
+const HARD_KEYWORDS = new Set([...hardLexerKeywords()].filter((word) => !RETIRED.has(word)));
 const BUILT_IN_TYPES = new Set([...builtInTypeNames(), ...builtInGenericNames()]);
 
 const trackedSources = execFileSync("git", ["ls-files", "-z", "*.trulic"], {
@@ -72,8 +79,8 @@ describe("grammar sweep over every tracked .trulic file", () => {
     expect(placed.length).toBeGreaterThan(10000);
   });
 
-  it("leaves no lexer keyword unhighlighted", () => {
-    expect(violations((t) => unhighlightedKeyword(t, KEYWORDS))).toEqual([]);
+  it("leaves no hard lexer keyword unhighlighted", () => {
+    expect(violations((t) => unhighlightedKeyword(t, HARD_KEYWORDS))).toEqual([]);
   });
 
   it("puts no keyword scope on a word the lexer does not know", () => {

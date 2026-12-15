@@ -18,6 +18,12 @@ public static class Lexer
         int col = 1;
         int lastUnknownCharPos = int.MinValue;
         int consecutiveNewlines = 0;
+        int braceDepth = 0;
+        int parenDepth = 0;
+        int bracketDepth = 0;
+        bool seenModule = false;
+        bool seenDeclaration = false;
+        bool inImportHeader = false;
 
         while (pos < source.Length)
         {
@@ -39,6 +45,7 @@ public static class Lexer
                     pos++;
                 pos++;
                 RecordNewline(tokens, trivia, ref consecutiveNewlines, line, col, tokenStart, pos);
+                if (braceDepth == 0) inImportHeader = false;
                 line++;
                 col = 1;
                 continue;
@@ -48,6 +55,7 @@ public static class Lexer
             if (c == '\n')
             {
                 RecordNewline(tokens, trivia, ref consecutiveNewlines, line, col, tokenStart, tokenStart + 1);
+                if (braceDepth == 0) inImportHeader = false;
                 pos++;
                 line++;
                 col = 1;
@@ -378,8 +386,21 @@ public static class Lexer
                 {
                     tokens.Add(new Token(keyword, word, line, startCol, line, col) { Start = tokenStart, End = pos });
 
-                    if (keyword == TokenKind.Rationale)
-                        TryLexRationaleBody(source, ref pos, ref line, ref col, tokens);
+                    if (keyword == TokenKind.Module)
+                    {
+                        seenModule = true;
+                        inImportHeader = false;
+                    }
+                    else if (keyword == TokenKind.Import)
+                    {
+                        if (braceDepth == 0) inImportHeader = true;
+                    }
+                    else if (!seenDeclaration && braceDepth == 0 && parenDepth == 0 && bracketDepth == 0
+                        && IsDeclarationStartKeyword(keyword, seenModule))
+                    {
+                        seenDeclaration = true;
+                        inImportHeader = false;
+                    }
                 }
                 else if (char.IsUpper(word[0]))
                 {
@@ -387,7 +408,32 @@ public static class Lexer
                 }
                 else
                 {
+                    int tokenIndex = tokens.Count;
                     tokens.Add(new Token(TokenKind.Identifier, word, line, startCol, line, col) { Start = tokenStart, End = pos });
+
+                    bool isImportAliasTarget = inImportHeader
+                        && tokenIndex >= 2
+                        && tokens[tokenIndex - 1].Kind == TokenKind.Identifier
+                        && tokens[tokenIndex - 1].Value == "as"
+                        && tokens[tokenIndex - 2].Kind is not (TokenKind.Dot or TokenKind.Import);
+                    bool inHeaderPath = tokenIndex > 0
+                        && (tokens[tokenIndex - 1].Kind is TokenKind.Dot or TokenKind.Module or TokenKind.Import
+                            || isImportAliasTarget);
+                    if (!seenDeclaration && !inHeaderPath && braceDepth == 0 && parenDepth == 0 && bracketDepth == 0)
+                    {
+                        if (word == "rationale")
+                        {
+                            inImportHeader = false;
+                            TryLexRationaleBody(source, ref pos, ref line, ref col, tokens);
+                            if (tokens.Count > tokenIndex + 1)
+                                tokens[tokenIndex] = tokens[tokenIndex] with { Kind = TokenKind.Rationale };
+                        }
+                        else if (word is "tag" or "projection")
+                        {
+                            seenDeclaration = true;
+                            inImportHeader = false;
+                        }
+                    }
                 }
                 continue;
             }
@@ -447,11 +493,24 @@ public static class Lexer
                 '!' => TokenKind.Bang,
                 '=' => TokenKind.Equals,
                 '|' => TokenKind.Pipe,
+                '?' => TokenKind.Question,
                 _ => null,
             };
 
             if (singleKind.HasValue)
             {
+                switch (singleKind.Value)
+                {
+                    case TokenKind.LBrace: braceDepth++; break;
+                    case TokenKind.RBrace:
+                        if (braceDepth > 0) braceDepth--;
+                        if (braceDepth == 0) inImportHeader = false;
+                        break;
+                    case TokenKind.LParen: parenDepth++; break;
+                    case TokenKind.RParen: if (parenDepth > 0) parenDepth--; break;
+                    case TokenKind.LBracket: bracketDepth++; break;
+                    case TokenKind.RBracket: if (bracketDepth > 0) bracketDepth--; break;
+                }
                 tokens.Add(new Token(singleKind.Value, c.ToString(), line, col, line, col + 1) { Start = tokenStart, End = tokenStart + 1 });
                 pos++;
                 col++;
@@ -530,9 +589,17 @@ public static class Lexer
     {
         for (int i = tokens.Count - 1; i >= 0; i--)
         {
-            if (tokens[i].Kind == TokenKind.Newline)
+            var prev = tokens[i];
+            if (prev.Kind == TokenKind.Newline)
                 continue;
-            return tokens[i].Kind is
+            // Contextual clause/operator keywords open an expression or literal position
+            // (`rounded HalfUp by .05`, `by.05`, `check .5 > 0`, `x is.5`, `x is not .5`).
+            if (prev.Kind == TokenKind.Identifier
+                && prev.Value is "by" or "check" or "when" or "where" or "is" or "not" or "from")
+            {
+                return false;
+            }
+            return prev.Kind is
                 TokenKind.Identifier or TokenKind.TypeIdentifier
                 or TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace
                 or TokenKind.IntegerLiteral or TokenKind.DecimalLiteral
@@ -722,6 +789,12 @@ public static class Lexer
         pos++; // consume `}`
         col++;
     }
+
+    private static bool IsDeclarationStartKeyword(TokenKind kind, bool seenModule) => kind is
+        TokenKind.Type or TokenKind.Shape or TokenKind.Entity or TokenKind.Union
+        or TokenKind.Enum or TokenKind.Trait or TokenKind.Error or TokenKind.Pure
+        or TokenKind.Contextual or TokenKind.Private or TokenKind.Public
+        || (kind == TokenKind.Extern && seenModule);
 
     private static void AdvanceNewline(string source, ref int pos, ref int line, ref int col)
     {

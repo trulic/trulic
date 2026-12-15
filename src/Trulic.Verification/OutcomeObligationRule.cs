@@ -230,7 +230,7 @@ public static class OutcomeObligationRule
                         _at.TryAdd((statement.Condition.Location, BranchSiteKind.Condition), statement.Condition);
                     break;
                 case BoundConditional conditional:
-                    _at.TryAdd((conditional.Location, BranchSiteKind.If), conditional);
+                    _at.TryAdd((conditional.DecisionLocation, BranchSiteKind.If), conditional);
                     if (HirBinder.Unwrap(conditional.Condition) is BoundBinary { Operator: "&&" or "||" })
                         _at.TryAdd((conditional.Condition.Location, BranchSiteKind.Condition), conditional.Condition);
                     break;
@@ -263,7 +263,9 @@ public static class OutcomeObligationRule
                         _ => ($"the false side of {condition}", s.Location),
                     };
                 case BoundConditional e when key.Kind == BranchSiteKind.If:
-                    var expression = Condition(e.Condition);
+                    var expression = e.Syntax.Kind == SyntaxKind.TernaryExpression
+                        ? $"`{FormatExpr(e.Condition)} ? …`"
+                        : Condition(e.Condition);
                     return key.OutcomeId == 1
                         ? ($"then branch of {expression}", e.Then.Location)
                         : ($"else branch of {expression}", e.Else.Location);

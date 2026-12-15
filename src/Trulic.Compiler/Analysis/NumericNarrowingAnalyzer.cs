@@ -1871,7 +1871,7 @@ public static class NumericNarrowingAnalyzer
         {
             case null:
                 yield break;
-            case IfExpressionSyntax conditional:
+            case ConditionalExpressionSyntax conditional:
                 foreach (var leaf in BranchLeaves(conditional.ThenBranch)) yield return leaf;
                 foreach (var leaf in BranchLeaves(conditional.ElseBranch)) yield return leaf;
                 yield break;
@@ -2115,6 +2115,7 @@ public static class NumericNarrowingAnalyzer
         var kind = disagreement.Branch switch
         {
             IfExpressionSyntax => "`if`",
+            TernaryExpressionSyntax => "`? :`",
             MatchExpressionSyntax => "`match`",
             TableExpressionSyntax => "`table`",
             _ => "block",

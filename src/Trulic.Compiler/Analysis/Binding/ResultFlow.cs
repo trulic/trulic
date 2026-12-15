@@ -10,7 +10,7 @@ internal static class ResultFlow
     {
         ParenthesizedExpressionSyntax { Expression: { } expr } => Branches(expr),
         ExpressionStatementSyntax { Expression: { } expr } => Branches(expr),
-        IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax => true,
+        ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax => true,
         _ => false,
     };
 
@@ -49,7 +49,7 @@ internal static class ResultFlow
     {
         ParenthesizedExpressionSyntax { Expression: { } expr } => [expr],
         ExpressionStatementSyntax { Expression: { } expr } => [expr],
-        IfExpressionSyntax conditional => IfBranches(conditional),
+        ConditionalExpressionSyntax conditional => IfBranches(conditional),
         MatchExpressionSyntax match => ArmBodies(match, analysis),
         TableExpressionSyntax table => RowResults(table, analysis),
         BlockSyntax { TrailingExpr: { } trailing } => [trailing],
@@ -57,7 +57,7 @@ internal static class ResultFlow
         _ => null,
     };
 
-    private static IEnumerable<SyntaxView> IfBranches(IfExpressionSyntax conditional)
+    private static IEnumerable<SyntaxView> IfBranches(ConditionalExpressionSyntax conditional)
     {
         if (conditional.ThenBranch is { } thenBranch)
             yield return thenBranch;

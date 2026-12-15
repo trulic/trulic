@@ -101,26 +101,32 @@ the folded row evidence decides. A variant whose site no oracle row
 reaches executes nothing, folds the identity (Agrees), and is honestly
 Indistinguishable.
 
-**Rule:**
+**Rule:** conditional
+
+**when** `analysisRejected` — shown by ["Variant classification", row 1](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/1), ["Variant classification", row 2](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/2):
+
+`MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)`
+
+_otherwise_ — shown by ["Variant classification", row 3](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/3), ["Variant classification", row 4](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/4), ["Variant classification", row 5](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/5), ["Variant classification", row 6](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/6), ["Variant classification", row 7](Trulic.Verification.MutationPolicy.md#/functions/Classify/verify/1/row/7):
 
 ```trulic
-if (analysisRejected) { MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis) } else { if (oracleEmpty) { MutationOutcome.NoIndependentOracle } else { match folded {
+if (oracleEmpty) { MutationOutcome.NoIndependentOracle } else { match folded {
     Distinguishes(channel) => MutationOutcome.Distinguished(channel)
     NoEvidence => MutationOutcome.Unassessed
     Agrees => MutationOutcome.Indistinguishable
-} } }
+} }
 ```
 
 **Verified behaviors:**
 
 - **Variant classification** _[verified]_ — listed examples checked
-  - `(analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
-  - `(analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
-  - `(analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.NoIndependentOracle
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence)` == MutationOutcome.Unassessed
-  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Indistinguishable
+  - <a id="/functions/Classify/verify/1/row/1"></a>`(analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
+  - <a id="/functions/Classify/verify/1/row/2"></a>`(analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
+  - <a id="/functions/Classify/verify/1/row/3"></a>`(analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.NoIndependentOracle
+  - <a id="/functions/Classify/verify/1/row/4"></a>`(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
+  - <a id="/functions/Classify/verify/1/row/5"></a>`(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)
+  - <a id="/functions/Classify/verify/1/row/6"></a>`(analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence)` == MutationOutcome.Unassessed
+  - <a id="/functions/Classify/verify/1/row/7"></a>`(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Indistinguishable
 
 **Evidence:** 7 outcomes · 7 by rows · CC 5
 
@@ -291,18 +297,23 @@ so a denominator only they empty is no loss. Which gate the caller
 selected plays no part: this is what the run measured, and every output
 reads it, and the build fails on VariantsLost and NothingAssessed.
 
-**Rule:** `if (derived == 0) { MutationLoss.NothingDerived } else { if (unassessed > 0) { MutationLoss.VariantsLost } else { if (noIndependentOracle > 0 && denominator == 0) { MutationLoss.NothingAssessed } else { MutationLoss.NoLoss } } }`
+**Rule:** conditional
+
+| when | result | shown by |
+|---|---|---|
+| `derived == 0` | `MutationLoss.NothingDerived` | ["Measurement loss", row 1](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/1) |
+| _otherwise_ | `if (unassessed > 0) { MutationLoss.VariantsLost } else { if (noIndependentOracle > 0 && denominator == 0) { MutationLoss.NothingAssessed } else { MutationLoss.NoLoss } }` | ["Measurement loss", row 2](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/2), ["Measurement loss", row 3](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/3), ["Measurement loss", row 4](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/4), ["Measurement loss", row 5](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/5), ["Measurement loss", row 6](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/6), ["Measurement loss", row 7](Trulic.Verification.MutationPolicy.md#/functions/MutateMeasurementLoss/verify/1/row/7) |
 
 **Verified behaviors:**
 
 - **Measurement loss** _[verified]_ — listed examples checked
-  - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0)` == MutationLoss.NothingDerived
-  - `(unassessed: 0, noIndependentOracle: 0, denominator: 1, derived: 1)` == MutationLoss.NoLoss
-  - `(unassessed: 1, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.VariantsLost
-  - `(unassessed: 0, noIndependentOracle: 1, denominator: 0, derived: 1)` == MutationLoss.NothingAssessed
-  - `(unassessed: 0, noIndependentOracle: 1, denominator: 1, derived: 2)` == MutationLoss.NoLoss
-  - `(unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2)` == MutationLoss.VariantsLost
-  - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.NoLoss
+  - <a id="/functions/MutateMeasurementLoss/verify/1/row/1"></a>`(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0)` == MutationLoss.NothingDerived
+  - <a id="/functions/MutateMeasurementLoss/verify/1/row/2"></a>`(unassessed: 0, noIndependentOracle: 0, denominator: 1, derived: 1)` == MutationLoss.NoLoss
+  - <a id="/functions/MutateMeasurementLoss/verify/1/row/3"></a>`(unassessed: 1, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.VariantsLost
+  - <a id="/functions/MutateMeasurementLoss/verify/1/row/4"></a>`(unassessed: 0, noIndependentOracle: 1, denominator: 0, derived: 1)` == MutationLoss.NothingAssessed
+  - <a id="/functions/MutateMeasurementLoss/verify/1/row/5"></a>`(unassessed: 0, noIndependentOracle: 1, denominator: 1, derived: 2)` == MutationLoss.NoLoss
+  - <a id="/functions/MutateMeasurementLoss/verify/1/row/6"></a>`(unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2)` == MutationLoss.VariantsLost
+  - <a id="/functions/MutateMeasurementLoss/verify/1/row/7"></a>`(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.NoLoss
 
 **Evidence:** 10 outcomes · 10 by rows · CC 5
 
@@ -384,15 +395,20 @@ nothing either way.
 
 Operational failure and missing outcomes carry no mutation evidence.
 
-**Rule:** `if (noOutcome || operationalFailure) { RowReason.Infrastructure } else { RowReason.Defect }`
+**Rule:** conditional
+
+| when | result | shown by |
+|---|---|---|
+| `noOutcome \|\| operationalFailure` | `RowReason.Infrastructure` | ["all executed row loss states", row 2](Trulic.Verification.MutationPolicy.md#/functions/ExecutedRowReason/verify/1/row/2), ["all executed row loss states", row 3](Trulic.Verification.MutationPolicy.md#/functions/ExecutedRowReason/verify/1/row/3), ["all executed row loss states", row 4](Trulic.Verification.MutationPolicy.md#/functions/ExecutedRowReason/verify/1/row/4) |
+| _otherwise_ | `RowReason.Defect` | ["all executed row loss states", row 1](Trulic.Verification.MutationPolicy.md#/functions/ExecutedRowReason/verify/1/row/1) |
 
 **Verified behaviors:**
 
 - **all executed row loss states** _[verified]_ — listed examples checked
-  - `(noOutcome: false, operationalFailure: false)` == RowReason.Defect
-  - `(noOutcome: true, operationalFailure: false)` == RowReason.Infrastructure
-  - `(noOutcome: false, operationalFailure: true)` == RowReason.Infrastructure
-  - `(noOutcome: true, operationalFailure: true)` == RowReason.Infrastructure
+  - <a id="/functions/ExecutedRowReason/verify/1/row/1"></a>`(noOutcome: false, operationalFailure: false)` == RowReason.Defect
+  - <a id="/functions/ExecutedRowReason/verify/1/row/2"></a>`(noOutcome: true, operationalFailure: false)` == RowReason.Infrastructure
+  - <a id="/functions/ExecutedRowReason/verify/1/row/3"></a>`(noOutcome: false, operationalFailure: true)` == RowReason.Infrastructure
+  - <a id="/functions/ExecutedRowReason/verify/1/row/4"></a>`(noOutcome: true, operationalFailure: true)` == RowReason.Infrastructure
 
 **Evidence:** 6 outcomes · 6 by rows · CC 3
 

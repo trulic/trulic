@@ -33,7 +33,7 @@ public static class Rounding
     {
         ParenthesizedExpressionSyntax { Expression: { } inner } => IsWholeNumber(inner, baseOf),
         ExpressionStatementSyntax { Expression: { } expr } => IsWholeNumber(expr, baseOf),
-        IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax =>
+        ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax =>
             Binding.ResultFlow.Leaves(node)
                 .Select(leaf => IsWholeNumber(leaf, baseOf))
                 .Aggregate((bool?)true, Both),

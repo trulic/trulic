@@ -109,6 +109,7 @@ public class CallSiteEffectLoweringE2ETests
     [
         // --- conditional: refused ------------------------------------------
         new("if-expression-branch", "return if (n > 0) { CALL(n) } else { 0 };", 4, 0, Conditional: true),
+        new("ternary-expression-branch", "return n > 0 ? CALL(n) : 0;", 4, 0, Conditional: true),
         new("match-expression-arm", "return match n > 0 {\n    true => CALL(n)\n    false => 0\n  };", 4, 0, Conditional: true),
         new("match-guard", "return match n {\n    _ when CALL(n) > 0 => 1\n    _ => 0\n  };", 1, 0, Conditional: true),
         new("and-right-operand", "let ok = n > 0 && CALL(n) > 0;\n  return if (ok) { 1 } else { 0 };", 1, 0, Conditional: true),
@@ -1057,7 +1058,7 @@ public class CallSiteEffectLoweringE2ETests
                     if (conditional) kinds.Add(node.GetType().Name);
 
         Assert.Equal(
-            ["BinaryExpressionSyntax", "IfExpressionSyntax", "LambdaExpressionSyntax", "MatchExpressionSyntax", "TableExpressionSyntax"],
+            ["BinaryExpressionSyntax", "IfExpressionSyntax", "LambdaExpressionSyntax", "MatchExpressionSyntax", "TableExpressionSyntax", "TernaryExpressionSyntax"],
             kinds.OrderBy(k => k, StringComparer.Ordinal).ToArray());
     }
 

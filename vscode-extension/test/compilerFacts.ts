@@ -61,6 +61,13 @@ export function parseLexerKeywords(source: string): Set<string> {
   return nonEmpty("lexer keywords", matches);
 }
 
+/** The hard reserved keywords in `Token.Keywords` (excluding `Token.ContextualKeywords`). */
+export function parseHardLexerKeywords(source: string): Set<string> {
+  const block = initializerAfter(source, "Keywords = new()");
+  const matches = [...block.matchAll(/\["([^"]+)"\]\s*=\s*TokenKind\./g)].map((m) => m[1]);
+  return nonEmpty("hard lexer keywords", matches);
+}
+
 export function parseBuiltInTypeNames(source: string): Set<string> {
   const block = initializerAfter(source, "BuiltInTypeNames");
   return nonEmpty("built-in type names", [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]));
@@ -106,6 +113,19 @@ export function parseDeclarationKinds(source: string): Set<string> {
 }
 
 /**
+ * Contextual declaration openers dispatched via `IsContextual("word")` before
+ * the `switch (Kind)` in `ParseDeclaration` / `ParseDeclarationAfterModifiers`.
+ */
+export function parseContextualDeclarationWords(source: string): Set<string> {
+  const method = source.indexOf("private void ParseDeclaration()");
+  if (method < 0) throw new Error("no ParseDeclaration in the parser source");
+  const open = source.indexOf("switch (Kind)", method);
+  if (open < 0) throw new Error("no dispatch switch in ParseDeclaration");
+  const words = [...source.slice(method, open).matchAll(/IsContextual\("([^"]+)"\)/g)].map((m) => m[1]);
+  return new Set(words);
+}
+
+/**
  * Every token kind the parser names before it reaches `ParseDeclarations`:
  * `ParseModuleRoot`, the removed-namespace probe between them, and
  * `ParseModuleHeader`. The region is scanned rather than listed, so a new
@@ -121,9 +141,14 @@ export function parseFileHeaderKinds(source: string): Set<string> {
   return nonEmpty("file header token kinds", kinds);
 }
 
-/** Every lexeme in `Token.Keywords`. */
+/** Every lexeme in `Token.Keywords` and `Token.ContextualKeywords`. */
 export function lexerKeywords(): Set<string> {
   return atLeast("lexer keywords", parseLexerKeywords(readFileSync(TOKEN_CS, "utf-8")), 65);
+}
+
+/** Every hard reserved lexeme in `Token.Keywords`. */
+export function hardLexerKeywords(): Set<string> {
+  return atLeast("hard lexer keywords", parseHardLexerKeywords(readFileSync(TOKEN_CS, "utf-8")), 25);
 }
 
 /** The keyword lexemes the file-header scan finds, in the parser's own source. */
@@ -144,14 +169,16 @@ export function fileHeaderKeywords(): Set<string> {
  */
 export function topLevelDeclarationKeywords(): Set<string> {
   const lexemes = parseKeywordLexemes(readFileSync(TOKEN_CS, "utf-8"));
-  const words = [...parseDeclarationKinds(readFileSync(PARSER_CS, "utf-8"))].flatMap((kind) => {
+  const parserSource = readFileSync(PARSER_CS, "utf-8");
+  const words = [...parseDeclarationKinds(parserSource)].flatMap((kind) => {
     if (kind === "At") return [];
     const word = lexemes.get(kind);
     if (!word) throw new Error(`no keyword lexeme for TokenKind.${kind}`);
     return [word];
   });
+  const contextual = [...parseContextualDeclarationWords(parserSource)];
   const headers = [...fileHeaderKeywords()].filter((word) => !NOT_A_LINE_OPENER.has(word));
-  return atLeast("top-level declaration keywords", new Set([...words, ...headers]), 15);
+  return atLeast("top-level declaration keywords", new Set([...words, ...contextual, ...headers]), 15);
 }
 
 /** The `const string Name = "word";` values of a C# source, in order. */

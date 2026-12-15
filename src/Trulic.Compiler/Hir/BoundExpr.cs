@@ -180,7 +180,15 @@ internal sealed record BoundNone(SyntaxNode Syntax, BoundType? Type) : BoundExpr
 
 /// <summary>An <c>if</c> expression.</summary>
 internal sealed record BoundConditional(SyntaxNode Syntax, BoundType? Type, BoundExpr Condition, BoundExpr Then, BoundExpr Else)
-    : BoundExpr(Syntax, Type);
+    : BoundExpr(Syntax, Type)
+{
+    /// <summary>The unique decision-site location (<c>if</c> for an <c>if</c>-expression, <c>?</c> for a ternary)
+    /// so a leading <c>if</c> inside a ternary condition never shares an outcome key with the outer ternary.</summary>
+    public SourceLocation DecisionLocation =>
+        !Synthesized && View is Syntax.Views.ConditionalExpressionSyntax conditional
+            ? conditional.DecisionLocation
+            : Location;
+}
 
 internal sealed record BoundList(SyntaxNode Syntax, BoundType? Type, ImmutableArray<BoundExpr> Elements) : BoundExpr(Syntax, Type);
 
