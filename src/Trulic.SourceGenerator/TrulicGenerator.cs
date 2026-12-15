@@ -335,6 +335,11 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             var hasErrors = rootEntry.Diagnostics?.Any(static d => d.Severity == CompilerSeverity.Error) == true;
             var enforceLibrary = !hasErrors && config is { Layout: ProjectLayout.Library };
             var declaredImpls = ExternImplPaths.CollectDeclaredTargets(modulesToEmit, modulePaths);
+            foreach (var implFailure in ExternImplPaths.ResolutionFailures(modulesToEmit, modulePaths))
+            {
+                var index = modulePaths.IndexOf(implFailure.SourceFile!);
+                allDiagnostics.Add((implFailure, implFailure.SourceFile, index >= 0 ? moduleTexts[index] : null));
+            }
             if (enforceLibrary || declaredImpls.Count > 0)
             {
                 var unparsedHeaderImpls = unparsedSources.Count > 0

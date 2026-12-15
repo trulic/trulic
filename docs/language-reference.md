@@ -99,14 +99,15 @@ declarations that emit as public in the project's host unit.
 
 A project's `layout` in `trulic.json` ([ADR-0055](adr/0055-standalone-domain-library-boundary.md))
 defaults to `"library"` (a standalone domain library; invalid values or setting
-`layout` on a workspace fail with `TRULIC4023`). Under `"library"`, both
-`dotnet build` and `trulic compile` accept only generated domain code, required
+`layout` on a workspace fail with `TRULIC4023`). Under `"library"`,
+`dotnet build` accepts only generated domain code, required
 SDK infrastructure (without `<InternalsVisibleTo>` or arbitrary assembly
 attributes), and C# files named by this project's `extern module ... impl "..."`
 clauses; any other C# input or non-Trulic source generator fails with locked
-error `TRULIC4024`. In both `"library"` and `"in-host"` layouts, any unrelated
-host declaration inside a declared `impl` file fails with locked error
-`TRULIC4025`. Setting `"layout": "in-host"` permits handwritten host C# beside
+error `TRULIC4024`; `trulic compile` reports `TRULIC4024` only for a project
+folder without a `.csproj`. In both `"library"` and `"in-host"` layouts, and in
+both commands, any unrelated host declaration or conditional compilation inside
+a declared `impl` file fails with locked error `TRULIC4025`. Setting `"layout": "in-host"` permits handwritten host C# beside
 `.trulic` files in the same assembly while preserving public construction and
 restoration rules.
 - **Module-Level Rationale**: High-level business context and documentation lives at the module level.

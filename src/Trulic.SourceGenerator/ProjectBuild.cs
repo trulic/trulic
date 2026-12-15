@@ -434,6 +434,11 @@ internal static class ProjectBuild
             ownModulePaths.Add(paths[i]);
         }
         var declaredImpls = ExternImplPaths.CollectDeclaredTargets(ownModules, ownModulePaths);
+        foreach (var implFailure in ExternImplPaths.ResolutionFailures(ownModules, ownModulePaths))
+        {
+            var index = paths.IndexOf(implFailure.SourceFile!);
+            Report(implFailure, implFailure.SourceFile, index >= 0 ? texts[index] : null);
+        }
         if (enforceLibrary || declaredImpls.Count > 0)
         {
             foreach (var boundaryDiag in LibraryBoundary.ValidateInputs(

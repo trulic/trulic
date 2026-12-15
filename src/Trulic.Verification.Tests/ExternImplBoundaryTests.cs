@@ -204,6 +204,42 @@ public sealed class ExternImplBoundaryTests : IDisposable
             private static unsafe partial long Hash__Impl(string input) => input.Length;
         }
         """, "'unsafe'")]
+    [InlineData("conditional-compilation", """
+        namespace Test.Ext;
+        public static partial class ExtFunctions
+        {
+        #if DEBUG
+            private static partial long Hash__Impl(string input) => input.Length;
+        #else
+            private static partial long Hash__Impl(string input) => input.Length + 1;
+        #endif
+        }
+        """, "Conditional compilation")]
+    [InlineData("aliased-attribute", """
+        using MethodImpl = System.Runtime.CompilerServices.CompilerGeneratedAttribute;
+        namespace Test.Ext;
+        public static partial class ExtFunctions
+        {
+            [MethodImpl]
+            private static partial long Hash__Impl(string input) => input.Length;
+        }
+        """, "'using' aliases")]
+    [InlineData("parameter-attribute", """
+        namespace Test.Ext;
+        public static partial class ExtFunctions
+        {
+            private static partial long Hash__Impl(string input) => Line();
+            private static long Line([System.Runtime.CompilerServices.CallerLineNumber] int line = 0) => line;
+        }
+        """, "CallerLineNumber")]
+    [InlineData("accessor-attribute", """
+        namespace Test.Ext;
+        public static partial class ExtFunctions
+        {
+            private static int Seed { [System.Runtime.CompilerServices.CompilerGenerated] get => 3; }
+            private static partial long Hash__Impl(string input) => Seed + input.Length;
+        }
+        """, "CompilerGenerated")]
     [InlineData("disallowed-library-import-attribute", """
         namespace Test.Ext;
         public static partial class ExtFunctions

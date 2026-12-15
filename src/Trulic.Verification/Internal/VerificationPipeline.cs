@@ -76,29 +76,7 @@ internal static class VerificationPipeline
             {
                 if (!ExternImplPaths.TryResolveContained(modulePaths[i], rel, out var full, out _, out var failure))
                 {
-                    var message = failure switch
-                    {
-                        ExternImplPaths.ResolveFailure.RootedPath =>
-                            $"extern module '{module.Name}' binds implementation '{rel}', " +
-                            "but absolute paths are not allowed. " +
-                            "The 'impl' path must be relative to the declaring .trulic file.",
-                        ExternImplPaths.ResolveFailure.SymlinkOutsideDirectory =>
-                            $"extern module '{module.Name}' binds implementation '{rel}', " +
-                            "but it resolves (via a symbolic link) to a target outside the " +
-                            "declaring .trulic file's directory.",
-                        _ =>
-                            $"extern module '{module.Name}' binds implementation '{rel}', " +
-                            "but that path resolves outside the declaring .trulic file's directory. " +
-                            "The 'impl' path must be relative and stay within the library source tree.",
-                    };
-                    diags.Add(new CompilerDiagnostic(
-                        DiagnosticCodes.ExternImplFileNotFound,
-                        message,
-                        Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                        module.Location)
-                    {
-                        SourceFile = modulePaths[i],
-                    });
+                    diags.Add(ExternImplPaths.FailureDiagnostic(module, modulePaths[i], rel, failure));
                     continue;
                 }
 

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.RegularExpressions;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 
@@ -33,6 +34,47 @@ public static class ExternImplPaths
         }
 
         return ToReadOnly(map);
+    }
+
+    /// <summary>One <c>TRULIC3012</c> error per <c>impl</c> path that does not resolve inside its declaring module's
+    /// directory. <c>dotnet build</c> and <c>trulic compile</c> both report these, in both layouts.</summary>
+    public static IReadOnlyList<Diagnostic> ResolutionFailures(
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<string> modulePaths)
+    {
+        var diagnostics = new List<Diagnostic>();
+        for (var i = 0; i < modules.Count && i < modulePaths.Count; i++)
+        {
+            var module = modules[i];
+            if (!module.IsExtern)
+                continue;
+            foreach (var rel in module.ImplPaths)
+            {
+                if (!TryResolveContained(modulePaths[i], rel, out _, out _, out var failure))
+                    diagnostics.Add(FailureDiagnostic(module, modulePaths[i], rel, failure));
+            }
+        }
+        return diagnostics;
+    }
+
+    public static Diagnostic FailureDiagnostic(ParsedModule module, string modulePath, string rel, ResolveFailure failure)
+    {
+        var message = failure switch
+        {
+            ResolveFailure.RootedPath =>
+                $"extern module '{module.Name}' binds implementation '{rel}', but absolute paths are not allowed. " +
+                "The 'impl' path must be relative to the declaring .trulic file.",
+            ResolveFailure.SymlinkOutsideDirectory =>
+                $"extern module '{module.Name}' binds implementation '{rel}', but it resolves (via a symbolic link) " +
+                "to a target outside the declaring .trulic file's directory.",
+            _ =>
+                $"extern module '{module.Name}' binds implementation '{rel}', but that path resolves outside the " +
+                "declaring .trulic file's directory. The 'impl' path must be relative and stay within the library source tree.",
+        };
+        return new Diagnostic(DiagnosticCodes.ExternImplFileNotFound, message, DiagnosticSeverity.Error, module.Location)
+        {
+            SourceFile = modulePath,
+        };
     }
 
     /// <summary>Extracts canonical <c>impl</c> paths from unparsed <c>.trulic</c> source text so a syntax error in

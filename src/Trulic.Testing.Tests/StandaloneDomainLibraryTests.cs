@@ -13,7 +13,7 @@ namespace Trulic.Testing.Tests;
 /// rule evolution, CS9382 external subclassing, ADR-0050 project references and exports (TRULIC4020,
 /// TRULIC2196), undeclared C# inputs / SDK attribute tampering / InternalsVisibleTo / extra source
 /// generators (TRULIC4024), workspace members with GenerateMSBuildEditorConfigFile=false, extern impl
-/// declaration restrictions + DefineConstants parity across dotnet build and trulic compile (TRULIC4025),
+/// declaration restrictions and conditional-compilation refusal across dotnet build and trulic compile (TRULIC4025),
 /// and "layout": "in-host" opt-out.
 /// </summary>
 [Collection(OutOfProcessBuilds.Name)]
@@ -366,19 +366,20 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
                 """;
             File.WriteAllText(csprojPath, baseCsproj);
 
-            // 1. Plain undeclared .cs file refused in Debug, Release (host analyzers off + NoWarn), and trulic compile.
+            // With a .csproj, dotnet build owns TRULIC4024 (ADR-0055); trulic compile's folder scan is covered in ExternImplBoundaryTests.
+            // 1. Plain undeclared .cs file refused in Debug and Release (host analyzers off + NoWarn).
             var sneaky = Path.Combine(libDir, "SneakyHelper.cs");
             File.WriteAllText(sneaky, "public static class SneakyHelper { }\n");
-            AssertBothToolsReject(libDir, "TRULIC4024", "SneakyHelper.cs", bothConfigs: true);
+            AssertBuildRejects(libDir, "TRULIC4024", "SneakyHelper.cs", bothConfigs: true);
 
-            // 1b. Malformed .trulic file beside SneakyHelper.cs still reports TRULIC4024 in both tools.
+            // 1b. Malformed .trulic file beside SneakyHelper.cs still reports TRULIC4024.
             var brokenTrulic = Path.Combine(libDir, "domain", "Broken.trulic");
             File.WriteAllText(brokenTrulic, "module Rules.Broken\nshape Unclosed {\n");
-            AssertBothToolsReject(libDir, "TRULIC4024", "SneakyHelper.cs", bothConfigs: false);
+            AssertBuildRejects(libDir, "TRULIC4024", "SneakyHelper.cs", bothConfigs: false);
             File.Delete(brokenTrulic);
             File.Delete(sneaky);
 
-            // 2. Linked sibling file and explicit obj/Extra.cs refused by BOTH dotnet build and trulic compile.
+            // 2. Linked sibling file and explicit obj/Extra.cs refused.
             File.WriteAllText(Path.Combine(outsideDir, "LinkedHelper.cs"), "public static class LinkedHelper { }\n");
             File.WriteAllText(csprojPath, $"""
                 <Project Sdk="Microsoft.NET.Sdk">
@@ -394,7 +395,7 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
                   </ItemGroup>
                 </Project>
                 """);
-            AssertBothToolsReject(libDir, "TRULIC4024", "LinkedHelper.cs", bothConfigs: true);
+            AssertBuildRejects(libDir, "TRULIC4024", "LinkedHelper.cs", bothConfigs: true);
 
             var objExtra = Path.Combine(libDir, "obj", "Release", "net11.0", "ObjSneaky.cs");
             Directory.CreateDirectory(Path.GetDirectoryName(objExtra)!);
@@ -412,10 +413,10 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
                   </ItemGroup>
                 </Project>
                 """);
-            AssertBothToolsReject(libDir, "TRULIC4024", "ObjSneaky.cs", bothConfigs: false);
+            AssertBuildRejects(libDir, "TRULIC4024", "ObjSneaky.cs", bothConfigs: false);
             File.Delete(objExtra);
 
-            // 3. Handwritten obj/Debug/net11.0/Manual.AssemblyInfo.cs with assembly attribute refused by BOTH tools.
+            // 3. Handwritten obj/Debug/net11.0/Manual.AssemblyInfo.cs with assembly attribute refused.
             var manualAsmInfo = Path.Combine(libDir, "obj", "Debug", "net11.0", "Manual.AssemblyInfo.cs");
             Directory.CreateDirectory(Path.GetDirectoryName(manualAsmInfo)!);
             File.WriteAllText(manualAsmInfo, """
@@ -435,10 +436,10 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
                   </ItemGroup>
                 </Project>
                 """);
-            AssertBothToolsReject(libDir, "TRULIC4024", "Manual.AssemblyInfo.cs", bothConfigs: false);
+            AssertBuildRejects(libDir, "TRULIC4024", "Manual.AssemblyInfo.cs", bothConfigs: false);
             File.Delete(manualAsmInfo);
 
-            // 4. <InternalsVisibleTo> in standalone library refused by BOTH dotnet build and trulic compile.
+            // 4. <InternalsVisibleTo> in standalone library refused.
             File.WriteAllText(csprojPath, $"""
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
@@ -452,9 +453,9 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
                   </ItemGroup>
                 </Project>
                 """);
-            AssertBothToolsReject(libDir, "TRULIC4024", "InternalsVisibleTo", bothConfigs: true);
+            AssertBuildRejects(libDir, "TRULIC4024", "InternalsVisibleTo", bothConfigs: true);
 
-            // 5. Additional non-Trulic Roslyn source generator refused by BOTH dotnet build and trulic compile.
+            // 5. Additional non-Trulic Roslyn source generator refused.
             File.WriteAllText(Path.Combine(extraGenDir, "ExtraGen.csproj"), """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
@@ -491,9 +492,9 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
                   </ItemGroup>
                 </Project>
                 """);
-            AssertBothToolsReject(libDir, "TRULIC4024", "ExtraGen", bothConfigs: false);
+            AssertBuildRejects(libDir, "TRULIC4024", "ExtraGen", bothConfigs: false);
 
-            // 6. <Compile Remove> and custom IntermediateOutputPath pass cleanly in BOTH dotnet build and trulic compile.
+            // 6. <Compile Remove>, a custom IntermediateOutputPath, and assembly info at a custom path inside it pass cleanly.
             var removedDraft = Path.Combine(libDir, "IgnoredDraft.cs");
             File.WriteAllText(removedDraft, "public static class IgnoredDraft { }\n");
             File.WriteAllText(csprojPath, $"""
@@ -501,6 +502,7 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
                   <PropertyGroup>
                     <TargetFramework>net11.0</TargetFramework>
                     <IntermediateOutputPath>obj\custom\$(Configuration)\</IntermediateOutputPath>
+                    <GeneratedAssemblyInfoFile>obj\custom\$(Configuration)\net11.0\info\Custom.cs</GeneratedAssemblyInfoFile>
                     <RunAnalyzers>false</RunAnalyzers>
                     <TrulicDisableHostAnalyzers>true</TrulicDisableHostAnalyzers>
                   </PropertyGroup>
@@ -572,7 +574,7 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
     }
 
     [Fact]
-    public void StandaloneAndInHost_EnforceExternImplBoundary_Formatting_AndDefineConstants()
+    public void StandaloneAndInHost_EnforceExternImplBoundary_Formatting_AndConditionalCompilation()
     {
         var workDir = _feed.CreateWorkDir("extern-and-inhost");
         var libDir = Path.Combine(workDir, "ExternLib");
@@ -585,7 +587,6 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
                     <TargetFramework>net11.0</TargetFramework>
-                    <DefineConstants>$(DefineConstants);SNEAKY_CONST</DefineConstants>
                     <RunAnalyzers>false</RunAnalyzers>
                     <TrulicDisableHostAnalyzers>true</TrulicDisableHostAnalyzers>
                   </PropertyGroup>
@@ -628,18 +629,18 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
                 """);
             AssertBothToolsReject(libDir, "TRULIC4025", "_counter", bothConfigs: true);
 
-            // conditional unrelated declaration behind DefineConstants fails TRULIC4025 in BOTH tools.
+            // Conditional compilation fails TRULIC4025 in both tools, so no symbol set can hide a declaration or change a body.
             File.WriteAllText(implPath, """
                 namespace Orders.Checksums;
                 public static partial class ChecksumsFunctions
                 {
                     private static partial long Fingerprint__Impl(string id) => id.Length;
                 }
-                #if SNEAKY_CONST
+                #if NET11_0
                 public sealed class ConditionalHostType { }
                 #endif
                 """);
-            AssertBothToolsReject(libDir, "TRULIC4025", "ConditionalHostType", bothConfigs: false);
+            AssertBothToolsReject(libDir, "TRULIC4025", "Conditional compilation", bothConfigs: false);
             File.WriteAllText(implPath, formattedValidImpl);
 
             // #1759: "layout": "in-host" permits host C# files, preserves #1759 construction rules,
@@ -709,6 +710,27 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
                 public sealed class ExtraInHostImplClass { }
                 """);
             AssertBothToolsReject(inHostDir, "TRULIC4025", "ExtraInHostImplClass", bothConfigs: false);
+
+            // An impl reached through a directory symlink that escapes the module's folder fails TRULIC3012 in both tools.
+            File.Delete(Path.Combine(inHostDir, "domain", "Ext.impl.cs"));
+            var outsideImplDir = Path.Combine(workDir, "OutsideImpl");
+            Directory.CreateDirectory(outsideImplDir);
+            File.WriteAllText(Path.Combine(outsideImplDir, "Ext.impl.cs"), """
+                namespace InHostApp.Ext;
+                public static partial class ExtFunctions
+                {
+                    private static partial long Len__Impl(string s) => s.Length;
+                }
+                """);
+            Directory.CreateSymbolicLink(Path.Combine(inHostDir, "domain", "Link"), outsideImplDir);
+            File.WriteAllText(Path.Combine(inHostDir, "domain", "Ext.trulic"), """
+                extern module InHostApp.Ext impl "Link/Ext.impl.cs"
+
+                public extern Len(s: String): Integer
+                    because "string length"
+                    verify "len" { ("a") == 1 }
+                """);
+            AssertBothToolsReject(inHostDir, "TRULIC3012", "symbolic link", bothConfigs: false);
         }
         finally
         {
@@ -718,6 +740,16 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
 
     private void AssertBothToolsReject(string projectDir, string expectedCode, string expectedFragment, bool bothConfigs)
     {
+        AssertBuildRejects(projectDir, expectedCode, expectedFragment, bothConfigs);
+
+        var cli = DotnetCli.Run($"\"{_feed.CliAssembly}\" compile", projectDir);
+        Assert.True(cli.ExitCode != 0, $"Expected {expectedCode} in trulic compile:\n" + cli.Output);
+        Assert.Contains(expectedCode, cli.Output, StringComparison.Ordinal);
+        Assert.Contains(expectedFragment, cli.Output, StringComparison.Ordinal);
+    }
+
+    private static void AssertBuildRejects(string projectDir, string expectedCode, string expectedFragment, bool bothConfigs)
+    {
         var configs = bothConfigs ? new[] { "Debug", "Release" } : new[] { "Release" };
         foreach (var cfg in configs)
         {
@@ -726,11 +758,6 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
             Assert.Contains(expectedCode, build.Output, StringComparison.Ordinal);
             Assert.Contains(expectedFragment, build.Output, StringComparison.Ordinal);
         }
-
-        var cli = DotnetCli.Run($"\"{_feed.CliAssembly}\" compile", projectDir);
-        Assert.True(cli.ExitCode != 0, $"Expected {expectedCode} in trulic compile:\n" + cli.Output);
-        Assert.Contains(expectedCode, cli.Output, StringComparison.Ordinal);
-        Assert.Contains(expectedFragment, cli.Output, StringComparison.Ordinal);
     }
 
     private static void WriteOrderAndChecksums(string orderDomainDir)

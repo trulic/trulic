@@ -232,9 +232,9 @@ public sealed class InitCommandTests : IDisposable
     }
 
     [Fact]
-    public void DefaultStandaloneLibrary_RejectsUndeclaredCSharpInCliCompile()
+    public void DefaultStandaloneLibraryWithoutProject_RejectsUndeclaredCSharpInCliCompile()
     {
-        var (initExit, _) = RunInit(_dir);
+        var (initExit, _) = RunInit(_dir, "--no-csproj");
         Assert.Equal(0, initExit);
 
         File.WriteAllText(PathOf("SneakyHelper.cs"), "public static class SneakyHelper { }\n");
@@ -243,6 +243,20 @@ public sealed class InitCommandTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Contains("TRULIC4024", output, StringComparison.Ordinal);
         Assert.Contains("SneakyHelper.cs", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DefaultStandaloneLibraryWithProject_LeavesUndeclaredCSharpToTheBuild()
+    {
+        // Only the compiler sees a project's real C# inputs, so dotnet build owns TRULIC4024 there (ADR-0055).
+        var (initExit, _) = RunInit(_dir);
+        Assert.Equal(0, initExit);
+
+        File.WriteAllText(PathOf("SneakyHelper.cs"), "public static class SneakyHelper { }\n");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("TRULIC4024", output, StringComparison.Ordinal);
     }
 
     [Fact]

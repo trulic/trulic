@@ -376,11 +376,8 @@ internal static class LibraryBoundary
         foreach (var ext in root.Externs)
             fileIssues.Add(Issue("'extern alias' directives are not allowed in an extern implementation file.", ext));
 
-        foreach (var u in root.Usings)
-        {
-            if (!u.GlobalKeyword.IsKind(SyntaxKind.None))
-                fileIssues.Add(Issue("'global using' directives are not allowed in an extern implementation file.", u));
-        }
+        CheckUsings(root.Usings, fileIssues);
+        CheckConditionalCompilation(root, fileIssues);
 
         foreach (var attr in root.AttributeLists)
             fileIssues.Add(Issue("Assembly and module attributes are not allowed in an extern implementation file.", attr));
@@ -446,7 +443,7 @@ internal static class LibraryBoundary
             if (canonicalPath.Length > 0 && unparsedHeaderImpls is not null && unparsedHeaderImpls.Contains(canonicalPath))
                 continue;
 
-            if (TryValidateSdkInfrastructure(file, canonicalPath, canonicalSdkFiles, intermediateOutputDir, canonicalIntermediate, projectDirectory, out var sdkError))
+            if (TryValidateSdkInfrastructure(file, canonicalPath, canonicalSdkFiles, canonicalIntermediate, projectDirectory, out var sdkError))
             {
                 if (sdkError is not null)
                     diagnostics.Add(sdkError);
@@ -621,7 +618,6 @@ internal static class LibraryBoundary
         CSharpFileSummary file,
         string canonicalFile,
         HashSet<string> canonicalSdkFiles,
-        string? intermediateOutputDir,
         string? canonicalIntermediate,
         string? projectDirectory,
         out CompilerDiagnostic? error)
@@ -630,43 +626,31 @@ internal static class LibraryBoundary
         if (canonicalFile.Length == 0 || !canonicalSdkFiles.Contains(canonicalFile))
             return false;
 
-        // Ensure the resolved file stays inside the project's intermediate output directory (blocks symlinks escaping obj/).
-        if (canonicalIntermediate is not null)
+        // The path is one MSBuild recorded for an SDK output; it must also stay inside the intermediate folder after
+        // symlinks resolve, and hold only the shape the SDK writes.
+        if (canonicalIntermediate is not null
+            && (!ProjectFolders.IsAtOrBelow(canonicalIntermediate, canonicalFile)
+                || ProjectFolders.SamePath(canonicalIntermediate, canonicalFile)))
         {
-            var dir = Path.GetDirectoryName(file.FilePath);
-            if (string.IsNullOrEmpty(dir)
-                || (intermediateOutputDir is not null && !ProjectFolders.SamePath(dir!, intermediateOutputDir))
-                || !ProjectFolders.IsAtOrBelow(canonicalIntermediate, canonicalFile)
-                || ProjectFolders.SamePath(canonicalIntermediate, canonicalFile))
-            {
-                return false;
-            }
-        }
-
-        var fileName = Path.GetFileName(file.FilePath);
-        if (string.IsNullOrEmpty(fileName))
             return false;
-
-        if (fileName.Equals(SentinelFileName, StringComparison.OrdinalIgnoreCase))
-            return file.SdkKind == SdkInfrastructureKind.TrulicSentinelOnly;
-
-        if (fileName.EndsWith(".GlobalUsings.g.cs", StringComparison.OrdinalIgnoreCase))
-            return file.SdkKind is SdkInfrastructureKind.GlobalUsingsOnly or SdkInfrastructureKind.Empty;
-
-        if (fileName.EndsWith(".AssemblyAttributes.cs", StringComparison.OrdinalIgnoreCase)
-            || fileName.EndsWith(".AssemblyInfo.cs", StringComparison.OrdinalIgnoreCase))
-        {
-            if (file.SdkKind is not (SdkInfrastructureKind.AssemblyAttributesOnly or SdkInfrastructureKind.Empty))
-                return false;
-            if (!file.DisallowedSdkAttributes.IsDefaultOrEmpty)
-            {
-                var display = DisplayPath(file.FilePath, projectDirectory);
-                error = DisallowedSdkAttributeDiagnostic(file.FilePath, display, file.DisallowedSdkAttributes[0]);
-            }
-            return true;
         }
 
-        return false;
+        switch (file.SdkKind)
+        {
+            case SdkInfrastructureKind.TrulicSentinelOnly:
+            case SdkInfrastructureKind.GlobalUsingsOnly:
+            case SdkInfrastructureKind.Empty:
+                return true;
+            case SdkInfrastructureKind.AssemblyAttributesOnly:
+                if (!file.DisallowedSdkAttributes.IsDefaultOrEmpty)
+                {
+                    var display = DisplayPath(file.FilePath, projectDirectory);
+                    error = DisallowedSdkAttributeDiagnostic(file.FilePath, display, file.DisallowedSdkAttributes[0]);
+                }
+                return true;
+            default:
+                return false;
+        }
     }
 
     private static (SdkInfrastructureKind Kind, ImmutableArray<string> DisallowedAttributes) ClassifySdkInfrastructure(
@@ -780,11 +764,7 @@ internal static class LibraryBoundary
             case BaseNamespaceDeclarationSyntax ns:
                 foreach (var ext in ns.Externs)
                     fileIssues.Add(Issue("'extern alias' directives are not allowed in an extern implementation file.", ext));
-                foreach (var u in ns.Usings)
-                {
-                    if (!u.GlobalKeyword.IsKind(SyntaxKind.None))
-                        fileIssues.Add(Issue("'global using' directives are not allowed in an extern implementation file.", u));
-                }
+                CheckUsings(ns.Usings, fileIssues);
                 var normalizedNs = NormalizeName(ns.Name);
                 var fullNs = string.IsNullOrEmpty(currentNamespace)
                     ? normalizedNs
@@ -838,7 +818,7 @@ internal static class LibraryBoundary
         }
 
         var memberIssues = ImmutableArray.CreateBuilder<BoundaryIssue>();
-        CheckPermittedMemberAttributes(cls.AttributeLists, memberIssues);
+        CheckPermittedAttributes(cls.DescendantNodes().OfType<AttributeSyntax>(), memberIssues);
         foreach (var member in cls.Members)
             InspectClassMember(member, memberIssues);
 
@@ -881,7 +861,6 @@ internal static class LibraryBoundary
                         $"Extern implementation method '{method.Identifier.ValueText}' must not use the 'unsafe' modifier.",
                         method.Identifier));
                 }
-                CheckPermittedMemberAttributes(method.AttributeLists, issues);
                 return;
 
             case FieldDeclarationSyntax field:
@@ -905,7 +884,6 @@ internal static class LibraryBoundary
                         $"Extern implementation field '{DescribeDeclaration(field)}' must be 'private const' or 'private static readonly'.",
                         field));
                 }
-                CheckPermittedMemberAttributes(field.AttributeLists, issues);
                 return;
 
             case PropertyDeclarationSyntax prop:
@@ -933,7 +911,6 @@ internal static class LibraryBoundary
                         $"Extern implementation property '{prop.Identifier.ValueText}' must be get-only; mutable static properties are not allowed.",
                         prop.Identifier));
                 }
-                CheckPermittedMemberAttributes(prop.AttributeLists, issues);
                 return;
 
             default:
@@ -953,21 +930,52 @@ internal static class LibraryBoundary
         return prop.AccessorList.Accessors.All(a => a.IsKind(SyntaxKind.GetAccessorDeclaration));
     }
 
-    private static void CheckPermittedMemberAttributes(
-        SyntaxList<AttributeListSyntax> attributeLists,
+    /// <summary>Checks every attribute in the functions class, on members, parameters, accessors, return values,
+    /// and local functions alike. Names compare by spelling, which <see cref="CheckUsings"/> keeps sound by refusing
+    /// <c>using</c> aliases.</summary>
+    private static void CheckPermittedAttributes(
+        IEnumerable<AttributeSyntax> attributes,
         ImmutableArray<BoundaryIssue>.Builder issues)
     {
-        foreach (var list in attributeLists)
+        foreach (var attr in attributes)
         {
-            foreach (var attr in list.Attributes)
+            var attrName = NormalizeName(attr.Name);
+            if (!PermittedExternMemberAttributes.Contains(attrName))
             {
-                var attrName = NormalizeName(attr.Name);
-                if (!PermittedExternMemberAttributes.Contains(attrName))
-                {
-                    issues.Add(Issue(
-                        $"Attribute '{attrName}' is not allowed in an extern implementation file.",
-                        attr));
-                }
+                issues.Add(Issue(
+                    $"Attribute '{attrName}' is not allowed in an extern implementation file.",
+                    attr));
+            }
+        }
+    }
+
+    private static void CheckUsings(SyntaxList<UsingDirectiveSyntax> usings, ImmutableArray<BoundaryIssue>.Builder issues)
+    {
+        foreach (var u in usings)
+        {
+            if (!u.GlobalKeyword.IsKind(SyntaxKind.None))
+                issues.Add(Issue("'global using' directives are not allowed in an extern implementation file.", u));
+            else if (u.Alias is not null)
+                issues.Add(Issue("'using' aliases are not allowed in an extern implementation file; name the type or namespace directly.", u));
+        }
+    }
+
+    /// <summary>Conditional compilation would let <c>dotnet build</c>, <c>trulic compile</c>, and verification see
+    /// different declarations and bodies, so an extern implementation file holds none (ADR-0055).</summary>
+    private static void CheckConditionalCompilation(CompilationUnitSyntax root, ImmutableArray<BoundaryIssue>.Builder issues)
+    {
+        if (!root.ContainsDirectives)
+            return;
+        foreach (var trivia in root.DescendantTrivia())
+        {
+            if (trivia.IsKind(SyntaxKind.IfDirectiveTrivia)
+                || trivia.IsKind(SyntaxKind.ElifDirectiveTrivia)
+                || trivia.IsKind(SyntaxKind.DefineDirectiveTrivia)
+                || trivia.IsKind(SyntaxKind.UndefDirectiveTrivia))
+            {
+                issues.Add(Issue(
+                    "Conditional compilation ('#if', '#elif', '#define', '#undef') is not allowed in an extern implementation file.",
+                    trivia.GetStructure()!));
             }
         }
     }
