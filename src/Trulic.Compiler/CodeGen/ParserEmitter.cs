@@ -135,23 +135,26 @@ public static class ParserEmitter
     {
         var genericCount = emittedTypeParams?.Count ?? 0;
         var useTypedIdentity = genericCount is >= 1 and <= 3 && delegateArgs.Length > 0;
-        var useArbitraryIdentity = genericCount is >= 4 and <= 13 && delegateArgs.Length > 0;
+        var useArbitraryIdentity = genericCount >= 4 && delegateArgs.Length > 0;
         var genericTypeArgList = useTypedIdentity
             ? ", " + string.Join(", ", emittedTypeParams!)
-            : "";
-        var parseAtFuncCast = useArbitraryIdentity
-            ? $"({EmittedFrameworkTypeNames.Func}<object?, string, bool, {string.Join(", ", emittedTypeParams!.Select(tp => $"{EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{tp}>>"))}, {EmittedTypeNames.ParseResult}<{resultType}>>)ParseAt"
             : "";
         var elementParserArgs = genericCount > 0
             ? string.Concat(emittedTypeParams!.Select(tp => $", {EmittedTypeNames.Input}.ElementParser<{tp}>()"))
             : "";
+        var elementParserArgsNoLeadingComma = genericCount > 0
+            ? string.Join(", ", emittedTypeParams!.Select(tp => $"{EmittedTypeNames.Input}.ElementParser<{tp}>()"))
+            : "";
+        var delegateArgsNoLeadingComma = delegateArgs.StartsWith(", ", StringComparison.Ordinal)
+            ? delegateArgs.Substring(2)
+            : delegateArgs;
         var nullInput = delegateArgs.Length == 0
             ? "ParseAt(null, \"\", false)"
             : $"throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(input))";
         var inputParse = useTypedIdentity
             ? $"input.ParseWith<{string.Join(", ", emittedTypeParams!)}>(ParseAt{elementParserArgs})"
             : useArbitraryIdentity
-                ? $"input.ParseWith({parseAtFuncCast}{elementParserArgs})"
+                ? $"input.ParseWithGeneric({elementParserArgsNoLeadingComma})"
                 : genericCount > 0
                     ? $"input.ParseWith((object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{elementParserArgs}))"
                     : "input.ParseWith(ParseAt)";
@@ -160,12 +163,12 @@ public static class ParserEmitter
             : useTypedIdentity
                 ? $"__in.ParseWith<{string.Join(", ", emittedTypeParams!)}>(ParseAt{delegateArgs})"
                 : useArbitraryIdentity
-                    ? $"__in.ParseWith({parseAtFuncCast}{delegateArgs})"
+                    ? $"__in.ParseWithGeneric({delegateArgsNoLeadingComma})"
                     : $"__in.ParseWith((object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{delegateArgs}))";
         var createInput = useTypedIdentity
             ? $"{EmittedTypeNames.Input}.Create<{resultType}{genericTypeArgList}>(input, ParseAt{delegateArgs})"
             : useArbitraryIdentity
-                ? $"{EmittedTypeNames.Input}.Create<{resultType}>(input, {parseAtFuncCast}{delegateArgs})"
+                ? $"{EmittedTypeNames.Input}.CreateForGeneric<{resultType}>(input{delegateArgs})"
                 : delegateArgs.Length == 0
                     ? $"{EmittedTypeNames.Input}.Create<{resultType}>(input, ParseAt)"
                     : $"{EmittedTypeNames.Input}.Create<{resultType}>(input, (object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{delegateArgs}))";
@@ -305,12 +308,18 @@ public static class ParserEmitter
             {
                 var fieldWire = registry.WireName(field.Name);
                 var fieldRedact = registry.ShouldRedact(field.Tags);
+                // Checks over a nested record field can read inner fields omitted in partial mode;
+                // defer them until full parsing just like cross-field and record-base alias checks.
+                var deferInDraft = field.Type.Type is { } ft
+                    && registry.Analysis.ResolveBaseType(ft)?.Base is { Identity: BoundTypeIdentity.Declared } resolvedField
+                    && registry.Analysis.DeclarationOf(resolvedField)?.Kind is TypeDeclarationKind.Shape or TypeDeclarationKind.Entity;
+                var draftGuard = deferInDraft ? "!draft && " : "";
                 foreach (var check in fchecks)
                 {
                     var condition = owner.Condition(check);
                     var failure = check.Declared.Failure(null, fieldTypes[field.Name], allowInference: true);
                     var message = fieldRedact || failure.Message is null ? "" : $", {Quote(failure.Message)}";
-                    sb.AppendLine($"        if ({OkVar(field.Name)} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}({CombineExpr("path", fieldWire)}, {Quote(failure.Code)}{message}));");
+                    sb.AppendLine($"        if ({draftGuard}{OkVar(field.Name)} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}({CombineExpr("path", fieldWire)}, {Quote(failure.Code)}{message}));");
                 }
             }
         }

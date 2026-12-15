@@ -279,23 +279,10 @@ public static partial class TrulicJson
             return false;
         }
 
+        // Draft mode validates supplied fields and keeps the unvalidated draft value opaque.
         var input = parseInput(raw);
-        if (input.Errors.Count > 0)
-        {
-            value = default!;
-            errors = RebaseErrors(path, input.Errors);
-            return false;
-        }
-        // Carry the complete draft value across assembly boundaries via the runtime-internal
-        // accessor without running full validation early, so inner cross-field checks stay deferred
-        // while enclosing single-field checks run on supplied values.
-        if (input.TryGetDraftValue(out value!))
-        {
-            errors = null;
-            return true;
-        }
         value = default!;
-        errors = null;
+        errors = input.Errors.Count > 0 ? RebaseErrors(path, input.Errors) : null;
         return false;
     }
 
@@ -307,10 +294,19 @@ public static partial class TrulicJson
         Func<object?, ParseResult<T>> parseFull,
         Func<object?, Input<T>> parseInput)
     {
-        if (TryParseExternal(raw, path, draft, parseFull, parseInput, out var value, out var errors))
-            return ParseResult.Success(value);
-        return errors is not null
-            ? ParseResult.Failure<T>(errors)
+        // Outside an active Input<T> draft recording run, always execute full validation so callers
+        // cannot obtain default(T) or an unchecked value from this public helper.
+        if (!draft || !Input.IsInsideDraftParse)
+        {
+            var result = parseFull(raw);
+            return result.IsSuccess
+                ? result
+                : ParseResult.Failure<T>(RebaseErrors(path, result.Errors));
+        }
+
+        var input = parseInput(raw);
+        return input.Errors.Count > 0
+            ? ParseResult.Failure<T>(RebaseErrors(path, input.Errors))
             : ParseResult.Success<T>(default!);
     }
 

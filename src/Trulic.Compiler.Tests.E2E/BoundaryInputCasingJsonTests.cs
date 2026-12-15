@@ -401,6 +401,23 @@ public sealed class BoundaryInputCasingJsonTests
               Fourth: D
             }
 
+            shape Wide14<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14> {
+              A1: T1
+              A2: T2
+              A3: T3
+              A4: T4
+              A5: T5
+              A6: T6
+              A7: T7
+              A8: T8
+              A9: T9
+              A10: T10
+              A11: T11
+              A12: T12
+              A13: T13
+              A14: T14
+            }
+
             shape TokenBag {
               Entries: Map<String, Integer>
             }
@@ -727,6 +744,36 @@ public sealed class BoundaryInputCasingJsonTests
                     if (!quadParsedObj.IsSuccess || quadSeq.Enumerations != 1)
                         throw new Exception($"QuadBox.Parse(object, ...) re-enumerated: enums={quadSeq.Enumerations}");
 
+                    // Round-5 F3 & F4: 14-arity generic shares parser identity and CreateForGeneric snapshots the delegate array
+                    var wideSeq = new SingleUseList(9L, 10L);
+                    var wideRaw = new Dictionary<string, object?>
+                    {
+                        ["A1"] = wideSeq, ["A2"] = 2L, ["A3"] = 3L, ["A4"] = 4L, ["A5"] = 5L, ["A6"] = 6L, ["A7"] = 7L,
+                        ["A8"] = 8L, ["A9"] = 9L, ["A10"] = 10L, ["A11"] = 11L, ["A12"] = 12L, ["A13"] = 13L, ["A14"] = 14L,
+                    };
+                    var wideInput = Wide14<TrulicList<long>, long, long, long, long, long, long, long, long, long, long, long, long, long>.ParseInput(
+                        wideRaw, pList, pLong, pLong, pLong, pLong, pLong, pLong, pLong, pLong, pLong, pLong, pLong, pLong, pLong);
+                    if (!wideInput.IsValid)
+                        throw new Exception("Expected valid 14-arity generic input: " + string.Join(",", wideInput.Errors));
+                    var wideParsed = Wide14<TrulicList<long>, long, long, long, long, long, long, long, long, long, long, long, long, long>.Parse(wideInput);
+                    if (!wideParsed.IsSuccess || wideParsed.Value.A1.Length != 2 || wideSeq.Enumerations != 1)
+                        throw new Exception($"Wide14.Parse(input) failed: ok={wideParsed.IsSuccess} enums={wideSeq.Enumerations}");
+
+                    var mutableDelegates = new Delegate[] { pList, pLong, pLong, pLong };
+                    var snapEmpty = new EmptyEnumerableOnly();
+                    var snapRaw = new Dictionary<string, object?> { ["First"] = snapEmpty, ["Second"] = 1L, ["Third"] = 2L, ["Fourth"] = 3L };
+                    var fakeListParser = (Func<object?, string, bool, ParseResult<TrulicList<long>>>)((r, _, _) =>
+                    {
+                        _ = Input.Read<List<object?>>(r!, _ => new List<object?> { 42L });
+                        return ParseResult.Success(TrulicList.Of(42L));
+                    });
+                    mutableDelegates[0] = fakeListParser;
+                    var snapInput = Input.CreateForGeneric<QuadBox<TrulicList<long>, long, long, long>>(snapRaw, mutableDelegates);
+                    mutableDelegates[0] = pList; // mutating caller array after CreateForGeneric must not fool ParseWithGeneric
+                    var snapParsed = QuadBox<TrulicList<long>, long, long, long>.Parse(snapInput);
+                    if (!snapParsed.IsSuccess || snapParsed.Value.First.Length != 0)
+                        throw new Exception($"Mutated delegate array leaked fake replay entry: len={snapParsed.Value.First.Length}");
+
                     // Round-2 F4: unstructured host converter error under redacting tag never leaks dotted keys
                     var dottedOpts = new JsonSerializerOptions { Converters = { new DottedPathThrowingDirConverter() } };
                     try
@@ -915,10 +962,24 @@ public sealed class BoundaryInputCasingJsonTests
                     if (!parsedSeq.IsSuccess || parsedSeq.Value.OrderLine.Tags.Length != 2 || seq.Enumerations != 1)
                         throw new Exception($"Single-use sequence failed: success={parsedSeq.IsSuccess} enums={seq.Enumerations}");
 
-                    // Round-3 F1 / Round-4 F1: enclosing single-field check runs during partial parsing even when inner cross-field check fails
-                    var smallComplete = JsonSerializer.Deserialize<Input<Holder>>("{\"orderLine\":{\"Qty\":2,\"Note\":\"x\",\"Tags\":[1]}}")!;
-                    if (smallComplete.IsValid || smallComplete.Errors.Count != 1 || smallComplete.Errors[0].Path != "orderLine")
-                        throw new Exception("Expected enclosing Holder check to fail on complete external Line with Qty=2 (even with inner cross-field failure): " + string.Join(",", smallComplete.Errors));
+                    // Round-5 F1: omitted nested record fields defer enclosing record-field checks until full Parse
+                    var omittedNested = JsonSerializer.Deserialize<Input<Holder>>("{\"orderLine\":{}}")!;
+                    if (!omittedNested.IsValid)
+                        throw new Exception("Omitted nested fields must stay valid in partial mode: " + string.Join(",", omittedNested.Errors));
+
+                    var smallComplete = JsonSerializer.Deserialize<Input<Holder>>("{\"orderLine\":{\"Qty\":2,\"Note\":\"okay\",\"Tags\":[1]}}")!;
+                    if (!smallComplete.IsValid)
+                        throw new Exception("Record-field check should defer during partial mode: " + string.Join(",", smallComplete.Errors));
+                    var fullSmall = Holder.Parse(smallComplete);
+                    if (fullSmall.IsSuccess || fullSmall.Errors.Count != 1 || fullSmall.Errors[0].Path != "orderLine" || fullSmall.Errors[0].Code != "OutOfRange" || fullSmall.Errors[0].Message != "order line qty must be >= 3")
+                        throw new Exception("Expected OutOfRange ('order line qty must be >= 3') at orderLine on full parse: " + string.Join(",", fullSmall.Errors));
+
+                    // Round-5 F2: direct host calls to TryParseExternal/ParseExternal with draft=true never return an unchecked Line
+                    var invalidLineRaw = new Dictionary<string, object?> { ["Qty"] = 2L, ["Note"] = "x", ["Tags"] = new object?[] { 1L } };
+                    if (Trulic.Runtime.Internal.TrulicJson.TryParseExternal<Line>(invalidLineRaw, "", true, Line.Parse, Line.ParseInput, out _, out _))
+                        throw new Exception("TryParseExternal(draft: true) must never return an unchecked Line");
+                    if (Trulic.Runtime.Internal.TrulicJson.ParseExternal<Line>(invalidLineRaw, "", true, Line.Parse, Line.ParseInput).IsSuccess)
+                        throw new Exception("ParseExternal(draft: true) outside Input recording must run full validation");
 
                     // Invalid field in partial cross-assembly input fails immediately at orderLine.Qty
                     var badPartial = JsonSerializer.Deserialize<Input<Holder>>("{\"orderLine\":{\"Qty\":-1}}")!;
