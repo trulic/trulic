@@ -135,8 +135,12 @@ public static class ParserEmitter
     {
         var genericCount = emittedTypeParams?.Count ?? 0;
         var useTypedIdentity = genericCount is >= 1 and <= 3 && delegateArgs.Length > 0;
+        var useArbitraryIdentity = genericCount is >= 4 and <= 13 && delegateArgs.Length > 0;
         var genericTypeArgList = useTypedIdentity
             ? ", " + string.Join(", ", emittedTypeParams!)
+            : "";
+        var parseAtFuncCast = useArbitraryIdentity
+            ? $"({EmittedFrameworkTypeNames.Func}<object?, string, bool, {string.Join(", ", emittedTypeParams!.Select(tp => $"{EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{tp}>>"))}, {EmittedTypeNames.ParseResult}<{resultType}>>)ParseAt"
             : "";
         var elementParserArgs = genericCount > 0
             ? string.Concat(emittedTypeParams!.Select(tp => $", {EmittedTypeNames.Input}.ElementParser<{tp}>()"))
@@ -146,19 +150,25 @@ public static class ParserEmitter
             : $"throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(input))";
         var inputParse = useTypedIdentity
             ? $"input.ParseWith<{string.Join(", ", emittedTypeParams!)}>(ParseAt{elementParserArgs})"
-            : genericCount > 0
-                ? $"input.ParseWith((object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{elementParserArgs}))"
-                : "input.ParseWith(ParseAt)";
+            : useArbitraryIdentity
+                ? $"input.ParseWith({parseAtFuncCast}{elementParserArgs})"
+                : genericCount > 0
+                    ? $"input.ParseWith((object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{elementParserArgs}))"
+                    : "input.ParseWith(ParseAt)";
         var objectInputParse = delegateArgs.Length == 0
             ? "Parse(__in)"
             : useTypedIdentity
                 ? $"__in.ParseWith<{string.Join(", ", emittedTypeParams!)}>(ParseAt{delegateArgs})"
-                : $"__in.ParseWith((object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{delegateArgs}))";
+                : useArbitraryIdentity
+                    ? $"__in.ParseWith({parseAtFuncCast}{delegateArgs})"
+                    : $"__in.ParseWith((object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{delegateArgs}))";
         var createInput = useTypedIdentity
             ? $"{EmittedTypeNames.Input}.Create<{resultType}{genericTypeArgList}>(input, ParseAt{delegateArgs})"
-            : delegateArgs.Length == 0
-                ? $"{EmittedTypeNames.Input}.Create<{resultType}>(input, ParseAt)"
-                : $"{EmittedTypeNames.Input}.Create<{resultType}>(input, (object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{delegateArgs}))";
+            : useArbitraryIdentity
+                ? $"{EmittedTypeNames.Input}.Create<{resultType}>(input, {parseAtFuncCast}{delegateArgs})"
+                : delegateArgs.Length == 0
+                    ? $"{EmittedTypeNames.Input}.Create<{resultType}>(input, ParseAt)"
+                    : $"{EmittedTypeNames.Input}.Create<{resultType}>(input, (object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{delegateArgs}))";
         sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse(object? input{delegateParams}) => input is {EmittedTypeNames.Input}<{resultType}> __in ? {objectInputParse} : ParseAt(input, \"\", false{delegateArgs});");
         sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse({EmittedTypeNames.Input}<{resultType}>? input) => input is not null ? {inputParse} : {nullInput};");
         sb.AppendLine($"    public static {EmittedTypeNames.Input}<{resultType}> ParseInput(object? input{delegateParams}) => {createInput};");

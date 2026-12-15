@@ -26,18 +26,30 @@ public sealed class Input<T>
 {
     private readonly Func<ParseResult<T>> _parse;
     private readonly IReadOnlyList<ParseError> _errors;
+    private readonly bool _hasDraftValue;
+    private readonly T _draftValue;
     private readonly Func<Func<object?, string, bool, ParseResult<T>>, Delegate, Delegate[]?, ParseResult<T>> _replayWith;
 
     internal Input(
         object? raw,
         IReadOnlyList<ParseError> errors,
+        bool hasDraftValue,
+        T draftValue,
         Func<ParseResult<T>> parse,
         Func<Func<object?, string, bool, ParseResult<T>>, Delegate, Delegate[]?, ParseResult<T>> replayWith)
     {
         Raw = raw;
         _errors = errors;
+        _hasDraftValue = hasDraftValue;
+        _draftValue = draftValue;
         _parse = parse;
         _replayWith = replayWith;
+    }
+
+    internal bool TryGetDraftValue(out T value)
+    {
+        value = _draftValue;
+        return _hasDraftValue;
     }
 
     /// <summary>The retained external input (for JSON, a cloned <see cref="JsonElement"/>).</summary>
@@ -122,6 +134,15 @@ public sealed class Input<T>
         if (p2 is null) throw new ArgumentNullException(nameof(p2));
         return _replayWith((o, p, d) => parseAt(o, p, d, p0, p1, p2), parseAt, [p0, p1, p2]);
     }
+
+    /// <summary>Replays <see cref="Raw"/> through a generated arbitrary-arity parser owned by <typeparamref name="T"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ParseResult<T> ParseWith(Delegate parseAt, params Delegate[] elementParsers)
+    {
+        if (parseAt is null) throw new ArgumentNullException(nameof(parseAt));
+        if (elementParsers is null) throw new ArgumentNullException(nameof(elementParsers));
+        return _replayWith(Input.BindGeneric<T>(parseAt, elementParsers), parseAt, elementParsers);
+    }
 }
 
 /// <summary>Factory and retention helpers for <see cref="Input{T}"/> (#1761).</summary>
@@ -201,6 +222,36 @@ public static class Input
         return CreateCore(raw, (o, p, d) => parseAt(o, p, d, p0, p1, p2), parseAt, [p0, p1, p2]);
     }
 
+    /// <summary>Creates an <see cref="Input{T}"/> for an arbitrary-arity generic type with shared parser identity.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Input<T> Create<T>(object? raw, Delegate parseAt, params Delegate[] elementParsers)
+    {
+        if (parseAt is null) throw new ArgumentNullException(nameof(parseAt));
+        if (elementParsers is null) throw new ArgumentNullException(nameof(elementParsers));
+        return CreateCore(raw, BindGeneric<T>(parseAt, elementParsers), parseAt, elementParsers);
+    }
+
+    internal static Func<object?, string, bool, ParseResult<T>> BindGeneric<T>(Delegate parseAt, Delegate[] elementParsers)
+    {
+        var argsTemplate = new object?[3 + elementParsers.Length];
+        Array.Copy(elementParsers, 0, argsTemplate, 3, elementParsers.Length);
+        return (o, p, d) =>
+        {
+            var args = (object?[])argsTemplate.Clone();
+            args[0] = o;
+            args[1] = p;
+            args[2] = d;
+            try
+            {
+                return (ParseResult<T>)parseAt.DynamicInvoke(args)!;
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                throw ex.InnerException;
+            }
+        };
+    }
+
     private static Input<T> CreateCore<T>(
         object? raw,
         Func<object?, string, bool, ParseResult<T>> parse,
@@ -221,6 +272,8 @@ public static class Input
         return new Input<T>(
             retainedRaw,
             errors,
+            partial.IsSuccess,
+            partial.IsSuccess ? partial.Value : default!,
             () => Run(reads.Replay(), retainedRaw, parse, draft: false),
             (generatedParse, reqIdentity, reqElements) => (trustedReplay || SameIdentity(parserIdentity, elementIdentities, reqIdentity, reqElements))
                 ? Run(reads.Replay(), retainedRaw, generatedParse, draft: false)

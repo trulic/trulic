@@ -394,6 +394,13 @@ public sealed class BoundaryInputCasingJsonTests
               Count: Integer
             }
 
+            shape QuadBox<A, B, C, D> {
+              First: A
+              Second: B
+              Third: C
+              Fourth: D
+            }
+
             shape TokenBag {
               Entries: Map<String, Integer>
             }
@@ -488,6 +495,11 @@ public sealed class BoundaryInputCasingJsonTests
                     foreach (var item in items) yield return item;
                 }
                 System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+            }
+
+            public sealed class EmptyEnumerableOnly : System.Collections.IEnumerable
+            {
+                public System.Collections.IEnumerator GetEnumerator() { yield break; }
             }
 
             public sealed class DottedPathThrowingDirConverter : JsonConverter<Dir>
@@ -676,19 +688,19 @@ public sealed class BoundaryInputCasingJsonTests
                     if (unionNull is not MaybeUnion.Variants.Wrapped w || !w.Val.Value.IsNone)
                         throw new Exception("Union with MaybeCount null failed: " + unionJson);
 
-                    // Round-2 F3 / Round-3 F3: T.Parse(Input<T>) ignores Input.Read replay entries recorded by a foreign delegate
-                    var emptyItems = new List<object?>();
+                    // Round-2 F3 / Round-3 F3 / Round-4 F3: T.Parse(Input<T>) ignores Input.Read<List<object?>> recorded by a foreign delegate
+                    var emptyItems = new EmptyEnumerableOnly();
                     var rawEmptyListLine = new Dictionary<string, object?> { ["Items"] = emptyItems };
                     var tampered = Input.Create<CheckedListLine>(rawEmptyListLine, (r, _, _) =>
                     {
                         var dict = (IDictionary<string, object?>)r!;
-                        _ = Input.Read(dict["Items"]!, _ => (IReadOnlyList<object?>)new object?[] { 1L });
+                        _ = Input.Read<List<object?>>(dict["Items"]!, _ => new List<object?> { 1L });
                         return ParseResult.Success(new CheckedListLine(TrulicList.Of(1L)));
                     });
                     if (CheckedListLine.Parse(tampered).IsSuccess)
                         throw new Exception("CheckedListLine.Parse must ignore Input.Read replay cache from foreign delegate");
 
-                    // Round-3 F2: GenericBox<TrulicList<long>>.Parse(input) shares parser identity with ParseInput and enumerates once
+                    // Round-3 F2 / Round-4 F2: generic 1-arity and 4-arity parsers share replay identity with ParseInput and enumerate once
                     var genSeq = new SingleUseList(5L, 6L);
                     var genRaw = new Dictionary<string, object?> { ["V"] = genSeq, ["Count"] = 2L };
                     var genInput = GenericBox<TrulicList<long>>.ParseInput(genRaw, Input.ElementParser<TrulicList<long>>());
@@ -700,6 +712,20 @@ public sealed class BoundaryInputCasingJsonTests
                     var genParsedWithElem = GenericBox<TrulicList<long>>.Parse((object)genInput, Input.ElementParser<TrulicList<long>>());
                     if (!genParsedWithElem.IsSuccess || genSeq.Enumerations != 1)
                         throw new Exception($"GenericBox.Parse(object, elem) re-enumerated: enums={genSeq.Enumerations}");
+
+                    var quadSeq = new SingleUseList(7L, 8L);
+                    var quadRaw = new Dictionary<string, object?> { ["First"] = quadSeq, ["Second"] = 1L, ["Third"] = 2L, ["Fourth"] = 3L };
+                    var pList = Input.ElementParser<TrulicList<long>>();
+                    var pLong = Input.ElementParser<long>();
+                    var quadInput = QuadBox<TrulicList<long>, long, long, long>.ParseInput(quadRaw, pList, pLong, pLong, pLong);
+                    if (!quadInput.IsValid)
+                        throw new Exception("Expected valid 4-arity generic single-use input: " + string.Join(",", quadInput.Errors));
+                    var quadParsed = QuadBox<TrulicList<long>, long, long, long>.Parse(quadInput);
+                    if (!quadParsed.IsSuccess || quadParsed.Value.First.Length != 2 || quadSeq.Enumerations != 1)
+                        throw new Exception($"QuadBox.Parse(input) failed: ok={quadParsed.IsSuccess} enums={quadSeq.Enumerations}");
+                    var quadParsedObj = QuadBox<TrulicList<long>, long, long, long>.Parse((object)quadInput, pList, pLong, pLong, pLong);
+                    if (!quadParsedObj.IsSuccess || quadSeq.Enumerations != 1)
+                        throw new Exception($"QuadBox.Parse(object, ...) re-enumerated: enums={quadSeq.Enumerations}");
 
                     // Round-2 F4: unstructured host converter error under redacting tag never leaks dotted keys
                     var dottedOpts = new JsonSerializerOptions { Converters = { new DottedPathThrowingDirConverter() } };
@@ -775,6 +801,7 @@ public sealed class BoundaryInputCasingJsonTests
               Note: String
               Tags: List<Integer>
               check Qty > 0 rejects BadQty("qty must be positive")
+              check Note.Length >= Qty rejects NoteTooShort("note length must cover qty")
             }
 
             shape LibBox<T> {
@@ -854,9 +881,9 @@ public sealed class BoundaryInputCasingJsonTests
             {
                 public static string Run()
                 {
-                    var holder = new Holder(new Line(3, "ok", TrulicList.Of(10L)), Option.None<LibBox<Line>>());
+                    var holder = new Holder(new Line(3, "okay", TrulicList.Of(10L)), Option.None<LibBox<Line>>());
                     var json = JsonSerializer.Serialize(holder);
-                    if (json != "{\"orderLine\":{\"Qty\":3,\"Note\":\"ok\",\"Tags\":[10]},\"wrapped\":null}")
+                    if (json != "{\"orderLine\":{\"Qty\":3,\"Note\":\"okay\",\"Tags\":[10]},\"wrapped\":null}")
                         throw new Exception("Unexpected cross-project JSON: " + json);
                     var back = JsonSerializer.Deserialize<Holder>(json)!;
                     if (!back.Equals(holder))
@@ -888,10 +915,10 @@ public sealed class BoundaryInputCasingJsonTests
                     if (!parsedSeq.IsSuccess || parsedSeq.Value.OrderLine.Tags.Length != 2 || seq.Enumerations != 1)
                         throw new Exception($"Single-use sequence failed: success={parsedSeq.IsSuccess} enums={seq.Enumerations}");
 
-                    // Round-3 F1: enclosing single-field check on complete supplied external record runs during partial parsing
-                    var smallComplete = JsonSerializer.Deserialize<Input<Holder>>("{\"orderLine\":{\"Qty\":2,\"Note\":\"ok\",\"Tags\":[1]}}")!;
+                    // Round-3 F1 / Round-4 F1: enclosing single-field check runs during partial parsing even when inner cross-field check fails
+                    var smallComplete = JsonSerializer.Deserialize<Input<Holder>>("{\"orderLine\":{\"Qty\":2,\"Note\":\"x\",\"Tags\":[1]}}")!;
                     if (smallComplete.IsValid || smallComplete.Errors.Count != 1 || smallComplete.Errors[0].Path != "orderLine")
-                        throw new Exception("Expected enclosing Holder check to fail on complete external Line with Qty=2: " + string.Join(",", smallComplete.Errors));
+                        throw new Exception("Expected enclosing Holder check to fail on complete external Line with Qty=2 (even with inner cross-field failure): " + string.Join(",", smallComplete.Errors));
 
                     // Invalid field in partial cross-assembly input fails immediately at orderLine.Qty
                     var badPartial = JsonSerializer.Deserialize<Input<Holder>>("{\"orderLine\":{\"Qty\":-1}}")!;

@@ -286,12 +286,11 @@ public static partial class TrulicJson
             errors = RebaseErrors(path, input.Errors);
             return false;
         }
-        // Replays reads already recorded in the outer InputReads without re-enumerating sequences,
-        // supplying complete nested values so enclosing single-field checks run during partial parsing.
-        var full = input.Parse();
-        if (full.IsSuccess)
+        // Carry the complete draft value across assembly boundaries via the runtime-internal
+        // accessor without running full validation early, so inner cross-field checks stay deferred
+        // while enclosing single-field checks run on supplied values.
+        if (input.TryGetDraftValue(out value!))
         {
-            value = full.Value;
             errors = null;
             return true;
         }
