@@ -43,7 +43,7 @@ internal static class GenericParameterEmission
         if (emitsParsers)
         {
             memberNames.Add("Parse");
-            memberNames.Add("ParseDraft");
+            memberNames.Add("ParseInput");
             memberNames.Add("ParseAt");
         }
 

@@ -46,6 +46,7 @@ public static class FacadeEmitter
                     ? EmittedTypeNames.FacadeClass(functionsClassName)
                     : "Facade";
                 writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+                writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
                 writer.WriteLine($"public static class {facadeClassName}");
                 writer.WriteLine("{");
                 hasContent = true;

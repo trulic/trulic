@@ -16,6 +16,7 @@ namespace Test.MatchDestructure;
 /// pattern would not compile.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5ShapeWireForm))]
 public abstract record Shape : global::System.IComparable<Shape>
 {
@@ -31,6 +32,7 @@ public abstract record Shape : global::System.IComparable<Shape>
         /// <summary>
         /// A circle with a radius.
         /// </summary>
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Shape6CircleCaseWireForm))]
         public sealed record Circle(long Radius) : Shape, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Circle? other)
@@ -59,6 +61,7 @@ public abstract record Shape : global::System.IComparable<Shape>
         /// <summary>
         /// A rectangle with two sides — destructured by name (ADR-0013).
         /// </summary>
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Shape4RectCaseWireForm))]
         public sealed record Rect(long Width, long Height) : Shape, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Rect? other)
@@ -90,6 +93,7 @@ public abstract record Shape : global::System.IComparable<Shape>
         /// <summary>
         /// The degenerate shape, no payload.
         /// </summary>
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Shape5PointCaseWireForm))]
         public sealed record Point() : Shape, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -143,8 +147,9 @@ public abstract record Shape : global::System.IComparable<Shape>
     public static Shape Rect(long width, long height) => new Variants.Rect(width, height);
     public static readonly Shape Point = new Variants.Point();
 
-    public static global::Trulic.Runtime.ParseResult<Shape> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Shape>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Shape>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Shape> Parse(object? input) => input is global::Trulic.Runtime.Input<Shape> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Shape> Parse(global::Trulic.Runtime.Input<Shape>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Shape> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Shape>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Shape> ParseAt(object? input, string path, bool draft)
     {
@@ -160,6 +165,7 @@ public abstract record Shape : global::System.IComparable<Shape>
                 long Radius = default!;
                 bool __present_Radius = map.TryGetValue("Radius", out object? __raw_Radius);
                 if (__TrulicParseSupport.IsNull(__raw_Radius)) { if (!draft || __present_Radius) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Radius"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_Radius, out long __hv_Radius)) { Radius = __hv_Radius; }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_Radius, out long __v_0)) { Radius = __v_0; _ = true; }
@@ -173,6 +179,7 @@ public abstract record Shape : global::System.IComparable<Shape>
                 long Width = default!;
                 bool __present_Width = map.TryGetValue("Width", out object? __raw_Width);
                 if (__TrulicParseSupport.IsNull(__raw_Width)) { if (!draft || __present_Width) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Width"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_Width, out long __hv_Width)) { Width = __hv_Width; }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_Width, out long __v_0)) { Width = __v_0; _ = true; }
@@ -181,6 +188,7 @@ public abstract record Shape : global::System.IComparable<Shape>
                 long Height = default!;
                 bool __present_Height = map.TryGetValue("Height", out object? __raw_Height);
                 if (__TrulicParseSupport.IsNull(__raw_Height)) { if (!draft || __present_Height) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Height"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_Height, out long __hv_Height)) { Height = __hv_Height; }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_Height, out long __v_1)) { Height = __v_1; _ = true; }
@@ -204,10 +212,19 @@ internal sealed class __Trulic5ShapeWireForm : global::System.Text.Json.Serializ
 {
     public override global::Test.MatchDestructure.Shape Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape> parsed = global::Test.MatchDestructure.Shape.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape> parsed;
+        try
+        {
+            parsed = global::Test.MatchDestructure.Shape.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a Shape");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Shape", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Shape value, global::System.Text.Json.JsonSerializerOptions options)
@@ -217,6 +234,7 @@ internal sealed class __Trulic5ShapeWireForm : global::System.Text.Json.Serializ
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Shape value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Shape");
         writer.WriteStartObject();
         switch (value)
         {
@@ -240,6 +258,220 @@ internal sealed class __Trulic5ShapeWireForm : global::System.Text.Json.Serializ
     }
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5Shape6CircleCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchDestructure.Shape.Variants.Circle>
+{
+    public override global::Test.MatchDestructure.Shape.Variants.Circle Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Circle> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Shape.Circle", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Shape.Variants.Circle value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("Radius"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Radius, options); writer.WriteEndObject(); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Shape.Circle.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Circle> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Circle>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Circle>(errors); }
+        long Radius = default!;
+        bool __present_Radius = map.TryGetValue("Radius", out object? __raw_Radius);
+        if (__TrulicParseSupport.IsNull(__raw_Radius)) { if (!draft || __present_Radius) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Radius"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_Radius, out long __hv_Radius)) { Radius = __hv_Radius; }
+        else
+        {
+            if (__TrulicParseSupport.TryLong(__raw_Radius, out long __v_0)) { Radius = __v_0; _ = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Radius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Radius)));
+        }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Shape.Variants.Circle>(new global::Test.MatchDestructure.Shape.Variants.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Circle>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Radius" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Circle> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Radius = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Radius") : "Radius");
+        if (root.TryGetProperty(__k_Radius, out global::System.Text.Json.JsonElement __p_Radius))
+        {
+            __map["Radius"] = __p_Radius;
+        }
+        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Circle> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Circle>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Shape.Variants.Circle value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Radius = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Radius") : "Radius");
+        writer.WritePropertyName(__wprop_Radius);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Radius, options);
+        writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5Shape4RectCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchDestructure.Shape.Variants.Rect>
+{
+    public override global::Test.MatchDestructure.Shape.Variants.Rect Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Rect> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Shape.Rect", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Shape.Variants.Rect value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("Width"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Width, options); writer.WritePropertyName("Height"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Height, options); writer.WriteEndObject(); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Shape.Rect.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Rect> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Rect>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Rect>(errors); }
+        long Width = default!;
+        bool __present_Width = map.TryGetValue("Width", out object? __raw_Width);
+        if (__TrulicParseSupport.IsNull(__raw_Width)) { if (!draft || __present_Width) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Width"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_Width, out long __hv_Width)) { Width = __hv_Width; }
+        else
+        {
+            if (__TrulicParseSupport.TryLong(__raw_Width, out long __v_0)) { Width = __v_0; _ = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Width"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Width)));
+        }
+        long Height = default!;
+        bool __present_Height = map.TryGetValue("Height", out object? __raw_Height);
+        if (__TrulicParseSupport.IsNull(__raw_Height)) { if (!draft || __present_Height) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Height"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_Height, out long __hv_Height)) { Height = __hv_Height; }
+        else
+        {
+            if (__TrulicParseSupport.TryLong(__raw_Height, out long __v_1)) { Height = __v_1; _ = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Height"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Height)));
+        }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Shape.Variants.Rect>(new global::Test.MatchDestructure.Shape.Variants.Rect(Width, Height)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Rect>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Width", "Height" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Rect> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(2, global::System.StringComparer.Ordinal);
+        string __k_Width = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Width") : "Width");
+        if (root.TryGetProperty(__k_Width, out global::System.Text.Json.JsonElement __p_Width))
+        {
+            __map["Width"] = __p_Width;
+        }
+        string __k_Height = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Height") : "Height");
+        if (root.TryGetProperty(__k_Height, out global::System.Text.Json.JsonElement __p_Height))
+        {
+            __map["Height"] = __p_Height;
+        }
+        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Rect> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Rect>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Shape.Variants.Rect value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Width = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Width") : "Width");
+        writer.WritePropertyName(__wprop_Width);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Width, options);
+        string __wprop_Height = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Height") : "Height");
+        writer.WritePropertyName(__wprop_Height);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Height, options);
+        writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5Shape5PointCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchDestructure.Shape.Variants.Point>
+{
+    public override global::Test.MatchDestructure.Shape.Variants.Point Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Point> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Shape.Point", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Shape.Variants.Point value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Shape.Point.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Point> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Point>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Point>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Shape.Variants.Point>(new global::Test.MatchDestructure.Shape.Variants.Point());
+    }
+}
+
 // ==========================================================================
 // Blob.g.cs
 // ==========================================================================
@@ -259,6 +491,7 @@ namespace Test.MatchDestructure;
 /// here and emit a type pattern the host rejects (CS8121).
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4BlobWireForm))]
 public abstract record Blob : global::System.IComparable<Blob>
 {
@@ -274,6 +507,7 @@ public abstract record Blob : global::System.IComparable<Blob>
         /// <summary>
         /// Same name and payload as <c>Shape.Circle</c>, different owner.
         /// </summary>
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4Blob6CircleCaseWireForm))]
         public sealed record Circle(long Radius) : Blob, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Circle? other)
@@ -302,6 +536,7 @@ public abstract record Blob : global::System.IComparable<Blob>
         /// <summary>
         /// Same shape as <c>Shape.Point</c>, different owner.
         /// </summary>
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4Blob5BlankCaseWireForm))]
         public sealed record Blank() : Blob, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -342,8 +577,9 @@ public abstract record Blob : global::System.IComparable<Blob>
     public static Blob Circle(long radius) => new Variants.Circle(radius);
     public static readonly Blob Blank = new Variants.Blank();
 
-    public static global::Trulic.Runtime.ParseResult<Blob> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Blob>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Blob>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Blob> Parse(object? input) => input is global::Trulic.Runtime.Input<Blob> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Blob> Parse(global::Trulic.Runtime.Input<Blob>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Blob> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Blob>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Blob> ParseAt(object? input, string path, bool draft)
     {
@@ -359,6 +595,7 @@ public abstract record Blob : global::System.IComparable<Blob>
                 long Radius = default!;
                 bool __present_Radius = map.TryGetValue("Radius", out object? __raw_Radius);
                 if (__TrulicParseSupport.IsNull(__raw_Radius)) { if (!draft || __present_Radius) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Radius"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_Radius, out long __hv_Radius)) { Radius = __hv_Radius; }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_Radius, out long __v_0)) { Radius = __v_0; _ = true; }
@@ -382,10 +619,19 @@ internal sealed class __Trulic4BlobWireForm : global::System.Text.Json.Serializa
 {
     public override global::Test.MatchDestructure.Blob Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob> parsed = global::Test.MatchDestructure.Blob.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob> parsed;
+        try
+        {
+            parsed = global::Test.MatchDestructure.Blob.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a Blob");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Blob", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Blob value, global::System.Text.Json.JsonSerializerOptions options)
@@ -395,6 +641,7 @@ internal sealed class __Trulic4BlobWireForm : global::System.Text.Json.Serializa
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Blob value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Blob");
         writer.WriteStartObject();
         switch (value)
         {
@@ -408,6 +655,125 @@ internal sealed class __Trulic4BlobWireForm : global::System.Text.Json.Serializa
                 break;
         }
         writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic4Blob6CircleCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchDestructure.Blob.Variants.Circle>
+{
+    public override global::Test.MatchDestructure.Blob.Variants.Circle Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob.Variants.Circle> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Blob.Circle", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Blob.Variants.Circle value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("Radius"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Radius, options); writer.WriteEndObject(); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Blob.Circle.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob.Variants.Circle> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Blob.Variants.Circle>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Blob.Variants.Circle>(errors); }
+        long Radius = default!;
+        bool __present_Radius = map.TryGetValue("Radius", out object? __raw_Radius);
+        if (__TrulicParseSupport.IsNull(__raw_Radius)) { if (!draft || __present_Radius) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Radius"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_Radius, out long __hv_Radius)) { Radius = __hv_Radius; }
+        else
+        {
+            if (__TrulicParseSupport.TryLong(__raw_Radius, out long __v_0)) { Radius = __v_0; _ = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Radius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Radius)));
+        }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Blob.Variants.Circle>(new global::Test.MatchDestructure.Blob.Variants.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Blob.Variants.Circle>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Radius" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob.Variants.Circle> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Radius = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Radius") : "Radius");
+        if (root.TryGetProperty(__k_Radius, out global::System.Text.Json.JsonElement __p_Radius))
+        {
+            __map["Radius"] = __p_Radius;
+        }
+        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob.Variants.Circle> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Blob.Variants.Circle>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Blob.Variants.Circle value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Radius = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Radius") : "Radius");
+        writer.WritePropertyName(__wprop_Radius);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Radius, options);
+        writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic4Blob5BlankCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchDestructure.Blob.Variants.Blank>
+{
+    public override global::Test.MatchDestructure.Blob.Variants.Blank Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob.Variants.Blank> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Blob.Blank", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Blob.Variants.Blank value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Blob.Blank.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob.Variants.Blank> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Blob.Variants.Blank>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Blob.Variants.Blank>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Blob.Variants.Blank>(new global::Test.MatchDestructure.Blob.Variants.Blank());
     }
 }
 
@@ -426,8 +792,10 @@ namespace Test.MatchDestructure;
 /// The subject of a pattern-predicate verification.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic3BoxWireForm))]
 public sealed record Box(
-    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic3Box7ContentForm))] Shape Content) : global::System.IComparable<Box>
+    Shape Content) : global::System.IComparable<Box>
 {
     public bool Equals(Box? other)
     {
@@ -458,8 +826,9 @@ public sealed record Box(
         return 0;
     }
 
-    public static global::Trulic.Runtime.ParseResult<Box> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Box>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Box>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Box> Parse(object? input) => input is global::Trulic.Runtime.Input<Box> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Box> Parse(global::Trulic.Runtime.Input<Box>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Box> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Box>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Box> ParseAt(object? input, string path, bool draft)
     {
@@ -472,6 +841,7 @@ public sealed record Box(
         bool __present_Content = map.TryGetValue("Content", out object? __raw_Content);
         bool __has_Content = __present_Content && !__TrulicParseSupport.IsNull(__raw_Content);
         if (!__has_Content) { if (!draft || __present_Content) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Content"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.MatchDestructure.Shape>(__raw_Content, out global::Test.MatchDestructure.Shape __hv_Content)) { Content = __hv_Content; _ = true; }
         else
         {
             global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape> __r_0 = global::Test.MatchDestructure.Shape.ParseAt(__raw_Content, __TrulicParseSupport.Combine(path, "Content"), draft);
@@ -483,41 +853,100 @@ public sealed record Box(
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic3Box7ContentForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchDestructure.Shape>
+internal sealed class __Trulic3BoxWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchDestructure.Box>
 {
-    public override bool HandleNull => true;
-    public override global::Test.MatchDestructure.Shape Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    public override global::Test.MatchDestructure.Box Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (reader.TokenType == global::System.Text.Json.JsonTokenType.Null) throw new global::System.Text.Json.JsonException("not a Box.Content");
-        return Resolve(options).Read(ref reader, typeToConvert, options)
-            ?? throw new global::System.Text.Json.JsonException("not a Box.Content");
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Box> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Test.MatchDestructure.Box.ParseAt(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Box", parsed.Errors, __depth > 0);
     }
 
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Shape value, global::System.Text.Json.JsonSerializerOptions options)
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Box value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a Box.Content");
-        Resolve(options).Write(writer, value, options);
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { __Write0(writer, value, options); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Box.");
+        }
     }
 
-    private static global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchDestructure.Shape> Resolve(global::System.Text.Json.JsonSerializerOptions options)
+    private static readonly string[] __WireNames = new string[] { "Content" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Box> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        global::System.Text.Json.Serialization.JsonConverter converter = options.GetConverter(typeof(global::Test.MatchDestructure.Shape));
-        if (converter is global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchDestructure.Shape> typed) return typed;
-        global::System.Type cursor = converter.GetType();
-        while (!cursor.IsGenericType || cursor.GetGenericTypeDefinition() != typeof(global::System.Text.Json.Serialization.JsonConverter<>))
-            cursor = cursor.BaseType!;
-        return (global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchDestructure.Shape>)global::System.Activator.CreateInstance(typeof(Bridge<>).MakeGenericType(cursor.GetGenericArguments()[0]), converter)!;
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Test.MatchDestructure.Box.ParseAt(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Content = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Content") : "Content");
+        if (root.TryGetProperty(__k_Content, out global::System.Text.Json.JsonElement __p_Content))
+        {
+            if (options.Converters.Count > 0 && global::Trulic.Runtime.Internal.TrulicJson.TryGetHostConverter(options, typeof(global::Test.MatchDestructure.Shape), out global::System.Text.Json.Serialization.JsonConverter? __hc_Content))
+                __map["Content"] = global::Trulic.Runtime.Internal.TrulicJson.WrapHostValue<global::Test.MatchDestructure.Shape>(global::Trulic.Runtime.Internal.TrulicJson.ReadWithHostConverter<global::Test.MatchDestructure.Shape>(__p_Content, __hc_Content!, options, __k_Content, false));
+            else __map["Content"] = __p_Content;
+        }
+        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Box> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = global::Test.MatchDestructure.Box.ParseAt(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Box>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
     }
 
-    [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-    private sealed class Bridge<__TBase> : global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchDestructure.Shape>
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Box value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        private readonly global::System.Text.Json.Serialization.JsonConverter<__TBase> _inner;
-        public Bridge(global::System.Text.Json.Serialization.JsonConverter<__TBase> inner) => _inner = inner;
-        public override global::Test.MatchDestructure.Shape? Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options) =>
-            (global::Test.MatchDestructure.Shape?)(object?)_inner.Read(ref reader, typeToConvert, options);
-        public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Shape value, global::System.Text.Json.JsonSerializerOptions options) =>
-            _inner.Write(writer, (__TBase)(object)value, options);
+        writer.WriteStartObject();
+        string __wprop_Content = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Content") : "Content");
+        writer.WritePropertyName(__wprop_Content);
+        if (options.Converters.Count > 0 && global::Trulic.Runtime.Internal.TrulicJson.TryGetHostConverter(options, typeof(global::Test.MatchDestructure.Shape), out global::System.Text.Json.Serialization.JsonConverter? __hc_Content))
+            global::Trulic.Runtime.Internal.TrulicJson.WriteWithHostConverter<global::Test.MatchDestructure.Shape>(writer, value.Content, __hc_Content!, options, __wprop_Content);
+        else { __Write1(writer, value.Content, options); }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Box value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("Content");
+        __Write1(writer, value.Content, options);
+        writer.WriteEndObject();
+    }
+
+    private static void __Write1(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Shape value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Shape");
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.MatchDestructure.Shape.Variants.Circle __w0:
+                writer.WriteString("$type", "Circle");
+                writer.WritePropertyName("Radius");
+                writer.WriteNumberValue(__w0.Radius);
+                break;
+            case global::Test.MatchDestructure.Shape.Variants.Rect __w1:
+                writer.WriteString("$type", "Rect");
+                writer.WritePropertyName("Width");
+                writer.WriteNumberValue(__w1.Width);
+                writer.WritePropertyName("Height");
+                writer.WriteNumberValue(__w1.Height);
+                break;
+            case global::Test.MatchDestructure.Shape.Variants.Point __w2:
+                writer.WriteString("$type", "Point");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }
 
@@ -533,6 +962,7 @@ using Trulic.Runtime.Internal;
 namespace Test.MatchDestructure;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class MatchDestructureFunctions
 {
     /// <summary>
@@ -844,6 +1274,9 @@ internal static class __TrulicParseSupport
 
     internal static global::Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
         global::Trulic.Runtime.Internal.TrulicJson.BeginOperation(ReadCivilTime);
+
+    internal static global::Trulic.Runtime.ParseResult<__TArgument> ReadArgument<__TArgument>(object? raw, string path, global::System.Text.Json.JsonSerializerOptions options) =>
+        global::Trulic.Runtime.Internal.TrulicJson.ReadArgument<__TArgument>(raw, path, options, ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {

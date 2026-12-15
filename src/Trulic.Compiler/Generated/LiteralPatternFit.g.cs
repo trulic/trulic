@@ -10,6 +10,7 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 /// Whether a literal pattern of one class can match a subject of another.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic17LiteralPatternFitWireForm))]
 public abstract record LiteralPatternFit : global::System.IComparable<LiteralPatternFit>
 {
@@ -22,14 +23,17 @@ public abstract record LiteralPatternFit : global::System.IComparable<LiteralPat
     /// </summary>
     public static class Variants
     {
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic17LiteralPatternFit10CompatibleCaseWireForm))]
         public sealed record Compatible() : LiteralPatternFit, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic17LiteralPatternFit12IncompatibleCaseWireForm))]
         public sealed record Incompatible() : LiteralPatternFit, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic17LiteralPatternFit12UndeterminedCaseWireForm))]
         public sealed record Undetermined() : LiteralPatternFit, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -62,8 +66,9 @@ public abstract record LiteralPatternFit : global::System.IComparable<LiteralPat
     public static readonly LiteralPatternFit Incompatible = new Variants.Incompatible();
     public static readonly LiteralPatternFit Undetermined = new Variants.Undetermined();
 
-    public static global::Trulic.Runtime.ParseResult<LiteralPatternFit> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<LiteralPatternFit>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<LiteralPatternFit>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<LiteralPatternFit> Parse(object? input) => input is global::Trulic.Runtime.Input<LiteralPatternFit> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<LiteralPatternFit> Parse(global::Trulic.Runtime.Input<LiteralPatternFit>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<LiteralPatternFit> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<LiteralPatternFit>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<LiteralPatternFit> ParseAt(object? input, string path, bool draft)
     {
@@ -97,10 +102,19 @@ internal sealed class __Trulic17LiteralPatternFitWireForm : global::System.Text.
 {
     public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit> parsed = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit> parsed;
+        try
+        {
+            parsed = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a LiteralPatternFit");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("LiteralPatternFit", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit value, global::System.Text.Json.JsonSerializerOptions options)
@@ -110,6 +124,7 @@ internal sealed class __Trulic17LiteralPatternFitWireForm : global::System.Text.
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a LiteralPatternFit");
         writer.WriteStartObject();
         switch (value)
         {
@@ -124,5 +139,128 @@ internal sealed class __Trulic17LiteralPatternFitWireForm : global::System.Text.
                 break;
         }
         writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic17LiteralPatternFit10CompatibleCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Compatible>
+{
+    public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Compatible Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Compatible> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("LiteralPatternFit.Compatible", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Compatible value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid LiteralPatternFit.Compatible.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Compatible> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Compatible>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Compatible>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Compatible>(new global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Compatible());
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic17LiteralPatternFit12IncompatibleCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible>
+{
+    public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("LiteralPatternFit.Incompatible", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid LiteralPatternFit.Incompatible.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible>(new global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible());
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic17LiteralPatternFit12UndeterminedCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Undetermined>
+{
+    public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Undetermined Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Undetermined> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("LiteralPatternFit.Undetermined", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Undetermined value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid LiteralPatternFit.Undetermined.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Undetermined> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Undetermined>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Undetermined>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Undetermined>(new global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Undetermined());
     }
 }

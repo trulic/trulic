@@ -10,6 +10,7 @@ namespace Trulic.Compiler.Analysis.ObligationPolicy;
 /// What a function&apos;s verify rows leave owed.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic19HappyPathObligationWireForm))]
 public abstract record HappyPathObligation : global::System.IComparable<HappyPathObligation>
 {
@@ -25,6 +26,7 @@ public abstract record HappyPathObligation : global::System.IComparable<HappyPat
         /// <summary>
         /// Nothing is owed.
         /// </summary>
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic19HappyPathObligation9SatisfiedCaseWireForm))]
         public sealed record Satisfied() : HappyPathObligation, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -32,6 +34,7 @@ public abstract record HappyPathObligation : global::System.IComparable<HappyPat
         /// <summary>
         /// No row guards the body (TRULIC3001).
         /// </summary>
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic19HappyPathObligation16MissingHappyPathCaseWireForm))]
         public sealed record MissingHappyPath() : HappyPathObligation, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -39,6 +42,7 @@ public abstract record HappyPathObligation : global::System.IComparable<HappyPat
         /// <summary>
         /// Outcomes no row, proof or sample takes (one TRULIC3005 each).
         /// </summary>
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic19HappyPathObligation15UntakenOutcomesCaseWireForm))]
         public sealed record UntakenOutcomes(long Count) : HappyPathObligation, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(UntakenOutcomes? other)
@@ -103,8 +107,9 @@ public abstract record HappyPathObligation : global::System.IComparable<HappyPat
     public static readonly HappyPathObligation MissingHappyPath = new Variants.MissingHappyPath();
     public static HappyPathObligation UntakenOutcomes(long count) => new Variants.UntakenOutcomes(count);
 
-    public static global::Trulic.Runtime.ParseResult<HappyPathObligation> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<HappyPathObligation>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<HappyPathObligation>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<HappyPathObligation> Parse(object? input) => input is global::Trulic.Runtime.Input<HappyPathObligation> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<HappyPathObligation> Parse(global::Trulic.Runtime.Input<HappyPathObligation>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<HappyPathObligation> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<HappyPathObligation>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<HappyPathObligation> ParseAt(object? input, string path, bool draft)
     {
@@ -128,6 +133,7 @@ public abstract record HappyPathObligation : global::System.IComparable<HappyPat
                 long Count = default!;
                 bool __present_Count = map.TryGetValue("Count", out object? __raw_Count);
                 if (__TrulicParseSupport.IsNull(__raw_Count)) { if (!draft || __present_Count) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Count"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_Count, out long __hv_Count)) { Count = __hv_Count; }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_Count, out long __v_0)) { Count = __v_0; _ = true; }
@@ -147,10 +153,19 @@ internal sealed class __Trulic19HappyPathObligationWireForm : global::System.Tex
 {
     public override global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation> parsed = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation> parsed;
+        try
+        {
+            parsed = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a HappyPathObligation");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("HappyPathObligation", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation value, global::System.Text.Json.JsonSerializerOptions options)
@@ -160,6 +175,7 @@ internal sealed class __Trulic19HappyPathObligationWireForm : global::System.Tex
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a HappyPathObligation");
         writer.WriteStartObject();
         switch (value)
         {
@@ -175,6 +191,166 @@ internal sealed class __Trulic19HappyPathObligationWireForm : global::System.Tex
                 writer.WriteNumberValue(__w2.Count);
                 break;
         }
+        writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic19HappyPathObligation9SatisfiedCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.Satisfied>
+{
+    public override global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.Satisfied Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.Satisfied> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("HappyPathObligation.Satisfied", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.Satisfied value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid HappyPathObligation.Satisfied.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.Satisfied> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.Satisfied>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.Satisfied>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.Satisfied>(new global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.Satisfied());
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic19HappyPathObligation16MissingHappyPathCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.MissingHappyPath>
+{
+    public override global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.MissingHappyPath Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.MissingHappyPath> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("HappyPathObligation.MissingHappyPath", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.MissingHappyPath value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid HappyPathObligation.MissingHappyPath.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.MissingHappyPath> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.MissingHappyPath>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.MissingHappyPath>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.MissingHappyPath>(new global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.MissingHappyPath());
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic19HappyPathObligation15UntakenOutcomesCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes>
+{
+    public override global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("HappyPathObligation.UntakenOutcomes", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("Count"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Count, options); writer.WriteEndObject(); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid HappyPathObligation.UntakenOutcomes.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes>(errors); }
+        long Count = default!;
+        bool __present_Count = map.TryGetValue("Count", out object? __raw_Count);
+        if (__TrulicParseSupport.IsNull(__raw_Count)) { if (!draft || __present_Count) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Count"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_Count, out long __hv_Count)) { Count = __hv_Count; }
+        else
+        {
+            if (__TrulicParseSupport.TryLong(__raw_Count, out long __v_0)) { Count = __v_0; _ = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Count"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Count)));
+        }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes>(new global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes(Count)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Count" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Count = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Count") : "Count");
+        if (root.TryGetProperty(__k_Count, out global::System.Text.Json.JsonElement __p_Count))
+        {
+            __map["Count"] = __p_Count;
+        }
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Variants.UntakenOutcomes value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Count = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Count") : "Count");
+        writer.WritePropertyName(__wprop_Count);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Count, options);
         writer.WriteEndObject();
     }
 }

@@ -107,7 +107,7 @@ public class CSharpEmitterTests
             }
             """);
 
-        Assert.Single(results);
+        Assert.Equal(["PaymentError.g.cs", "__TrulicParseSupport.g.cs"], results.Select(r => r.HintName));
         Assert.Contains("PaymentError", results[0].SourceText);
     }
 
@@ -259,6 +259,8 @@ public class CSharpEmitterTests
             /// A line item.
             /// </summary>
             [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+            [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+            [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4ItemWireForm))]
             public sealed record Item(
             """.ReplaceLineEndings("\n"),
             source,
@@ -300,6 +302,7 @@ public class CSharpEmitterTests
             /// <para>See JIRA-42.</para>
             /// </remarks>
             [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+            [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
             public static class FuncsFunctions
             """.ReplaceLineEndings("\n");
         Assert.Contains(expected, source);

@@ -17,6 +17,10 @@ namespace Test.AliasUnionCheck;
 /// unqualified names and the generated <c>Create</c> / <c>Validate</c> did not compile.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Invalid)]
+[global::System.Diagnostics.DebuggerDisplayAttribute("{__DebugDisplay,nq}")]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic8AcceptedWireForm))]
 public readonly record struct Accepted : global::System.IComparable<Accepted>, global::Trulic.Runtime.Internal.IRechecked
 {
     private static bool __Check0(Grade value)
@@ -53,6 +57,14 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>, g
     }
     private readonly Grade __value;
 
+    private bool __IsInitialized => __value is not null;
+
+    private Grade __Read()
+    {
+        if (__IsInitialized) return __value;
+        throw __NullBase();
+    }
+
     public Accepted(Grade Value)
     {
         __value = default!;
@@ -61,9 +73,9 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>, g
 
     private Accepted(Grade value, bool __checked) => __value = value;
 
-    public Grade Value { get => __value; init => __value = Checked(value).__value; }
+    public Grade Value { get => __Read(); init => __value = Checked(value).__value; }
 
-    public void Deconstruct(out Grade Value) => Value = __value;
+    public void Deconstruct(out Grade Value) => Value = __Read();
 
     internal static void __Verify(Accepted alias)
     {
@@ -75,6 +87,7 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>, g
     /// <summary>The value as a Accepted, or the rejection of the first check it fails.</summary>
     public static global::Trulic.Runtime.Result<Accepted, global::Test.AliasUnionCheck.GradeError> Create(Grade value)
     {
+        if (value is null) throw __NullBase();
         if (!(__Check0(value)))
             return global::Trulic.Runtime.Result.Error<Accepted, global::Test.AliasUnionCheck.GradeError>(GradeError.NotAccepted("a failing grade is not accepted"));
         return global::Trulic.Runtime.Result.Ok<Accepted, global::Test.AliasUnionCheck.GradeError>(new Accepted(value, __checked: true));
@@ -84,6 +97,7 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>, g
 
     private static Grade __Check(Grade value)
     {
+        if (value is null) throw __NullBase();
         if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:NotAccepted", "a failing grade is not accepted"),
@@ -96,9 +110,15 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>, g
     [global::Trulic.Runtime.Internal.TrulicAliasValidatorAttribute]
     public static bool Validate(Grade value)
     {
+        if (value is null) return false;
         if (!(__Check0(value))) return false;
         return true;
     }
+
+    private static global::Trulic.Runtime.AliasValidationException __NullBase() =>
+        new global::Trulic.Runtime.AliasValidationException(
+            new global::Trulic.Runtime.ValidationError("value", "MissingRequired", "Value for Accepted must not be null."),
+            "MissingRequired", null, "value", "Null value is not a valid Accepted", rejection: null);
 
     public static implicit operator Grade(Accepted self) => self.Value;
     public static implicit operator Accepted(Grade value) => Checked(value);
@@ -115,10 +135,12 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>, g
     public static bool operator >=(Accepted left, Accepted right) => left.CompareTo(right) >= 0;
     public static bool operator <=(Accepted left, Accepted right) => left.CompareTo(right) <= 0;
 
-    public override string ToString() => global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value) ?? "";
+    public override string ToString() => __IsInitialized ? (global::Trulic.Runtime.Internal.TrulicRender.Describe(this.__value) ?? "") : "<invalid Accepted>";
+    private string __DebugDisplay => ToString();
 
-    public static global::Trulic.Runtime.ParseResult<Accepted> Parse(object? input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Accepted>> ParseDraft(object? input) => global::Trulic.Runtime.Draft.Parse<Accepted>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Accepted> Parse(object? input) => input is global::Trulic.Runtime.Input<Accepted> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Accepted> Parse(global::Trulic.Runtime.Input<Accepted>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Accepted> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Accepted>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Accepted> ParseAt(object? input, string path, bool draft)
     {
@@ -129,6 +151,58 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>, g
         global::Test.AliasUnionCheck.Grade value = __bv.Value;
         if (!(__Check0(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:NotAccepted", "a failing grade is not accepted"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Accepted>(new Accepted(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Accepted>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic8AcceptedWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.AliasUnionCheck.Accepted>
+{
+    public override global::Test.AliasUnionCheck.Accepted Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Accepted> parsed;
+        try
+        {
+            parsed = global::Test.AliasUnionCheck.Accepted.ParseAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Accepted", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.AliasUnionCheck.Accepted value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            __Write0(writer, value.Value, options);
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Accepted.");
+        }
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.AliasUnionCheck.Grade value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Grade");
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.AliasUnionCheck.Grade.Variants.Pass __w0:
+                writer.WriteString("$type", "Pass");
+                break;
+            case global::Test.AliasUnionCheck.Grade.Variants.Merit __w1:
+                writer.WriteString("$type", "Merit");
+                break;
+            case global::Test.AliasUnionCheck.Grade.Variants.Fail __w2:
+                writer.WriteString("$type", "Fail");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }
 
@@ -147,6 +221,7 @@ namespace Test.AliasUnionCheck;
 /// The union a refined alias narrows.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5GradeWireForm))]
 public abstract record Grade : global::System.IComparable<Grade>
 {
@@ -159,14 +234,17 @@ public abstract record Grade : global::System.IComparable<Grade>
     /// </summary>
     public static class Variants
     {
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Grade4PassCaseWireForm))]
         public sealed record Pass() : Grade, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Grade5MeritCaseWireForm))]
         public sealed record Merit() : Grade, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Grade4FailCaseWireForm))]
         public sealed record Fail() : Grade, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -199,8 +277,9 @@ public abstract record Grade : global::System.IComparable<Grade>
     public static readonly Grade Merit = new Variants.Merit();
     public static readonly Grade Fail = new Variants.Fail();
 
-    public static global::Trulic.Runtime.ParseResult<Grade> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Grade>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Grade>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Grade> Parse(object? input) => input is global::Trulic.Runtime.Input<Grade> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Grade> Parse(global::Trulic.Runtime.Input<Grade>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Grade> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Grade>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Grade> ParseAt(object? input, string path, bool draft)
     {
@@ -234,10 +313,19 @@ internal sealed class __Trulic5GradeWireForm : global::System.Text.Json.Serializ
 {
     public override global::Test.AliasUnionCheck.Grade Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade> parsed = global::Test.AliasUnionCheck.Grade.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade> parsed;
+        try
+        {
+            parsed = global::Test.AliasUnionCheck.Grade.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a Grade");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Grade", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.AliasUnionCheck.Grade value, global::System.Text.Json.JsonSerializerOptions options)
@@ -247,6 +335,7 @@ internal sealed class __Trulic5GradeWireForm : global::System.Text.Json.Serializ
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.AliasUnionCheck.Grade value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Grade");
         writer.WriteStartObject();
         switch (value)
         {
@@ -264,6 +353,129 @@ internal sealed class __Trulic5GradeWireForm : global::System.Text.Json.Serializ
     }
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5Grade4PassCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.AliasUnionCheck.Grade.Variants.Pass>
+{
+    public override global::Test.AliasUnionCheck.Grade.Variants.Pass Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade.Variants.Pass> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Grade.Pass", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.AliasUnionCheck.Grade.Variants.Pass value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Grade.Pass.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade.Variants.Pass> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.Grade.Variants.Pass>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.Grade.Variants.Pass>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Test.AliasUnionCheck.Grade.Variants.Pass>(new global::Test.AliasUnionCheck.Grade.Variants.Pass());
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5Grade5MeritCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.AliasUnionCheck.Grade.Variants.Merit>
+{
+    public override global::Test.AliasUnionCheck.Grade.Variants.Merit Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade.Variants.Merit> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Grade.Merit", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.AliasUnionCheck.Grade.Variants.Merit value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Grade.Merit.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade.Variants.Merit> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.Grade.Variants.Merit>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.Grade.Variants.Merit>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Test.AliasUnionCheck.Grade.Variants.Merit>(new global::Test.AliasUnionCheck.Grade.Variants.Merit());
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5Grade4FailCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.AliasUnionCheck.Grade.Variants.Fail>
+{
+    public override global::Test.AliasUnionCheck.Grade.Variants.Fail Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade.Variants.Fail> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Grade.Fail", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.AliasUnionCheck.Grade.Variants.Fail value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Grade.Fail.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade.Variants.Fail> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.Grade.Variants.Fail>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.Grade.Variants.Fail>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Test.AliasUnionCheck.Grade.Variants.Fail>(new global::Test.AliasUnionCheck.Grade.Variants.Fail());
+    }
+}
+
 // ==========================================================================
 // GradeError.g.cs
 // ==========================================================================
@@ -276,6 +488,7 @@ using Trulic.Runtime.Internal;
 namespace Test.AliasUnionCheck;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public abstract record GradeError : global::System.IComparable<GradeError>
 {
     private GradeError() { }
@@ -287,6 +500,7 @@ public abstract record GradeError : global::System.IComparable<GradeError>
     /// </summary>
     public static class Variants
     {
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic10GradeError11NotAcceptedCaseWireForm))]
         public sealed record NotAccepted(string Reason) : GradeError, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(NotAccepted? other)
@@ -346,6 +560,84 @@ public abstract record GradeError : global::System.IComparable<GradeError>
     public static GradeError NotAccepted(string reason) => new Variants.NotAccepted(reason);
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic10GradeError11NotAcceptedCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>
+{
+    public override global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("GradeError.NotAccepted", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("Reason"); writer.WriteStringValue(value.Reason); writer.WriteEndObject(); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid GradeError.NotAccepted.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>(errors); }
+        string Reason = default!;
+        bool __present_Reason = map.TryGetValue("Reason", out object? __raw_Reason);
+        if (__TrulicParseSupport.IsNull(__raw_Reason)) { if (!draft || __present_Reason) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Reason"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Reason, out string __hv_Reason)) { Reason = __hv_Reason; }
+        else
+        {
+            if (__TrulicParseSupport.TryString(__raw_Reason, out string __v_0)) { Reason = __v_0; _ = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Reason"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Reason)));
+        }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>(new global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted(Reason)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Reason" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Reason = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Reason") : "Reason");
+        if (root.TryGetProperty(__k_Reason, out global::System.Text.Json.JsonElement __p_Reason))
+        {
+            __map["Reason"] = __p_Reason;
+        }
+        global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Reason = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Reason") : "Reason");
+        writer.WritePropertyName(__wprop_Reason);
+        writer.WriteStringValue(value.Reason);
+        writer.WriteEndObject();
+    }
+}
+
 // ==========================================================================
 // __TrulicParseSupport.g.cs
 // ==========================================================================
@@ -398,6 +690,9 @@ internal static class __TrulicParseSupport
 
     internal static global::Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
         global::Trulic.Runtime.Internal.TrulicJson.BeginOperation(ReadCivilTime);
+
+    internal static global::Trulic.Runtime.ParseResult<__TArgument> ReadArgument<__TArgument>(object? raw, string path, global::System.Text.Json.JsonSerializerOptions options) =>
+        global::Trulic.Runtime.Internal.TrulicJson.ReadArgument<__TArgument>(raw, path, options, ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {

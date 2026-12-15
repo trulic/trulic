@@ -25,8 +25,7 @@ public sealed class DiscardedOutcomeAnalyzer : DiagnosticAnalyzer
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.RegisterCompilationStartAction(start =>
         {
-            var runtime = start.Compilation.SourceModule.ReferencedAssemblySymbols
-                .FirstOrDefault(assembly => assembly.Identity.Name == "Trulic.Runtime");
+            var runtime = GeneratedCallSite.FindRuntimeAssembly(start.Compilation);
             if (runtime is null) return;
             var result = runtime.GetTypeByMetadataName("Trulic.Runtime.Result`2");
             var outcome = runtime.GetTypeByMetadataName("Trulic.Runtime.DomainOutcome`1");

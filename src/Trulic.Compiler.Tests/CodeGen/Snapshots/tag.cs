@@ -11,6 +11,7 @@ namespace Snapshot.Tags;
 
 [global::System.AttributeUsageAttribute(global::System.AttributeTargets.Property | global::System.AttributeTargets.Parameter | global::System.AttributeTargets.Class, AllowMultiple = false)]
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public sealed class PublicAttribute : global::System.Attribute
 {
 }
@@ -28,6 +29,7 @@ namespace Snapshot.Tags;
 
 [global::System.AttributeUsageAttribute(global::System.AttributeTargets.Property | global::System.AttributeTargets.Parameter | global::System.AttributeTargets.Class, AllowMultiple = false)]
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public sealed class PIIAttribute : global::System.Attribute
 {
     public bool Propagates => true;
@@ -47,6 +49,7 @@ namespace Snapshot.Tags;
 
 [global::System.AttributeUsageAttribute(global::System.AttributeTargets.Property | global::System.AttributeTargets.Parameter | global::System.AttributeTargets.Class, AllowMultiple = false)]
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public sealed class OwnerAttribute(string team) : global::System.Attribute
 {
     public string Team { get; } = team;

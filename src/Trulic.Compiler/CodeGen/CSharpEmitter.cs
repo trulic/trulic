@@ -220,6 +220,7 @@ public static class CSharpEmitter
         var traitSource = allModules ?? (IReadOnlyList<ParsedModule>)[module];
         var emitContext = EmitContext.Build(traitSource);
         var moduleLookupForTags = lookupForNamespaces ?? BuildModuleLookup([module]);
+        session.SetProjectConfig(config);
         session.Common.SetTagTypeNames(TagTypeNames(module, emitContext, moduleLookupForTags, config));
         var unions = hir.DeclarationsOf<Hir.BoundUnionDecl>().ToList();
         var enums = hir.DeclarationsOf<Hir.BoundEnumDecl>().ToList();
@@ -232,6 +233,7 @@ public static class CSharpEmitter
 
         var aliasChainLookup = lookupForNamespaces
             ?? BuildModuleLookup([module]);
+        var redactingTags = CollectRedactingTags(traitSource);
         var rejectionScope = RejectionScope.For(module, traitSource);
         foreach (var decl in types)
         {
@@ -258,7 +260,8 @@ public static class CSharpEmitter
                 check => check.IdentityIn(module.Name, decl.Name, rejectionScope),
                 boxValue: session.Expressions.TypeAnalysis is { } layout
                     && SurfaceRulesAnalyzer.HoldsItselfInline(decl, layout),
-                session);
+                session,
+                redactingTags);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -278,6 +281,7 @@ public static class CSharpEmitter
         {
             writer.WriteLine();
             writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+            writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
             writer.WriteLine($"{visibility.CSharpAccessibility()} static class {EmittedTypeNames.ForTransitions(typeName)}");
             writer.WriteLine("{");
             writer.WriteRendered(transitionsBody);
@@ -363,6 +367,7 @@ public static class CSharpEmitter
             var classModifiers = hir.IsExtern ? "static partial" : "static";
             writer.WriteRendered(CommonEmitter.EmitRationaleXmlDoc(hir.Rationale, docCrefs));
             writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+            writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
             using (writer.Block($"public {classModifiers} class {className}"))
             {
                 foreach (var decl in functions)
@@ -402,7 +407,7 @@ public static class CSharpEmitter
             yield return ($"{EmittedTypeNames.ForTag(decl.Name)}.g.cs", Wrap(body));
         }
 
-        var hasParseable = types.Count > 0 || unions.Count > 0 || enums.Count > 0 || shapes.Count > 0 || entities.Count > 0
+        var hasParseable = types.Count > 0 || unions.Count > 0 || enums.Count > 0 || shapes.Count > 0 || entities.Count > 0 || errors.Count > 0
             || WireFormWriter.HasFieldConverters(errorFields.Select(WireFormWriter.WireField.Of), parserRegistry, timeOnly: true);
         if (hasParseable)
         {
@@ -426,6 +431,20 @@ public static class CSharpEmitter
 
     private static bool UsesDateOrTime(Hir.BoundTypeRef type) =>
         type.WrittenNames.Any(name => name is "Date" or "Time");
+
+    internal static HashSet<string> CollectRedactingTags(IReadOnlyList<ParsedModule> modules)
+    {
+        var tags = new HashSet<string>(StringComparer.Ordinal) { "PII", "Secret" };
+        foreach (var module in modules)
+        {
+            if (module.SyntaxTree is not { } tree || Syntax.Views.ModuleSyntax.Of(tree) is not { } syntax)
+                continue;
+            foreach (var decl in syntax.Declarations)
+                if (decl is Syntax.Views.TagDeclarationSyntax { Name: { Length: > 0 } name, Blocks.Count: > 0 })
+                    tags.Add(name);
+        }
+        return tags;
+    }
 
     private static HashSet<string> EmittedMemberNames(Hir.BoundModule hir, ParsedModule module, IReadOnlyList<ParsedModule>? allModules)
     {

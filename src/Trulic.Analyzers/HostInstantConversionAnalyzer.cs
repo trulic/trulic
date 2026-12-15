@@ -46,16 +46,19 @@ public sealed class HostInstantConversionAnalyzer : DiagnosticAnalyzer
         var dateTimeOffset = context.Compilation.GetTypeByMetadataName("System.DateTimeOffset");
         if (dateTime is null || dateTimeOffset is null)
             return;
+        var generatedAttr = GeneratedCallSite.FindRuntimeAssembly(context.Compilation)
+            ?.GetTypeByMetadataName(GeneratedCallSite.GeneratedAttributeMetadataName);
 
         context.RegisterOperationAction(
-            operationContext => Analyze(operationContext, dateTime, dateTimeOffset),
+            operationContext => Analyze(operationContext, dateTime, dateTimeOffset, generatedAttr),
             OperationKind.Conversion);
     }
 
     private static void Analyze(
         OperationAnalysisContext context,
         INamedTypeSymbol dateTime,
-        INamedTypeSymbol dateTimeOffset)
+        INamedTypeSymbol dateTimeOffset,
+        INamedTypeSymbol? generatedAttr)
     {
         var conversion = (IConversionOperation)context.Operation;
 
@@ -69,7 +72,7 @@ public sealed class HostInstantConversionAnalyzer : DiagnosticAnalyzer
         }
 
         var receiver = GeneratedCallSite.ReceiverOf(conversion.Parent, dateTimeOffset);
-        if (receiver is null || !GeneratedCallSite.IsGenerated(receiver))
+        if (receiver is null || !GeneratedCallSite.IsGenerated(receiver, generatedAttr))
             return;
 
         context.ReportDiagnostic(Diagnostic.Create(

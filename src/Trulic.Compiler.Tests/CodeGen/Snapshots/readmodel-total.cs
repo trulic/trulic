@@ -10,6 +10,7 @@ using Trulic.Runtime.Internal;
 namespace Snapshot.ReadModels;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12CounterEventWireForm))]
 public abstract record CounterEvent : global::System.IComparable<CounterEvent>
 {
@@ -22,6 +23,7 @@ public abstract record CounterEvent : global::System.IComparable<CounterEvent>
     /// </summary>
     public static class Variants
     {
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12CounterEvent11IncrementedCaseWireForm))]
         public sealed record Incremented(long By) : CounterEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Incremented? other)
@@ -47,6 +49,7 @@ public abstract record CounterEvent : global::System.IComparable<CounterEvent>
 
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("By", this.By) };
         }
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12CounterEvent5ResetCaseWireForm))]
         public sealed record Reset() : CounterEvent, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -87,8 +90,9 @@ public abstract record CounterEvent : global::System.IComparable<CounterEvent>
     public static CounterEvent Incremented(long by) => new Variants.Incremented(by);
     public static readonly CounterEvent Reset = new Variants.Reset();
 
-    public static global::Trulic.Runtime.ParseResult<CounterEvent> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<CounterEvent>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<CounterEvent>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<CounterEvent> Parse(object? input) => input is global::Trulic.Runtime.Input<CounterEvent> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<CounterEvent> Parse(global::Trulic.Runtime.Input<CounterEvent>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<CounterEvent> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<CounterEvent>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<CounterEvent> ParseAt(object? input, string path, bool draft)
     {
@@ -104,6 +108,7 @@ public abstract record CounterEvent : global::System.IComparable<CounterEvent>
                 long By = default!;
                 bool __present_By = map.TryGetValue("By", out object? __raw_By);
                 if (__TrulicParseSupport.IsNull(__raw_By)) { if (!draft || __present_By) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "By"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_By, out long __hv_By)) { By = __hv_By; }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_By, out long __v_0)) { By = __v_0; _ = true; }
@@ -127,10 +132,19 @@ internal sealed class __Trulic12CounterEventWireForm : global::System.Text.Json.
 {
     public override global::Snapshot.ReadModels.CounterEvent Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Snapshot.ReadModels.CounterEvent> parsed = global::Snapshot.ReadModels.CounterEvent.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.ReadModels.CounterEvent> parsed;
+        try
+        {
+            parsed = global::Snapshot.ReadModels.CounterEvent.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a CounterEvent");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CounterEvent", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.ReadModels.CounterEvent value, global::System.Text.Json.JsonSerializerOptions options)
@@ -140,6 +154,7 @@ internal sealed class __Trulic12CounterEventWireForm : global::System.Text.Json.
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.ReadModels.CounterEvent value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a CounterEvent");
         writer.WriteStartObject();
         switch (value)
         {
@@ -156,6 +171,125 @@ internal sealed class __Trulic12CounterEventWireForm : global::System.Text.Json.
     }
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic12CounterEvent11IncrementedCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented>
+{
+    public override global::Snapshot.ReadModels.CounterEvent.Variants.Incremented Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CounterEvent.Incremented", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.ReadModels.CounterEvent.Variants.Incremented value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("By"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.By, options); writer.WriteEndObject(); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid CounterEvent.Incremented.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented>(errors); }
+        long By = default!;
+        bool __present_By = map.TryGetValue("By", out object? __raw_By);
+        if (__TrulicParseSupport.IsNull(__raw_By)) { if (!draft || __present_By) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "By"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_By, out long __hv_By)) { By = __hv_By; }
+        else
+        {
+            if (__TrulicParseSupport.TryLong(__raw_By, out long __v_0)) { By = __v_0; _ = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "By"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_By)));
+        }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented>(new global::Snapshot.ReadModels.CounterEvent.Variants.Incremented(By)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "By" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_By = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("By") : "By");
+        if (root.TryGetProperty(__k_By, out global::System.Text.Json.JsonElement __p_By))
+        {
+            __map["By"] = __p_By;
+        }
+        global::Trulic.Runtime.ParseResult<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.ReadModels.CounterEvent.Variants.Incremented>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.ReadModels.CounterEvent.Variants.Incremented value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_By = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("By") : "By");
+        writer.WritePropertyName(__wprop_By);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.By, options);
+        writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic12CounterEvent5ResetCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.ReadModels.CounterEvent.Variants.Reset>
+{
+    public override global::Snapshot.ReadModels.CounterEvent.Variants.Reset Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.ReadModels.CounterEvent.Variants.Reset> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CounterEvent.Reset", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.ReadModels.CounterEvent.Variants.Reset value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid CounterEvent.Reset.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.ReadModels.CounterEvent.Variants.Reset> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.ReadModels.CounterEvent.Variants.Reset>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.ReadModels.CounterEvent.Variants.Reset>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Snapshot.ReadModels.CounterEvent.Variants.Reset>(new global::Snapshot.ReadModels.CounterEvent.Variants.Reset());
+    }
+}
+
 // ==========================================================================
 // Counter.g.cs
 // ==========================================================================
@@ -168,8 +302,10 @@ using Trulic.Runtime.Internal;
 namespace Snapshot.ReadModels;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7CounterWireForm))]
 public sealed record Counter(
-    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Counter5TotalForm))] long Total) : global::System.IComparable<Counter>
+    long Total) : global::System.IComparable<Counter>
 {
     public bool Equals(Counter? other)
     {
@@ -200,8 +336,9 @@ public sealed record Counter(
         return 0;
     }
 
-    public static global::Trulic.Runtime.ParseResult<Counter> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Counter>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Counter>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Counter> Parse(object? input) => input is global::Trulic.Runtime.Input<Counter> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Counter> Parse(global::Trulic.Runtime.Input<Counter>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Counter> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Counter>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Counter> ParseAt(object? input, string path, bool draft)
     {
@@ -214,6 +351,7 @@ public sealed record Counter(
         bool __present_Total = map.TryGetValue("Total", out object? __raw_Total);
         bool __has_Total = __present_Total && !__TrulicParseSupport.IsNull(__raw_Total);
         if (!__has_Total) { if (!draft || __present_Total) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Total"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_Total, out long __hv_Total)) { Total = __hv_Total; _ = true; }
         else
         {
             if (__TrulicParseSupport.TryLong(__raw_Total, out long __v_0)) { Total = __v_0; _ = true; }
@@ -224,37 +362,76 @@ public sealed record Counter(
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic7Counter5TotalForm : global::System.Text.Json.Serialization.JsonConverter<long>
+internal sealed class __Trulic7CounterWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.ReadModels.Counter>
 {
-    public override long Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    public override global::Snapshot.ReadModels.Counter Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<long> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
-        if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a Counter.Total");
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value, options);
-    }
-
-    internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        long value = default!;
-        bool ok = false;
-        if (__TrulicParseSupport.IsNull(input)) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
-        else
+        global::Trulic.Runtime.ParseResult<global::Snapshot.ReadModels.Counter> parsed;
+        try
         {
-            if (__TrulicParseSupport.TryLong(input, out long __v_0)) { value = __v_0; ok = true; }
-            else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Snapshot.ReadModels.Counter.ParseAt(document.RootElement, "", false));
         }
-        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<long>(value) : global::Trulic.Runtime.ParseResult.Failure<long>(errors);
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Counter", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.ReadModels.Counter value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { __Write0(writer, value, options); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Counter.");
+        }
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Total" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.ReadModels.Counter> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Snapshot.ReadModels.Counter.ParseAt(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Total = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Total") : "Total");
+        if (root.TryGetProperty(__k_Total, out global::System.Text.Json.JsonElement __p_Total))
+        {
+            __map["Total"] = __p_Total;
+        }
+        global::Trulic.Runtime.ParseResult<global::Snapshot.ReadModels.Counter> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = global::Snapshot.ReadModels.Counter.ParseAt(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.ReadModels.Counter>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.ReadModels.Counter value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Total = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Total") : "Total");
+        writer.WritePropertyName(__wprop_Total);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Total, options);
+        writer.WriteEndObject();
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.ReadModels.Counter value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("Total");
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Total, options);
+        writer.WriteEndObject();
     }
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class CounterTransitions
 {
     /// <summary>The record the block's <c>init</c> seeds.</summary>
@@ -369,6 +546,9 @@ internal static class __TrulicParseSupport
 
     internal static global::Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
         global::Trulic.Runtime.Internal.TrulicJson.BeginOperation(ReadCivilTime);
+
+    internal static global::Trulic.Runtime.ParseResult<__TArgument> ReadArgument<__TArgument>(object? raw, string path, global::System.Text.Json.JsonSerializerOptions options) =>
+        global::Trulic.Runtime.Internal.TrulicJson.ReadArgument<__TArgument>(raw, path, options, ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {

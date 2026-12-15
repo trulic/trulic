@@ -10,6 +10,7 @@ using Trulic.Runtime.Internal;
 namespace Test.TransitionNestedPatternShadow;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5PhaseWireForm))]
 public abstract record Phase : global::System.IComparable<Phase>
 {
@@ -22,10 +23,12 @@ public abstract record Phase : global::System.IComparable<Phase>
     /// </summary>
     public static class Variants
     {
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Phase4OpenCaseWireForm))]
         public sealed record Open() : Phase, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Phase6ClosedCaseWireForm))]
         public sealed record Closed() : Phase, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -55,8 +58,9 @@ public abstract record Phase : global::System.IComparable<Phase>
     public static readonly Phase Open = new Variants.Open();
     public static readonly Phase Closed = new Variants.Closed();
 
-    public static global::Trulic.Runtime.ParseResult<Phase> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Phase>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Phase>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Phase> Parse(object? input) => input is global::Trulic.Runtime.Input<Phase> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Phase> Parse(global::Trulic.Runtime.Input<Phase>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Phase> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Phase>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Phase> ParseAt(object? input, string path, bool draft)
     {
@@ -102,10 +106,19 @@ internal sealed class __Trulic5PhaseWireForm : global::System.Text.Json.Serializ
 {
     public override global::Test.TransitionNestedPatternShadow.Phase Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Phase> parsed = global::Test.TransitionNestedPatternShadow.Phase.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Phase> parsed;
+        try
+        {
+            parsed = global::Test.TransitionNestedPatternShadow.Phase.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a Phase");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Phase", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Phase value, global::System.Text.Json.JsonSerializerOptions options)
@@ -115,6 +128,7 @@ internal sealed class __Trulic5PhaseWireForm : global::System.Text.Json.Serializ
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Phase value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Phase");
         writer.WriteStartObject();
         switch (value)
         {
@@ -126,6 +140,88 @@ internal sealed class __Trulic5PhaseWireForm : global::System.Text.Json.Serializ
                 break;
         }
         writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5Phase4OpenCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Phase.Variants.Open>
+{
+    public override global::Test.TransitionNestedPatternShadow.Phase.Variants.Open Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Phase.Variants.Open> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Phase.Open", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Phase.Variants.Open value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Phase.Open.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Phase.Variants.Open> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Phase.Variants.Open>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Phase.Variants.Open>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionNestedPatternShadow.Phase.Variants.Open>(new global::Test.TransitionNestedPatternShadow.Phase.Variants.Open());
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5Phase6ClosedCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Phase.Variants.Closed>
+{
+    public override global::Test.TransitionNestedPatternShadow.Phase.Variants.Closed Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Phase.Variants.Closed> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Phase.Closed", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Phase.Variants.Closed value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Phase.Closed.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Phase.Variants.Closed> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Phase.Variants.Closed>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Phase.Variants.Closed>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionNestedPatternShadow.Phase.Variants.Closed>(new global::Test.TransitionNestedPatternShadow.Phase.Variants.Closed());
     }
 }
 
@@ -141,6 +237,7 @@ using Trulic.Runtime.Internal;
 namespace Test.TransitionNestedPatternShadow;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5InnerWireForm))]
 public abstract record Inner : global::System.IComparable<Inner>
 {
@@ -153,6 +250,7 @@ public abstract record Inner : global::System.IComparable<Inner>
     /// </summary>
     public static class Variants
     {
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Inner3BoxCaseWireForm))]
         public sealed record Box(long V) : Inner, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Box? other)
@@ -211,8 +309,9 @@ public abstract record Inner : global::System.IComparable<Inner>
 
     public static Inner Box(long v) => new Variants.Box(v);
 
-    public static global::Trulic.Runtime.ParseResult<Inner> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Inner>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Inner>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Inner> Parse(object? input) => input is global::Trulic.Runtime.Input<Inner> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Inner> Parse(global::Trulic.Runtime.Input<Inner>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Inner> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Inner>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Inner> ParseAt(object? input, string path, bool draft)
     {
@@ -228,6 +327,7 @@ public abstract record Inner : global::System.IComparable<Inner>
                 long V = default!;
                 bool __present_V = map.TryGetValue("V", out object? __raw_V);
                 if (__TrulicParseSupport.IsNull(__raw_V)) { if (!draft || __present_V) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "V"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_V, out long __hv_V)) { V = __hv_V; }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_V, out long __v_0)) { V = __v_0; _ = true; }
@@ -247,10 +347,19 @@ internal sealed class __Trulic5InnerWireForm : global::System.Text.Json.Serializ
 {
     public override global::Test.TransitionNestedPatternShadow.Inner Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Inner> parsed = global::Test.TransitionNestedPatternShadow.Inner.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Inner> parsed;
+        try
+        {
+            parsed = global::Test.TransitionNestedPatternShadow.Inner.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a Inner");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Inner", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Inner value, global::System.Text.Json.JsonSerializerOptions options)
@@ -260,6 +369,7 @@ internal sealed class __Trulic5InnerWireForm : global::System.Text.Json.Serializ
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Inner value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Inner");
         writer.WriteStartObject();
         switch (value)
         {
@@ -269,6 +379,84 @@ internal sealed class __Trulic5InnerWireForm : global::System.Text.Json.Serializ
                 writer.WriteNumberValue(__w0.V);
                 break;
         }
+        writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5Inner3BoxCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Inner.Variants.Box>
+{
+    public override global::Test.TransitionNestedPatternShadow.Inner.Variants.Box Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Inner.Variants.Box> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Inner.Box", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Inner.Variants.Box value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("V"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.V, options); writer.WriteEndObject(); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Inner.Box.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Inner.Variants.Box> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Inner.Variants.Box>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Inner.Variants.Box>(errors); }
+        long V = default!;
+        bool __present_V = map.TryGetValue("V", out object? __raw_V);
+        if (__TrulicParseSupport.IsNull(__raw_V)) { if (!draft || __present_V) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_V, out long __hv_V)) { V = __hv_V; }
+        else
+        {
+            if (__TrulicParseSupport.TryLong(__raw_V, out long __v_0)) { V = __v_0; _ = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_V)));
+        }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionNestedPatternShadow.Inner.Variants.Box>(new global::Test.TransitionNestedPatternShadow.Inner.Variants.Box(V)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Inner.Variants.Box>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "V" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Inner.Variants.Box> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_V = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("V") : "V");
+        if (root.TryGetProperty(__k_V, out global::System.Text.Json.JsonElement __p_V))
+        {
+            __map["V"] = __p_V;
+        }
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Inner.Variants.Box> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Inner.Variants.Box>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Inner.Variants.Box value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_V = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("V") : "V");
+        writer.WritePropertyName(__wprop_V);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.V, options);
         writer.WriteEndObject();
     }
 }
@@ -285,6 +473,7 @@ using Trulic.Runtime.Internal;
 namespace Test.TransitionNestedPatternShadow;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7PayloadWireForm))]
 public abstract record Payload : global::System.IComparable<Payload>
 {
@@ -297,6 +486,7 @@ public abstract record Payload : global::System.IComparable<Payload>
     /// </summary>
     public static class Variants
     {
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Payload4WrapCaseWireForm))]
         public sealed record Wrap(Inner I) : Payload, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Wrap? other)
@@ -322,6 +512,7 @@ public abstract record Payload : global::System.IComparable<Payload>
 
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("I", this.I) };
         }
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Payload5EmptyCaseWireForm))]
         public sealed record Empty() : Payload, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -362,8 +553,9 @@ public abstract record Payload : global::System.IComparable<Payload>
     public static Payload Wrap(Inner i) => new Variants.Wrap(i);
     public static readonly Payload Empty = new Variants.Empty();
 
-    public static global::Trulic.Runtime.ParseResult<Payload> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Payload>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Payload>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Payload> Parse(object? input) => input is global::Trulic.Runtime.Input<Payload> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Payload> Parse(global::Trulic.Runtime.Input<Payload>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Payload> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Payload>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Payload> ParseAt(object? input, string path, bool draft)
     {
@@ -379,6 +571,7 @@ public abstract record Payload : global::System.IComparable<Payload>
                 global::Test.TransitionNestedPatternShadow.Inner I = default!;
                 bool __present_I = map.TryGetValue("I", out object? __raw_I);
                 if (__TrulicParseSupport.IsNull(__raw_I)) { if (!draft || __present_I) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "I"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.TransitionNestedPatternShadow.Inner>(__raw_I, out global::Test.TransitionNestedPatternShadow.Inner __hv_I)) { I = __hv_I; }
                 else
                 {
                     global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Inner> __r_0 = global::Test.TransitionNestedPatternShadow.Inner.ParseAt(__raw_I, __TrulicParseSupport.Combine(__vp, "I"), draft);
@@ -403,10 +596,19 @@ internal sealed class __Trulic7PayloadWireForm : global::System.Text.Json.Serial
 {
     public override global::Test.TransitionNestedPatternShadow.Payload Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Payload> parsed = global::Test.TransitionNestedPatternShadow.Payload.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Payload> parsed;
+        try
+        {
+            parsed = global::Test.TransitionNestedPatternShadow.Payload.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a Payload");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Payload", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Payload value, global::System.Text.Json.JsonSerializerOptions options)
@@ -416,6 +618,7 @@ internal sealed class __Trulic7PayloadWireForm : global::System.Text.Json.Serial
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Payload value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Payload");
         writer.WriteStartObject();
         switch (value)
         {
@@ -433,6 +636,7 @@ internal sealed class __Trulic7PayloadWireForm : global::System.Text.Json.Serial
 
     private static void __Write1(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Inner value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Inner");
         writer.WriteStartObject();
         switch (value)
         {
@@ -443,6 +647,145 @@ internal sealed class __Trulic7PayloadWireForm : global::System.Text.Json.Serial
                 break;
         }
         writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic7Payload4WrapCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap>
+{
+    public override global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Payload.Wrap", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("I"); __Write0(writer, value.I, options); writer.WriteEndObject(); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Payload.Wrap.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap>(errors); }
+        global::Test.TransitionNestedPatternShadow.Inner I = default!;
+        bool __present_I = map.TryGetValue("I", out object? __raw_I);
+        if (__TrulicParseSupport.IsNull(__raw_I)) { if (!draft || __present_I) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "I"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.TransitionNestedPatternShadow.Inner>(__raw_I, out global::Test.TransitionNestedPatternShadow.Inner __hv_I)) { I = __hv_I; }
+        else
+        {
+            global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Inner> __r_0 = global::Test.TransitionNestedPatternShadow.Inner.ParseAt(__raw_I, __TrulicParseSupport.Combine(path, "I"), draft);
+            if (__r_0.IsSuccess) { I = __r_0.Value; _ = true; }
+            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+        }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap>(new global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap(I)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "I" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_I = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("I") : "I");
+        if (root.TryGetProperty(__k_I, out global::System.Text.Json.JsonElement __p_I))
+        {
+            if (options.Converters.Count > 0 && global::Trulic.Runtime.Internal.TrulicJson.TryGetHostConverter(options, typeof(global::Test.TransitionNestedPatternShadow.Inner), out global::System.Text.Json.Serialization.JsonConverter? __hc_I))
+                __map["I"] = global::Trulic.Runtime.Internal.TrulicJson.WrapHostValue<global::Test.TransitionNestedPatternShadow.Inner>(global::Trulic.Runtime.Internal.TrulicJson.ReadWithHostConverter<global::Test.TransitionNestedPatternShadow.Inner>(__p_I, __hc_I!, options, __k_I, false));
+            else __map["I"] = __p_I;
+        }
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_I = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("I") : "I");
+        writer.WritePropertyName(__wprop_I);
+        if (options.Converters.Count > 0 && global::Trulic.Runtime.Internal.TrulicJson.TryGetHostConverter(options, typeof(global::Test.TransitionNestedPatternShadow.Inner), out global::System.Text.Json.Serialization.JsonConverter? __hc_I))
+            global::Trulic.Runtime.Internal.TrulicJson.WriteWithHostConverter<global::Test.TransitionNestedPatternShadow.Inner>(writer, value.I, __hc_I!, options, __wprop_I);
+        else { __Write0(writer, value.I, options); }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Inner value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Inner");
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.TransitionNestedPatternShadow.Inner.Variants.Box __w0:
+                writer.WriteString("$type", "Box");
+                writer.WritePropertyName("V");
+                writer.WriteNumberValue(__w0.V);
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic7Payload5EmptyCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Payload.Variants.Empty>
+{
+    public override global::Test.TransitionNestedPatternShadow.Payload.Variants.Empty Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Payload.Variants.Empty> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Payload.Empty", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Payload.Variants.Empty value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Payload.Empty.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Payload.Variants.Empty> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Payload.Variants.Empty>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Payload.Variants.Empty>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionNestedPatternShadow.Payload.Variants.Empty>(new global::Test.TransitionNestedPatternShadow.Payload.Variants.Empty());
     }
 }
 
@@ -458,6 +801,7 @@ using Trulic.Runtime.Internal;
 namespace Test.TransitionNestedPatternShadow;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public abstract record ShadowError : global::System.IComparable<ShadowError>
 {
     private ShadowError() { }
@@ -469,6 +813,7 @@ public abstract record ShadowError : global::System.IComparable<ShadowError>
     /// </summary>
     public static class Variants
     {
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ShadowError8TooSmallCaseWireForm))]
         public sealed record TooSmall(string Reason) : ShadowError, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(TooSmall? other)
@@ -528,6 +873,84 @@ public abstract record ShadowError : global::System.IComparable<ShadowError>
     public static ShadowError TooSmall(string reason) => new Variants.TooSmall(reason);
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic11ShadowError8TooSmallCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall>
+{
+    public override global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ShadowError.TooSmall", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("Reason"); writer.WriteStringValue(value.Reason); writer.WriteEndObject(); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid ShadowError.TooSmall.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall>(errors); }
+        string Reason = default!;
+        bool __present_Reason = map.TryGetValue("Reason", out object? __raw_Reason);
+        if (__TrulicParseSupport.IsNull(__raw_Reason)) { if (!draft || __present_Reason) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Reason"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Reason, out string __hv_Reason)) { Reason = __hv_Reason; }
+        else
+        {
+            if (__TrulicParseSupport.TryString(__raw_Reason, out string __v_0)) { Reason = __v_0; _ = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Reason"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Reason)));
+        }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall>(new global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall(Reason)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Reason" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Reason = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Reason") : "Reason");
+        if (root.TryGetProperty(__k_Reason, out global::System.Text.Json.JsonElement __p_Reason))
+        {
+            __map["Reason"] = __p_Reason;
+        }
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Reason = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Reason") : "Reason");
+        writer.WritePropertyName(__wprop_Reason);
+        writer.WriteStringValue(value.Reason);
+        writer.WriteEndObject();
+    }
+}
+
 // ==========================================================================
 // Crate.g.cs
 // ==========================================================================
@@ -540,10 +963,12 @@ using Trulic.Runtime.Internal;
 namespace Test.TransitionNestedPatternShadow;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5CrateWireForm))]
 public sealed record Crate(
-    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Crate5StageForm))] Phase Stage,
-    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Crate1VForm))] long V,
-    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Crate4BodyForm))] Payload Body) : global::System.IComparable<Crate>
+    Phase Stage,
+    long V,
+    Payload Body) : global::System.IComparable<Crate>
 {
     public bool Equals(Crate? other)
     {
@@ -604,8 +1029,9 @@ public sealed record Crate(
     private static Crate? __example_SmallPayloadBigField;
 
 
-    public static global::Trulic.Runtime.ParseResult<Crate> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Crate>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Crate>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Crate> Parse(object? input) => input is global::Trulic.Runtime.Input<Crate> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Crate> Parse(global::Trulic.Runtime.Input<Crate>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Crate> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Crate>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Crate> ParseAt(object? input, string path, bool draft)
     {
@@ -618,6 +1044,7 @@ public sealed record Crate(
         bool __present_Stage = map.TryGetValue("Stage", out object? __raw_Stage);
         bool __has_Stage = __present_Stage && !__TrulicParseSupport.IsNull(__raw_Stage);
         if (!__has_Stage) { if (!draft || __present_Stage) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Stage"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.TransitionNestedPatternShadow.Phase>(__raw_Stage, out global::Test.TransitionNestedPatternShadow.Phase __hv_Stage)) { Stage = __hv_Stage; _ = true; }
         else
         {
             global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Phase> __r_0 = global::Test.TransitionNestedPatternShadow.Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
@@ -629,6 +1056,7 @@ public sealed record Crate(
         bool __present_V = map.TryGetValue("V", out object? __raw_V);
         bool __has_V = __present_V && !__TrulicParseSupport.IsNull(__raw_V);
         if (!__has_V) { if (!draft || __present_V) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_V, out long __hv_V)) { V = __hv_V; _ = true; }
         else
         {
             if (__TrulicParseSupport.TryLong(__raw_V, out long __v_0)) { V = __v_0; _ = true; }
@@ -639,6 +1067,7 @@ public sealed record Crate(
         bool __present_Body = map.TryGetValue("Body", out object? __raw_Body);
         bool __has_Body = __present_Body && !__TrulicParseSupport.IsNull(__raw_Body);
         if (!__has_Body) { if (!draft || __present_Body) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Body"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.TransitionNestedPatternShadow.Payload>(__raw_Body, out global::Test.TransitionNestedPatternShadow.Payload __hv_Body)) { Body = __hv_Body; _ = true; }
         else
         {
             global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Payload> __r_0 = global::Test.TransitionNestedPatternShadow.Payload.ParseAt(__raw_Body, __TrulicParseSupport.Combine(path, "Body"), draft);
@@ -662,115 +1091,153 @@ public sealed record Crate(
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic5Crate5StageForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Phase>
+internal sealed class __Trulic5CrateWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Crate>
 {
-    public override bool HandleNull => true;
-    public override global::Test.TransitionNestedPatternShadow.Phase Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    public override global::Test.TransitionNestedPatternShadow.Crate Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (reader.TokenType == global::System.Text.Json.JsonTokenType.Null) throw new global::System.Text.Json.JsonException("not a Crate.Stage");
-        return Resolve(options).Read(ref reader, typeToConvert, options)
-            ?? throw new global::System.Text.Json.JsonException("not a Crate.Stage");
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Phase value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a Crate.Stage");
-        Resolve(options).Write(writer, value, options);
-    }
-
-    private static global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Phase> Resolve(global::System.Text.Json.JsonSerializerOptions options)
-    {
-        global::System.Text.Json.Serialization.JsonConverter converter = options.GetConverter(typeof(global::Test.TransitionNestedPatternShadow.Phase));
-        if (converter is global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Phase> typed) return typed;
-        global::System.Type cursor = converter.GetType();
-        while (!cursor.IsGenericType || cursor.GetGenericTypeDefinition() != typeof(global::System.Text.Json.Serialization.JsonConverter<>))
-            cursor = cursor.BaseType!;
-        return (global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Phase>)global::System.Activator.CreateInstance(typeof(Bridge<>).MakeGenericType(cursor.GetGenericArguments()[0]), converter)!;
-    }
-
-    [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-    private sealed class Bridge<__TBase> : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Phase>
-    {
-        private readonly global::System.Text.Json.Serialization.JsonConverter<__TBase> _inner;
-        public Bridge(global::System.Text.Json.Serialization.JsonConverter<__TBase> inner) => _inner = inner;
-        public override global::Test.TransitionNestedPatternShadow.Phase? Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options) =>
-            (global::Test.TransitionNestedPatternShadow.Phase?)(object?)_inner.Read(ref reader, typeToConvert, options);
-        public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Phase value, global::System.Text.Json.JsonSerializerOptions options) =>
-            _inner.Write(writer, (__TBase)(object)value, options);
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic5Crate1VForm : global::System.Text.Json.Serialization.JsonConverter<long>
-{
-    public override long Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<long> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
-        if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a Crate.V");
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value, options);
-    }
-
-    internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        long value = default!;
-        bool ok = false;
-        if (__TrulicParseSupport.IsNull(input)) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
-        else
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Crate> parsed;
+        try
         {
-            if (__TrulicParseSupport.TryLong(input, out long __v_0)) { value = __v_0; ok = true; }
-            else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Test.TransitionNestedPatternShadow.Crate.ParseAt(document.RootElement, "", false));
         }
-        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<long>(value) : global::Trulic.Runtime.ParseResult.Failure<long>(errors);
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Crate", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Crate value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { __Write0(writer, value, options); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Crate.");
+        }
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Stage", "V", "Body" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Crate> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Test.TransitionNestedPatternShadow.Crate.ParseAt(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(3, global::System.StringComparer.Ordinal);
+        string __k_Stage = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Stage") : "Stage");
+        if (root.TryGetProperty(__k_Stage, out global::System.Text.Json.JsonElement __p_Stage))
+        {
+            if (options.Converters.Count > 0 && global::Trulic.Runtime.Internal.TrulicJson.TryGetHostConverter(options, typeof(global::Test.TransitionNestedPatternShadow.Phase), out global::System.Text.Json.Serialization.JsonConverter? __hc_Stage))
+                __map["Stage"] = global::Trulic.Runtime.Internal.TrulicJson.WrapHostValue<global::Test.TransitionNestedPatternShadow.Phase>(global::Trulic.Runtime.Internal.TrulicJson.ReadWithHostConverter<global::Test.TransitionNestedPatternShadow.Phase>(__p_Stage, __hc_Stage!, options, __k_Stage, false));
+            else __map["Stage"] = __p_Stage;
+        }
+        string __k_V = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("V") : "V");
+        if (root.TryGetProperty(__k_V, out global::System.Text.Json.JsonElement __p_V))
+        {
+            __map["V"] = __p_V;
+        }
+        string __k_Body = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Body") : "Body");
+        if (root.TryGetProperty(__k_Body, out global::System.Text.Json.JsonElement __p_Body))
+        {
+            if (options.Converters.Count > 0 && global::Trulic.Runtime.Internal.TrulicJson.TryGetHostConverter(options, typeof(global::Test.TransitionNestedPatternShadow.Payload), out global::System.Text.Json.Serialization.JsonConverter? __hc_Body))
+                __map["Body"] = global::Trulic.Runtime.Internal.TrulicJson.WrapHostValue<global::Test.TransitionNestedPatternShadow.Payload>(global::Trulic.Runtime.Internal.TrulicJson.ReadWithHostConverter<global::Test.TransitionNestedPatternShadow.Payload>(__p_Body, __hc_Body!, options, __k_Body, false));
+            else __map["Body"] = __p_Body;
+        }
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.Crate> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = global::Test.TransitionNestedPatternShadow.Crate.ParseAt(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionNestedPatternShadow.Crate>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Crate value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Stage = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Stage") : "Stage");
+        writer.WritePropertyName(__wprop_Stage);
+        if (options.Converters.Count > 0 && global::Trulic.Runtime.Internal.TrulicJson.TryGetHostConverter(options, typeof(global::Test.TransitionNestedPatternShadow.Phase), out global::System.Text.Json.Serialization.JsonConverter? __hc_Stage))
+            global::Trulic.Runtime.Internal.TrulicJson.WriteWithHostConverter<global::Test.TransitionNestedPatternShadow.Phase>(writer, value.Stage, __hc_Stage!, options, __wprop_Stage);
+        else { __Write1(writer, value.Stage, options); }
+        string __wprop_V = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("V") : "V");
+        writer.WritePropertyName(__wprop_V);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.V, options);
+        string __wprop_Body = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Body") : "Body");
+        writer.WritePropertyName(__wprop_Body);
+        if (options.Converters.Count > 0 && global::Trulic.Runtime.Internal.TrulicJson.TryGetHostConverter(options, typeof(global::Test.TransitionNestedPatternShadow.Payload), out global::System.Text.Json.Serialization.JsonConverter? __hc_Body))
+            global::Trulic.Runtime.Internal.TrulicJson.WriteWithHostConverter<global::Test.TransitionNestedPatternShadow.Payload>(writer, value.Body, __hc_Body!, options, __wprop_Body);
+        else { __Write2(writer, value.Body, options); }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Crate value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("Stage");
+        __Write1(writer, value.Stage, options);
+        writer.WritePropertyName("V");
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.V, options);
+        writer.WritePropertyName("Body");
+        __Write2(writer, value.Body, options);
+        writer.WriteEndObject();
+    }
+
+    private static void __Write1(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Phase value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Phase");
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.TransitionNestedPatternShadow.Phase.Variants.Open __w0:
+                writer.WriteString("$type", "Open");
+                break;
+            case global::Test.TransitionNestedPatternShadow.Phase.Variants.Closed __w1:
+                writer.WriteString("$type", "Closed");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write2(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Payload value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Payload");
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.TransitionNestedPatternShadow.Payload.Variants.Wrap __w2:
+                writer.WriteString("$type", "Wrap");
+                writer.WritePropertyName("I");
+                __Write3(writer, __w2.I, options);
+                break;
+            case global::Test.TransitionNestedPatternShadow.Payload.Variants.Empty __w3:
+                writer.WriteString("$type", "Empty");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write3(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Inner value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Inner");
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.TransitionNestedPatternShadow.Inner.Variants.Box __w4:
+                writer.WriteString("$type", "Box");
+                writer.WritePropertyName("V");
+                writer.WriteNumberValue(__w4.V);
+                break;
+        }
+        writer.WriteEndObject();
     }
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic5Crate4BodyForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Payload>
-{
-    public override bool HandleNull => true;
-    public override global::Test.TransitionNestedPatternShadow.Payload Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        if (reader.TokenType == global::System.Text.Json.JsonTokenType.Null) throw new global::System.Text.Json.JsonException("not a Crate.Body");
-        return Resolve(options).Read(ref reader, typeToConvert, options)
-            ?? throw new global::System.Text.Json.JsonException("not a Crate.Body");
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Payload value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a Crate.Body");
-        Resolve(options).Write(writer, value, options);
-    }
-
-    private static global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Payload> Resolve(global::System.Text.Json.JsonSerializerOptions options)
-    {
-        global::System.Text.Json.Serialization.JsonConverter converter = options.GetConverter(typeof(global::Test.TransitionNestedPatternShadow.Payload));
-        if (converter is global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Payload> typed) return typed;
-        global::System.Type cursor = converter.GetType();
-        while (!cursor.IsGenericType || cursor.GetGenericTypeDefinition() != typeof(global::System.Text.Json.Serialization.JsonConverter<>))
-            cursor = cursor.BaseType!;
-        return (global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Payload>)global::System.Activator.CreateInstance(typeof(Bridge<>).MakeGenericType(cursor.GetGenericArguments()[0]), converter)!;
-    }
-
-    [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-    private sealed class Bridge<__TBase> : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.Payload>
-    {
-        private readonly global::System.Text.Json.Serialization.JsonConverter<__TBase> _inner;
-        public Bridge(global::System.Text.Json.Serialization.JsonConverter<__TBase> inner) => _inner = inner;
-        public override global::Test.TransitionNestedPatternShadow.Payload? Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options) =>
-            (global::Test.TransitionNestedPatternShadow.Payload?)(object?)_inner.Read(ref reader, typeToConvert, options);
-        public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.Payload value, global::System.Text.Json.JsonSerializerOptions options) =>
-            _inner.Write(writer, (__TBase)(object)value, options);
-    }
-}
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class CrateTransitions
 {
     public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Seal(Crate self)
@@ -933,6 +1400,9 @@ internal static class __TrulicParseSupport
 
     internal static global::Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
         global::Trulic.Runtime.Internal.TrulicJson.BeginOperation(ReadCivilTime);
+
+    internal static global::Trulic.Runtime.ParseResult<__TArgument> ReadArgument<__TArgument>(object? raw, string path, global::System.Text.Json.JsonSerializerOptions options) =>
+        global::Trulic.Runtime.Internal.TrulicJson.ReadArgument<__TArgument>(raw, path, options, ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {

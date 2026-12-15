@@ -135,6 +135,7 @@ public static class TrulicProjectConfigLoader
         ModuleNamesConfig? moduleNames = null;
         IReadOnlyList<SourceGlob> exclude = [];
         DocsConfig? docs = null;
+        BoundaryConfig? boundary = null;
         ComplexityConfig? complexity = null;
         List<string>? projects = null;
         List<string> references = [];
@@ -189,6 +190,10 @@ public static class TrulicProjectConfigLoader
                     docs = ParseDocs(prop.Value, configPath, diagnostics);
                     break;
 
+                case "boundary":
+                    boundary = ParseBoundary(prop.Value, configPath, diagnostics);
+                    break;
+
                 case "projects":
                     projects = ParseFolders(prop.Value, "projects", DiagnosticCodes.ConfigInvalidProjects, configPath, diagnostics);
                     break;
@@ -212,6 +217,7 @@ public static class TrulicProjectConfigLoader
             Complexity = complexity,
             Exclude = exclude,
             Docs = docs ?? DocsConfig.Default,
+            Boundary = boundary ?? BoundaryConfig.Default,
             Projects = projects,
             References = references,
             WrittenKeys = written,
@@ -238,6 +244,55 @@ public static class TrulicProjectConfigLoader
         }
 
         return config;
+    }
+
+    private static BoundaryConfig? ParseBoundary(JsonElement element, string configPath, List<Diagnostic> diagnostics)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigInvalidBoundary,
+                $"'boundary' in '{configPath}' must be an object.",
+                DiagnosticSeverity.Error,
+                FileLocation));
+            return null;
+        }
+
+        var casing = BoundaryCasing.Pascal;
+        foreach (var prop in element.EnumerateObject())
+        {
+            if (prop.Name != "casing")
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ConfigUnknownField,
+                    $"Unknown field 'boundary.{prop.Name}' in '{configPath}'. This field is ignored.",
+                    DiagnosticSeverity.Warning,
+                    FileLocation));
+                continue;
+            }
+            if (prop.Value.ValueKind != JsonValueKind.String)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ConfigInvalidBoundary,
+                    $"'boundary.casing' in '{configPath}' must be \"pascal\" or \"camel\".",
+                    DiagnosticSeverity.Error,
+                    FileLocation));
+                continue;
+            }
+            var raw = prop.Value.GetString();
+            if (string.Equals(raw, "pascal", StringComparison.Ordinal))
+                casing = BoundaryCasing.Pascal;
+            else if (string.Equals(raw, "camel", StringComparison.Ordinal))
+                casing = BoundaryCasing.Camel;
+            else
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ConfigInvalidBoundary,
+                    $"Invalid 'boundary.casing' value '{raw}' in '{configPath}'. Expected \"pascal\" or \"camel\".",
+                    DiagnosticSeverity.Error,
+                    FileLocation));
+        }
+
+        return new BoundaryConfig(casing);
     }
 
     private static DocsConfig? ParseDocs(JsonElement element, string configPath, List<Diagnostic> diagnostics)
@@ -365,6 +420,7 @@ public static class TrulicProjectConfigLoader
         {
             Complexity = Writes("complexity") ? member.Complexity : workspace.Complexity,
             Docs = Writes("docs") ? member.Docs : workspace.Docs,
+            Boundary = Writes("boundary") ? member.Boundary : workspace.Boundary,
             Exclude = member.Exclude,
             References = member.References,
             Projects = member.Projects,

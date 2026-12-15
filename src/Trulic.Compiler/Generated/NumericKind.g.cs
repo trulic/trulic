@@ -11,6 +11,7 @@ namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 /// Decimal names the fractional class, which includes Rational.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11NumericKindWireForm))]
 public abstract record NumericKind : global::System.IComparable<NumericKind>
 {
@@ -23,10 +24,12 @@ public abstract record NumericKind : global::System.IComparable<NumericKind>
     /// </summary>
     public static class Variants
     {
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11NumericKind7IntegerCaseWireForm))]
         public sealed record Integer() : NumericKind, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11NumericKind7DecimalCaseWireForm))]
         public sealed record Decimal() : NumericKind, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -56,8 +59,9 @@ public abstract record NumericKind : global::System.IComparable<NumericKind>
     public static readonly NumericKind Integer = new Variants.Integer();
     public static readonly NumericKind Decimal = new Variants.Decimal();
 
-    public static global::Trulic.Runtime.ParseResult<NumericKind> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<NumericKind>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<NumericKind>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<NumericKind> Parse(object? input) => input is global::Trulic.Runtime.Input<NumericKind> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<NumericKind> Parse(global::Trulic.Runtime.Input<NumericKind>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<NumericKind> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<NumericKind>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<NumericKind> ParseAt(object? input, string path, bool draft)
     {
@@ -87,10 +91,19 @@ internal sealed class __Trulic11NumericKindWireForm : global::System.Text.Json.S
 {
     public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind> parsed = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind> parsed;
+        try
+        {
+            parsed = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a NumericKind");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericKind", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind value, global::System.Text.Json.JsonSerializerOptions options)
@@ -100,6 +113,7 @@ internal sealed class __Trulic11NumericKindWireForm : global::System.Text.Json.S
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a NumericKind");
         writer.WriteStartObject();
         switch (value)
         {
@@ -111,5 +125,87 @@ internal sealed class __Trulic11NumericKindWireForm : global::System.Text.Json.S
                 break;
         }
         writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic11NumericKind7IntegerCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Integer>
+{
+    public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Integer Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Integer> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericKind.Integer", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Integer value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid NumericKind.Integer.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Integer> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Integer>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Integer>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Integer>(new global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Integer());
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic11NumericKind7DecimalCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Decimal>
+{
+    public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Decimal Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Decimal> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericKind.Decimal", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Decimal value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid NumericKind.Decimal.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Decimal> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Decimal>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Decimal>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Decimal>(new global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Decimal());
     }
 }

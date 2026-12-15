@@ -21,6 +21,7 @@ namespace Trulic.Compiler.Analysis.ObligationPolicy;
 /// names an alias or record rejection outside its clause.</para>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class ObligationPolicyFunctions
 {
     /// <summary>

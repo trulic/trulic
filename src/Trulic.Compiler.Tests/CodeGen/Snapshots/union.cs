@@ -10,6 +10,7 @@ using Trulic.Runtime.Internal;
 namespace Snapshot.Unions;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13PaymentMethodWireForm))]
 public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
 {
@@ -22,10 +23,12 @@ public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
     /// </summary>
     public static class Variants
     {
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13PaymentMethod4CashCaseWireForm))]
         public sealed record Cash() : PaymentMethod, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13PaymentMethod4CardCaseWireForm))]
         public sealed record Card(string Last4) : PaymentMethod, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Card? other)
@@ -51,6 +54,7 @@ public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
 
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Last4", this.Last4) };
         }
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13PaymentMethod12BankTransferCaseWireForm))]
         public sealed record BankTransfer(string Iban, string Reference) : PaymentMethod, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(BankTransfer? other)
@@ -128,8 +132,9 @@ public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
     public static PaymentMethod Card(string last4) => new Variants.Card(last4);
     public static PaymentMethod BankTransfer(string iban, string reference) => new Variants.BankTransfer(iban, reference);
 
-    public static global::Trulic.Runtime.ParseResult<PaymentMethod> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<PaymentMethod>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<PaymentMethod>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<PaymentMethod> Parse(object? input) => input is global::Trulic.Runtime.Input<PaymentMethod> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<PaymentMethod> Parse(global::Trulic.Runtime.Input<PaymentMethod>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<PaymentMethod> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<PaymentMethod>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<PaymentMethod> ParseAt(object? input, string path, bool draft)
     {
@@ -149,6 +154,7 @@ public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
                 string Last4 = default!;
                 bool __present_Last4 = map.TryGetValue("Last4", out object? __raw_Last4);
                 if (__TrulicParseSupport.IsNull(__raw_Last4)) { if (!draft || __present_Last4) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Last4"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Last4, out string __hv_Last4)) { Last4 = __hv_Last4; }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Last4, out string __v_0)) { Last4 = __v_0; _ = true; }
@@ -162,6 +168,7 @@ public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
                 string Iban = default!;
                 bool __present_Iban = map.TryGetValue("Iban", out object? __raw_Iban);
                 if (__TrulicParseSupport.IsNull(__raw_Iban)) { if (!draft || __present_Iban) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Iban"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Iban, out string __hv_Iban)) { Iban = __hv_Iban; }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Iban, out string __v_0)) { Iban = __v_0; _ = true; }
@@ -170,6 +177,7 @@ public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
                 string Reference = default!;
                 bool __present_Reference = map.TryGetValue("Reference", out object? __raw_Reference);
                 if (__TrulicParseSupport.IsNull(__raw_Reference)) { if (!draft || __present_Reference) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Reference"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Reference, out string __hv_Reference)) { Reference = __hv_Reference; }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Reference, out string __v_1)) { Reference = __v_1; _ = true; }
@@ -189,10 +197,19 @@ internal sealed class __Trulic13PaymentMethodWireForm : global::System.Text.Json
 {
     public override global::Snapshot.Unions.PaymentMethod Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Snapshot.Unions.PaymentMethod> parsed = global::Snapshot.Unions.PaymentMethod.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.Unions.PaymentMethod> parsed;
+        try
+        {
+            parsed = global::Snapshot.Unions.PaymentMethod.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a PaymentMethod");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("PaymentMethod", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Unions.PaymentMethod value, global::System.Text.Json.JsonSerializerOptions options)
@@ -202,6 +219,7 @@ internal sealed class __Trulic13PaymentMethodWireForm : global::System.Text.Json
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Unions.PaymentMethod value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a PaymentMethod");
         writer.WriteStartObject();
         switch (value)
         {
@@ -221,6 +239,220 @@ internal sealed class __Trulic13PaymentMethodWireForm : global::System.Text.Json
                 writer.WriteStringValue(__w2.Reference);
                 break;
         }
+        writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic13PaymentMethod4CashCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.Unions.PaymentMethod.Variants.Cash>
+{
+    public override global::Snapshot.Unions.PaymentMethod.Variants.Cash Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.Unions.PaymentMethod.Variants.Cash> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("PaymentMethod.Cash", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Unions.PaymentMethod.Variants.Cash value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid PaymentMethod.Cash.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.Unions.PaymentMethod.Variants.Cash> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Unions.PaymentMethod.Variants.Cash>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Unions.PaymentMethod.Variants.Cash>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Unions.PaymentMethod.Variants.Cash>(new global::Snapshot.Unions.PaymentMethod.Variants.Cash());
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic13PaymentMethod4CardCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.Unions.PaymentMethod.Variants.Card>
+{
+    public override global::Snapshot.Unions.PaymentMethod.Variants.Card Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.Unions.PaymentMethod.Variants.Card> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("PaymentMethod.Card", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Unions.PaymentMethod.Variants.Card value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("Last4"); writer.WriteStringValue(value.Last4); writer.WriteEndObject(); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid PaymentMethod.Card.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.Unions.PaymentMethod.Variants.Card> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Unions.PaymentMethod.Variants.Card>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Unions.PaymentMethod.Variants.Card>(errors); }
+        string Last4 = default!;
+        bool __present_Last4 = map.TryGetValue("Last4", out object? __raw_Last4);
+        if (__TrulicParseSupport.IsNull(__raw_Last4)) { if (!draft || __present_Last4) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Last4"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Last4, out string __hv_Last4)) { Last4 = __hv_Last4; }
+        else
+        {
+            if (__TrulicParseSupport.TryString(__raw_Last4, out string __v_0)) { Last4 = __v_0; _ = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Last4"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Last4)));
+        }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Unions.PaymentMethod.Variants.Card>(new global::Snapshot.Unions.PaymentMethod.Variants.Card(Last4)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Unions.PaymentMethod.Variants.Card>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Last4" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.Unions.PaymentMethod.Variants.Card> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Last4 = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Last4") : "Last4");
+        if (root.TryGetProperty(__k_Last4, out global::System.Text.Json.JsonElement __p_Last4))
+        {
+            __map["Last4"] = __p_Last4;
+        }
+        global::Trulic.Runtime.ParseResult<global::Snapshot.Unions.PaymentMethod.Variants.Card> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Unions.PaymentMethod.Variants.Card>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Unions.PaymentMethod.Variants.Card value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Last4 = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Last4") : "Last4");
+        writer.WritePropertyName(__wprop_Last4);
+        writer.WriteStringValue(value.Last4);
+        writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic13PaymentMethod12BankTransferCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer>
+{
+    public override global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("PaymentMethod.BankTransfer", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("Iban"); writer.WriteStringValue(value.Iban); writer.WritePropertyName("Reference"); writer.WriteStringValue(value.Reference); writer.WriteEndObject(); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid PaymentMethod.BankTransfer.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer>(errors); }
+        string Iban = default!;
+        bool __present_Iban = map.TryGetValue("Iban", out object? __raw_Iban);
+        if (__TrulicParseSupport.IsNull(__raw_Iban)) { if (!draft || __present_Iban) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Iban"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Iban, out string __hv_Iban)) { Iban = __hv_Iban; }
+        else
+        {
+            if (__TrulicParseSupport.TryString(__raw_Iban, out string __v_0)) { Iban = __v_0; _ = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Iban"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Iban)));
+        }
+        string Reference = default!;
+        bool __present_Reference = map.TryGetValue("Reference", out object? __raw_Reference);
+        if (__TrulicParseSupport.IsNull(__raw_Reference)) { if (!draft || __present_Reference) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Reference"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Reference, out string __hv_Reference)) { Reference = __hv_Reference; }
+        else
+        {
+            if (__TrulicParseSupport.TryString(__raw_Reference, out string __v_1)) { Reference = __v_1; _ = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Reference"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Reference)));
+        }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer>(new global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer(Iban, Reference)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Iban", "Reference" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(2, global::System.StringComparer.Ordinal);
+        string __k_Iban = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Iban") : "Iban");
+        if (root.TryGetProperty(__k_Iban, out global::System.Text.Json.JsonElement __p_Iban))
+        {
+            __map["Iban"] = __p_Iban;
+        }
+        string __k_Reference = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Reference") : "Reference");
+        if (root.TryGetProperty(__k_Reference, out global::System.Text.Json.JsonElement __p_Reference))
+        {
+            __map["Reference"] = __p_Reference;
+        }
+        global::Trulic.Runtime.ParseResult<global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Unions.PaymentMethod.Variants.BankTransfer value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Iban = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Iban") : "Iban");
+        writer.WritePropertyName(__wprop_Iban);
+        writer.WriteStringValue(value.Iban);
+        string __wprop_Reference = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Reference") : "Reference");
+        writer.WritePropertyName(__wprop_Reference);
+        writer.WriteStringValue(value.Reference);
         writer.WriteEndObject();
     }
 }
@@ -277,6 +509,9 @@ internal static class __TrulicParseSupport
 
     internal static global::Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
         global::Trulic.Runtime.Internal.TrulicJson.BeginOperation(ReadCivilTime);
+
+    internal static global::Trulic.Runtime.ParseResult<__TArgument> ReadArgument<__TArgument>(object? raw, string path, global::System.Text.Json.JsonSerializerOptions options) =>
+        global::Trulic.Runtime.Internal.TrulicJson.ReadArgument<__TArgument>(raw, path, options, ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {

@@ -201,6 +201,7 @@ TRULIC2194	ReservedEmitNamespace
 TRULIC2195	ImportFromUnreferencedProject
 TRULIC2196	DeclarationNotExported
 TRULIC2197	ReservedSelfBinder
+TRULIC2198	BoundaryWireNameCollision
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
@@ -247,6 +248,7 @@ TRULIC4018	ReferenceDoesNotAnalyze
 TRULIC4019	SourceOutsideWorkspaceMember
 TRULIC4020	ProjectReferenceMismatch
 TRULIC4021	WorkspaceTrackerConflict
+TRULIC4022	ConfigInvalidBoundary
 TRULIC5001	RenameBuiltInSymbol
 TRULIC5002	RenameOutsideWorkspace
 TRULIC5003	RenameInformationalSymbol

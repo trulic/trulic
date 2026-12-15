@@ -17,6 +17,8 @@ public sealed record TrulicProjectConfig(
 
     public DocsConfig Docs { get; init; } = DocsConfig.Default;
 
+    public BoundaryConfig Boundary { get; init; } = BoundaryConfig.Default;
+
     /// <summary>The member folders of a workspace, relative to its folder; null when the file is a project.</summary>
     public IReadOnlyList<string>? Projects { get; init; }
 
@@ -31,6 +33,15 @@ public sealed record TrulicProjectConfig(
     /// <summary>The namespace prefix of each module a referenced project owns, by module name: that project's own
     /// <c>namespace_prefix</c>, so its code emits as its own build emits it (ADR-0050). Never read from a file.</summary>
     public IReadOnlyDictionary<string, string?>? ReferencePrefixes { get; init; }
+
+    /// <summary>The boundary configuration of each module a referenced project owns, by module name, so cross-project
+    /// wire forms and collision checks honor each module's declaring project settings (#1669). Never read from a file.</summary>
+    public IReadOnlyDictionary<string, BoundaryConfig>? ReferenceBoundaries { get; init; }
+
+    public BoundaryConfig BoundaryFor(string? moduleName) =>
+        moduleName is not null && ReferenceBoundaries is { } refs && refs.TryGetValue(moduleName, out var own)
+            ? own
+            : Boundary;
 
     public static readonly TrulicProjectConfig Empty = new(
         new Dictionary<string, string>(),
@@ -81,3 +92,22 @@ public enum ConfigSeverityOverride
 }
 
 public sealed record ComplexityConfig(int? Max = null);
+
+public enum BoundaryCasing
+{
+    Pascal,
+    Camel,
+}
+
+public sealed record BoundaryConfig(BoundaryCasing Casing = BoundaryCasing.Pascal)
+{
+    public static readonly BoundaryConfig Default = new(BoundaryCasing.Pascal);
+
+    public string WireName(string fieldName)
+    {
+        var bare = fieldName.TrimStart('@');
+        return Casing == BoundaryCasing.Camel
+            ? System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(bare)
+            : bare;
+    }
+}

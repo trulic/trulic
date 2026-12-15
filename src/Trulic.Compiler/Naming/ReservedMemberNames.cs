@@ -48,7 +48,7 @@ internal static class ReservedMemberNames
     internal static readonly IReadOnlyCollection<string> AliasReservedNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Value", "Create", "CompareTo", "Equals", "GetHashCode", "ToString", "PrintMembers", "Deconstruct",
-        "Parse", "ParseDraft", "ParseAt", "Checked", "Validate",
+        "Parse", "ParseInput", "ParseAt", "Checked", "Validate",
     };
 
     internal static IEnumerable<string> RejectionMemberNames(string owner, System.Collections.Immutable.ImmutableArray<Hir.BoundCheck> checks)
@@ -107,7 +107,7 @@ internal static class ReservedMemberNames
     internal static readonly IReadOnlyCollection<string> ShapeReservedNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
-        "Parse", "ParseDraft", "ParseAt", "Create",
+        "Parse", "ParseInput", "ParseAt", "Create",
     };
 
     internal static readonly IReadOnlyCollection<string> EntityReservedNames = ReservedMemberNames.ShapeReservedNames;
@@ -117,12 +117,12 @@ internal static class ReservedMemberNames
         "Equals", "GetHashCode", "ToString", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize",
     };
 
-    internal static readonly IReadOnlyCollection<string> ParserMemberNames = ["Parse", "ParseDraft", "ParseAt"];
+    internal static readonly IReadOnlyCollection<string> ParserMemberNames = ["Parse", "ParseInput", "ParseAt"];
 
     internal static readonly HashSet<string> WrapperMemberNames = new(StringComparer.Ordinal)
     {
         "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
-        "Parse", "ParseDraft", "ParseAt",
+        "Parse", "ParseInput", "ParseAt",
     };
 
     internal static readonly IReadOnlyCollection<string> WrapperMethodNames = ["TryGet", .. ParserMemberNames];
@@ -130,13 +130,13 @@ internal static class ReservedMemberNames
     internal static readonly IReadOnlyCollection<string> TypeUnionReservedNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
-        "Parse", "ParseDraft", "ParseAt", "Variants",
+        "Parse", "ParseInput", "ParseAt", "Variants",
     };
 
     internal static readonly IReadOnlyCollection<string> UnionReservedNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract",
-        "Parse", "ParseDraft", "ParseAt", "Variants",
+        "Parse", "ParseInput", "ParseAt", "Variants",
     };
 
     internal static IReadOnlyCollection<string> StatusColumnReservedNames => Analysis.TransitionOwnership.StatusColumnMembers;

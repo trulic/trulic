@@ -18,6 +18,7 @@ public static class TagEmitter
 
         writer.WriteLine($"[{EmittedFrameworkTypeNames.AttributeUsageAttribute}({EmittedFrameworkTypeNames.AttributeTargets}.Property | {EmittedFrameworkTypeNames.AttributeTargets}.Parameter | {EmittedFrameworkTypeNames.AttributeTargets}.Class, AllowMultiple = false)]");
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+        writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
         var blocks = decl.Blocks.Length > 0
             ? $"public string[] Blocks => new[] {{ {string.Join(", ", decl.Blocks.Select(b => $"\"{b}\""))} }};"
             : null;

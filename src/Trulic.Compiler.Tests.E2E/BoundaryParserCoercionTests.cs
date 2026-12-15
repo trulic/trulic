@@ -38,7 +38,7 @@ public sealed class BoundaryParserCoercionTests
         var context = new CheckContext();
         Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(context);
         object result;
-        try { result = assembly.GetType(owner[6..])!.GetMethod("Parse")!.Invoke(null, [input])!; }
+        try { result = assembly.GetType(owner[6..])!.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!.Invoke(null, [input])!; }
         finally { Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(null); }
         Assert.Equal(expectedCodes.Length == 0 ? Array.Empty<ParseError>() : [new ParseError("", expectedCodes, input == 5 ? "five" : "range")],
             ((IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!).Cast<ParseError>());
@@ -83,7 +83,7 @@ public sealed class BoundaryParserCoercionTests
         var context = new CheckContext();
         Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(context);
         object result;
-        try { result = assembly.GetType(owner[6..])!.GetMethod(draft ? "ParseDraft" : "Parse")!.Invoke(null, [input])!; }
+        try { result = assembly.GetType(owner[6..])!.GetMethod(draft ? "ParseInput" : "Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!.Invoke(null, [input])!; }
         finally { Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(null); }
         var errors = ((IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!).Cast<ParseError>();
         var expectedErrors = scenario switch {
@@ -94,21 +94,18 @@ public sealed class BoundaryParserCoercionTests
             _ => Array.Empty<ParseError>(),
         };
         Assert.Equal(expectedErrors, errors);
-        Assert.Equal(expectedErrors.Length == 0, result.GetType().GetProperty("IsSuccess")!.GetValue(result));
-        if (expectedErrors.Length == 0)
+        Assert.Equal(expectedErrors.Length == 0, result.GetType().GetProperty(draft ? "IsValid" : "IsSuccess")!.GetValue(result));
+        if (draft)
+        {
+            var rawInput = result.GetType().GetProperty(nameof(Input<object>.Raw))!.GetValue(result);
+            Assert.Same(input, rawInput);
+        }
+        else if (expectedErrors.Length == 0)
         {
             var value = result.GetType().GetProperty("Value")!.GetValue(result)!;
-            if (draft)
-            {
-                var draftInput = value.GetType().GetProperty(nameof(Draft<object>.Input))!.GetValue(value);
-                Assert.Same(input, draftInput);
-            }
-            else
-            {
-                Assert.Equal(input["N"], value.GetType().GetProperty("N")!.GetValue(value));
-                Assert.Equal(input["Z"], value.GetType().GetProperty("Z")!.GetValue(value));
-                if (kind == "Entity") Assert.Equal(1L, value.GetType().GetProperty("Id")!.GetValue(value));
-            }
+            Assert.Equal(input["N"], value.GetType().GetProperty("N")!.GetValue(value));
+            Assert.Equal(input["Z"], value.GetType().GetProperty("Z")!.GetValue(value));
+            if (kind == "Entity") Assert.Equal(1L, value.GetType().GetProperty("Id")!.GetValue(value));
         }
         var expected = scenario switch {
             "failed" => "0:0,1:1,2:0",
@@ -127,7 +124,7 @@ public sealed class BoundaryParserCoercionTests
         var row = Trulic.Verification.VerificationExecutor.RunSingle(new Trulic.Runtime.Internal.Verification.VerifyEntry(
             "parser", "Parser.trulic", 1, 1, "parser", 0, ctx => {
                 Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(ctx);
-                try { assembly.GetType(owner[6..])!.GetMethod(draft ? "ParseDraft" : "Parse")!.Invoke(null, [input]); ctx.Pass(); }
+                try { assembly.GetType(owner[6..])!.GetMethod(draft ? "ParseInput" : "Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!.Invoke(null, [input]); ctx.Pass(); }
                 finally { Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(null); }
             }, owner));
         Assert.Equal(Trulic.Verification.VerificationState.Verified, row.State);
@@ -275,7 +272,7 @@ public sealed class BoundaryParserCoercionTests
     {
         var type = Compiled.GetType($"Test.Coercion.{typeName}")
             ?? throw new InvalidOperationException($"{typeName} not emitted");
-        var method = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)
+        var method = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])
             ?? throw new InvalidOperationException($"{typeName}.Parse not found");
         var result = method.Invoke(null, new object?[] { input })!;
         var isSuccess = (bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!;
@@ -512,7 +509,7 @@ public sealed class BoundaryParserCoercionTests
     {
         var type = Compiled.GetType($"Test.Coercion.{typeName}")
             ?? throw new InvalidOperationException($"{typeName} not emitted");
-        var method = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)
+        var method = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])
             ?? throw new InvalidOperationException($"{typeName}.Parse not found");
         var result = method.Invoke(null, new[] { input })!;
         var isSuccess = (bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!;

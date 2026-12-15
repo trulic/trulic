@@ -10,6 +10,7 @@ using Trulic.Runtime.Internal;
 namespace Snapshot.Functions;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public abstract record DivisionError : global::System.IComparable<DivisionError>
 {
     private DivisionError() { }
@@ -21,6 +22,7 @@ public abstract record DivisionError : global::System.IComparable<DivisionError>
     /// </summary>
     public static class Variants
     {
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13DivisionError12DivideByZeroCaseWireForm))]
         public sealed record DivideByZero(long Attempted) : DivisionError, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(DivideByZero? other)
@@ -80,6 +82,84 @@ public abstract record DivisionError : global::System.IComparable<DivisionError>
     public static DivisionError DivideByZero(long attempted) => new Variants.DivideByZero(attempted);
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic13DivisionError12DivideByZeroCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>
+{
+    public override global::Snapshot.Functions.DivisionError.Variants.DivideByZero Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.Functions.DivisionError.Variants.DivideByZero> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("DivisionError.DivideByZero", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Functions.DivisionError.Variants.DivideByZero value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("Attempted"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Attempted, options); writer.WriteEndObject(); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid DivisionError.DivideByZero.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.Functions.DivisionError.Variants.DivideByZero> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>(errors); }
+        long Attempted = default!;
+        bool __present_Attempted = map.TryGetValue("Attempted", out object? __raw_Attempted);
+        if (__TrulicParseSupport.IsNull(__raw_Attempted)) { if (!draft || __present_Attempted) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Attempted"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_Attempted, out long __hv_Attempted)) { Attempted = __hv_Attempted; }
+        else
+        {
+            if (__TrulicParseSupport.TryLong(__raw_Attempted, out long __v_0)) { Attempted = __v_0; _ = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Attempted"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Attempted)));
+        }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>(new global::Snapshot.Functions.DivisionError.Variants.DivideByZero(Attempted)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Attempted" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.Functions.DivisionError.Variants.DivideByZero> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Attempted = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Attempted") : "Attempted");
+        if (root.TryGetProperty(__k_Attempted, out global::System.Text.Json.JsonElement __p_Attempted))
+        {
+            __map["Attempted"] = __p_Attempted;
+        }
+        global::Trulic.Runtime.ParseResult<global::Snapshot.Functions.DivisionError.Variants.DivideByZero> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Functions.DivisionError.Variants.DivideByZero value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Attempted = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Attempted") : "Attempted");
+        writer.WritePropertyName(__wprop_Attempted);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Attempted, options);
+        writer.WriteEndObject();
+    }
+}
+
 // ==========================================================================
 // FunctionsFunctions.g.cs
 // ==========================================================================
@@ -92,6 +172,7 @@ using Trulic.Runtime.Internal;
 namespace Snapshot.Functions;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class FunctionsFunctions
 {
     public static global::Trulic.Runtime.Result<global::Trulic.Runtime.Rational, DivisionError> Divide(long numerator, long denominator)
@@ -117,4 +198,82 @@ public static class FunctionsFunctions
         }
     }
 
+}
+
+// ==========================================================================
+// __TrulicParseSupport.g.cs
+// ==========================================================================
+// <auto-generated/>
+#nullable enable
+using System.Linq;
+using Trulic.Runtime;
+using Trulic.Runtime.Internal;
+
+namespace Snapshot.Functions;
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal static class __TrulicParseSupport
+{
+    internal static string Combine(string path, string seg) => global::Trulic.Runtime.Internal.TrulicParseSupport.Combine(path, seg);
+    internal static string Index(string path, int i) => global::Trulic.Runtime.Internal.TrulicParseSupport.Index(path, i);
+    internal static string Key(string path, string key) => global::Trulic.Runtime.Internal.TrulicParseSupport.Key(path, key);
+    internal static global::Trulic.Runtime.ParseError Redact(global::Trulic.Runtime.ParseError e) => global::Trulic.Runtime.Internal.TrulicParseSupport.Redact(e);
+    internal static global::System.Collections.Generic.IReadOnlyDictionary<string, string> MetaActual(object? raw) => global::Trulic.Runtime.Internal.TrulicParseSupport.MetaActual(raw);
+    internal static object? KeyValue(string key) => global::Trulic.Runtime.Internal.TrulicParseSupport.KeyValue(key);
+    internal static bool IsNull(object? raw) => global::Trulic.Runtime.Internal.TrulicParseSupport.IsNull(raw);
+    internal static bool AsMap(object? raw, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map) => global::Trulic.Runtime.Internal.TrulicParseSupport.AsMap(raw, out map);
+    internal static object? Unwrap(object? raw) => global::Trulic.Runtime.Internal.TrulicParseSupport.Unwrap(raw);
+    internal static bool AsList(object? raw, out global::System.Collections.Generic.IReadOnlyList<object?> list) => global::Trulic.Runtime.Internal.TrulicParseSupport.AsList(raw, out list);
+    internal static bool TryString(object? raw, out string value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryString(raw, out value);
+    internal static bool TryLong(object? raw, out long value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryLong(raw, out value);
+    internal static bool TryRational(object? raw, out global::Trulic.Runtime.Rational value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryRational(raw, out value);
+    internal static bool TryDecimal(object? raw, out decimal value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryDecimal(raw, out value);
+    internal static bool TryBool(object? raw, out bool value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryBool(raw, out value);
+    internal static bool TryDuration(object? raw, out global::System.TimeSpan value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryDuration(raw, out value);
+    internal static bool TryGuid(object? raw, out global::System.Guid value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryGuid(raw, out value);
+    internal static bool TryDateTimeOffset(object? raw, out global::System.DateTimeOffset value, out string code) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryDateTimeOffset(raw, out value, out code);
+    internal static bool TryDateTime(object? raw, out global::System.DateTime value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryDateTime(raw, out value);
+    internal static bool TryBytes(object? raw, out global::Trulic.Runtime.TrulicBytes value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryBytes(raw, out value);
+    private const bool ReadCivilTime =
+#if NET6_0_OR_GREATER
+        true;
+#else
+        false;
+#endif
+
+    internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options) =>
+        global::Trulic.Runtime.Internal.TrulicJson.ExactOptions(options);
+
+    internal static global::System.Text.Json.JsonSerializerOptions OptionsFor(global::System.Text.Json.JsonSerializerOptions options, global::System.Type type) =>
+        global::Trulic.Runtime.Internal.TrulicJson.OptionsFor(options, type, ReadCivilTime);
+
+    internal static global::System.Text.Json.JsonSerializerOptions ArgumentOptions(global::System.Text.Json.JsonSerializerOptions options, global::System.Type type) =>
+        global::Trulic.Runtime.Internal.TrulicJson.ArgumentOptions(options, type, ReadCivilTime);
+
+    internal static global::Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
+        global::Trulic.Runtime.Internal.TrulicJson.BeginOperation(ReadCivilTime);
+
+    internal static global::Trulic.Runtime.ParseResult<__TArgument> ReadArgument<__TArgument>(object? raw, string path, global::System.Text.Json.JsonSerializerOptions options) =>
+        global::Trulic.Runtime.Internal.TrulicJson.ReadArgument<__TArgument>(raw, path, options, ReadCivilTime);
+#if NET6_0_OR_GREATER
+    internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
+    {
+        raw = Unwrap(raw);
+        if (raw is global::System.DateOnly d) { value = d; return true; }
+        if (raw is global::System.DateTime dt) { value = global::System.DateOnly.FromDateTime(dt); return true; }
+        if (raw is global::System.DateTimeOffset dto) { value = global::System.DateOnly.FromDateTime(dto.UtcDateTime); return true; }
+        if (raw is string s) return global::Trulic.Runtime.Internal.TrulicJson.TryCivilTime<global::System.DateOnly>(s, out value);
+        value = default; return false;
+    }
+
+    internal static bool TryTimeOnly(object? raw, out global::System.TimeOnly value)
+    {
+        raw = Unwrap(raw);
+        if (raw is global::System.TimeOnly t) { value = t; return true; }
+        if (raw is global::System.DateTime dt) { value = global::System.TimeOnly.FromDateTime(dt); return true; }
+        if (raw is global::System.DateTimeOffset dto) { value = global::System.TimeOnly.FromDateTime(dto.UtcDateTime); return true; }
+        if (raw is string s) return global::Trulic.Runtime.Internal.TrulicJson.TryCivilTime<global::System.TimeOnly>(s, out value);
+        value = default; return false;
+    }
+#endif
 }

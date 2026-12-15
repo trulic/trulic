@@ -14,6 +14,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// The compiler uses the checked-in bootstrap snapshot from ADR-0018.</para>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class IntrinsicCallPolicyFunctions
 {
     public static SignatureLookup Lookup(string name)

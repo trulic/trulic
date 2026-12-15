@@ -10,6 +10,8 @@ using Trulic.Runtime.Internal;
 namespace Test.MatchUfcsSubject;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Valid)]
 public readonly record struct Flag : global::System.IComparable<Flag>
 {
     private readonly bool __value;
@@ -54,8 +56,9 @@ public readonly record struct Flag : global::System.IComparable<Flag>
 
     public override string ToString() => global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value) ?? "";
 
-    public static global::Trulic.Runtime.ParseResult<Flag> Parse(object? input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Flag>> ParseDraft(object? input) => global::Trulic.Runtime.Draft.Parse<Flag>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Flag> Parse(object? input) => input is global::Trulic.Runtime.Input<Flag> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Flag> Parse(global::Trulic.Runtime.Input<Flag>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Flag> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Flag>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Flag> ParseAt(object? input, string path, bool draft)
     {
@@ -78,6 +81,7 @@ using Trulic.Runtime.Internal;
 namespace Test.MatchUfcsSubject;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class MatchUfcsSubjectFunctions
 {
     public static bool Positive(long n)
@@ -270,6 +274,9 @@ internal static class __TrulicParseSupport
 
     internal static global::Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
         global::Trulic.Runtime.Internal.TrulicJson.BeginOperation(ReadCivilTime);
+
+    internal static global::Trulic.Runtime.ParseResult<__TArgument> ReadArgument<__TArgument>(object? raw, string path, global::System.Text.Json.JsonSerializerOptions options) =>
+        global::Trulic.Runtime.Internal.TrulicJson.ReadArgument<__TArgument>(raw, path, options, ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {

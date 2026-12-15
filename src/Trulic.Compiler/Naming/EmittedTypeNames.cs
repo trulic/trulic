@@ -9,6 +9,9 @@ public static class EmittedTypeNames
     private const string RuntimeVerificationNamespace = RuntimeInternalNamespace + "Verification.";
 
     public const string TrulicAliasValidatorAttribute = RuntimeInternalNamespace + "TrulicAliasValidatorAttribute";
+    public const string TrulicAliasDefaultAttribute = RuntimeInternalNamespace + "TrulicAliasDefaultAttribute";
+    public const string TrulicAliasDefaultKind = RuntimeInternalNamespace + "TrulicAliasDefaultKind";
+    public const string TrulicGeneratedAttribute = RuntimeInternalNamespace + "TrulicGeneratedAttribute";
     public const string AliasValidationException = RuntimeNamespace + "AliasValidationException";
     public const string RecordValidationException = RuntimeNamespace + "RecordValidationException";
     public const string CalendarDuration = RuntimeNamespace + "CalendarDuration";
@@ -32,7 +35,7 @@ public static class EmittedTypeNames
     public const string Option = RuntimeNamespace + "Option";
     public const string ParseError = RuntimeNamespace + "ParseError";
     public const string ParseResult = RuntimeNamespace + "ParseResult";
-    public const string Draft = RuntimeNamespace + "Draft";
+    public const string Input = RuntimeNamespace + "Input";
     public const string Result = RuntimeNamespace + "Result";
     public const string TransitionRejection = RuntimeNamespace + "TransitionRejection";
     public const string TrulicBytes = RuntimeNamespace + "TrulicBytes";

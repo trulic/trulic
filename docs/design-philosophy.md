@@ -70,7 +70,7 @@ Trulic's fail-fast validation is correct for the domain core but problematic at 
 The language model distinguishes two validation artifacts for each type:
 
 - **Core Validator (`Validate`)**: Fail-fast validation used by Trulic constructors, function boundaries, and the domain core. It stops at the first failure to keep the domain model pure and efficient.
-- **Accumulating Parser (`Parse` / `ParseDraft`)**: Gathers *all* validation errors across an object graph and returns a full error list anchored to structural paths. Intended for host-layer UX, API, and batch-import needs; it never changes the core execution model.
+- **Accumulating Parser (`Parse` / `ParseInput`)**: Gathers *all* validation errors across an object graph and returns a full error list anchored to structural paths. Intended for host-layer UX, API, and batch-import needs; it never changes the core execution model.
 
 Both surfaces are generated from the same Trulic source. The accumulating shape — `ParseError` (`Path`, `Code`, `Message`, `Meta`) and `ParseResult` (`Value`, `Errors`, `IsSuccess`) — is a binding contract:
 
@@ -78,7 +78,7 @@ Both surfaces are generated from the same Trulic source. The accumulating shape 
 - **Error-code vocabulary**: `docs/parse-codes.md`.
 - **Usage**: the "Accumulating boundary validation" section of `docs/usage-guide.md`.
 
-`Parse(input)` runs full validation. `ParseDraft(input)` checks in-progress form input and returns a `Draft<T>` on success. `Draft<T>.Validate()` runs the full parser to obtain a domain value. The usage guide §15.1 covers the Preconditions pattern for facts that cross aggregate boundaries.
+`Parse(input)` runs full validation and returns `ParseResult<T>`. `ParseInput(raw)` (or `Input.From<T>(raw)` / `JsonSerializer.Deserialize<Input<T>>(json)`) checks supplied fields and returns `Input<T>` with `Errors`, `IsValid`, and `Raw`. `input.Parse()` and `T.Parse(input)` run the full parser to obtain a domain value. The usage guide §15.1 covers the Preconditions pattern for facts that cross aggregate boundaries.
 
 ---
 

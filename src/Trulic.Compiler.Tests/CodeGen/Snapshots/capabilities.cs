@@ -10,6 +10,7 @@ using Trulic.Runtime.Internal;
 namespace Snapshot.Capabilities;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class CapabilitiesFunctions
 {
     /// <param name="moment"><c>Moment</c> capability: the frozen UTC instant for this operation. A required host-supplied value — the domain never reads the clock itself (ADR-0011).</param>

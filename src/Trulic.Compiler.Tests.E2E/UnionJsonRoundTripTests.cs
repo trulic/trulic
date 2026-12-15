@@ -492,22 +492,20 @@ public class UnionJsonRoundTripTests
         hostList.Add(null);
         Assert.Equal("[null]", JsonSerializer.Serialize(hostList, listType));
 
-        // The host closes the opaque field of Holder<T> over string.
-        var holderOfString = PositionType("Holder`1")
-            .MakeGenericType(typeof(string));
-        var readHolder = JsonSerializer.Deserialize("""{"Item":null}""", holderOfString);
-        Assert.NotNull(readHolder);
-        Assert.Null(holderOfString.GetProperty("Item")!.GetValue(readHolder));
-        Assert.Equal("""{"Item":null}""", JsonSerializer.Serialize(readHolder, holderOfString));
+        // Required Trulic fields refuse null (#1645), while host DTO members keep host null rules.
+        var holderOfString = PositionType("Holder`1").MakeGenericType(typeof(string));
+        var badHolder = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"Item":null}""", holderOfString));
+        Assert.Equal("$.Item", badHolder.Path);
 
-        // Generic union case passthrough keeps base null behavior without invoking host HandleNull converter
+        var holderOfHostDto = PositionType("Holder`1").MakeGenericType(dtoType);
+        var readHostHolder = JsonSerializer.Deserialize("""{"Item":{"Heading":null}}""", holderOfHostDto);
+        Assert.NotNull(readHostHolder);
+        Assert.Null(dtoType.GetProperty("Heading")!.GetValue(holderOfHostDto.GetProperty("Item")!.GetValue(readHostHolder)!));
+        Assert.Equal("""{"Item":{"Heading":null}}""", JsonSerializer.Serialize(readHostHolder, holderOfHostDto));
+
         var wrapDirOfString = PositionType("GenericCaseHolder`1+Variants+WrapDir").MakeGenericType(typeof(string));
-        var hostOptions = new JsonSerializerOptions { Converters = { new HostNullMarkerConverter() } };
-        const string passthroughJson = """{"H":{"$type":"North"},"V":null}""";
-        var readPassthrough = JsonSerializer.Deserialize(passthroughJson, wrapDirOfString, hostOptions);
-        Assert.NotNull(readPassthrough);
-        Assert.Null(wrapDirOfString.GetProperty("V")!.GetValue(readPassthrough));
-        Assert.Equal(passthroughJson, JsonSerializer.Serialize(readPassthrough, wrapDirOfString, hostOptions));
+        var badCase = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"H":{"$type":"North"},"V":null}""", wrapDirOfString));
+        Assert.Equal("$.V", badCase.Path);
     }
 
     [Fact]
@@ -633,21 +631,22 @@ public class UnionJsonRoundTripTests
     }
 
     [Fact]
-    public void PlainInlineUnionAliasField_KeepsWrappedForm()
+    public void PlainInlineUnionAliasField_MatchesBoundaryParserForm()
     {
         var aliasEnvelope = ControlRouteType("AliasEnvelope");
-        const string aliasWrappedJson = """{"Heading":{"Value":{"$type":"North"}}}""";
-        var readAlias = JsonSerializer.Deserialize(aliasWrappedJson, aliasEnvelope);
+        const string aliasJson = """{"Heading":{"$type":"North"}}""";
+        var readAlias = JsonSerializer.Deserialize(aliasJson, aliasEnvelope);
         Assert.NotNull(readAlias);
-        Assert.Equal(aliasWrappedJson, JsonSerializer.Serialize(readAlias, aliasEnvelope));
-        Assert.Equal(readAlias, JsonSerializer.Deserialize(aliasWrappedJson, aliasEnvelope));
+        Assert.Equal(aliasJson, JsonSerializer.Serialize(readAlias, aliasEnvelope));
+        Assert.Equal(readAlias, JsonSerializer.Deserialize(aliasJson, aliasEnvelope));
 
         var directionAlias = ControlRouteType("DirectionAlias");
-        var parsedAliasResult = directionAlias.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!
+        var parsedAliasResult = directionAlias.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!
             .Invoke(null, [JsonSerializer.Deserialize<JsonElement>("""{"$type":"North"}""")])!;
         Assert.True((bool)parsedAliasResult.GetType().GetProperty("IsSuccess")!.GetValue(parsedAliasResult)!);
         var aliasValue = parsedAliasResult.GetType().GetProperty("Value")!.GetValue(parsedAliasResult)!;
-        Assert.Equal(aliasWrappedJson, JsonSerializer.Serialize(Activator.CreateInstance(aliasEnvelope, aliasValue), aliasEnvelope));
+        Assert.Equal(aliasJson, JsonSerializer.Serialize(Activator.CreateInstance(aliasEnvelope, aliasValue), aliasEnvelope));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"Heading":{"Value":{"$type":"North"}}}""", aliasEnvelope));
     }
 
     [Fact]
@@ -804,7 +803,9 @@ public class UnionJsonRoundTripTests
     }
 
     private static object InvokeParse(Type type, IReadOnlyDictionary<string, object?> input, object[] elementParsers) =>
-        type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input, .. elementParsers])!;
+        type.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "Parse" && m.GetParameters().Length == 1 + elementParsers.Length && m.GetParameters()[0].ParameterType == typeof(object))
+            .Invoke(null, [input, .. elementParsers])!;
 
     private static void AssertWireRoundTrip(Type type, object parsed, string json)
     {

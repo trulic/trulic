@@ -1,6 +1,6 @@
 module Snapshot.Parsers
 
-// Pins the emitted accumulating parsers (Parse / ParseDraft) across a
+// Pins the emitted accumulating parsers (Parse / ParseInput) across a
 // representative mix: a constrained alias, a union, a nested shape, and a
 // shape with list / map / optional fields, a @PII field, a single-field
 // check, and a cross-field check. The Instant field is the one coercion

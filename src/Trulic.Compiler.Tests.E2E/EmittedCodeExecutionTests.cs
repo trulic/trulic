@@ -477,7 +477,7 @@ public class EmittedCodeExecutionTests
         var requestType = assembly.GetType("Examples.WeightedSettlement.AllocationRequest")!;
         var allocate = assembly.GetType("Examples.WeightedSettlement.WeightedSettlementFunctions")!.GetMethod("AllocateStored")!;
         static object Get(object value, string name) => value.GetType().GetProperty(name)!.GetValue(value)!;
-        object Parse(object total, object first, object second) => requestType.GetMethod("Parse")!.Invoke(null,
+        object Parse(object total, object first, object second) => requestType.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!.Invoke(null,
             [new Dictionary<string, object?> { ["Total"] = total, ["FirstWeight"] = first, ["SecondWeight"] = second }])!;
         foreach (var weights in new (object First, object Second)[]
         {
@@ -603,7 +603,7 @@ public class EmittedCodeExecutionTests
     {
         var assembly = LoadAssembly("module Test.JsonKind\nshape Label { Text: String }");
         using var json = System.Text.Json.JsonDocument.Parse("0.123");
-        var result = assembly.GetType("Test.JsonKind.Label")!.GetMethod("Parse")!
+        var result = assembly.GetType("Test.JsonKind.Label")!.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!
             .Invoke(null, [new Dictionary<string, object?> { ["Text"] = json.RootElement }])!;
         Assert.False((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!);
         var errors = Assert.IsAssignableFrom<IEnumerable<ParseError>>(result.GetType().GetProperty("Errors")!.GetValue(result));
@@ -618,7 +618,7 @@ public class EmittedCodeExecutionTests
             shape DecimalInput { Amount: Decimal }
             """);
         object Parse(string name, object input) => assembly.GetType("Test.RationalIngress." + name)!
-            .GetMethod("Parse")!.Invoke(null, [new Dictionary<string, object?> { ["Amount"] = input }])!;
+            .GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!.Invoke(null, [new Dictionary<string, object?> { ["Amount"] = input }])!;
         object Value(object result)
         {
             Assert.True((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!);

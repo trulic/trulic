@@ -14,6 +14,7 @@ namespace Trulic.Compiler.Docs.ClaimScopePolicy;
 /// claim never takes the colour of a proven one.</para>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class ClaimScopePolicyFunctions
 {
     public static string Describe(string result)

@@ -957,7 +957,7 @@ public class TypeUnionE2ETests
         Assert.Equal(json, JsonSerializer.Serialize(read, held));
 
         var keys = assembly.GetType("Test.Keyed.Keys", throwOnError: true)!;
-        var parse = keys.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!;
+        var parse = keys.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!;
         var parsed = parse.Invoke(null, [new Dictionary<string, object?>
         {
             ["ByPoint"] = new Dictionary<string, object?> { ["{\"X\":1,\"Y\":2}"] = "a" },
@@ -1031,7 +1031,7 @@ public class TypeUnionE2ETests
             {{Pay}}
             """);
         var pay = assembly.GetType("Test.Wire.Pay")!;
-        var result = pay.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!
+        var result = pay.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!
             .Invoke(null, [new Dictionary<string, object?> { ["case"] = "Coupon", ["value"] = null }])!;
 
         Assert.False((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!);
@@ -1112,7 +1112,7 @@ public class TypeUnionE2ETests
 
     private static object Parse(Type type, IReadOnlyDictionary<string, object?> input)
     {
-        var result = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input])!;
+        var result = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!.Invoke(null, [input])!;
         var errors = ((IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!).Cast<object>().ToList();
         Assert.True((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!, string.Join("; ", errors));
         return result.GetType().GetProperty("Value")!.GetValue(result)!;
@@ -1126,7 +1126,7 @@ public class TypeUnionE2ETests
 
     private static List<string> ParseErrors(Type type, IReadOnlyDictionary<string, object?> input)
     {
-        var result = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input])!;
+        var result = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!.Invoke(null, [input])!;
         Assert.False((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!);
         return [.. ((IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!).Cast<object>().Select(e => e.ToString()!)];
     }

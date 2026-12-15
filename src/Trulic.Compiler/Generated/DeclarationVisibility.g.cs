@@ -9,6 +9,7 @@ namespace Trulic.Compiler.Analysis.VisibilityPolicy;
 /// <summary>
 /// Who can reach a declaration.
 /// </summary>
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public enum DeclarationVisibility
 {
     Public,
@@ -21,6 +22,7 @@ public enum DeclarationVisibility
 /// holds no members, so they live beside it.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class DeclarationVisibilityBoundary
 {
     /// <summary>The wire string of <paramref name="value"/>: its declared alias, else its member name.</summary>
@@ -42,8 +44,9 @@ public static class DeclarationVisibilityBoundary
         _ => global::Trulic.Runtime.Option.None<DeclarationVisibility>(),
     };
 
-    public static global::Trulic.Runtime.ParseResult<DeclarationVisibility> Parse(object? input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<DeclarationVisibility>> ParseDraft(object? input) => global::Trulic.Runtime.Draft.Parse<DeclarationVisibility>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<DeclarationVisibility> Parse(object? input) => input is global::Trulic.Runtime.Input<DeclarationVisibility> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<DeclarationVisibility> Parse(global::Trulic.Runtime.Input<DeclarationVisibility>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<DeclarationVisibility> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<DeclarationVisibility>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<DeclarationVisibility> ParseAt(object? input, string path, bool draft)
     {

@@ -20,14 +20,32 @@ Trulic.Runtime.Result<T, E>.ToString(string? format, System.IFormatProvider? for
 Trulic.Runtime.TrulicList<T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Trulic.Runtime.TrulicMap<TKey, TValue>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Trulic.Runtime.ParseResult<T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
-Trulic.Runtime.Draft
-Trulic.Runtime.Draft<T>
-Trulic.Runtime.Draft<T>.Input.get -> object?
-Trulic.Runtime.Draft<T>.Validate() -> Trulic.Runtime.ParseResult<T>
-static Trulic.Runtime.Draft.Parse<T>(object? input, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T>>! parse) -> Trulic.Runtime.ParseResult<Trulic.Runtime.Draft<T>!>
-static Trulic.Runtime.Draft.Read<T>(object! input, System.Func<object!, T>! read) -> T
-static Trulic.Runtime.Draft.Retain<T>(T input, System.Func<T, T>! retain) -> T
-static Trulic.Runtime.Draft.ReadKey(string! key, System.Func<string!, object?>! decode) -> object?
+Trulic.Runtime.Input
+Trulic.Runtime.Input<T>
+Trulic.Runtime.Input<T>.Errors.get -> System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>!
+Trulic.Runtime.Input<T>.IsValid.get -> bool
+Trulic.Runtime.Input<T>.Parse() -> Trulic.Runtime.ParseResult<T>
+Trulic.Runtime.Input<T>.ParseWith(System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T>>! parse) -> Trulic.Runtime.ParseResult<T>
+Trulic.Runtime.Input<T>.ParseWith<T0>(System.Func<object?, string!, bool, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T0>>!, Trulic.Runtime.ParseResult<T>>! parseAt, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T0>>! p0) -> Trulic.Runtime.ParseResult<T>
+Trulic.Runtime.Input<T>.ParseWith<T0, T1>(System.Func<object?, string!, bool, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T0>>!, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T1>>!, Trulic.Runtime.ParseResult<T>>! parseAt, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T0>>! p0, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T1>>! p1) -> Trulic.Runtime.ParseResult<T>
+Trulic.Runtime.Input<T>.ParseWith<T0, T1, T2>(System.Func<object?, string!, bool, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T0>>!, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T1>>!, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T2>>!, Trulic.Runtime.ParseResult<T>>! parseAt, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T0>>! p0, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T1>>! p1, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T2>>! p2) -> Trulic.Runtime.ParseResult<T>
+Trulic.Runtime.Input<T>.ParseWithGeneric(params System.Delegate![]! elementParsers) -> Trulic.Runtime.ParseResult<T>
+Trulic.Runtime.Input<T>.Raw.get -> object?
+Trulic.Runtime.Input<T>.ToErrorMap(System.Func<Trulic.Runtime.ParseError!, string!>? select = null) -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
+static Trulic.Runtime.Input.Create<T>(object? raw, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T>>! parse) -> Trulic.Runtime.Input<T>!
+static Trulic.Runtime.Input.Create<T, T0>(object? raw, System.Func<object?, string!, bool, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T0>>!, Trulic.Runtime.ParseResult<T>>! parseAt, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T0>>! p0) -> Trulic.Runtime.Input<T>!
+static Trulic.Runtime.Input.Create<T, T0, T1>(object? raw, System.Func<object?, string!, bool, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T0>>!, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T1>>!, Trulic.Runtime.ParseResult<T>>! parseAt, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T0>>! p0, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T1>>! p1) -> Trulic.Runtime.Input<T>!
+static Trulic.Runtime.Input.Create<T, T0, T1, T2>(object? raw, System.Func<object?, string!, bool, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T0>>!, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T1>>!, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T2>>!, Trulic.Runtime.ParseResult<T>>! parseAt, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T0>>! p0, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T1>>! p1, System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<T2>>! p2) -> Trulic.Runtime.Input<T>!
+static Trulic.Runtime.Input.CreateForGeneric<T>(object? raw, params System.Delegate![]! elementParsers) -> Trulic.Runtime.Input<T>!
+static Trulic.Runtime.Input.ElementParser<TArg>() -> System.Func<object?, string!, bool, Trulic.Runtime.ParseResult<TArg>>!
+static Trulic.Runtime.Input.From<T>(object? raw) -> Trulic.Runtime.Input<T>!
+static Trulic.Runtime.Input.Read<T>(object! input, System.Func<object!, T>! read) -> T
+static Trulic.Runtime.Input.Retain<T>(T input, System.Func<T, T>! retain) -> T
+static Trulic.Runtime.Input.ReadKey(string! key, System.Func<string!, object?>! decode) -> object?
+Trulic.Runtime.Internal.InputJsonConverterFactory
+Trulic.Runtime.Internal.InputJsonConverterFactory.InputJsonConverterFactory() -> void
+override Trulic.Runtime.Internal.InputJsonConverterFactory.CanConvert(System.Type! typeToConvert) -> bool
+override Trulic.Runtime.Internal.InputJsonConverterFactory.CreateConverter(System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> System.Text.Json.Serialization.JsonConverter!
 Trulic.Runtime.ParseError
 Trulic.Runtime.ParseError.ParseError(string! Path, string! Code, string? Message = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Meta = null) -> void
 Trulic.Runtime.ParseError.Path.get -> string!
@@ -467,6 +485,15 @@ static Trulic.Runtime.Internal.Verification.VerificationContext.IsOperationalFai
 
 Trulic.Runtime.Internal.TrulicAliasValidatorAttribute
 Trulic.Runtime.Internal.TrulicAliasValidatorAttribute.TrulicAliasValidatorAttribute() -> void
+Trulic.Runtime.Internal.TrulicAliasDefaultAttribute
+Trulic.Runtime.Internal.TrulicAliasDefaultAttribute.Kind.get -> Trulic.Runtime.Internal.TrulicAliasDefaultKind
+Trulic.Runtime.Internal.TrulicAliasDefaultAttribute.TrulicAliasDefaultAttribute(Trulic.Runtime.Internal.TrulicAliasDefaultKind kind) -> void
+Trulic.Runtime.Internal.TrulicAliasDefaultKind
+Trulic.Runtime.Internal.TrulicAliasDefaultKind.Invalid = 1 -> Trulic.Runtime.Internal.TrulicAliasDefaultKind
+Trulic.Runtime.Internal.TrulicAliasDefaultKind.Unknown = 2 -> Trulic.Runtime.Internal.TrulicAliasDefaultKind
+Trulic.Runtime.Internal.TrulicAliasDefaultKind.Valid = 0 -> Trulic.Runtime.Internal.TrulicAliasDefaultKind
+Trulic.Runtime.Internal.TrulicGeneratedAttribute
+Trulic.Runtime.Internal.TrulicGeneratedAttribute.TrulicGeneratedAttribute() -> void
 Trulic.Runtime.Internal.TrulicJson
 static Trulic.Runtime.Internal.TrulicJson.ArgumentOptions(System.Text.Json.JsonSerializerOptions! options, System.Type! type, bool civilTime) -> System.Text.Json.JsonSerializerOptions!
 static Trulic.Runtime.Internal.TrulicJson.ExactOptions(System.Text.Json.JsonSerializerOptions! options) -> System.Text.Json.JsonSerializerOptions!
@@ -483,6 +510,27 @@ Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation.Dispose() -> void
 static Trulic.Runtime.Internal.TrulicJson.BeginOperation(bool civilTime) -> Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation
 Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation.CivilTimeOperation() -> void
 static Trulic.Runtime.Internal.TrulicJson.WriteInteger(System.Text.Json.Utf8JsonWriter! writer, long value, System.Text.Json.JsonSerializerOptions! options, bool listElement = false) -> void
+static Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure(string! label, System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>! errors, bool nestedInHost = false) -> System.Exception!
+static Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(System.Text.Json.JsonException! ex, bool nestedInHost) -> System.Text.Json.JsonException!
+static Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>! errors, System.Text.Json.JsonNamingPolicy? policy, string![]! declaredWireNames) -> System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>!
+static Trulic.Runtime.Internal.TrulicJson.AllowsNullArgument<T>() -> bool
+static Trulic.Runtime.Internal.TrulicJson.ReadArgument<TArgument>(object? raw, string! path, System.Text.Json.JsonSerializerOptions! options, bool civilTime) -> Trulic.Runtime.ParseResult<TArgument>
+static Trulic.Runtime.Internal.TrulicJson.TryGetParseErrors(System.Text.Json.JsonException! exception, out System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>! errors) -> bool
+static Trulic.Runtime.Internal.TrulicJson.RebaseErrors(string! prefixPath, System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>! errors) -> System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>!
+static Trulic.Runtime.Internal.TrulicJson.TryParseExternal<T>(object? raw, string! path, bool draft, System.Func<object?, Trulic.Runtime.ParseResult<T>>! parseFull, System.Func<object?, Trulic.Runtime.Input<T>!>! parseInput, out T value, out System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>? errors) -> bool
+static Trulic.Runtime.Internal.TrulicJson.ParseExternal<T>(object? raw, string! path, bool draft, System.Func<object?, Trulic.Runtime.ParseResult<T>>! parseFull, System.Func<object?, Trulic.Runtime.Input<T>!>! parseInput) -> Trulic.Runtime.ParseResult<T>
+static Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead() -> Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope
+Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope
+Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope.HostJsonReadScope() -> void
+Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope.Dispose() -> void
+Trulic.Runtime.Internal.TrulicJson.HostValue<T>
+static Trulic.Runtime.Internal.TrulicJson.WrapHostValue<T>(T value) -> object!
+static Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<T>(object? raw, out T value) -> bool
+static Trulic.Runtime.Internal.TrulicJson.TryGetHostConverter(System.Text.Json.JsonSerializerOptions! options, System.Type! type, out System.Text.Json.Serialization.JsonConverter? converter) -> bool
+static Trulic.Runtime.Internal.TrulicJson.ReadWithHostConverter<T>(System.Text.Json.JsonElement element, System.Text.Json.Serialization.JsonConverter! converter, System.Text.Json.JsonSerializerOptions! options, string! propertyName, bool allowNull, bool redact = false) -> T
+static Trulic.Runtime.Internal.TrulicJson.WriteWithHostConverter<T>(System.Text.Json.Utf8JsonWriter! writer, T value, System.Text.Json.Serialization.JsonConverter! converter, System.Text.Json.JsonSerializerOptions! options, string! propertyName) -> void
+static Trulic.Runtime.Internal.TrulicJson.ReadDirectRecord<T>(System.Text.Json.JsonElement element, System.Text.Json.JsonSerializerOptions! options, string! propertyName, bool redact = false) -> T
+static Trulic.Runtime.Internal.TrulicJson.WriteDirectRecord<T>(System.Text.Json.Utf8JsonWriter! writer, T value, System.Text.Json.JsonSerializerOptions! options, string! propertyName) -> void
 Trulic.Runtime.Internal.TrulicParseSupport
 static Trulic.Runtime.Internal.TrulicParseSupport.AsList(object? raw, out System.Collections.Generic.IReadOnlyList<object?>! list) -> bool
 static Trulic.Runtime.Internal.TrulicParseSupport.AsMap(object? raw, out System.Collections.Generic.IReadOnlyDictionary<string!, object?>! map) -> bool

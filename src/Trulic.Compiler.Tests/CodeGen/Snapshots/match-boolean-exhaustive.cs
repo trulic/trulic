@@ -10,6 +10,7 @@ using Trulic.Runtime.Internal;
 namespace Test.MatchBooleanExhaustive;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class MatchBooleanExhaustiveFunctions
 {
     /// <summary>

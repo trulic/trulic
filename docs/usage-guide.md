@@ -895,8 +895,8 @@ that apply to each operation.
 
 Generated boundary parsers offer two entry points.
 
-- `Parse(input) → ParseResult<T>` — all errors at once.
-- `ParseDraft(input) → ParseResult<Draft<T>>` — present-field validation for a draft.
+- `Parse(input) → ParseResult<T>` — all errors at once (accepts raw data or an `Input<T>`).
+- `ParseInput(raw) → Input<T>` (and `Input.From<T>(raw)`, `JsonSerializer.Deserialize<Input<T>>(json)`) — supplied-field validation for partial forms without a domain value.
 
 The `input` is framework-agnostic untyped data — an `IReadOnlyDictionary<string, object?>` for a shape, `object?` for a scalar alias, `IReadOnlyList<object?>` for a list. JSON deserializers, form collections, and CSV rows all map onto it. Values may be boxed CLR primitives (as Newtonsoft, form, and CSV layers produce) or `System.Text.Json.JsonElement` (as `System.Text.Json` produces when deserializing to `object`) — the generated parser unwraps `JsonElement` scalars, objects, and arrays automatically. Numeric boundary conversion is exact. Boxed integers and supplied Decimal values retain their value; boxed float/double values are rejected as `InvalidFormat`, including integral ones. JSON number tokens retain their original text until exact conversion. Integer and Decimal fields reject values they cannot represent exactly. Rational fields accept exact decimal or fraction text; canonical output is fraction text, or whole-number text when the denominator is one. Exponent text is unsupported. No conversion recovers information lost before the boundary.
 
@@ -904,7 +904,7 @@ The `input` is framework-agnostic untyped data — an `IReadOnlyDictionary<strin
 
 A `ParseError` carries a structural **`Path`**, a stable **`Code`**, an optional **`Message`**, and an optional **`Meta`** payload. A `ParseResult` carries the `Value` (populated iff there are no errors) and the `Errors` list. The full contract — schema, path format, error-code vocabulary, draft-mode rules, accumulation order — is locked in `docs/spec/parse-result.schema.json`, versioned in `docs/spec/parse-result.CHANGELOG.md`, with the code vocabulary in `docs/parse-codes.md`.
 
-**Paths** mirror the language's deep-path syntax (language-reference §5.2) and use the field names verbatim: `""` is the root, `Email` a field, `Items[1].Quantity` a list element's field, `Tags["region"]` a map entry.
+**Paths** mirror the language's deep-path syntax (language-reference §5.2) and use the field names verbatim by default (`"pascal"`): `""` is the root, `Email` a field, `Items[1].Quantity` a list element's field, `Tags["region"]` a map entry. Set `{ "boundary": { "casing": "camel" } }` in `trulic.json` to emit camelCase JSON keys and camelCase `ParseError.Path` segments (`email`, `items[1].quantity`). If two fields normalize to the same wire name, analysis rejects both declarations with `TRULIC2198`; an invalid `boundary` setting fails with `TRULIC4022`.
 
 **Accumulation order** is deterministic: declaration order of fields, depth-first through nested shapes, index order through lists, lexicographic key order through maps. Cross-field shape-level checks accumulate *after* all per-field checks for that shape.
 
@@ -993,36 +993,38 @@ public static ParseResult<OrderForm> Parse(IReadOnlyDictionary<string, object?> 
 
 Note the `@PII` discipline: an error for a PII-tagged field never carries the offending value in `Message` or `Meta` — and redaction **propagates through the subtree**, so a malformed value inside a `@PII` nested shape, list, or map is redacted too (its path and code remain, the value does not).
 
-#### Draft mode
+#### Partial forms with `Input<T>`
 
-`ParseDraft` is for in-progress form input — the user hasn't filled everything yet, but each *filled* field must already be valid. It **skips** `MissingRequired` for **absent** fields, every cross-field check, and any check on an absent field; it **enforces** every check on present fields, nested-shape validation (recursively in draft), and union discriminator validation. An **explicit `null`** on a required field is *not* an unfilled field — it is an affirmatively-sent invalid value, so it is reported as `MissingRequired` even in draft mode.
+`Input<T>` is for in-progress form input — the user has not filled every field yet, but each *supplied* field must already be valid. `T.ParseInput(raw)`, `Input.From<T>(raw)`, and `JsonSerializer.Deserialize<Input<T>>(json)` always produce an `Input<T>`. It **skips** `MissingRequired` for **absent** fields, every cross-field check, and any check on an absent field; it **enforces** every check on supplied fields, nested-shape validation (recursively), and union discriminator validation. An **explicit `null`** on a required field is *not* an unfilled field — it is an affirmatively-sent invalid value, so it is reported as `MissingRequired`.
 
-Inspect `Draft<T>.Input` to read the original input. A dictionary key lookup distinguishes an omitted field from a field supplied as zero. Optional null and omission both bind to `None` during full validation.
+Inspect `input.Raw` to read the original input, `input.Errors` or `input.ToErrorMap(...)` for supplied-field failures, and `input.IsValid` to check whether supplied fields are clean. A dictionary key lookup distinguishes an omitted field from a field supplied as zero. Optional null and omission both bind to `None` during full parsing.
 
-Call `Draft<T>.Validate()` to run the full parser, including required-field and cross-field checks. On success, the result carries the domain value. Keep the host input unedited between calls. The generated parser retains the contents of sequences and JSON elements it consumes. Host-supplied generic element parsers must support both draft and full validation on the input they receive.
+Call `input.Parse()` or `T.Parse(input)` to run the full creation parser, including required-field and cross-field checks. Both entry points run the same parser and return the same `ParseResult<T>`. Keep the host input unedited between calls. The generated parser retains the contents of sequences and JSON elements it consumes. Host-supplied generic element parsers must support both partial and full parsing on the input they receive.
 
-For the partial input `{ Email: "nope" }`, `ParseDraft` reports only the present-field failure — the missing `Items`, `Subtotal`, `Total` and the cross-field check are all silent:
+For the partial input `{ Email: "nope" }`, `OrderForm.ParseInput(raw)` reports only the supplied-field failure — the missing `Items`, `Subtotal`, `Total` and the cross-field check stay silent until `Parse()`:
 
 ```json
-{ "IsSuccess": false, "Errors": [ { "Path": "Email", "Code": "InvalidEmail" } ] }
+{ "IsValid": false, "Errors": [ { "Path": "Email", "Code": "InvalidEmail" } ] }
 ```
-
-Draft mode is not "skip all validation" — that is not a mode, that is *don't call the parser*.
 
 #### With generated parsers
 
-The generated type exposes `Parse` and `ParseDraft` as `static` members. An enum exposes them on its boundary companion.
+The generated type exposes `Parse(object?)`, `Parse(Input<T>?)`, and `ParseInput(object?)` as `static` members. An enum exposes them on its boundary companion.
 
 ```csharp
-ParseResult<OrderForm> result = OrderForm.Parse(rawInput);
-ParseResult<Draft<OrderForm>> draft = OrderForm.ParseDraft(rawInput);
-if (draft.IsSuccess)
+ParseResult<OrderForm> direct = OrderForm.Parse(rawInput);
+
+Input<OrderForm> form = OrderForm.ParseInput(rawInput);
+// Or: Input<OrderForm> form = JsonSerializer.Deserialize<Input<OrderForm>>(json)!;
+if (form.IsValid)
 {
-    ParseResult<OrderForm> validated = draft.Value.Validate();
-    if (validated.IsSuccess)
-        Save(validated.Value);
+    ParseResult<OrderForm> created = form.Parse(); // same as OrderForm.Parse(form)
+    if (created.IsSuccess)
+        Save(created.Value);
 }
 ```
+
+**Migrating from `Draft<T>` / `ParseDraft`:** Replace `T.ParseDraft(raw)` with `T.ParseInput(raw)` (or `Input.From<T>(raw)`), replace `draft.Value.Input` with `input.Raw`, check `input.IsValid` / `input.Errors` directly instead of `ParseResult<Draft<T>>`, and replace `draft.Value.Validate()` with `input.Parse()` or `T.Parse(input)`.
 
 #### Host integration
 

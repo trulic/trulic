@@ -150,11 +150,16 @@ internal sealed partial class ExpressionEmitSession
             Walk(inner, argument, parameterName, indent + "    ", analysis, verifierOf, ref counter);
             verifiers.Add($"({Spell(argument)} {parameterName}) =>\n{indent}{{\n{inner}{indent}}}");
         }
+        if (_session.IsExternalModule(analysis.DeclarationOf(type)?.Module.Name))
+        {
+            sb.AppendLine($"{indent}{EmittedTypeNames.EntryVerify}.Value({value});");
+            return;
+        }
         var arguments = verifiers.Count == 0 ? "" : ", " + string.Join(", ", verifiers);
         sb.AppendLine($"{indent}{Spell(type)}.__Verify({value}{arguments});");
     }
 
-    private string Spell(BoundType type) => Common.SpellBoundType(type, BoundTypeNamespace);
+    internal string Spell(BoundType type) => Common.SpellBoundType(type, BoundTypeNamespace);
 
     internal bool DeclarationVerifies(Hir.BoundDecl declaration) =>
         _typeAnalysis is not null
@@ -242,9 +247,12 @@ internal sealed partial class ExpressionEmitSession
         var sb = new StringBuilder();
         sb.AppendLine($"    internal static void __Verify({alias.Name} alias)");
         sb.AppendLine("    {");
-        sb.Append(EntryWalk(resolved.AliasPath[1], "alias.Value", "        "));
+        var walk = EntryWalk(resolved.AliasPath[1], "alias.Value", "        ");
+        sb.Append(walk);
         if (alias.Checks.Length > 0)
             sb.AppendLine("        _ = __Check(alias.Value);");
+        else if (walk.Length == 0)
+            sb.AppendLine("        _ = alias.Value;");
         sb.AppendLine("    }");
         sb.AppendLine();
         sb.AppendLine($"    void {RecheckedInterface}.Recheck() => __Verify(this);");

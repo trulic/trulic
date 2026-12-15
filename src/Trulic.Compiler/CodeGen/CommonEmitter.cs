@@ -9,6 +9,9 @@ public static class CommonEmitter
     public const string CoverageExclusionAttribute =
         "[" + EmittedFrameworkTypeNames.ExcludeFromCodeCoverageAttribute + "]";
 
+    public const string GeneratedTypeAttribute =
+        "[" + EmittedTypeNames.TrulicGeneratedAttribute + "]";
+
     public static string CapabilityParameter(string capability) =>
         $"{HostTypeMapping.MapCapabilityType(capability)} {CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(capability))}";
 

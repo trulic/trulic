@@ -57,7 +57,7 @@ internal sealed class NativePolicyMutationFixture
             "lsp" => ("LspPolicy.trulic", "Trulic.Lsp.LspPolicy",
                 "B35ACFBF8D684DB50F1A1D497BD77AF4C55358FE60FAFAB1F1A298398220DBBF", (string?)null),
             "worstof" => ("VerificationPolicy.trulic", "Trulic.Verification.VerificationPolicy",
-                "37205F3E99C1E82D516ABBD42A5EAB240B841B87EC5F57EB845FE5644309EC10", "Trulic.Verification.VerificationPolicy.WorstOf"),
+                "A5B74201E0BB07F32414F23CA5B345189BF3F24D5749B8255DA545FC91C9293A", "Trulic.Verification.VerificationPolicy.WorstOf"),
             _ => throw new InvalidOperationException("Unknown native mutation fixture."),
         };
         var path = Path.Combine(AppContext.BaseDirectory, "native-policy-corpus", file);

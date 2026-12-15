@@ -604,7 +604,7 @@ public class FunctionEmitterTests
             public extern Derive(password: String, salt: Bytes): Result<String, HashError>
               check salt.Length >= 8 rejects HashError.WeakSalt(salt.Length, 8)
             """);
-        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+        var code = CSharpEmitter.Emit(module).Single(o => o.HintName == "ExternsFunctions.g.cs").SourceText;
 
         Assert.Contains("if (!((global::Trulic.Runtime.Internal.TrulicString.Length(salt) >= 8)))", code);
         Assert.Contains("return global::Trulic.Runtime.Result.Error<string, HashError>(HashError.WeakSalt(global::Trulic.Runtime.Internal.TrulicString.Length(salt), 8));", code);
