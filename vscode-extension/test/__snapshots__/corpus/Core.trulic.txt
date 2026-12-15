@@ -114,8 +114,8 @@
     | "Store"→entity.name.type.custom.trulic  "=>"→keyword.operator.arrow.trulic  "\""→punctuation.definition.string.begin.trulic  "in store"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  69 |     Phone => channel.Text
     | "Phone"→entity.name.type.custom.trulic  "=>"→keyword.operator.arrow.trulic  " channel"→-  "."→punctuation.accessor.trulic  "Text"→variable.other.member.trulic
- 70 |   };
-    | "  }"→-  ";"→punctuation.terminator.statement.trulic
+ 70 |   }
+    | "  }"→-
  71 | }
     | "}"→-
  73 | // -----------------------------------------------------------------------------
@@ -218,10 +218,10 @@
     | "check"→keyword.control.trulic  "Items"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  "<"→keyword.operator.comparison.trulic  "10"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "OrderError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "TooManyItems"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic  "Current"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "Items"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  "+"→keyword.operator.arithmetic.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "Max"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
 132 |       with {
     | "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
-133 |         Items: Items.add(item),
-    | "Items"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "Items"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "add"→variable.other.member.trulic  "(item),"→meta.block.trulic
-134 |         Total: Total + item.UnitPrice * item.Quantity,
-    | "Total"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "Total"→entity.name.type.custom.trulic  "+"→keyword.operator.arithmetic.trulic  " item"→meta.block.trulic  "."→punctuation.accessor.trulic  "UnitPrice"→variable.other.member.trulic  "*"→keyword.operator.arithmetic.trulic  " item"→meta.block.trulic  "."→punctuation.accessor.trulic  "Quantity"→variable.other.member.trulic  ","→meta.block.trulic
+133 |         Items: Items.add(item)
+    | "Items"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "Items"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "add"→variable.other.member.trulic  "(item)"→meta.block.trulic
+134 |         Total: Total + item.UnitPrice * item.Quantity
+    | "Total"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "Total"→entity.name.type.custom.trulic  "+"→keyword.operator.arithmetic.trulic  " item"→meta.block.trulic  "."→punctuation.accessor.trulic  "UnitPrice"→variable.other.member.trulic  "*"→keyword.operator.arithmetic.trulic  " item"→meta.block.trulic  "."→punctuation.accessor.trulic  "Quantity"→variable.other.member.trulic
 135 |       }
     | "}"→punctuation.section.block.end.trulic
 137 |     MarkPriority: [Draft, Confirmed] => unchanged
@@ -254,26 +254,26 @@
     | "verify"→keyword.declaration.verify.trulic  "\"lifecycle transitions\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 157 |       AddItem(Order.Draft, LineItem.Standard) is {
     | "AddItem"→entity.name.type.custom.trulic  "("→meta.verify.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.trulic  "LineItem"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Standard"→variable.other.member.trulic  ") "→meta.verify.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
-158 |         Items.Length: 2,
-    | "Items"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  ":"→punctuation.separator.keyvalue.trulic  "2"→constant.numeric.decimal.trulic  ","→meta.block.trulic
-159 |         Total: > 30.00,
-    | "Total"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  ">"→keyword.operator.comparison.trulic  "30.00"→constant.numeric.decimal.trulic  ","→meta.block.trulic
-160 |         Items.contains(LineItem.Standard),
-    | "Items"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "contains"→variable.other.member.trulic  "("→meta.block.trulic  "LineItem"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Standard"→variable.other.member.trulic  "),"→meta.block.trulic
+158 |         Items.Length: 2
+    | "Items"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  ":"→punctuation.separator.keyvalue.trulic  "2"→constant.numeric.decimal.trulic
+159 |         Total: > 30.00
+    | "Total"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  ">"→keyword.operator.comparison.trulic  "30.00"→constant.numeric.decimal.trulic
+160 |         Items.contains(LineItem.Standard)
+    | "Items"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "contains"→variable.other.member.trulic  "("→meta.block.trulic  "LineItem"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Standard"→variable.other.member.trulic  ")"→meta.block.trulic
 161 |       }
     | "}"→punctuation.section.block.end.trulic
 162 |       AddItem(Order.Draft with {
     | "AddItem"→entity.name.type.custom.trulic  "("→meta.verify.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
-163 |         Items: List.Repeat(LineItem.Standard, 10),
-    | "Items"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "List"→support.type.generic.trulic  "."→punctuation.accessor.trulic  "Repeat"→variable.other.member.trulic  "("→meta.block.trulic  "LineItem"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Standard"→variable.other.member.trulic  ", "→meta.block.trulic  "10"→constant.numeric.decimal.trulic  "),"→meta.block.trulic
+163 |         Items: List.Repeat(LineItem.Standard, 10)
+    | "Items"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "List"→support.type.generic.trulic  "."→punctuation.accessor.trulic  "Repeat"→variable.other.member.trulic  "("→meta.block.trulic  "LineItem"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Standard"→variable.other.member.trulic  ", "→meta.block.trulic  "10"→constant.numeric.decimal.trulic  ")"→meta.block.trulic
 164 |       }, LineItem.Standard) rejects OrderError.TooManyItems { Current: 11, Max: 10 }
     | "}"→punctuation.section.block.end.trulic  ", "→meta.verify.trulic  "LineItem"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Standard"→variable.other.member.trulic  ") "→meta.verify.trulic  "rejects"→keyword.control.trulic  "OrderError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "TooManyItems"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic  "Current"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "11"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "Max"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
 165 |       MarkPriority(Order.Draft) is {
     | "MarkPriority"→entity.name.type.custom.trulic  "("→meta.verify.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ") "→meta.verify.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
-166 |         Flags.Priority: true,
-    | "Flags"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Priority"→variable.other.member.trulic  ":"→punctuation.separator.keyvalue.trulic  "true"→constant.language.boolean.trulic  ","→meta.block.trulic
-167 |         Flags.GiftWrap: false,
-    | "Flags"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "GiftWrap"→variable.other.member.trulic  ":"→punctuation.separator.keyvalue.trulic  "false"→constant.language.boolean.trulic  ","→meta.block.trulic
+166 |         Flags.Priority: true
+    | "Flags"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Priority"→variable.other.member.trulic  ":"→punctuation.separator.keyvalue.trulic  "true"→constant.language.boolean.trulic
+167 |         Flags.GiftWrap: false
+    | "Flags"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "GiftWrap"→variable.other.member.trulic  ":"→punctuation.separator.keyvalue.trulic  "false"→constant.language.boolean.trulic
 168 |       }
     | "}"→punctuation.section.block.end.trulic
 169 |       Confirm(Order.Draft) is { Status: OrderStatus.Confirmed }
@@ -288,8 +288,8 @@
     | "Ship"→entity.name.type.custom.trulic  "("→meta.verify.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ") "→meta.verify.trulic  "rejects"→keyword.control.trulic  "NotAllowed"→entity.name.type.custom.trulic
 174 |       Cancel(Order.Draft, "customer request") is {
     | "Cancel"→entity.name.type.custom.trulic  "("→meta.verify.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.trulic  "\""→punctuation.definition.string.begin.trulic  "customer request"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
-175 |         Status: OrderStatus.Cancelled("customer request"),
-    | "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Cancelled"→variable.other.member.trulic  "("→meta.block.trulic  "\""→punctuation.definition.string.begin.trulic  "customer request"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "),"→meta.block.trulic
+175 |         Status: OrderStatus.Cancelled("customer request")
+    | "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Cancelled"→variable.other.member.trulic  "("→meta.block.trulic  "\""→punctuation.definition.string.begin.trulic  "customer request"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.block.trulic
 176 |       }
     | "}"→punctuation.section.block.end.trulic
 177 |     }
@@ -490,8 +490,8 @@
     | "}"→punctuation.section.block.end.trulic
 288 | {
     | "{"→-
-289 |   return item.Total * (1.0 - rate);
-    | "return"→keyword.control.trulic  " item"→-  "."→punctuation.accessor.trulic  "Total"→variable.other.member.trulic  "*"→keyword.operator.arithmetic.trulic  " ("→-  "1.0"→constant.numeric.decimal.trulic  "-"→keyword.operator.arithmetic.trulic  " rate)"→-  ";"→punctuation.terminator.statement.trulic
+289 |   return item.Total * (1.0 - rate)
+    | "return"→keyword.control.trulic  " item"→-  "."→punctuation.accessor.trulic  "Total"→variable.other.member.trulic  "*"→keyword.operator.arithmetic.trulic  " ("→-  "1.0"→constant.numeric.decimal.trulic  "-"→keyword.operator.arithmetic.trulic  " rate)"→-
 290 | }
     | "}"→-
 292 | // -----------------------------------------------------------------------------
@@ -518,8 +518,8 @@
     | "}"→punctuation.section.block.end.trulic
 304 | {
     | "{"→-
-305 |   return total / parts;
-    | "return"→keyword.control.trulic  " total "→-  "/"→keyword.operator.arithmetic.trulic  " parts"→-  ";"→punctuation.terminator.statement.trulic
+305 |   return total / parts
+    | "return"→keyword.control.trulic  " total "→-  "/"→keyword.operator.arithmetic.trulic  " parts"→-
 306 | }
     | "}"→-
 308 | /// Calculates the completed share as an exact ratio.
@@ -546,8 +546,8 @@
     | "}"→punctuation.section.block.end.trulic
 319 | {
     | "{"→-
-320 |   return done / planned;
-    | "return"→keyword.control.trulic  " done "→-  "/"→keyword.operator.arithmetic.trulic  " planned"→-  ";"→punctuation.terminator.statement.trulic
+320 |   return done / planned
+    | "return"→keyword.control.trulic  " done "→-  "/"→keyword.operator.arithmetic.trulic  " planned"→-
 321 | }
     | "}"→-
 323 | pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer
@@ -568,8 +568,8 @@
     | "}"→punctuation.section.block.end.trulic
 331 | {
     | "{"→-
-332 |   return (totalItems / itemsPerPage rounded Ceiling to 0).toIntegerExact();
-    | "return"→keyword.control.trulic  " (totalItems "→-  "/"→keyword.operator.arithmetic.trulic  " itemsPerPage "→-  "rounded"→keyword.operator.rounding.trulic  "Ceiling"→support.constant.rounding-mode.trulic  "to"→keyword.operator.rounding.trulic  "0"→constant.numeric.decimal.trulic  ")"→-  "."→punctuation.accessor.trulic  "toIntegerExact"→variable.other.member.trulic  "()"→-  ";"→punctuation.terminator.statement.trulic
+332 |   return (totalItems / itemsPerPage rounded Ceiling to 0).toIntegerExact()
+    | "return"→keyword.control.trulic  " (totalItems "→-  "/"→keyword.operator.arithmetic.trulic  " itemsPerPage "→-  "rounded"→keyword.operator.rounding.trulic  "Ceiling"→support.constant.rounding-mode.trulic  "to"→keyword.operator.rounding.trulic  "0"→constant.numeric.decimal.trulic  ")"→-  "."→punctuation.accessor.trulic  "toIntegerExact"→variable.other.member.trulic  "()"→-
 333 | }
     | "}"→-
 335 | pure SplitBill(totalBill: Money, guestCount: Quantity): Money
@@ -584,8 +584,8 @@
     | "}"→punctuation.section.block.end.trulic
 340 | {
     | "{"→-
-341 |   return totalBill / guestCount rounded HalfUp to 2;
-    | "return"→keyword.control.trulic  " totalBill "→-  "/"→keyword.operator.arithmetic.trulic  " guestCount "→-  "rounded"→keyword.operator.rounding.trulic  "HalfUp"→support.constant.rounding-mode.trulic  "to"→keyword.operator.rounding.trulic  "2"→constant.numeric.decimal.trulic  ";"→punctuation.terminator.statement.trulic
+341 |   return totalBill / guestCount rounded HalfUp to 2
+    | "return"→keyword.control.trulic  " totalBill "→-  "/"→keyword.operator.arithmetic.trulic  " guestCount "→-  "rounded"→keyword.operator.rounding.trulic  "HalfUp"→support.constant.rounding-mode.trulic  "to"→keyword.operator.rounding.trulic  "2"→constant.numeric.decimal.trulic
 342 | }
     | "}"→-
 344 | // -----------------------------------------------------------------------------
@@ -622,7 +622,7 @@
     | "    ("→-  "\""→punctuation.definition.string.begin.trulic  "10001"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", _) "→-  "=>"→keyword.operator.arrow.trulic  "8.00"→constant.numeric.decimal.trulic
 361 |     (_, _) => 10.00
     | "    (_, _) "→-  "=>"→keyword.operator.arrow.trulic  "10.00"→constant.numeric.decimal.trulic
-362 |   };
-    | "  }"→-  ";"→punctuation.terminator.statement.trulic
+362 |   }
+    | "  }"→-
 363 | }
     | "}"→-

@@ -58,8 +58,8 @@
     | "}"→punctuation.section.block.end.trulic
  34 | {
     | "{"→-
- 35 |   return n * 2;
-    | "return"→keyword.control.trulic  " n "→-  "*"→keyword.operator.arithmetic.trulic  "2"→constant.numeric.decimal.trulic  ";"→punctuation.terminator.statement.trulic
+ 35 |   return n * 2
+    | "return"→keyword.control.trulic  " n "→-  "*"→keyword.operator.arithmetic.trulic  "2"→constant.numeric.decimal.trulic
  36 | }
     | "}"→-
  38 | error AmountError {
@@ -116,8 +116,8 @@
     | "}"→punctuation.section.block.end.trulic
  66 | {
     | "{"→-
- 67 |   return a + b;
-    | "return"→keyword.control.trulic  " a "→-  "+"→keyword.operator.arithmetic.trulic  " b"→-  ";"→punctuation.terminator.statement.trulic
+ 67 |   return a + b
+    | "return"→keyword.control.trulic  " a "→-  "+"→keyword.operator.arithmetic.trulic  " b"→-
  68 | }
     | "}"→-
  70 | /// `where` narrows the universe the claim quantifies over: a
@@ -146,12 +146,12 @@
     | "{"→-
  82 |   if (n < 0) {
     | "if"→keyword.control.trulic  " (n "→-  "<"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  ") {"→-
- 83 |     return 0 - n;
-    | "return"→keyword.control.trulic  "0"→constant.numeric.decimal.trulic  "-"→keyword.operator.arithmetic.trulic  " n"→-  ";"→punctuation.terminator.statement.trulic
+ 83 |     return 0 - n
+    | "return"→keyword.control.trulic  "0"→constant.numeric.decimal.trulic  "-"→keyword.operator.arithmetic.trulic  " n"→-
  84 |   } else {
     | "  } "→-  "else"→keyword.control.trulic  " {"→-
- 85 |     return n;
-    | "return"→keyword.control.trulic  " n"→-  ";"→punctuation.terminator.statement.trulic
+ 85 |     return n
+    | "return"→keyword.control.trulic  " n"→-
  86 |   }
     | "  }"→-
  87 | }
@@ -188,7 +188,7 @@
     | "}"→punctuation.section.block.end.trulic
 104 | {
     | "{"→-
-105 |   return amount * (1.0 - rate);
-    | "return"→keyword.control.trulic  " amount "→-  "*"→keyword.operator.arithmetic.trulic  " ("→-  "1.0"→constant.numeric.decimal.trulic  "-"→keyword.operator.arithmetic.trulic  " rate)"→-  ";"→punctuation.terminator.statement.trulic
+105 |   return amount * (1.0 - rate)
+    | "return"→keyword.control.trulic  " amount "→-  "*"→keyword.operator.arithmetic.trulic  " ("→-  "1.0"→constant.numeric.decimal.trulic  "-"→keyword.operator.arithmetic.trulic  " rate)"→-
 106 | }
     | "}"→-

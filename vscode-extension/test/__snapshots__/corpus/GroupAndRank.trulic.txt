@@ -50,8 +50,8 @@
     | "}"→punctuation.section.block.end.trulic
  31 | {
     | "{"→-
- 32 |   return "long tail";
-    | "return"→keyword.control.trulic  "\""→punctuation.definition.string.begin.trulic  "long tail"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ";"→punctuation.terminator.statement.trulic
+ 32 |   return "long tail"
+    | "return"→keyword.control.trulic  "\""→punctuation.definition.string.begin.trulic  "long tail"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  33 | }
     | "}"→-
  35 | /// A row, built from the two fields the ranking reads. Keeps the verify rows
@@ -68,8 +68,8 @@
     | "}"→punctuation.section.block.end.trulic
  41 | {
     | "{"→-
- 42 |   return MediaImpression { Media: media, Impressions: impressions, Clicks: 0 };
-    | "return"→keyword.control.trulic  "MediaImpression"→entity.name.type.custom.trulic  " { "→-  "Media"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " media, "→-  "Impressions"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " impressions, "→-  "Clicks"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  " }"→-  ";"→punctuation.terminator.statement.trulic
+ 42 |   return MediaImpression { Media: media, Impressions: impressions, Clicks: 0 }
+    | "return"→keyword.control.trulic  "MediaImpression"→entity.name.type.custom.trulic  " { "→-  "Media"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " media, "→-  "Impressions"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " impressions, "→-  "Clicks"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  " }"→-
  43 | }
     | "}"→-
  45 | /// The grouping key: the media name, case-folded under an explicit locale so
@@ -94,8 +94,8 @@
     | "}"→punctuation.section.block.end.trulic
  55 | {
     | "{"→-
- 56 |   return row.Media.toLower(Locale.Invariant);
-    | "return"→keyword.control.trulic  " row"→-  "."→punctuation.accessor.trulic  "Media"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "toLower"→variable.other.member.trulic  "("→-  "Locale"→support.type.primitive.trulic  "."→punctuation.accessor.trulic  "Invariant"→variable.other.member.trulic  ")"→-  ";"→punctuation.terminator.statement.trulic
+ 56 |   return row.Media.toLower(Locale.Invariant)
+    | "return"→keyword.control.trulic  " row"→-  "."→punctuation.accessor.trulic  "Media"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "toLower"→variable.other.member.trulic  "("→-  "Locale"→support.type.primitive.trulic  "."→punctuation.accessor.trulic  "Invariant"→variable.other.member.trulic  ")"→-
  57 | }
     | "}"→-
  59 | /// Whether a row counts toward the ranking: it must carry impressions, and it
@@ -124,8 +124,8 @@
     | "}"→punctuation.section.block.end.trulic
  71 | {
     | "{"→-
- 72 |   return row.Impressions > 0 && GroupingKey(row) != Placeholder();
-    | "return"→keyword.control.trulic  " row"→-  "."→punctuation.accessor.trulic  "Impressions"→variable.other.member.trulic  ">"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  "GroupingKey"→entity.name.type.custom.trulic  "(row) "→-  "!="→keyword.operator.comparison.trulic  "Placeholder"→entity.name.type.custom.trulic  "()"→-  ";"→punctuation.terminator.statement.trulic
+ 72 |   return row.Impressions > 0 && GroupingKey(row) != Placeholder()
+    | "return"→keyword.control.trulic  " row"→-  "."→punctuation.accessor.trulic  "Impressions"→variable.other.member.trulic  ">"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  "GroupingKey"→entity.name.type.custom.trulic  "(row) "→-  "!="→keyword.operator.comparison.trulic  "Placeholder"→entity.name.type.custom.trulic  "()"→-
  73 | }
     | "}"→-
  75 | /// A key's running total, or zero when the key is not yet present.
@@ -156,8 +156,8 @@
     | "Some"→constant.language.option.trulic  "(total) "→-  "=>"→keyword.operator.arrow.trulic  " total"→-
  88 |     None => 0
     | "None"→constant.language.option.trulic  "=>"→keyword.operator.arrow.trulic  "0"→constant.numeric.decimal.trulic
- 89 |   };
-    | "  }"→-  ";"→punctuation.terminator.statement.trulic
+ 89 |   }
+    | "  }"→-
  90 | }
     | "}"→-
  92 | /// One row folded into the running totals.
@@ -172,8 +172,8 @@
     | "}"→punctuation.section.block.end.trulic
  97 | {
     | "{"→-
- 98 |   return acc.set(GroupingKey(row), TotalFor(acc, GroupingKey(row)) + row.Impressions);
-    | "return"→keyword.control.trulic  " acc"→-  "."→punctuation.accessor.trulic  "set"→variable.other.member.trulic  "("→-  "GroupingKey"→entity.name.type.custom.trulic  "(row), "→-  "TotalFor"→entity.name.type.custom.trulic  "(acc, "→-  "GroupingKey"→entity.name.type.custom.trulic  "(row)) "→-  "+"→keyword.operator.arithmetic.trulic  " row"→-  "."→punctuation.accessor.trulic  "Impressions"→variable.other.member.trulic  ")"→-  ";"→punctuation.terminator.statement.trulic
+ 98 |   return acc.set(GroupingKey(row), TotalFor(acc, GroupingKey(row)) + row.Impressions)
+    | "return"→keyword.control.trulic  " acc"→-  "."→punctuation.accessor.trulic  "set"→variable.other.member.trulic  "("→-  "GroupingKey"→entity.name.type.custom.trulic  "(row), "→-  "TotalFor"→entity.name.type.custom.trulic  "(acc, "→-  "GroupingKey"→entity.name.type.custom.trulic  "(row)) "→-  "+"→keyword.operator.arithmetic.trulic  " row"→-  "."→punctuation.accessor.trulic  "Impressions"→variable.other.member.trulic  ")"→-
  99 | }
     | "}"→-
 101 | /// Impressions summed per grouping key.
@@ -194,8 +194,8 @@
     | "verify"→keyword.declaration.verify.trulic  "\"sums the two spellings into one entry\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 109 |     ([Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]) == Map<String, Integer> {
     | "    (["→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Aftonbladet.se"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "40"→constant.numeric.decimal.trulic  "), "→meta.verify.attached.trulic  "Row"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "AFTONBLADET.SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "60"→constant.numeric.decimal.trulic  ")]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  "{"→punctuation.section.block.begin.trulic
-110 |       "aftonbladet.se": 100,
-    | "\""→punctuation.definition.string.begin.trulic  "aftonbladet.se"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "100"→constant.numeric.decimal.trulic  ","→meta.block.trulic
+110 |       "aftonbladet.se": 100
+    | "\""→punctuation.definition.string.begin.trulic  "aftonbladet.se"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "100"→constant.numeric.decimal.trulic
 111 |     }
     | "}"→punctuation.section.block.end.trulic
 112 |   }
@@ -208,10 +208,10 @@
     | "}"→punctuation.section.block.end.trulic
 116 | {
     | "{"→-
-117 |   let counting = rows.filter(r => Counts(r));
-    | "let"→keyword.other.trulic  " counting "→-  "="→keyword.operator.assignment.trulic  " rows"→-  "."→punctuation.accessor.trulic  "filter"→variable.other.member.trulic  "(r "→-  "=>"→keyword.operator.arrow.trulic  "Counts"→entity.name.type.custom.trulic  "(r))"→-  ";"→punctuation.terminator.statement.trulic
-118 |   return counting.fold(Map<String, Integer> { }, acc => r => Accumulate(acc, r));
-    | "return"→keyword.control.trulic  " counting"→-  "."→punctuation.accessor.trulic  "fold"→variable.other.member.trulic  "("→-  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  " { }, acc "→-  "=>"→keyword.operator.arrow.trulic  " r "→-  "=>"→keyword.operator.arrow.trulic  "Accumulate"→entity.name.type.custom.trulic  "(acc, r))"→-  ";"→punctuation.terminator.statement.trulic
+117 |   let counting = rows.filter(r => Counts(r))
+    | "let"→keyword.other.trulic  " counting "→-  "="→keyword.operator.assignment.trulic  " rows"→-  "."→punctuation.accessor.trulic  "filter"→variable.other.member.trulic  "(r "→-  "=>"→keyword.operator.arrow.trulic  "Counts"→entity.name.type.custom.trulic  "(r))"→-
+118 |   return counting.fold(Map<String, Integer> { }, acc => r => Accumulate(acc, r))
+    | "return"→keyword.control.trulic  " counting"→-  "."→punctuation.accessor.trulic  "fold"→variable.other.member.trulic  "("→-  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  " { }, acc "→-  "=>"→keyword.operator.arrow.trulic  " r "→-  "=>"→keyword.operator.arrow.trulic  "Accumulate"→entity.name.type.custom.trulic  "(acc, r))"→-
 119 | }
     | "}"→-
 121 | /// The top `n` media keys by impressions, best first.
@@ -252,9 +252,9 @@
     | "}"→punctuation.section.block.end.trulic
 139 | {
     | "{"→-
-140 |   let totals = Totals(rows);
-    | "let"→keyword.other.trulic  " totals "→-  "="→keyword.operator.assignment.trulic  "Totals"→entity.name.type.custom.trulic  "(rows)"→-  ";"→punctuation.terminator.statement.trulic
-141 |   return totals.Keys.sort(k => TotalFor(totals, k)).Reverse.take(n);
-    | "return"→keyword.control.trulic  " totals"→-  "."→punctuation.accessor.trulic  "Keys"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "sort"→variable.other.member.trulic  "(k "→-  "=>"→keyword.operator.arrow.trulic  "TotalFor"→entity.name.type.custom.trulic  "(totals, k))"→-  "."→punctuation.accessor.trulic  "Reverse"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "take"→variable.other.member.trulic  "(n)"→-  ";"→punctuation.terminator.statement.trulic
+140 |   let totals = Totals(rows)
+    | "let"→keyword.other.trulic  " totals "→-  "="→keyword.operator.assignment.trulic  "Totals"→entity.name.type.custom.trulic  "(rows)"→-
+141 |   return totals.Keys.sort(k => TotalFor(totals, k)).Reverse.take(n)
+    | "return"→keyword.control.trulic  " totals"→-  "."→punctuation.accessor.trulic  "Keys"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "sort"→variable.other.member.trulic  "(k "→-  "=>"→keyword.operator.arrow.trulic  "TotalFor"→entity.name.type.custom.trulic  "(totals, k))"→-  "."→punctuation.accessor.trulic  "Reverse"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "take"→variable.other.member.trulic  "(n)"→-
 142 | }
     | "}"→-

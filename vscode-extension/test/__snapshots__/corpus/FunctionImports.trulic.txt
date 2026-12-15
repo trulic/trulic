@@ -52,8 +52,8 @@
    | "}"→punctuation.section.block.end.trulic
 30 | {
    | "{"→-
-31 |   return raw.Clamp(lo, hi);
-   | "return"→keyword.control.trulic  " raw"→-  "."→punctuation.accessor.trulic  "Clamp"→variable.other.member.trulic  "(lo, hi)"→-  ";"→punctuation.terminator.statement.trulic
+31 |   return raw.Clamp(lo, hi)
+   | "return"→keyword.control.trulic  " raw"→-  "."→punctuation.accessor.trulic  "Clamp"→variable.other.member.trulic  "(lo, hi)"→-
 32 | }
    | "}"→-
 34 | /// Same semantics using the qualified call form (module alias prefix).
@@ -80,7 +80,7 @@
    | "}"→punctuation.section.block.end.trulic
 45 | {
    | "{"→-
-46 |   return Shared.Clamp(raw, lo, hi);
-   | "return"→keyword.control.trulic  "Shared"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Clamp"→variable.other.member.trulic  "(raw, lo, hi)"→-  ";"→punctuation.terminator.statement.trulic
+46 |   return Shared.Clamp(raw, lo, hi)
+   | "return"→keyword.control.trulic  "Shared"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Clamp"→variable.other.member.trulic  "(raw, lo, hi)"→-
 47 | }
    | "}"→-
