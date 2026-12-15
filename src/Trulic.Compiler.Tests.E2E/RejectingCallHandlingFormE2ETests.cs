@@ -605,7 +605,7 @@ public class RejectingCallHandlingFormE2ETests
             (0) rejects MathError.Bad
           }
         {
-          return n > 0;
+          return n > 0
         }
 
         /// The host.
@@ -618,7 +618,7 @@ public class RejectingCallHandlingFormE2ETests
         {
           return match Positive(n) {
             {{arms}}
-          };
+          }
         }
         """;
 
@@ -659,7 +659,7 @@ public class RejectingCallHandlingFormE2ETests
     public void AValueArmAfterTrueAndFalse_IsTRULIC2049_AndAKindArmIsNot()
     {
         var reported = SemanticAnalyzer.Analyze([TrulicParser.Parse(BooleanSuccessSource(
-                "true => 1\n    false => 0\n    v => if (v) { 1 } else { 0 }\n    Bad => 2"))])
+                "true => 1\n    false => 0\n    v => v ? 1 : 0\n    Bad => 2"))])
             .Diagnostics
             .Where(d => d.Code.StartsWith("TRULIC20", StringComparison.Ordinal)
                         || d.Code.StartsWith("TRULIC21", StringComparison.Ordinal))
@@ -1264,10 +1264,10 @@ public class RejectingCallHandlingFormE2ETests
     /// (TRULIC2099).
     /// </summary>
     [Theory]
-    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Other => Other.Active\n  };", true)]
-    [InlineData("match Find(n) {\n    DivideByZero => {\n      Pick.Dot;\n    }\n    Other => {\n      Other.Active;\n    }\n  };", true)]
-    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Pick => Pick.Wide\n  };", false)]
-    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    MathError => Pick.Wide\n  };", false)]
+    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Other => Other.Active\n  }", true)]
+    [InlineData("match Find(n) {\n    DivideByZero => {\n      return Pick.Dot\n    }\n    Other => {\n      return Other.Active\n    }\n  }", true)]
+    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Pick => Pick.Wide\n  }", false)]
+    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    MathError => Pick.Wide\n  }", false)]
     public void AUnionsName_IsACase_AndIsRefusedAtThePattern_InEveryArmForm(string body, bool readsAnotherUnion)
     {
         var app = $$"""

@@ -1,11 +1,3 @@
-error[TRULIC1001]: expected `;` after the `return` statement, found end of line
-  --> expr-match-unclosed.trulic:7:2
-  |
-7 | }
-  |  ^ expected `;` here
-  |
-help: add a semicolon
-
 error[TRULIC1001]: expected `}` to close the block, found end of file
   --> expr-match-unclosed.trulic:7:3
   |

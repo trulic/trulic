@@ -4,4 +4,4 @@ error[TRULIC1001]: expected an identifier after `let` to name the binding, found
 5 |   let = x + 1;
   |       ^ expected an identifier here
   |
-help: bindings are written `let name = value;`
+help: bindings are written `let name = value`

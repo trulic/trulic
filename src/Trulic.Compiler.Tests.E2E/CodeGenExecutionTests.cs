@@ -603,7 +603,7 @@ public class CodeGenExecutionTests
         from scalar in Trulic.Compiler.Analysis.SymbolTable.BuiltInTypeNames
             .Where(name => name == "String" || Trulic.Compiler.Analysis.Binding.ConversionLattice.IsNumeric(name)).Order(StringComparer.Ordinal)
         from depth in new[] { 0, 1, 2 }
-        from branch in new[] { "if", "match", "table" }
+        from branch in new[] { "ternary", "match", "table" }
         from route in new[] { "return", "argument", "field", "intrinsic" }
         select new object[] { scalar, depth, branch, route };
 
@@ -624,7 +624,7 @@ public class CodeGenExecutionTests
     {
         var selected = branch switch
         {
-            "if" => "if (flag) { left } else { right }",
+            "ternary" => "flag ? left : right",
             "match" => "match flag { true => left, false => right }",
             "table" => "table (flag) { (true) => left, (false) => right }",
             _ => throw new ArgumentOutOfRangeException(nameof(branch)),
@@ -695,7 +695,7 @@ public class CodeGenExecutionTests
     }
 
     [Theory]
-    [InlineData("if (n == 0) { Copy(E.Bad(0)) } else { E.Bad(n) }")]
+    [InlineData("n == 0 ? Copy(E.Bad(0)) : E.Bad(n)")]
     [InlineData("match n { 0 => Copy(E.Bad(0)), _ => E.Bad(n) }")]
     [InlineData("table (n) {\n    (0) => Copy(E.Bad(0))\n    (_) => E.Bad(n)\n  }")]
     public void ThrowingChecksPreserveTheJoinedExceptionText(string head)

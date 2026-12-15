@@ -648,14 +648,14 @@ public sealed class LandingConversionE2ETests
     [InlineData("(xs: List<Integer>): Option<Decimal>", "xs.fold(Some(0.5), acc => i => Some(i))",
         "global::Trulic.Runtime.Option.Some<decimal>(checked((decimal)(i)))")]
     [InlineData("(xs: List<Integer>, n: Integer): List<Decimal>",
-        "xs.fold([0.5], acc => i => if (n > 0) { [1.5] } else { [2] })",
+        "xs.fold([0.5], acc => i => n > 0 ? [1.5] : [2])",
         "global::Trulic.Runtime.TrulicList.Of<decimal>(global::Trulic.Runtime.Rational.ParseExact(\"2\").ToDecimalExact())")]
     public void AFoldStep_LandsOnlyWhereItsSourceDiffersFromTheAccumulator(string signature, string body, string emitted)
     {
         var module = TrulicParser.Parse($$"""
             module M5
             type Tag: String
-            pure F{{signature}} { return {{body}}; }
+            pure F{{signature}} { return {{body}} }
             """);
         var analysis = SemanticAnalyzer.Analyze([module]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error

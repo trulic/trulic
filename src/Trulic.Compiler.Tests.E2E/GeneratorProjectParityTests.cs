@@ -137,7 +137,7 @@ public sealed class GeneratorProjectParityTests : IDisposable
     [Fact]
     public void AReferenceThatDoesNotAnalyze_IsOneTrulic4018InBothTools()
     {
-        LibAndApp(money: Money.Replace("return Amount(a.Value + b.Value);", "return Amount(a.Value + missing);", StringComparison.Ordinal));
+        LibAndApp(money: Money.Replace("return Amount(a.Value + b.Value)", "return Amount(a.Value + missing)", StringComparison.Ordinal));
 
         var generator = RunGenerator("App", projectReferences: ["Lib"]);
 

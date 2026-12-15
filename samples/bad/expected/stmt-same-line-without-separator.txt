@@ -1,0 +1,7 @@
+error[TRULIC1001]: expected a line break or `;` after the `let` binding, found `return`
+  --> stmt-same-line-without-separator.trulic:5:16
+  |
+5 |   let y = x + 1 return y
+  |                ^ expected a line break or `;` here
+  |
+help: put the next statement on its own line, or separate statements on one line with `;`

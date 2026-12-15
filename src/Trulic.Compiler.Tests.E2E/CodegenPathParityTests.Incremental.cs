@@ -75,7 +75,7 @@ public partial class CodegenPathParityTests
         switch (change)
         {
             case "content":
-                content = config ? "{\"namespace_prefix\":\"After\"}" : IncrementalModule.Replace("return x;", "return 1;", StringComparison.Ordinal);
+                content = config ? "{\"namespace_prefix\":\"After\"}" : IncrementalModule.Replace("return x", "return 1", StringComparison.Ordinal);
                 Assert.Equal(target.GetText()!.Length, content.Length);
                 break;
             case "error": content = IncrementalInput(config, "error").GetText()!.ToString(); break;
