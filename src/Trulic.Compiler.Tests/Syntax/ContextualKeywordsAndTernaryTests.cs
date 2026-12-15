@@ -809,6 +809,19 @@ public sealed class ContextualKeywordsAndTernaryTests
         var analysis = SemanticAnalyzer.Analyze([mod!]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
+        // Generated docs (JSON model and Markdown) preserve the same disambiguating parentheses.
+        var docSystem = DocSystemBuilder.Build([mod!], analysis).System;
+        var docMod = Assert.Single(docSystem.Modules);
+        var matchFn = Assert.Single(docMod.Functions, f => f.Name == "MatchCases");
+        var matchRule = Assert.IsType<DocRule.Cases>(matchFn.Rule);
+        var firstPattern = Assert.IsType<DocValue.Shown>(matchRule.Arms[0].Pattern);
+        Assert.Equal("(Choice.Card when(gate))", firstPattern.Text);
+        var secondGuard = Assert.IsType<DocValue.Shown>(matchRule.Arms[1].Guard);
+        Assert.Equal("(-x > 0)", secondGuard.Text);
+        var markdown = DocumentationMarkdownEmitter.Emit(docSystem, docMod);
+        Assert.Contains("| `(Choice.Card when(gate))` |", markdown, StringComparison.Ordinal);
+        Assert.Contains("| `Choice.Ready when` | `(-x > 0)` |", markdown, StringComparison.Ordinal);
+
         // Empty-arg `(Choice.Ready when()) => 1` also keeps parens so re-parse stays valid.
         const string emptyArgSource = "module Probe.EmptyWhenArg\nunion Choice { Ready }\npure F(c: Choice): Integer { return match c { (Choice.Ready when()) => 1 }; }";
         var emptyFormatted = Formatter.Format(emptyArgSource).Output!;
