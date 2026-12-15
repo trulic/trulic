@@ -702,7 +702,7 @@ public sealed partial class Parser
         if (_armPatternDepth == 0 || Kind != TokenKind.Identifier)
             return head;
         // `Case when <guard> => ...`: `when` starts a match guard unless it is clearly in binder position.
-        if (Current.Value == "when" && !IsWhenUsedAsPatternBinder(acceptsPayloadAfterBinder))
+        if (Current.Value == "when" && !IsWhenUsedAsPatternBinder())
             return head;
         if (_verifyBlockDepth > 0 && Current.Value == "it")
             throw ItCannotBeBinderError(Current);
@@ -728,13 +728,11 @@ public sealed partial class Parser
             : default;
     }
 
-    private bool IsWhenUsedAsPatternBinder(bool acceptsPayloadAfterBinder)
+    private bool IsWhenUsedAsPatternBinder()
     {
         var next = Peek();
         if (next.Kind is TokenKind.Arrow or TokenKind.Comma or TokenKind.RParen or TokenKind.RBrace
             or TokenKind.Colon or TokenKind.RBracket)
-            return true;
-        if (acceptsPayloadAfterBinder && next.Kind is TokenKind.LParen or TokenKind.LBrace)
             return true;
         if (!IsContextual("when", offset: 1))
             return false;

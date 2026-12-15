@@ -202,19 +202,29 @@ public static class CompletionProvider
             var tok = tokens[i];
             if (tok.Kind == TokenKind.Eof || tok.Line > line || (tok.Line == line && tok.Column >= column))
                 continue;
-            if (tok.Line < line)
-                return false;
             if (tok.Kind is TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace)
+            {
                 depth++;
-            else if (tok.Kind is TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace)
+                continue;
+            }
+            if (tok.Kind is TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace)
             {
                 if (depth == 0)
                     return false;
                 depth--;
+                continue;
             }
-            else if (depth == 0 && tok.Kind == TokenKind.Question)
-            {
+            if (depth > 0)
+                continue;
+            if (tok.Kind == TokenKind.Question)
                 return true;
+            if (tok.Kind is TokenKind.Semicolon or TokenKind.Return or TokenKind.Let or TokenKind.Emit
+                or TokenKind.Reject or TokenKind.Module or TokenKind.Import or TokenKind.Pure
+                or TokenKind.Contextual or TokenKind.Extern or TokenKind.Shape or TokenKind.Entity
+                or TokenKind.Union or TokenKind.Enum or TokenKind.Error or TokenKind.Trait
+                or TokenKind.Type or TokenKind.Private or TokenKind.Public)
+            {
+                return false;
             }
         }
         return false;

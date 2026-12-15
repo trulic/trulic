@@ -6756,7 +6756,7 @@ must share a common type, and only the selected branch executes.
 - **No `??` or `?.`.** Optionality uses `Option<T>` and `match`, not null
   coalescing or optional chaining.
 - **Line breaks.** Like other infix operators in Trulic, `?` and `:` stay on the
-  same line as their operands unless enclosed in parentheses.
+  same line as their operands.
 - **Living documentation.** When a function returns a conditional expression
   directly, generated documentation renders it as a two-row `when` /
   `_otherwise_` table linked to covering verification rows. An inline ternary

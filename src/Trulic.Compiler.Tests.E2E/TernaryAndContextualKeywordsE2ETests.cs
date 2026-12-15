@@ -80,4 +80,35 @@ public sealed class TernaryAndContextualKeywordsE2ETests
         Assert.Equal(2, rows.Count);
         Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void ParenthesizedGuardAfterVariantWithPayload_ExecutesAsGuardNotPayloadPattern()
+    {
+        const string source = """
+            module Probe.WhenParenGuardE2E
+
+            union Choice {
+              Card(Flag: Boolean)
+              Empty
+            }
+
+            pure Check(c: Choice, outer: Boolean): Integer
+              verify "guard evaluates outer flag rather than binding payload" {
+                (Choice.Card(true), false) == 0
+                (Choice.Card(false), true) == 1
+                (Choice.Card(true), true) == 1
+                (Choice.Empty, true) == 0
+              }
+            {
+              return match c {
+                Choice.Card when (outer) => 1
+                _ => 0
+              };
+            }
+            """;
+
+        var rows = ListSlotElementGridTests.RunRows([source], withActual: true);
+        Assert.Equal(4, rows.Count);
+        Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
+    }
 }

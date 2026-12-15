@@ -396,6 +396,11 @@ public sealed class ContextualKeywordsAndTernaryTests
 
         var analysis = SemanticAnalyzer.Analyze([libMod!, conMod]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        // Same-line rationale block after module header still lexes as raw prose.
+        var (sameLine, sameLineDiags) = TrulicParser.TryParse("module Probe.Inline rationale { Plain prose. }\npure F(): Integer { return 1; }");
+        Assert.DoesNotContain(sameLineDiags, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal("Plain prose.", sameLine!.Rationale?.Text);
     }
 
     [Fact]
@@ -437,6 +442,17 @@ public sealed class ContextualKeywordsAndTernaryTests
               return match check {
                 _ => check rounded Floor to 1
               };
+            }
+
+            pure InlineArms(check: Integer, rejects: Integer, n: Integer): Integer
+              verify "comma-separated match arms with check and rejects" {
+                (5, 9, 0) == 5
+                (5, 9, 1) == 4
+                (5, 9, 2) == 9
+                (5, 9, 3) == 0
+              }
+            {
+              return match n { 0 => check, 1 => check - 1, 2 => rejects, _ => 0 };
             }
             """;
 
@@ -486,12 +502,48 @@ public sealed class ContextualKeywordsAndTernaryTests
                 Choice.Card(n) => n
               };
             }
+
+            shape Box {
+              A: Integer
+            }
+
+            pure ParenthesizedAndRecordGuards(c: Choice, a: Boolean, b: Boolean, n: Integer, box: Box): Integer
+              verify "parenthesized and bare-record guards" {
+                (Choice.Ready, true, false, 0, Box { A: 2 }) == 1
+                (Choice.Ready, false, false, 2, Box { A: 2 }) == 2
+                (Choice.Ready, false, false, 0, Box { A: 1 }) == 3
+                (Choice.Card(1), true, false, 0, Box { A: 2 }) == 4
+                (Choice.Card(1), false, false, 0, Box { A: 2 }) == 0
+              }
+            {
+              return match c {
+                Choice.Ready when (a || b) => 1
+                Choice.Ready when (n + 1) > 2 => 2
+                Choice.Ready when box == Box { A: 1 } => 3
+                Choice.Card when (a) => 4
+                _ => 0
+              };
+            }
             """;
 
         var (module, parseDiags) = TrulicParser.TryParse(source);
         Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
         var analysis = SemanticAnalyzer.Analyze([module!]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        // A bare-record literal immediately after `when` parses as a guard, not a payload binder.
+        var (_, bareGuardDiags) = TrulicParser.TryParse("""
+            module Probe.BareGuard
+            union Choice { Ready }
+            shape Box { A: Integer }
+            pure F(c: Choice, box: Box): Integer {
+              return match c {
+                Choice.Ready when { A: 1 } == box => 1
+                _ => 0
+              };
+            }
+            """);
+        Assert.DoesNotContain(bareGuardDiags, d => d.Severity == DiagnosticSeverity.Error);
     }
 
     [Theory]

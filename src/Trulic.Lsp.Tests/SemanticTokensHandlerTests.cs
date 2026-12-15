@@ -444,6 +444,24 @@ public class SemanticTokensHandlerTests
         var cItems = CompletionProvider.GetCompletions(cWorkspace, "file:///c.trulic", 3, 21);
         Assert.Contains(cItems, item => item.Label == "match");
         Assert.DoesNotContain(cItems, item => item.Label == "module");
+
+        // Multiline true branch inside ternary before `:` still offers expression completions.
+        const string multilineColon = """
+            module T.MC
+            pure F(flag: Boolean, a: Boolean): Integer {
+              return flag ? if (a) {
+                1
+              } else {
+                2
+              } : 
+            }
+            """;
+        var mcWorkspace = new TrulicWorkspace();
+        mcWorkspace.OpenDocument("file:///mc.trulic", multilineColon);
+        var mcItems = CompletionProvider.GetCompletions(mcWorkspace, "file:///mc.trulic", 7, 7);
+        Assert.Contains(mcItems, item => item.Label == "match");
+        Assert.Contains(mcItems, item => item.Label == "true");
+        Assert.DoesNotContain(mcItems, item => item.Label == "module");
     }
 
     [Theory]
