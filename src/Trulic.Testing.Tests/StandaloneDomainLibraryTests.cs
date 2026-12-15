@@ -711,6 +711,28 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
                 """);
             AssertBothToolsReject(inHostDir, "TRULIC4025", "ExtraInHostImplClass", bothConfigs: false);
 
+            // A declared impl the project leaves out of the build fails TRULIC3012, so no other file supplies the body
+            // that ships while verification checks the declared one.
+            var removeImplTargets = Path.Combine(inHostDir, "Directory.Build.targets");
+            File.WriteAllText(removeImplTargets, """
+                <Project>
+                  <ItemGroup>
+                    <Compile Remove="domain/Ext.impl.cs" />
+                  </ItemGroup>
+                </Project>
+                """);
+            var hostImpl = Path.Combine(inHostDir, "HostImpl.cs");
+            File.WriteAllText(hostImpl, """
+                namespace InHostApp.Ext;
+                public static partial class ExtFunctions
+                {
+                    private static partial long Len__Impl(string s) => s.Length + 1;
+                }
+                """);
+            AssertBuildRejects(inHostDir, "TRULIC3012", "does not compile that file", bothConfigs: false);
+            File.Delete(removeImplTargets);
+            File.Delete(hostImpl);
+
             // An impl reached through a directory symlink that escapes the module's folder fails TRULIC3012 in both tools.
             File.Delete(Path.Combine(inHostDir, "domain", "Ext.impl.cs"));
             var outsideImplDir = Path.Combine(workDir, "OutsideImpl");

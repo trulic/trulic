@@ -411,8 +411,8 @@ internal static class LibraryBoundary
         if (enforceLibraryBoundary && analyzers is { Count: > 0 })
             diagnostics.AddRange(ValidateLibraryAnalyzers(analyzers, netCoreRoot, projectDirectory));
 
-        if (snapshot.Files.IsDefaultOrEmpty)
-            return diagnostics;
+        var files = snapshot.Files.IsDefaultOrEmpty ? ImmutableArray<CSharpFileSummary>.Empty : snapshot.Files;
+        var compiledImpls = new HashSet<string>(ProjectFolders.Comparer);
 
         var canonicalSdkFiles = new HashSet<string>(ProjectFolders.Comparer);
         foreach (var sdk in sdkFiles)
@@ -425,7 +425,7 @@ internal static class LibraryBoundary
             ? null
             : ProjectFolders.CanonicalOrParent(intermediateOutputDir!);
 
-        foreach (var file in snapshot.Files)
+        foreach (var file in files)
         {
             var canonicalPath = string.IsNullOrWhiteSpace(file.FilePath)
                 ? string.Empty
@@ -433,6 +433,7 @@ internal static class LibraryBoundary
 
             if (canonicalPath.Length > 0 && declaredImpls.TryGetValue(canonicalPath, out var targets))
             {
+                compiledImpls.Add(canonicalPath);
                 diagnostics.AddRange(ValidateExternImplSummary(file, targets));
                 continue;
             }
@@ -452,6 +453,25 @@ internal static class LibraryBoundary
 
             var display = DisplayPath(file.FilePath, projectDirectory);
             diagnostics.Add(UndeclaredHostSourceDiagnostic(file.FilePath, display));
+        }
+
+        // Verification compiles the declared file from disk; when the build leaves it out, another file could supply
+        // the body the library ships, unchecked.
+        foreach (var declared in declaredImpls)
+        {
+            var canonicalImpl = declared.Key;
+            var targets = declared.Value;
+            if (compiledImpls.Contains(canonicalImpl))
+                continue;
+            diagnostics.Add(new CompilerDiagnostic(
+                DiagnosticCodes.ExternImplFileNotFound,
+                $"extern module '{targets[0].ModuleName}' binds implementation '{DisplayPath(canonicalImpl, projectDirectory)}', " +
+                "but the project does not compile that file. Check that the file exists and that no <Compile Remove> drops it.",
+                CompilerSeverity.Error,
+                new SourceLocation(1, 1))
+            {
+                SourceFile = canonicalImpl,
+            });
         }
 
         return diagnostics;
