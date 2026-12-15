@@ -91,7 +91,7 @@ public class BareVariantReferenceTests
         Assert.Equal(
             LibModule.ReplaceLineEndings("\n")
                 .Replace("  Nothing\n}", "  Empty\n}", StringComparison.Ordinal)
-                .Replace("return Nothing;\n}\n\npure Fill", "return Empty;\n}\n\npure Fill", StringComparison.Ordinal)
+                .Replace("return Nothing\n}\n\npure Fill", "return Empty\n}\n\npure Fill", StringComparison.Ordinal)
                 .Replace("(Nothing) == true", "(Empty) == true", StringComparison.Ordinal)
                 .Replace("h == Nothing", "h == Empty", StringComparison.Ordinal),
             Apply(LibModule, lib));
@@ -114,7 +114,7 @@ public class BareVariantReferenceTests
         Assert.Equal(
             LibModule.ReplaceLineEndings("\n")
                 .Replace("  Holds(Slot", "  Has(Slot", StringComparison.Ordinal)
-                .Replace("{ Holds(n) } else { Holds { Slot: n } }", "{ Has(n) } else { Has { Slot: n } }", StringComparison.Ordinal),
+                .Replace("? Holds(n) : Holds { Slot: n }", "? Has(n) : Has { Slot: n }", StringComparison.Ordinal),
             Apply(LibModule, outcome.Edits));
     }
 
@@ -123,7 +123,7 @@ public class BareVariantReferenceTests
     {
         var graph = CreateWorkspace().GetSymbolGraph();
 
-        // `return Nothing;` in `Keep`: line 28, column 10.
+        // `return Nothing` in `Keep`: line 28, column 10.
         var occurrence = graph.FindOccurrenceAt("file:///lib.trulic", 28, 10);
 
         Assert.NotNull(occurrence);

@@ -501,7 +501,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             Assert.Equal(Policy.LiveEvidenceState.Current, errMut.GetLiveEvidence(errWs, "Editor.Unrelated", "Other").State);
 
             // Introduce semantic error in Editor.Active.
-            var brokenActive = ActiveSource.Replace("return n > 12;", "return \"bad\";", StringComparison.Ordinal).ReplaceLineEndings("\n");
+            var brokenActive = ActiveSource.Replace("return n > 12", "return \"bad\"", StringComparison.Ordinal).ReplaceLineEndings("\n");
             errWs.UpdateDocument(errActiveUri, brokenActive, version: 2);
             errMut.OnWorkspaceChanged(errWs, errActiveUri);
 
@@ -962,7 +962,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         mutation.Initialize(workspace);
 
         // Break Helper in Active without changing Passes or Caller.
-        var brokenHelper = activeWithHelper.Replace("return n + 1;", "return \"bad\";", StringComparison.Ordinal).ReplaceLineEndings("\n");
+        var brokenHelper = activeWithHelper.Replace("return n + 1", "return \"bad\"", StringComparison.Ordinal).ReplaceLineEndings("\n");
         workspace.UpdateDocument(activeUri, brokenHelper, version: 2);
         mutation.OnWorkspaceChanged(workspace, activeUri);
 
@@ -1172,7 +1172,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         // Edit sibling pure helper Editor.Helper.Allows so Allows(12) == false (short-circuiting Passes(12)!).
         var helperShortCircuit = helperInitial
             .Replace("(12) == true", "(12) == false", StringComparison.Ordinal)
-            .Replace("return n > 0;", "return n > 15;", StringComparison.Ordinal)
+            .Replace("return n > 0", "return n > 15", StringComparison.Ordinal)
             .ReplaceLineEndings("\n");
         workspace.UpdateDocument(helperUri, helperShortCircuit, version: 2);
         mutation.OnWorkspaceChanged(workspace, helperUri);
@@ -1198,7 +1198,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
 
         // Break disconnected Editor.Unrelated with a semantic error.
         var brokenUnrelated = UnrelatedSource
-            .Replace("return n + 1;", "return \"bad\";", StringComparison.Ordinal)
+            .Replace("return n + 1", "return \"bad\"", StringComparison.Ordinal)
             .ReplaceLineEndings("\n");
         workspace.UpdateDocument(unrelatedUri, brokenUnrelated, version: 2);
         mutation.OnWorkspaceChanged(workspace, unrelatedUri);

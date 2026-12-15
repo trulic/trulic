@@ -216,7 +216,7 @@ public class CallerRowGatingTests
     [InlineData(true)]
     public async Task TransitionProof_DomainEditRefreshesNestedGuardAndCheckCredit(bool check)
     {
-        const string condition = "if (n > 0) { n > 1 } else { true }";
+        const string condition = "n > 0 ? n > 1 : true";
         var arrow = check ? "Open => Paid\n check " + condition + " rejects Fault.Bad"
             : "Open => Paid when " + condition + "\n Open => Open";
         var source = $$"""
@@ -505,7 +505,7 @@ public class CallerRowGatingTests
         const string sentinelSource = "module Gate.Sentinel\npure Sentinel(flag: Boolean): Integer verify \"own\" { (false) == 0 } { if (flag) { return 1 } return 0 }";
         const string sentinelOwed = "TRULIC3005 (2,81): Sentinel: then branch of `if (flag)` (line 2) is reached by no verify row. The inputs (flag = true) reach it: `trulic compile fix` adds the row `(true) == ___`, and the expected value is yours to state";
         var lib = Parse(Lib.Replace("module Gate.Lib", "module Gate.Lib\nimport Gate.Dependency { Normalize }", System.StringComparison.Ordinal)
-            .Replace("return n;", "return Normalize(n);", System.StringComparison.Ordinal));
+            .Replace("return n", "return Normalize(n)", System.StringComparison.Ordinal));
         var app = Parse(App);
         var dep = Parse(dependency);
         var sentinel = Parse(sentinelSource);
@@ -726,7 +726,7 @@ public class CallerRowGatingTests
         await coordinator.OnDocumentClosedAsync("app.trulic");
 
         var originalText = Lib.ReplaceLineEndings("\n");
-        var editedText = originalText.Replace("return n;\n}\n\npure Other", "return n + 0;\n}\n\npure Other", System.StringComparison.Ordinal);
+        var editedText = originalText.Replace("return n\n}\n\npure Other", "return n + 0\n}\n\npure Other", System.StringComparison.Ordinal);
         Assert.NotEqual(originalText, editedText);
         var edited = Parse(editedText);
         await coordinator.OnDocumentChangedAsync("lib.trulic", edited);

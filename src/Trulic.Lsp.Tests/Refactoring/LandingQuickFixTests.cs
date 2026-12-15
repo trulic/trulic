@@ -45,8 +45,8 @@ public class LandingQuickFixTests
             var edit = Assert.Single(edits);
             Assert.Equal((10, 18, 10, 19),
                 (edit.Range.Start.Line, edit.Range.Start.Character, edit.Range.End.Line, edit.Range.End.Character));
-            expected = source.Replace("  let w: WireId = i;",
-                $"  let w: WireId = match WireId(i) {{{newline}    WireId.OutOfRange => 0{newline}    landed => landed{newline}  }};", StringComparison.Ordinal);
+            expected = source.Replace("  let w: WireId = i",
+                $"  let w: WireId = match WireId(i) {{{newline}    WireId.OutOfRange => 0{newline}    landed => landed{newline}  }}", StringComparison.Ordinal);
         }
         var result = Apply(source, action);
         Assert.Equal(expected, result);
@@ -389,9 +389,9 @@ public class LandingQuickFixTests
             a => a.Title.StartsWith("Handle", StringComparison.Ordinal));
         var fixedSource = Apply(source, action);
 
-        Assert.Equal(1, source.Split("  let w: WireId = i;", StringSplitOptions.None).Length - 1);
-        Assert.Equal(source.Replace("  let w: WireId = i;",
-            $"  let w: WireId = match WireId(i) {{{newline}    WireId.OutOfRange => 1{newline}    landed => landed{newline}  }};", StringComparison.Ordinal), fixedSource);
+        Assert.Equal(1, source.Split("  let w: WireId = i", StringSplitOptions.None).Length - 1);
+        Assert.Equal(source.Replace("  let w: WireId = i",
+            $"  let w: WireId = match WireId(i) {{{newline}    WireId.OutOfRange => 1{newline}    landed => landed{newline}  }}", StringComparison.Ordinal), fixedSource);
         AssertBuildsMatching(fixedSource,
             MissingWireIdBoundaryMatching("value > 0", v => v <= 0),
             actual => Assert.Equal("TRULIC3005 12:5 Bare: arm `WireId.OutOfRange => 1` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested", actual));
@@ -425,9 +425,9 @@ public class LandingQuickFixTests
             a => a.Title.StartsWith("Handle", StringComparison.Ordinal));
         var fixedSource = Apply(source, action);
 
-        Assert.Equal(1, source.Split("  let o: On = b;", StringSplitOptions.None).Length - 1);
-        Assert.Equal(source.Replace("  let o: On = b;",
-            $"  let o: On = match On(b) {{{newline}    On.IsOff => true{newline}    landed => landed{newline}  }};", StringComparison.Ordinal), fixedSource);
+        Assert.Equal(1, source.Split("  let o: On = b", StringSplitOptions.None).Length - 1);
+        Assert.Equal(source.Replace("  let o: On = b",
+            $"  let o: On = match On(b) {{{newline}    On.IsOff => true{newline}    landed => landed{newline}  }}", StringComparison.Ordinal), fixedSource);
         AssertBuilds(fixedSource,
             "TRULIC3005 4:9 On: the false side of check `value` (line 4) is reached by no verify row. The inputs (value = false) reach it: `trulic compile fix` adds the row `(false) == ___`, and the expected value is yours to state",
             "TRULIC3005 12:5 Lit: arm `On.IsOff => true` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");

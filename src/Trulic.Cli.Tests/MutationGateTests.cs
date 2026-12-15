@@ -498,7 +498,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "Cross-check: the run confirmed 1 of 1 Z3 answer(s).\n"
             + Plan(1)
-            + "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            + "  ERR TRULIC3017 Weak.trulic(10,10): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\n"
@@ -519,7 +519,7 @@ public sealed class MutationGateTests : IDisposable
         // diagnostic line wraps; the wrap is part of the pin.
         Assert.Equal(
             Plan(1)
-            + "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            + "  ERR TRULIC3017 Weak.trulic(10,10): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\n"
@@ -961,7 +961,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            "ERR TRULIC3017 GenericReturn.trulic(10,14): Indistinguishable mutation variant of 'Probe.GenericReturn.F': "
+            "ERR TRULIC3017 GenericReturn.trulic(10,10): Indistinguishable mutation variant of 'Probe.GenericReturn.F': "
             + "`>` -> `>=` — 2 oracle row(s) ran and passed. Sampling found an input that tells it apart "
             + "(b = Box { Value: 0 }): add the row `(Box { Value: 0 }) == 0` to a verify block of `F`. "
             + "Its expected side is read from the code, so check it against the rule first.",
@@ -1427,7 +1427,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            Flat(Plan(1) + "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            Flat(Plan(1) + "  ERR TRULIC3017 Weak.trulic(10,10): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + $"Mutation baseline written to {BaselinePath}.\n"
@@ -1766,7 +1766,7 @@ public sealed class MutationGateTests : IDisposable
         var (exit, output) = Compile();
 
         Assert.Equal(0, exit);
-        Assert.Contains("WRN TRULIC3017 Weak.trulic(10,14)", output, StringComparison.Ordinal);
+        Assert.Contains("WRN TRULIC3017 Weak.trulic(10,10)", output, StringComparison.Ordinal);
         Assert.EndsWith("1 survivor(s).\nBuild passed.\n", AfterSummary(output), StringComparison.Ordinal);
     }
 
@@ -1788,7 +1788,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, json.RootElement.GetProperty("Declarations").GetProperty("Examples.MutationUnderConstrained.ParcelFee").GetProperty("Verdicts").GetProperty("Survivors").GetInt32());
         Assert.Equal(1, exit);
         Assert.Equal(
-            "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            "  ERR TRULIC3017 Weak.trulic(10,10): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
@@ -1824,7 +1824,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            Flat("  ERR TRULIC3024 Weak.trulic(10,14): Mutation equivalence of 'Examples.MutationUnderConstrained.ParcelFee' (`>` -> `>=`): Z3 found an "
+            Flat("  ERR TRULIC3024 Weak.trulic(10,10): Mutation equivalence of 'Examples.MutationUnderConstrained.ParcelFee' (`>` -> `>=`): Z3 found an "
             + "input that tells the variant apart, and the run gives the same result for both there: weightKg = 20: the original returns 5, the variant "
             + "returns 5. Z3 and the run disagree, so the toolchain is wrong here. Report it with this variant; trulic.json cannot lower it.\n"
             + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
@@ -1865,7 +1865,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            Flat("  ERR TRULIC3024 Weak.trulic(10,14): Mutation equivalence of 'Examples.MutationUnderConstrained.ParcelFee' (`>` -> `>=`): Z3 proved "
+            Flat("  ERR TRULIC3024 Weak.trulic(10,10): Mutation equivalence of 'Examples.MutationUnderConstrained.ParcelFee' (`>` -> `>=`): Z3 proved "
             + "the variant equivalent, and the run tells it apart at weightKg = 20. Z3 and the run disagree, so the toolchain is wrong here. Report it "
             + "with this variant; trulic.json cannot lower it. Sampling found an input that tells it apart (weightKg = 20): add the row `(20) == 5` "
             + "to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
@@ -2009,7 +2009,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             Plan(1)
-            + "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            + "  ERR TRULIC3017 Weak.trulic(10,10): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s); "
@@ -2104,7 +2104,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, result.ExitCode);
         Assert.Equal(
             Plan(3)
-            + "  ERR TRULIC3017 Sample.trulic(7,33): Indistinguishable mutation variant of 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 2 oracle row(s) ran and passed. Sampling found an input that tells it apart (n =\n"
+            + "  ERR TRULIC3017 Sample.trulic(7,30): Indistinguishable mutation variant of 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 2 oracle row(s) ran and passed. Sampling found an input that tells it apart (n =\n"
             + "10): add the row `(10.0) == (5.0 / 2.0)` to a verify block of `Grade`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 3 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\nBuild failed.\n",
             AfterSummary(result.Output));

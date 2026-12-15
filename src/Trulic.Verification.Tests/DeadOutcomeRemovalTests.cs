@@ -72,7 +72,7 @@ public sealed class DeadOutcomeRemovalTests
         var groupedRight = grouping is "right" or "both" or "nested" ? "(" + right + ")" : right;
         string Source(string condition) => "module Test.GroupedLeaf\npure Pick(n: Integer): Integer\n verify \"sides\" { (1) == "
             + (op == "&&" ? "1" : "0") + "\n (0) == " + (op == "&&" ? "0" : "1") + " }\n{ "
-            + (expression ? "return if (" + condition + ") { 1 } else { 0 };" : "if (" + condition + ") { return 1; } return 0;") + " }\n";
+            + (expression ? "return " + condition + " ? 1 : 0" : "if (" + condition + ") { return 1 } return 0") + " }\n";
         var result = Fix(Source(groupedLeft + " " + op + " " + groupedRight));
         Assert.Equal(1, result.Applied);
         Assert.Equal(Formatted(Source(left)), result.Output);
@@ -251,7 +251,7 @@ public sealed class DeadOutcomeRemovalTests
         var removal = DeadOutcomeRemoval.Plan(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), finding);
 
         Assert.NotNull(removal);
-        Assert.Equal((12, 9, 17, 10, "let m = n * 2;\n        return m - n;"),
+        Assert.Equal((12, 9, 17, 10, "let m = n * 2\n        return m - n"),
             (removal!.Start.Line, removal.Start.Column, removal.End.Line, removal.End.Column, removal.Text));
         var output = DeadOutcomeRemoval.Apply(source, removal);
         Assert.Equal(Formatted(output), output);

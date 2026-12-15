@@ -140,7 +140,7 @@ public sealed class EvidencePersistenceTests : IDisposable
     [InlineData("variants", true)]
     public void PersistedCheckedAliasAndSameNamedFunction_RetainDistinctWholeEvidence(string observable, bool sameEdit)
     {
-        var body = sameEdit ? "return if (n > 0) { 1 } else { 0 };" : "return n + 1;";
+        var body = sameEdit ? "return n > 0 ? 1 : 0" : "return n + 1";
         File.WriteAllText(Path.Combine(_root, "Rule.trulic"), $$"""
             module Probe.EvidencePersistence
             error Fault { Bad }

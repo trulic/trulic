@@ -543,10 +543,10 @@ public class OutcomeReachabilityTests
     }
 
     [Fact]
-    public void ProvenClaim_ReachesOneSideOfAnIfExpression_NumberedAsTheEmittedTableNumbersIt()
+    public void ProvenClaim_ReachesOneSideOfAConditional_NumberedAsTheEmittedTableNumbersIt()
     {
-        // The emitted body records an if-expression's then side as 1 and its
-        // else side as 0; `where n >= 0` reaches only the else side.
+        // The emitted body records a conditional's then side as 1 and its
+        // else side as 0, at its `?`; `where n >= 0` reaches only the else side.
         var (module, fn, hir) = Parse("""
             module Test.Reach
 
@@ -560,7 +560,7 @@ public class OutcomeReachabilityTests
             """);
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
 
-        Assert.Equal([new OutcomeKey(8, 10, BranchSiteKind.If, 0)], reached);
+        Assert.Equal([new OutcomeKey(8, 16, BranchSiteKind.If, 0)], reached);
     }
 
     private const string RoundedSumSource = """
@@ -1410,13 +1410,13 @@ public class OutcomeReachabilityTests
           Has(v) when v < 0 => -1
           Has(v) => v
           Empty => 0
-        };
+        }
         """, "Match1 Match2 Guard0", "Guard1 Match0")]
     [InlineData("""
         return match a {
-          Has(v) => if (v < 0) { -1 } else { v }
+          Has(v) => v < 0 ? -1 : v
           Empty => 0
-        };
+        }
         """, "Match0 Match1 If0", "If1")]
     public void DecisionOverAUnionPayload_IsRead_AndThePayloadsAliasCheckHolds(string body, string reachedKeys, string deadKeys)
     {

@@ -1009,7 +1009,7 @@ public class IncrementalDriverTests : IDisposable
         }
 
         var before = Hashes(source);
-        var after = Hashes(source.ReplaceLineEndings("\n").Replace("return 1;\n}\n\npure Sign", "return -1;\n}\n\npure Sign", StringComparison.Ordinal));
+        var after = Hashes(source.ReplaceLineEndings("\n").Replace("return 1\n}\n\npure Sign", "return -1\n}\n\npure Sign", StringComparison.Ordinal));
 
         Assert.NotEqual(before.Row, after.Row);
         Assert.NotEqual(before.Dead, after.Dead);

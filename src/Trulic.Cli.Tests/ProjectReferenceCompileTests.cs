@@ -242,7 +242,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     [Fact]
     public void CompileFixInAMember_LeavesTheReferencedProjectsFilesAlone()
     {
-        LibAndApp(Money.Replace("  return Amount(a.Value + b.Value);", "return Amount(a.Value + b.Value);", StringComparison.Ordinal));
+        LibAndApp(Money.Replace("  return Amount(a.Value + b.Value)", "return Amount(a.Value + b.Value)", StringComparison.Ordinal));
         var money = File.ReadAllText(Path.Combine(_root, "Lib", "Money.trulic"));
 
         var (exit, output) = CliCommandHarness.RunIn<CompileFixCommand>(Path.Combine(_root, "App"), "fix");
@@ -326,7 +326,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     [Fact]
     public void CompileFix_FixesNothingWhileAReferenceDoesNotAnalyze()
     {
-        LibAndApp(Money.Replace("return Add(a, a);", "return Add(a, missing);", StringComparison.Ordinal));
+        LibAndApp(Money.Replace("return Add(a, a)", "return Add(a, missing)", StringComparison.Ordinal));
         var orders = Write("App/Orders.trulic", OrdersWithoutImport);
 
         var (exit, output) = CliCommandHarness.RunIn<CompileFixCommand>(Path.Combine(_root, "App"), "fix");
@@ -340,7 +340,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     [Fact]
     public void AReferenceThatDoesNotAnalyze_IsOneTrulic4018_AndItsOwnErrorsStayItsOwn()
     {
-        LibAndApp(Money.Replace("return Add(a, a);", "return Add(a, missing);", StringComparison.Ordinal));
+        LibAndApp(Money.Replace("return Add(a, a)", "return Add(a, missing)", StringComparison.Ordinal));
 
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
 
@@ -523,7 +523,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     [Fact]
     public void TheMembersSettings_CannotLowerTrulic4018()
     {
-        LibAndApp(Money.Replace("return Add(a, a);", "return Add(a, missing);", StringComparison.Ordinal));
+        LibAndApp(Money.Replace("return Add(a, a)", "return Add(a, missing)", StringComparison.Ordinal));
         Write("App/trulic.json", """{ "references": ["../Lib"], "diagnostics": { "TRULIC4018": "none" } }""");
 
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");

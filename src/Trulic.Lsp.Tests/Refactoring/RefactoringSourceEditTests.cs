@@ -122,7 +122,7 @@ public class RefactoringSourceEditTests
     public void ExtractType_CommentAboveTheFunction_StaysAboveIt()
     {
         var source = "module Ex.Checks\n\n// Takes money out.\npure Withdraw(amount: Decimal, balance: Decimal): Decimal\n"
-            + "  check amount >= 0.0 rejects InvalidAmount(\"negative\")\n{\n  return balance - amount;\n}\n";
+            + "  check amount >= 0.0 rejects InvalidAmount(\"negative\")\n{\n  return balance - amount\n}\n";
 
         Assert.Equal(
             "module Ex.Checks\n\ntype NonNegativeAmount: Decimal\n  check value >= 0.0 rejects InvalidAmount(\"negative\")\n\n"

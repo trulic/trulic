@@ -43,8 +43,8 @@ public class SmtCacheAndPreFalsifyTests
             """;
 
         var brokenSource = validSource.Replace(
-            "return (total / 2.0) rounded Floor by 0.01;",
-            "return (total / 2.0) rounded Floor by 0.001;",
+            "return (total / 2.0) rounded Floor by 0.01",
+            "return (total / 2.0) rounded Floor by 0.001",
             StringComparison.Ordinal);
 
         Assert.False(RunPreFalsify(validSource));

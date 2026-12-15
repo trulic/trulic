@@ -27,7 +27,7 @@ public class TrulicCoverageTests : IDisposable
     [InlineData(true, true)]
     public void FallbackPayloadComplexity_IsCountedOnceAndReported(bool nested, bool secondArrow)
     {
-        var value = nested ? "if (other) { 1 } else { 0 }" : "0";
+        var value = nested ? "other ? 1 : 0" : "0";
         var source = $$"""
             module Test.FallbackMetrics
             error E { Bad(Amount: Integer) }
@@ -154,7 +154,7 @@ public class TrulicCoverageTests : IDisposable
     [InlineData(true)]
     public void TransitionProof_KeepsNestedDecisionAndLeafTruthSeparate(bool check)
     {
-        const string condition = "if (n > 0) { false } else { true }";
+        const string condition = "n > 0 ? false : true";
         var arrow = check ? "Open => Paid\n check " + condition + " rejects Fault.Bad"
             : "Open => Paid when " + condition + "\n Open => Open";
         var run = RunSource("NestedTransition.trulic", $$"""
@@ -604,10 +604,10 @@ public class TrulicCoverageTests : IDisposable
     /// does not return can.
     /// </summary>
     [Theory]
-    [InlineData("{ return 1; }", "\n      _ => { let unused = 99; }", CoverageEvidence.None, 0)]
-    [InlineData("{ return 1; }", "\n      _ => { return 7; }", CoverageEvidence.None, 0)]
-    [InlineData("{ return 1; }", "", CoverageEvidence.None, 0)]
-    [InlineData("{ let unused = 1; }", "", CoverageEvidence.SampledOnly, 1)]
+    [InlineData("{ return 1 }", "\n      _ => { let unused = 99 }", CoverageEvidence.None, 0)]
+    [InlineData("{ return 1 }", "\n      _ => { return 7 }", CoverageEvidence.None, 0)]
+    [InlineData("{ return 1 }", "", CoverageEvidence.None, 0)]
+    [InlineData("{ let unused = 1 }", "", CoverageEvidence.SampledOnly, 1)]
     public void DeadMatchArm_DoesNotDecideWhetherTheMatchExits(
         string falseArm, string deadArm, CoverageEvidence evidence, int sampledHits)
     {
@@ -620,7 +620,7 @@ public class TrulicCoverageTests : IDisposable
               if (n > 0) {
                 match b {
                   true => { return 1 }
-                  false => return {{falseArm}}{{deadArm}}
+                  false => {{falseArm}}{{deadArm}}
                 }
               }
               return 0
@@ -638,7 +638,7 @@ public class TrulicCoverageTests : IDisposable
         var coverage = Assert.Single(TrulicCoverage.Compute(
             run.Modules, run.ModulePaths, run.Results, run.BranchTables, [sampled], run.DeadOutcomes));
 
-        var line = Array.FindIndex(source.Split('\n'), l => l.Trim() == "return 0;") + 1;
+        var line = Array.FindIndex(source.Split('\n'), l => l.Trim() == "return 0") + 1;
         var entry = Assert.Single(coverage.Lines, l => l.Line == line);
         Assert.Equal((0, evidence, sampledHits), (entry.Hits, entry.Evidence, entry.SampledHits));
     }
@@ -686,7 +686,7 @@ public class TrulicCoverageTests : IDisposable
     /// </summary>
     [Theory]
     [InlineData("")]
-    [InlineData("\n          _ => { let unused = 9; }")]
+    [InlineData("\n          _ => { let unused = 9 }")]
     public void DroppedArm_DoesNotDecideWhetherTheIfChainExits(string dropped)
     {
         var source = $$"""
@@ -714,7 +714,7 @@ public class TrulicCoverageTests : IDisposable
 
         var coverage = Assert.Single(TrulicCoverage.Compute(run));
 
-        var line = Array.FindIndex(source.Split('\n'), l => l.Trim() == "return 99;") + 1;
+        var line = Array.FindIndex(source.Split('\n'), l => l.Trim() == "return 99") + 1;
         var entry = Assert.Single(coverage.Lines, l => l.Line == line);
         Assert.Equal((0, CoverageEvidence.Dead), (entry.Hits, entry.Evidence));
         Assert.All(coverage.Lines.Where(l => l.Line != line), l => Assert.True(l.Hits > 0, $"line {l.Line} has no hits"));
@@ -729,8 +729,8 @@ public class TrulicCoverageTests : IDisposable
     /// </summary>
     [Theory]
     [InlineData("return 2", "return 3", "")]
-    [InlineData("{ return 2; }", "{ return 3; }", "")]
-    [InlineData("return 2", "return 3", "\n    let unused = 1;")]
+    [InlineData("{ return 2 }", "{ return 3 }", "")]
+    [InlineData("return 2", "return 3", "\n    let unused = 1")]
     public void ThenBlockExitingThroughAStatementMatch_GatesTheCodeAfterTheIf(string trueArm, string falseArm, string after)
     {
         var source = $$"""
@@ -746,9 +746,9 @@ public class TrulicCoverageTests : IDisposable
                 match b {
                   true => {{trueArm}}
                   false => {{falseArm}}
-                };{{after}}
+                }{{after}}
               }
-              return 99;
+              return 99
             }
             """.ReplaceLineEndings("\n");
         var run = RunSource("MatchExit.trulic", source);
@@ -763,7 +763,7 @@ public class TrulicCoverageTests : IDisposable
         var coverage = Assert.Single(TrulicCoverage.Compute(
             run.Modules, run.ModulePaths, run.Results, run.BranchTables, [sampled], run.DeadOutcomes));
 
-        var line = Array.FindIndex(source.Split('\n'), l => l.Trim() == "return 99;") + 1;
+        var line = Array.FindIndex(source.Split('\n'), l => l.Trim() == "return 99") + 1;
         var entry = Assert.Single(coverage.Lines, l => l.Line == line);
         Assert.Equal((0, CoverageEvidence.None, 0), (entry.Hits, entry.Evidence, entry.SampledHits));
     }
@@ -879,7 +879,7 @@ public class TrulicCoverageTests : IDisposable
     public void IfCondition_RecordsEveryEvaluatedLeaf(string op, bool expression)
     {
         var body = expression
-            ? $"return if (a {op} b) {{ 1 }} else {{ 0 }};"
+            ? $"return a {op} b ? 1 : 0"
             : $"if (a {op} b) {{ return 1; }} else {{ return 0; }}";
         var run = RunSource("Leaves.trulic", $$"""
             module Test.Leaves
@@ -909,7 +909,7 @@ public class TrulicCoverageTests : IDisposable
     [InlineData(true)]
     public void IfCondition_ProofCreditsLeafSides_OnColdAndWarmBuild(bool expression)
     {
-        var body = expression ? "return if (n > 0 && n < 10) { 1 } else { 0 };"
+        var body = expression ? "return n > 0 && n < 10 ? 1 : 0"
             : "if (n > 0 && n < 10) { return 1; } return 0;";
         var path = Path.Combine(_dir, "ProofLeaves.trulic");
         File.WriteAllText(path, $$"""
@@ -1265,7 +1265,7 @@ public class TrulicCoverageTests : IDisposable
     }
 
     // Line numbers are load-bearing: assertions below reference them.
-    private const string IfExpressionSource = """
+    private const string ConditionalSource = """
         module Test.CoverageIfExpr
 
         pure Pick(c: Boolean): Integer
@@ -1278,14 +1278,14 @@ public class TrulicCoverageTests : IDisposable
         """;
 
     [Fact]
-    public void IfExpression_WithOneOutcome_ReportsHalfConditionCoverage()
+    public void Conditional_WithOneOutcome_ReportsHalfConditionCoverage()
     {
-        // If-expressions are decision points (#42): an untaken side must
+        // A conditional is a decision point (#42): an untaken side must
         // show up as an uncovered outcome, not silently rate 100%.
-        var run = RunSource("IfExpr.trulic", IfExpressionSource);
+        var run = RunSource("IfExpr.trulic", ConditionalSource);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (8,30): Pick: else branch of `if (c)` (line 8) is reached by no verify row. The inputs (c = false) reach it: `trulic compile fix` adds the row `(false) == ___`, and the expected value is yours to state");
+            "TRULIC3005 (8,18): Pick: else branch of `c ? …` (line 8) is reached by no verify row. The inputs (c = false) reach it: `trulic compile fix` adds the row `(false) == ___`, and the expected value is yours to state");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -1299,9 +1299,9 @@ public class TrulicCoverageTests : IDisposable
     }
 
     [Fact]
-    public void IfExpression_WithBothOutcomes_ReportsFullConditionCoverage()
+    public void Conditional_WithBothOutcomes_ReportsFullConditionCoverage()
     {
-        var source = IfExpressionSource.Replace(
+        var source = ConditionalSource.Replace(
             "(true) == 1", "(true) == 1\n    (false) == 2", StringComparison.Ordinal);
         var run = RunSource("IfExprFull.trulic", source);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -1317,10 +1317,10 @@ public class TrulicCoverageTests : IDisposable
     }
 
     [Fact]
-    public void IfExpression_MultiLine_ReportsUntakenBranchLineAsUnhit()
+    public void Conditional_MultiLine_ReportsUntakenBranchLineAsUnhit()
     {
         // Branch value lines report like match arms: the untaken side of a
-        // multi-line if-expression must appear with 0 hits, not vanish from
+        // multi-line conditional must appear with 0 hits, not vanish from
         // the line denominator.
         const string source = """
             module Test.CoverageIfExprMulti
@@ -1330,25 +1330,27 @@ public class TrulicCoverageTests : IDisposable
                 (true) == 10
               }
             {
-              return c ? 10 : 20
+              return c ?
+                10 :
+                20
             }
             """;
         var run = RunSource("IfExprMulti.trulic", source);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (11,5): Pick: else branch of `if (c)` (line 11) is reached by no verify row. The inputs (c = false) reach it: `trulic compile fix` adds the row `(false) == ___`, and the expected value is yours to state");
+            "TRULIC3005 (10,5): Pick: else branch of `c ? …` (line 10) is reached by no verify row. The inputs (c = false) reach it: `trulic compile fix` adds the row `(false) == ___`, and the expected value is yours to state");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
         var byLine = fn.Lines.ToDictionary(l => l.Line);
 
         // Line 8 is the decision (1 of 2 outcomes), line 9 the taken then
-        // value, line 11 the untaken else value.
+        // value, line 10 the untaken else value.
         Assert.True(byLine[8].IsBranchLine);
         Assert.Equal(1, byLine[8].ExampleOutcomes);
         Assert.Equal(2, byLine[8].TotalOutcomes);
         Assert.Equal(1, byLine[9].Hits);
-        Assert.Equal(0, byLine[11].Hits);
+        Assert.Equal(0, byLine[10].Hits);
     }
 
     // Line numbers are load-bearing: assertions below reference them.
@@ -1369,10 +1371,10 @@ public class TrulicCoverageTests : IDisposable
         """;
 
     [Fact]
-    public void IfExpression_WithNoneBranch_VerifiesAndCoversBothOutcomes()
+    public void Conditional_WithNoneBranch_VerifiesAndCoversBothOutcomes()
     {
         // The typeless-None lowering through the bool-returning recorder must
-        // also work on the if-expression path (not just match arms), and both
+        // also work on the conditional path (not just match arms), and both
         // outcomes must be recorded.
         const string source = """
             module Test.CoverageIfExprNone
@@ -1482,7 +1484,7 @@ public class TrulicCoverageTests : IDisposable
     {
         // The `(true)` row runs the then side and fails its assertion; its
         // path still ran, so it credits the line and the outcome.
-        var source = IfExpressionSource.Replace(
+        var source = ConditionalSource.Replace(
             "(true) == 1", "(true) == 99\n    (false) == 2", StringComparison.Ordinal);
         var run = RunSource("IfExprFailed.trulic", source);
         Assert.Equal(
@@ -1879,11 +1881,11 @@ public class TrulicCoverageTests : IDisposable
     {
         // The Core-IR evaluator the sampler runs and the emitted body must number every
         // outcome alike: an arm by its index, a guard leaf 2i / 2i+1, an
-        // if-expression 1 / 0. Each outcome the samples ran is one the branch
+        // conditional 1 / 0. Each outcome the samples ran is one the branch
         // table lists, at the same site. Only what ran is credited, and the
         // `where` leaves one side of each two-way decision untaken, so a
         // swapped number names the other: x > 50 never takes the last arm
-        // (12:11:Match:2) or the if-expression's else (14:24:If:0).
+        // (12:11:Match:2) or the conditional's else (14:33:If:0).
         // The seeded sample axis crosses the reachable guard sides.
         var run = RunSource("Grade.trulic", """
             module Test.CoverageSampledSites
@@ -1930,13 +1932,13 @@ public class TrulicCoverageTests : IDisposable
             && site.Outcomes.Any(o => o.OutcomeId == key.OutcomeId)));
         Assert.Equal(
             "12:11:Match:0 12:11:Match:1 13:12:Guard:0 13:12:Guard:1 13:12:Guard:2 13:12:Guard:3"
-            + " 14:12:Guard:1 14:24:If:1",
+            + " 14:12:Guard:1 14:33:If:1",
             string.Join(" ", taken.OrderBy(k => k.Line).ThenBy(k => k.Column).ThenBy(k => k.Kind).ThenBy(k => k.OutcomeId)
                 .Select(k => $"{k.Line}:{k.Column}:{k.Kind}:{k.OutcomeId}")));
     }
 
     // Line numbers are load-bearing. Opaque list equality keeps this a
-    // finite sampling fixture. The if-expression is the sort key, in the
+    // finite sampling fixture. The conditional is the sort key, in the
     // body's own lambda, and only the claim's samples take its then side.
     private const string SampledLambdaSource = """
         module Test.CoverageSampledLambda
@@ -1967,26 +1969,26 @@ public class TrulicCoverageTests : IDisposable
             && r.State == VerificationState.Verified && r.SampledCases is > 0);
 
         Assert.Equal(
-            "Test.CoverageSampledLambda.Names::forall_Names_a_large_amount_sorts_the_names=12:31:If:1",
+            "Test.CoverageSampledLambda.Names::forall_Names_a_large_amount_sorts_the_names=12:46:If:1",
             ClaimCredits(run));
         var fn = Assert.Single(TrulicCoverage.Compute(run));
         Assert.Equal(
-            new object[] { (12, 1, 0, 1, 1, 2, CoverageEvidence.ByExample, "12:31:If:1=SampledOnly 12:31:If:0=ByExample") },
+            new object[] { (12, 1, 0, 1, 1, 2, CoverageEvidence.ByExample, "12:46:If:1=SampledOnly 12:46:If:0=ByExample") },
             Pin(fn));
     }
 
     [Fact]
     public void SampledOutcomeInALambdaACalleeRuns_IsNotTheBodys()
     {
-        // The callee's lambda is the callee's code: its if-expression is no
+        // The callee's lambda is the callee's code: its conditional is no
         // outcome of `Names`, whose own body has no decision.
         var source = SampledLambdaSource.Replace(
-            "  return [\"b\", \"a\"].sort(", "  return Sorted(x);\n}\n\ncontextual Sorted(x: Decimal): List<String>\n  using [Collation]\n  verify \"sorted\" {\n    (1.0, \"en\") == [\"b\", \"a\"]\n  }\n{\n  return [\"b\", \"a\"].sort(",
+            "  return [\"b\", \"a\"].sort(", "  return Sorted(x)\n}\n\ncontextual Sorted(x: Decimal): List<String>\n  using [Collation]\n  verify \"sorted\" {\n    (1.0, \"en\") == [\"b\", \"a\"]\n  }\n{\n  return [\"b\", \"a\"].sort(",
             StringComparison.Ordinal);
         var run = RunSource("CalleeLambda.trulic", source);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (21,53): Sorted: then branch of `if (x / 2.0 > 50.0)` (line 21) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
+            "TRULIC3005 (21,48): Sorted: then branch of `x / 2.0 > 50.0 ? …` (line 21) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
         Assert.Contains(run.Results, r => VerificationStatePolicy.IsForall(r)
             && r.State == VerificationState.Verified && r.SampledCases is > 0);
 
@@ -3525,10 +3527,10 @@ public class TrulicCoverageTests : IDisposable
             {
               match n {
                 1 => return 1
-                _ => return Check(m + match m {
+                _ => { let checked = Check(m + match m {
                   1 => 0
                   _ => 1
-                })
+                }) }
               }
               return n
             }
@@ -3543,7 +3545,7 @@ public class TrulicCoverageTests : IDisposable
             {
                 (24, 3, 0, 2, 2, CoverageEvidence.ByExample, "24:3:Match:0=ByExample 24:3:Match:1=ByExample"),
                 (25, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (26, 2, 0, 2, 2, CoverageEvidence.ByExample, "26:20:Match:0=ByExample 26:20:Match:1=ByExample"),
+                (26, 2, 0, 2, 2, CoverageEvidence.ByExample, "26:36:Match:0=ByExample 26:36:Match:1=ByExample"),
                 (27, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
                 (28, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
                 (31, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),

@@ -1085,13 +1085,13 @@ public class RefactoringEdgeCaseTests
         """;
 
     [Fact]
-    public void ExtractFunction_IfExpressionSelection_CollectsBothBranchVariables()
+    public void ExtractFunction_ConditionalSelection_CollectsBothBranchVariables()
     {
         var workspace = Workspace(("file:///flow.trulic", ControlFlowModule));
 
-        // Select "if (score > 0) { score } else { bonus }" on line 14 (cols 16-54)
+        // Select "score > 0 ? score : bonus" on line 14 (cols 16-40)
         var outcome = ExtractEngine.ExtractFunction(
-            workspace, "file:///flow.trulic", 14, 16, 14, 55, "Choose");
+            workspace, "file:///flow.trulic", 14, 16, 14, 41, "Choose");
 
         Assert.Null(outcome.Refusal);
         Assert.NotNull(outcome.Edits);
@@ -1128,9 +1128,9 @@ public class RefactoringEdgeCaseTests
     {
         var workspace = Workspace(("file:///flow.trulic", ControlFlowModule));
 
-        // Select "score > 0" inside the if condition on line 14 (cols 20-29)
+        // Select "score > 0", the condition on line 14 (cols 16-24)
         var outcome = ExtractEngine.ExtractFunction(
-            workspace, "file:///flow.trulic", 14, 20, 14, 29, "IsPositive");
+            workspace, "file:///flow.trulic", 14, 16, 14, 25, "IsPositive");
 
         Assert.Null(outcome.Refusal);
         Assert.NotNull(outcome.Edits);
@@ -1322,7 +1322,7 @@ public class RefactoringEdgeCaseTests
             ("mystery + 1", "Integer"),
             ("mystery > 1", "Boolean"),
             ("mystery == 1", "Boolean"),
-            ("if (mystery > 1) { 2 } else { 3 }", "Integer"),
+            ("mystery > 1 ? 2 : 3", "Integer"),
             ("Some(mystery)", "Option<Integer>"),
         }
         from known in new[] { false, true }

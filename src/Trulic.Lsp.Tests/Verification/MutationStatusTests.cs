@@ -240,7 +240,7 @@ public sealed class MutationStatusTests : IDisposable
         Assert.Empty(Published(workspace));
     }
 
-    private static LspDiagnostic Survivor(int lspLine = 9, int lspCharacter = 13) => new()
+    private static LspDiagnostic Survivor(int lspLine = 9, int lspCharacter = 9) => new()
     {
         Range = new LspRange(new Position(lspLine, lspCharacter), new Position(lspLine, lspCharacter + 1)),
         Severity = OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error,
@@ -279,11 +279,11 @@ public sealed class MutationStatusTests : IDisposable
         // declaration's first line where it was, yet move the mutated `>`.
         var workspace = Load();
         workspace.OpenDocument(_uri, WeakSource.Replace(
-            "  return if (weightKg > 20)",
-            "  // Parcels over 20 kg pay the bulk rate.\n\n  return if ( weightKg > 20)",
+            "  return weightKg > 20",
+            "  // Parcels over 20 kg pay the bulk rate.\n\n  return  weightKg > 20",
             StringComparison.Ordinal));
 
-        Assert.Equal([Describe(Survivor(lspLine: 11, lspCharacter: 14))], Published(workspace));
+        Assert.Equal([Describe(Survivor(lspLine: 11, lspCharacter: 10))], Published(workspace));
     }
 
     [Fact]
@@ -466,7 +466,7 @@ public sealed class MutationStatusTests : IDisposable
     public async Task TheQuickFix_IsNotOffered_OnceTheDeclarationChangedSinceTheBuild()
     {
         var workspace = Load();
-        workspace.OpenDocument(_uri, WeakSource.Replace("{ 12 }", "{ 13 }", StringComparison.Ordinal));
+        workspace.OpenDocument(_uri, WeakSource.Replace("? 12 :", "? 13 :", StringComparison.Ordinal));
 
         Assert.Empty(await ActionsAtAsync(workspace, _uri, lspLine: 9, Survivor()));
     }

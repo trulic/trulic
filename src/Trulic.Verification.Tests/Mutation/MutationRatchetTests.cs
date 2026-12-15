@@ -289,8 +289,8 @@ public sealed class MutationRatchetTests
     [Fact]
     public void RowsHash_StaysPut_WhenOnlyTheLogicChanges()
     {
-        var before = LogicHasher.ComputeRowHashes([Parse(JudgedSource)]);
-        var after = LogicHasher.ComputeRowHashes([Parse(JudgedSource.Replace("return n;", "return n + 0;", StringComparison.Ordinal))]);
+        var before = LogicHasher.ComputeRowHashes([Parse(JudgedSource.ReplaceLineEndings("\n"))]);
+        var after = LogicHasher.ComputeRowHashes([Parse(JudgedSource.ReplaceLineEndings("\n").Replace("  return n\n", "  return n + 0\n", StringComparison.Ordinal))]);
 
         Assert.Equal(before["Probe.Judged.Apart"], after["Probe.Judged.Apart"]);
     }

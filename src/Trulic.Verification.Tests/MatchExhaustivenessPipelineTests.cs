@@ -417,14 +417,14 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             },
             holeVc =>
             {
-                Assert.Equal("vc.match.Hole.25_58", holeVc.EntryName);
+                Assert.Equal("vc.match.Hole.25_44", holeVc.EntryName);
                 Assert.Equal(ModuleVcClaim.MatchExhaustivenessUnderGuards, holeVc.Claim);
                 Assert.Equal(VerificationState.Failed, holeVc.State);
                 Assert.Equal(VerificationFailureReason.MatchInputUncovered, holeVc.Reason);
             },
             totalVc =>
             {
-                Assert.Equal("vc.match.Total.11_58", totalVc.EntryName);
+                Assert.Equal("vc.match.Total.11_44", totalVc.EntryName);
                 Assert.Equal(ModuleVcClaim.MatchExhaustivenessUnderGuards, totalVc.Claim);
                 Assert.Equal(VerificationState.Verified, totalVc.State);
                 Assert.Null(totalVc.Reason);

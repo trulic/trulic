@@ -223,9 +223,9 @@ public sealed class DocsCallerCreditTests : IDisposable
             ```trulic
             {
                 if (n < 0) {
-                    return 0;
+                    return 0
                 }
-                return n;
+                return n
             }
             ```
 
@@ -280,9 +280,9 @@ public sealed class DocsCallerCreditTests : IDisposable
             ```trulic
             {
                 if (n > 10) {
-                    return 10;
+                    return 10
                 }
-                return n;
+                return n
             }
             ```
 

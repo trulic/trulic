@@ -276,7 +276,7 @@ public class ExtractEngineTests
         Assert.Contains("pure WithTax(", combined);
         Assert.Contains("subtotal", combined);
         Assert.Contains("taxRate", combined);
-        Assert.Contains("return subtotal + subtotal * taxRate;", combined);
+        Assert.Contains("return subtotal + subtotal * taxRate\n", combined);
 
         // The selection is replaced with a call
         Assert.Contains("WithTax(subtotal, taxRate)", combined);
@@ -480,14 +480,16 @@ public class ExtractEngineTests
         workspace.OpenDocument("file:///body.trulic", BodyModule);
 
         // End column far past the line end: clamped to the line's end, so the
-        // selection covers "subtotal + subtotal * taxRate;" including the
-        // semicolon -> not a valid expression -> clean refusal, no exception
+        // selection is "subtotal + subtotal * taxRate" and its call replaces
+        // exactly that text, with no exception
         var outcome = ExtractEngine.ExtractFunction(
             workspace, "file:///body.trulic", 6, 10, 6, 999, "Clamped");
 
-        Assert.Null(outcome.Edits);
-        Assert.NotNull(outcome.Refusal);
-        Assert.Equal(DiagnosticCodes.ExtractInvalidSelection, outcome.Refusal.Code);
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        var call = outcome.Edits[0];
+        Assert.Equal((6, 10, 6, 39, "Clamped(subtotal, taxRate)"),
+            (call.StartLine, call.StartColumn, call.EndLine, call.EndColumn, call.NewText));
     }
 
     [Fact]

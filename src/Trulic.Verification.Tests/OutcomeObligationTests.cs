@@ -20,7 +20,7 @@ namespace Trulic.Verification.Tests;
 public sealed class OutcomeObligationTests : IDisposable
 {
     public static System.Collections.Generic.IEnumerable<object[]> StructuralRoleCases =>
-        from condition in new[] { "if (value) { true } else { false }", "match value { true => true\n false => false }", "table (value) { (true) => true\n (false) => false }" }
+        from condition in new[] { "value ? true : false", "match value { true => true\n false => false }", "table (value) { (true) => true\n (false) => false }" }
         from role in new[] { "Check", "Guard", "Condition" }
         from taken in new[] { false, true }
         select new object[] { condition, role, taken };
@@ -28,7 +28,7 @@ public sealed class OutcomeObligationTests : IDisposable
     // Each condition as a message quotes it: laid out from column 0, four spaces a level.
     private static readonly System.Collections.Generic.Dictionary<string, string> Printed = new(StringComparer.Ordinal)
     {
-        ["if (value) { true } else { false }"] = "if (value) { true } else { false }",
+        ["value ? true : false"] = "value ? true : false",
         ["match value { true => true\n false => false }"] = "match value {\n    true => true\n    false => false\n}",
         ["table (value) { (true) => true\n (false) => false }"] = "table (value) {\n    (true) => true\n    (false) => false\n}",
     };
@@ -511,7 +511,7 @@ public sealed class OutcomeObligationTests : IDisposable
         Assert.Equal(
             [
                 "TRULIC3005 10:5 Fee: table row `(_) => 20` (line 10) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 12:38 Fee: else branch of `if (rush)` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 12:26 Fee: else branch of `rush ? …` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
                 "TRULIC3005 14:5 Fee: arm `_ when rush && vip => 0` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
                 "TRULIC3005 14:12 Fee: the false side of guard `rush` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
                 "TRULIC3005 14:20 Fee: the true side of guard `vip` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",

@@ -273,7 +273,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         // Break Demo.Core (either parse error or semantic error).
         var brokenCore = parseError
             ? "module Demo.Core\n\npure BaseValue(: Integer\n"
-            : validCore.Replace("return n + 1;", "return n + unknown_symbol;", StringComparison.Ordinal);
+            : validCore.Replace("return n + 1", "return n + unknown_symbol", StringComparison.Ordinal);
         File.WriteAllText(Path.Combine(root, "Core.trulic"), brokenCore);
 
         var (failExit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");

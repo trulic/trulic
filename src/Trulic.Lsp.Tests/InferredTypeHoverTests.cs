@@ -258,9 +258,9 @@ public class InferredTypeHoverTests
     /// its hint, a hover on its name where it is read, and a hover on a callback's parameter
     /// over it show the type arguments.</summary>
     [Theory]
-    [InlineData("let q = [Box { V: n }];\n  return q.map(x => ‸x.V).Length;", "Box<Integer>")]
-    [InlineData("let q = [Box { V: n }];\n  return ‸q.map(x => x.V).Length;", "List<Box<Integer>>")]
-    [InlineData("let q = if (n > 0) { [Box { V: n }] } else { [] };\n  return ‸q.fold(0, acc => x => acc + x.V);", "List<Box<Integer>>")]
+    [InlineData("let q = [Box { V: n }]\n  return q.map(x => ‸x.V).Length", "Box<Integer>")]
+    [InlineData("let q = [Box { V: n }]\n  return ‸q.map(x => x.V).Length", "List<Box<Integer>>")]
+    [InlineData("let q = n > 0 ? [Box { V: n }] : []\n  return ‸q.fold(0, acc => x => acc + x.V)", "List<Box<Integer>>")]
     public void ALetOverAGenericConstruction_ShowsItsInstance(string body, string type)
     {
         var lines = $"module Test.Generic\n\nshape Box<T> {{ V: T }}\n\npure Probe(n: Integer): Integer\n{{\n  {body}\n}}".Split('\n');

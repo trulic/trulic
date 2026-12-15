@@ -385,9 +385,9 @@ pure Pick(x: Decimal, n: Decimal, flag: Boolean): Decimal
     /// </summary>
     [Theory]
     [InlineData("1 when Some(n) > None => 2|_ => 3", 12, true)]
-    [InlineData("1 => if (Some(n) > None) { 2 } else { 3 }|_ => 3", 14, true)]
+    [InlineData("1 => Some(n) > None ? 2 : 3|_ => 3", 10, true)]
     [InlineData("_ => 3|1 when Some(n) > None => 2", 0, false)]
-    [InlineData("_ => 3|1 => if (Some(n) > None) { 2 } else { 3 }", 0, false)]
+    [InlineData("_ => 3|1 => Some(n) > None ? 2 : 3", 0, false)]
     public void Refuses_AnOptionOrderingOnlyInAnArmTheEmitterKeeps(string arms, int column, bool refused)
     {
         var r = Check($@"
@@ -412,8 +412,8 @@ pure Pick(n: Integer): Integer
     /// after `(_)` it is refused nowhere.
     /// </summary>
     [Theory]
-    [InlineData("(0) => 1|(5) => if (Some(n) > None) { 3 } else { 4 }|(_) => 2", 11, 16, true)]
-    [InlineData("(0) => 1|(_) => 2|(5) => if (Some(n) > None) { 3 } else { 4 }", 0, 0, false)]
+    [InlineData("(0) => 1|(5) => Some(n) > None ? 3 : 4|(_) => 2", 11, 12, true)]
+    [InlineData("(0) => 1|(_) => 2|(5) => Some(n) > None ? 3 : 4", 0, 0, false)]
     public void Refuses_AnOptionOrderingOnlyInATableRowTheEmitterKeeps(string rows, int line, int column, bool refused)
     {
         var r = Check($@"
@@ -434,14 +434,14 @@ pure Pick(n: Integer): Integer
 
     /// <summary>
     /// A kept arm of a statement `match` reads whatever statement its body
-    /// is, as a block does: an `if`, a `let`, a `reject` and an expression.
+    /// is, as a block does: an `if`, a `let`, a `reject` and a `return`.
     /// In an arm the emitter drops after `_` it is refused nowhere.
     /// </summary>
     [Theory]
     [InlineData("0 => return 1|_ => if (Some(n) > None) { return 2; }", 14, true)]
-    [InlineData("0 => return 1|_ => let unused = if (Some(n) > None) { 2 } else { 3 }", 27, true)]
-    [InlineData("0 => return 1|_ => reject Fault.Bad(if (Some(n) > None) { 2 } else { 3 })", 31, true)]
-    [InlineData("0 => return 1|_ => Some(n) > None", 10, true)]
+    [InlineData("0 => return 1|_ => let unused = Some(n) > None ? 2 : 3", 23, true)]
+    [InlineData("0 => return 1|_ => reject Fault.Bad(Some(n) > None ? 2 : 3)", 27, true)]
+    [InlineData("0 => return 1|_ => return Some(n) > None ? 2 : 3", 17, true)]
     [InlineData("_ => return 1|0 => if (Some(n) > None) { return 2; }", 0, false)]
     public void Refuses_AnOptionOrderingInAnyStatementArmTheEmitterKeeps(string arms, int column, bool refused)
     {
@@ -536,7 +536,7 @@ pure Pick(n: Integer): Integer
             fn.Forall[0].Where, fn.Forall[0].Rows, fn, hir, taint);
 
         Assert.NotNull(r);
-        Assert.Equal((ProofRefusalPredicate.Kind.ExternTaint, 12, 49), (r!.RefusalKind, r.Location.Line, r.Location.Column));
+        Assert.Equal((ProofRefusalPredicate.Kind.ExternTaint, 12, 48), (r!.RefusalKind, r.Location.Line, r.Location.Column));
         Assert.StartsWith("call to `Hash`", r.Reason, StringComparison.Ordinal);
     }
 

@@ -704,9 +704,9 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         // the guard condition.
         Assert.Equal(
             Lines(
-                "14:12-16:6 { return 0; }",
-                "12:16-17:6 { if (n > 5) { return 7; } return 0; }",
-                "15:3-16:1 return 0;",
+                "14:12-16:6 { return 0 }",
+                "12:16-17:6 { if (n > 5) { return 7 } return 0 }",
+                "15:3-16:1 return 0",
                 "11:12-11:18 n < 10",
                 "12:5-12:11 _ => 0"),
             string.Join("\n",

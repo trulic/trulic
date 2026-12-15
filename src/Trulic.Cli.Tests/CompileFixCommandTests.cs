@@ -89,13 +89,13 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(0, RunFix().ExitCode);
         AssertSource(p, folders ? ConvertedFirst(first) : first);
         AssertSource(q, folders ? second.ReplaceLineEndings("\n").Replace("Integer rejects W", "Integer rejects W\ncheck k != 9 rejects W.Worse", StringComparison.Ordinal)
-            .Replace("  let m = k;\n  if (m == 9) { reject W.Worse; }\n", "", StringComparison.Ordinal) : second);
+            .Replace("  let m = k\n  if (m == 9) { reject W.Worse }\n", "", StringComparison.Ordinal) : second);
         AssertSource(r, ConvertedFirst(unique));
         Assert.Equal(0, RunFix("--check").ExitCode);
 
         static string ConvertedFirst(string source) =>
             source.ReplaceLineEndings("\n").Replace("Integer rejects E", "Integer rejects E\ncheck n != 2 rejects E.Bad", StringComparison.Ordinal)
-                .Replace("  if (n == 2) { reject E.Bad; }\n", "", StringComparison.Ordinal);
+                .Replace("  if (n == 2) { reject E.Bad }\n", "", StringComparison.Ordinal);
 
         static void AssertSource(string path, string expected) =>
             Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(expected).Output!.ReplaceLineEndings("\n"),
@@ -155,7 +155,7 @@ public sealed class CompileFixCommandTests : IDisposable
             """;
         var path = Write("p.trulic", source);
         var expected = source.ReplaceLineEndings("\n").Replace("Integer rejects E", "Integer rejects E\ncheck n != 2 rejects E.A", StringComparison.Ordinal)
-            .Replace("  if (n == 2) { reject E.A; }\n", "", StringComparison.Ordinal);
+            .Replace("  if (n == 2) { reject E.A }\n", "", StringComparison.Ordinal);
         Assert.Equal(0, RunFix().ExitCode);
         Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(expected).Output!.ReplaceLineEndings("\n"),
             File.ReadAllText(path).ReplaceLineEndings("\n"));
@@ -1542,7 +1542,7 @@ public sealed class CompileFixCommandTests : IDisposable
 
         var written = File.ReadAllText(path);
         Assert.Contains("pure Add(Amount: Integer, amount: Integer)", written, StringComparison.Ordinal);
-        Assert.Contains("return Amount + amount;", written, StringComparison.Ordinal);
+        Assert.Contains("return Amount + amount\n", written, StringComparison.Ordinal);
     }
 
     /// <summary>A union's own transitions block (#744) declares value names
@@ -1676,7 +1676,7 @@ public sealed class CompileFixCommandTests : IDisposable
 
         var written = File.ReadAllText(path);
         Assert.Contains("pure Add(id: Integer, Id: Integer)", written, StringComparison.Ordinal);
-        Assert.Contains("return id + Id;", written, StringComparison.Ordinal);
+        Assert.Contains("return id + Id\n", written, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1705,7 +1705,7 @@ public sealed class CompileFixCommandTests : IDisposable
 
         Assert.Equal(0, exit);
         var written = File.ReadAllText(path);
-        Assert.Contains("return names.Length + names.Reverse.Head.Value.Length;", written, StringComparison.Ordinal);
+        Assert.Contains("return names.Length + names.Reverse.Head.Value.Length\n", written, StringComparison.Ordinal);
         Assert.Equal(0, RunFix("--check").ExitCode);
     }
 
@@ -1754,7 +1754,7 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(0, exit);
 
         var written = File.ReadAllText(path);
-        Assert.DoesNotContain("let r = Risky(n);", written, StringComparison.Ordinal);
+        Assert.DoesNotContain("let r = Risky(n)", written, StringComparison.Ordinal);
         Assert.Contains("return match Risky(n) {", written, StringComparison.Ordinal);
         Assert.Equal(0, RunFix("--check").ExitCode);
 

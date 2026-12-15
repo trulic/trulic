@@ -324,9 +324,9 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
     [Theory]
     [InlineData("Edge", "Score", "Green => x + 1", "Green => \"not-an-int\"", "{}")]
     [InlineData("Edge", "Score", "    Blue => x + 2\n", "", "{}")]
-    [InlineData("Receiver", "Host", "  return Risky(x);", "  return if (x > 0) { Risky(x) } else { 0 };", "{}")]
-    [InlineData("Receiver", "Host", "  return Risky(x);", "  return if (x > 0) { x.Risky() } else { 0 };", "{}")]
-    [InlineData("Steps", "Branchy", "return a + b;", "return true;", """{ "complexity": { "max": 1 } }""")]
+    [InlineData("Receiver", "Host", "  return Risky(x)", "  return x > 0 ? Risky(x) : 0", "{}")]
+    [InlineData("Receiver", "Host", "  return Risky(x)", "  return x > 0 ? x.Risky() : 0", "{}")]
+    [InlineData("Steps", "Branchy", "return a + b", "return true", """{ "complexity": { "max": 1 } }""")]
     public void AHandWrittenChangeToOneBody_GetsTheDiagnosticsOfAFullAnalysis(
         string fixture, string function, string find, string replace, string config)
     {
