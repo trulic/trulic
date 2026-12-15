@@ -1,3 +1,3 @@
-This repository's conventions for AI coding agents — parser and compiler facts, testing requirements, and project-specific rules — live in [`AGENTS.md`](../AGENTS.md) at the repo root. That file is the single source of truth; this file exists so Claude Code, which loads repo-level guidance from `.claude/CLAUDE.md`, is pointed there.
+This repository's conventions for AI coding agents live in `AGENTS.md` at the repo root, the single source of truth. This file imports it so Claude Code loads it in every session.
 
-Read [`AGENTS.md`](../AGENTS.md) before making changes to this repository.
+@../AGENTS.md
