@@ -61,7 +61,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
             (20) == true
           }
         {
-          return n > {{threshold}};
+          return n > {{threshold}}
         }
         """;
 
@@ -125,7 +125,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
                 ({{one}}, 2) == {{one + 2}}
               }
             {
-              return a + b;
+              return a + b
             }
             """;
         Write("trulic.json", """{ "projects": ["Lib", "App"] }""");
@@ -142,7 +142,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
                 (1, 2) == 3
               }
             {
-              return Add(a, b);
+              return Add(a, b)
             }
             """);
         var workspace = new TrulicWorkspace();
@@ -355,7 +355,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
                 (20) == true
               }
             {
-              return n > {{a}};
+              return n > {{a}}
             }
 
             pure Second(n: Integer): Boolean
@@ -364,7 +364,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
                 (20) == true
               }
             {
-              return n > {{b}};
+              return n > {{b}}
             }
             """;
 
@@ -424,7 +424,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
                 (20) == true
               }
             {
-              return Passes(n);
+              return Passes(n)
             }
             """;
         var hostImpl = Path.Combine(_root, "Host.impl.cs");

@@ -29,7 +29,7 @@ pure Placeholder(): String
     () == "long tail"
   }
 {
-  return "long tail";
+  return "long tail"
 }
 
 /// A row, built from the two fields the ranking reads. Keeps the verify rows
@@ -39,7 +39,7 @@ pure Row(media: String, impressions: Integer): MediaImpression
     ("svd.se", 10) == MediaImpression { Media: "svd.se", Impressions: 10, Clicks: 0 }
   }
 {
-  return MediaImpression { Media: media, Impressions: impressions, Clicks: 0 };
+  return MediaImpression { Media: media, Impressions: impressions, Clicks: 0 }
 }
 
 /// The grouping key: the media name, case-folded under an explicit locale so
@@ -53,7 +53,7 @@ pure GroupingKey(row: MediaImpression): String
     (Row("AFTONBLADET.SE", 1)) == "aftonbladet.se"
   }
 {
-  return row.Media.toLower(Locale.Invariant);
+  return row.Media.toLower(Locale.Invariant)
 }
 
 /// Whether a row counts toward the ranking: it must carry impressions, and it
@@ -69,7 +69,7 @@ pure Counts(row: MediaImpression): Boolean
     (Row("expressen.se", 90)) == true
   }
 {
-  return row.Impressions > 0 && GroupingKey(row) != Placeholder();
+  return row.Impressions > 0 && GroupingKey(row) != Placeholder()
 }
 
 /// A key's running total, or zero when the key is not yet present.
@@ -86,7 +86,7 @@ pure TotalFor(totals: Map<String, Integer>, key: String): Integer
   return match totals.get(key) {
     Some(total) => total
     None => 0
-  };
+  }
 }
 
 /// One row folded into the running totals.
@@ -95,7 +95,7 @@ pure Accumulate(acc: Map<String, Integer>, row: MediaImpression): Map<String, In
     (Map<String, Integer> { "a": 1 }, Row("A", 4)) == Map<String, Integer> { "a": 5 }
   }
 {
-  return acc.set(GroupingKey(row), TotalFor(acc, GroupingKey(row)) + row.Impressions);
+  return acc.set(GroupingKey(row), TotalFor(acc, GroupingKey(row)) + row.Impressions)
 }
 
 /// Impressions summed per grouping key.
@@ -107,15 +107,15 @@ pure Accumulate(acc: Map<String, Integer>, row: MediaImpression): Map<String, In
 pure Totals(rows: List<MediaImpression>): Map<String, Integer>
   verify "sums the two spellings into one entry" {
     ([Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]) == Map<String, Integer> {
-      "aftonbladet.se": 100,
+      "aftonbladet.se": 100
     }
   }
   verify "drops the rows that do not count" {
     ([Row("expressen.se", 0), Row("long tail", 500)]) == Map<String, Integer> { }
   }
 {
-  let counting = rows.filter(r => Counts(r));
-  return counting.fold(Map<String, Integer> { }, acc => r => Accumulate(acc, r));
+  let counting = rows.filter(r => Counts(r))
+  return counting.fold(Map<String, Integer> { }, acc => r => Accumulate(acc, r))
 }
 
 /// The top `n` media keys by impressions, best first.
@@ -137,6 +137,6 @@ pure TopMedia(rows: List<MediaImpression>, n: Integer): List<String>
     ([Row("sv", 10)], 0) == []
   }
 {
-  let totals = Totals(rows);
-  return totals.Keys.sort(k => TotalFor(totals, k)).Reverse.take(n);
+  let totals = Totals(rows)
+  return totals.Keys.sort(k => TotalFor(totals, k)).Reverse.take(n)
 }

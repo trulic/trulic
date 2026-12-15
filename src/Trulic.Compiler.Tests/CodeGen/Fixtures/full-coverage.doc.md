@@ -20,9 +20,9 @@ Returns whether an order can still be cancelled.
 
 | case | result |
 |---|---|
-| `Draft` | `return true` |
-| `Confirmed` | `return true` |
-| `_` | `return false` |
+| `Draft` | `true` |
+| `Confirmed` | `true` |
+| `_` | `false` |
 
 _No run joined these cases to examples._
 
@@ -49,7 +49,7 @@ governed by the transitions block.
 
 | case | result |
 |---|---|
-| `Draft` | `{ emit OrderEvent.OrderPlaced(order.Id); return order; }` |
+| `Draft` | `{ emit OrderEvent.OrderPlaced(order.Id); return order }` |
 | `_` | `reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Confirmed" }` |
 
 _No run joined these cases to examples._

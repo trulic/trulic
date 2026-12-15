@@ -27,7 +27,7 @@ public class RejectionValueDiagnosticTests
     public void EditorRequiresRowsForEveryValueKind(bool multi)
     {
         const string uri = "file:///values.trulic";
-        var source = "module Test.Values\nerror E { Bad, Worse }\npure Mk(n: Integer): E verify \"mk\" { (7) == E.Bad\n(8) == E.Worse } { return if (n == 7) { E.Bad } else { E.Worse }; }\n"
+        var source = "module Test.Values\nerror E { Bad, Worse }\npure Mk(n: Integer): E verify \"mk\" { (7) == E.Bad\n(8) == E.Worse } { return n == 7 ? E.Bad : E.Worse }\n"
             + "pure F(n: Integer): Integer rejects " + (multi ? "E.Bad | E.Worse" : "E")
             + "\ncheck n == 1 rejects Mk(n)\nverify \"f\" { (1) == 1\n(7) rejects E.Bad } { return n; }";
         var workspace = new TrulicWorkspace();

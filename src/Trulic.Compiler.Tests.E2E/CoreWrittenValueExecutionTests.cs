@@ -21,7 +21,7 @@ public sealed class CoreWrittenValueExecutionTests
               verify "ok" { (2) == 2.0 }
               verify "low" { (0) rejects Price.Low }
             {
-              return n;
+              return n
             }
             """;
 
@@ -47,7 +47,7 @@ public sealed class CoreWrittenValueExecutionTests
               return match r {
                 4 / 2 => true
                 _ => false
-              };
+              }
             }
 
             pure RationalTimes(r: Rational): Boolean
@@ -57,7 +57,7 @@ public sealed class CoreWrittenValueExecutionTests
               return match r {
                 2 * 2 => true
                 _ => false
-              };
+              }
             }
 
             pure DecimalSum(d: Decimal): Boolean
@@ -67,7 +67,7 @@ public sealed class CoreWrittenValueExecutionTests
               return match d {
                 1 + 1 => true
                 _ => false
-              };
+              }
             }
 
             pure ScoreFour(s: Score): Boolean
@@ -77,7 +77,7 @@ public sealed class CoreWrittenValueExecutionTests
               return match s {
                 2 * 2 => true
                 _ => false
-              };
+              }
             }
 
             pure ScoreAbove(s: Score): Boolean
@@ -87,7 +87,7 @@ public sealed class CoreWrittenValueExecutionTests
               return match s {
                 > (2 * 2) => true
                 _ => false
-              };
+              }
             }
 
             pure Double(n: Integer): Boolean
@@ -97,7 +97,7 @@ public sealed class CoreWrittenValueExecutionTests
               return match n {
                 2 * 2 => true
                 _ => false
-              };
+              }
             }
             """;
 
@@ -124,7 +124,7 @@ public sealed class CoreWrittenValueExecutionTests
                   == Holder { Values: [10, 20, 3], ByKey: Map<String, Integer> { } }
               }
             {
-              return h with { Values[0]: 10, Values[1]: 20 };
+              return h with { Values[0]: 10, Values[1]: 20 }
             }
 
             pure SetKeys(h: Holder): Holder
@@ -133,7 +133,7 @@ public sealed class CoreWrittenValueExecutionTests
                   == Holder { Values: [], ByKey: Map<String, Integer> { "a": 10, "b": 20, "c": 3 } }
               }
             {
-              return h with { ByKey["a"]: 10, ByKey["b"]: 20 };
+              return h with { ByKey["a"]: 10, ByKey["b"]: 20 }
             }
             """;
 
@@ -164,13 +164,13 @@ public sealed class CoreWrittenValueExecutionTests
             pure LastSample(items: List<Integer>): Option<Integer>
               verify "last" { (D.Subject.Sample.Items) == Some(2) }
             {
-              return items.Last;
+              return items.Last
             }
 
             pure CountSample(items: List<Integer>): Integer
               verify "count" { (D.Subject.Sample.Items) == 2 }
             {
-              return items.Length;
+              return items.Length
             }
             """;
 
@@ -188,7 +188,7 @@ public sealed class CoreWrittenValueExecutionTests
             pure Other(n: Integer): Integer
               verify "one" { (1) == 1 }
             {
-              return n;
+              return n
             }
             """;
         var right = """
@@ -201,7 +201,7 @@ public sealed class CoreWrittenValueExecutionTests
             pure Item(n: Integer): Integer
               verify "two" { (1) == 2 }
             {
-              return n * 2;
+              return n * 2
             }
             """;
         var use = """
@@ -212,7 +212,7 @@ public sealed class CoreWrittenValueExecutionTests
             pure Run(n: Integer): Integer
               verify "four" { (1) == 4 }
             {
-              return R.Item(R.Item(n));
+              return R.Item(R.Item(n))
             }
             """;
 
@@ -242,43 +242,43 @@ public sealed class CoreWrittenValueExecutionTests
             pure Utc(): Zone
               verify "utc" { () == Zone.Of("UTC") }
             {
-              return Zone.Utc;
+              return Zone.Utc
             }
 
             pure UtcLength(): Integer
               verify "utc" { () == 3 }
             {
-              return Zone.Utc.Text.Length;
+              return Zone.Utc.Text.Length
             }
 
             pure UtcContains(): Boolean
               verify "utc" { () == true }
             {
-              return Zone.Utc.Text.contains("T");
+              return Zone.Utc.Text.contains("T")
             }
 
             pure UuidLength(): Integer
               verify "uuid" { () == 36 }
             {
-              return Uuid.Empty.Text.Length;
+              return Uuid.Empty.Text.Length
             }
 
             pure RedLength(): Integer
               verify "red" { () == 3 }
             {
-              return Color.Red.Text.Length;
+              return Color.Red.Text.Length
             }
 
             pure RedContains(): Boolean
               verify "red" { () == true }
             {
-              return Color.Red.Text.contains("R");
+              return Color.Red.Text.contains("R")
             }
 
             pure EmptyLength(): Integer
               verify "empty" { () == 5 }
             {
-              return Box<String>.Empty.Text.Length;
+              return Box<String>.Empty.Text.Length
             }
             """;
 
@@ -320,8 +320,8 @@ public sealed class CoreWrittenValueExecutionTests
               verify "ok" { (2) == Positive(2) }
               verify "bad" { (0) rejects E.Bad }
             {
-              if (x == 0) { reject E.Bad; }
-              return Positive(x);
+              if (x == 0) { reject E.Bad }
+              return Positive(x)
             }
 
             pure RiskB(d: Date): Born
@@ -329,8 +329,8 @@ public sealed class CoreWrittenValueExecutionTests
               verify "ok" { (Date("2000-01-02")) == Born(Birthday(Date("2000-01-02"))) }
               verify "bad" { (Date("1900-01-02")) rejects E.Bad }
             {
-              if (d.Year == 1900) { reject E.Bad; }
-              return Born(Birthday(d));
+              if (d.Year == 1900) { reject E.Bad }
+              return Born(Birthday(d))
             }
 
             pure RiskF(x: Integer): Flag
@@ -338,8 +338,8 @@ public sealed class CoreWrittenValueExecutionTests
               verify "ok" { (2) == Flag(true) }
               verify "bad" { (0) rejects E.Bad }
             {
-              if (x == 0) { reject E.Bad; }
-              return Flag(x > 1);
+              if (x == 0) { reject E.Bad }
+              return Flag(x > 1)
             }
 
             pure RiskC(x: Integer): Couple
@@ -347,8 +347,8 @@ public sealed class CoreWrittenValueExecutionTests
               verify "ok" { (2) == Couple(Pair { A: 2, B: 3 }) }
               verify "bad" { (0) rejects E.Bad }
             {
-              if (x == 0) { reject E.Bad; }
-              return Couple(Pair { A: x, B: 3 });
+              if (x == 0) { reject E.Bad }
+              return Couple(Pair { A: x, B: 3 })
             }
 
             pure Next(x: Integer): Integer
@@ -358,7 +358,7 @@ public sealed class CoreWrittenValueExecutionTests
               return match RiskP(x) {
                 E.Bad => 0
                 p => p + 1
-              };
+              }
             }
 
             pure Year(d: Date): Integer
@@ -368,7 +368,7 @@ public sealed class CoreWrittenValueExecutionTests
               return match RiskB(d) {
                 E.Bad => 0
                 b => b.Year
-              };
+              }
             }
 
             pure Day(d: Date): Integer
@@ -380,7 +380,7 @@ public sealed class CoreWrittenValueExecutionTests
                 E.Bad => 0
                 Date b { Year: 2000 } => b.Day
                 _ => 0
-              };
+              }
             }
 
             pure Pick(x: Integer): Integer
@@ -392,7 +392,7 @@ public sealed class CoreWrittenValueExecutionTests
                 E.Bad => 0
                 true => 1
                 false => 2
-              };
+              }
             }
 
             pure Sum(x: Integer): Integer
@@ -404,7 +404,7 @@ public sealed class CoreWrittenValueExecutionTests
                 E.Bad => 0
                 Pair { A: 1 } => 100
                 c => c.A + c.B
-              };
+              }
             }
             """;
 
@@ -436,13 +436,13 @@ public sealed class CoreWrittenValueExecutionTests
             pure UuidLen(s: String): Integer
               verify "len" { (Uuid.Empty.Sample.S) == 3 }
             {
-              return s.Length;
+              return s.Length
             }
 
             pure UuidHas(s: String): Boolean
               verify "has" { (Uuid.Empty.Sample.S) == true }
             {
-              return s.contains("b");
+              return s.contains("b")
             }
             """;
 

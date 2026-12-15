@@ -27,7 +27,7 @@ public class CSharpEmitterTests
             module Test.UnreadyIntrinsic
 
             pure Use(flag: Boolean): Boolean {
-              return "alpha".startsWith(if (flag) { "a" } else { missing });
+              return "alpha".startsWith(flag ? "a" : missing)
             }
             """));
 
@@ -133,7 +133,7 @@ public class CSharpEmitterTests
         var results = EmitAll("""
             module Test.Funcs
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b;
+              return a + b
             }
             """);
 
@@ -160,12 +160,12 @@ public class CSharpEmitterTests
             ///    and the currency
             /// 2. settles
             pure Settle(order: Order, amount: Decimal): Decimal {
-              return amount;
+              return amount
             }
 
             /// Undoes `Settle`.
             pure Refund(amount: Decimal): Decimal {
-              return amount;
+              return amount
             }
             """).Single(r => r.HintName == "PayFunctions.g.cs").SourceText.ReplaceLineEndings("\n");
 
@@ -210,7 +210,7 @@ public class CSharpEmitterTests
                 ("hunter2") == true
               }
             {
-              return true;
+              return true
             }
             """).Single(r => r.HintName == "CheckFunctions.g.cs").SourceText.ReplaceLineEndings("\n");
 
@@ -328,7 +328,7 @@ public class CSharpEmitterTests
             rationale {
             }
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b;
+              return a + b
             }
             """)).SourceText;
 
@@ -359,7 +359,7 @@ public class CSharpEmitterTests
             "module Test.Funcs\n" +
             "rationale {\n  Keep\u2028int Leak1; it\u0085int Leak2;\n}\n" +
             "/// Adds\u2029int Leak3;\n" +
-            "pure Add(a: Integer, b: Integer): Integer {\n  return a + b;\n}\n")).SourceText;
+            "pure Add(a: Integer, b: Integer): Integer {\n  return a + b\n}\n")).SourceText;
 
         var tree = CSharpSyntaxTree.ParseText(source);
         Assert.Empty(tree.GetDiagnostics());
@@ -377,7 +377,7 @@ public class CSharpEmitterTests
         var source = Assert.Single(EmitAll("""
             module Test.Funcs
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b;
+              return a + b
             }
             """)).SourceText;
 
@@ -444,7 +444,7 @@ public class CSharpEmitterTests
             trait Auditable { CreatedAt: Instant }
             error SomeError { Bad(Reason: String) }
             tag Public
-            pure Add(a: Integer, b: Integer): Integer { return a + b; }
+            pure Add(a: Integer, b: Integer): Integer { return a + b }
             """);
 
         Assert.Contains(results, r => r.HintName == "Money.g.cs");
@@ -488,7 +488,7 @@ public class CSharpEmitterTests
               check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
 
             pure Calculate(amount: Money): Decimal {
-              return amount.Value;
+              return amount.Value
             }
             """);
 
@@ -514,7 +514,7 @@ public class CSharpEmitterTests
             pure Calculate(amount: Money): Decimal
               rejects CalcError
             {
-              return amount.Value;
+              return amount.Value
             }
             """);
 
@@ -533,7 +533,7 @@ public class CSharpEmitterTests
               check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
 
             pure Calculate(amount: Money): Decimal {
-              return amount.Value;
+              return amount.Value
             }
             """);
 
@@ -635,7 +635,7 @@ public class CSharpEmitterTests
               Amount: Decimal
             }
             pure ChargeRate(b: Billable): Decimal {
-              return b.Amount;
+              return b.Amount
             }
             """);
         Assert.Contains("IBillable b", output);
@@ -660,12 +660,12 @@ public class CSharpEmitterTests
             pure Advance(o: Order): Order {
               match o.State {
                 Draft => {
-                  return o with { State: Status.Active };
+                  return o with { State: Status.Active }
                 }
                 _ => {
-                  return o;
+                  return o
                 }
-              };
+              }
             }
             """);
         Assert.Contains("@__trulic_match_subject", output);
@@ -714,7 +714,7 @@ public class CSharpEmitterTests
             module Test.Split
             type Email: String
             pure DomainOf(e: Email): String {
-              return e.split("@")[1];
+              return e.split("@")[1]
             }
             """);
         Assert.Contains(".Split(", output);
@@ -734,7 +734,7 @@ public class CSharpEmitterTests
               return table (amount) {
                 (>= 100.00) => 0.00
                 (_) => 5.00
-              };
+              }
             }
             """);
         Assert.Contains("amount.Value", output);
@@ -755,7 +755,7 @@ public class CSharpEmitterTests
                 >= 100.00 => "high"
                 -10.00    => "negative"
                 _         => "low"
-              };
+              }
             }
             """);
         Assert.Contains("decimal @__trulic_match_subject0 = amount.Value;", output);
@@ -774,13 +774,13 @@ public class CSharpEmitterTests
                 -9223372036854775808 => 2
                 -0xFF => 3
                 _ => 0
-              };
+              }
             }
             pure Fraction(d: Decimal): Integer {
               return match d {
                 -1.5 => 1
                 _ => 0
-              };
+              }
             }
             """);
 
@@ -847,7 +847,7 @@ public class CSharpEmitterTests
             shape LineItem { Quantity: Integer }
             shape Order { Items: List<LineItem> }
             pure UpdateQty(order: Order, idx: Integer, qty: Integer): Order {
-              return order with { Items[idx].Quantity: qty };
+              return order with { Items[idx].Quantity: qty }
             }
             """);
         Assert.Contains("UpdateItem", output);
@@ -862,7 +862,7 @@ public class CSharpEmitterTests
             shape Line { Details: List<Detail> }
             shape Order { Lines: List<Line> }
             pure UpdateDetail(order: Order, i: Integer, j: Integer, qty: Integer): Order {
-              return order with { Lines[i].Details[j].Qty: qty };
+              return order with { Lines[i].Details[j].Qty: qty }
             }
             """);
         // Should contain two nested UpdateItem calls for both indexed segments
@@ -888,7 +888,7 @@ public class CSharpEmitterTests
               return table (amount) {
                 (> 100.00) => "high"
                 (_)        => "low"
-              };
+              }
             }
             """);
         Assert.Contains(">", output);
@@ -906,7 +906,7 @@ public class CSharpEmitterTests
               return match amount {
                 > 100.00 => "high"
                 _        => "low"
-              };
+              }
             }
             """);
         Assert.DoesNotContain("switch", output);
@@ -932,13 +932,13 @@ public class CSharpEmitterTests
               return match n {
                 > {{literal}} => 1
                 _ => 0
-              };
+              }
             }
             pure Nested(b: Box): Integer {
               return match b {
                 Wide { W: _ > {{literal}} } => 1
                 _ => 0
-              };
+              }
             }
             """);
         var trees = files.Select(file => CSharpSyntaxTree.ParseText(file.SourceText)).ToArray();
@@ -980,8 +980,8 @@ public class CSharpEmitterTests
             module Test.Events
             union OrderEvent { ItemAdded(Sku: String) }
             pure AddItem(sku: String): String {
-              emit OrderEvent.ItemAdded(sku);
-              return sku;
+              emit OrderEvent.ItemAdded(sku)
+              return sku
             }
             """);
         Assert.Contains("DomainOutcome<string>", output);
@@ -1021,8 +1021,8 @@ public class CSharpEmitterTests
             module App.Orders
             union OrderEvent { ItemAdded(Sku: String) }
             pure AddItem(sku: String): String {
-              emit OrderEvent.ItemAdded(sku);
-              return sku;
+              emit OrderEvent.ItemAdded(sku)
+              return sku
             }
             """);
         var unrelated = TrulicParser.Parse("""
@@ -1055,8 +1055,8 @@ public class CSharpEmitterTests
             module App.Orders
             import Lib.Events as Ev
             pure AddItem(sku: String): String {
-              emit Ev.OrderEvent.OrderSubmitted(sku);
-              return sku;
+              emit Ev.OrderEvent.OrderSubmitted(sku)
+              return sku
             }
             """);
         var library = TrulicParser.Parse("""
@@ -1111,7 +1111,7 @@ public class CSharpEmitterTests
         var standalone = TrulicParser.Parse("""
             module App.Standalone
             pure Identity(n: Integer): Integer {
-              return n;
+              return n
             }
             """);
         var allModules = new[] { typesModule, traitsModule, consumer, standalone };
@@ -1149,14 +1149,14 @@ public class CSharpEmitterTests
 
             shape Box { Value: Integer }
 
-            pure IsPositive(b: Box): Boolean { return b.Value > 0; }
+            pure IsPositive(b: Box): Boolean { return b.Value > 0 }
 
             pure Process(box: Box): Integer
               rejects E
               check box.IsPositive()
                 rejects E.Bad
             {
-              return box.Value;
+              return box.Value
             }
             """);
 
@@ -1179,8 +1179,8 @@ public class CSharpEmitterTests
             module Lib.Shared
 
             pure Clamp(value: Integer, min: Integer, max: Integer): Integer {
-              if (value < min) { return min; }
-              return value;
+              if (value < min) { return min }
+              return value
             }
             """);
         var consumer = TrulicParser.Parse("""
@@ -1189,11 +1189,11 @@ public class CSharpEmitterTests
             import Lib.Shared as Shared { Clamp }
 
             pure Bare(raw: Integer): Integer {
-              return Clamp(raw, 0, 10);
+              return Clamp(raw, 0, 10)
             }
 
             pure Qualified(raw: Integer): Integer {
-              return Shared.Clamp(raw, 0, 10);
+              return Shared.Clamp(raw, 0, 10)
             }
             """);
 
@@ -1254,7 +1254,7 @@ public class CSharpEmitterTests
               check value >= 0 rejects BadPick
 
             pure Pick(value: Pick): Integer {
-              return value;
+              return value
             }
             """);
 
@@ -1272,7 +1272,7 @@ public class CSharpEmitterTests
             module Lib.Shared
 
             pure Clamp(value: Integer, min: Integer, max: Integer): Integer {
-              return value;
+              return value
             }
             """);
         var consumer = TrulicParser.Parse("""
@@ -1281,7 +1281,7 @@ public class CSharpEmitterTests
             import Lib.Shared as Shared { Clamp }
 
             pure Use(raw: Integer): Integer {
-              return Shared.Clamp(raw, 0, 10);
+              return Shared.Clamp(raw, 0, 10)
             }
             """);
 
@@ -1304,7 +1304,7 @@ public class CSharpEmitterTests
             module Lib.Shared
 
             pure Clamp(value: Integer, min: Integer, max: Integer): Integer {
-              return value;
+              return value
             }
             """);
         var consumer = TrulicParser.Parse("""
@@ -1313,7 +1313,7 @@ public class CSharpEmitterTests
             import Lib.Shared
 
             pure Use(raw: Integer): Integer {
-              return Shared.Clamp(raw, 0, 10);
+              return Shared.Clamp(raw, 0, 10)
             }
             """);
 
@@ -1390,12 +1390,12 @@ public class CSharpEmitterTests
         var libA = TrulicParser.Parse("""
             module Lib.A
 
-            pure Make(x: Integer): Integer { return x + 1; }
+            pure Make(x: Integer): Integer { return x + 1 }
             """);
         var libB = TrulicParser.Parse("""
             module Lib.B
 
-            pure Make(x: Integer): Integer { return x + 2; }
+            pure Make(x: Integer): Integer { return x + 2 }
             """);
         var consumer = TrulicParser.Parse("""
             module App.Consumer
@@ -1403,8 +1403,8 @@ public class CSharpEmitterTests
             import Lib.A as A { Make }
             import Lib.B as B { Make }
 
-            pure FromA(x: Integer): Integer { return A.Make(x); }
-            pure FromB(x: Integer): Integer { return B.Make(x); }
+            pure FromA(x: Integer): Integer { return A.Make(x) }
+            pure FromB(x: Integer): Integer { return B.Make(x) }
             """);
 
         var output = string.Join("\n",
@@ -1424,7 +1424,7 @@ public class CSharpEmitterTests
             module Lib.Shared
 
             pure Clamp(value: Integer, min: Integer, max: Integer): Integer {
-              return value;
+              return value
             }
             """);
         var consumer = TrulicParser.Parse("""
@@ -1433,7 +1433,7 @@ public class CSharpEmitterTests
             import Lib.Shared
 
             pure Use(raw: Integer): Integer {
-              return Shared.Clamp(raw, 0, 10);
+              return Shared.Clamp(raw, 0, 10)
             }
             """);
 
@@ -1615,9 +1615,9 @@ public class CSharpEmitterTests
         var output = EmitCombined("""
             module App.Local
 
-            pure Helper(x: Integer): Integer { return x; }
+            pure Helper(x: Integer): Integer { return x }
 
-            pure Caller(x: Integer): Integer { return Helper(x); }
+            pure Caller(x: Integer): Integer { return Helper(x) }
             """);
 
         Assert.Contains("return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, Helper(x))", output);
@@ -1640,7 +1640,7 @@ public class CSharpEmitterTests
                 (-9223372036854775808, _) => true
                 (>= 10, _)       => true
                 (_, _)           => false
-              };
+              }
             }
 
             pure MatchDirect(n: Integer): Integer {
@@ -1651,7 +1651,7 @@ public class CSharpEmitterTests
                 -0xFF => 40
                 >= 100 => 50
                 _   => 0
-              };
+              }
             }
 
             pure AliasTable(b: Band): Boolean {
@@ -1659,7 +1659,7 @@ public class CSharpEmitterTests
                 (1)    => true
                 (>= 2) => false
                 (_)    => false
-              };
+              }
             }
             """);
 
@@ -1690,7 +1690,7 @@ public class CSharpEmitterTests
                 (1, >= 0.5) => true
                 (2, 1)      => true
                 (_, _)      => false
-              };
+              }
             }
 
             pure DecimalMatch(d: Decimal): Integer {
@@ -1698,7 +1698,7 @@ public class CSharpEmitterTests
                 > 0.123456789012345678901234567891 => 1
                 1 => 2
                 _ => 0
-              };
+              }
             }
 
             pure RationalMatch(r: Rational): Integer {
@@ -1707,7 +1707,7 @@ public class CSharpEmitterTests
                 >= 0.5 => 2
                 1 => 3
                 _ => 0
-              };
+              }
             }
             """);
 

@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.47",
+      "const": "0.48",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -2885,7 +2885,7 @@
         },
         {
           "type": "object",
-          "description": "A body that returns a conditional value expression (`when`/`otherwise`): its condition, its two results, and both outcomes.",
+          "description": "A body that returns `condition ? whenTrue : whenFalse`, or an `if` that returns one of two values: its condition, its two results, and both outcomes.",
           "required": [
             "kind",
             "condition",
@@ -2953,7 +2953,7 @@
         },
         {
           "type": "object",
-          "description": "A body that returns a match: its subject and its cases, in source order.",
+          "description": "A body that returns a match, or is a statement `match`: its subject and its cases, in source order.",
           "required": [
             "kind",
             "subject",

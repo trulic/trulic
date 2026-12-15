@@ -11,7 +11,7 @@ internal enum FragmentKind
     Pattern,
     Block,
 
-    /// <summary>The body of a match arm: a block, or a statement without its semicolon.</summary>
+    /// <summary>The body of a match arm: a block, or a statement.</summary>
     ArmBody,
 
     /// <summary>A match arm on one line; a block body shows as <c>{ … }</c>.</summary>
@@ -107,7 +107,7 @@ internal sealed partial class TreeDocBuilder
                 hasGuard: EnclosingMatchArm(node) is { } arm
                     && arm.ChildNode(SyntaxKind.GuardClause) is not null),
             FragmentKind.Block => BuildBlock(node),
-            FragmentKind.ArmBody => node.Kind == SyntaxKind.Block ? BuildBlock(node) : BuildStatement(node, semicolon: false),
+            FragmentKind.ArmBody => node.Kind == SyntaxKind.Block ? BuildBlock(node) : BuildStatement(node),
             FragmentKind.MatchArm => BuildMatchArm(node, elideBlock: true),
             FragmentKind.TableRow => BuildTableRow(node),
             FragmentKind.TypeAliasVerifyRow => BuildAssertion(node, bareInput: true),

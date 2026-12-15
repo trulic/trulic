@@ -102,8 +102,8 @@ public class FormatterCommentTests
     [Fact]
     public void ACommentBeforeAMultilineMatch_TrailsTheMatchHeader()
     {
-        const string source = "module M\npure F(n: Integer): Integer {\n    return /* C */ match n {\n        1 => 2\n        _ => 3\n    };\n}\n";
-        const string expected = "module M\n\npure F(n: Integer): Integer\n{\n    return match n {  /* C */\n        1 => 2\n        _ => 3\n    };\n}\n";
+        const string source = "module M\npure F(n: Integer): Integer {\n    return /* C */ match n {\n        1 => 2\n        _ => 3\n    }\n}\n";
+        const string expected = "module M\n\npure F(n: Integer): Integer\n{\n    return match n {  /* C */\n        1 => 2\n        _ => 3\n    }\n}\n";
 
         Assert.Equal(expected, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
         Assert.Equal(expected, Formatter.FormatOrThrow(expected), StringComparer.Ordinal);
@@ -124,7 +124,7 @@ public class FormatterCommentTests
     [Fact]
     public void AMultilineCommentInAVerifyBlock_KeepsItsOwnLineBreaks()
     {
-        const string source = "module M\npure F(n: Integer): Integer\n    verify \"f\" { (1) == 1 /* C\r\nD */\n    }\n{ return n; }\n";
+        const string source = "module M\npure F(n: Integer): Integer\n    verify \"f\" { (1) == 1 /* C\r\nD */\n    }\n{ return n }\n";
         var tree = SyntaxTree.Parse(source);
         var block = tree.Root.DescendantNodes().Single(n => n.Kind == SyntaxKind.VerifyBlock);
 
@@ -144,8 +144,8 @@ public class FormatterCommentTests
     }
 
     [Theory]
-    [InlineData("module M\ncontextual F(): Integer using [] { return 1; }\n",
-        "module M\n\ncontextual F(): Integer\n{\n    return 1;\n}\n")]
+    [InlineData("module M\ncontextual F(): Integer using [] { return 1 }\n",
+        "module M\n\ncontextual F(): Integer\n{\n    return 1\n}\n")]
     [InlineData("module M\nentity E {\n  A: Integer\n  transitions { using [] }\n}\n",
         "module M\n\nentity E {\n    A: Integer\n    transitions { }\n}\n")]
     public void AnEmptyUsingList_IsLeftOut(string source, string expected)
@@ -169,7 +169,7 @@ public class FormatterCommentTests
     public void AStringLiteral_KeepsItsText_NextToAMultilineComment()
     {
         var literal = "\"\uE000\uE100" + new string('\uE001', 7) + "\"";
-        var source = "module M\n\nshape S {\n    A: Integer  /* C\nD */\n}\n\npure F(): String\n{\n    return " + literal + ";\n}\n";
+        var source = "module M\n\nshape S {\n    A: Integer  /* C\nD */\n}\n\npure F(): String\n{\n    return " + literal + "\n}\n";
 
         var output = Formatter.FormatOrThrow(source);
 

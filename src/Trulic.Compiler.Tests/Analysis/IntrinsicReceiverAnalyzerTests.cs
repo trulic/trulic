@@ -53,8 +53,8 @@ public class IntrinsicReceiverAnalyzerTests
             }
 
             pure FirstKeys(xs: List<Map<String, Integer>>): Integer {
-              let k = {{expression}};
-              return 0;
+              let k = {{expression}}
+              return 0
             }
             """));
 
@@ -68,7 +68,7 @@ public class IntrinsicReceiverAnalyzerTests
         // The missing `verify` block is the only other finding.
         Assert.Equal(
             [DiagnosticCodes.IntrinsicMemberReceiver, DiagnosticCodes.MissingHappyPathVerification],
-            Analyze($"module Probe.HeadKeys\npure F(xs: List<Map<String, Integer>>): Integer {{\n  let k = xs.{member}.Keys;\n  return 0;\n}}\n")
+            Analyze($"module Probe.HeadKeys\npure F(xs: List<Map<String, Integer>>): Integer {{\n  let k = xs.{member}.Keys\n  return 0\n}}\n")
                 .Select(d => d.Code).Order(StringComparer.Ordinal));
     }
 
@@ -84,8 +84,8 @@ public class IntrinsicReceiverAnalyzerTests
             module Probe.MapAdd
 
             pure Grow(m: Map<String, Integer>): Integer {
-              let x = m.add(1);
-              return 0;
+              let x = m.add(1)
+              return 0
             }
             """));
 
@@ -123,8 +123,8 @@ public class IntrinsicReceiverAnalyzerTests
             module Probe.CallResult
 
             pure F({{parameter}}): Integer {
-              let x = {{expression}};
-              return 0;
+              let x = {{expression}}
+              return 0
             }
             """), d => d.Code != DiagnosticCodes.MissingHappyPathVerification);
         Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
@@ -151,8 +151,8 @@ public class IntrinsicReceiverAnalyzerTests
             module Probe.CallResult
 
             pure F({{parameter}}): Integer {
-              let x = {{expression}};
-              return 0;
+              let x = {{expression}}
+              return 0
             }
             """).Where(d => d.Code != DiagnosticCodes.MissingHappyPathVerification).ToList();
         Assert.Empty(errors);
@@ -178,8 +178,8 @@ public class IntrinsicReceiverAnalyzerTests
             module Probe.Untyped
 
             pure F({{parameter}}): Integer {
-              let x = s.{{written}};
-              return 0;
+              let x = s.{{written}}
+              return 0
             }
             """));
         var carries = kind == "String"
@@ -223,8 +223,8 @@ public class IntrinsicReceiverAnalyzerTests
             module Probe.StringKeys
 
             pure F(s: String): Integer {
-              let x = s.Keys;
-              return 0;
+              let x = s.Keys
+              return 0
             }
             """));
 
@@ -246,8 +246,8 @@ public class IntrinsicReceiverAnalyzerTests
             module Probe.ListKey
 
             pure F(xs: List<Integer>): Integer {
-              let x = xs.containsKey(1);
-              return 0;
+              let x = xs.containsKey(1)
+              return 0
             }
             """));
 
@@ -267,8 +267,8 @@ public class IntrinsicReceiverAnalyzerTests
             module Probe.ParenlessTime
 
             pure F(xs: List<Integer>): Integer {
-              let x = xs.at;
-              return 0;
+              let x = xs.at
+              return 0
             }
             """));
 
@@ -286,9 +286,9 @@ public class IntrinsicReceiverAnalyzerTests
             module Probe.Once
 
             pure F(m: Map<String, Integer>): Integer {
-              let x = m.Keys;
-              let y = m.add(1);
-              return 0;
+              let x = m.Keys
+              let y = m.add(1)
+              return 0
             }
             """).Where(d => d.Location.Line == 5).ToList();
 
@@ -306,8 +306,8 @@ public class IntrinsicReceiverAnalyzerTests
             module Probe.Parenless
 
             pure F(m: Map<String, Integer>): Integer {
-              let x = m.add;
-              return 0;
+              let x = m.add
+              return 0
             }
             """));
 
@@ -326,8 +326,8 @@ public class IntrinsicReceiverAnalyzerTests
             type Label: String
 
             pure F(n: Label): Integer {
-              let x = n.Keys;
-              return 0;
+              let x = n.Keys
+              return 0
             }
             """));
 
@@ -360,8 +360,8 @@ public class IntrinsicReceiverAnalyzerTests
             module Probe.Silence
 
             pure F({{parameter}}): Integer {
-              let x = {{apply}};
-              return 0;
+              let x = {{apply}}
+              return 0
             }
             """));
     }
@@ -383,8 +383,8 @@ public class IntrinsicReceiverAnalyzerTests
 
             {{prelude}}
             pure F({{parameter}}): Integer {
-              let x = {{apply}};
-              return 0;
+              let x = {{apply}}
+              return 0
             }
             """));
     }
@@ -449,12 +449,12 @@ public class IntrinsicReceiverAnalyzerTests
             import Probe.Shared { Email }
 
             pure Domain(email: Email): String {
-              return email.split("@")[1];
+              return email.split("@")[1]
             }
 
             pure Wrong(email: Email): Integer {
-              let x = email.containsKey("a");
-              return 0;
+              let x = email.containsKey("a")
+              return 0
             }
             """);
 
@@ -497,8 +497,8 @@ public class IntrinsicReceiverAnalyzerTests
             }
 
             pure F(d: Bytes): Integer {
-              let x = d.map(b => b);
-              return 0;
+              let x = d.map(b => b)
+              return 0
             }
             """));
     }
@@ -519,8 +519,8 @@ public class IntrinsicReceiverAnalyzerTests
             module Probe.Neighbour
 
             pure F({{parameter}}): Integer {
-              let x = {{apply}};
-              return 0;
+              let x = {{apply}}
+              return 0
             }
             """).Where(d => d.Location.Line == 4).ToList();
 

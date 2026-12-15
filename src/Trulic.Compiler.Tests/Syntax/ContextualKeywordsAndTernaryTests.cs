@@ -44,7 +44,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (1, 2, 3, 4, 5, 6, 7, 8) == 36
               }
             {
-              return to + by + on + tag + when + where + it + rationale;
+              return to + by + on + tag + when + where + it + rationale
             }
 
             pure Quantize(lease: Lease, side: Side): Rational
@@ -52,8 +52,8 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (Lease { Floor: 1, Ceiling: 5.55, Rationale: "ok" }, Side.Away) == 5.55
               }
             {
-              let base = side == Side.Away ? lease.Ceiling : lease.Floor;
-              return base rounded Floor to 2;
+              let base = side == Side.Away ? lease.Ceiling : lease.Floor
+              return base rounded Floor to 2
             }
             """;
 
@@ -83,7 +83,7 @@ public sealed class ContextualKeywordsAndTernaryTests
             module Probe.RoundedTernary
 
             pure F(cond: Boolean, a: Decimal, b: Decimal): Decimal {
-              return {{expr}};
+              return {{expr}}
             }
             """;
 
@@ -110,7 +110,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (cond: true, a: 5.00, b: 0.00) rejects MathError.Zero
               }
             {
-              return cond ? (a / b rounded HalfUp to 2) : (a / b rounded Floor to 0);
+              return cond ? (a / b rounded HalfUp to 2) : (a / b rounded Floor to 0)
             }
             """;
 
@@ -137,7 +137,7 @@ public sealed class ContextualKeywordsAndTernaryTests
             module Probe.NestedTernary
 
             pure F(a: Boolean, b: Boolean, c: Boolean, d: Integer, e: Integer, f: Integer, g: Integer): Integer {
-              return {{expr}};
+              return {{expr}}
             }
             """;
 
@@ -160,7 +160,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (true, true) == 1
               }
             {
-              return {{expr}};
+              return {{expr}}
             }
             """;
 
@@ -183,23 +183,23 @@ public sealed class ContextualKeywordsAndTernaryTests
             }
 
             pure LambdaBody(xs: List<Integer>): List<Integer> {
-              return xs.map(x => x > 0 ? x : 0);
+              return xs.map(x => x > 0 ? x : 0)
             }
 
             pure WithInsideBranch(cond: Boolean, r: Box): Box {
-              return cond ? r with { A: 1 } : r;
+              return cond ? r with { A: 1 } : r
             }
 
             pure WithOutsideTernary(cond: Boolean, r1: Box, r2: Box): Box {
-              return (cond ? r1 : r2) with { A: 1 };
+              return (cond ? r1 : r2) with { A: 1 }
             }
 
             pure OrInCondition(a: Boolean, b: Boolean): Integer {
-              return a || b ? 1 : 0;
+              return a || b ? 1 : 0
             }
 
             pure TernaryInSum(a: Boolean): Integer {
-              return (a ? 1 : 2) + 1;
+              return (a ? 1 : 2) + 1
             }
             """;
 
@@ -242,7 +242,7 @@ public sealed class ContextualKeywordsAndTernaryTests
             module Probe.BadTernary
 
             pure F(a: Boolean, b: Boolean): Integer {
-              return {{expr}};
+              return {{expr}}
             }
             """;
 
@@ -257,11 +257,11 @@ public sealed class ContextualKeywordsAndTernaryTests
             module Probe.BadTypes
 
             pure BadCond(n: Integer): Integer {
-              return n ? 1 : 2;
+              return n ? 1 : 2
             }
 
             pure BadBranches(flag: Boolean): Integer {
-              return flag ? 1 : "two";
+              return flag ? 1 : "two"
             }
             """;
 
@@ -284,7 +284,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (false) == 0.00
               }
             {
-              return vip ? 0.20 : 0.00;
+              return vip ? 0.20 : 0.00
             }
 
             pure Inline(vip: Boolean): Rational
@@ -293,7 +293,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (false) == 1.00
               }
             {
-              return 1.00 + (vip ? 0.20 : 0.00);
+              return 1.00 + (vip ? 0.20 : 0.00)
             }
             """;
 
@@ -381,7 +381,7 @@ public sealed class ContextualKeywordsAndTernaryTests
               return flag ? match x {
                 0 => "zero"
                 _ => "other"
-              } : "a`b`c";
+              } : "a`b`c"
             }
 
             pure DoubleBacktick(flag: Boolean, x: Integer): String
@@ -394,7 +394,7 @@ public sealed class ContextualKeywordsAndTernaryTests
               return flag ? match x {
                 0 => "zero"
                 _ => "other"
-              } : "a``b";
+              } : "a``b"
             }
 
             pure InlineTable(flag: Boolean): String
@@ -403,7 +403,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (false) == "a`b`c"
               }
             {
-              return flag ? "ok" : "a`b`c";
+              return flag ? "ok" : "a`b`c"
             }
             """;
 
@@ -433,7 +433,7 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.True(fenceEnd > bodyStart);
         var renderedMatch = multilineSection[bodyStart..fenceEnd];
         Assert.Contains('\n', renderedMatch);
-        var reparsed = TrulicParser.TryParse($"module Probe.Reparse\npure F(x: Integer): String {{ return {renderedMatch}; }}");
+        var reparsed = TrulicParser.TryParse($"module Probe.Reparse\npure F(x: Integer): String {{ return {renderedMatch} }}");
         Assert.DoesNotContain(reparsed.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
         // Pin each section independently so a regression in either WriteConditionalBranch or CodeCell fails.
@@ -478,7 +478,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (Item { Value: 7 }) == 7
               }
             {
-              return item.Value;
+              return item.Value
             }
             """;
 
@@ -493,15 +493,15 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
         // Same-line rationale block after module header (including path ending in `as`) still lexes as raw prose.
-        var (sameLine, sameLineDiags) = TrulicParser.TryParse("module Probe.Inline rationale { Plain prose. }\npure F(): Integer { return 1; }");
+        var (sameLine, sameLineDiags) = TrulicParser.TryParse("module Probe.Inline rationale { Plain prose. }\npure F(): Integer { return 1 }");
         Assert.DoesNotContain(sameLineDiags, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal("Plain prose.", sameLine!.Rationale?.Text);
 
-        var (sameLineAs, sameLineAsDiags) = TrulicParser.TryParse("module Probe.as rationale { Plain prose. }\npure F(): Integer { return 1; }");
+        var (sameLineAs, sameLineAsDiags) = TrulicParser.TryParse("module Probe.as rationale { Plain prose. }\npure F(): Integer { return 1 }");
         Assert.DoesNotContain(sameLineAsDiags, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal("Plain prose.", sameLineAs!.Rationale?.Text);
 
-        var (importAs, importAsDiags) = TrulicParser.TryParse("module Probe.Use\nimport as rationale { Plain prose. }\npure F(): Integer { return 1; }");
+        var (importAs, importAsDiags) = TrulicParser.TryParse("module Probe.Use\nimport as rationale { Plain prose. }\npure F(): Integer { return 1 }");
         Assert.DoesNotContain(importAsDiags, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal("Plain prose.", importAs!.Rationale?.Text);
     }
@@ -524,7 +524,7 @@ public sealed class ContextualKeywordsAndTernaryTests
               return match check {
                 0 => 0
                 _ => check - 1
-              };
+              }
             }
 
             pure Update(check: Box): Box
@@ -534,7 +534,7 @@ public sealed class ContextualKeywordsAndTernaryTests
             {
               return match check {
                 _ => check with { A: 2 }
-              };
+              }
             }
 
             pure Round(check: Rational): Rational
@@ -544,7 +544,7 @@ public sealed class ContextualKeywordsAndTernaryTests
             {
               return match check {
                 _ => check rounded Floor to 1
-              };
+              }
             }
 
             pure InlineArms(check: Integer, rejects: Integer, n: Integer): Integer
@@ -555,7 +555,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (5, 9, 3) == 0
               }
             {
-              return match n { 0 => check, 1 => check - 1, 2 => rejects, _ => 0 };
+              return match n { 0 => check, 1 => check - 1, 2 => rejects, _ => 0 }
             }
             """;
 
@@ -614,7 +614,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 Choice.Ready when when => 1
                 Choice.Card(when) when when > 0 => when
                 _ => 0
-              };
+              }
             }
 
             pure BinderNamedWhen(c: Choice): Integer
@@ -626,7 +626,7 @@ public sealed class ContextualKeywordsAndTernaryTests
               return match c {
                 Choice.Ready when => 1
                 Choice.Card(n) => n
-              };
+              }
             }
 
             shape Box {
@@ -648,7 +648,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 Choice.Ready when box == Box { A: 1 } => 3
                 Choice.Card when (a) => 4
                 _ => 0
-              };
+              }
             }
             """;
 
@@ -666,7 +666,7 @@ public sealed class ContextualKeywordsAndTernaryTests
               return match c {
                 Choice.Ready when { A: 1 } == box => 1
                 _ => 0
-              };
+              }
             }
             """);
         Assert.DoesNotContain(bareGuardDiags, d => d.Severity == DiagnosticSeverity.Error);
@@ -712,7 +712,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 Outer.Wrap(Choice.Ready) when when - 1 > 0 => 1
                 Outer.Held(s) => s
                 _ => 0
-              };
+              }
             }
             """;
         var (nestedMod, nestedParseDiags) = TrulicParser.TryParse(nestedAndFactSource);
@@ -752,7 +752,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 Choice.Ready when when is => 5
                 Choice.Ready when (flag ? true : false) => 6
                 _ => 0
-              };
+              }
             }
             """;
         var (payloadMod, payloadParseDiags) = TrulicParser.TryParse(topLevelPayloadBinders);
@@ -775,8 +775,8 @@ public sealed class ContextualKeywordsAndTernaryTests
         var source = $$"""
             module Probe.DeepGuards
             union Choice { Ready, Empty }
-            pure Bare(c: Choice, flag: Boolean): Boolean { return {{bare}}; }
-            pure Paren(c: Choice, flag: Boolean): Boolean { return {{parenthesized}}; }
+            pure Bare(c: Choice, flag: Boolean): Boolean { return {{bare}} }
+            pure Paren(c: Choice, flag: Boolean): Boolean { return {{parenthesized}} }
             """;
 
         // Run on a 4 MiB stack so Debug builds on macOS (512 KiB thread-pool default) still exercise 200 levels.
@@ -829,7 +829,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 Choice.Ready when when (-x > 0) => 2
                 Choice.Ready when when ([1] == xs) => 3
                 _ => 0
-              };
+              }
             }
 
             pure PayloadFirstWhen(c: Choice, gate: Boolean, x: Integer): Integer
@@ -841,7 +841,7 @@ public sealed class ContextualKeywordsAndTernaryTests
               return match c {
                 Choice.Card(gate) when => 1
                 _ => 0
-              };
+              }
             }
 
             pure HoistedPayloadWithGuardAndLeadingOp(c: Choice): Integer
@@ -857,7 +857,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 Choice.Card when(_ > 5) => 3
                 Choice.Card { Amount: x } when when (-x < 0) => 4
                 _ => 0
-              };
+              }
             }
 
             union Lot {
@@ -883,7 +883,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (not) is (not)
               }
             {
-              return not;
+              return not
             }
             """;
 
@@ -918,7 +918,7 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.Contains("| `Choice.Ready when` | `(-x > 0)` |", markdown, StringComparison.Ordinal);
 
         // Empty-arg `(Choice.Ready when()) => 1` also keeps parens so re-parse stays valid.
-        const string emptyArgSource = "module Probe.EmptyWhenArg\nunion Choice { Ready }\npure F(c: Choice): Integer { return match c { (Choice.Ready when()) => 1 }; }";
+        const string emptyArgSource = "module Probe.EmptyWhenArg\nunion Choice { Ready }\npure F(c: Choice): Integer { return match c { (Choice.Ready when()) => 1 } }";
         var emptyFormatted = Formatter.Format(emptyArgSource).Output!;
         Assert.Contains("(Choice.Ready when()) => 1", emptyFormatted, StringComparison.Ordinal);
         Assert.Equal(emptyFormatted, Formatter.Format(emptyFormatted).Output!);
@@ -943,10 +943,6 @@ public sealed class ContextualKeywordsAndTernaryTests
         "(flag ? (flag ? 0.25 : 0.50) : x) rounded HalfUp to 1",
         "flag ? (flag ? 0.25 : 0.50) : (x rounded HalfUp to 1)")]
     [InlineData(
-        "flag ? if (flag) { 0.25 } else { 0.50 } : x rounded HalfUp to 1",
-        "(flag ? if (flag) { 0.25 } else { 0.50 } : x) rounded HalfUp to 1",
-        "flag ? if (flag) { 0.25 } else { 0.50 } : (x rounded HalfUp to 1)")]
-    [InlineData(
         "(flag ? 0.25 : y) + x rounded HalfUp to 2",
         "((flag ? 0.25 : y) + x) rounded HalfUp to 2",
         "(flag ? 0.25 : y) + (x rounded HalfUp to 2)")]
@@ -957,7 +953,7 @@ public sealed class ContextualKeywordsAndTernaryTests
     public void AmbiguousRoundedHelpSuggestions_PreserveParensAndReparseCleanly(
         string expr, string expectedWhole, string expectedBranch)
     {
-        var bad = $"module Probe.RoundedSuggestions\npure F(flag: Boolean, x: Rational, y: Rational): Rational {{ return {expr}; }}";
+        var bad = $"module Probe.RoundedSuggestions\npure F(flag: Boolean, x: Rational, y: Rational): Rational {{ return {expr} }}";
         var (_, diags) = TrulicParser.TryParse(bad);
         var err = Assert.Single(diags, d => d.Code == DiagnosticCodes.AmbiguousRoundedOperand);
         Assert.NotNull(err.Help);
@@ -975,7 +971,7 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.Equal([expectedWhole, expectedBranch], suggestions);
         foreach (var suggestion in suggestions)
         {
-            var repaired = $"module Probe.RoundedSuggestions\npure F(flag: Boolean, x: Rational, y: Rational): Rational {{ return {suggestion}; }}";
+            var repaired = $"module Probe.RoundedSuggestions\npure F(flag: Boolean, x: Rational, y: Rational): Rational {{ return {suggestion} }}";
             var (_, repairedDiags) = TrulicParser.TryParse(repaired);
             Assert.DoesNotContain(repairedDiags, d => d.Severity == DiagnosticSeverity.Error);
         }
@@ -999,7 +995,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (false) rejects Bad.Fail
               }
             {
-              return rejects;
+              return rejects
             }
             """;
 
@@ -1065,7 +1061,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (false, 2, 5) == 2
               }
             {
-              return 10 / (gate ? left : right);
+              return 10 / (gate ? left : right)
             }
             """;
 
@@ -1073,7 +1069,7 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
         var analysis = SemanticAnalyzer.Analyze([mod!]);
         var err = Assert.Single(analysis.Diagnostics, d => d.Code == DiagnosticCodes.DivisionByZeroNotGuarded);
-        Assert.Contains("let d = gate ? left : right; if (d == 0) { reject MathError.DivideByZero; }", err.Help ?? "", StringComparison.Ordinal);
+        Assert.Contains("let d = gate ? left : right; if (d == 0) { reject MathError.DivideByZero }", err.Help ?? "", StringComparison.Ordinal);
         Assert.DoesNotContain("check gate ? left : right != 0", err.Help ?? "", StringComparison.Ordinal);
 
         const string guarded = """
@@ -1091,9 +1087,9 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (true, 0, 5) rejects MathError.DivideByZero
               }
             {
-              let d = gate ? left : right;
-              if (d == 0) { reject MathError.DivideByZero; }
-              return 10 / d;
+              let d = gate ? left : right
+              if (d == 0) { reject MathError.DivideByZero }
+              return 10 / d
             }
             """;
 
@@ -1115,8 +1111,8 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (10, 0) == None
               }
             {
-              if (d == 0) { return None; }
-              return Some(n / d);
+              if (d == 0) { return None }
+              return Some(n / d)
             }
 
             pure ScaleWithHelper(xs: List<Integer>, gate: Boolean): List<Option<Rational>>
@@ -1125,7 +1121,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 ([2, 0], false) == [Some(10), Some(10)]
               }
             {
-              return xs.map(b => SafeDiv(10, gate ? b : 1));
+              return xs.map(b => SafeDiv(10, gate ? b : 1))
             }
 
             pure ScaleBranched(xs: List<Integer>, gate: Boolean): List<Rational>
@@ -1134,7 +1130,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 ([2, 0], false) == [10, 10]
               }
             {
-              return xs.map(b => gate ? (b == 0 ? 0 : 10 / b) : 10);
+              return xs.map(b => gate ? (b == 0 ? 0 : 10 / b) : 10)
             }
             """;
 
@@ -1157,8 +1153,8 @@ public sealed class ContextualKeywordsAndTernaryTests
 
         var source = $$"""
             module Probe.DeepCheckRejects
-            pure A(flag: Boolean, check: Integer): Integer { return {{checkExpr}}; }
-            pure B(flag: Boolean, rejects: Integer): Integer { return {{rejectsExpr}}; }
+            pure A(flag: Boolean, check: Integer): Integer { return {{checkExpr}} }
+            pure B(flag: Boolean, rejects: Integer): Integer { return {{rejectsExpr}} }
             """;
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -1184,8 +1180,8 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (1.03) == 1.05
               }
             {
-              let a = x rounded HalfUp by .05;
-              return a rounded HalfUp by.05;
+              let a = x rounded HalfUp by .05
+              return a rounded HalfUp by.05
             }
 
             pure GuardAndVerify(x: Rational): Rational
@@ -1201,7 +1197,7 @@ public sealed class ContextualKeywordsAndTernaryTests
               return match x {
                 _ when.5 < x => 1.0
                 _ => .5
-              };
+              }
             }
             """;
 
@@ -1230,7 +1226,7 @@ public sealed class ContextualKeywordsAndTernaryTests
             pure Limit(): Integer
               {{verifyBlock}}
             {
-              return 5;
+              return 5
             }
             """;
 
@@ -1253,7 +1249,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (it: 7) == 7
               }
             {
-              return it;
+              return it
             }
             """;
 
@@ -1311,7 +1307,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (true, [1], [2]) == (true ? [1] : [2])[0]
               }
             {
-              return (flag ? xs : ys)[0];
+              return (flag ? xs : ys)[0]
             }
 
             pure Reveal(flag: Boolean, v: Vault): Vault
@@ -1320,7 +1316,7 @@ public sealed class ContextualKeywordsAndTernaryTests
                 (false, Vault { Pin: 9137 }) == Vault { Pin: 0 }
               }
             {
-              return flag ? v : Vault { Pin: 0 };
+              return flag ? v : Vault { Pin: 0 }
             }
             """;
 

@@ -161,7 +161,7 @@ shape Inner {
 }
 pure F(o: Inner): Integer
   check o.Count > 9223372036854775807 rejects E(""x"")
-{ return o.Count; }
+{ return o.Count }
 ");
         var hit = Assert.Single(d);
         Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
@@ -190,7 +190,7 @@ union DecimalSlot {{
 }}
 pure F({parameters}): Integer
   check {condition} rejects E(""x"")
-{{ return 1; }}
+{{ return 1 }}
 ";
 
     // An operand is typed by the binder's scope at its own site. A lambda
@@ -298,7 +298,7 @@ type Foo: Integer
 module T
 pure F(n: Integer, n: Integer): Integer
   check n > 0 rejects E(""x"")
-{ return n; }
+{ return n }
 ");
         Assert.NotNull(d);
     }
@@ -316,7 +316,7 @@ module Main
 import Lib
 pure F(q: Quantity): Integer
   check q > 9223372036854775807 rejects E(""x"")
-{ return q; }
+{ return q }
 ");
         var d = IntegerRangeAnalyzer.Analyze(main, new[] { lib, main });
         Assert.Single(d);
@@ -333,7 +333,7 @@ module Main
 import Lib
 pure F(q: Quantity): Integer
   check q > 9223372036854775807 rejects E(""x"")
-{ return q; }
+{ return q }
 ");
         var d = IntegerRangeAnalyzer.Analyze(main);
         Assert.Empty(d);
@@ -373,7 +373,7 @@ type Price: Decimal
     [InlineData("shape S {\n  Name: String\n  Count: Integer\n  check Name.all(c => Count > 9223372036854775807) rejects E.Bad\n}", "Count")]
     [InlineData("shape S {\n  Counts: Map<String, Integer>\n  Xs: List<Integer>\n  check Counts.all(kv => Xs.any(c => c > 9223372036854775807)) rejects E.Bad\n}", "c")]
     [InlineData("entity S {\n  Counts: Map<String, Integer>\n  check Counts.any(kv => kv.Value > 9223372036854775807) rejects E.Bad\n}", "kv.Value")]
-    [InlineData("pure F(xs: List<Integer>): Boolean\n  check xs.all(c => c > 9223372036854775807) rejects E.Bad\n{\n  return true;\n}", "c")]
+    [InlineData("pure F(xs: List<Integer>): Boolean\n  check xs.all(c => c > 9223372036854775807) rejects E.Bad\n{\n  return true\n}", "c")]
     [InlineData("type Counts: List<Integer>\n  check value.all(c => c > 9223372036854775807) rejects E.Bad", "c")]
     public void Flags_ADeadBoundary_InsideACallback(string declaration, string operand)
     {
@@ -399,7 +399,7 @@ type Price: Decimal
     {
         var cells = new TheoryData<string, string, string, string, string, bool>();
         foreach (var type in new[] { "Integer", "Count" })
-        foreach (var operand in new[] { "v", "(if (v > 0) { v } else { v })", "(match v { _ => v })",
+        foreach (var operand in new[] { "v", "(v > 0 ? v : v)", "(match v { _ => v })",
                      "(table (v) { (_) => v })", "(v + 0)", "Read(v)" })
         foreach (var surface in new[] { "check", "body" })
         foreach (var op in new[] { "<", "<=", ">", ">=", "==", "!=" })
@@ -421,10 +421,10 @@ type Price: Decimal
         string type, string operand, string surface, string op, string literal, bool reversed)
     {
         var comparison = reversed ? $"{literal} {op} {operand}" : $"{operand} {op} {literal}";
-        var source = $"module T\ntype Count: Integer\npure Read(v: {type}): {type} {{ return v; }}\n"
+        var source = $"module T\ntype Count: Integer\npure Read(v: {type}): {type} {{ return v }}\n"
             + (surface == "check"
-                ? $"pure F(v: {type}): Boolean\n  check {comparison} rejects E.Bad\n{{ return true; }}\n"
-                : $"pure F(v: {type}): Boolean {{ return {comparison}; }}\n");
+                ? $"pure F(v: {type}): Boolean\n  check {comparison} rejects E.Bad\n{{ return true }}\n"
+                : $"pure F(v: {type}): Boolean {{ return {comparison} }}\n");
         var diagnostic = Assert.Single(Analyze(source));
         Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
@@ -441,7 +441,7 @@ type Price: Decimal
     [Fact]
     public void Refuses_TheReportedIfWrapperWithALiteralBranch()
     {
-        var source = "module T\npure F(v: Integer): Boolean { return (if (v > 0) { v } else { 0 }) < 9223372036854775808; }";
+        var source = "module T\npure F(v: Integer): Boolean { return (v > 0 ? v : 0) < 9223372036854775808 }";
         var diagnostic = Assert.Single(Analyze(source));
         Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
@@ -501,7 +501,7 @@ type Price: Decimal
                 (v) == v < 9223372036854775808
               }
             {
-              return v < 9223372036854775808;
+              return v < 9223372036854775808
             }
             """;
 
@@ -523,9 +523,9 @@ type Price: Decimal
             module Main
             import Lib
             type Local: Count
-            pure Read(v: Local): Local { return v; }
+            pure Read(v: Local): Local { return v }
             pure F(v: Count): Boolean {
-              return Read(v) < 9223372036854775808;
+              return Read(v) < 9223372036854775808
             }
             """);
 
@@ -541,7 +541,7 @@ type Price: Decimal
         Assert.Empty(Analyze("""
             module T
             pure F(v: Decimal): Boolean {
-              return (if (v > 0.0) { v } else { 0.0 }) < 79228162514264337593543950335.0;
+              return (v > 0.0 ? v : 0.0) < 79228162514264337593543950335.0
             }
             """));
     }
@@ -630,7 +630,7 @@ type Price: Decimal
         Assert.Empty(Analyze("""
             module T
             pure F(value: Integer): Boolean {
-              return value > 9223372036854775807;
+              return value > 9223372036854775807
             }
             """));
     }

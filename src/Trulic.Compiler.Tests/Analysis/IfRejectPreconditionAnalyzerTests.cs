@@ -25,7 +25,7 @@ public sealed class IfRejectPreconditionAnalyzerTests
             {{visibility}}pure Twice(n: Integer): Integer
               verify "t" { (2) == 4 }
             {
-              return n * 2;
+              return n * 2
             }
 
             pure Run(n: Integer): Integer
@@ -34,9 +34,9 @@ public sealed class IfRejectPreconditionAnalyzerTests
               verify "neg" { (-1) rejects E.Neg }
             {
               if ({{condition}}) {
-                reject E.Neg;
+                reject E.Neg
               }
-              return n;
+              return n
             }
             """;
 

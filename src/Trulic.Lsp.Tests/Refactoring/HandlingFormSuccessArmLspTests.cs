@@ -31,9 +31,9 @@ public class HandlingFormSuccessArmLspTests
           }
         {
           if (s == "") {
-            return Status.Empty;
+            return Status.Empty
           }
-          return Status.Full(s);
+          return Status.Full(s)
         }
         """;
 
@@ -60,7 +60,7 @@ public class HandlingFormSuccessArmLspTests
             ("x") rejects L.Bad
           }
         {
-          return Make(s);
+          return Make(s)
         }
 
         /// The host.
@@ -75,7 +75,7 @@ public class HandlingFormSuccessArmLspTests
             {{successArm}} => "-"
             v => "other"
             L.Bad => "bad"
-          };
+          }
         }
 
         /// Plain.
@@ -88,7 +88,7 @@ public class HandlingFormSuccessArmLspTests
           return match Make(s) {
             Empty => "-"
             _ => "other"
-          };
+          }
         }
 
         /// A namesake.

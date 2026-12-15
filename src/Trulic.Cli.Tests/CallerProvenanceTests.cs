@@ -27,8 +27,8 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
         try
         {
             File.WriteAllText(Path.Combine(root, "trulic.json"), "{}");
-            const string lib = "module Gate.Lib\npure Clamp(n: Integer): Integer\n verify \"own\" { (5) == 5 }\n{\n if (n < 0) { return 0; }\n if (n > 100) { return 100; }\n return n;\n}\n";
-            const string app = "module Gate.App\nimport Gate.Lib { Clamp }\npure Price(n: Integer): Integer\n verify \"price\" { (-3) == 0 }\n{ return Clamp(n); }\n";
+            const string lib = "module Gate.Lib\npure Clamp(n: Integer): Integer\n verify \"own\" { (5) == 5 }\n{\n if (n < 0) { return 0 }\n if (n > 100) { return 100 }\n return n\n}\n";
+            const string app = "module Gate.App\nimport Gate.Lib { Clamp }\npure Price(n: Integer): Integer\n verify \"price\" { (-3) == 0 }\n{ return Clamp(n) }\n";
             var libPath = Path.Combine(root, "lib.trulic");
             var appPath = Path.Combine(root, "app.trulic");
             File.WriteAllText(libPath, lib);
@@ -70,9 +70,9 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
         try
         {
             File.WriteAllText(Path.Combine(root, "trulic.json"), "{}");
-            const string lib = "module Gate.Lib\npure Clamp(n: Integer): Integer\n verify \"own\" { (5) == 5 }\n{\n if (n < 0) { return 0; }\n if (n > 100) { return 100; }\n return n;\n}\n";
-            const string app = "module Gate.App\nimport Gate.Lib { Clamp }\npure Price(n: Integer): Integer\n verify \"price\" { (-3) == 0 }\n{ return Clamp(n); }\n";
-            const string proof = "module Gate.Proof\npure Identity(n: Integer): Integer\n verify \"own\" { (1) == 1 }\n verify \"law\" forall (n) { (n) == n }\n{ return n; }\n";
+            const string lib = "module Gate.Lib\npure Clamp(n: Integer): Integer\n verify \"own\" { (5) == 5 }\n{\n if (n < 0) { return 0 }\n if (n > 100) { return 100 }\n return n\n}\n";
+            const string app = "module Gate.App\nimport Gate.Lib { Clamp }\npure Price(n: Integer): Integer\n verify \"price\" { (-3) == 0 }\n{ return Clamp(n) }\n";
+            const string proof = "module Gate.Proof\npure Identity(n: Integer): Integer\n verify \"own\" { (1) == 1 }\n verify \"law\" forall (n) { (n) == n }\n{ return n }\n";
             var libPath = Path.Combine(root, "lib.trulic");
             var appPath = Path.Combine(root, "app.trulic");
             File.WriteAllText(libPath, lib);
@@ -222,7 +222,7 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
         try
         {
             File.WriteAllText(Path.Combine(root, "trulic.json"), "{}");
-            File.WriteAllText(Path.Combine(root, "lib.trulic"), "module Gate.Lib\npure Clamp(n: Integer): Integer\n verify \"own\" { (5) == 5 }\n{\n if (n < 0) { return 0; }\n return n;\n}\n");
+            File.WriteAllText(Path.Combine(root, "lib.trulic"), "module Gate.Lib\npure Clamp(n: Integer): Integer\n verify \"own\" { (5) == 5 }\n{\n if (n < 0) { return 0 }\n return n\n}\n");
             var run = await RunWithPresentationAsync(root, color, "compile");
             Assert.Equal(1, run.Exit);
             output.WriteLine(JsonSerializer.Serialize(new { color, run.Exit, run.Output }));

@@ -74,9 +74,9 @@ _Project: `examples`_
 
 ```trulic
 PublicProfile {
-    Id: user.Id,
-    DisplayName: RedactName(user.FullName),
-    EmailDomain: RedactEmail(user.Email),
+    Id: user.Id
+    DisplayName: RedactName(user.FullName)
+    EmailDomain: RedactEmail(user.Email)
 }
 ```
 

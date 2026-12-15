@@ -183,13 +183,15 @@ public class StatementParserTests
     }
 
     [Fact]
-    public void Block_TrailingExpression()
+    public void Block_BareExpressionStatement_AsksForReturn()
     {
-        var block = ParseBlock("let x = 1;\nx + 2;");
-        Assert.Single(block.Statements);
-        Assert.IsType<LetStatementSyntax>(block.Statements[0]);
-        Assert.NotNull(block.TrailingExpr);
-        Assert.IsType<BinaryExpressionSyntax>(block.TrailingExpr);
+        var (_, diagnostics) = TrulicParser.TryParse(
+            "module Test.Bare\npure F(x: Integer): Integer {\n  let y = 1\n  x + y\n}");
+
+        var reported = diagnostics.First(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal("expected a statement (`let`, `return`, `reject`, `emit`, `if`, or `match`), found `x`", reported.Message);
+        Assert.Equal((4, 3), (reported.Location.Line, reported.Location.Column));
+        Assert.Equal("blocks contain only statements; write `return <value>` to return a value", reported.Help);
     }
 
     // -----------------------------------------------------------------------

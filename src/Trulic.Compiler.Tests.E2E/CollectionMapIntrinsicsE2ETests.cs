@@ -62,7 +62,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Append(items: List<Integer>, x: Integer): List<Integer>
             {
-              return items.add(x);
+              return items.add(x)
             }
             """);
 
@@ -80,7 +80,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Has(items: List<Integer>, x: Integer): Boolean
             {
-              return items.contains(x);
+              return items.contains(x)
             }
             """);
 
@@ -98,7 +98,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Has(m: Map<String, Integer>, k: String): Boolean
             {
-              return m.containsKey(k);
+              return m.containsKey(k)
             }
             """);
 
@@ -123,7 +123,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Has(m: Map<String, Integer>, k: String): Boolean
             {
-              return {{expression}};
+              return {{expression}}
             }
             """)]).Diagnostics;
 
@@ -140,7 +140,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Lookup(items: List<Integer>, i: Integer): Option<Integer>
             {
-              return items.get(i);
+              return items.get(i)
             }
             """);
 
@@ -166,7 +166,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure At(items: List<Integer>, i: Integer): Integer
             {
-              return items[i];
+              return items[i]
             }
             """);
 
@@ -187,7 +187,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Lookup(m: Map<String, Integer>, k: String): Option<Integer>
             {
-              return m.get(k);
+              return m.get(k)
             }
             """);
 
@@ -209,7 +209,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Put(m: Map<String, Integer>, k: String, v: Integer): Map<String, Integer>
             {
-              return m.set(k, v);
+              return m.set(k, v)
             }
             """);
 
@@ -229,13 +229,13 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Remove(m: Map<String, Integer>, k: String): Map<String, Integer>
             {
-              return m.remove(k);
+              return m.remove(k)
             }
 
             pure EmptySummary(m: Map<String, Integer>): Integer
             {
-              let empty = m.remove("only");
-              return empty.Keys.fold(0, acc => _ => acc + 1) + empty.Values.Length + empty.Length;
+              let empty = m.remove("only")
+              return empty.Keys.fold(0, acc => _ => acc + 1) + empty.Values.Length + empty.Length
             }
             """);
 
@@ -262,7 +262,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Put(items: List<Integer>, i: Integer, v: Integer): List<Integer>
             {
-              return items.set(i, v);
+              return items.set(i, v)
             }
             """);
 
@@ -289,7 +289,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Asc(items: List<Integer>): List<Integer>
             {
-              return items.sort(x => x);
+              return items.sort(x => x)
             }
             """);
 
@@ -311,7 +311,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure SumWithBase(items: List<Integer>): Integer
             {
-              return items.fold(100, acc => x => acc + x);
+              return items.fold(100, acc => x => acc + x)
             }
             """);
 
@@ -329,7 +329,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Sum(items: List<Integer>): Integer
             {
-              return items.reduce(acc => x => acc + x);
+              return items.reduce(acc => x => acc + x)
             }
             """);
 
@@ -353,7 +353,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Sum(items: List<Integer>): Integer
             {
-              return items.fold(0, acc => x => acc + x);
+              return items.fold(0, acc => x => acc + x)
             }
             """);
 
@@ -374,7 +374,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Sum(items: List<Integer>): Integer
             {
-              return items.fold(-5, acc => x => acc + x);
+              return items.fold(-5, acc => x => acc + x)
             }
             """);
 
@@ -396,7 +396,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Total(xs: List<Decimal>): Rational
             {
-              return xs.fold(0, acc => x => acc + x);
+              return xs.fold(0, acc => x => acc + x)
             }
             """);
 
@@ -417,7 +417,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure HasPositive(items: List<Integer>): Boolean
             {
-              return items.{{opName}}(x => x > 0);
+              return items.{{opName}}(x => x > 0)
             }
             """);
 
@@ -437,7 +437,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure AllPositive(items: List<Integer>): Boolean
             {
-              return items.{{opName}}(x => x > 0);
+              return items.{{opName}}(x => x > 0)
             }
             """);
 
@@ -462,7 +462,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Take(items: List<Integer>): Option<Integer>
             {
-              return items.Head;
+              return items.Head
             }
             """);
 
@@ -483,7 +483,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Take(items: List<Integer>): Option<Integer>
             {
-              return items.FirstOrNone;
+              return items.FirstOrNone
             }
             """);
 
@@ -504,12 +504,12 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure TakeLast(items: List<Integer>): Option<Integer>
             {
-              return items.Last;
+              return items.Last
             }
 
             pure TakeHead(items: List<Integer>): Option<Integer>
             {
-              return items.Head;
+              return items.Head
             }
             """);
 
@@ -543,22 +543,22 @@ public class CollectionMapIntrinsicsE2ETests
 
             pure Stable(items: List<Integer>): List<Integer>
             {
-              return items.Distinct;
+              return items.Distinct
             }
 
             pure PointCount(items: List<Point>): Integer
             {
-              return items.Distinct.Length;
+              return items.Distinct.Length
             }
 
             pure CustomerCount(items: List<Customer>): Integer
             {
-              return items.Distinct.Length;
+              return items.Distinct.Length
             }
 
             pure StableCustomers(items: List<Customer>): List<Customer>
             {
-              return items.Distinct;
+              return items.Distinct
             }
             """);
 
@@ -591,7 +591,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Flatten(items: List<List<Integer>>): List<Integer>
             {
-              return items.Flatten;
+              return items.Flatten
             }
             """);
         var method = GetFunction(asm, "Test.Coll", "Flatten");
@@ -621,19 +621,19 @@ public class CollectionMapIntrinsicsE2ETests
 
             pure Final(values: Numbers): Option<Integer>
               verify "final" { ([1]) == Some(1) }
-            { return values.Last; }
+            { return values.Last }
 
             pure Unique(values: Numbers): List<Integer>
               verify "unique" { ([1, 1]) == [1] }
-            { return values.Distinct; }
+            { return values.Distinct }
 
             pure Flat(values: Batches): List<Integer>
               verify "flat" { ([]) == [] }
-            { return values.Flatten; }
+            { return values.Flatten }
 
             pure Without(values: Index): Map<String, Integer>
               verify "without" { (Map<String, Integer> { }) == Map<String, Integer> { } }
-            { return values.remove("x"); }
+            { return values.remove("x") }
             """;
         var module = TrulicParser.Parse(source);
         var errors = Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics
@@ -670,27 +670,27 @@ public class CollectionMapIntrinsicsE2ETests
 
             pure Items(): List<Integer>
               verify "items" { () == [3, 1, 3] }
-            { return [3, 1, 3]; }
+            { return [3, 1, 3] }
 
             pure Index(): Map<String, Integer>
               verify "index" { () == Map<String, Integer> { "x": 1 } }
-            { return Map<String, Integer> { "x": 1 }; }
+            { return Map<String, Integer> { "x": 1 } }
 
             pure Final(): Option<Integer>
               verify "final" { () == Some(3) }
-            { return Items().Last; }
+            { return Items().Last }
 
             pure Unique(): List<Integer>
               verify "unique" { () == [3, 1] }
-            { return Items().Distinct; }
+            { return Items().Distinct }
 
             pure Without(): Map<String, Integer>
               verify "without" { () == Map<String, Integer> { } }
-            { return Index().remove("x"); }
+            { return Index().remove("x") }
 
             pure WideRemove(values: Map<Integer, String>, key: Integer): Map<Integer, String>
               verify "wide key" { (Map<Integer, String> { 1: "x" }, 1) == Map<Integer, String> { } }
-            { return values.remove(key); }
+            { return values.remove(key) }
             """);
 
         Assert.Equal(Option.Some(3L), GetFunction(asm, "Test.IntrinsicComposition", "Final")
@@ -715,7 +715,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Size(items: List<Integer>): Integer
             {
-              return items.Length;
+              return items.Length
             }
             """);
 
@@ -732,7 +732,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Size(m: Map<String, Integer>): Integer
             {
-              return m.Length;
+              return m.Length
             }
             """);
 
@@ -760,18 +760,18 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Direct(items: List<Integer>): Integer
             {
-              return {{receiver}}.Length;
+              return {{receiver}}.Length
             }
 
             pure Bound(items: List<Integer>): Integer
             {
-              let ys = {{receiver}};
-              return ys.Length;
+              let ys = {{receiver}}
+              return ys.Length
             }
 
             pure CallForm(items: List<Integer>): Integer
             {
-              return {{receiver}}.Length;
+              return {{receiver}}.Length
             }
             """);
 
@@ -801,15 +801,15 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Bound(items: List<Integer>): Integer
             {
-              let ys = items.filter(x => x > 0);
-              let zs = ys.map(x => x + 1);
-              let ws = zs.sort(x => x);
-              return ws.Length;
+              let ys = items.filter(x => x > 0)
+              let zs = ys.map(x => x + 1)
+              let ws = zs.sort(x => x)
+              return ws.Length
             }
 
             pure Nested(items: List<Integer>): List<Integer>
             {
-              return items.filter(x => x > 0).map(x => x + 1).sort(x => x);
+              return items.filter(x => x > 0).map(x => x + 1).sort(x => x)
             }
             """)).ToList();
 
@@ -834,17 +834,17 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure ListSize(items: List<Integer>): Integer
             {
-              return items.Length;
+              return items.Length
             }
 
             pure MapSize(m: Map<String, Integer>): Integer
             {
-              return m.Length;
+              return m.Length
             }
 
             pure TextSize(s: String): Integer
             {
-              return s.Length;
+              return s.Length
             }
             """);
 
@@ -870,22 +870,22 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure ListMember(items: List<Integer>): String
             {
-              return items.Text;
+              return items.Text
             }
 
             pure ListCall(items: List<Integer>): String
             {
-              return items.Text;
+              return items.Text
             }
 
             pure NumberCall(n: Integer): String
             {
-              return n.Text;
+              return n.Text
             }
 
             pure FlagCall(b: Boolean): String
             {
-              return b.Text;
+              return b.Text
             }
             """);
 
@@ -913,7 +913,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure EqualWeights(n: Integer): List<Decimal>
             {
-              return List.Repeat(1.0, n);
+              return List.Repeat(1.0, n)
             }
             """);
 
@@ -932,8 +932,8 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Total(xs: List<Decimal>): Rational
             {
-              let doubled = xs.fold(List.Repeat(0.0, 0), acc => x => acc.add(x * 2.0));
-              return doubled.fold(0.0, acc => x => acc + x);
+              let doubled = xs.fold(List.Repeat(0.0, 0), acc => x => acc.add(x * 2.0))
+              return doubled.fold(0.0, acc => x => acc + x)
             }
             """);
 
@@ -961,7 +961,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure First(items: List<Integer>, n: Integer): List<Integer>
             {
-              return items.take(n);
+              return items.take(n)
             }
             """);
 
@@ -984,7 +984,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Rest(items: List<Integer>, n: Integer): List<Integer>
             {
-              return items.drop(n);
+              return items.drop(n)
             }
             """);
 
@@ -1006,7 +1006,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Ranked(items: List<String>): List<String>
             {
-              return items.sort(s => s).Reverse;
+              return items.sort(s => s).Reverse
             }
             """);
 
@@ -1024,7 +1024,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Flip(items: List<Integer>): List<Integer>
             {
-              return items.Reverse;
+              return items.Reverse
             }
             """);
 
@@ -1047,7 +1047,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Ks(): List<String>
             {
-              return Map<String, Integer> { "c": 3, "a": 1, "b": 2 }.Keys;
+              return Map<String, Integer> { "c": 3, "a": 1, "b": 2 }.Keys
             }
             """);
 
@@ -1067,7 +1067,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Vs(): List<Integer>
             {
-              return Map<String, Integer> { "c": 3, "a": 1, "b": 2 }.Values;
+              return Map<String, Integer> { "c": 3, "a": 1, "b": 2 }.Values
             }
             """);
 
@@ -1084,11 +1084,11 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Ks(m: Map<String, Integer>): List<String>
             {
-              return m.Keys;
+              return m.Keys
             }
             pure Vs(m: Map<String, Integer>): List<Integer>
             {
-              return m.Values;
+              return m.Values
             }
             """);
 
@@ -1108,11 +1108,11 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure KsProp(m: Map<String, Integer>): List<String>
             {
-              return m.Keys;
+              return m.Keys
             }
             pure KsCall(m: Map<String, Integer>): List<String>
             {
-              return m.Keys;
+              return m.Keys
             }
             """);
 
@@ -1135,7 +1135,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Distinct(ms: List<String>): List<String>
             {
-              return ms.fold(Map<String, Integer> { }, acc => m => acc.set(m, 1)).Keys;
+              return ms.fold(Map<String, Integer> { }, acc => m => acc.set(m, 1)).Keys
             }
             """);
 
@@ -1153,10 +1153,10 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Aggregates
 
             pure Folded(values: List<String>): String {
-              return values.fold("seed", acc => item => acc.slice(0, 1) + item.slice(0, 1)).slice(0, 3);
+              return values.fold("seed", acc => item => acc.slice(0, 1) + item.slice(0, 1)).slice(0, 3)
             }
             pure Reduced(values: List<String>): String {
-              return values.reduce(left => right => left.slice(0, 1) + right.slice(0, 1)).slice(0, 2);
+              return values.reduce(left => right => left.slice(0, 1) + right.slice(0, 1)).slice(0, 2)
             }
             """);
 
@@ -1172,10 +1172,10 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.MapValues
 
             pure Property(values: Map<String, String>): List<String> {
-              return values.Values.map(value => value.slice(0, 1));
+              return values.Values.map(value => value.slice(0, 1))
             }
             pure Call(values: Map<String, String>): List<String> {
-              return values.Values.map(value => value.slice(0, 1));
+              return values.Values.map(value => value.slice(0, 1))
             }
             """);
 
@@ -1192,7 +1192,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Dup(): Integer
             {
-              return Map<String, Integer> { "a": 1, "a": 2 }.get("a").Value;
+              return Map<String, Integer> { "a": 1, "a": 2 }.get("a").Value
             }
             """);
 
@@ -1217,7 +1217,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Case
             pure Fold(s: String): String
             {
-              return s.toLower(Locale.{{locale}});
+              return s.toLower(Locale.{{locale}})
             }
             """);
 
@@ -1241,7 +1241,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Case
             pure Up(s: String): String
             {
-              return s.toUpper(Locale.Invariant);
+              return s.toUpper(Locale.Invariant)
             }
             """);
 
@@ -1262,7 +1262,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Case
             pure Merge(ms: List<String>): List<String>
             {
-              return ms.fold(Map<String, Integer> { }, acc => m => acc.set(m.toLower(Locale.Invariant), 1)).Keys;
+              return ms.fold(Map<String, Integer> { }, acc => m => acc.set(m.toLower(Locale.Invariant), 1)).Keys
             }
             """);
 
@@ -1279,9 +1279,9 @@ public class CollectionMapIntrinsicsE2ETests
         var reduceAsm = CompileToAssembly("""
             module Probe
             shape Pair<T> { A: T, B: T }
-            private pure Expected(): List<Pair<Integer>> { return [Pair { A: 2, B: 2 }]; }
+            private pure Expected(): List<Pair<Integer>> { return [Pair { A: 2, B: 2 }] }
             pure F(): List<Pair<Integer>> verify "selects last list" { () == Expected() }
-            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].reduce(a => b => if (a.Length == b.Length) { b } else { a }); }
+            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].reduce(a => b => a.Length == b.Length ? b : a) }
             """);
         var reduceResult = GetFunction(reduceAsm, "Probe", "F").Invoke(null, null)!;
         var expectedList = (System.Collections.IEnumerable)reduceResult;
@@ -1294,7 +1294,7 @@ public class CollectionMapIntrinsicsE2ETests
             shape Pair<T> { A: T, B: T }
             pure NestedGenericFold(): Integer
               verify "lengths" { () == 2 }
-            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].fold(0, a => b => a + b.Length); }
+            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].fold(0, a => b => a + b.Length) }
             """);
         var foldResult = (long)GetFunction(foldAsm, "ReviewFoldResidual", "NestedGenericFold").Invoke(null, null)!;
         Assert.Equal(2L, foldResult);

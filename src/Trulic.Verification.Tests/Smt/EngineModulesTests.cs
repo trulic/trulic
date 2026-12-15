@@ -32,7 +32,7 @@ public class EngineModulesTests
               return match s {
                 Active => true
                 Closed => false
-              };
+              }
             }
             """);
 
@@ -59,7 +59,7 @@ public class EngineModulesTests
               return match a {
                 Has(v) => v
                 Empty => 0
-              };
+              }
             }
             """);
 
@@ -81,7 +81,7 @@ public class EngineModulesTests
             }
 
             pure Start(): Status {
-              return Active;
+              return Active
             }
             """);
 
@@ -99,7 +99,7 @@ public class EngineModulesTests
               return match b {
                 true => 1
                 false => 0
-              };
+              }
             }
             """);
 
@@ -115,11 +115,11 @@ public class EngineModulesTests
             module Test.A
 
             pure Double(n: Integer): Integer {
-              return n * 2;
+              return n * 2
             }
 
             pure Quadruple(n: Integer): Integer {
-              return n.Double().Double();
+              return n.Double().Double()
             }
             """);
 
@@ -145,7 +145,7 @@ public class EngineModulesTests
                 (2) == 2.0
               }
             {
-              return n;
+              return n
             }
             """);
 
@@ -164,7 +164,7 @@ public class EngineModulesTests
                 (maximum: 6, cc: 7) == true
               }
             {
-              return cc > maximum;
+              return cc > maximum
             }
             """);
 
@@ -186,14 +186,14 @@ public class EngineModulesTests
             import Test.B
 
             pure Twice(n: Integer): Integer {
-              return Double(n);
+              return Double(n)
             }
             """,
             """
             module Test.B
 
             pure Double(n: Integer): Integer {
-              return n * 2;
+              return n * 2
             }
             """);
         var hir = EngineModules.Bind(modules[0], modules);
@@ -228,7 +228,7 @@ public class EngineModulesTests
                 (-1) rejects Negative
               }
             {
-              return n;
+              return n
             }
 
             pure Twice(n: Integer): Integer
@@ -236,7 +236,7 @@ public class EngineModulesTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
 
             union St {

@@ -28,7 +28,7 @@ pure BoundedValue(raw: Integer, lo: Integer, hi: Integer): Integer
     (raw: 1, lo: 1, hi: 0) rejects ClampError.BoundsCrossed
   }
 {
-  return raw.Clamp(lo, hi);
+  return raw.Clamp(lo, hi)
 }
 
 /// Same semantics using the qualified call form (module alias prefix).
@@ -43,5 +43,5 @@ pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer
     (raw: 200, lo: 0, hi: 100) == 100
   }
 {
-  return Shared.Clamp(raw, lo, hi);
+  return Shared.Clamp(raw, lo, hi)
 }

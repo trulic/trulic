@@ -22,7 +22,7 @@ public class RenameEngineTests
 
         pure Discount(amount: Money, rate: Decimal): Money
         {
-          return amount * rate;
+          return amount * rate
         }
         """;
 
@@ -37,7 +37,7 @@ public class RenameEngineTests
 
         pure Checkout(cart: Cart): Money
         {
-          return Discount(cart.Total, 0.1);
+          return Discount(cart.Total, 0.1)
         }
         """;
 
@@ -54,7 +54,7 @@ public class RenameEngineTests
           match status {
             Draft => return true
             Active => return false
-          };
+          }
         }
         """;
 
@@ -64,7 +64,7 @@ public class RenameEngineTests
         pure Double(x: Integer): Integer
           fulfills("SPEC-001")
         {
-          return x * 2;
+          return x * 2
         }
         """;
 
@@ -344,7 +344,7 @@ public class RenameEngineTests
             module Rn.Claim
             pure Use(amount: Integer): Integer
               verify "scope" forall (amount) { (amount) == amount }
-            { return amount; }
+            { return amount }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(uri, source);
@@ -364,7 +364,7 @@ public class RenameEngineTests
             module Rn.ClaimCapture
             pure Use(amount: Integer): Integer
               verify "scope" forall (amount, n: Integer) { (amount) >= n }
-            { return amount; }
+            { return amount }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(uri, source);
@@ -384,7 +384,7 @@ public class RenameEngineTests
             module Rn.ClaimCaptureBinding
             pure Use(amount: Integer): Integer
               verify "scope" forall (amount, n: Integer) { (amount) >= n }
-            { return amount; }
+            { return amount }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(uri, source);
@@ -404,7 +404,7 @@ public class RenameEngineTests
             pure Use(amount: Integer): Integer
               verify "scope" forall (amount) { (amount) == amount }
               verify "other" forall (n: Integer) { (n) >= n }
-            { return amount; }
+            { return amount }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(uri, source);
@@ -426,7 +426,7 @@ public class RenameEngineTests
             pure Use(amount: Integer): Boolean
               verify "scope" forall (amount) { (amount: amount) == true }
               verify "other" forall (n) { (amount: 0) == n }
-            { return amount > 0; }
+            { return amount > 0 }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(uri, source);
@@ -654,7 +654,7 @@ public class RenameEngineTests
 
         pure Describe(item: Item): Decimal
         {
-          return item.Price;
+          return item.Price
         }
         """;
 
@@ -793,7 +793,7 @@ public class RenameEngineTests
 
         pure Start(): Integer
         {
-          return 0;
+          return 0
         }
 
         shape Meter {
@@ -890,7 +890,7 @@ public class RenameEngineTests
 
         pure IdOf(p: Product): Uuid
         {
-          return p.ProductId;
+          return p.ProductId
         }
         """;
 
@@ -1300,7 +1300,7 @@ public class RenameEngineTests
         // syllable-initial name lexes as an Identifier and cannot fill a
         // PascalCase type slot.
         const string source =
-            "module Rn.Hangul\n\npure Twice(\ud55c\u1112\u1161\u11ab: Integer): Integer\n{\n  return \ud55c\u1112\u1161\u11ab + \ud55c\u1112\u1161\u11ab;\n}\n";
+            "module Rn.Hangul\n\npure Twice(\ud55c\u1112\u1161\u11ab: Integer): Integer\n{\n  return \ud55c\u1112\u1161\u11ab + \ud55c\u1112\u1161\u11ab\n}\n";
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///hangul.trulic", source);
 
@@ -1317,7 +1317,7 @@ public class RenameEngineTests
 
         var rewritten = ApplyRename(source, outcome.Edits, "file:///hangul.trulic");
         Assert.Equal(
-            "module Rn.Hangul\n\npure Twice(won: Integer): Integer\n{\n  return won + won;\n}\n",
+            "module Rn.Hangul\n\npure Twice(won: Integer): Integer\n{\n  return won + won\n}\n",
             rewritten,
             StringComparer.Ordinal);
     }
@@ -1399,14 +1399,14 @@ public class RenameEngineTests
             Holder { Inner: Card { Number: m } } => m
             Cash { Amount: a } => a
             _ => 0
-          };
+          }
         }
 
         pure Five(t: Tender): Integer {
           return table (t) {
             (Cash { Amount: 5 }) => 1,
             (_) => 0
-          };
+          }
         }
         """;
 
@@ -1464,13 +1464,13 @@ public class RenameEngineTests
           let x = match o {
             Outer { Bx.In.A: 6 } => 4
             _ => 0
-          };
+          }
           return match b {
             Box { In.N: 1, N: 2 } => 1 + x
             Box { In.A: 3, N: 7, In.B: 4 } => 2
             Box { In: { A: 5 } } => 3
             _ => 0
-          };
+          }
         }
         """;
 
@@ -1527,16 +1527,16 @@ public class RenameEngineTests
             Some(Box { In.A: 3 }) => 1
             Some(Box { In: { A: 7 } }) => 2
             _ => 0
-          };
+          }
           let p = match w {
             Boxed(Box { In.A: 2 }) => 1
             Wrap.Boxed(Box { In.A: 4 }) => 2
             _ => 0
-          };
+          }
           return table (b) {
             (Box { In.A: 5 }) => s + p,
             (_) => 0
-          };
+          }
         }
         """;
 
@@ -1803,7 +1803,7 @@ public class RenameEngineTests
 
         pure Build(k: Integer): Card
         {
-          return Card { Number: k };
+          return Card { Number: k }
         }
 
         union Seat(Card) {
@@ -1813,7 +1813,7 @@ public class RenameEngineTests
           transitions {
             init Open
             Park: Open => Build(1)
-            Pick(n: Integer): Open => if (n > 0) { Build(n) } else { Build(0) }
+            Pick(n: Integer): Open => (n > 0 ? Build(n) : Build(0))
             Sort(n: Integer): Open => match n {
               0 => Build(0)
               _ => Build(n)
@@ -1865,12 +1865,12 @@ public class RenameEngineTests
 
         pure ToCard(k: Integer): Card
         {
-          return Card { Number: k };
+          return Card { Number: k }
         }
 
         pure Twice(k: Integer): Integer
         {
-          return k * 2;
+          return k * 2
         }
 
         union Seat(Card, Integer) {
@@ -1916,7 +1916,7 @@ public class RenameEngineTests
 
         pure Held(k: Integer): Integer
         {
-          return k * 2;
+          return k * 2
         }
         """;
 
@@ -1989,12 +1989,12 @@ public class RenameEngineTests
 
         pure Held(k: Integer): Integer
         {
-          return k * 2;
+          return k * 2
         }
 
         pure Sum(k: Integer): Integer
         {
-          return Held(k) + 1;
+          return Held(k) + 1
         }
 
         union State {

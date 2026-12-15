@@ -31,8 +31,8 @@ internal static class RowRootDisclosureFixture
 
     internal static string[] Sources(string context, string route, string payload, bool hidden)
     {
-        var function = "pure Take(a: @Secret Boolean, pin: @Secret Integer): Integer\n verify \"own\" { (a: false, pin: 1) == 1 }\n{ return 1; }";
-        if (context == "rejection") function = "pure Take(pin: @Secret Integer): Integer\n verify \"own\" { (1) == 1 }\n{ return 1; }";
+        var function = "pure Take(a: @Secret Boolean, pin: @Secret Integer): Integer\n verify \"own\" { (a: false, pin: 1) == 1 }\n{ return 1 }";
+        if (context == "rejection") function = "pure Take(pin: @Secret Integer): Integer\n verify \"own\" { (1) == 1 }\n{ return 1 }";
         var library = "module Probe.Library\ntag Secret propagates blocks [Logging]\n" + function;
         var prelude = route == "local" ? function : route == "imported" ? "import Probe.Library { Take }" : "";
         var expression = payload switch { "literal" => "9137", "ordinary" => "Keep(9151)", _ => "(9151).Keep()" };
@@ -51,7 +51,7 @@ internal static class RowRootDisclosureFixture
     }
     internal static string[] RejectionSources(string route, bool qualified, string form, bool distinctSlot = false, string payload = "direct", bool hidden = false)
     {
-        var function = "pure Take(pin: String): Boolean verify \"own\" { (\"x\") == true } { return true; }";
+        var function = "pure Take(pin: String): Boolean verify \"own\" { (\"x\") == true } { return true }";
         var value = distinctSlot ? "[]" : "9137";
         var expression = payload == "direct" ? value : payload == "ordinary" ? "Keep(9151)" : "(9151).Keep()";
         var head = qualified ? "Fault.Take" : "Take";

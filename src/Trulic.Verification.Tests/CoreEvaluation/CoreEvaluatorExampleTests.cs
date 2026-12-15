@@ -53,7 +53,7 @@ public sealed class CoreEvaluatorExampleTests(ITestOutputHelper output)
             (2) == 4
           }
         {
-          return value * 2;
+          return value * 2
         }
 
         pure Twice(parcel: Parcel): Integer
@@ -63,7 +63,7 @@ public sealed class CoreEvaluatorExampleTests(ITestOutputHelper output)
             (Parcel { Items: [Item.One], Weight: 4, Twice: 1 }) == 1
           }
         {
-          return parcel.Twice;
+          return parcel.Twice
         }
         """;
 

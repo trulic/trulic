@@ -20,5 +20,5 @@ pure Anonymize(person: Person): Person
     (Person.Standard) is { Email: "" }
   }
 {
-  return person with { Email: "" };
+  return person with { Email: "" }
 }

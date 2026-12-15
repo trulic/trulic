@@ -17,5 +17,5 @@ pure Divide(numerator: Integer, denominator: Integer): Rational
     (10, 0) rejects DivisionError.DivideByZero(10)
   }
 {
-  return numerator / denominator;
+  return numerator / denominator
 }

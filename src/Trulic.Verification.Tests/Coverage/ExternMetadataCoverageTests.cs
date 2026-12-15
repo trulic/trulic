@@ -37,7 +37,7 @@ public class ExternMetadataCoverageTests
               {{(!external && checks ? "rejects Fault" : "")}}
               {{(checks ? "check n >= 1 rejects Fault.Bad" : "")}}
               verify "row" { (1) == 1 {{(checks ? "\n (0) rejects Fault.Bad" : "")}} }
-              {{(external ? "" : "{ return if (n > 0) { n } else { 0 }; }")}}
+              {{(external ? "" : "{ return n > 0 ? n : 0 }")}}
             """;
         var module = TrulicParser.Parse(source);
         var analysis = SemanticAnalyzer.Analyze([module]);

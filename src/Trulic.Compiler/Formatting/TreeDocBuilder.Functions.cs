@@ -209,7 +209,7 @@ internal sealed partial class TreeDocBuilder
         {
             case SyntaxKind.IsPatternExpectation:
                 var items = e.ChildNodes(SyntaxKind.FieldExpectation).Select(BuildPatternItem).ToList();
-                return Doc.Concat(T("is "), BraceFields(items, HasTrailingComma(e, TokenKind.RBrace)));
+                return Doc.Concat(T("is "), BraceFields(items, IsWrittenMultiline(e)));
 
             case SyntaxKind.IsExpectation when e.ChildNode(SyntaxKind.TaggedClause) is { } tagged:
                 var not = tagged.ChildToken(TokenKind.Not) is not null ? " not" : string.Empty;
@@ -294,7 +294,7 @@ internal sealed partial class TreeDocBuilder
                     break;
                 case SyntaxKind.InitRecord:
                     members.Add((LineOf(member), 1, Member(member,
-                        () => Doc.Concat(T("init "), BraceFields(member.ChildNodes().Select(BuildFieldAssignment).ToList(), forceBreak: false)))));
+                        () => Doc.Concat(T("init "), BraceFields(member.ChildNodes().Select(BuildFieldAssignment).ToList(), IsWrittenMultiline(member))))));
                     break;
                 case SyntaxKind.Transition:
                     members.Add((LineOf(member), 2, Member(member, () => BuildTransitionEntry(member))));
@@ -441,7 +441,7 @@ internal sealed partial class TreeDocBuilder
     }
 
     private Doc WithUpdates(SyntaxNode with) =>
-        BraceFields(with.ChildNodes().Select(BuildFieldAssignment).ToList(), HasTrailingComma(with, TokenKind.RBrace));
+        BraceFields(with.ChildNodes().Select(BuildFieldAssignment).ToList(), IsWrittenMultiline(with));
 
     private List<Doc> ClauseDocs(SyntaxNode node, bool withUpdates)
     {

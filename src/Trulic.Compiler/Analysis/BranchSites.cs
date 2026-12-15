@@ -51,7 +51,7 @@ public static class BranchSites
                     CollectFromNode(ifStmt.ElseIf, sites, analysis);
                 break;
 
-            case ConditionalExpressionSyntax ifExpr:
+            case TernaryExpressionSyntax ifExpr:
                 sites.Add(new BranchSite(0, BranchKind.If, ifExpr.DecisionLocation));
                 CollectFromCondition(ifExpr.Condition, sites, analysis);
                 CollectFromNode(ifExpr.ThenBranch, sites, analysis);

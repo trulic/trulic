@@ -77,7 +77,7 @@ public class ValueMatchExhaustivenessTests
               return match n {
                 1 => "one"
                 2 => "two"
-              };
+              }
             }
             """));
 
@@ -103,7 +103,7 @@ public class ValueMatchExhaustivenessTests
               return match v {
                 {{first}} => 1
                 {{second}} => 2
-              };
+              }
             }
             """));
     }
@@ -118,7 +118,7 @@ public class ValueMatchExhaustivenessTests
             pure Pick(b: Boolean): Integer {
               return match b {
                 true => 1
-              };
+              }
             }
             """));
     }
@@ -136,7 +136,7 @@ public class ValueMatchExhaustivenessTests
               return match s {
                 1 => 1
                 2 => 2
-              };
+              }
             }
             """));
     }
@@ -154,7 +154,7 @@ public class ValueMatchExhaustivenessTests
               return match n {
                 1 => "one"
                 _ => "many"
-              };
+              }
             }
             """));
     }
@@ -170,7 +170,7 @@ public class ValueMatchExhaustivenessTests
               return match b {
                 true => 1
                 false => 2
-              };
+              }
             }
             """));
     }
@@ -186,7 +186,7 @@ public class ValueMatchExhaustivenessTests
               return match s {
                 Draft => 1
                 Active => 2
-              };
+              }
             }
             """));
     }
@@ -204,7 +204,7 @@ public class ValueMatchExhaustivenessTests
               return match s {
                 Draft => 1
                 Active => 2
-              };
+              }
             }
             """;
         Assert.Empty(Unclosed(source));
@@ -220,7 +220,7 @@ public class ValueMatchExhaustivenessTests
               return match n {
                 > 10 => 1
                 < 0 => 2
-              };
+              }
             }
             """;
         Assert.Empty(Unclosed(source));
@@ -365,7 +365,7 @@ public class ValueMatchExhaustivenessTests
             pure Pick(t: Tree{{subjectArgument}}, flag: Boolean): Integer {
               return match t {
                 {{guardedLeaf}} when flag => 0
-            {{leafArms}}{{nestedArms}}{{last}}  };
+            {{leafArms}}{{nestedArms}}{{last}}  }
             }
             """;
 
@@ -402,7 +402,7 @@ public class ValueMatchExhaustivenessTests
               return match u {
                 P { X: <= (-0.0), Y: _ } => 1
                 P { X: >= 1.0, Y: _ } => 2
-              };
+              }
             }
             """, DiagnosticCodes.NonExhaustiveVariantMatch);
 
@@ -419,7 +419,7 @@ public class ValueMatchExhaustivenessTests
               return match n {
                 <= (-0.0) => 1
                 >= 0.0000000000000000000000000001 => 2
-              };
+              }
             }
             """, DiagnosticCodes.NonExhaustiveMatch));
     }
@@ -515,7 +515,7 @@ public class ValueMatchExhaustivenessTests
                 Point { X: true } => 1
                 Point { X: false } => 2
                 _ when flag => 3
-              };
+              }
             }
             """)]).Diagnostics;
 
@@ -535,13 +535,13 @@ public class ValueMatchExhaustivenessTests
               return match box {
                 Box { V: true } => 1
                 _ => 0
-              };
+              }
             }
             pure PickOption(box: Box<Option<Integer>>): Integer {
               return match box {
                 Box { V: Some(_) } => 1
                 Box { V: None } => 0
-              };
+              }
             }
             """)]).Diagnostics;
 
@@ -563,7 +563,7 @@ public class ValueMatchExhaustivenessTests
               return match box {
                 {{head}} => 1
                 _ => 0
-              };
+              }
             }
             """)]).Diagnostics;
 
@@ -585,7 +585,7 @@ public class ValueMatchExhaustivenessTests
               return match n {
                 >= 0 => 1
                 > 10 => 2
-              };
+              }
             }
             """, DiagnosticCodes.UnreachableMatchArm);
 
@@ -604,7 +604,7 @@ public class ValueMatchExhaustivenessTests
                 6 => 3
                 5 => 4
                 _ => 0
-              };
+              }
             }
             """;
 
@@ -621,7 +621,7 @@ public class ValueMatchExhaustivenessTests
               return match n {
                 1 => 1
                 _ when p == "y" => 2
-              };
+              }
             }
             """;
         Assert.Empty(Unclosed(source));
@@ -639,7 +639,7 @@ public class ValueMatchExhaustivenessTests
               return ns.any(x => match x {
                 1 => true
                 2 => false
-              });
+              })
             }
             """));
     }
@@ -655,7 +655,7 @@ public class ValueMatchExhaustivenessTests
               return ns.filter(x => match s {
                 "a" => true
                 "b" => false
-              });
+              })
             }
             """));
     }
@@ -675,7 +675,7 @@ public class ValueMatchExhaustivenessTests
               return bs.filter(s => match s {
                 true => true
                 false => false
-              });
+              })
             }
             """));
     }
@@ -690,7 +690,7 @@ public class ValueMatchExhaustivenessTests
               return xs.filter(x => match b {
                 true => true
                 _ when p => false
-              });
+              })
             }
             """, DiagnosticCodes.GuardedArmCannotCloseMatch));
     }
@@ -707,7 +707,7 @@ public class ValueMatchExhaustivenessTests
               return match n {
                 Some(b) => 1
                 None => 0
-              };
+              }
             }
             """));
     }
@@ -729,7 +729,7 @@ public class ValueMatchExhaustivenessTests
                 true => 1
                 false => 2
                 _ => 3
-              };
+              }
             }
             """);
 
@@ -767,7 +767,7 @@ public class ValueMatchExhaustivenessTests
               return match v {
                 {{literal}} => 1
                 _ => 2
-              };
+              }
             }
             """));
     }
@@ -788,7 +788,7 @@ public class ValueMatchExhaustivenessTests
               return match v {
                 {{literal}} => 1
                 _ => 2
-              };
+              }
             }
             """));
     }
@@ -804,7 +804,7 @@ public class ValueMatchExhaustivenessTests
               return match n {
                 -1 => 1
                 _ => 2
-              };
+              }
             }
             """));
         Assert.Single(TypeMismatches("""
@@ -813,7 +813,7 @@ public class ValueMatchExhaustivenessTests
               return match b {
                 -1 => 1
                 _ => 2
-              };
+              }
             }
             """));
     }
@@ -826,7 +826,7 @@ public class ValueMatchExhaustivenessTests
             pure Pick(n: Integer): Integer {
               return match n {
                 -1 => 1
-              };
+              }
             }
             """));
 
@@ -843,7 +843,7 @@ public class ValueMatchExhaustivenessTests
               return match f {
                 true => 1
                 false => 2
-              };
+              }
             }
             """));
         Assert.Single(TypeMismatches("""
@@ -853,7 +853,7 @@ public class ValueMatchExhaustivenessTests
               return match f {
                 1 => 1
                 _ => 2
-              };
+              }
             }
             """));
     }
@@ -868,7 +868,7 @@ public class ValueMatchExhaustivenessTests
               return match d.N {
                 true => 1
                 _ => 2
-              };
+              }
             }
             """));
     }
@@ -915,7 +915,7 @@ public class ValueMatchExhaustivenessTests
               return match n {
                 true => 1
                 _ => 2
-              };
+              }
             }
             """));
     }
@@ -954,7 +954,7 @@ public class ValueMatchExhaustivenessTests
               return match v {
                 {{literal}} => 1
                 _ => 0
-              };
+              }
             }
             """));
 
@@ -993,7 +993,7 @@ public class ValueMatchExhaustivenessTests
               return match v {
                 {{literal}} => 1
                 _ => 0
-              };
+              }
             }
             """));
     }
@@ -1029,7 +1029,7 @@ public class ValueMatchExhaustivenessTests
               return match v {
                 9223372036854775808 => 1
                 _ => 0
-              };
+              }
             }
             """));
     }
@@ -1047,7 +1047,7 @@ public class ValueMatchExhaustivenessTests
               return match v {
                 _ => 0
                 9223372036854775808 => 1
-              };
+              }
             }
             """));
     }
@@ -1092,7 +1092,7 @@ public class ValueMatchExhaustivenessTests
               return match s {
                 "a" => 1
                 "b" => 2
-              };
+              }
             }
             """));
         Assert.Equal("TRULIC2102", diag.Code);
@@ -1127,7 +1127,7 @@ public class ValueMatchExhaustivenessTests
               return match {{param.Split(':')[0].Trim()}} {
                 {{pattern}} => 1
                 _ => 0
-              };
+              }
             }
             """));
     }
@@ -1143,7 +1143,7 @@ public class ValueMatchExhaustivenessTests
               return match n {
                 >= true => 1
                 _ => 0
-              };
+              }
             }
             """));
     }
@@ -1172,7 +1172,7 @@ public class ValueMatchExhaustivenessTests
               return match {{param.Split(':')[0].Trim()}} {
                 {{pattern}} => 1
                 _ => 0
-              };
+              }
             }
             """));
     }
@@ -1209,7 +1209,7 @@ public class ValueMatchExhaustivenessTests
               return match {{param.Split(':')[0].Trim()}} {
                 V { N: {{literal}} } => 1
                 _ => 0
-              };
+              }
             }
             """);
 
@@ -1231,7 +1231,7 @@ public class ValueMatchExhaustivenessTests
               return match x {
                 V { N: 1 } => 1
                 _ => 0
-              };
+              }
             }
             """));
     }
@@ -1257,7 +1257,7 @@ public class ValueMatchExhaustivenessTests
               return match b {
                 V { N: {{literal}} } => 1
                 _ => 0
-              };
+              }
             }
             """);
 
@@ -1287,7 +1287,7 @@ public class ValueMatchExhaustivenessTests
               return match {{param.Split(':')[0].Trim()}} {
                 {{pattern}} => 1
                 _ => 0
-              };
+              }
             }
             """));
     }
@@ -1305,7 +1305,7 @@ public class ValueMatchExhaustivenessTests
               return match u {
                 V { N: true } => 1
                 _ => 0
-              };
+              }
             }
             """));
 
@@ -1325,7 +1325,7 @@ public class ValueMatchExhaustivenessTests
               return match n {
                 true => 1
                 _ => 0
-              };
+              }
             }
             """));
 
@@ -1351,7 +1351,7 @@ public class ValueMatchExhaustivenessTests
               return match v {
                 V("s") => 1
                 _ => 0
-              };
+              }
             }
             """));
     }
@@ -1369,7 +1369,7 @@ public class ValueMatchExhaustivenessTests
               return match u {
                 Nowhere { N: true } => 1
                 _ => 0
-              };
+              }
             }
             """));
     }
@@ -1391,7 +1391,7 @@ public class ValueMatchExhaustivenessTests
               return match m {
                 {{literal}} => 1
                 _ => 0
-              };
+              }
             }
             """));
     }
@@ -1426,7 +1426,7 @@ public class ValueMatchExhaustivenessTests
               return match m {
                 {{literal}} => 1
                 _ => 0
-              };
+              }
             }
             """));
     }
@@ -1448,7 +1448,7 @@ public class ValueMatchExhaustivenessTests
               return match s {
                 1 => 1
                 _ => 2
-              };
+              }
             }
             """));
     }
@@ -1471,7 +1471,7 @@ public class ValueMatchExhaustivenessTests
               return match {{subject}} {
                 1 => 1
                 _ => 2
-              };
+              }
             }
             """));
     }
@@ -1497,7 +1497,7 @@ public class ValueMatchExhaustivenessTests
               return match v {
                 0xFF => 1
                 _ => 2
-              };
+              }
             }
             """));
     }
@@ -1515,7 +1515,7 @@ public class ValueMatchExhaustivenessTests
               return match v {
                 0xFF => 1
                 _ => 2
-              };
+              }
             }
             """));
     }
@@ -1538,7 +1538,7 @@ public class ValueMatchExhaustivenessTests
             pure Pick(d: Date): Integer {
               return match d {
                 Date { Year: 1 } => 1
-              };
+              }
             }
             """));
         Assert.Contains("values of Date", diag.Message, StringComparison.Ordinal);
@@ -1563,7 +1563,7 @@ public class ValueMatchExhaustivenessTests
             pure Pick(v: {{subjectType}}): Integer {
               return match v {
                 {{subjectType}} { {{member}}: 1 } => 1
-              };
+              }
             }
             """));
     }
@@ -1587,7 +1587,7 @@ public class ValueMatchExhaustivenessTests
                 true => 1
                 false => 2
                 _ => 3
-              };
+              }
             }
             """).Count);
     }
@@ -1604,7 +1604,7 @@ public class ValueMatchExhaustivenessTests
               return match s {
                 Draft => 1
                 _ => 2
-              };
+              }
             }
             """;
         Assert.Empty(Unclosed(source));
@@ -1641,7 +1641,7 @@ public class ValueMatchExhaustivenessTests
                   return match t {
                     Leaf(v) => v
                     Node { Left: l, Right: r } => 0
-                  };
+                  }
                 }
                 """ },
             { "recursive-wildcard", """
@@ -1654,7 +1654,7 @@ public class ValueMatchExhaustivenessTests
                   return match t {
                     Leaf => 1
                     _ => 0
-                  };
+                  }
                 }
                 """ },
             { "boolean-product", $$"""
@@ -1668,7 +1668,7 @@ public class ValueMatchExhaustivenessTests
                     Many { {{trueFields}} } => 1
                     Many { {{falseFields}} } => 2
                     Other => 0
-                  };
+                  }
                 }
                 """ },
             { "boolean-each-field", $$"""
@@ -1681,7 +1681,7 @@ public class ValueMatchExhaustivenessTests
                   return match s {
                 {{perFieldArms}}
                     Other => 0
-                  };
+                  }
                 }
                 """ },
             { "dag-domain", $$"""
@@ -1691,7 +1691,7 @@ public class ValueMatchExhaustivenessTests
                 pure Pick(s: L18): Integer {
                   return match s {
                     Wrap => 0
-                  };
+                  }
                 }
                 """ },
             { "literal-prefix-800", $$"""
@@ -1700,7 +1700,7 @@ public class ValueMatchExhaustivenessTests
                   return match n {
                 {{literals800}}
                     _ => -1
-                  };
+                  }
                 }
                 """ },
             { "literal-prefix-1600", $$"""
@@ -1709,7 +1709,7 @@ public class ValueMatchExhaustivenessTests
                   return match n {
                 {{literals1600}}
                     _ => -1
-                  };
+                  }
                 }
                 """ },
             { "range-prefix-800", $$"""
@@ -1718,7 +1718,7 @@ public class ValueMatchExhaustivenessTests
                   return match n {
                 {{ranges800}}
                     _ => -1
-                  };
+                  }
                 }
                 """ },
             { "closing-first", $$"""
@@ -1727,7 +1727,7 @@ public class ValueMatchExhaustivenessTests
                   return match n {
                     <= 9223372036854775807 => -1
                 {{deadLiterals}}
-                  };
+                  }
                 }
                 """ },
         };
@@ -1785,7 +1785,7 @@ public class ValueMatchExhaustivenessTests
                 1 => 1
                 2 => 2
                 _ => 0
-              };
+              }
             }
             """)]);
         var module = analyzed.Modules.Single();
@@ -1898,7 +1898,7 @@ public class ValueMatchExhaustivenessTests
                 Wrap { P: A } => 1
                 Wrap { P: B } => 2
                 Other => 0
-              };
+              }
             }
             """)]).Diagnostics;
 

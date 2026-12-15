@@ -61,7 +61,7 @@ internal sealed partial class TreeDocBuilder
                 return T(DocRedaction.Placeholder);
             return AsNestedExpectation(NestedPredicate(expectation, path)) is { } nested
                 ? Doc.Concat(T(string.Join(".", nested.Path) + ": "),
-                    BraceFields(nested.Entries.Select(BuildNestedEntry).ToList(), forceBreak: false))
+                    BraceFields(nested.Entries.Select(BuildNestedEntry).ToList(), IsWrittenMultiline(expectation)))
                 : Expr(expectation);
         }
 
@@ -130,7 +130,7 @@ internal sealed partial class TreeDocBuilder
     {
         node = Unwrap(node);
         return node.Kind is SyntaxKind.NameExpression or SyntaxKind.QualifiedNameExpression
-            ? node.ChildTokens().Where(t => t.Kind != TokenKind.Dot).Select(t => t.Value).ToList()
+            ? node.ChildTokens().Where(t => t.Kind is not (TokenKind.Dot or TokenKind.Newline)).Select(t => t.Value).ToList()
             : null;
     }
 
@@ -158,14 +158,13 @@ internal sealed partial class TreeDocBuilder
         if (BoundPathOf(predicate) is not { Count: > 1 } first)
             return null;
 
-        var probe = first.Take(1).ToList();
         var conjuncts = new List<Predicate>();
-        Flatten(predicate, probe, conjuncts);
+        Flatten(predicate, conjuncts);
 
         var found = new List<(IReadOnlyList<string> Path, IReadOnlyList<Entry> Expectation)>();
         foreach (var conjunct in conjuncts)
         {
-            if (BoundPathOf(conjunct) is not { } path || !StartsWith(path, probe) || path.Count == probe.Count)
+            if (BoundPathOf(conjunct) is not { Count: > 1 } path || !string.Equals(path[0], first[0], StringComparison.Ordinal))
                 return null;
             if (FieldExpectationEntries(conjunct, path) is not { } expectation)
                 return null;
@@ -187,23 +186,17 @@ internal sealed partial class TreeDocBuilder
         return (block, found.Select(e => new NestedEntry(e.Path.Skip(block.Count).ToList(), e.Expectation)).ToList());
     }
 
-    private static void Flatten(Predicate node, IReadOnlyList<string> block, List<Predicate> conjuncts)
+    // Only the conjunctions that a nested block builds split into entries; a written field predicate stays one unit.
+    private static void Flatten(Predicate node, List<Predicate> conjuncts)
     {
-        if (node is Chain { Op: "&&" } chain
-            && BoundPathOf(chain.Right) is { } path
-            && StartsWith(path, block)
-            && path.Count > block.Count)
+        if (node is Chain { Op: "&&", Node: null } chain)
         {
-            Flatten(chain.Left, block, conjuncts);
-            conjuncts.Add(chain.Right);
+            Flatten(chain.Left, conjuncts);
+            Flatten(chain.Right, conjuncts);
             return;
         }
         conjuncts.Add(node);
     }
-
-    private static bool StartsWith(IReadOnlyList<string> path, IReadOnlyList<string> prefix) =>
-        path.Count >= prefix.Count
-        && !prefix.Where((segment, i) => !string.Equals(path[i], segment, StringComparison.Ordinal)).Any();
 
     private static IReadOnlyList<string>? BoundPathOf(Predicate conjunct)
     {

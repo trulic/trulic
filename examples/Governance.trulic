@@ -70,7 +70,7 @@ pure ExtractEmailDomain(email: @PII Email): String
     ("alice@example.com") is "example.com" tagged [@PII]
   }
 {
-  return email.split("@")[1];
+  return email.split("@")[1]
 }
 
 // -----------------------------------------------------------------------------
@@ -88,7 +88,7 @@ pure RedactEmail(email: @PII Email): @Public String
     ("alice@example.com") is "***" not tagged [@PII]
   }
 {
-  return "***";
+  return "***"
 }
 
 pure RedactName(name: @PII String): @Public String
@@ -96,21 +96,21 @@ pure RedactName(name: @PII String): @Public String
     ("Alice Smith") is "Member" not tagged [@PII]
   }
 {
-  return "Member";
+  return "Member"
 }
 
 pure SanitizeForPublic(user: User): PublicProfile
   fulfills("PRIV-12")
   verify "Sanitize profile" {
     (User.Standard) is {
-      DisplayName: "Member",
-      EmailDomain: "***",
+      DisplayName: "Member"
+      EmailDomain: "***"
     }
   }
 {
   return PublicProfile {
-    Id: user.Id,
-    DisplayName: RedactName(user.FullName),
-    EmailDomain: RedactEmail(user.Email),
-  };
+    Id: user.Id
+    DisplayName: RedactName(user.FullName)
+    EmailDomain: RedactEmail(user.Email)
+  }
 }

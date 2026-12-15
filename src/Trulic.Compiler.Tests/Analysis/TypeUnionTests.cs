@@ -64,11 +64,11 @@ public class TypeUnionTests
     {
         var errors = Errors(Shapes + """
             pure Use(p: Pay): Integer {
-              return 1;
+              return 1
             }
 
             pure F(card: Card, invoice: Invoice): Integer {
-              return Use(card) + Use(invoice) + Use(Pay.Card(card));
+              return Use(card) + Use(invoice) + Use(Pay.Card(card))
             }
             """);
 
@@ -80,11 +80,11 @@ public class TypeUnionTests
     {
         var errors = Errors(Shapes + """
             pure Use(p: Pay): Integer {
-              return 1;
+              return 1
             }
 
             pure F(invoice: Invoice): Integer {
-              return Use(Pay.Card(invoice));
+              return Use(Pay.Card(invoice))
             }
             """);
 
@@ -102,11 +102,11 @@ public class TypeUnionTests
             }
 
             pure Use(p: Pay): Integer {
-              return 1;
+              return 1
             }
 
             pure F(coupon: Coupon): Integer {
-              return Use(coupon);
+              return Use(coupon)
             }
             """);
 
@@ -122,11 +122,11 @@ public class TypeUnionTests
     {
         var errors = Errors(Shapes + """
             pure Use(ps: List<Pay>): Integer {
-              return ps.Length;
+              return ps.Length
             }
 
             pure F(cards: List<Card>): Integer {
-              return Use(cards);
+              return Use(cards)
             }
             """);
 
@@ -142,11 +142,11 @@ public class TypeUnionTests
             }
 
             pure Use(ps: List<Pay>): Integer {
-              return ps.Length;
+              return ps.Length
             }
 
             pure F(coupons: List<Coupon>): Integer {
-              return Use(coupons);
+              return Use(coupons)
             }
             """);
 
@@ -164,13 +164,13 @@ public class TypeUnionTests
             union Mail(Email, String)
 
             pure Literal(): Integer {
-              let m: Mail = "a@b";
-              return 1;
+              let m: Mail = "a@b"
+              return 1
             }
 
             pure Aliased(email: Email): Integer {
-              let m: Mail = email;
-              return 1;
+              let m: Mail = email
+              return 1
             }
             """);
 
@@ -196,8 +196,8 @@ public class TypeUnionTests
             union Tally(Count, Age)
 
             pure F(): Integer {
-              let t: Tally = 5;
-              return 1;
+              let t: Tally = 5
+              return 1
             }
             """);
 
@@ -215,7 +215,7 @@ public class TypeUnionTests
               return match p {
                 Card c => c.Number
                 Invoice { Total: t } => t
-              };
+              }
             }
             """);
 
@@ -237,7 +237,7 @@ public class TypeUnionTests
               return match a {
                 Integer n => n
                 List<Integer> xs => xs.Length
-              };
+              }
             }
             """);
 
@@ -255,7 +255,7 @@ public class TypeUnionTests
                 Integer n => n
                 List<Integer> xs => xs.Length
                 List<Integer> ys => 0
-              };
+              }
             }
             """);
 
@@ -277,7 +277,7 @@ public class TypeUnionTests
             union Tally(Integer, String)
 
             pure F(c: Count): Tally {
-              return c;
+              return c
             }
             """);
 
@@ -298,7 +298,7 @@ public class TypeUnionTests
             union Measure(Decimal, String)
 
             pure F(c: Count): Measure {
-              return c;
+              return c
             }
             """);
 
@@ -448,7 +448,7 @@ public class TypeUnionTests
             type Pick: Pay
 
             pure F(card: Card): Pick {
-              return Pay.Card(card);
+              return Pay.Card(card)
             }
             """);
 
@@ -466,7 +466,7 @@ public class TypeUnionTests
             type Pick: Pay
 
             pure F(card: Card): Pick {
-              return card;
+              return card
             }
             """);
 
@@ -481,7 +481,7 @@ public class TypeUnionTests
             pure F(p: Pay): Integer {
               return match p {
                 Card c => c.Number
-              };
+              }
             }
             """);
 
@@ -499,7 +499,7 @@ public class TypeUnionTests
                 Card c => c.Number
                 Card { Number: 5 } => 5
                 Invoice => 0
-              };
+              }
             }
             """);
 
@@ -641,7 +641,7 @@ public class TypeUnionTests
               return match {{subject}} {
                 List<Integer> xs => 1
                 _ => 0
-              };
+              }
             }
             """;
 
@@ -667,11 +667,11 @@ public class TypeUnionTests
           return match l {
             {{pattern}} xs => 1
             Card c => c.Number
-          };
+          }
         }
 
         pure Of(n: Integer): Integer {
-          return Loads({{value}});
+          return Loads({{value}})
         }
         """;
 
@@ -698,11 +698,11 @@ public class TypeUnionTests
     {
         var result = Analyze(Shapes + """
             pure F(flag: Boolean, card: Card, invoice: Invoice): Integer {
-              let p = if (flag) { card } else { invoice };
+              let p = flag ? card : invoice
               return match p {
                 Card c => c.Number
                 Invoice => 0
-              };
+              }
             }
             """);
 
@@ -733,8 +733,8 @@ public class TypeUnionTests
             union Pay(Card, Invoice)
 
             pure F(flag: Boolean, card: Card, invoice: Invoice): Integer {
-              let p = if (flag) { card } else { invoice };
-              return 1;
+              let p = flag ? card : invoice
+              return 1
             }
             """);
 

@@ -9,5 +9,5 @@ shape Item {
 
 pure Discount(sum: Money, rate: Decimal): Money
 {
-  return sum * rate;
+  return sum * rate
 }

@@ -41,7 +41,7 @@ public sealed partial class CoreLowererTests
             ("ab", [1], Date("2024-01-02"), "x", Map<String, Integer> { "a": 1 }, Order { Items: [1], Mail: "m" }) == 2028
           }
         {
-          return s.Length + xs.Length + d.Year + e.Length + m.Keys.Length + o.Items.Length + o.Mail.Length - 3;
+          return s.Length + xs.Length + d.Year + e.Length + m.Keys.Length + o.Items.Length + o.Mail.Length - 3
         }
 
         pure Size(s: String): String
@@ -53,19 +53,19 @@ public sealed partial class CoreLowererTests
           return match s {
             String { Length: 0 } => "empty"
             _ => "more"
-          };
+          }
         }
 
         pure Receivers(e: Email, l: Ladder, codes: List<Code>): Boolean
           verify "v" { ("ab", 1, ["x"]) == true }
         {
-          return e.startsWith("a") && l.toIntegerExact() == 1 && codes.join(",") == "x";
+          return e.startsWith("a") && l.toIntegerExact() == 1 && codes.join(",") == "x"
         }
 
         pure Compared(n: Decimal, d: Date): Boolean
           verify "v" { (3, Date("2024-01-02")) == true }
         {
-          return n > 2 && n != -1 && d == "2024-01-02";
+          return n > 2 && n != -1 && d == "2024-01-02"
         }
 
         pure StartOfDay(local: LocalDateTime, zone: Zone): Instant
@@ -82,27 +82,27 @@ public sealed partial class CoreLowererTests
               rejects DaylightSavingFault.AmbiguousByDaylightSaving
           }
         {
-          return local.at(zone);
+          return local.at(zone)
         }
 
         pure AtUtc(local: LocalDateTime): Instant
           verify "v" { (LocalDateTime("2026-06-11T02:30")) == Instant("2026-06-11T02:30:00Z") }
         {
-          return local.at(Zone.Utc);
+          return local.at(Zone.Utc)
         }
 
         contextual Sorted(names: List<String>): List<String>
           using [Collation]
           verify "v" { (["b", "a"], "en") == ["a", "b"] }
         {
-          return names.sort(name => name, Collation);
+          return names.sort(name => name, Collation)
         }
 
         contextual SortedTwice(names: List<String>): List<String>
           using [Collation]
           verify "v" { (["b", "a"], "en") == ["a", "b"] }
         {
-          return Sorted(Sorted(names));
+          return Sorted(Sorted(names))
         }
 
         pure Positive(n: Integer): Integer
@@ -111,16 +111,16 @@ public sealed partial class CoreLowererTests
           verify "bad" { (0) rejects Bad.NonPositive }
         {
           if (n <= 0) {
-            reject Bad.NonPositive;
+            reject Bad.NonPositive
           }
-          return n;
+          return n
         }
 
         pure Note(text: String): String
           verify "v" { ("a") == "a" emits [Seen.Noted("a")] }
         {
-          emit Seen.Noted(text);
-          return text;
+          emit Seen.Noted(text)
+          return text
         }
 
         pure Calls(n: Integer, text: String): Integer
@@ -128,21 +128,21 @@ public sealed partial class CoreLowererTests
           verify "v" { (1, "a") == 1 }
           verify "bad" { (0, "a") rejects Bad.NonPositive }
         {
-          let noted = Note(text);
-          return Positive(n);
+          let noted = Note(text)
+          return Positive(n)
         }
 
         pure Widened(n: Integer): Integer
           verify "v" { (1) == 2 }
         {
-          let xs = [1, 2];
-          return Total(xs);
+          let xs = [1, 2]
+          return Total(xs)
         }
 
         pure Total(xs: List<Decimal>): Integer
           verify "v" { ([1.5]) == 1 }
         {
-          return xs.Length;
+          return xs.Length
         }
 
         pure Present(o: Option<Integer>): Integer
@@ -150,15 +150,15 @@ public sealed partial class CoreLowererTests
           verify "none" { (None) == 0 }
         {
           if (o != None) {
-            return o + 1;
+            return o + 1
           }
-          return 0;
+          return 0
         }
 
         pure Make(mail: Email): Order
           verify "v" { ("m") is { Items.Length == 1 && Mail.Length == 1 } }
         {
-          return Order { Items: [1], Mail: mail };
+          return Order { Items: [1], Mail: mail }
         }
         """;
 
@@ -255,7 +255,7 @@ public sealed partial class CoreLowererTests
                 SkippedByDaylightSaving => Instant("1999-01-01T00:00:00Z")
                 AmbiguousByDaylightSaving => Instant("1999-01-01T00:00:00Z")
                 v => v
-              };
+              }
             }
             """)).OfType<CoreIntrinsicCall>().Where(call => call.Name == "at"));
         Assert.Equal(new CoreIntrinsicRejection("DaylightSavingFault", CoreCheckFailure.Handled), handled.Rejection);
@@ -328,25 +328,25 @@ public sealed partial class CoreLowererTests
         pure ListIntoAlias(holder: Holder): Decimals
           verify "lands" { (Holder.One) == [1.0] }
         {
-          return holder.Items;
+          return holder.Items
         }
 
         pure OptionIntoAlias(holder: Holder): MaybeDecimals
           verify "lands" { (Holder.One) == Some(1.0) }
         {
-          return holder.Maybe;
+          return holder.Maybe
         }
 
         pure Count(items: Decimals): Integer
           verify "counts" { ([1.0]) == 1 }
         {
-          return items.Length;
+          return items.Length
         }
 
         pure ArgumentIntoAlias(holder: Holder): Integer
           verify "counts" { (Holder.One) == 1 }
         {
-          return Count(holder.Items);
+          return Count(holder.Items)
         }
         """;
 

@@ -28,12 +28,12 @@ public class IncrementalLogicHashTests
           }
         {
           if (x < lo) {
-            return lo;
+            return lo
           }
           if (x > hi) {
-            return hi;
+            return hi
           }
-          return x;
+          return x
         }
         """;
 
@@ -63,7 +63,7 @@ public class IncrementalLogicHashTests
             Bronze => 0
             Silver => Clamp(qty, 0, 10) * 5
             Gold => Clamp(qty, 0, 10) * 10
-          };
+          }
         }
 
         pure ShippingTier(tier: Tier, amount: Integer): Integer
@@ -79,7 +79,7 @@ public class IncrementalLogicHashTests
             (Silver, _) => 10
             (Bronze, >= 100) => 8
             (_, _) => 15
-          };
+          }
         }
 
         pure QuotedBonus(tier: Tier, qty: Integer): Integer
@@ -90,7 +90,7 @@ public class IncrementalLogicHashTests
             (Tier.Silver, -1) rejects QuoteError.NegativeAmount
           }
         {
-          return TierBonus(tier, qty);
+          return TierBonus(tier, qty)
         }
         """;
 
@@ -159,7 +159,7 @@ public class IncrementalLogicHashTests
                 (1, 0) rejects Box.BadB
               }
             {
-              return Box { A: a, B: b };
+              return Box { A: a, B: b }
             }
             """);
         var module = source.Module;
@@ -187,7 +187,7 @@ public class IncrementalLogicHashTests
                 (1) == 1
               }
             {
-              return n;
+              return n
             }
             """);
         Assert.Empty(ErrorSignature(SemanticAnalyzer.Analyze([module]).Diagnostics));
@@ -202,7 +202,7 @@ public class IncrementalLogicHashTests
                 (1) == 1
               }
             {
-              return n;
+              return n
             }
             """);
         AssertIncrementalHashes(module, withoutChecks, "FastParity.Pos.Pos", ["FastParity.Pos.Wrap"]);

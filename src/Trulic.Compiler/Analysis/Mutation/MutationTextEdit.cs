@@ -226,7 +226,7 @@ internal static class StructuralHir
     internal static BoundBlock Block(BlockSyntax block) => new(
         block.Node, null,
         [.. block.Statements.Select(Statement)],
-        block.TrailingExpr is null ? null : Expression(block.TrailingExpr));
+        null);
 
     internal static BoundCheck Check(CheckClauseSyntax check) => new(
         check.Node,
@@ -430,7 +430,7 @@ internal static class StructuralHir
                 return new BoundSome(syntax, null, some.Value is null ? MissingExpr(some.Location) : Expression(some.Value));
             case NoneExpressionSyntax:
                 return new BoundNone(syntax, null);
-            case ConditionalExpressionSyntax conditional:
+            case TernaryExpressionSyntax conditional:
                 return new BoundConditional(
                     syntax, null,
                     conditional.Condition is null ? MissingExpr(conditional.Location) : Expression(conditional.Condition),

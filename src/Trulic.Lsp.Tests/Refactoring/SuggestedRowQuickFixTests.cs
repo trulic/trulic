@@ -35,7 +35,7 @@ public class SuggestedRowQuickFixTests
     {
         var aliasSource = "module M\ntype Item: Integer\n    check value > 0 rejects Bad(\"positive\")"
             + (form == "block" ? "\n    verify \"positive\" {\n        (1) == 1\n    }" : form == "inline" ? " verify \"positive\" { (1) == 1 }" : "") + "\n";
-        var suffix = collision ? "\npure Item(flag: Boolean): Integer\n    verify \"function\" {\n        (false) == 0\n    }\n{\n    return 0;\n}\n" : "";
+        var suffix = collision ? "\npure Item(flag: Boolean): Integer\n    verify \"function\" {\n        (false) == 0\n    }\n{\n    return 0\n}\n" : "";
         var source = (aliasSource + suffix).ReplaceLineEndings(newline);
         aliasSource = aliasSource.ReplaceLineEndings(newline);
         suffix = suffix.ReplaceLineEndings(newline);
@@ -85,9 +85,9 @@ public class SuggestedRowQuickFixTests
             }
         {
             if (n < 0) {
-                return -1;
+                return -1
             }
-            return 1;
+            return 1
         }
 
         """.ReplaceLineEndings("\n");
@@ -179,9 +179,9 @@ public class SuggestedRowQuickFixTests
                 }
             {
                 if (n < 0) {
-                    return -1;
+                    return -1
                 }
-                return 1;
+                return 1
             }
 
             """.ReplaceLineEndings(newline), Apply(source, edit));
@@ -248,9 +248,9 @@ public class SuggestedRowQuickFixTests
             pure Sign(n: Integer): Integer
             {
               if (n < 0) {
-                return -1;
+                return -1
               }
-              return 1;
+              return 1
             }
 
             """.ReplaceLineEndings("\n");
@@ -273,9 +273,9 @@ public class SuggestedRowQuickFixTests
               }
             {
               if (n < 0) {
-                return -1;
+                return -1
               }
-              return 1;
+              return 1
             }
 
             """.ReplaceLineEndings("\n"), Apply(twoSpace, edit));
@@ -299,9 +299,9 @@ public class SuggestedRowQuickFixTests
                 verify "s" { (3) == 1 }
             {
                 if (n < 0) {
-                    return -1;
+                    return -1
                 }
-                return 1;
+                return 1
             }
 
             """.ReplaceLineEndings(newline);
@@ -322,9 +322,9 @@ public class SuggestedRowQuickFixTests
                 }
             {
                 if (n < 0) {
-                    return -1;
+                    return -1
                 }
-                return 1;
+                return 1
             }
 
             """.ReplaceLineEndings(newline), Apply(oneLine, edit));
@@ -377,12 +377,12 @@ public class SuggestedRowQuickFixTests
     [Fact]
     public async Task InlineFunctionWithoutABlock_GetsALocalizedInsertion()
     {
-        const string source = "module M\npure Sign(n: Integer): Integer { if (n < 0) { return -1; } return 1; }\n";
+        const string source = "module M\npure Sign(n: Integer): Integer { if (n < 0) { return -1 } return 1 }\n";
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source, version: 3);
         var action = Assert.Single(await ActionsAsync(workspace, Suggesting));
         var actual = Apply(source, EditOf(action, workspace));
-        Assert.Equal("module M\npure Sign(n: Integer): Integer verify \"Sign\" {\n        (-1000) == ___\n    }\n{ if (n < 0) { return -1; } return 1; }\n", actual);
+        Assert.Equal("module M\npure Sign(n: Integer): Integer verify \"Sign\" {\n        (-1000) == ___\n    }\n{ if (n < 0) { return -1 } return 1 }\n", actual);
         Assert.Empty(Trulic.Compiler.Syntax.TrulicParser.TryParse(actual).Diagnostics);
     }
 
@@ -393,18 +393,18 @@ public class SuggestedRowQuickFixTests
             verify "s" { (3) == 1 }
         {
             if (n < 0) {
-                return -1;
+                return -1
             }
-            return 1;
+            return 1
         }
 
         pure Neg(n: Integer): Integer
             verify "n" { (3) == 3 }
         {
             if (n > 10) {
-                return 10;
+                return 10
             }
-            return n;
+            return n
         }
 
         """.ReplaceLineEndings("\n");
@@ -544,7 +544,7 @@ public class SuggestedRowQuickFixTests
     [Fact]
     public void ExpandingAnInlineBlock_KeepsTheLineBreaksInItsComment()
     {
-        const string source = "module M\r\npure F(n: Integer): Integer\r\n    verify \"f\" { (1) == 1 /* C\r\nD */ }\r\n{ return n; }\r\n";
+        const string source = "module M\r\npure F(n: Integer): Integer\r\n    verify \"f\" { (1) == 1 /* C\r\nD */ }\r\n{ return n }\r\n";
         var module = Trulic.Compiler.Syntax.TrulicParser.TryParse(source).Module!;
 
         var edit = TrulicCodeActionHandler.PlanSuggestedRowEdit(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), module, "F", "(2) == ___", null);

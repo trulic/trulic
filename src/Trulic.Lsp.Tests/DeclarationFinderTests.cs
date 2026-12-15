@@ -16,7 +16,7 @@ public class DeclarationFinderTests
         }
 
         pure CalculateTotal(order: Order): Decimal {
-            return order.Total;
+            return order.Total
         }
         """;
 

@@ -356,7 +356,7 @@ public sealed partial class TypeChecker
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.EffectfulCallInConditionalPosition,
                     $"{host} calls {effect.Description} in {position}, which runs only on some paths; "
-                    + "write the `if` or `match` as a statement, or bind the call with `let` before "
+                    + "write it as an `if` or `match` statement, or bind the call with `let` before "
                     + "the expression, which runs it on every path",
                     DiagnosticSeverity.Error,
                     call.Location));
@@ -408,9 +408,7 @@ public sealed partial class TypeChecker
 
     private static string PositionName(BoundNode parent, BoundNode child) => parent switch
     {
-        BoundConditional cond => cond.Syntax.Kind == SyntaxKind.TernaryExpression
-            ? "a `? :` conditional branch"
-            : "an `if` expression branch",
+        BoundConditional => "a `? :` conditional branch",
         BoundMatch match when match.Arms.Any(arm => ReferenceEquals(arm.Guard, child)) => "a match guard",
         BoundMatch => "a `match` expression arm",
         BoundBinary chain => $"the right operand of `{chain.Operator}`",

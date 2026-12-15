@@ -41,14 +41,14 @@ public sealed class DocsClaimStatesTests : IDisposable
           verify "sampled claim" forall (n) where n > 1 { (n) == n }
           verify "skipped claim" forall (n) where n > 0 { (n) == n }
         {
-          return n;
+          return n
         }
 
         pure Differs(key: @Secret String, label: String): Boolean
           /// Author prose (_[proven]_) is no badge.
           verify "keys" { (key: "sk-live-1", label: "[redacted]") == true }
         {
-          return key != label;
+          return key != label
         }
         """;
 

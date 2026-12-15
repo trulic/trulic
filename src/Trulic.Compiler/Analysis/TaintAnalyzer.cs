@@ -503,13 +503,6 @@ public static class TaintAnalyzer
         if (block.Result is null)
             return;
 
-        if (HirBinder.Unwrap(block.Result) is BoundMatch trailingMatch &&
-            BodyFlow.IsStatementShaped(trailingMatch))
-        {
-            WalkMatchStatement(trailingMatch, isReturnPosition, func, ctx, locals, declaredReturnTags, diagnostics);
-            return;
-        }
-
         WalkExpression(block.Result, func, ctx, locals, declaredReturnTags, diagnostics);
         if (isReturnPosition && declaredReturnTags is not null)
         {
@@ -1203,16 +1196,9 @@ public static class TaintAnalyzer
                 foreach (var arm in match.Arms)
                 {
                     var armScope = ArmScope(matchSubject, arm, ctx, locals);
-                    // A block-bodied arm's value is its trailing expression.
-                    if (HirBinder.Unwrap(arm.Body) is BoundBlock { Form: BoundBlockForm.Block } armBlock)
-                    {
-                        if (armBlock.Result is not null)
-                            tags.UnionWith(InferExpressionTags(armBlock.Result, func, ctx, armScope));
-                    }
-                    else
-                    {
+                    // A braced arm gives no value: its `return` leaves the function.
+                    if (HirBinder.Unwrap(arm.Body) is not BoundBlock { Form: BoundBlockForm.Block })
                         tags.UnionWith(InferExpressionTags(arm.Body, func, ctx, armScope));
-                    }
                 }
                 break;
 
@@ -1482,13 +1468,6 @@ public static class TaintAnalyzer
 
         if (block.Result is null)
             return;
-
-        if (HirBinder.Unwrap(block.Result) is BoundMatch trailingMatch &&
-            BodyFlow.IsStatementShaped(trailingMatch))
-        {
-            CollectMatchStatementReturnTags(trailingMatch, isReturnPosition, func, ctx, locals, output);
-            return;
-        }
 
         if (isReturnPosition)
             output.UnionWith(InferExpressionTags(block.Result, func, ctx, locals));

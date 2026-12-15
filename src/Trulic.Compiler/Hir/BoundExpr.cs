@@ -178,14 +178,14 @@ internal sealed record BoundSome(SyntaxNode Syntax, BoundType? Type, BoundExpr V
 
 internal sealed record BoundNone(SyntaxNode Syntax, BoundType? Type) : BoundExpr(Syntax, Type);
 
-/// <summary>An <c>if</c> expression.</summary>
+/// <summary>A conditional value <c>condition ? whenTrue : whenFalse</c>, written or synthesized.</summary>
 internal sealed record BoundConditional(SyntaxNode Syntax, BoundType? Type, BoundExpr Condition, BoundExpr Then, BoundExpr Else)
     : BoundExpr(Syntax, Type)
 {
-    /// <summary>The unique decision-site location (<c>if</c> for an <c>if</c>-expression, <c>?</c> for a ternary)
-    /// so a leading <c>if</c> inside a ternary condition never shares an outcome key with the outer ternary.</summary>
+    /// <summary>The decision-site location: the <c>?</c> of a written conditional, so a conditional that starts
+    /// the condition of another never shares its outcome key.</summary>
     public SourceLocation DecisionLocation =>
-        !Synthesized && View is Syntax.Views.ConditionalExpressionSyntax conditional
+        !Synthesized && View is Syntax.Views.TernaryExpressionSyntax conditional
             ? conditional.DecisionLocation
             : Location;
 }
@@ -199,7 +199,8 @@ internal sealed record BoundRounded(
     SyntaxNode Syntax, BoundType? Type, BoundExpr Operand, string Mode, int DecimalPlaces, BoundExpr? Increment)
     : BoundExpr(Syntax, Type);
 
-/// <summary>A block in a value position: its statements, then the value it ends with.</summary>
+/// <summary>A block in a value position: its statements, and a <c>Result</c> only for an expression-statement arm
+/// body or a synthesized block. A written brace block gives its value with <c>return</c>.</summary>
 internal sealed record BoundBlock(SyntaxNode Syntax, BoundType? Type, ImmutableArray<BoundStmt> Statements, BoundExpr? Result)
     : BoundExpr(Syntax, Type)
 {

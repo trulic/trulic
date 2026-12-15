@@ -12,10 +12,10 @@ pure IsOpen(status: Status): Boolean
     Pending => return true
     Active => return true
     Closed(reason) => return false
-  };
+  }
 }
 
 pure Close(status: Status): Status
 {
-  return Status.Closed("done");
+  return Status.Closed("done")
 }

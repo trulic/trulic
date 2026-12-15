@@ -20,5 +20,5 @@ contextual IsPastDeadline(deadline: Instant): Boolean
     ("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z") == false
   }
 {
-  return Moment > deadline;
+  return Moment > deadline
 }

@@ -79,15 +79,15 @@ internal static class NativePolicyMutationCatalog
             "pure NeedsCompileDefault(command: String, buildInvocation: Boolean, requestsHelp: Boolean)",
             "buildInvocation: Boolean, requestsHelp: Boolean", "requestsHelp: Boolean, buildInvocation: Boolean",
             "(buildInvocation: Boolean, requestsHelp: Boolean)", "(requestsHelp: Boolean, buildInvocation: Boolean)",
-            Body: new("return command == \"compile\" && buildInvocation && !requestsHelp;",
+            Body: new("return command == \"compile\" && buildInvocation && !requestsHelp",
                 "buildInvocation && !requestsHelp", "requestsHelp && !buildInvocation")),
-        new("NeedsCompileDefault", "BooleanConnectiveSwap", "return command == \"compile\" && buildInvocation && !requestsHelp;",
+        new("NeedsCompileDefault", "BooleanConnectiveSwap", "return command == \"compile\" && buildInvocation && !requestsHelp",
             "command == \"compile\" && buildInvocation && !requestsHelp", "command == \"compile\" && buildInvocation || !requestsHelp", "&&", "||"),
-        new("NeedsCompileDefault", "BooleanConnectiveSwap", "return command == \"compile\" && buildInvocation && !requestsHelp;",
+        new("NeedsCompileDefault", "BooleanConnectiveSwap", "return command == \"compile\" && buildInvocation && !requestsHelp",
             "command == \"compile\" && buildInvocation", "(command == \"compile\" || buildInvocation)", "&&", "||"),
-        new("NeedsCompileDefault", "RelationalSwap", "return command == \"compile\" && buildInvocation && !requestsHelp;",
+        new("NeedsCompileDefault", "RelationalSwap", "return command == \"compile\" && buildInvocation && !requestsHelp",
             "command == \"compile\"", "command != \"compile\"", "==", "!="),
-        new("NeedsCompileDefault", "NegationRemoval", "return command == \"compile\" && buildInvocation && !requestsHelp;",
+        new("NeedsCompileDefault", "NegationRemoval", "return command == \"compile\" && buildInvocation && !requestsHelp",
             "!requestsHelp", "requestsHelp"),
         Arm("ReportKindOf", "\"junit\"", "ReportKind.Junit", "ReportKind.Trx"),
         Arm("ReportKindOf", "\"trx\"", "ReportKind.Trx", "ReportKind.Cobertura"),
@@ -122,13 +122,13 @@ internal static class NativePolicyMutationCatalog
 
     private static readonly NativeMutationSite[] WorstOfSites =
     [
-        new("WorstOf", "RelationalSwap", "return if (SeverityRank(a) >= SeverityRank(b))", "SeverityRank(a) >= SeverityRank(b)", "SeverityRank(a) > SeverityRank(b)", ">=", ">"),
+        new("WorstOf", "RelationalSwap", "return SeverityRank(a) >= SeverityRank(b) ? a : b", "SeverityRank(a) >= SeverityRank(b)", "SeverityRank(a) > SeverityRank(b)", ">=", ">"),
         new("WorstOf", "ParameterTransposition", "pure WorstOf(a: VerificationState, b: VerificationState)",
             "a: VerificationState, b: VerificationState", "b: VerificationState, a: VerificationState",
             "(a: VerificationState, b: VerificationState)", "(b: VerificationState, a: VerificationState)",
-            Body: new("return if (SeverityRank(a) >= SeverityRank(b)) { a } else { b };",
-                "SeverityRank(a) >= SeverityRank(b)) { a } else { b }",
-                "SeverityRank(b) >= SeverityRank(a)) { b } else { a }")),
+            Body: new("return SeverityRank(a) >= SeverityRank(b) ? a : b",
+                "SeverityRank(a) >= SeverityRank(b) ? a : b",
+                "SeverityRank(b) >= SeverityRank(a) ? b : a")),
     ];
 
     private static NativeMutationSite Arm(string function, string pattern, string before, string after) =>

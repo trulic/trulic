@@ -139,7 +139,7 @@ public class TrulicWorkspaceTests
             pure Window(value: String): String
               verify "window" { ("abc") == "abc" }
             {
-              return value.slice("one", 1);
+              return value.slice("one", 1)
             }
             """);
 
@@ -364,7 +364,7 @@ public class TrulicWorkspaceTests
             module Test.Recur
 
             pure Loop(n: Integer): Integer {
-              return Loop(n);
+              return Loop(n)
             }
             """;
 

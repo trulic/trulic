@@ -29,7 +29,7 @@ public class ManifestEmitterTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
 
             pure Triple(n: Integer): Integer
@@ -37,7 +37,7 @@ public class ManifestEmitterTests
                 (3) == 9
               }
             {
-              return n * 3;
+              return n * 3
             }
             """);
 
@@ -58,7 +58,7 @@ public class ManifestEmitterTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -82,7 +82,7 @@ public class ManifestEmitterTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -102,7 +102,7 @@ public class ManifestEmitterTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var config = new Trulic.Compiler.Config.TrulicProjectConfig(
@@ -135,7 +135,7 @@ public class ManifestEmitterTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -166,7 +166,7 @@ public class ManifestEmitterTests
                 (2) <= 5
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -190,7 +190,7 @@ public class ManifestEmitterTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -213,7 +213,7 @@ public class ManifestEmitterTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -246,7 +246,7 @@ public class ManifestEmitterTests
                 (10, 0) rejects DivError.DivByZero
               }
             {
-              return a / b;
+              return a / b
             }
             """);
 
@@ -264,7 +264,7 @@ public class ManifestEmitterTests
 
             pure Double(n: Integer): Integer
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -286,7 +286,7 @@ public class ManifestEmitterTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var module = TrulicParser.Parse("""
@@ -295,7 +295,7 @@ public class ManifestEmitterTests
 
             pure Quadruple(n: Integer): Integer
             {
-              return Double(Double(n));
+              return Double(Double(n))
             }
             """);
 
@@ -316,7 +316,7 @@ public class ManifestEmitterTests
                 (0) == 0
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -352,7 +352,7 @@ public class ManifestEmitterTests
                 () is { X: 0, Y: 0 }
               }
             {
-              return Point { X: 0, Y: 0 };
+              return Point { X: 0, Y: 0 }
             }
             """);
 
@@ -385,7 +385,7 @@ public class ManifestEmitterTests
                 }
               }
             {
-              return Order { Total: 60.00, Items: ["widget"] };
+              return Order { Total: 60.00, Items: ["widget"] }
             }
             """);
 
@@ -421,7 +421,7 @@ public class ManifestEmitterTests
                 }
               }
             {
-              return Bill { Total: 100.00, Guests: 4 };
+              return Bill { Total: 100.00, Guests: 4 }
             }
             """);
 
@@ -455,7 +455,7 @@ public class ManifestEmitterTests
                 }
               }
             {
-              return Order { Current: State.Active, Flag: true };
+              return Order { Current: State.Active, Flag: true }
             }
             """);
 
@@ -494,7 +494,7 @@ public class ManifestEmitterTests
                 }
               }
             {
-              return Order { Current: Status.Active, Reason: "n" };
+              return Order { Current: Status.Active, Reason: "n" }
             }
             """);
 
@@ -571,7 +571,7 @@ public class ManifestEmitterTests
                 }
               }
             {
-              return Invoice { Total: 10.00 };
+              return Invoice { Total: 10.00 }
             }
             """);
 
@@ -594,10 +594,10 @@ public class ManifestEmitterTests
     [InlineData("index", "", "Tags[0] > 0.00", "__value.Tags")]
     [InlineData("call-arg", "", "Tags.contains(Amount)", "__value.Amount")]
     [InlineData("list-literal", "", "[Amount].Length > 0", "__value.Amount")]
-    [InlineData("if-expression", "", "(if (Flag) { Amount } else { 0.00 }) > 1.00", "__value.Amount")]
+    [InlineData("ternary", "", "(Flag ? Amount : 0.00) > 1.00", "__value.Amount")]
     [InlineData("rounded-division", "", "Amount / Count rounded HalfUp to 2 > 1.00", "__value.Count")]
     [InlineData("lambda-body", "", "Tags.filter(x => x > Amount).Length > 0", "__value.Amount")]
-    [InlineData("function-call-arg", "pure Pos(d: Decimal): Boolean { return d > 0.00; }", "Pos(Amount)", "__value.Amount")]
+    [InlineData("function-call-arg", "pure Pos(d: Decimal): Boolean { return d > 0.00 }", "Pos(Amount)", "__value.Amount")]
     [InlineData("construct", "shape Box { Inner: Decimal }", "Box { Inner: Amount }.Inner > 0.00", "__value.Amount")]
     public void Pattern_Predicate_Roots_Members_Across_Expression_Node_Kinds(
         string label, string extraDecls, string predicate, string rootedMember)
@@ -621,7 +621,7 @@ public class ManifestEmitterTests
                 }
               }
             {
-              return Subject { Amount: 10.00, Count: 2, Flag: true, Tags: [1.00] };
+              return Subject { Amount: 10.00, Count: 2, Flag: true, Tags: [1.00] }
             }
             """);
 
@@ -657,8 +657,8 @@ public class ManifestEmitterTests
                   ]
               }
             {
-              emit ItemEvent.Reserved(item.Sku, item.Qty);
-              return item;
+              emit ItemEvent.Reserved(item.Sku, item.Qty)
+              return item
             }
             """);
 
@@ -760,7 +760,7 @@ public class ManifestEmitterTests
                 ("a") > "A" + "B"
               }
             {
-              return x;
+              return x
             }
             """);
 
@@ -792,7 +792,7 @@ public class ManifestEmitterTests
                 (Box { Id: 1 }) == 1
               }
             {
-              return box.Id;
+              return box.Id
             }
             """);
 
@@ -821,7 +821,7 @@ public class ManifestEmitterTests
                 (Box { Id: 1 }, Moment: "2026-01-20T12:00:00Z") == 1
               }
             {
-              return box.Id;
+              return box.Id
             }
             """);
 
@@ -843,7 +843,7 @@ public class ManifestEmitterTests
               using [Collation]
               verify "named" { ("a", Collation: "en") == "a" }
               verify "positional" { ("a", "sv-SE") == "a" }
-            { return value; }
+            { return value }
             """);
         var transitionCode = EmitManifest("""
             module Test.TransitionCollation
@@ -892,7 +892,7 @@ public class ManifestEmitterTests
               verify "lambda" { ("a", "en") == ["a"].map(x => it(x, "de")).join("") }
               verify "predicate" { ("a", "en") is { it("a", "da") == "a" } }
               verify "left out" { ("a", "en") == it("a") }
-            { return value; }
+            { return value }
             """);
 
         foreach (var locale in new[] { "sv-SE", "de", "da" })
@@ -909,7 +909,7 @@ public class ManifestEmitterTests
             contextual Rank(value: String): String
               using [Collation]
               verify "inside" { ("a", "en") == it(it("a", "en"), "de") }
-            { return value; }
+            { return value }
             """);
 
         Assert.Equal(2, Count(nested, "global::Trulic.Runtime.Internal.Verification.VerificationContext.Disposing("));
@@ -942,7 +942,7 @@ public class ManifestEmitterTests
               return match s {
                 Draft => 0
                 _ => -1
-              };
+              }
             }
             """);
         var emitted = CSharpEmitter.Emit(module).ToList();
@@ -1054,7 +1054,7 @@ public class ManifestEmitterTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var app = TrulicParser.Parse("""
@@ -1067,7 +1067,7 @@ public class ManifestEmitterTests
                 (3) == 12
               }
             {
-              return Base(n) * 2;
+              return Base(n) * 2
             }
             """);
         return (lib, app, [lib, app]);

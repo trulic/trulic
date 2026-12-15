@@ -153,7 +153,7 @@ public class PatternFieldRenameGridTests
           return match s {
             Shelf { In: 1, A: 2, Item: 3 } => 1
             _ => 0
-          };
+          }
         }
         """;
 
@@ -217,7 +217,7 @@ public class PatternFieldRenameGridTests
     [Fact]
     public void ASameNamedLocalRecord_IsNotTheImportedOne()
     {
-        const string extra = "\n\nshape Local {\n  A: Integer\n}\n\npure Near(l: Local): Integer {\n  return match l {\n    Local { A: 4 } => 1\n    _ => 0\n  };\n}\n";
+        const string extra = "\n\nshape Local {\n  A: Integer\n}\n\npure Near(l: Local): Integer {\n  return match l {\n    Local { A: 4 } => 1\n    _ => 0\n  }\n}\n";
         AssertCell("return match b {\n    Box { «IN».«A»: 1 } => 1\n    _ => 0\n  };", Field.InnerA, "selective-import", decoy: false, hostExtra: extra);
     }
 
@@ -234,9 +234,9 @@ public class PatternFieldRenameGridTests
     [Fact]
     public void ARename_DoesNotReachASameNamedTypeOfAnotherModule()
     {
-        const string decoyModule = "module Rn.Decoy\n\nshape Inner {\n  A: Integer\n}\n\nshape Box {\n  In: Inner\n}\n\nshape Spare {\n  Z: Integer\n}\n\npure Far(b: Box): Integer {\n  return match b {\n    Box { In.A: 5 } => 1\n    _ => 0\n  };\n}\n";
+        const string decoyModule = "module Rn.Decoy\n\nshape Inner {\n  A: Integer\n}\n\nshape Box {\n  In: Inner\n}\n\nshape Spare {\n  Z: Integer\n}\n\npure Far(b: Box): Integer {\n  return match b {\n    Box { In.A: 5 } => 1\n    _ => 0\n  }\n}\n";
         AssertCell("return match b {\n    Box { «IN».«A»: 1 } => 1\n    _ => 0\n  };", Field.InnerA, "local", decoy: true,
-            hostExtra: "\n\npure Spared(s: Spare): Integer {\n  return s.Z;\n}\n", hostImport: "import Rn.Decoy { Spare }\n\n",
+            hostExtra: "\n\npure Spared(s: Spare): Integer {\n  return s.Z\n}\n", hostImport: "import Rn.Decoy { Spare }\n\n",
             extraDocs: [("file:///decoy.trulic", decoyModule)]);
     }
 
@@ -313,7 +313,7 @@ public class PatternFieldRenameGridTests
     public void AFurtherPatternForm_IsRenamedAtEveryWrittenPlace(string id, string match, string parameter, Field field)
     {
         Assert.False(string.IsNullOrEmpty(id));
-        var extra = $"\n\npure Form({parameter}): Integer {{\n  return {match};\n}}\n";
+        var extra = $"\n\npure Form({parameter}): Integer {{\n  return {match}\n}}\n";
         AssertCell("return 0;", field, "import", decoy: false, hostExtra: extra, ownerExtra: FormsOwner);
     }
 
@@ -346,7 +346,7 @@ public class PatternFieldRenameGridTests
     [MemberData(nameof(GenericPayloadCells))]
     public void AGenericPayloadsField_IsRenamedAtTheInstance(string spelling, Field field, string resolution)
     {
-        var extra = $"\n\npure Form(g: Gen<Box>): Integer {{\n  return match g {{\n    {GenericPayloadSpellings[spelling]} => 1\n    _ => 0\n  }};\n}}\n";
+        var extra = $"\n\npure Form(g: Gen<Box>): Integer {{\n  return match g {{\n    {GenericPayloadSpellings[spelling]} => 1\n    _ => 0\n  }}\n}}\n";
         AssertCell("return 0;", field, resolution, decoy: false, hostExtra: extra, ownerExtra: FormsOwner, selectiveExtra: ", Gen");
     }
 

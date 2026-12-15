@@ -215,7 +215,7 @@ pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
       rejects DaylightSavingFault.AmbiguousByDaylightSaving
   }
 {
-  return local.at(zone);
+  return local.at(zone)
 }
 ```
 

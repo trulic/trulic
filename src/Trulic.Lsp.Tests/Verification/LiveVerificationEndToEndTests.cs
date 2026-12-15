@@ -38,7 +38,7 @@ public class LiveVerificationEndToEndTests
                 (2) == 4
               }
             {
-              return n + 100;
+              return n + 100
             }
             """);
 
@@ -84,7 +84,7 @@ public class LiveVerificationEndToEndTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -115,7 +115,7 @@ public class LiveVerificationEndToEndTests
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -160,7 +160,7 @@ public class LiveVerificationEndToEndTests
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """;
         var cacheRoot = Path.Combine(Path.GetTempPath(), "trulic-lsp-evidence-" + Guid.NewGuid().ToString("N"));
@@ -214,7 +214,7 @@ public class LiveVerificationEndToEndTests
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """;
         var cacheRoot = Path.Combine(Path.GetTempPath(), "trulic-lsp-cache-projection-" + Guid.NewGuid().ToString("N"));
@@ -272,7 +272,7 @@ public class LiveVerificationEndToEndTests
                 (2) == 4
               }
             {
-              return n + 100;
+              return n + 100
             }
             """;
 
@@ -306,7 +306,7 @@ public class LiveVerificationEndToEndTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """;
 

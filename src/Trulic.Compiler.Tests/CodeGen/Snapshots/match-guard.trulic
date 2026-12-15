@@ -15,7 +15,7 @@ pure Pick(a: Boolean, b: Boolean, c: Boolean): Integer
   return match a {
     _ when a && (b || c) => 1
     _ => 0
-  };
+  }
 }
 
 /// #587: a guarded arm cannot close a match — when its guard is false no arm
@@ -34,7 +34,7 @@ pure Veto(n: Boolean, p: Boolean): Integer
     true => 1
     _ when p => 0
     _ => 2
-  };
+  }
 }
 
 pure Route(a: Boolean, b: Boolean): String
@@ -45,13 +45,13 @@ pure Route(a: Boolean, b: Boolean): String
 {
   match a {
     _ when a => {
-      return "first";
+      return "first"
     }
     _ when b => {
-      return "second";
+      return "second"
     }
     _ => {
-      return "none";
+      return "none"
     }
-  };
+  }
 }

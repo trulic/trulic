@@ -68,7 +68,7 @@ public class DocumentationMarkdownEmitterTests
             module Test.Doc
             pure Id(n: Integer): Integer
               verify "identity" forall (n) { (n) == n }
-            { return n; }
+            { return n }
             """;
         var module = TrulicParser.Parse(src);
         var proof = module.Declarations.OfType<FunctionDeclarationSyntax>().Single().ForallBlocks.Single();
@@ -101,7 +101,7 @@ public class DocumentationMarkdownEmitterTests
             """, """
             module App.Core
             import Lib.Crypto
-            pure Digest(d: Bytes): Bytes { return Hash(d); }
+            pure Digest(d: Bytes): Bytes { return Hash(d) }
             """);
         var app = modules.Single(m => m.Name == "App.Core");
 
@@ -254,7 +254,7 @@ public class DocumentationMarkdownEmitterTests
             pure Double(n: Integer): Integer
               verify "positive path" { (2) == 4 }
             {
-              return n + n;
+              return n + n
             }
             """);
         Assert.Contains("### `pure Double`(n: `Integer`): `Integer`", md);
@@ -451,7 +451,7 @@ public class DocumentationMarkdownEmitterTests
             pure FindOne(id: Integer): Option<String>
               verify "miss" { (0) == None }
             {
-              return None;
+              return None
             }
             """);
         Assert.Contains("| `UpdatedAt` | `Option<Instant>` |", md);
@@ -557,7 +557,7 @@ public class DocumentationMarkdownEmitterTests
             pure Identity(n: Integer): Integer
               /// Checks the function.
               verify "identity" { (1) == 1 }
-            { return n; }
+            { return n }
             """);
 
         Assert.Contains("**Example `Standard`** — The standard fixture.", md);
@@ -583,7 +583,7 @@ public class DocumentationMarkdownEmitterTests
               using [Moment]
               verify "stub" { (Order.Sample) == Order.Sample }
             {
-              return order;
+              return order
             }
 
             shape OrderSample {
@@ -620,10 +620,10 @@ public class DocumentationMarkdownEmitterTests
               }
             {
               if (d == 0) {
-                reject MathError.DivideByZero;
+                reject MathError.DivideByZero
               }
-              let w: WireId = i - d;
-              return w;
+              let w: WireId = i - d
+              return w
             }
             """);
         // The whole section, not a line of it: a channel list that drops or
@@ -645,10 +645,10 @@ public class DocumentationMarkdownEmitterTests
                 "```trulic",
                 "{",
                 "    if (d == 0) {",
-                "        reject MathError.DivideByZero;",
+                "        reject MathError.DivideByZero",
                 "    }",
-                "    let w: WireId = i - d;",
-                "    return w;",
+                "    let w: WireId = i - d",
+                "    return w",
                 "}",
                 "```",
                 "",
@@ -725,7 +725,7 @@ public class DocumentationMarkdownEmitterTests
 
             pure Anonymize(input: @PII String): @Public String
             {
-              return "REDACTED";
+              return "REDACTED"
             }
             """);
         // The signature line shows both the parameter's and the return type's
@@ -741,7 +741,7 @@ public class DocumentationMarkdownEmitterTests
 
             pure Identity(x: String): String
             {
-              return x;
+              return x
             }
             """);
         Assert.Contains("`pure Identity`(x: `String`): `String`", md);
@@ -762,7 +762,7 @@ public class DocumentationMarkdownEmitterTests
               check items.Length < 10
                 rejects OrderError.TooManyItems(items.Length + 1, 10)
             {
-              return items;
+              return items
             }
             """);
         Assert.Contains("**Preconditions:**", md);
@@ -785,7 +785,7 @@ public class DocumentationMarkdownEmitterTests
                 rejects OrderError.TooManyItems(items.Length + 1, 10)
                 because "Orders are capped at 10 line items"
             {
-              return items;
+              return items
             }
             """);
         Assert.Contains("Orders are capped at 10 line items", md);
@@ -798,7 +798,7 @@ public class DocumentationMarkdownEmitterTests
             module Test.FuncChecks
 
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b;
+              return a + b
             }
             """);
         Assert.DoesNotContain("**Preconditions:**", md);
@@ -821,7 +821,7 @@ public class DocumentationMarkdownEmitterTests
                 (item, rate) >= 0.0
               }
             {
-              return item * (1.0 - rate);
+              return item * (1.0 - rate)
             }
             """);
 
@@ -849,7 +849,7 @@ public class DocumentationMarkdownEmitterTests
                 () == 0
               }
             {
-              return 0;
+              return 0
             }
             """);
         Assert.Contains("forall (x: Integer)", md);
@@ -867,7 +867,7 @@ public class DocumentationMarkdownEmitterTests
             """
             module Demo.HasFn
 
-            pure Add(a: Integer, b: Integer): Integer { return a + b; }
+            pure Add(a: Integer, b: Integer): Integer { return a + b }
             """);
         Assert.Null(DocRender.Requirements(modules));
     }
@@ -885,7 +885,7 @@ public class DocumentationMarkdownEmitterTests
             pure Double(n: Integer): Integer
               fulfills("REQ-7")
             {
-              return n + n;
+              return n + n
             }
             """,
             """
@@ -933,7 +933,7 @@ public class DocumentationMarkdownEmitterTests
                 (2) == 4
               }
             {
-              return n + n;
+              return n + n
             }
             """);
 
@@ -973,7 +973,7 @@ public class DocumentationMarkdownEmitterTests
                 (2) == 4
               }
             {
-              return n + n;
+              return n + n
             }
 
             union OrderEvent {
@@ -1044,7 +1044,7 @@ public class DocumentationMarkdownEmitterTests
                 (n) == n + n
               }
             {
-              return n + n;
+              return n + n
             }
 
             error PositiveError { NotPositive }
@@ -1135,7 +1135,7 @@ public class DocumentationMarkdownEmitterTests
                 (2) == 4
               }
             {
-              return n + n;
+              return n + n
             }
 
             union OrderEvent {
@@ -1191,7 +1191,7 @@ public class DocumentationMarkdownEmitterTests
             (2) == 4
           }
         {
-          return n + n;
+          return n + n
         }
 
         union OrderEvent {
@@ -1334,7 +1334,7 @@ public class DocumentationMarkdownEmitterTests
             """
             module Demo.Fns
 
-            pure Scrub(x: @PII String): String { return x; }
+            pure Scrub(x: @PII String): String { return x }
             """);
 
         var md = DocRender.TagGovernance(modules);
@@ -1391,7 +1391,7 @@ public class DocumentationMarkdownEmitterTests
             pure Work(): Integer
               fulfills("REQ-42")
             {
-              return 0;
+              return 0
             }
             """);
         var config = new TrulicProjectConfig(
@@ -1417,7 +1417,7 @@ public class DocumentationMarkdownEmitterTests
             pure Work(): Integer
               fulfills("REQ-42")
             {
-              return 0;
+              return 0
             }
             """);
         var config = new TrulicProjectConfig(
@@ -1445,7 +1445,7 @@ public class DocumentationMarkdownEmitterTests
             pure Work(): Integer
               fulfills("ad-hoc reason")
             {
-              return 0;
+              return 0
             }
             """);
 
@@ -2126,7 +2126,7 @@ public class DocumentationMarkdownEmitterTests
                 ("C:\\dir") == "C:\\dir"
               }
             {
-              return p;
+              return p
             }
             """)[0]);
 

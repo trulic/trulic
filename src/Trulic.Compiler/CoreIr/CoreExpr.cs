@@ -254,7 +254,10 @@ internal sealed record CoreSome(CoreOrigin Origin, BoundType? Type, CoreExpr Val
 
 internal sealed record CoreNone(CoreOrigin Origin, BoundType? Type) : CoreExpr(Origin, Type);
 
-internal sealed record CoreConditional(CoreOrigin Origin, BoundType? Type, CoreExpr Condition, CoreExpr Then, CoreExpr Else)
+/// <summary><c>condition ? whenTrue : whenFalse</c>. <see cref="DecisionLocation"/> keys its branch site, apart from
+/// the origin, so a guard or check that is a conditional keeps its own site.</summary>
+internal sealed record CoreConditional(
+    CoreOrigin Origin, BoundType? Type, CoreExpr Condition, CoreExpr Then, CoreExpr Else, SourceLocation DecisionLocation)
     : CoreExpr(Origin, Type);
 
 internal sealed record CoreLambda(CoreOrigin Origin, BoundType? Type, CoreLocal Parameter, CoreExpr Body) : CoreExpr(Origin, Type);

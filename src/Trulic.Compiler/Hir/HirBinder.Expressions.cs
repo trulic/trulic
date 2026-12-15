@@ -321,7 +321,7 @@ internal sealed partial class HirBinder
                 return new BoundSome(syntax, type, somePat.Value is null ? MissingExpr(somePat.Location) : BindExpr(somePat.Value));
             case NoneExpressionSyntax or NonePatternSyntax:
                 return new BoundNone(syntax, type);
-            case ConditionalExpressionSyntax conditional:
+            case TernaryExpressionSyntax conditional:
                 return new BoundConditional(
                     syntax, type,
                     conditional.Condition is null ? MissingExpr(conditional.Location) : BindExpr(conditional.Condition),
@@ -719,7 +719,7 @@ internal sealed partial class HirBinder
     private BoundBlock BindBlockCore(BlockSyntax block, BoundType? type) => new(
         block.Node, type,
         [.. block.Statements.Select(BindStatement)],
-        block.TrailingExpr is null ? null : BindExpr(block.TrailingExpr));
+        null);
 
     private BoundStmt BindStatement(SyntaxView statement) => Register<BoundStmt>(statement switch
     {

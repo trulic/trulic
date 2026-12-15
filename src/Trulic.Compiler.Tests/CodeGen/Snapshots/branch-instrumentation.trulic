@@ -12,13 +12,13 @@ pure Classify(n: Integer): String
   }
 {
   if (n < 0) {
-    return "negative";
+    return "negative"
   }
 
   return match n {
     >= 10 => "big"
     _ => "small"
-  };
+  }
 }
 
 pure Bucket(n: Integer): Integer
@@ -32,5 +32,5 @@ pure Bucket(n: Integer): Integer
     (0) => 0
     (1) => 1
     (_) => -1
-  };
+  }
 }

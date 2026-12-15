@@ -33,7 +33,7 @@ public class FieldNameAnalyzerTests
 
     private static string Copy(string update) => $$"""
         pure F(i: Item): Item {
-          return i with { {{update}} };
+          return i with { {{update}} }
         }
         """;
 
@@ -49,7 +49,7 @@ public class FieldNameAnalyzerTests
     [InlineData("Lines[0]: Inner { A: 1, B: 2 }, Lines[1].A: 2")]
     [InlineData("Lines[0]: Inner { A: 1, B: 2 }, Lines[1]: Inner { A: 1, B: 2 }")]
     [InlineData("Lines[i.Qty].A: 1, Lines[i.Qty + 0].A: 2")]
-    [InlineData("Lines[if (i.Qty > 0) { 0 } else { 1 }].A: 1, Lines[if (i.Qty > 0) { 1 } else { 0 }].A: 2")]
+    [InlineData("Lines[i.Qty > 0 ? 0 : 1].A: 1, Lines[i.Qty > 0 ? 1 : 0].A: 2")]
     public void PathsThatSetDifferentFields_AreNoRepeat(string update)
     {
         Assert.Empty(FieldDiagnostics(Copy(update)));
@@ -96,7 +96,7 @@ public class FieldNameAnalyzerTests
     [InlineData("shape Box {\n  I: Item\n\n  example Ex {\n    I.Qty: 1\n  }\n}",
         "Example 'Ex' sets 'I.Qty', a path; it builds the record, so it sets each field whole.",
         "write 'I: { Qty: … }' (the short form sets 'I' whole); only a `with` sets a field through a path", 17, 5)]
-    [InlineData("pure G(): Item {\n  return Item { Qty: 1, In: Inner { A: 1, B: 2 }, In.A: 3, Lines: [] };\n}",
+    [InlineData("pure G(): Item {\n  return Item { Qty: 1, In: Inner { A: 1, B: 2 }, In.A: 3, Lines: [] }\n}",
         "This construction sets 'In.A', a path; it builds the record, so it sets each field whole.",
         "write 'In: { A: … }' (the short form sets 'In' whole); only a `with` sets a field through a path", 14, 51)]
     [InlineData("shape Box {\n  N: Integer\n  In: Inner\n\n  transitions {\n    init { N: 0, In.O.A: 1 }\n  }\n}",
@@ -127,7 +127,7 @@ public class FieldNameAnalyzerTests
     /// once: the list's own rule names it, with its "did you mean", and no
     /// path error stands beside it. `self.` keeps its own help.</summary>
     [Theory]
-    [InlineData("pure G(): Item {\n  return Item { Qty: 1, In: Inner { A: 1, B: 2 }, Lines: [], Inn.A: 3 };\n}",
+    [InlineData("pure G(): Item {\n  return Item { Qty: 1, In: Inner { A: 1, B: 2 }, Lines: [], Inn.A: 3 }\n}",
         "TRULIC2010 (14,62) Field 'Inn' does not exist on 'Item'.")]
     [InlineData("shape Box {\n  N: Integer\n\n  example Ex {\n    N: 1\n    Zz.A: 1\n  }\n}",
         "TRULIC2010 (18,5) Example 'Ex' assigns unknown field 'Zz' on shape 'Box'")]
@@ -144,7 +144,7 @@ public class FieldNameAnalyzerTests
     public void SelfInAConstruction_KeepsItsHelp()
     {
         var diagnostic = Assert.Single(FieldDiagnostics(
-            "pure G(): Item {\n  return Item { self.Qty: 1, In: Inner { A: 1, B: 2 }, Lines: [] };\n}"));
+            "pure G(): Item {\n  return Item { self.Qty: 1, In: Inner { A: 1, B: 2 }, Lines: [] }\n}"));
 
         Assert.Equal("Field 'self' does not exist on 'Item'.", diagnostic.Message);
         Assert.Equal("a list of fields names the field itself: write `Qty: …` without `self.`", diagnostic.Help);
@@ -158,14 +158,14 @@ public class FieldNameAnalyzerTests
     {
         Assert.Equal(
             ["TRULIC2157 (14,10) `{ … }` builds a shape or an entity, and this slot is `Map<String, Decimal>`: write the type before the brace, `Name { … }`"],
-            Errors("pure Spend(): Map<String, Decimal> {\n  return { Region.North: 1.0 };\n}"));
+            Errors("pure Spend(): Map<String, Decimal> {\n  return { Region.North: 1.0 }\n}"));
     }
 
     /// <summary>A known head with a tail the field does not declare is the
     /// path's error in every list that builds: the remedy is to set the head
     /// whole, whatever the tail names.</summary>
     [Theory]
-    [InlineData("pure G(): Item {\n  return Item { Qty: 1, In.Zz: 1, Lines: [] };\n}",
+    [InlineData("pure G(): Item {\n  return Item { Qty: 1, In.Zz: 1, Lines: [] }\n}",
         "TRULIC2010 (14,25) This construction sets 'In.Zz', a path; it builds the record, so it sets each field whole.")]
     [InlineData("shape Box {\n  I: Item\n\n  example Ex {\n    I.Zz: 1\n  }\n}",
         "TRULIC2010 (17,5) Example 'Ex' sets 'I.Zz', a path; it builds the record, so it sets each field whole.")]
@@ -183,19 +183,19 @@ public class FieldNameAnalyzerTests
     /// payload's unknown field, and a field set whole and through a path is
     /// the path's one error.</summary>
     [Theory]
-    [InlineData("pure Make(): Status {\n  return Status.Held { H.A: 1 };\n}",
+    [InlineData("pure Make(): Status {\n  return Status.Held { H.A: 1 }\n}",
         new[] { "TRULIC2010 (22,24) This construction sets 'H.A', a path; it builds the record, so it sets each field whole." })]
-    [InlineData("pure Make(): Status {\n  return Status.Pair { H.A: 1 };\n}",
+    [InlineData("pure Make(): Status {\n  return Status.Pair { H.A: 1 }\n}",
         new[] { "TRULIC2070 (22,10) Variant 'Status.Pair' construction is missing field 'N'.",
             "TRULIC2010 (22,24) This construction sets 'H.A', a path; it builds the record, so it sets each field whole." })]
-    [InlineData("pure Make(): Status {\n  return Status.Held { Hx.A: 1 };\n}",
+    [InlineData("pure Make(): Status {\n  return Status.Held { Hx.A: 1 }\n}",
         new[] { "TRULIC2070 (22,10) Variant 'Status.Held' construction is missing field 'H'.",
             "TRULIC2070 (22,24) Variant 'Status.Held' has no field 'Hx'. Declared fields: H." })]
-    [InlineData("pure Make(): Status {\n  return Status.Held { H.Zz: 1 };\n}",
+    [InlineData("pure Make(): Status {\n  return Status.Held { H.Zz: 1 }\n}",
         new[] { "TRULIC2010 (22,24) This construction sets 'H.Zz', a path; it builds the record, so it sets each field whole." })]
-    [InlineData("pure Make(): Status {\n  return Status.Held { H: Inner { A: 1, B: 2 }, H.A: 1 };\n}",
+    [InlineData("pure Make(): Status {\n  return Status.Held { H: Inner { A: 1, B: 2 }, H.A: 1 }\n}",
         new[] { "TRULIC2010 (22,49) This construction sets 'H.A', a path; it builds the record, so it sets each field whole." })]
-    [InlineData("pure Check(n: Integer): Integer\n  rejects E\n{\n  if (n < 0) {\n    reject E.Bad { In.A: 1, Code: 1 };\n  }\n  return n;\n}",
+    [InlineData("pure Check(n: Integer): Integer\n  rejects E\n{\n  if (n < 0) {\n    reject E.Bad { In.A: 1, Code: 1 }\n  }\n  return n\n}",
         new[] { "TRULIC2010 (25,20) This construction sets 'In.A', a path; it builds the record, so it sets each field whole." })]
     [InlineData("shape M {\n  S: Status\n\n  transitions on S {\n    Go: Done => Held { H.A: 1 }\n  }\n}",
         new[] { "TRULIC2010 (25,24) This construction sets 'H.A', a path; it builds the record, so it sets each field whole." })]
@@ -212,7 +212,7 @@ public class FieldNameAnalyzerTests
     {
         Assert.Empty(
             Errors(Payloads + "shape Wrap {\n  S: Status\n}\n"
-                + "pure One(w: Wrap): Boolean {\n  return match w {\n    Wrap { S: Status.Held { H.A: 1 } } => true\n    _ => false\n  };\n}"));
+                + "pure One(w: Wrap): Boolean {\n  return match w {\n    Wrap { S: Status.Held { H.A: 1 } } => true\n    _ => false\n  }\n}"));
     }
 
     /// <summary>The value of a payload path is typed at the field at its
@@ -223,13 +223,13 @@ public class FieldNameAnalyzerTests
     {
         Assert.Equal(
             ["TRULIC2010 (18,24) This construction sets 'I.In', a path; it builds the record, so it sets each field whole."],
-            Errors("union Status {\n  Held(I: Item)\n  Done\n}\npure Make(): Status {\n  return Status.Held { I.In: { A: 1, B: 2 } };\n}"));
+            Errors("union Status {\n  Held(I: Item)\n  Done\n}\npure Make(): Status {\n  return Status.Held { I.In: { A: 1, B: 2 } }\n}"));
     }
 
     /// <summary>The short form sets a record whole; a head of another type
     /// is set whole with a value of its type.</summary>
     [Theory]
-    [InlineData("union Status {\n  Done\n  Open\n}\nshape Box {\n  N: Integer\n  St: Status\n}\npure G(): Box {\n  return Box { N.X: 1, St.Done: 1 };\n}",
+    [InlineData("union Status {\n  Done\n  Open\n}\nshape Box {\n  N: Integer\n  St: Status\n}\npure G(): Box {\n  return Box { N.X: 1, St.Done: 1 }\n}",
         new[] { "set 'N' whole: write 'N: …'", "set 'St' whole: write 'St: …'" })]
     [InlineData("shape Box {\n  N: Integer\n\n  example Ex {\n    N.X: 1\n  }\n}",
         new[] { "set 'N' whole: write 'N: …'" })]
@@ -248,7 +248,7 @@ public class FieldNameAnalyzerTests
                 "TRULIC2010 (14,25) This construction sets 'In.A', a path; it builds the record, so it sets each field whole.",
                 "TRULIC2010 (14,34) This construction sets 'In.A', a path; it builds the record, so it sets each field whole.",
             ],
-            Errors("pure G(): Item {\n  return Item { Qty: 1, In.A: 1, In.A: 2, Lines: [] };\n}"));
+            Errors("pure G(): Item {\n  return Item { Qty: 1, In.A: 1, In.A: 2, Lines: [] }\n}"));
     }
 
     /// <summary>A path's value fills the field at the end of the path, so a
@@ -256,7 +256,7 @@ public class FieldNameAnalyzerTests
     [Theory]
     [InlineData("shape Box {\n  I: Item\n\n  example Ex {\n    I.In: { A: 1, B: 2 }\n  }\n}",
         "TRULIC2010 (17,5) Example 'Ex' sets 'I.In', a path; it builds the record, so it sets each field whole.")]
-    [InlineData("shape Box {\n  I: Item\n}\npure G(): Box {\n  return Box { I.In: { A: 1, B: 2 } };\n}",
+    [InlineData("shape Box {\n  I: Item\n}\npure G(): Box {\n  return Box { I.In: { A: 1, B: 2 } }\n}",
         "TRULIC2010 (17,16) This construction sets 'I.In', a path; it builds the record, so it sets each field whole.")]
     [InlineData("shape Point {\n  X: Integer\n}\nshape Outer {\n  O: Point\n  B: Integer\n}\nshape Box {\n  N: Integer\n  In: Outer\n\n  transitions {\n    init { N: 0, In.O: { X: 1 } }\n  }\n}",
         "TRULIC2010 (25,18) The `init` of this `transitions` block sets 'In.O', a path; it builds the record, so it sets each field whole.")]
@@ -282,12 +282,12 @@ public class FieldNameAnalyzerTests
               }
             {
               if (n < 0) {
-                reject E.Bad { In: Inner { A: 1, B: 2 } };
+                reject E.Bad { In: Inner { A: 1, B: 2 } }
               }
               return match Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] } {
                 Item { In.A: 1 } => Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] }
                 _ => Item { Qty: 0, In: Inner { A: 1, B: 2 }, Lines: [] }
-              };
+              }
             }
             """));
     }
@@ -301,7 +301,7 @@ public class FieldNameAnalyzerTests
             pure G(n: Integer): Item
               verify "v" { (1) is { Qty: > 0, Qty: < 5 } }
             {
-              return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] };
+              return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] }
             }
             """));
 
@@ -320,7 +320,7 @@ public class FieldNameAnalyzerTests
             pure G(n: Integer): Item
               verify "v" { (1) is { {{item}} } }
             {
-              return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] };
+              return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] }
             }
             """));
     }
@@ -337,7 +337,7 @@ public class FieldNameAnalyzerTests
             pure G(n: Integer): Item
               verify "v" { (1) is { {{item}} } }
             {
-              return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] };
+              return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] }
             }
             """));
 
@@ -358,7 +358,7 @@ public class FieldNameAnalyzerTests
             pure Anyone(): Named
               verify "v" { () is { Text: "x" } }
             {
-              return Person { Name: "a" };
+              return Person { Name: "a" }
             }
             """));
 
@@ -370,11 +370,11 @@ public class FieldNameAnalyzerTests
     /// reads only a member the binder types there, and a <c>with</c> sets
     /// nothing there. A list behind an alias indexes as the list does.</summary>
     [Theory]
-    [InlineData("pure G(n: Integer): Item\n  verify \"v\" { (1) is { Lines.Lenght: 0 } }\n{\n  return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] };\n}",
+    [InlineData("pure G(n: Integer): Item\n  verify \"v\" { (1) is { Lines.Lenght: 0 } }\n{\n  return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] }\n}",
         "'List<Inner>' has no member 'Lenght'.", "did you mean `Length`?")]
-    [InlineData("pure G(i: Item): Item {\n  return i with { Lines.Length: 0 };\n}",
+    [InlineData("pure G(i: Item): Item {\n  return i with { Lines.Length: 0 }\n}",
         "'List<Inner>' has no field 'Length' to set.", "a built-in value has no fields: set it whole, `Lines: …`")]
-    [InlineData("type Rows: List<Inner>\nshape Held {\n  Rows: Rows\n}\npure G(h: Held): Held {\n  return h with { Rows[0].Zed: 1 };\n}",
+    [InlineData("type Rows: List<Inner>\nshape Held {\n  Rows: Rows\n}\npure G(h: Held): Held {\n  return h with { Rows[0].Zed: 1 }\n}",
         "Field 'Zed' does not exist on 'Inner'.", "'Inner' declares `A`, `B`")]
     public void APathIntoABuiltInValue_ReadsOnlyItsMembers(string declarations, string message, string help)
     {
@@ -390,11 +390,11 @@ public class FieldNameAnalyzerTests
     /// that reads it off the whole value is refused before the host refuses
     /// it.</summary>
     [Theory]
-    [InlineData("union Pick {\n  One(Who: String)\n  Two\n}\npure G(): Pick\n  verify \"v\" { () is { Who: \"ab\" } }\n{\n  return Pick.One(\"ab\");\n}",
+    [InlineData("union Pick {\n  One(Who: String)\n  Two\n}\npure G(): Pick\n  verify \"v\" { () is { Who: \"ab\" } }\n{\n  return Pick.One(\"ab\")\n}",
         "'Pick' has no member 'Who'.", "`Who` belongs to the case `One`, not to every 'Pick': compare the value whole, `== Pick.One(…)`")]
-    [InlineData("type Choice: Pick\nunion Pick {\n  One(Who: String)\n  Two\n}\npure G(): Choice\n  verify \"v\" { () is { Who: \"ab\" } }\n{\n  return Pick.One(\"ab\");\n}",
+    [InlineData("type Choice: Pick\nunion Pick {\n  One(Who: String)\n  Two\n}\npure G(): Choice\n  verify \"v\" { () is { Who: \"ab\" } }\n{\n  return Pick.One(\"ab\")\n}",
         "'Choice' has no member 'Who'.", "`Who` belongs to the case `One`, not to every 'Choice': compare the value whole, `== Choice.One(…)`")]
-    [InlineData("enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n  verify \"v\" { () is { Light: true } }\n{\n  return Shade.Light;\n}",
+    [InlineData("enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n  verify \"v\" { () is { Light: true } }\n{\n  return Shade.Light\n}",
         "'Shade' has no member 'Light'.", "a 'Shade' value is one of its cases and has no member a path can read; compare it whole, or `match` on its cases")]
     public void APathOffAWholeUnionOrEnum_IsRefused(string declarations, string message, string help)
     {
@@ -409,9 +409,9 @@ public class FieldNameAnalyzerTests
     /// an alias over a union or an enum reads its base through <c>Value</c>
     /// (§3.3.1), whose own members are judged in turn.</summary>
     [Theory]
-    [InlineData("enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n  verify \"v\" { () is { Text: \"Light\" } }\n{\n  return Shade.Light;\n}")]
-    [InlineData("enum Shade {\n  Light\n  Dark\n}\ntype Tone: Shade\npure G(): Tone\n  verify \"v\" { () is { Value.Text: \"Light\" } }\n{\n  return Shade.Light;\n}")]
-    [InlineData("union Pick {\n  One(Who: String)\n  Two\n}\ntype Choice: Pick\npure G(): Choice\n  verify \"v\" { () is { Value: Pick.One(\"ab\") } }\n{\n  return Pick.One(\"ab\");\n}")]
+    [InlineData("enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n  verify \"v\" { () is { Text: \"Light\" } }\n{\n  return Shade.Light\n}")]
+    [InlineData("enum Shade {\n  Light\n  Dark\n}\ntype Tone: Shade\npure G(): Tone\n  verify \"v\" { () is { Value.Text: \"Light\" } }\n{\n  return Shade.Light\n}")]
+    [InlineData("union Pick {\n  One(Who: String)\n  Two\n}\ntype Choice: Pick\npure G(): Choice\n  verify \"v\" { () is { Value: Pick.One(\"ab\") } }\n{\n  return Pick.One(\"ab\")\n}")]
     public void TextOrValueOffAWholeValue_IsNoRefusal(string declarations) =>
         Assert.Empty(FieldDiagnostics(declarations));
 
@@ -422,13 +422,13 @@ public class FieldNameAnalyzerTests
         Assert.Equal(
             "'Pick' has no member 'Who'.",
             Assert.Single(FieldDiagnostics(
-                "union Pick {\n  One(Who: String)\n  Two\n}\ntype Choice: Pick\npure G(): Choice\n  verify \"v\" { () is { Value.Who: \"ab\" } }\n{\n  return Pick.One(\"ab\");\n}")).Message);
+                "union Pick {\n  One(Who: String)\n  Two\n}\ntype Choice: Pick\npure G(): Choice\n  verify \"v\" { () is { Value.Who: \"ab\" } }\n{\n  return Pick.One(\"ab\")\n}")).Message);
 
     /// <summary>A <c>with</c> over a built-in value itself is refused once,
     /// by the type checker.</summary>
     [Fact]
     public void AWithOverABuiltInValue_IsRefusedOnce() =>
-        Assert.Single(FieldDiagnostics("pure G(s: String): String {\n  return s with { Length: 1 };\n}"));
+        Assert.Single(FieldDiagnostics("pure G(s: String): String {\n  return s with { Length: 1 }\n}"));
 
     /// <summary>The payload a <c>rejects</c> row expects builds nothing: its
     /// repeat is named, not set.</summary>
@@ -445,9 +445,9 @@ public class FieldNameAnalyzerTests
               verify "v" { (-1) rejects E.Bad { Code: 1, Code: 2 } }
             {
               if (n < 0) {
-                reject E.Bad { Code: 1, Why: "neg" };
+                reject E.Bad { Code: 1, Why: "neg" }
               }
-              return n;
+              return n
             }
             """));
 
@@ -469,9 +469,9 @@ public class FieldNameAnalyzerTests
         ("BoundVariant.Fields", "union U1 {\n  A(@Level(N: 1, N: 2) X: Integer)\n}"),
         ("BoundTraitDecl.Fields", "trait T1 {\n  @Level(N: 1, N: 2)\n  X: Integer\n}"),
         ("BoundTagDecl.Fields", "tag Other {\n  @Level(N: 1, N: 2)\n  X: Integer\n}"),
-        ("BoundFunctionDecl.Parameters", "pure P1(n: @Level(N: 1, N: 2) Integer): Integer {\n  return n;\n}"),
-        ("BoundFunctionDecl.ReturnTags", "pure P2(n: Integer): @Level(N: 1, N: 2) Integer {\n  return n;\n}"),
-        ("BoundExpectation.TaggedWith", "pure P3(n: Integer): Integer\n  verify \"v\" { (1) is 1 tagged [@Level(N: 1, N: 2)] }\n{\n  return n;\n}"),
+        ("BoundFunctionDecl.Parameters", "pure P1(n: @Level(N: 1, N: 2) Integer): Integer {\n  return n\n}"),
+        ("BoundFunctionDecl.ReturnTags", "pure P2(n: Integer): @Level(N: 1, N: 2) Integer {\n  return n\n}"),
+        ("BoundExpectation.TaggedWith", "pure P3(n: Integer): Integer\n  verify \"v\" { (1) is 1 tagged [@Level(N: 1, N: 2)] }\n{\n  return n\n}"),
         ("BoundTransitionEntry.Parameters", "union St {\n  Draft\n  Done\n}\n\nshape H1 {\n  Status: St\n\n  transitions on Status {\n    Go(a: @Level(N: 1, N: 2) Integer) { Draft => Done }\n  }\n}"),
     ];
 
@@ -532,7 +532,7 @@ public class FieldNameAnalyzerTests
     {
         Assert.Empty(FieldDiagnostics("""
             pure M(n: Integer): Map<String, Integer> {
-              return Map<String, Integer> { "a": n, "a": 2 };
+              return Map<String, Integer> { "a": n, "a": 2 }
             }
             """));
     }

@@ -173,18 +173,9 @@ internal static class GuardFlow
         _ => null,
     };
 
-    private static bool Diverges(BoundBlock block)
-    {
-        if (block.Result is not null || block.Statements.Length == 0)
-            return false;
-
-        return block.Statements[^1] switch
-        {
-            BoundReturn or BoundReject => true,
-            BoundIf { Else: { } elseBlock } ifs => Diverges(ifs.Then) && Diverges(elseBlock),
-            _ => false,
-        };
-    }
+    /// <summary>Whether every path through <paramref name="block"/> returns or rejects.</summary>
+    private static bool Diverges(BoundBlock block) =>
+        block.Result is null && Lowering.BodyFlow.FallOff(block, hir: null) is null;
 
     private static IEnumerable<string> PatternBoundNames(BoundPattern pattern)
     {

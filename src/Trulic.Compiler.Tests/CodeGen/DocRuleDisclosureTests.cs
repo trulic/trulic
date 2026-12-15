@@ -183,105 +183,105 @@ public partial class DocRuleDisclosureTests
             string Indented(string text, string by) => text.Replace("\n", "\n" + by);
             return form switch
             {
-                Form.Formula => ($"return 1 + {Indented(match, "  ")};", _ => Formula(hidesName ? Hidden : Shown($"1 + ({match})"))),
-                Form.Conditional => ($"return x > 0 ? {Indented(match, "  ")} : 2;",
+                Form.Formula => ($"return 1 + {Indented(match, "  ")}", _ => Formula(hidesName ? Hidden : Shown($"1 + ({match})"))),
+                Form.Conditional => ($"return x > 0 ? {Indented(match, "  ")} : 2",
                     at => Conditional(at, Shown("x > 0"), hidesName ? Hidden : Shown(match), Shown("2"))),
-                Form.Table => ($"return table (x) {{\n    (1) => {Indented(match, "    ")}\n    (_) => 2\n  }};",
+                Form.Table => ($"return table (x) {{\n    (1) => {Indented(match, "    ")}\n    (_) => 2\n  }}",
                     at => Table(at, (Shown("1"), hidesName ? Hidden : Shown(match)), (Shown("_"), Shown("2")))),
-                Form.Cases => ($"return {Indented(match, "  ")};",
+                Form.Cases => ($"return {Indented(match, "  ")}",
                     at => Cases(at, Shown(subject), (Shown(written), hidesName ? Hidden : Shown("m == 9137"), Shown("1")), (Shown("_"), null, Shown("0")))),
-                _ => ($"let r = {Indented(match, "  ")};\n  return r;",
-                    _ => Source(hidesName ? Hidden : Shown($"{{\n    let r = {Indented(match, "    ")};\n    return r;\n}}"))),
+                _ => ($"let r = {Indented(match, "  ")}\n  return r",
+                    _ => Source(hidesName ? Hidden : Shown($"{{\n    let r = {Indented(match, "    ")}\n    return r\n}}"))),
             };
         }
         if (Call(protection) is var (call, shown))
             return form switch
             {
-                Form.Formula => ($"return {call} + 1;", _ => Formula(Shown($"{shown} + 1"))),
-                Form.Conditional => ($"return x > 0 ? {call} : 2;",
+                Form.Formula => ($"return {call} + 1", _ => Formula(Shown($"{shown} + 1"))),
+                Form.Conditional => ($"return x > 0 ? {call} : 2",
                     at => Conditional(at, Shown("x > 0"), Shown(shown), Shown("2"))),
-                Form.Table => ($"return table (x) {{\n    (1) => {call}\n    (_) => 2\n  }};",
+                Form.Table => ($"return table (x) {{\n    (1) => {call}\n    (_) => 2\n  }}",
                     at => Table(at, (Shown("1"), Shown(shown)), (Shown("_"), Shown("2")))),
-                Form.Cases => ($"return match x {{\n    1 => {call}\n    _ => 2\n  }};",
+                Form.Cases => ($"return match x {{\n    1 => {call}\n    _ => 2\n  }}",
                     at => Cases(at, Shown("x"), (Shown("1"), null, Shown(shown)), (Shown("_"), null, Shown("2")))),
-                _ => ($"let c = {call};\n  return c;", _ => Source(Shown($"{{\n    let c = {shown};\n    return c;\n}}"))),
+                _ => ($"let c = {call}\n  return c", _ => Source(Shown($"{{\n    let c = {shown}\n    return c\n}}"))),
             };
         if (protection == Protection.ConstructedSubject)
             return form switch
             {
-                Form.Formula => ("return 1 + match Payment.Card(9137) {\n    _ => 1\n  };",
+                Form.Formula => ("return 1 + match Payment.Card(9137) {\n    _ => 1\n  }",
                     _ => Formula(Shown("1 + (match Payment.Card([redacted]) {\n    _ => 1\n})"))),
-                Form.Conditional => ("return x > 0 ? match Payment.Card(9137) {\n    _ => 1\n  } : 2;",
+                Form.Conditional => ("return x > 0 ? match Payment.Card(9137) {\n    _ => 1\n  } : 2",
                     at => Conditional(at, Shown("x > 0"), Shown("match Payment.Card([redacted]) {\n    _ => 1\n}"), Shown("2"))),
-                Form.Table => ("return table (x) {\n    (1) => match Payment.Card(9137) {\n      _ => 1\n    }\n    (_) => 2\n  };",
+                Form.Table => ("return table (x) {\n    (1) => match Payment.Card(9137) {\n      _ => 1\n    }\n    (_) => 2\n  }",
                     at => Table(at, (Shown("1"), Shown("match Payment.Card([redacted]) {\n    _ => 1\n}")), (Shown("_"), Shown("2")))),
-                Form.Cases => ("return match Payment.Card(9137) {\n    _ => 1\n  };",
+                Form.Cases => ("return match Payment.Card(9137) {\n    _ => 1\n  }",
                     at => Cases(at, Shown("Payment.Card([redacted])"), (Shown("_"), null, Shown("1")))),
-                _ => ("let r = match Payment.Card(9137) {\n    _ => 1\n  };\n  return r;",
-                    _ => Source(Shown("{\n    let r = match Payment.Card([redacted]) {\n        _ => 1\n    };\n    return r;\n}"))),
+                _ => ("let r = match Payment.Card(9137) {\n    _ => 1\n  }\n  return r",
+                    _ => Source(Shown("{\n    let r = match Payment.Card([redacted]) {\n        _ => 1\n    }\n    return r\n}"))),
             };
         if (IsInput(protection))
             return form switch
             {
-                Form.Formula => ("return x == 9137;", _ => Formula(hides ? Hidden : Shown("x == 9137"))),
-                Form.Conditional => ("return x == 9137 ? 1 : 2;",
+                Form.Formula => ("return x == 9137", _ => Formula(hides ? Hidden : Shown("x == 9137"))),
+                Form.Conditional => ("return x == 9137 ? 1 : 2",
                     at => Conditional(at, hides ? Hidden : Shown("x == 9137"), Shown("1"), Shown("2"))),
-                Form.Table => ("return table (x) {\n    (9137) => 1\n    (_) => 2\n  };",
+                Form.Table => ("return table (x) {\n    (9137) => 1\n    (_) => 2\n  }",
                     at => Table(at, (hides ? Hidden : Shown("9137"), Shown("1")), (Shown("_"), Shown("2")))),
-                Form.Cases => ("return match x {\n    9137 => 1\n    n when n > 9137 => 2\n    _ => 3\n  };",
+                Form.Cases => ("return match x {\n    9137 => 1\n    n when n > 9137 => 2\n    _ => 3\n  }",
                     at => Cases(at, Shown("x"), (hides ? Hidden : Shown("9137"), null, Shown("1")),
                         (hides ? Hidden : Shown("n"), hides ? Hidden : Shown("n > 9137"), Shown("2")), (Shown("_"), null, Shown("3")))),
-                _ => ("let y = x;\n  if (y == 9137) {\n    return 1;\n  }\n  return 2;",
-                    _ => Source(hides ? Hidden : Shown("{\n    let y = x;\n    if (y == 9137) {\n        return 1;\n    }\n    return 2;\n}"))),
+                _ => ("let y = x\n  if (y == 9137) {\n    return 1\n  }\n  return 2",
+                    _ => Source(hides ? Hidden : Shown("{\n    let y = x\n    if (y == 9137) {\n        return 1\n    }\n    return 2\n}"))),
             };
         return (protection, form) switch
         {
-            (Protection.SecretReturn, Form.Formula) => ("return x + 9137;", _ => Formula(Hidden)),
-            (Protection.SecretReturn, Form.Conditional) => ("return x > 0 ? 9137 : 2;",
+            (Protection.SecretReturn, Form.Formula) => ("return x + 9137", _ => Formula(Hidden)),
+            (Protection.SecretReturn, Form.Conditional) => ("return x > 0 ? 9137 : 2",
                 at => Conditional(at, Shown("x > 0"), Hidden, Hidden)),
-            (Protection.SecretReturn, Form.Table) => ("return table (x) {\n    (1) => 9137\n    (_) => 2\n  };",
+            (Protection.SecretReturn, Form.Table) => ("return table (x) {\n    (1) => 9137\n    (_) => 2\n  }",
                 at => Table(at, (Shown("1"), Hidden), (Shown("_"), Hidden))),
-            (Protection.SecretReturn, Form.Cases) => ("return match x {\n    1 => 9137\n    _ => 2\n  };",
+            (Protection.SecretReturn, Form.Cases) => ("return match x {\n    1 => 9137\n    _ => 2\n  }",
                 at => Cases(at, Shown("x"), (Shown("1"), null, Hidden), (Shown("_"), null, Hidden))),
-            (Protection.SecretReturn, _) => ("let y = x + 9137;\n  return y;", _ => Source(Hidden)),
+            (Protection.SecretReturn, _) => ("let y = x + 9137\n  return y", _ => Source(Hidden)),
 
-            (Protection.NamedField, Form.Formula) => ("return User { Pin: 9137, N: x };", _ => Formula(Shown("User { Pin: [redacted], N: x }"))),
-            (Protection.NamedField, Form.Conditional) => ("return x > 0 ? User { Pin: 9137, N: 1 } : User { Pin: 0, N: x };",
+            (Protection.NamedField, Form.Formula) => ("return User { Pin: 9137, N: x }", _ => Formula(Shown("User { Pin: [redacted], N: x }"))),
+            (Protection.NamedField, Form.Conditional) => ("return x > 0 ? User { Pin: 9137, N: 1 } : User { Pin: 0, N: x }",
                 at => Conditional(at, Shown("x > 0"), Shown("User { Pin: [redacted], N: 1 }"), Shown("User { Pin: [redacted], N: x }"))),
-            (Protection.NamedField, Form.Table) => ("return table (x) {\n    (1) => User { Pin: 9137, N: 1 }\n    (_) => User { Pin: 0, N: x }\n  };",
+            (Protection.NamedField, Form.Table) => ("return table (x) {\n    (1) => User { Pin: 9137, N: 1 }\n    (_) => User { Pin: 0, N: x }\n  }",
                 at => Table(at, (Shown("1"), Shown("User { Pin: [redacted], N: 1 }")), (Shown("_"), Shown("User { Pin: [redacted], N: x }")))),
-            (Protection.NamedField, Form.Cases) => ("return match x {\n    1 => User { Pin: 9137, N: 1 }\n    _ => User { Pin: 0, N: x }\n  };",
+            (Protection.NamedField, Form.Cases) => ("return match x {\n    1 => User { Pin: 9137, N: 1 }\n    _ => User { Pin: 0, N: x }\n  }",
                 at => Cases(at, Shown("x"), (Shown("1"), null, Shown("User { Pin: [redacted], N: 1 }")), (Shown("_"), null, Shown("User { Pin: [redacted], N: x }")))),
-            (Protection.NamedField, _) => ("let u = User { Pin: 9137, N: x };\n  return u;",
-                _ => Source(Shown("{\n    let u = User { Pin: [redacted], N: x };\n    return u;\n}"))),
+            (Protection.NamedField, _) => ("let u = User { Pin: 9137, N: x }\n  return u",
+                _ => Source(Shown("{\n    let u = User { Pin: [redacted], N: x }\n    return u\n}"))),
 
-            (Protection.PositionalField, Form.Formula) => ("return Payment.Card(9137);", _ => Formula(Shown("Payment.Card([redacted])"))),
-            (Protection.PositionalField, Form.Conditional) => ("return x > 0 ? Payment.Card(9137) : Payment.Cash;",
+            (Protection.PositionalField, Form.Formula) => ("return Payment.Card(9137)", _ => Formula(Shown("Payment.Card([redacted])"))),
+            (Protection.PositionalField, Form.Conditional) => ("return x > 0 ? Payment.Card(9137) : Payment.Cash",
                 at => Conditional(at, Shown("x > 0"), Shown("Payment.Card([redacted])"), Shown("Payment.Cash"))),
-            (Protection.PositionalField, Form.Table) => ("return table (x) {\n    (1) => Payment.Card(9137)\n    (_) => Payment.Cash\n  };",
+            (Protection.PositionalField, Form.Table) => ("return table (x) {\n    (1) => Payment.Card(9137)\n    (_) => Payment.Cash\n  }",
                 at => Table(at, (Shown("1"), Shown("Payment.Card([redacted])")), (Shown("_"), Shown("Payment.Cash")))),
-            (Protection.PositionalField, Form.Cases) => ("return match x {\n    1 => Payment.Card(9137)\n    _ => Payment.Cash\n  };",
+            (Protection.PositionalField, Form.Cases) => ("return match x {\n    1 => Payment.Card(9137)\n    _ => Payment.Cash\n  }",
                 at => Cases(at, Shown("x"), (Shown("1"), null, Shown("Payment.Card([redacted])")), (Shown("_"), null, Shown("Payment.Cash")))),
-            (Protection.PositionalField, _) => ("let p = Payment.Card(9137);\n  return p;",
-                _ => Source(Shown("{\n    let p = Payment.Card([redacted]);\n    return p;\n}"))),
+            (Protection.PositionalField, _) => ("let p = Payment.Card(9137)\n  return p",
+                _ => Source(Shown("{\n    let p = Payment.Card([redacted])\n    return p\n}"))),
 
-            (Protection.FieldRead, Form.Formula) => ("return u.Pin + 9137;", _ => Formula(Hidden)),
-            (Protection.FieldRead, Form.Conditional) => ("return u.Pin == 9137 ? 1 : 2;",
+            (Protection.FieldRead, Form.Formula) => ("return u.Pin + 9137", _ => Formula(Hidden)),
+            (Protection.FieldRead, Form.Conditional) => ("return u.Pin == 9137 ? 1 : 2",
                 at => Conditional(at, Hidden, Shown("1"), Shown("2"))),
-            (Protection.FieldRead, Form.Table) => ("return table (x) {\n    (1) => if (u.Pin == 9137) { 1 } else { 0 }\n    (_) => 2\n  };",
+            (Protection.FieldRead, Form.Table) => ("return table (x) {\n    (1) => u.Pin == 9137 ? 1 : 0\n    (_) => 2\n  }",
                 at => Table(at, (Shown("1"), Hidden), (Shown("_"), Shown("2")))),
-            (Protection.FieldRead, Form.Cases) => ("return match u.Pin {\n    9137 => 1\n    _ => 2\n  };",
+            (Protection.FieldRead, Form.Cases) => ("return match u.Pin {\n    9137 => 1\n    _ => 2\n  }",
                 at => Cases(at, Shown("u.Pin"), (Hidden, null, Shown("1")), (Shown("_"), null, Shown("2")))),
-            (Protection.FieldRead, _) => ("if (u.Pin == 9137) {\n    return 1;\n  }\n  return 2;", _ => Source(Hidden)),
+            (Protection.FieldRead, _) => ("let k = 9137\n  if (u.Pin == k) {\n    return 1\n  }\n  return 2", _ => Source(Hidden)),
 
-            (Protection.HiddenCall, Form.Formula) => ("return Token(x) == 9137;", _ => Formula(Hidden)),
-            (Protection.HiddenCall, Form.Conditional) => ("return Token(x) == 9137 ? 1 : 2;",
+            (Protection.HiddenCall, Form.Formula) => ("return Token(x) == 9137", _ => Formula(Hidden)),
+            (Protection.HiddenCall, Form.Conditional) => ("return Token(x) == 9137 ? 1 : 2",
                 at => Conditional(at, Hidden, Shown("1"), Shown("2"))),
-            (Protection.HiddenCall, Form.Table) => ("return table (x) {\n    (1) => if (Token(x) == 9137) { 1 } else { 0 }\n    (_) => 2\n  };",
+            (Protection.HiddenCall, Form.Table) => ("return table (x) {\n    (1) => Token(x) == 9137 ? 1 : 0\n    (_) => 2\n  }",
                 at => Table(at, (Shown("1"), Hidden), (Shown("_"), Shown("2")))),
-            (Protection.HiddenCall, Form.Cases) => ("return match Token(x) {\n    9137 => 1\n    _ => 2\n  };",
+            (Protection.HiddenCall, Form.Cases) => ("return match Token(x) {\n    9137 => 1\n    _ => 2\n  }",
                 at => Cases(at, Hidden, (Hidden, null, Shown("1")), (Shown("_"), null, Shown("2")))),
-            (Protection.HiddenCall, _) => ("let t = Token(x);\n  if (t == 9137) {\n    return 1;\n  }\n  return 2;", _ => Source(Hidden)),
+            (Protection.HiddenCall, _) => ("let t = Token(x)\n  if (t == 9137) {\n    return 1\n  }\n  return 2", _ => Source(Hidden)),
             _ => throw new ArgumentOutOfRangeException(nameof(protection)),
         };
     }
@@ -330,31 +330,31 @@ public partial class DocRuleDisclosureTests
             pure Token(n: Integer): @Secret Integer
               verify "own" { (1) == 1 }
             {
-              return n;
+              return n
             }
 
             pure Check(pin: @Secret Integer): Integer
               verify "own" { (2) == 1 }
             {
-              return 1;
+              return 1
             }
 
             pure Plain(n: Integer): Integer
               verify "own" { (1) == 1 }
             {
-              return 1;
+              return 1
             }
 
             pure Seal(n: Integer, pin: @Secret Integer): Integer
               verify "own" { (n: 1, pin: 2) == 1 }
             {
-              return 1;
+              return 1
             }
 
             pure Mail(n: Integer, address: @PII Integer): Integer
               verify "own" { (n: 1, address: 2) == 1 }
             {
-              return 1;
+              return 1
             }
 
             pure Rule({{parameters}}): {{returns}}
@@ -411,13 +411,13 @@ public partial class DocRuleDisclosureTests
             pure Check(pin: @Secret Integer): Integer
               verify "own" { (2) == 1 }
             {
-              return 1;
+              return 1
             }
 
             pure Pin(n: Integer, pin: @Secret Integer): Integer
               verify "own" { (n: 1, pin: 2) == 1 }
             {
-              return 1;
+              return 1
             }
             """);
         var qualified = TrulicParser.Parse("""
@@ -428,13 +428,13 @@ public partial class DocRuleDisclosureTests
             pure Plain(n: Integer): Integer
               verify "own" { (1) == 1 }
             {
-              return 1;
+              return 1
             }
 
             pure Both(x: Integer): Integer
               verify "own" { (1) == 2 }
             {
-              return Lock.Check(9137) + Plain(9138);
+              return Lock.Check(9137) + Plain(9138)
             }
             """);
         var selective = TrulicParser.Parse("""
@@ -450,23 +450,23 @@ public partial class DocRuleDisclosureTests
                 ((1).Pin(Check(9144))) == 1
               }
             {
-              return Check(9139);
+              return Check(9139)
             }
 
             pure Receiver(x: Integer): Integer
               verify "own" { (1) == 4 }
             {
-              return (9140).Check() + x.Pin(9145) + x.Pin(9147 + 1) + Check(9146).Pin(x);
+              return (9140).Check() + x.Pin(9145) + x.Pin(9147 + 1) + Check(9146).Pin(x)
             }
             """);
         var local = TrulicParser.Parse("""
             module Probe.Local
             pure Check(n: Integer): Integer
               verify "own" { (1) == 1 }
-            { return 1; }
+            { return 1 }
             pure Local(x: Integer): Integer
               verify "own" { (1) == 1 }
-            { return Check(9138); }
+            { return Check(9138) }
             """);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([lockModule, qualified, selective, local]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var system = DocSystemBuilder.Build([lockModule, qualified, selective, local]).System;
@@ -587,13 +587,13 @@ public partial class DocRuleDisclosureTests
             {{(local ? "" : "type Count: Integer")}}
             pure Make(n: Integer): {{type}}
               verify "own" { (1) == 1 }
-            { return n; }
+            { return n }
             pure Check(pin: {{tag}}{{type}}): Integer
               verify "own" { (2) == 1 }
-            { return 1; }
+            { return 1 }
             pure Later(n: Integer, pin: {{tag}}{{type}}): Integer
               verify "own" { (n: 1, pin: 2) == 1 }
-            { return 1; }
+            { return 1 }
             """;
         var prefix = route switch
         {
@@ -618,11 +618,11 @@ public partial class DocRuleDisclosureTests
         var shown = Disclosed("9137");
         var body = form switch
         {
-            Form.Formula => $"return {call};",
-            Form.Conditional => $"return x > 0 ? {call} : 0;",
-            Form.Table => $"return table (x) {{\n  (1) => {call}\n  (_) => 0\n}};",
-            Form.Cases => $"return match x {{\n  1 => {call}\n  _ => 0\n}};",
-            _ => $"let v = {call}; return v;",
+            Form.Formula => $"return {call}",
+            Form.Conditional => $"return x > 0 ? {call} : 0",
+            Form.Table => $"return table (x) {{\n  (1) => {call}\n  (_) => 0\n}}",
+            Form.Cases => $"return match x {{\n  1 => {call}\n  _ => 0\n}}",
+            _ => $"let v = {call}; return v",
         };
         var import = local ? "" : "import Scope.Library" + (route == ParameterRoute.ImportAlias ? " as Lib" : "") + " { Check, Later, Make" + (scope == ParameterScope.AliasVisible ? ", Count" : "") + " }";
         var caller = $$"""
@@ -632,7 +632,7 @@ public partial class DocRuleDisclosureTests
             {{(local ? declarations : "")}}
             pure Identity(n: Integer): Integer
               verify "own" { (1) == 1 }
-            { return n; }
+            { return n }
             pure Rule(x: Integer): Integer
               verify "row" { (x: {{Call("9139").Replace("x.Later", "(1).Later", StringComparison.Ordinal)}}) == {{Call("9140").Replace("x.Later", "(1).Later", StringComparison.Ordinal)}} }
             { {{body}} }
@@ -669,7 +669,7 @@ public partial class DocRuleDisclosureTests
             Form.Conditional => $"{{\"kind\":\"conditional\",\"condition\":{Shown("x > 0")},\"then\":{Shown(shown)},\"else\":{Shown("0")},\"thenOutcome\":{Outcome(1)},\"elseOutcome\":{Outcome(0)}}}",
             Form.Table => $"{{\"kind\":\"table\",\"columns\":[{Shown("x")}],\"rows\":[{{\"cells\":[{Shown("1")}],\"result\":{Shown(shown)},\"outcome\":{Outcome(0)}}},{{\"cells\":[{Shown("_")}],\"result\":{Shown("0")},\"outcome\":{Outcome(1)}}}]}}",
             Form.Cases => $"{{\"kind\":\"cases\",\"subject\":{Shown("x")},\"arms\":[{{\"pattern\":{Shown("1")},\"result\":{Shown(shown)},\"outcome\":{Outcome(0)}}},{{\"pattern\":{Shown("_")},\"result\":{Shown("0")},\"outcome\":{Outcome(1)}}}]}}",
-            _ => $"{{\"kind\":\"source\",\"body\":{Shown("{\n    let v = " + shown + ";\n    return v;\n}")}}}",
+            _ => $"{{\"kind\":\"source\",\"body\":{Shown("{\n    let v = " + shown + "\n    return v\n}")}}}",
         };
         Assert.Equal(expected, JsonSerializer.Serialize(actual, Relaxed));
         var row = function.Verifications.Single().Assertions.Single();
@@ -701,25 +701,25 @@ public partial class DocRuleDisclosureTests
             type AccountView: Account
             pure Check(pin: @Secret Integer): Integer
               verify "own" { (2) == 1 }
-            { return 1; }
+            { return 1 }
             pure Trim(pin: @Secret String): String
               verify "own" { ("x") == "x" }
-            { return "x"; }
+            { return "x" }
             pure Rule(x: Integer): Integer
               verify "own" { (1) == 1 }
-            { return Check(9137); }
+            { return Check(9137) }
             pure Alias(x: Integer): Count
               verify "own" { (1) == Count(9138) }
-            { return Count(9138); }
+            { return Count(9138) }
             pure Variant(x: Integer): Payload
               verify "own" { (1) == Held(9139) }
-            { return Held(9139); }
+            { return Held(9139) }
             pure Intrinsic(x: Integer): String
               verify "own" { (1) == "9140" }
-            { return "9140".Trim; }
+            { return "9140".Trim }
             pure Field(a: AccountView): Integer
               verify "own" { (Account { Pin: 9150, N: 1 }) == 1 }
-            { return a.N; }
+            { return a.N }
             """);
         var analysis = SemanticAnalyzer.Analyze([module]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -757,16 +757,16 @@ public partial class DocRuleDisclosureTests
             tag Secret propagates blocks [Logging]
             pure Check(pin: @Secret Integer): Integer
               verify "own" { (1) == 1 }
-            { return 1; }
+            { return 1 }
             """);
         var second = TrulicParser.Parse("""
             module Scope.Second
             pure Check(value: Integer): Integer
               verify "own" { (1) == 1 }
-            { return 1; }
+            { return 1 }
             """);
         var imports = reverse ? "import Scope.Second\nimport Scope.First" : "import Scope.First\nimport Scope.Second";
-        var caller = TrulicParser.Parse("module Scope.Caller\n" + imports + "\npure Rule(x: Integer): Integer verify \"own\" { (1) == 1 } { return Check(9137); }");
+        var caller = TrulicParser.Parse("module Scope.Caller\n" + imports + "\npure Rule(x: Integer): Integer verify \"own\" { (1) == 1 } { return Check(9137) }");
         var errors = SemanticAnalyzer.Analyze([first, second, caller]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
         Assert.Equal(new[] { "TRULIC2082", "TRULIC2157" }, errors.Select(e => e.Code));
         Assert.All(errors, error =>
@@ -782,14 +782,14 @@ public partial class DocRuleDisclosureTests
         var library = TrulicParser.Parse("""
             module Scope.Library
             tag Secret propagates blocks [Logging]
-            pure Check(pin: @Secret Integer): Integer verify "own" { (1) == 1 } { return 1; }
-            pure Other(n: Integer): Integer verify "own" { (1) == 1 } { return 1; }
+            pure Check(pin: @Secret Integer): Integer verify "own" { (1) == 1 } { return 1 }
+            pure Other(n: Integer): Integer verify "own" { (1) == 1 } { return 1 }
             """);
         var caller = TrulicParser.Parse("""
             module Scope.Caller
             import Scope.Library { Other }
-            pure Check(n: Integer): Integer verify "own" { (1) == 1 } { return 1; }
-            pure Rule(x: Integer): Integer verify "own" { (1) == 1 } { return Check(9137); }
+            pure Check(n: Integer): Integer verify "own" { (1) == 1 } { return 1 }
+            pure Rule(x: Integer): Integer verify "own" { (1) == 1 } { return Check(9137) }
             """);
         var analysis = SemanticAnalyzer.Analyze([library, caller]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -806,11 +806,11 @@ public partial class DocRuleDisclosureTests
             module Scope.Library
             tag Secret propagates blocks [Logging]
             type Count: Integer
-            pure Check(pin: @Secret Count): Integer verify "own" { (2) == 1 } { return 1; }
+            pure Check(pin: @Secret Count): Integer verify "own" { (2) == 1 } { return 1 }
             """);
         var caller = TrulicParser.Parse("module Scope.Caller\nimport Scope.Library { Check }\n"
             + (shadow ? "type Count: Decimal\n" : "")
-            + "pure Rule(x: Integer): Integer verify \"own\" { (1) == 1 } { return (9137).Check(); }");
+            + "pure Rule(x: Integer): Integer verify \"own\" { (1) == 1 } { return (9137).Check() }");
         var error = Assert.Single(SemanticAnalyzer.Analyze([library, caller]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal("TRULIC2123", error.Code);
         Assert.Contains("Check", error.Message, StringComparison.Ordinal);

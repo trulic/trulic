@@ -83,10 +83,10 @@ pure ResolveFeedback(
   }
 {
   if (hasBuildCurrent) {
-    return FeedbackDisplay.BuildCurrent;
+    return FeedbackDisplay.BuildCurrent
   }
   if (buildMeasuringNow) {
-    return FeedbackDisplay.BuildMeasuring;
+    return FeedbackDisplay.BuildMeasuring
   }
   return match liveState {
     Current => FeedbackDisplay.LiveCurrent
@@ -97,8 +97,8 @@ pure ResolveFeedback(
     UnavailableClosureErrors => FeedbackDisplay.UnavailableClosureErrors
     UnavailableOwnRowsFailed => FeedbackDisplay.UnavailableOwnRowsFailed
     UnavailableCheckFailed => FeedbackDisplay.UnavailableCheckFailed
-    Unmeasured => if (hasBuildStale) { FeedbackDisplay.Pending } else { FeedbackDisplay.Absent }
-  };
+    Unmeasured => hasBuildStale ? FeedbackDisplay.Pending : FeedbackDisplay.Absent
+  }
 }
 
 /// Admission check for a declaration before scheduling live mutation.
@@ -121,18 +121,18 @@ pure DecideAdmission(
   }
 {
   if (!hasRoot) {
-    return AdmissionKind.UnavailableNoRoot;
+    return AdmissionKind.UnavailableNoRoot
   }
   if (folderModuleNames) {
-    return AdmissionKind.UnavailableFolderModuleNames;
+    return AdmissionKind.UnavailableFolderModuleNames
   }
   if (hasClosureErrors) {
-    return AdmissionKind.UnavailableClosureErrors;
+    return AdmissionKind.UnavailableClosureErrors
   }
   if (ownRowsFailed) {
-    return AdmissionKind.UnavailableOwnRowsFailed;
+    return AdmissionKind.UnavailableOwnRowsFailed
   }
-  return AdmissionKind.Admit;
+  return AdmissionKind.Admit
 }
 
 /// Priority lane for admitted declarations: pure declarations in the edited
@@ -148,14 +148,14 @@ pure SchedulingLane(inEditedFile: Boolean, hasHostCode: Boolean): SchedulePriori
 {
   if (hasHostCode) {
     if (inEditedFile) {
-      return SchedulePriority.EditedHost;
+      return SchedulePriority.EditedHost
     }
-    return SchedulePriority.AffectedHost;
+    return SchedulePriority.AffectedHost
   }
   if (inEditedFile) {
-    return SchedulePriority.EditedPure;
+    return SchedulePriority.EditedPure
   }
-  return SchedulePriority.AffectedPure;
+  return SchedulePriority.AffectedPure
 }
 
 /// Freshness gate before publishing a live mutation result: snapshot version,
@@ -175,5 +175,5 @@ pure IsFreshPublish(
     (sameSnapshot: true, sameLogicHash: true, sameRowsHash: true, sameHostStamp: false) == false
   }
 {
-  return sameSnapshot && sameLogicHash && sameRowsHash && sameHostStamp;
+  return sameSnapshot && sameLogicHash && sameRowsHash && sameHostStamp
 }

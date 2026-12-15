@@ -27,7 +27,7 @@ public class ConfigSeverityOverrideWireTests
 
         pure Double(n: Integer): Integer
         {
-          return n * 2;
+          return n * 2
         }
         """;
 
@@ -45,7 +45,7 @@ public class ConfigSeverityOverrideWireTests
             pure Pick(b: Boolean): Integer
               verify "both" { (true) == 1
                 (false) == 0 }
-            { return if (b) { 1 } else { 0 }; }
+            { return b ? 1 : 0 }
             """;
         Assert.Equal(expected is null ? [] : new List<(string, LspSeverity, int)> { ("TRULIC3023", expected.Value, 1) }, Published(config, source));
     }
@@ -90,7 +90,7 @@ public class ConfigSeverityOverrideWireTests
             pure Sum(left: Integer, right: Integer): Integer
               verify "row" { (1, 2) == 3 }
             {
-              return left + right;
+              return left + right
             }
             """;
         return Published($$"""{ "diagnostics": { "TRULIC6006": "{{severity}}" } }""", source);

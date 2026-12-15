@@ -8,10 +8,10 @@ entity Order {
 contextual Touch(order: Order): Order
   using [Moment]
 {
-  return Identity(order) with { UpdatedAt: Some(Moment) };
+  return Identity(order) with { UpdatedAt: Some(Moment) }
 }
 
 pure Identity(order: Order): Order
 {
-  return order;
+  return order
 }

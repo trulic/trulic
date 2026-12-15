@@ -330,15 +330,15 @@ public class SymbolGraphWalkerCoverageTests
 
         pure Pick(box: Box, idx: Integer, flag: Boolean): Integer
         {
-          let chosen = if (flag) { box.Items[idx] } else { 0 };
-          let scaled = -chosen * 2;
-          let label = box.Label;
-          return chosen + scaled;
+          let chosen = flag ? box.Items[idx] : 0
+          let scaled = -chosen * 2
+          let label = box.Label
+          return chosen + scaled
         }
 
         pure Tags(box: Box): List<String>
         {
-          return [box.Label, "fixed"];
+          return [box.Label, "fixed"]
         }
         """;
 
@@ -380,12 +380,12 @@ public class SymbolGraphWalkerCoverageTests
           rejects AccessError
         {
           if (score < 0) {
-            reject AccessError.Denied("negative score");
+            reject AccessError.Denied("negative score")
           }
           if (score >= threshold) {
-            return Decision.Approved;
+            return Decision.Approved
           }
-          return Decision.Rejected;
+          return Decision.Rejected
         }
         """;
 
@@ -464,7 +464,7 @@ public class SymbolGraphWalkerCoverageTests
             (2000, 1) rejects CalcError.Overflow
           }
         {
-          return a + b;
+          return a + b
         }
         """;
 

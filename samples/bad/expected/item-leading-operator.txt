@@ -1,0 +1,7 @@
+error[TRULIC1001]: a line break ends the item above, so this line cannot start with `&&`
+  --> item-leading-operator.trulic:7:7
+  |
+7 |       && b
+  |       ^^ an item cannot start here
+  |
+help: in an item list, end the line above with `&&`, or put the value in parentheses

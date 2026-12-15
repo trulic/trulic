@@ -168,7 +168,7 @@ public class TypeUnionLspTests
               return match t {
                 {{arm}}
                 _ => 0
-              };
+              }
             }
             """;
         var workspace = new TrulicWorkspace();

@@ -16,5 +16,5 @@ pure Charge(total: Integer): Integer
     (100) == 100
   }
 {
-  return total + Fee(total);
+  return total + Fee(total)
 }

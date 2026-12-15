@@ -14,5 +14,5 @@ pure Fee(total: Integer): Integer
     (99) == 5
   }
 {
-  return if (total >= 100) { 0 } else { 5 };
+  return total >= 100 ? 0 : 5
 }

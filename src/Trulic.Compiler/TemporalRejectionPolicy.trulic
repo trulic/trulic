@@ -23,5 +23,5 @@ pure RulesOutRejection(channel: String, constructor: String, zeroMonthCounts: Bo
     ("DaylightSavingFault", "Zone.Utc", _) => true
     ("DaylightSavingFault", "Zone.FixedOffset", _) => true
     (_, _, _) => false
-  };
+  }
 }

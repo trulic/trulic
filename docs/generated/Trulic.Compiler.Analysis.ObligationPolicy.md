@@ -53,20 +53,12 @@ none for a private one.
 The judgement before any row runs: a function with fewer happy-path
 rows of its own than it owes has nothing guarding it.
 
-**Rule:**
+**Rule:** conditional
 
-<details><summary>Source</summary>
-
-```trulic
-{
-    if (ownHappyPaths < OwnRowsOwed(isPublic)) {
-        return HappyPathObligation.MissingHappyPath;
-    }
-    return HappyPathObligation.Satisfied;
-}
-```
-
-</details>
+| when | result | shown by |
+|---|---|---|
+| `ownHappyPaths < OwnRowsOwed(isPublic)` | `HappyPathObligation.MissingHappyPath` | ["Own rows before the run", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/1) |
+| _otherwise_ | `HappyPathObligation.Satisfied` | ["Own rows before the run", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/2), ["Own rows before the run", row 3](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/3), ["Own rows before the run", row 4](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/4), ["Own rows before the run", row 5](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/5) |
 
 **Calls:** [Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4f776e526f77734f776564)
 
@@ -90,27 +82,19 @@ rows of its own than it owes has nothing guarding it.
 The judgement after the rows ran: every outcome requires evidence,
 regardless of visibility or the number of rows that ran the body.
 
-**Rule:**
+**Rule:** conditional
 
-<details><summary>Source</summary>
-
-```trulic
-{
-    if (untakenOutcomes > 0) {
-        return HappyPathObligation.UntakenOutcomes(untakenOutcomes);
-    }
-    return HappyPathObligation.Satisfied;
-}
-```
-
-</details>
+| when | result | shown by |
+|---|---|---|
+| `untakenOutcomes > 0` | `HappyPathObligation.UntakenOutcomes(untakenOutcomes)` | ["Obligation after the rows ran", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/2), ["Obligation after the rows ran", row 3](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/3) |
+| _otherwise_ | `HappyPathObligation.Satisfied` | ["Obligation after the rows ran", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/1) |
 
 **Verified behaviors:**
 
 - **Obligation after the rows ran** _[verified]_ — listed examples checked
-  - `0` == HappyPathObligation.Satisfied
-  - `1` == HappyPathObligation.UntakenOutcomes(1)
-  - `2` == HappyPathObligation.UntakenOutcomes(2)
+  - <a id="/functions/JudgeRun/verify/1/row/1"></a>`0` == HappyPathObligation.Satisfied
+  - <a id="/functions/JudgeRun/verify/1/row/2"></a>`1` == HappyPathObligation.UntakenOutcomes(1)
+  - <a id="/functions/JudgeRun/verify/1/row/3"></a>`2` == HappyPathObligation.UntakenOutcomes(2)
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

@@ -22,7 +22,7 @@ public class DefinitionHandlerTests
         }
 
         pure CalculateTotal(order: Order): Money {
-            return order.Total;
+            return order.Total
         }
         """;
 

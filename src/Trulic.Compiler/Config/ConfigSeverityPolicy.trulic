@@ -56,7 +56,7 @@ pure ParseSeverityToken(token: String): SeverityParse
     "info" => SeverityParse.Recognized(ConfigSeverity.Info)
     "none" => SeverityParse.Recognized(ConfigSeverity.Suppressed)
     _ => SeverityParse.Unrecognized
-  };
+  }
 }
 
 /// How an override value renders as a diagnostic severity. Suppressed
@@ -74,7 +74,7 @@ pure RenderSeverity(o: ConfigSeverity): RenderedSeverity
     Error => RenderedSeverity.Error
     Warning => RenderedSeverity.Warning
     _ => RenderedSeverity.Info
-  };
+  }
 }
 
 /// What applying a configured override does to a diagnostic.
@@ -89,7 +89,7 @@ pure ApplyOverride(o: ConfigSeverity): OverrideEffect
   return match o {
     Suppressed => OverrideEffect.Dropped
     _ => OverrideEffect.Adjusted(RenderSeverity(o))
-  };
+  }
 }
 
 /// Whether a diagnostic code accepts a trulic.json severity override.
@@ -180,5 +180,5 @@ pure IsOverridable(band: Integer, code: String): Boolean
     (_, "TRULIC4018") => false
     (_, "TRULIC4020") => false
     (_, _) => true
-  };
+  }
 }

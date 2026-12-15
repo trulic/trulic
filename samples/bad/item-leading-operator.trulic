@@ -1,0 +1,10 @@
+module Test.Items
+
+pure Both(x: Integer, a: Boolean, b: Boolean): Boolean
+{
+  return match x {
+    1 => a
+      && b
+    _ => b
+  }
+}

@@ -18,7 +18,7 @@ public class SymbolTableTests
             : $"union {name} {{\n  {string.Join("\n  ", variants)}\n}}";
 
     private static string FunctionSource(string name) =>
-        $"pure {name}(): String {{\n  return \"\";\n}}";
+        $"pure {name}(): String {{\n  return \"\"\n}}";
 
     private static string ErrorSource(string name, params string[] variants) =>
         variants.Length == 0

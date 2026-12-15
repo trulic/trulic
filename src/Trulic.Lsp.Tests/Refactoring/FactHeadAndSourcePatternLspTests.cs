@@ -86,13 +86,13 @@ public class FactHeadAndSourcePatternLspTests
             Chargeback { Amount: k } => k
             List<Money> xs => 1
             Tick => 0
-          };
+          }
           let y = match l {
             Parked { Until: u } => u
             Chargeback { Amount: w } => w
             _ => 0
-          };
-          return x + y;
+          }
+          return x + y
         }
         """;
 
@@ -562,7 +562,7 @@ public class FactHeadAndSourcePatternLspTests
                 ("") rejects ParseError.Empty
               }
             {
-              return s.Length;
+              return s.Length
             }
 
             pure Size(text: String): Integer
@@ -573,7 +573,7 @@ public class FactHeadAndSourcePatternLspTests
               return match text.Parse() {
                 Empty => 0,
                 n => n
-              };
+              }
             }
             """;
         var workspace = Open((uri, source));

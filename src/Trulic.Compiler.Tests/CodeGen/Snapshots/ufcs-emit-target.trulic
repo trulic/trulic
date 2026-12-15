@@ -43,7 +43,7 @@ pure Validate(p: Point): Boolean
         (Point.Origin) == false
     }
 {
-    return p.X > 0 && p.Y > 0;
+    return p.X > 0 && p.Y > 0
 }
 
 /// A UFCS call from one function to a sibling. This body emits INSIDE the
@@ -54,7 +54,7 @@ pure StrictlyPositive(p: Point): Boolean
         (Point.Origin) == false
     }
 {
-    return p.Validate() && p.X > 1;
+    return p.Validate() && p.X > 1
 }
 
 /// The same shape of call under a name nothing else claims.
@@ -64,7 +64,7 @@ pure Positive(n: Integer): Boolean
         (0) == false
     }
 {
-    return n > 0;
+    return n > 0
 }
 
 /// A primitive receiver, so the member-access spelling could not survive
@@ -75,7 +75,7 @@ pure BigEnough(n: Integer): Boolean
         (5) == false
     }
 {
-    return n > 100;
+    return n > 100
 }
 
 /// Called on the event payload rather than on the accumulator.
@@ -84,7 +84,7 @@ pure Double(n: Integer): Integer
         (2) == 4
     }
 {
-    return n * 2;
+    return n * 2
 }
 
 /// A refined alias whose `check` calls a same-module function on the implicit

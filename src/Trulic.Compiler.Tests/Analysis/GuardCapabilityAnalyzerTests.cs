@@ -23,7 +23,7 @@ public class GuardCapabilityAnalyzerTests
               return match s {
                 Confirmed(at) when at > Moment => "late"
                 _                              => "other"
-              };
+              }
             }
             """);
         var diags = GuardCapabilityAnalyzer.Analyze(module);
@@ -78,7 +78,7 @@ public class GuardCapabilityAnalyzerTests
               return match s {
                 Confirmed(owner) when owner == CauseId => "self"
                 _                                      => "other"
-              };
+              }
             }
             """);
         var diags = GuardCapabilityAnalyzer.Analyze(module);
@@ -95,7 +95,7 @@ public class GuardCapabilityAnalyzerTests
               using [Collation] {
               return match n {
                 _ when Collation == Collation => "ordered"
-              };
+              }
             }
             """);
 
@@ -119,11 +119,11 @@ public class GuardCapabilityAnalyzerTests
             union Status { Confirmed(At: Moment), Pending }
             contextual Describe(s: Status): String
               using [Moment] {
-              let now = Moment;
+              let now = Moment
               return match s {
                 Confirmed(at) when at > now => "late"
                 _                           => "other"
-              };
+              }
             }
             """);
         var diags = GuardCapabilityAnalyzer.Analyze(module);
@@ -143,7 +143,7 @@ public class GuardCapabilityAnalyzerTests
               return match s {
                 Confirmed(at) => at
                 _             => Moment
-              };
+              }
             }
             """);
         var diags = GuardCapabilityAnalyzer.Analyze(module);
@@ -164,7 +164,7 @@ public class GuardCapabilityAnalyzerTests
               return match s {
                 Confirmed(owner) when owner == CauseId.Text => 1
                 _ => 2
-              };
+              }
             }
             """);
         var error = Assert.Single(
@@ -191,7 +191,7 @@ public class GuardCapabilityAnalyzerTests
               return match s {
                 Confirmed(owner) {{guard}} => {{body}}
                 _ => "other"
-              };
+              }
             }
             """);
         Assert.DoesNotContain(
@@ -219,7 +219,7 @@ public class GuardCapabilityAnalyzerTests
               return match s {
                 {{arm}}
                 _ => 2
-              };
+              }
             }
             """);
         var fired = GuardCapabilityAnalyzer.Analyze(module)
@@ -239,7 +239,7 @@ public class GuardCapabilityAnalyzerTests
               return match s {
                 Confirmed(owner) when owner == c.Name && s != Status.Pending => CauseId.Text
                 _ => "other"
-              };
+              }
             }
             """);
         Assert.DoesNotContain(
@@ -266,7 +266,7 @@ public class GuardCapabilityAnalyzerTests
               return match s {
                 Confirmed(at) when at > Moment => "late"
                 _                              => "other"
-              };
+              }
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);

@@ -1094,12 +1094,8 @@ public static partial class DocSystemBuilder
                     + Delimited("{ ", " }", mapExpr.Entries.Select(e => Expr(e, redacted)), HasTrailingComma(mapExpr)),
                 BoundSome some => "Some(" + Expr(some.Value, redacted) + ")",
                 BoundNone => "None",
-                BoundConditional ife when ife.View is TernaryExpressionSyntax =>
+                BoundConditional ife =>
                     TernaryPart(ife.Condition, redacted) + " ? " + TernaryPart(ife.Then, redacted) + " : " + TernaryPart(ife.Else, redacted),
-                BoundConditional ife => "if (" + Expr(ife.Condition, redacted) + ") { " + Expr(ife.Then, redacted)
-                    + (ife.View is IfExpressionSyntax { IsElseIf: true }
-                        ? " } else " + Expr(ife.Else, redacted)
-                        : " } else { " + Expr(ife.Else, redacted) + " }"),
                 BoundList list => Delimited("[", "]", list.Elements.Select(e => Expr(e, redacted)), HasTrailingComma(list)),
                 BoundLambda lambda => lambda.Parameter + " => " + Expr(lambda.Body, redacted),
                 BoundMatch match => "match " + Expr(match.Subject, redacted) + " {\n"

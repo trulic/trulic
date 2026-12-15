@@ -49,11 +49,11 @@ public sealed class HandlingEmittingMatchE2ETests
             (-1) rejects MathError.Bad("negative")
           }
         {
-          emit Ping.Pinged { N: n };
+          emit Ping.Pinged { N: n }
           if (n < 0) {
-            reject MathError.Bad("negative");
+            reject MathError.Bad("negative")
           }
-          return n * 2;
+          return n * 2
         }
         """;
 
@@ -72,11 +72,11 @@ public sealed class HandlingEmittingMatchE2ETests
                 (-1) == 0 emits [Ping.Pinged { N: 10 }]
               }
             {
-              emit Ping.Pinged { N: 10 };
+              emit Ping.Pinged { N: 10 }
               return match Both(n) {
                 Bad(why) => 0
                 doubled => doubled
-              };
+              }
             }
 
             /// Let-assignment handling match.
@@ -86,13 +86,13 @@ public sealed class HandlingEmittingMatchE2ETests
                 (-1) == 1 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 20 }]
               }
             {
-              emit Ping.Pinged { N: 10 };
+              emit Ping.Pinged { N: 10 }
               let v = match Both(n) {
                 Bad(why) => 0
                 doubled => doubled
-              };
-              emit Ping.Pinged { N: 20 };
-              return v + 1;
+              }
+              emit Ping.Pinged { N: 20 }
+              return v + 1
             }
 
             /// Statement-position handling match with arm-level emits.
@@ -102,17 +102,17 @@ public sealed class HandlingEmittingMatchE2ETests
                 (-1) == 0 emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 99 }]
               }
             {
-              emit Ping.Pinged { N: 10 };
+              emit Ping.Pinged { N: 10 }
               match Both(n) {
                 Bad(why) => {
-                  emit Ping.Pinged { N: 99 };
-                  return 0;
+                  emit Ping.Pinged { N: 99 }
+                  return 0
                 }
                 doubled => {
-                  emit Ping.Pinged { N: 30 };
-                  return doubled;
+                  emit Ping.Pinged { N: 30 }
+                  return doubled
                 }
-              };
+              }
             }
 
             /// Expression-position handling match.
@@ -122,11 +122,11 @@ public sealed class HandlingEmittingMatchE2ETests
                 (-1) == 10 emits [Ping.Pinged { N: 10 }]
               }
             {
-              emit Ping.Pinged { N: 10 };
+              emit Ping.Pinged { N: 10 }
               return 10 + match Both(n) {
                 Bad(why) => 0
                 doubled => doubled
-              };
+              }
             }
 
             shape Bag {
@@ -140,13 +140,13 @@ public sealed class HandlingEmittingMatchE2ETests
                 (-1) == Bag { Items: [] } emits [Ping.Pinged { N: 10 }]
               }
             {
-              emit Ping.Pinged { N: 10 };
+              emit Ping.Pinged { N: 10 }
               return Bag {
                 Items: match Both(n) {
                   Bad(_) => []
                   _ => [1, 2]
                 }
-              };
+              }
             }
 
             /// Expression-position handling match followed by a sibling emitting+rejecting call
@@ -161,7 +161,7 @@ public sealed class HandlingEmittingMatchE2ETests
               return (match Both(n) {
                 Bad(why) => 0
                 doubled => doubled
-              }) + Both(3);
+              }) + Both(3)
             }
 
             /// Re-rejecting inside the error arm discards all caller intents (§7.2.1 rule 3).
@@ -172,16 +172,16 @@ public sealed class HandlingEmittingMatchE2ETests
                 (-1) rejects OuterError.Failed
               }
             {
-              emit Ping.Pinged { N: 10 };
+              emit Ping.Pinged { N: 10 }
               match Both(n) {
                 Bad(why) => {
-                  emit Ping.Pinged { N: 99 };
-                  reject OuterError.Failed;
+                  emit Ping.Pinged { N: 99 }
+                  reject OuterError.Failed
                 }
                 doubled => {
-                  return doubled;
+                  return doubled
                 }
-              };
+              }
             }
             """;
 
@@ -223,11 +223,11 @@ public sealed class HandlingEmittingMatchE2ETests
                 (-1) rejects Fault.Low
               }
             {
-              emit Ping.Pinged { N: n };
+              emit Ping.Pinged { N: n }
               if (n <= 0) {
-                reject Fault.Low;
+                reject Fault.Low
               }
-              return Positive(n);
+              return Positive(n)
             }
             """);
 
@@ -247,7 +247,7 @@ public sealed class HandlingEmittingMatchE2ETests
                 Fault.Low => 0
                 2 => 20
                 p => p.Value
-              };
+              }
             }
             """);
 
@@ -283,11 +283,11 @@ public sealed class HandlingEmittingMatchE2ETests
                 }) == 0 emits [Ping.Pinged { N: 0 }]
               }
             {
-              emit Ping.Pinged { N: n };
+              emit Ping.Pinged { N: n }
               if (n < 0) {
-                reject MathError.Bad("negative");
+                reject MathError.Bad("negative")
               }
-              return n * 2;
+              return n * 2
             }
             """;
 
@@ -316,7 +316,7 @@ public sealed class HandlingEmittingMatchE2ETests
               return items.map(n => match Both(n) {
                 Bad(_) => 0
                 v => v
-              });
+              })
             }
             """;
         var lambdaErrors = SemanticAnalyzer.Analyze([TrulicParser.Parse(lambdaSource)]).Diagnostics
@@ -339,7 +339,7 @@ public sealed class HandlingEmittingMatchE2ETests
               }) >= 0 rejects OuterError.Failed
               verify "x" { (1) == 1 }
             {
-              return n;
+              return n
             }
             """;
         var checkErrors = SemanticAnalyzer.Analyze([TrulicParser.Parse(checkSource)]).Diagnostics
@@ -359,11 +359,11 @@ public sealed class HandlingEmittingMatchE2ETests
                 (2) == it(2)
               }
             {
-              emit Ping.Pinged { N: n };
+              emit Ping.Pinged { N: n }
               if (n < 0) {
-                reject MathError.Bad("negative");
+                reject MathError.Bad("negative")
               }
-              return n * 2;
+              return n * 2
             }
             """;
         var bareRowErrors = SemanticAnalyzer.Analyze([TrulicParser.Parse(bareRowSource)]).Diagnostics
@@ -390,7 +390,7 @@ public sealed class HandlingEmittingMatchE2ETests
               return match Both(n) {
                 Bad(_) => 0
                 v => v
-              };
+              }
             }
             """;
 

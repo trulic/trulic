@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Docs.ClaimScopePolicy;
 
 namespace Trulic.Compiler.CodeGen;
@@ -1083,7 +1084,7 @@ public static class DocumentationMarkdownEmitter
 
     private static string CodeSpan(DocValue value, bool tableCell = false)
     {
-        var text = Regex.Replace(ValueText(value), @"\s*\n\s*", " ");
+        var text = Formatter.JoinLines(ValueText(value));
         return InlineCode(tableCell ? EscapePipe(text) : text);
     }
 

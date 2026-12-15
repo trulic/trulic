@@ -15,7 +15,7 @@ pure IsImportable(value: DeclarationVisibility): Boolean
     (DeclarationVisibility.Private) == false
   }
 {
-  return value != DeclarationVisibility.Private;
+  return value != DeclarationVisibility.Private
 }
 
 /// Whether the host can name the emitted declaration.
@@ -26,7 +26,7 @@ pure EmitsPublic(value: DeclarationVisibility): Boolean
     (DeclarationVisibility.Private) == false
   }
 {
-  return value == DeclarationVisibility.Public;
+  return value == DeclarationVisibility.Public
 }
 
 /// The accessibility keyword of the emitted declaration.
@@ -37,7 +37,7 @@ pure CSharpAccessibility(value: DeclarationVisibility): String
     (DeclarationVisibility.Private) == "internal"
   }
 {
-  return if (EmitsPublic(value)) { "public" } else { "internal" };
+  return EmitsPublic(value) ? "public" : "internal"
 }
 
 /// The visibility recorded in documentation.
@@ -52,5 +52,5 @@ pure DocName(value: DeclarationVisibility): String
     DeclarationVisibility.Public => "public"
     DeclarationVisibility.Internal => "internal"
     DeclarationVisibility.Private => "private"
-  };
+  }
 }

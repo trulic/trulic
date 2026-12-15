@@ -26,7 +26,7 @@ union Dispatch {
 /// A courier at a distance from the pickup, free or busy.
 private pure CourierAt(id: String, distanceKm: Integer, free: Boolean): Courier
 {
-  return Courier { Id: id, DistanceKm: distanceKm, Free: free };
+  return Courier { Id: id, DistanceKm: distanceKm, Free: free }
 }
 
 /// The nearest free courier within the radius; of two equally near, the one
@@ -48,11 +48,11 @@ pure Nearest(couriers: List<Courier>, radiusKm: Integer): Dispatch
     ([CourierAt("edge", 5, true)], 5) == Dispatch.Assigned("edge")
   }
 {
-  let candidates = couriers.filter(c => c.Free && c.DistanceKm <= radiusKm);
+  let candidates = couriers.filter(c => c.Free && c.DistanceKm <= radiusKm)
   return match candidates.min(c => c.DistanceKm) {
     Some(c) => Dispatch.Assigned(c.Id)
     None => Dispatch.Unassigned
-  };
+  }
 }
 
 /// A queued job goes to the first free courier in queue order, however far.
@@ -70,7 +70,7 @@ pure FirstInQueue(queue: List<Courier>): Dispatch
   return match queue.filter(c => c.Free).Head {
     Some(c) => Dispatch.Assigned(c.Id)
     None => Dispatch.Unassigned
-  };
+  }
 }
 
 /// The ids of the couriers, nearest first, for the dispatcher's screen.
@@ -79,7 +79,7 @@ pure ByDistance(couriers: List<Courier>): List<String>
     ([CourierAt("b", 7, true), CourierAt("a", 2, false)]) == ["a", "b"]
   }
 {
-  return couriers.sort(c => c.DistanceKm).map(c => c.Id);
+  return couriers.sort(c => c.DistanceKm).map(c => c.Id)
 }
 
 /// The room left in a van after loading the parcels in list order. A parcel
@@ -99,7 +99,7 @@ pure RoomLeftKg(capacityKg: Integer, parcelsKg: List<Integer>): Integer
     (10, []) == 10
   }
 {
-  return parcelsKg.fold(capacityKg, room => kg => if (kg <= room) { room - kg } else { room });
+  return parcelsKg.fold(capacityKg, room => kg => kg <= room ? room - kg : room)
 }
 
 /// Whether the zone is staffed: some courier is free, and every courier is
@@ -118,7 +118,7 @@ pure Staffed(couriers: List<Courier>, radiusKm: Integer): Boolean
     ([CourierAt("a", 2, true), CourierAt("b", 8, true)], 5) == false
   }
 {
-  return couriers.any(c => c.Free) && couriers.all(c => c.DistanceKm <= radiusKm);
+  return couriers.any(c => c.Free) && couriers.all(c => c.DistanceKm <= radiusKm)
 }
 
 /// Whether more than half the fleet is free.
@@ -130,5 +130,5 @@ pure MostlyFree(couriers: List<Courier>): Boolean
     ([CourierAt("a", 1, true), CourierAt("b", 2, false)]) == false
   }
 {
-  return couriers.count(c => c.Free) * 2 > couriers.Length;
+  return couriers.count(c => c.Free) * 2 > couriers.Length
 }

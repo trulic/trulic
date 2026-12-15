@@ -47,9 +47,9 @@ public sealed class MutationBaselineTests : IDisposable
           }
         {
           if (n > 0) {
-            return n + 1;
+            return n + 1
           }
-          return n - 1;
+          return n - 1
         }
         """;
 
@@ -82,7 +82,7 @@ public sealed class MutationBaselineTests : IDisposable
                 (1) == 3
               }
             {
-              return n + 1;
+              return n + 1
             }
             """);
         var result = MutationBaseline.From(run, config: null);
@@ -107,7 +107,7 @@ public sealed class MutationBaselineTests : IDisposable
                 (1) == 3
               }
             {
-              return n + 1;
+              return n + 1
             }
 
             pure Green(n: Integer): Integer
@@ -115,7 +115,7 @@ public sealed class MutationBaselineTests : IDisposable
                 (1) == 2
               }
             {
-              return n + 1;
+              return n + 1
             }
             """);
 
@@ -138,7 +138,7 @@ public sealed class MutationBaselineTests : IDisposable
                 (1) == 2
               }
             {
-              return ghost + 1;
+              return ghost + 1
             }
             """);
         var result = MutationBaseline.From(run, config: null);

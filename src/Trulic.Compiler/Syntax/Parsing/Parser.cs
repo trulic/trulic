@@ -18,6 +18,27 @@ internal sealed class ParseFailureException : Exception
 
 public sealed partial class Parser
 {
+    /// <summary>What a line break means where the parser is: it separates two items of a braced list (the default
+    /// outside a block), or it is whitespace, inside a statement and inside parentheses and brackets.</summary>
+    private enum NewlineMode : byte
+    {
+        Separator = 0,
+        Whitespace = 1,
+    }
+
+    /// <summary>Sets <see cref="_newlineMode"/> until the scope is disposed.</summary>
+    private NewlineScope Newlines(NewlineMode mode)
+    {
+        var scope = new NewlineScope(this, _newlineMode);
+        _newlineMode = mode;
+        return scope;
+    }
+
+    private readonly struct NewlineScope(Parser parser, NewlineMode saved) : IDisposable
+    {
+        public void Dispose() => parser._newlineMode = saved;
+    }
+
     private readonly IReadOnlyList<Token> _tokens;
     private readonly string _source;
     private readonly List<Diagnostic> _diagnostics = [];
@@ -29,6 +50,8 @@ public sealed partial class Parser
     private int _armPatternDepth;
 
     private bool _canFollowWithMatchGuard;
+
+    private NewlineMode _newlineMode = NewlineMode.Separator;
 
     private int[]? _matchingDelimiters;
 
@@ -135,7 +158,13 @@ public sealed partial class Parser
         return new SyntaxTree(source, green, parser._diagnostics);
     }
 
-    internal void ParseStandalonePattern() => InArmPattern(() => _ = ParseExpr());
+    internal void ParseStandalonePattern()
+    {
+        using (Newlines(NewlineMode.Separator))
+        {
+            InArmPattern(() => _ = ParseExpr());
+        }
+    }
 
     private SyntaxView? ParseSliceView(
         int startPos,
@@ -370,6 +399,64 @@ public sealed partial class Parser
         return true;
     }
 
+    private bool AllowLeadingNewlineInExpr => _newlineMode == NewlineMode.Whitespace;
+
+    private Token PeekNonNewline() => NextNonNewlineToken(_pos);
+
+    private bool TryAdvancePastNewlineTo(TokenKind kind)
+    {
+        if (Kind == kind)
+            return true;
+        if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline && PeekNonNewline().Kind == kind)
+        {
+            SkipNewlines();
+            return true;
+        }
+        return false;
+    }
+
+    private bool TryAdvancePastNewlineTo(TokenKind a, TokenKind b)
+    {
+        if (Kind == a || Kind == b)
+            return true;
+        if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline)
+        {
+            var nextKind = PeekNonNewline().Kind;
+            if (nextKind == a || nextKind == b)
+            {
+                SkipNewlines();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool TryAdvancePastNewlineToComparison()
+    {
+        if (Kind is TokenKind.LessEqual or TokenKind.GreaterEqual or TokenKind.LessThan or TokenKind.GreaterThan)
+            return true;
+        if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline
+            && PeekNonNewline().Kind is TokenKind.LessEqual or TokenKind.GreaterEqual or TokenKind.LessThan or TokenKind.GreaterThan)
+        {
+            SkipNewlines();
+            return true;
+        }
+        return false;
+    }
+
+    private bool TryAdvancePastNewlineToPostfix()
+    {
+        if (Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.LParen)
+            return true;
+        if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline
+            && PeekNonNewline().Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.LParen)
+        {
+            SkipNewlines();
+            return true;
+        }
+        return false;
+    }
+
     private void SkipNewlines()
     {
         while (Kind == TokenKind.Newline)
@@ -399,11 +486,29 @@ public sealed partial class Parser
                 Advance();
                 SkipNewlines();
             }
+            else if (ContinuesAnExpressionOnly(Kind))
+            {
+                throw ItemCannotStartHere();
+            }
             return true;
         }
 
         return false;
     }
+
+    /// <summary>The error for a line in an item list that starts with a token only an expression can continue with.</summary>
+    private ParseFailureException ItemCannotStartHere() => Error(
+        $"a line break ends the item above, so this line cannot start with `{Current.Value}`",
+        Current,
+        label: "an item cannot start here",
+        help: $"in an item list, end the line above with `{Current.Value}`, or put the value in parentheses");
+
+    /// <summary>A token that can continue an expression but cannot start an item of a braced list. A relational
+    /// operator is absent because it starts a comparison pattern.</summary>
+    private static bool ContinuesAnExpressionOnly(TokenKind kind) => kind is TokenKind.Dot or TokenKind.Question
+        or TokenKind.Colon
+        or TokenKind.Plus or TokenKind.Star or TokenKind.Slash or TokenKind.EqualEqual or TokenKind.NotEqual
+        or TokenKind.AndAnd or TokenKind.OrOr;
 
     private ParseFailureException Error(
         string message,
@@ -603,10 +708,19 @@ public sealed partial class Parser
         }
     }
 
-    private void SyncToStatement()
+    /// <summary>Skips to the next statement of the block whose statement started at <paramref name="statementStart"/>.
+    /// The braces the failed statement left open must close first, so their <c>}</c> does not end the block.</summary>
+    private void SyncToStatement(int statementStart)
     {
         var depth = 0;
-        while (Kind != TokenKind.Eof)
+        for (var i = statementStart; i < _pos; i++)
+        {
+            if (_tokens[i].Kind == TokenKind.LBrace)
+                depth++;
+            else if (_tokens[i].Kind == TokenKind.RBrace && depth > 0)
+                depth--;
+        }
+        while (Kind != TokenKind.Eof && !AtDeclarationLine)
         {
             switch (Kind)
             {
@@ -659,8 +773,20 @@ public sealed partial class Parser
         or TokenKind.Extern or TokenKind.Public or TokenKind.Private
         || (token.Kind == TokenKind.Identifier && token.Value is "tag" or "projection");
 
+    /// <summary>Whether a declaration header starts a line here: a keyword that starts a declaration and nothing inside
+    /// a body, followed on its line by a type name or another such keyword. Recovery inside a body stops there even
+    /// when a brace is left open; elsewhere such a keyword is a word misused as a name.</summary>
+    private bool AtDeclarationLine =>
+        OnlyStartsADeclaration(Kind)
+        && (_pos == 0 || Previous.Kind == TokenKind.Newline)
+        && TokenAt(_pos + 1).Kind is var next
+        && (next is TokenKind.TypeIdentifier or TokenKind.Module || OnlyStartsADeclaration(next));
+
+    private static bool OnlyStartsADeclaration(TokenKind kind) => kind is TokenKind.Pure or TokenKind.Contextual
+        or TokenKind.Extern or TokenKind.Shape or TokenKind.Entity or TokenKind.Union or TokenKind.Public or TokenKind.Private;
+
     private static bool IsStatementStart(TokenKind kind) => kind is
-        TokenKind.Let or TokenKind.Return or TokenKind.Reject or TokenKind.Emit or TokenKind.If;
+        TokenKind.Let or TokenKind.Return or TokenKind.Reject or TokenKind.Emit or TokenKind.If or TokenKind.Match;
 
     private static bool IsAnyName(TokenKind kind) =>
         kind is TokenKind.Identifier or TokenKind.TypeIdentifier;

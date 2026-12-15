@@ -484,7 +484,7 @@ public sealed class InternalSmtSolverTests
                 (20) == 10
               }
             {
-              return if (score >= 10) { score - 10 } else { 0 };
+              return score >= 10 ? score - 10 : 0
             }
 
             pure UnsafeAdjust(score: BoundedScore): BoundedScore
@@ -492,7 +492,7 @@ public sealed class InternalSmtSolverTests
                 (20) == 10
               }
             {
-              return if (score >= 5) { score - 10 } else { 0 };
+              return score >= 5 ? score - 10 : 0
             }
 
             pure TierRate(o: Order): Integer
@@ -506,10 +506,7 @@ public sealed class InternalSmtSolverTests
                 (o) <= 3
               }
             {
-              return if (o.Score >= 80 && o.Quantity >= 10) { 3 }
-                else if (o.Score >= 50 && o.Quantity >= 5) { 2 }
-                else if (o.Score >= 20) { 1 }
-                else { 0 };
+              return o.Score >= 80 && o.Quantity >= 10 ? 3 : (o.Score >= 50 && o.Quantity >= 5 ? 2 : (o.Score >= 20 ? 1 : 0))
             }
 
             pure NonNegativeDiff(a: BoundedScore, b: BoundedScore): BoundedScore
@@ -520,7 +517,7 @@ public sealed class InternalSmtSolverTests
                 (a, b) >= 0
               }
             {
-              return if (a >= b) { a - b } else { b - a };
+              return a >= b ? a - b : b - a
             }
             """;
 

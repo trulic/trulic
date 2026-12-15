@@ -49,7 +49,7 @@ public class VerifyLabelAnalyzerTests
                 (n) >= n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -66,7 +66,7 @@ public class VerifyLabelAnalyzerTests
               verify "rows" { (2) == 4 }
               verify "rows" { (3) == 6 }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -85,7 +85,7 @@ public class VerifyLabelAnalyzerTests
                 (n) == n + n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -235,7 +235,7 @@ public class VerifyLabelAnalyzerTests
               verify "a-b" forall (n) where n >= 0 && n <= 100 { (n) >= 0 }
               verify "a b" forall (n) where n >= 0 && n <= 100 { (n) <= 100 }
             {
-              return n;
+              return n
             }
             """);
 
@@ -258,7 +258,7 @@ public class VerifyLabelAnalyzerTests
               verify "a-b" { (1) == 1 }
               verify "ab" { (2) == 2 }
             {
-              return n;
+              return n
             }
             """);
 
@@ -284,7 +284,7 @@ public class VerifyLabelAnalyzerTests
               }
               verify "x Case1" { (3) == 3 }
             {
-              return n;
+              return n
             }
             """);
 
@@ -415,13 +415,13 @@ public class VerifyLabelAnalyzerTests
             pure A_b(n: Integer): Integer
               verify "c" { (1) == 1 }
             {
-              return n;
+              return n
             }
 
             pure A(n: Integer): Integer
               verify "b c" { (1) == 1 }
             {
-              return n;
+              return n
             }
             """);
 
@@ -446,7 +446,7 @@ public class VerifyLabelAnalyzerTests
               verify "a-b" { (1) == 1 }
               verify "a b" forall (n) where n >= 0 && n <= 100 { (n) == n }
             {
-              return n;
+              return n
             }
             """)]);
 
@@ -485,7 +485,7 @@ public class VerifyLabelAnalyzerTests
                 (n) == n + n
               }
             {
-              return n * 2;
+              return n * 2
             }
 
             pure Triple(n: Integer): Integer
@@ -494,7 +494,7 @@ public class VerifyLabelAnalyzerTests
                 (n) >= n
               }
             {
-              return n * 3;
+              return n * 3
             }
             """)]);
 

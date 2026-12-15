@@ -477,7 +477,7 @@ public class TransitionGraphAnalyzerTests
     [InlineData("Check(n: Integer): Booking(rid) => Checking { Rid: rid }", "", "TRULIC2070 11:40 Variant 'Room.Checking' construction is missing field 'Nights'")]
     [InlineData("Check(n: Integer): Booking(rid) => Booking(\"x\")", "", "TRULIC2115 11:48 a `String` cannot fill the `Integer` slot required here by payload 1 of variant 'Booking'")]
     [InlineData("Check(n: Integer): Booking(rid) => Checking { Rid: rid, Nights: n }",
-        "pure Stay(n: Integer): Room\n{\n  return Checking { Rid: \"x\", Nights: n };\n}\n", "TRULIC2115 21:26 a `String` cannot fill the `Integer` slot required here by field 'Rid' of 'Room'")]
+        "pure Stay(n: Integer): Room\n{\n  return Checking { Rid: \"x\", Nights: n }\n}\n", "TRULIC2115 21:26 a `String` cannot fill the `Integer` slot required here by field 'Rid' of 'Room'")]
     public void ARecordLiteralTarget_TypesEachFieldAtItsPayloadSlot(string arrow, string extra, string expected)
     {
         var source = "module Exp.R\n\nunion Room {\n  Free\n  Booking(Rid: Integer)\n  Checking(Rid: Integer, Nights: Integer)\n\n"

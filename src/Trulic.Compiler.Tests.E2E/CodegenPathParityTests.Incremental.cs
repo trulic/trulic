@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Tests.E2E;
 
 public partial class CodegenPathParityTests
 {
-    private const string IncrementalModule = "module Demo.Incremental\n\npure F(x: Integer): Integer\n  verify \"row\" {\n    (1) == 1\n  }\n{\n  return x;\n}\n";
+    private const string IncrementalModule = "module Demo.Incremental\n\npure F(x: Integer): Integer\n  verify \"row\" {\n    (1) == 1\n  }\n{\n  return x\n}\n";
     private const string StableModule = "module Demo.Stable\n\nunion Choice {\n  On\n  Off\n}\n";
 
     [Theory]
@@ -75,7 +75,7 @@ public partial class CodegenPathParityTests
         switch (change)
         {
             case "content":
-                content = config ? "{\"namespace_prefix\":\"After\"}" : IncrementalModule.Replace("return x;", "return 1;", StringComparison.Ordinal);
+                content = config ? "{\"namespace_prefix\":\"After\"}" : IncrementalModule.Replace("return x", "return 1", StringComparison.Ordinal);
                 Assert.Equal(target.GetText()!.Length, content.Length);
                 break;
             case "error": content = IncrementalInput(config, "error").GetText()!.ToString(); break;

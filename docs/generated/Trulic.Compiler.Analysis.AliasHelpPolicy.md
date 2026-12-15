@@ -32,12 +32,12 @@ equality, and it must reach the aliases the unwrapped values still hold.
 ```trulic
 {
     if (!comparable) {
-        return AliasAdvice.NoEquality;
+        return AliasAdvice.NoEquality
     }
     if (inside) {
-        return if (elements) { AliasAdvice.UnwrapContainedAndElements } else { AliasAdvice.UnwrapContained };
+        return elements ? AliasAdvice.UnwrapContainedAndElements : AliasAdvice.UnwrapContained
     }
-    return if (elements) { AliasAdvice.UnwrapOperandsAndElements } else { AliasAdvice.UnwrapOperands };
+    return elements ? AliasAdvice.UnwrapOperandsAndElements : AliasAdvice.UnwrapOperands
 }
 ```
 
@@ -64,28 +64,20 @@ equality, and it must reach the aliases the unwrapped values still hold.
 The advice for an alias beside its own base: inside the operands, at a
 container the alias renames, or at the operands.
 
-**Rule:**
+**Rule:** conditional
 
-<details><summary>Source</summary>
-
-```trulic
-{
-    if (inside) {
-        return AliasAdvice.UnwrapContainedBase;
-    }
-    return if (container) { AliasAdvice.UnwrapContainerAlias } else { AliasAdvice.UnwrapBase };
-}
-```
-
-</details>
+| when | result | shown by |
+|---|---|---|
+| `inside` | `AliasAdvice.UnwrapContainedBase` | ["base advice", row 1](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/1), ["base advice", row 2](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/2) |
+| _otherwise_ | `container ? AliasAdvice.UnwrapContainerAlias : AliasAdvice.UnwrapBase` | ["base advice", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/3), ["base advice", row 4](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/4) |
 
 **Verified behaviors:**
 
 - **base advice** _[verified]_ — listed examples checked
-  - `(inside: true, container: false)` == AliasAdvice.UnwrapContainedBase
-  - `(inside: true, container: true)` == AliasAdvice.UnwrapContainedBase
-  - `(inside: false, container: true)` == AliasAdvice.UnwrapContainerAlias
-  - `(inside: false, container: false)` == AliasAdvice.UnwrapBase
+  - <a id="/functions/BaseAdvice/verify/1/row/1"></a>`(inside: true, container: false)` == AliasAdvice.UnwrapContainedBase
+  - <a id="/functions/BaseAdvice/verify/1/row/2"></a>`(inside: true, container: true)` == AliasAdvice.UnwrapContainedBase
+  - <a id="/functions/BaseAdvice/verify/1/row/3"></a>`(inside: false, container: true)` == AliasAdvice.UnwrapContainerAlias
+  - <a id="/functions/BaseAdvice/verify/1/row/4"></a>`(inside: false, container: false)` == AliasAdvice.UnwrapBase
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
@@ -99,28 +91,20 @@ The advice for a value a builder converts to an alias it does not
 widen to. Validating the source helps only where its raw value converts
 to the target alias.
 
-**Rule:**
+**Rule:** conditional
 
-<details><summary>Source</summary>
-
-```trulic
-{
-    if (!converts) {
-        return AliasAdvice.UseExpected;
-    }
-    return if (sourceAlias) { AliasAdvice.UseOrRevalidate } else { AliasAdvice.UseOrValidate };
-}
-```
-
-</details>
+| when | result | shown by |
+|---|---|---|
+| `!converts` | `AliasAdvice.UseExpected` | ["builder advice", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/3), ["builder advice", row 4](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/4) |
+| _otherwise_ | `sourceAlias ? AliasAdvice.UseOrRevalidate : AliasAdvice.UseOrValidate` | ["builder advice", row 1](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/1), ["builder advice", row 2](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/2) |
 
 **Verified behaviors:**
 
 - **builder advice** _[verified]_ — listed examples checked
-  - `(sourceAlias: true, converts: true)` == AliasAdvice.UseOrRevalidate
-  - `(sourceAlias: false, converts: true)` == AliasAdvice.UseOrValidate
-  - `(sourceAlias: true, converts: false)` == AliasAdvice.UseExpected
-  - `(sourceAlias: false, converts: false)` == AliasAdvice.UseExpected
+  - <a id="/functions/BuilderAdvice/verify/1/row/1"></a>`(sourceAlias: true, converts: true)` == AliasAdvice.UseOrRevalidate
+  - <a id="/functions/BuilderAdvice/verify/1/row/2"></a>`(sourceAlias: false, converts: true)` == AliasAdvice.UseOrValidate
+  - <a id="/functions/BuilderAdvice/verify/1/row/3"></a>`(sourceAlias: true, converts: false)` == AliasAdvice.UseExpected
+  - <a id="/functions/BuilderAdvice/verify/1/row/4"></a>`(sourceAlias: false, converts: false)` == AliasAdvice.UseExpected
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
@@ -134,28 +118,20 @@ The advice for an argument of a sibling alias of its parameter.
 Revalidating helps only where the argument's raw value converts to the
 parameter's alias, and must reach the alias elements the argument holds.
 
-**Rule:**
+**Rule:** conditional
 
-<details><summary>Source</summary>
-
-```trulic
-{
-    if (!converts) {
-        return AliasAdvice.PassExpected;
-    }
-    return if (elements) { AliasAdvice.PassOrRevalidateElements } else { AliasAdvice.PassOrRevalidate };
-}
-```
-
-</details>
+| when | result | shown by |
+|---|---|---|
+| `!converts` | `AliasAdvice.PassExpected` | ["argument advice", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/3), ["argument advice", row 4](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/4) |
+| _otherwise_ | `elements ? AliasAdvice.PassOrRevalidateElements : AliasAdvice.PassOrRevalidate` | ["argument advice", row 1](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/1), ["argument advice", row 2](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/2) |
 
 **Verified behaviors:**
 
 - **argument advice** _[verified]_ — listed examples checked
-  - `(elements: false, converts: true)` == AliasAdvice.PassOrRevalidate
-  - `(elements: true, converts: true)` == AliasAdvice.PassOrRevalidateElements
-  - `(elements: false, converts: false)` == AliasAdvice.PassExpected
-  - `(elements: true, converts: false)` == AliasAdvice.PassExpected
+  - <a id="/functions/ArgumentAdvice/verify/1/row/1"></a>`(elements: false, converts: true)` == AliasAdvice.PassOrRevalidate
+  - <a id="/functions/ArgumentAdvice/verify/1/row/2"></a>`(elements: true, converts: true)` == AliasAdvice.PassOrRevalidateElements
+  - <a id="/functions/ArgumentAdvice/verify/1/row/3"></a>`(elements: false, converts: false)` == AliasAdvice.PassExpected
+  - <a id="/functions/ArgumentAdvice/verify/1/row/4"></a>`(elements: true, converts: false)` == AliasAdvice.PassExpected
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 

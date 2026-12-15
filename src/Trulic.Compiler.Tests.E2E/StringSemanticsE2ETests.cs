@@ -39,7 +39,7 @@ public sealed class StringSemanticsE2ETests
                 ("abc") == 3
               }
             {
-              return s.Length;
+              return s.Length
             }
             """, "Test.StrLen.StrLenFunctions", "Len");
 
@@ -63,13 +63,13 @@ public sealed class StringSemanticsE2ETests
             pure Count(items: List<Integer>): Integer
               verify "counts elements" { ([1, 2, 3]) == 3 }
             {
-              return items.Length;
+              return items.Length
             }
 
             pure Parts(s: String, sep: String): Integer
               verify "counts split parts" { ("a,b", ",") == 2 }
             {
-              return s.split(sep).Length;
+              return s.split(sep).Length
             }
             """);
         var functions = assembly.GetType("Test.LenKinds.LenKindsFunctions")!;
@@ -94,20 +94,20 @@ public sealed class StringSemanticsE2ETests
             pure LetEquals(s: String): Boolean
               verify "split in a let compares by value" { ("a,b") == true }
             {
-              let parts = s.split(",");
-              return parts == ["a", "b"];
+              let parts = s.split(",")
+              return parts == ["a", "b"]
             }
 
             pure Parts(s: String): List<String>
               verify "split return compares by value" { ("a,b") == ["a", "b"] }
             {
-              return s.split(",");
+              return s.split(",")
             }
 
             pure Expected(): List<String>
               verify "split is a verification expectation" { () == ("a,b").split(",") }
             {
-              return ["a", "b"];
+              return ["a", "b"]
             }
 
             pure Checked(s: String): List<String>
@@ -118,7 +118,7 @@ public sealed class StringSemanticsE2ETests
               }
               check s.split(",") == ["a", "b"] rejects PartsError.Unequal
             {
-              return s.split(",");
+              return s.split(",")
             }
             """, withManifest: true);
         var functions = assembly.GetType("Test.SplitLists.SplitListsFunctions")!;
@@ -258,7 +258,7 @@ public sealed class StringSemanticsE2ETests
                 ("{{CafeNfc}}") == true
               }
             {
-              return s == "{{CafeNfd}}";
+              return s == "{{CafeNfd}}"
             }
             """, "Test.StrLit.StrLitFunctions", "IsCafe");
 
@@ -304,19 +304,19 @@ public sealed class StringSemanticsE2ETests
             pure PartCount(s: String, sep: String): Integer
               verify "split part count" { ("a,b", ",") == 2 }
             {
-              return s.split(sep).Length;
+              return s.split(sep).Length
             }
 
             pure Second(s: String, sep: String): String
               verify "second split part" { ("a@b", "@") == "b" }
             {
-              return s.split(sep)[1];
+              return s.split(sep)[1]
             }
 
             pure Has(s: String, t: String): Boolean
               verify "ordinal substring test" { ("abc", "b") == true }
             {
-              return s.contains(t);
+              return s.contains(t)
             }
             """);
         var functions = assembly.GetType("Test.StrOps.StrOpsFunctions")!;
@@ -348,13 +348,13 @@ public sealed class StringSemanticsE2ETests
             pure Starts(s: String, prefix: String): Boolean
               verify "matches an ordinal prefix" { ("SE123", "SE") == true }
             {
-              return s.startsWith(prefix);
+              return s.startsWith(prefix)
             }
 
             pure Ends(s: String, suffix: String): Boolean
               verify "matches an ordinal suffix" { ("invoice.PDF", ".PDF") == true }
             {
-              return s.endsWith(suffix);
+              return s.endsWith(suffix)
             }
             """);
         var functions = assembly.GetType("Test.StrEdges.StrEdgesFunctions")!;
@@ -378,7 +378,7 @@ public sealed class StringSemanticsE2ETests
             pure Slice(s: String, start: Integer, count: Integer): String
               verify "reads an IBAN country code" { ("SE355000", 0, 2) == "SE" }
             {
-              return s.slice(start, count);
+              return s.slice(start, count)
             }
             """, "Test.StrSlice.StrSliceFunctions", "Slice");
 
@@ -397,7 +397,7 @@ public sealed class StringSemanticsE2ETests
             pure Whole(s: String): String
               verify "whole range" { ("a😀bc") == "a😀bc" }
             {
-              return s.slice(0, s.Length);
+              return s.slice(0, s.Length)
             }
             """, "Test.StrWhole.StrWholeFunctions", "Whole");
         Assert.Equal("a😀bc", (string)whole.Invoke(null, ["a😀bc"])!);
@@ -414,13 +414,13 @@ public sealed class StringSemanticsE2ETests
             pure IsCountryCode(value: String): Boolean
               verify "accepts two code points" { ("SE") == true }
             {
-              return value.Length == 2;
+              return value.Length == 2
             }
 
             pure HasCountryCode(value: Code): Boolean
               verify "slice result composes" { ("SE355000") == true }
             {
-              return value.slice(0, 2).IsCountryCode();
+              return value.slice(0, 2).IsCountryCode()
             }
             """, "Test.StrSliceChain.StrSliceChainFunctions", "HasCountryCode");
         var codeType = function.DeclaringType!.Assembly.GetType("Test.StrSliceChain.Code")!;
@@ -446,7 +446,7 @@ public sealed class StringSemanticsE2ETests
                 (true) == "{{ThumbsUp}}"
               }
             {
-              return "{{ThumbsUp}}";
+              return "{{ThumbsUp}}"
             }
             """, "Test.StrRt.StrRtFunctions", "Thumb");
 
@@ -471,7 +471,7 @@ public sealed class StringSemanticsE2ETests
             pure Sorted(items: List<String>): List<String>
               verify "sorts ordinally" { (["b", "a"]) == ["a", "b"] }
             {
-              return items.sort(s => s);
+              return items.sort(s => s)
             }
 
             pure ByName(people: List<Person>): List<Person>
@@ -480,7 +480,7 @@ public sealed class StringSemanticsE2ETests
                   == [Person { Name: "B" }, Person { Name: "a" }]
               }
             {
-              return people.sort(p => p.Name);
+              return people.sort(p => p.Name)
             }
             """);
         var functions = assembly.GetType("Test.StrSort.StrSortFunctions")!;
@@ -532,7 +532,7 @@ public sealed class StringSemanticsE2ETests
             pure Sorted(items: List<Code>): List<Code>
               verify "sorts codes" { (["b", "a"]) == ["a", "b"] }
             {
-              return items.sort(c => c);
+              return items.sort(c => c)
             }
             """);
 
@@ -562,7 +562,7 @@ public sealed class StringSemanticsE2ETests
             contextual Sorted(items: List<String>): List<String>
               using [Collation]
               verify "Swedish" { (["Zed", "aron"], "sv-SE") == ["aron", "Zed"] }
-            { return items.sort(item => item, Collation); }
+            { return items.sort(item => item, Collation) }
             """);
         var sorted = assembly.GetType("Test.CollatedSort.CollatedSortFunctions")!
             .GetMethod("Sorted", BindingFlags.Public | BindingFlags.Static)!;
@@ -604,7 +604,7 @@ public sealed class StringSemanticsE2ETests
             pure Trimmed(s: String): String
               verify "trims both ends" { ("  a b  ") == "a b" }
             {
-              return s.Trim;
+              return s.Trim
             }
             """, "Test.StrTrim.StrTrimFunctions", "Trimmed");
         string Run(string s) => (string)trim.Invoke(null, [s])!;
@@ -644,7 +644,7 @@ public sealed class StringSemanticsE2ETests
             pure Replaced(s: String, old: String, text: String): String
               verify "strips a year range" { ("Plan (2025-2026)", " (2025-2026)", "") == "Plan" }
             {
-              return s.replace(old, text);
+              return s.replace(old, text)
             }
             """, "Test.StrReplace.StrReplaceFunctions", "Replaced");
         string Run(string s, string old, string by) => (string)replace.Invoke(null, [s, old, by])!;
@@ -676,14 +676,14 @@ public sealed class StringSemanticsE2ETests
             pure Joined(parts: List<String>, sep: String): String
               verify "joins" { (["a", "b", "c"], "|") == "a|b|c" }
             {
-              return parts.join(sep);
+              return parts.join(sep)
             }
 
             pure JoinedCodes(a: String, b: String): String
               verify "joins codes" { ("x", "y") == "x,y" }
             {
-              let codes: List<Code> = [Code(a), Code(b)];
-              return codes.join(",");
+              let codes: List<Code> = [Code(a), Code(b)]
+              return codes.join(",")
             }
             """);
         var functions = assembly.GetType("Test.StrJoin.StrJoinFunctions")!;
@@ -712,7 +712,7 @@ public sealed class StringSemanticsE2ETests
             pure Nothing(): String
               verify "empty" { () == "" }
             {
-              return [].join("|");
+              return [].join("|")
             }
             """, "Test.StrJoinEmpty.StrJoinEmptyFunctions", "Nothing");
 
@@ -728,19 +728,19 @@ public sealed class StringSemanticsE2ETests
             pure Same(a: String, b: String): Boolean
               verify "ignores case" { ("Aftonbladet.se", "AFTONBLADET.SE") == true }
             {
-              return a.equalsIgnoringCase(b);
+              return a.equalsIgnoringCase(b)
             }
 
             pure Upper(a: String, b: String): Boolean
               verify "maps up" { ("a", "A") == true }
             {
-              return a.toUpper(Locale.Invariant) == b.toUpper(Locale.Invariant);
+              return a.toUpper(Locale.Invariant) == b.toUpper(Locale.Invariant)
             }
 
             pure Lower(a: String, b: String): Boolean
               verify "maps down" { ("a", "A") == true }
             {
-              return a.toLower(Locale.Invariant) == b.toLower(Locale.Invariant);
+              return a.toLower(Locale.Invariant) == b.toLower(Locale.Invariant)
             }
             """);
         var functions = assembly.GetType("Test.StrCase.StrCaseFunctions")!;
@@ -794,25 +794,25 @@ public sealed class StringSemanticsE2ETests
             pure FinalSigma(): String
               verify "kept" { () == "{{finalSigma}}" }
             {
-              return "{{finalSigma}}";
+              return "{{finalSigma}}"
             }
 
             pure Sigmas(): Boolean
               verify "both map up" { () == true }
             {
-              return "{{finalSigma}}".equalsIgnoringCase("{{sigma}}");
+              return "{{finalSigma}}".equalsIgnoringCase("{{sigma}}")
             }
 
             pure LowerSigmas(): Boolean
               verify "the lowercase mappings differ" { () == false }
             {
-              return "{{finalSigma}}".toLower(Locale.Invariant) == "{{sigma}}".toLower(Locale.Invariant);
+              return "{{finalSigma}}".toLower(Locale.Invariant) == "{{sigma}}".toLower(Locale.Invariant)
             }
 
             pure KelvinLiteral(): Boolean
               verify "NFC makes it K" { () == true }
             {
-              return "{{kelvin}}".equalsIgnoringCase("k");
+              return "{{kelvin}}".equalsIgnoringCase("k")
             }
             """);
         var functions = assembly.GetType("Test.StrCaseLiterals.StrCaseLiteralsFunctions")!;
@@ -835,14 +835,14 @@ public sealed class StringSemanticsE2ETests
               verify "an empty part keeps its place" { (["", "b"]) == "|b" }
               verify "an empty list joins to nothing" { ([]) == "" }
             {
-              return parts.join("|");
+              return parts.join("|")
             }
 
             pure StartsWith(value: String, prefix: String): Boolean
               verify "yes" { (value: "IAB21-3", prefix: "IAB21-") == true }
               verify "no, but it does contain it" { (value: "xIAB21-3", prefix: "IAB21-") == false }
             {
-              return value.startsWith(prefix);
+              return value.startsWith(prefix)
             }
             """;
         var functions = LoadAssembly(source).GetType("Probe.StringBuilding.StringBuildingFunctions")!;

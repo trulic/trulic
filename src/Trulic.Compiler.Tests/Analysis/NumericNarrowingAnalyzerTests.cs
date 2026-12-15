@@ -41,10 +41,10 @@ public class NumericNarrowingAnalyzerTests
             type Quantity: Integer
 
             pure AliasFirst(q: Quantity): Option<Quantity> {
-              return [q, 1].Last;
+              return [q, 1].Last
             }
             pure BaseFirst(q: Quantity): Option<Quantity> {
-              return [1, q].Last;
+              return [1, q].Last
             }
             """);
 
@@ -62,12 +62,12 @@ public class NumericNarrowingAnalyzerTests
             type Quantity: Integer
 
             pure Alias(q: Quantity): Option<Quantity> {
-              let values: List<Quantity> = [1, q];
-              return values.Last;
+              let values: List<Quantity> = [1, q]
+              return values.Last
             }
             pure Base(q: Quantity): Integer {
-              let values: List<Integer> = [1, q];
-              return values[1];
+              let values: List<Integer> = [1, q]
+              return values[1]
             }
             """));
     }
@@ -80,10 +80,10 @@ public class NumericNarrowingAnalyzerTests
             type Quantity: Integer
             shape Box { Values: List<Quantity> }
 
-            pure Keep(values: List<Quantity>): List<Quantity> { return values; }
-            pure Return(q: Quantity): List<Quantity> { return [1, q]; }
-            pure Argument(q: Quantity): List<Quantity> { return Keep([1, q]); }
-            pure Field(q: Quantity): Box { return Box { Values: [1, q] }; }
+            pure Keep(values: List<Quantity>): List<Quantity> { return values }
+            pure Return(q: Quantity): List<Quantity> { return [1, q] }
+            pure Argument(q: Quantity): List<Quantity> { return Keep([1, q]) }
+            pure Field(q: Quantity): Box { return Box { Values: [1, q] } }
             """));
     }
 
@@ -96,19 +96,19 @@ public class NumericNarrowingAnalyzerTests
             type Second: Integer
 
             pure Siblings(first: First, second: Second): Option<First> {
-              return [first, second].Last;
+              return [first, second].Last
             }
             pure Nested(whole: Integer, part: Decimal): Option<List<Integer>> {
-              return [[whole], [part]].Last;
+              return [[whole], [part]].Last
             }
             pure Incompatible(): Option<Integer> {
-              return [1, "s"].Last;
+              return [1, "s"].Last
             }
             pure Unknown(value: First): Option<First> {
-              return [missing, value].Last;
+              return [missing, value].Last
             }
             pure Homogeneous(left: First, right: First): Option<First> {
-              return [left, right].Last;
+              return [left, right].Last
             }
             """);
 
@@ -151,7 +151,7 @@ public class NumericNarrowingAnalyzerTests
         var diags = Analyze("""
             module Test.Narrow
             pure Div(a: Integer): Integer
-            { return a / 2; }
+            { return a / 2 }
             """);
 
         var d = Assert.Single(diags);
@@ -171,7 +171,7 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             type Quantity: Integer
             pure Div(a: {{returnType}}): {{returnType}}
-            { return a / 2; }
+            { return a / 2 }
             """);
 
         var d = Assert.Single(diags);
@@ -186,8 +186,8 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             pure F(a: Integer): Decimal
             {
-              let half: Integer = a / 2;
-              return half + 1;
+              let half: Integer = a / 2
+              return half + 1
             }
             """);
 
@@ -203,7 +203,7 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             shape Split { Count: Integer, Rate: Decimal }
             pure Make(total: Integer): Split
-            { return Split { Count: total / 2, Rate: 0.5 }; }
+            { return Split { Count: total / 2, Rate: 0.5 } }
             """);
 
         var d = Assert.Single(diags);
@@ -220,7 +220,7 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             type Count: Integer
             pure Div(a: Count): Count
-            { return a / 2; }
+            { return a / 2 }
             """);
 
         var d = Assert.Single(diags);
@@ -235,7 +235,7 @@ public class NumericNarrowingAnalyzerTests
         var diags = Analyze("""
             module Test.Narrow
             pure Div(a: Integer): Integer
-            { return (a / 2) + 1; }
+            { return (a / 2) + 1 }
             """);
 
         var d = Assert.Single(diags);
@@ -248,7 +248,7 @@ public class NumericNarrowingAnalyzerTests
         var diags = Analyze("""
             module Test.Narrow
             pure Div(a: Integer, flag: Boolean): Integer
-            { return if (flag) { a / 2 } else { a }; }
+            { return flag ? a / 2 : a }
             """);
 
         var d = Assert.Single(diags);
@@ -266,7 +266,7 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             pure Div(a: Integer, flag: Boolean): Integer
             {
-              return if (flag) { if (flag) { a / 2 } else { a } } else { a };
+              return flag ? (flag ? a / 2 : a) : a
             }
             """);
 
@@ -284,9 +284,9 @@ public class NumericNarrowingAnalyzerTests
             pure Div(a: Integer, flag: Boolean): Integer
             {
               if (flag) {
-                return a / 2;
+                return a / 2
               }
-              return a;
+              return a
             }
             """);
 
@@ -306,7 +306,7 @@ public class NumericNarrowingAnalyzerTests
               return match (flag) {
                 true => a / 2
                 _ => a
-              };
+              }
             }
             """);
 
@@ -324,7 +324,7 @@ public class NumericNarrowingAnalyzerTests
             shape Split { Count: Integer, Rate: Decimal }
             pure Make(a: Integer, flag: Boolean): Split
             {
-              return Split { Count: if (flag) { a / 2 } else { a }, Rate: 0.5 };
+              return Split { Count: flag ? a / 2 : a, Rate: 0.5 }
             }
             """);
 
@@ -340,8 +340,8 @@ public class NumericNarrowingAnalyzerTests
         // `long` parameter.
         var diags = Analyze("""
             module Test.Narrow
-            pure Sink(n: Integer): Integer { return n; }
-            pure Caller(a: Integer): Rational { return Sink(a / 2) + 0.0; }
+            pure Sink(n: Integer): Integer { return n }
+            pure Caller(a: Integer): Rational { return Sink(a / 2) + 0.0 }
             """);
 
         var d = Assert.Single(diags);
@@ -410,7 +410,7 @@ public class NumericNarrowingAnalyzerTests
                 Count: match (flag) { true => a / 2
                   _ => a },
                 Rate: 0.5
-              };
+              }
             }
             """);
 
@@ -425,13 +425,13 @@ public class NumericNarrowingAnalyzerTests
     {
         Assert.Empty(Analyze("""
             module Test.Narrow
-            pure Wrap(x: Rational): Rational { return x; }
+            pure Wrap(x: Rational): Rational { return x }
             pure P(a: Integer, flag: Boolean): Rational
             {
               return match (flag) {
                 true => Wrap(a / 2)
                 _ => 1.0
-              };
+              }
             }
             """));
     }
@@ -447,7 +447,7 @@ public class NumericNarrowingAnalyzerTests
             pure F(a: Integer): Rational
               rejects E
               check a / 2 > 0.0 rejects E.Bad
-            { return a / 2; }
+            { return a / 2 }
             """));
     }
 
@@ -456,8 +456,8 @@ public class NumericNarrowingAnalyzerTests
     {
         Assert.Empty(Analyze("""
             module Test.Narrow
-            pure Sink(x: Rational): Rational { return x; }
-            pure Caller(a: Integer): Rational { return Sink(a / 2); }
+            pure Sink(x: Rational): Rational { return x }
+            pure Caller(a: Integer): Rational { return Sink(a / 2) }
             """));
     }
 
@@ -469,7 +469,7 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Div(a: Integer): Rational
-            { return a / 2; }
+            { return a / 2 }
             """));
     }
 
@@ -479,7 +479,7 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Div(a: Integer): Integer
-            { return (a / 2 rounded Floor to 0).toIntegerExact(); }
+            { return (a / 2 rounded Floor to 0).toIntegerExact() }
             """));
     }
 
@@ -490,7 +490,7 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             type Money: Rational
             pure Split(total: Money): Money
-            { return total / 2; }
+            { return total / 2 }
             """));
     }
 
@@ -501,7 +501,7 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Add(a: Integer, b: Integer): Integer
-            { return a + b; }
+            { return a + b }
             """));
     }
 
@@ -511,7 +511,7 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Ratio(a: Integer): Rational
-            { return a / 2 rounded HalfUp to 2; }
+            { return a / 2 rounded HalfUp to 2 }
             """));
     }
 
@@ -533,7 +533,7 @@ public class NumericNarrowingAnalyzerTests
               verify "twice is at or above n" forall (n: Integer) where n >= 0 {
                 (n / 1) >= n
               }
-            { return n + n; }
+            { return n + n }
             """);
 
         var d = Assert.Single(diags);
@@ -589,7 +589,7 @@ public class NumericNarrowingAnalyzerTests
         var d = Assert.Single(Analyze("""
             module Test.Narrow
             pure Div(a: Integer): Integer
-            { return a / 2; }
+            { return a / 2 }
             """));
 
         Assert.Contains(".toIntegerExact()", d.Help ?? "");
@@ -736,14 +736,14 @@ public class NumericNarrowingAnalyzerTests
                   Idle
                   Ready(Amount: Integer)
                 }
-                pure Sink(k: Integer): Integer { return k; }
+                pure Sink(k: Integer): Integer { return k }
                 pure Twice(n: Integer, s: Signal): Integer
                   {{spec}}
                 {
                   return n + (match s {
                     Ready(v) => v
                     _ => 0
-                  });
+                  })
                 }
                 """;
 
@@ -834,7 +834,7 @@ public class NumericNarrowingAnalyzerTests
                   _ => 0
                 })
               }
-            { return n; }
+            { return n }
             """);
 
         Assert.Equal(expected, diagnostics.Count);
@@ -874,14 +874,14 @@ public class NumericNarrowingAnalyzerTests
         FieldTagArgument,
     }
 
-    private const string SinkDecl = "pure Sink(k: Integer): Integer { return k; }";
+    private const string SinkDecl = "pure Sink(k: Integer): Integer { return k }";
 
     private static string PositionFixture(WalkedPosition position) => position switch
     {
         WalkedPosition.FunctionBody => $$"""
             module Test.Narrow
             {{SinkDecl}}
-            pure F(a: Integer): Integer { return Sink(a / 2); }
+            pure F(a: Integer): Integer { return Sink(a / 2) }
             """,
 
         WalkedPosition.ExampleValue => $$"""
@@ -1017,7 +1017,7 @@ public class NumericNarrowingAnalyzerTests
             pure F(a: Integer): Integer
               rejects E
               check Sink(a / 2) > 0 rejects E.Bad
-            { return a; }
+            { return a }
             """,
 
         WalkedPosition.TypeAliasCheckCondition => $$"""
@@ -1055,7 +1055,7 @@ public class NumericNarrowingAnalyzerTests
             pure F(a: Integer): Integer
               rejects E
               check a > 0 rejects E.Bad(Sink(a / 2))
-            { return a; }
+            { return a }
             """,
 
         WalkedPosition.ShapeCheckRejectsPayload => $$"""
@@ -1073,7 +1073,7 @@ public class NumericNarrowingAnalyzerTests
             {{SinkDecl}}
             pure Twice(n: Integer): Integer
               verify "row" { (4) == Sink(6 / 2) }
-            { return n + n; }
+            { return n + n }
             """,
 
         WalkedPosition.ProofRowExpectation => $$"""
@@ -1081,7 +1081,7 @@ public class NumericNarrowingAnalyzerTests
             {{SinkDecl}}
             pure Twice(n: Integer): Integer
               verify "row" forall (n: Integer) { (n) == Sink(n / 1) }
-            { return n + n; }
+            { return n + n }
             """,
 
         WalkedPosition.FactRow => $$"""
@@ -1154,7 +1154,7 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             {{SinkDecl}}
             shape S { Count: Integer }
-            pure Helper(): Integer { return Sink(6 / 2); }
+            pure Helper(): Integer { return Sink(6 / 2) }
             """);
         var bound = HirBinder.Bind(module, [module]);
         var shape = bound.DeclarationsOf<BoundShapeDecl>().Single();
@@ -1209,7 +1209,7 @@ public class NumericNarrowingAnalyzerTests
           Idle
           Ready(Amount: Decimal)
         }
-        pure Ready(k: Integer): Integer { return k; }
+        pure Ready(k: Integer): Integer { return k }
         """;
 
     private static string PatternFixture(PatternPosition position) => position switch
@@ -1222,7 +1222,7 @@ public class NumericNarrowingAnalyzerTests
               return match s {
                 Ready(4 / 2) => 1
                 _ => 0
-              };
+              }
             }
             """,
 
@@ -1234,7 +1234,7 @@ public class NumericNarrowingAnalyzerTests
               return table (s) {
                 (Ready(4 / 2)) => 1
                 (_) => 0
-              };
+              }
             }
             """,
 
@@ -1246,7 +1246,7 @@ public class NumericNarrowingAnalyzerTests
                 (s) >= match s { Ready(4 / 2) => 0
                   _ => 0 }
               }
-            { return 0; }
+            { return 0 }
             """,
 
         PatternPosition.MatchArmInAWhereClause => $$"""
@@ -1258,7 +1258,7 @@ public class NumericNarrowingAnalyzerTests
                   _ => 0 }) == 0 {
                 (s) >= 0
               }
-            { return 0; }
+            { return 0 }
             """,
 
         _ => throw new ArgumentOutOfRangeException(nameof(position)),
@@ -1345,11 +1345,11 @@ public class NumericNarrowingAnalyzerTests
             }
             pure F(s: Signal): Integer
             {
-              let t: Signal = s;
+              let t: Signal = s
               return match t {
                 {{pattern}} => 1
                 _ => 0
-              };
+              }
             }
             """);
 
@@ -1448,7 +1448,7 @@ public class NumericNarrowingAnalyzerTests
         return door switch
         {
             SyntaxDoor.FunctionCall => (
-                $$"""pure Sink(k: {{slot}}): {{slot}} { return k; }""",
+                $$"""pure Sink(k: {{slot}}): {{slot}} { return k }""",
                 """pure F(a: Integer): Decimal { return {Q}Sink(a / 2) + 0.0; }"""),
 
             SyntaxDoor.VariantConstruction => (
@@ -1458,7 +1458,7 @@ public class NumericNarrowingAnalyzerTests
                   Ready(Amount: {{slot}})
                 }
                 """,
-                """pure F(a: Integer): Signal { return Signal.Ready(a / 2); }"""),
+                """pure F(a: Integer): Signal { return Signal.Ready(a / 2) }"""),
 
             SyntaxDoor.ErrorForm => (
                 $$"""error E { Bad(Amount: {{slot}}) }""",
@@ -1466,12 +1466,12 @@ public class NumericNarrowingAnalyzerTests
                 pure F(a: Integer): Integer
                   rejects E
                   check a > 0 rejects E.Bad(a / 2)
-                { return a; }
+                { return a }
                 """),
 
             SyntaxDoor.RecordConstruction => (
                 $$"""shape Box { Size: {{slot}} }""",
-                """pure F(a: Integer): Box { return Box { Size: a / 2 }; }"""),
+                """pure F(a: Integer): Box { return Box { Size: a / 2 } }"""),
 
             SyntaxDoor.PatternDestructuring => (
                 $$"""
@@ -1483,11 +1483,11 @@ public class NumericNarrowingAnalyzerTests
                 $$"""
                 pure F(s: Signal): Integer
                 {
-                  let t: Signal = s;
+                  let t: Signal = s
                   return match t {
                     Ready({{lit}} / 1) => 1
                     _ => 0
-                  };
+                  }
                 }
                 """),
 
@@ -1692,7 +1692,7 @@ public class NumericNarrowingAnalyzerTests
         SyntaxDoor door, string written, string neighbour, bool neighbourDrifts) => door switch
     {
         SyntaxDoor.FunctionCall => (
-            $$"""pure Sink(k: {{written}}, other: {{neighbour}}): Integer { return 0; }""",
+            $$"""pure Sink(k: {{written}}, other: {{neighbour}}): Integer { return 0 }""",
             """pure F(a: Integer): Integer { return {Q}Sink(a / 2, 1.0); }"""),
 
         SyntaxDoor.RecordConstruction => (
@@ -1837,7 +1837,7 @@ public class NumericNarrowingAnalyzerTests
     {
         var library = $"module Test.Lib\ntype Count: Decimal\nshape Box {{\n  Size: {written}\n  Other: Decimal\n}}";
         var consumer = "module Test.Narrow\nimport Test.Lib { Box }\ntype Count: Integer\n"
-            + $"pure F(a: Integer): Box {{ return {qualifier}Box {{ Size: 1, Other: 1.0 }} with {{ Size: a / 2 }}; }}";
+            + $"pure F(a: Integer): Box {{ return {qualifier}Box {{ Size: 1, Other: 1.0 }} with {{ Size: a / 2 }} }}";
 
         var diags = AnalyzeWith(consumer, library);
 
@@ -1870,7 +1870,7 @@ public class NumericNarrowingAnalyzerTests
               Idle
               Ready(Amount: {{payload}})
             }
-            pure F(a: Integer): Signal { return Signal.Ready({{value}}); }
+            pure F(a: Integer): Signal { return Signal.Ready({{value}}) }
             """));
     }
 
@@ -1887,7 +1887,7 @@ public class NumericNarrowingAnalyzerTests
             pure F(a: Integer): Integer
               rejects E
               check a > 0 rejects E.Bad({{value}})
-            { return a; }
+            { return a }
             """));
     }
 
@@ -1906,7 +1906,7 @@ public class NumericNarrowingAnalyzerTests
               Idle
               Ready(Amount: Integer)
             }
-            pure F(a: Integer): Signal { return Ready(a / 2); }
+            pure F(a: Integer): Signal { return Ready(a / 2) }
             """));
     }
 
@@ -1928,8 +1928,8 @@ public class NumericNarrowingAnalyzerTests
               Idle
               Ready(Amount: Decimal)
             }
-            pure Ready(k: Integer): Integer { return k; }
-            pure F(a: Integer): Integer { return Ready(a / 2); }
+            pure Ready(k: Integer): Integer { return k }
+            pure F(a: Integer): Integer { return Ready(a / 2) }
             """));
 
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
@@ -1968,8 +1968,8 @@ public class NumericNarrowingAnalyzerTests
     {
         var d = Assert.Single(Analyze("""
             module Test.Narrow
-            pure Sink(a: Integer, b: List<String>): Integer { return a; }
-            pure F(n: Integer, xs: List<String>): Rational { return Sink(n / 2, xs) + 0.0; }
+            pure Sink(a: Integer, b: List<String>): Integer { return a }
+            pure F(n: Integer, xs: List<String>): Rational { return Sink(n / 2, xs) + 0.0 }
             """));
 
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
@@ -1991,12 +1991,12 @@ public class NumericNarrowingAnalyzerTests
             module Test.Consumer
             import Test.Library { Sink }
             type Count: Integer
-            pure F(n: Integer): Decimal { return Sink(n / 2) + 0.0; }
+            pure F(n: Integer): Decimal { return Sink(n / 2) + 0.0 }
             """,
             """
             module Test.Library
             type Count: Decimal
-            pure Sink(k: Count): Count { return k; }
+            pure Sink(k: Count): Count { return k }
             """));
     }
 
@@ -2010,11 +2010,11 @@ public class NumericNarrowingAnalyzerTests
             """
             module Test.Consumer
             import Test.Library { Sink }
-            pure F(n: Integer): Decimal { return Sink(n / 2) + 0.0; }
+            pure F(n: Integer): Decimal { return Sink(n / 2) + 0.0 }
             """,
             """
             module Test.Library
-            pure Sink(k: Integer): Integer { return k; }
+            pure Sink(k: Integer): Integer { return k }
             """));
 
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
@@ -2043,11 +2043,11 @@ public class NumericNarrowingAnalyzerTests
               Idle
               Ready(Amount: Decimal)
             }
-            pure F(a: Integer): Integer { return Signal.Ready(a / 2); }
+            pure F(a: Integer): Integer { return Signal.Ready(a / 2) }
             """,
             """
             module Test.Library
-            pure Ready(k: Integer): Integer { return k; }
+            pure Ready(k: Integer): Integer { return k }
             """));
 
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
@@ -2068,9 +2068,9 @@ public class NumericNarrowingAnalyzerTests
     {
         var d = Assert.Single(Analyze("""
             module Test.Narrow
-            pure TopN(rows: List<String>, n: Integer): List<String> { return rows; }
+            pure TopN(rows: List<String>, n: Integer): List<String> { return rows }
             pure Half(rows: List<String>, total: Integer): List<String>
-            { return TopN(rows, total / 2); }
+            { return TopN(rows, total / 2) }
             """));
 
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
@@ -2087,9 +2087,9 @@ public class NumericNarrowingAnalyzerTests
     {
         var d = Assert.Single(Analyze("""
             module Test.Narrow
-            pure TopN(rows: String, n: Integer): String { return rows; }
+            pure TopN(rows: String, n: Integer): String { return rows }
             pure Half(rows: String, total: Integer): String
-            { return TopN(rows, total / 2); }
+            { return TopN(rows, total / 2) }
             """));
 
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
@@ -2111,7 +2111,7 @@ public class NumericNarrowingAnalyzerTests
               Open
               Closed
             }
-            pure Close(k: Integer): Integer { return k; }
+            pure Close(k: Integer): Integer { return k }
             entity Doc {
               Id: Uuid
               Status: St
@@ -2121,7 +2121,7 @@ public class NumericNarrowingAnalyzerTests
                 }
               }
             }
-            pure F(a: Integer): Integer { return Close(a / 2); }
+            pure F(a: Integer): Integer { return Close(a / 2) }
             """));
 
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
@@ -2137,8 +2137,8 @@ public class NumericNarrowingAnalyzerTests
     {
         var d = Assert.Single(Analyze("""
             module Test.Narrow
-            pure Monday(k: Integer): Integer { return k; }
-            pure F(a: Integer): Integer { return Monday(a / 2); }
+            pure Monday(k: Integer): Integer { return k }
+            pure F(a: Integer): Integer { return Monday(a / 2) }
             """));
 
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
@@ -2248,7 +2248,7 @@ public class NumericNarrowingAnalyzerTests
               Open
               Paid
             }
-            pure Pay(a: Integer, b: Integer): Integer { return a + b; }
+            pure Pay(a: Integer, b: Integer): Integer { return a + b }
             entity Order {
               Id: Uuid
               Status: St
@@ -2285,7 +2285,7 @@ public class NumericNarrowingAnalyzerTests
               verify "twice is at or above q" forall (q: Quantity) where q >= 0 {
                 (q / 2 rounded Floor to 0) <= q
               }
-            { return q + q; }
+            { return q + q }
             """));
     }
 
@@ -2301,7 +2301,7 @@ public class NumericNarrowingAnalyzerTests
               verify "twice is at or above q" forall (q: Quantity) where q >= 0 {
                 (q / 1) >= q
               }
-            { return q + q; }
+            { return q + q }
             """));
 
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
@@ -2317,7 +2317,7 @@ public class NumericNarrowingAnalyzerTests
               verify "half is at or below x" forall (x: Decimal) where x >= 0.0 {
                 (x / 2) <= x
               }
-            { return x / 2; }
+            { return x / 2 }
             """));
     }
 
@@ -2332,7 +2332,7 @@ public class NumericNarrowingAnalyzerTests
               verify "twice is at or above n" forall (n: Integer) where n >= 0 {
                 ((n / 2 rounded Floor to 0).toIntegerExact()) <= n
               }
-            { return n + n; }
+            { return n + n }
             """));
     }
 
@@ -2345,7 +2345,7 @@ public class NumericNarrowingAnalyzerTests
               verify "twice is at or above n" forall (n: Integer) where n >= 0 {
                 (n + 1 - 1) >= n
               }
-            { return n + n; }
+            { return n + n }
             """));
     }
 
@@ -2358,7 +2358,7 @@ public class NumericNarrowingAnalyzerTests
               verify "scaling keeps the sign" forall (x: Decimal) where x / 2 >= 0.0 {
                 (x) >= 0.0
               }
-            { return x * 2; }
+            { return x * 2 }
             """));
     }
 
@@ -2374,7 +2374,7 @@ public class NumericNarrowingAnalyzerTests
               verify "twice is monotone" forall (n: Integer) where n >= 0 {
                 (n) >= 0
               }
-            { return n + n; }
+            { return n + n }
             """));
     }
 
@@ -2385,12 +2385,12 @@ public class NumericNarrowingAnalyzerTests
         // narrowing — on the surface the check newly reaches.
         Assert.Empty(Analyze("""
             module Test.Narrow
-            pure Wrap(x: Rational): Rational { return x; }
+            pure Wrap(x: Rational): Rational { return x }
             pure Twice(n: Integer): Integer
               verify "twice is at or above n" forall (n: Integer) where Wrap(n / 1) >= 0.0 {
                 (n) >= n
               }
-            { return n + n; }
+            { return n + n }
             """));
     }
 
@@ -2409,7 +2409,7 @@ public class NumericNarrowingAnalyzerTests
           rejects Fault
           check n > 0 rejects Fault.Bad(n)
         {
-          return n;
+          return n
         }
         """;
 
@@ -2427,7 +2427,7 @@ public class NumericNarrowingAnalyzerTests
                 {{arm}} => 0
                 Bad(_) => 2
                 v => v
-              };
+              }
             }
             """)]).Diagnostics
             .Where(d => d.Code == DiagnosticCodes.DivisionResultRequiresExactConversion)
@@ -2450,7 +2450,7 @@ public class NumericNarrowingAnalyzerTests
                 Bad(4 / 2) => 0
                 Bad(_) => 2
                 v => v
-              };
+              }
             }
             """;
         var diagnostics = SemanticAnalyzer.Analyze(
@@ -2467,8 +2467,8 @@ public class NumericNarrowingAnalyzerTests
             module Probe
             type UserId: Integer
             type OrderId: String
-            private pure Other(): Option<OrderId> { return Some("one"); }
-            pure Same(): Option<UserId> verify "cell" { () == Some(1) } { return Other(); }
+            private pure Other(): Option<OrderId> { return Some("one") }
+            pure Same(): Option<UserId> verify "cell" { () == Some(1) } { return Other() }
             """)]);
         var error = Assert.Single(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);

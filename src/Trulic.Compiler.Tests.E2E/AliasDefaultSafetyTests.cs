@@ -108,25 +108,25 @@ public sealed class AliasDefaultSafetyTests
             pure ReadCode(code: Code): Integer
               verify "reads" { ("abc") == 3 }
             {
-              return code.Value.Length;
+              return code.Value.Length
             }
 
             pure ReadNames(names: Names): Integer
               verify "reads" { (["a"]) == 1 }
             {
-              return names.Value.Length;
+              return names.Value.Length
             }
 
             pure ReadVip(vip: Vip): Integer
               verify "reads" { (Account { Balance: 200 }) == 200 }
             {
-              return vip.Value.Balance;
+              return vip.Value.Balance
             }
 
             pure ConstantCode(code: Code): Integer
               verify "ignores param" { ("abc") == 42 }
             {
-              return 42;
+              return 42
             }
             """;
 

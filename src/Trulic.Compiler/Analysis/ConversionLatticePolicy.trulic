@@ -66,7 +66,7 @@ pure RankOf(name: String): Integer
     "Decimal" => 2
     "Rational" => 3
     _ => 0
-  };
+  }
 }
 
 /// The step a built-in scalar takes to fill a slot of another. An Integer
@@ -84,17 +84,17 @@ pure ScalarStep(value: String, slot: String): Step
   }
 {
   if (value == slot) {
-    return Step.Identity;
+    return Step.Identity
   }
-  let valueRank = RankOf(value);
-  let slotRank = RankOf(slot);
+  let valueRank = RankOf(value)
+  let slotRank = RankOf(slot)
   if (valueRank == 0 || slotRank == 0) {
-    return Step.Refused;
+    return Step.Refused
   }
   if (valueRank > slotRank) {
-    return Step.Refused;
+    return Step.Refused
   }
-  return Step.Widen;
+  return Step.Widen
 }
 
 /// The step a value takes to fill a slot, by how the two relate.
@@ -118,7 +118,7 @@ pure StepOf(relation: Relation): Step
     DeclaredTrait => Step.ToTrait
     CaseOfUnion => Step.ToCase
     Unrelated => Step.Refused
-  };
+  }
 }
 
 /// Whether a step lets the value fill the slot.
@@ -136,7 +136,7 @@ pure Fills(step: Step): Boolean
   return match step {
     Refused => false
     _ => true
-  };
+  }
 }
 
 /// The name two numbers join at: the one of the higher rank, whichever side
@@ -152,17 +152,17 @@ pure NumericJoin(left: String, right: String): String
   }
 {
   if (left == right) {
-    return left;
+    return left
   }
-  let leftRank = RankOf(left);
-  let rightRank = RankOf(right);
+  let leftRank = RankOf(left)
+  let rightRank = RankOf(right)
   if (leftRank == 0 || rightRank == 0) {
-    return "";
+    return ""
   }
   if (leftRank < rightRank) {
-    return right;
+    return right
   }
-  return left;
+  return left
 }
 
 /// What a join gives, from how many candidates hold every value (D4). One is
@@ -177,12 +177,12 @@ pure JoinOf(candidates: Integer): JoinOutcome
   }
 {
   if (candidates == 0) {
-    return JoinOutcome.NoCandidate;
+    return JoinOutcome.NoCandidate
   }
   if (candidates == 1) {
-    return JoinOutcome.Joined;
+    return JoinOutcome.Joined
   }
-  return JoinOutcome.Ambiguous;
+  return JoinOutcome.Ambiguous
 }
 
 /// Which case of a union a value fills (#1241, D8b).
@@ -214,15 +214,15 @@ pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit
   }
 {
   if (ownType > 0) {
-    return CaseFit.OwnType;
+    return CaseFit.OwnType
   }
   if (converting == 0) {
-    return CaseFit.NoCase;
+    return CaseFit.NoCase
   }
   if (converting == 1) {
-    return CaseFit.Converted;
+    return CaseFit.Converted
   }
-  return CaseFit.Ambiguous;
+  return CaseFit.Ambiguous
 }
 
 /// Whether a stored container's element enters a case of the slot's union by
@@ -245,7 +245,7 @@ pure EntersACaseAsAnElement(step: Step): Boolean
     Identity => true
     ToBase => true
     _ => false
-  };
+  }
 }
 
 /// Whether a type argument of a stored generic instance takes the step to
@@ -269,7 +269,7 @@ pure WidensAsATypeArgument(step: Step): Boolean
     Widen => true
     ToCase => true
     _ => false
-  };
+  }
 }
 
 /// Numeric comparison joins recurse through every container a stored value
@@ -287,7 +287,7 @@ pure ComparisonCarrier(name: String): Boolean
     ("Scalar") == false
   }
 {
-  return name == "List" || name == "Option" || name == "Map" || name == "Result";
+  return name == "List" || name == "Option" || name == "Map" || name == "Result"
 }
 
 /// Numeric equality compares exact values at their common numeric representation.
@@ -306,7 +306,7 @@ pure EqualityAccepts(left: String, right: String): Boolean
     (left: "String", right: "Boolean") == false
   }
 {
-  return left == right || RankOf(left) > 0 && RankOf(right) > 0;
+  return left == right || RankOf(left) > 0 && RankOf(right) > 0
 }
 
 /// Which stored container a conversion walks. Generic payload admission uses
@@ -325,5 +325,5 @@ pure StoredCarrier(name: String, resultArms: Boolean): Boolean
     (name: "String", resultArms: true) == false
   }
 {
-  return name == "List" || name == "Option" || name == "Map" || resultArms && name == "Result";
+  return name == "List" || name == "Option" || name == "Map" || resultArms && name == "Result"
 }

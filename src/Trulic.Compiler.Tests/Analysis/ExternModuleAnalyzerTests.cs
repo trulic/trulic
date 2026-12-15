@@ -346,7 +346,7 @@ public class ExternModuleAnalyzerTests
             extern Sha256(data: Bytes): Bytes
 
             pure Combine(a: Bytes, b: Bytes): Bytes {
-              return a;
+              return a
             }
             """);
 
@@ -366,7 +366,7 @@ public class ExternModuleAnalyzerTests
 
             contextual Now(): Instant
               using [Moment] {
-              return Moment;
+              return Moment
             }
             """);
 
@@ -402,7 +402,7 @@ public class ExternModuleAnalyzerTests
             shape Order { Id: String }
 
             pure Helper(x: Integer): Integer {
-              return x;
+              return x
             }
             """);
 
@@ -427,10 +427,10 @@ public class ExternModuleAnalyzerTests
 
             extern Hash(data: Bytes): Bytes
 
-            pure PureFn(x: Integer): Integer { return x; }
+            pure PureFn(x: Integer): Integer { return x }
 
             contextual ContextualFn(): Integer
-              using [Moment] { return 0; }
+              using [Moment] { return 0 }
 
             shape SomeShape { Id: String }
 
@@ -492,7 +492,7 @@ public class ExternModuleAnalyzerTests
 
             pure SafeDiv(a: Integer, b: Integer): Result<Integer, MathError>
             {
-              return a;
+              return a
             }
             """);
 
@@ -516,7 +516,7 @@ public class ExternModuleAnalyzerTests
             contextual Stamp(id: String): Result<String, ClockError>
               using [Moment]
             {
-              return id;
+              return id
             }
             """);
 
@@ -532,11 +532,11 @@ public class ExternModuleAnalyzerTests
 
             error E { Bad(Detail: String) }
 
-            pure First(x: Integer): Result<Integer, E> { return x; }
+            pure First(x: Integer): Result<Integer, E> { return x }
 
-            pure Clean(x: Integer): Integer { return x; }
+            pure Clean(x: Integer): Integer { return x }
 
-            pure Second(x: Integer): Result<Integer, E> { return x; }
+            pure Second(x: Integer): Result<Integer, E> { return x }
             """);
 
         var violations = diagnostics
@@ -579,7 +579,7 @@ public class ExternModuleAnalyzerTests
             pure SafeDiv(a: Integer, b: Integer): Integer
               rejects MathError
             {
-              return a;
+              return a
             }
             """);
 

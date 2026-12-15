@@ -34,7 +34,7 @@ public class CodeGenIsolationTests
             (Invoice(10, Status.Open), 5) == 15
           }
         {
-          return invoice.Amount + fee;
+          return invoice.Amount + fee
         }
         """;
 
@@ -63,7 +63,7 @@ public class CodeGenIsolationTests
             (Parcel(20, ParcelState.Queued), 3) == 23
           }
         {
-          return parcel.Weight + extra;
+          return parcel.Weight + extra
         }
         """;
 

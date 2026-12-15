@@ -7,23 +7,7 @@ namespace Trulic.Compiler.Tests.Syntax;
 public class NegativeParserTests
 {
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void Else_NewlineBeforeEitherBranchStartIsRejected(bool expression, bool nextIf)
-    {
-        var body = expression
-            ? "return if (true) { 1 } else\n" + (nextIf ? "if (false) { 2 } else { 3 };" : "{ 3 };")
-            : "if (true) { return 1; } else\n" + (nextIf ? "if (false) { return 2; } else { return 3; }" : "{ return 3; }");
-        var (_, diagnostics) = TrulicParser.TryParse("module Test.Newline\npure F(): Integer { " + body + " }");
-        Assert.Contains(diagnostics, d => d.Code == "TRULIC1001" && d.Location.Line == 2
-            && d.Message.Contains("after `else`", StringComparison.Ordinal));
-    }
-
-    [Theory]
     [InlineData("if (true) { return 1; } else 2")]
-    [InlineData("return if (true) { 1 } else 2;")]
     public void ElseBranch_NamesBothAcceptedStarts(string body)
     {
         var (_, diagnostics) = TrulicParser.TryParse("module Test.Bad\npure F(): Integer { " + body + " }");
@@ -35,13 +19,6 @@ public class NegativeParserTests
         Assert.Equal("expected `{` or `if` here", diagnostic.Label);
         Assert.Equal("write `else { … }` or `else if (condition) { … }`", diagnostic.Help);
         Assert.Equal(new[] { nameof(TokenKind.LBrace), nameof(TokenKind.If) }, diagnostic.Expected);
-    }
-
-    [Fact]
-    public void ElseIfExpression_MissingFinalElseKeepsMessage()
-    {
-        var (_, diagnostics) = TrulicParser.TryParse("module Test.Bad\npure F(): Integer { return if (true) { 1 } else if (false) { 2 }; }");
-        Assert.Contains(diagnostics, d => d.Code == "TRULIC1001" && d.Message == "expected `else` after the `if` branch, found `;`");
     }
 
     public static IEnumerable<object[]> NonAsciiNumericSpellings()
@@ -476,84 +453,6 @@ module Test.Orders
     }
 
     // =========================================================================
-    // Missing semicolons in blocks
-    // =========================================================================
-
-    [Fact]
-    public void MissingSemicolon_AfterReturn_Fails()
-    {
-        AssertParseFailure("""
-            module Test.Bad
-
-            pure Add(a: Integer, b: Integer): Integer
-            {
-              return a + b
-            }
-            """);
-    }
-
-    [Fact]
-    public void MissingSemicolon_AfterLet_Fails()
-    {
-        AssertParseFailure("""
-            module Test.Bad
-
-            pure Calc(x: Integer): Integer
-            {
-              let y = x + 1
-              return y;
-            }
-            """);
-    }
-
-    [Fact]
-    public void MissingSemicolon_AfterReject_Fails()
-    {
-        AssertParseFailure("""
-            module Test.Bad
-
-            error CalcError { Overflow }
-
-            pure SafeCalc(x: Integer): Integer
-              rejects CalcError
-            {
-              reject CalcError.Overflow
-            }
-            """);
-    }
-
-    [Fact]
-    public void MissingSemicolon_AfterEmit_Fails()
-    {
-        AssertParseFailure("""
-            module Test.Bad
-
-            union MyEvent { Happened }
-
-            contextual DoWork(x: Integer): Integer
-              using [Moment]
-            {
-              emit MyEvent.Happened
-              return x;
-            }
-            """);
-    }
-
-    [Fact]
-    public void MissingSemicolon_MultipleStatements_Fails()
-    {
-        AssertParseFailure("""
-            module Test.Bad
-
-            pure Calc(x: Integer): Integer
-            {
-              let y = x + 1;
-              return y
-            }
-            """);
-    }
-
-    // =========================================================================
     // Missing parentheses around if condition
     // =========================================================================
 
@@ -607,55 +506,6 @@ module Test.Orders
     // =========================================================================
 
     [Fact]
-    public void MissingSemicolonInsideIfThenBlock_IsReported_NotSilentlyDropped()
-    {
-        // The `if` in statement position is parsed speculatively; a parse error
-        // inside its block must not be swallowed by inner recovery while
-        // diagnostics are suppressed (#461).
-        var diagnostics = AssertParseFailureWithDiagnostics("""
-            module Test.Bad
-
-            pure F(x: Integer): Integer
-            {
-              if (x > 0) {
-                let y = x + 1
-                return x;
-              }
-              return 0;
-            }
-            """);
-
-        var error = Assert.Single(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
-        Assert.Contains("`;`", error.Message, StringComparison.Ordinal);
-        Assert.Contains("`let`", error.Message, StringComparison.Ordinal);
-        // The caret sits at the end of the `let` binding, on its line.
-        Assert.Equal(6, error.Location.Line);
-    }
-
-    [Fact]
-    public void MissingSemicolonInsideIfElseBlock_IsReported_NotSilentlyDropped()
-    {
-        var diagnostics = AssertParseFailureWithDiagnostics("""
-            module Test.Bad
-
-            pure F(x: Integer): Integer
-            {
-              if (x > 0) {
-                return x;
-              } else {
-                let y = x + 1
-                return 0;
-              }
-            }
-            """);
-
-        var error = Assert.Single(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
-        Assert.Contains("`;`", error.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void GarbageStatementInsideIfBlock_IsReported_NotSilentlyDropped()
     {
         var diagnostics = AssertParseFailureWithDiagnostics("""
@@ -684,10 +534,10 @@ module Test.Orders
             pure F(x: Integer): Integer
             {
               if (x > 0) {
-                let y = x + 1;
-                return y;
+                let y = x + 1
+                return y
               }
-              return 0;
+              return 0
             }
             """);
 
@@ -705,7 +555,7 @@ module Test.Orders
 
             pure F(x: Integer): Integer
             {
-              return if (x > 0) { 1 } else { 2 } + x;
+              return (x > 0 ? 1 : 2) + x
             }
             """);
 
@@ -759,23 +609,6 @@ module Test.Orders
     {
         var diags = AssertParseFailureWithDiagnostics("shape Order { Id: String }");
         Assert.Contains(diags, d => d.Code == DiagnosticCodes.UnexpectedToken);
-    }
-
-    [Fact]
-    public void MissingSemicolon_ProducesTRULIC1001_WithLocation()
-    {
-        var diags = AssertParseFailureWithDiagnostics("""
-            module Test.Bad
-            pure Add(a: Integer, b: Integer): Integer
-            {
-              return a + b
-            }
-            """);
-        var error = diags.First(d => d.Code == DiagnosticCodes.UnexpectedToken);
-        Assert.True(error.Location.Line > 0, "Error should have a valid line number");
-        // The message points at the cause: the missing `;`, naming the construct.
-        Assert.Contains("expected `;`", error.Message, StringComparison.Ordinal);
-        Assert.Contains("return", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1118,7 +951,7 @@ module Test.Orders
             module Test.Bad
             pure Fn(x: Integer): Integer
             {
-              return x
+              x
             }
             """);
         var error = diags.First(d => d.Severity == DiagnosticSeverity.Error);
@@ -1192,7 +1025,7 @@ module Test.Orders
         var module = TrulicParser.Parse("""
             module Test.Bad
             pure Broken(): Weight {
-              return 10.foobar;
+              return 10.foobar
             }
             """);
         Assert.NotNull(module);
@@ -1741,13 +1574,13 @@ module Test.Orders
     [Fact]
     public void MissingSemicolonAfterStringLiteral_AnchorsCaretAfterClosingQuote()
     {
-        // `  return "hello"` — the closing quote is column 16, so the caret must
+        // `  return "hello" return ""` — the closing quote is column 16, so the caret must
         // land at column 17. The bug used Column + Value.Length (10 + 5 = 15),
         // landing inside the literal because `Value` excludes the quotes.
         const string source = "module Test.Bad\n"
             + "pure Greet(): String\n"
             + "{\n"
-            + "  return \"hello\"\n"
+            + "  return \"hello\" return \"\"\n"
             + "}\n";
         var diagnostics = AssertParseFailureWithDiagnostics(source);
         var diag = diagnostics.First(d => d.Code == DiagnosticCodes.UnexpectedToken);
@@ -1787,27 +1620,5 @@ module Test.Orders
     // Constructor/`with` blocks separate fields with commas; a bare newline
     // between fields must name the missing comma, not cascade (#483).
     // =========================================================================
-
-    [Fact]
-    public void ConstructorFields_NewlineWithoutComma_ReportsMissingComma()
-    {
-        const string source = """
-            module Test.Bad
-
-            pure Make(): Money
-            {
-              return Money {
-                Amount: 1
-                Currency: "USD"
-              };
-            }
-            """;
-        var diagnostics = AssertParseFailureWithDiagnostics(source);
-        var diag = diagnostics.First(d => d.Code == DiagnosticCodes.UnexpectedToken);
-        Assert.Equal(
-            "expected `,` between constructor fields, found `Currency`", diag.Message);
-        Assert.Equal(
-            "separate constructor fields with commas: `{ A: 1, B: 2 }`", diag.Help);
-    }
 
 }

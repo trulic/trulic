@@ -25,15 +25,15 @@ public class CodeGenCompilationTests
             type Count: Integer
             pure Check(pin: @Secret Count): Integer
               verify "own" { (Count(2)) == 1 }
-            { return 1; }
-            """ + (factory ? "\npure Make(n: Integer): Count verify \"own\" { (1) == Count(1) } { return Count(n); }" : ""));
+            { return 1 }
+            """ + (factory ? "\npure Make(n: Integer): Count verify \"own\" { (1) == Count(1) } { return Count(n) }" : ""));
         var caller = TrulicParser.Parse($$"""
             module Probe.Caller
             import Probe.Library { Check{{(factory ? ", Make" : "")}} }
             {{(shadow ? "type Count: Decimal" : "")}}
             pure Rule(x: Integer): Integer
               verify "own" { (Check(9139)) == 1 }
-            { return {{(factory ? "Make(9137).Check()" : "Check(9137)")}}; }
+            { return {{(factory ? "Make(9137).Check()" : "Check(9137)")}} }
             """);
         var modules = new[] { library, caller };
         var analysis = Analysis.SemanticAnalyzer.Analyze(modules);
@@ -127,7 +127,7 @@ public class CodeGenCompilationTests
               verify "indexed update" {
                 (Holder { Values: {{initial}} }) is { Values: {{expected}} }
               }
-            { return holder with { Values[{{index}}]: 2 }; }
+            { return holder with { Values[{{index}}]: 2 } }
             """);
     }
 
@@ -148,7 +148,7 @@ public class CodeGenCompilationTests
                 (Holder { ByKey: Map<String, Integer> { "a": 1 } }, "a")
                   is { ByKey: Map<String, Integer> { "a": 2 } }
               }
-            { return holder with { ByKey[key]: 2 }; }
+            { return holder with { ByKey[key]: 2 } }
             """);
     }
 
@@ -167,7 +167,7 @@ public class CodeGenCompilationTests
                 (Holder { Rows: [Row { Values: [1] }] })
                   is { Rows: [Row { Values: [2] }] }
               }
-            { return holder with { Rows[0].Values[0]: 2 }; }
+            { return holder with { Rows[0].Values[0]: 2 } }
             """);
     }
 
@@ -186,7 +186,7 @@ public class CodeGenCompilationTests
                 (Holder { Details: Details { Count: 1 } })
                   is { Details: Details { Count: 2 } }
               }
-            { return holder with { Details.Count: 2 }; }
+            { return holder with { Details.Count: 2 } }
             """);
     }
 
@@ -282,7 +282,7 @@ public class CodeGenCompilationTests
                 () == Carrier<Integer, String> { Items: [5, 8], Other: "nested" }
               }
             {
-              return Carrier<Integer, String> { Items: [5, 8], Other: "nested" };
+              return Carrier<Integer, String> { Items: [5, 8], Other: "nested" }
             }
             """);
     }
@@ -371,7 +371,7 @@ public class CodeGenCompilationTests
                 (105, 10) == 11
                 (105, 0) rejects MathError.DivideByZero
               }
-            { return (items / perPage rounded Ceiling to 0).toIntegerExact(); }
+            { return (items / perPage rounded Ceiling to 0).toIntegerExact() }
             """);
     }
 
@@ -396,62 +396,62 @@ public class CodeGenCompilationTests
                 (10, 3) == 3.33
                 (10, 0) rejects MathError.DivideByZero
               }
-            { return x / y rounded HalfUp to 2; }
+            { return x / y rounded HalfUp to 2 }
             pure RHalfEven(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "rounds" {
                 (10, 3) == 3.33
                 (10, 0) rejects MathError.DivideByZero
               }
-            { return x / y rounded HalfEven to 2; }
+            { return x / y rounded HalfEven to 2 }
             pure RHalfDown(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "rounds" {
                 (10, 3) == 3.33
                 (10, 0) rejects MathError.DivideByZero
               }
-            { return x / y rounded HalfDown to 2; }
+            { return x / y rounded HalfDown to 2 }
             pure RTruncate(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "truncates" {
                 (10, 3) == 3.33
                 (10, 0) rejects MathError.DivideByZero
               }
-            { return x / y rounded Truncate to 2; }
+            { return x / y rounded Truncate to 2 }
             pure RFloor(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "floors" {
                 (10, 3) == 3.33
                 (10, 0) rejects MathError.DivideByZero
               }
-            { return x / y rounded Floor to 2; }
+            { return x / y rounded Floor to 2 }
             pure RCeiling(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "ceils up" {
                 (10, 3) == 3.34
                 (10, 0) rejects MathError.DivideByZero
               }
-            { return x / y rounded Ceiling to 2; }
+            { return x / y rounded Ceiling to 2 }
             pure RAway(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "away from zero" {
                 (10, 3) == 3.34
                 (10, 0) rejects MathError.DivideByZero
               }
-            { return x / y rounded Away to 2; }
+            { return x / y rounded Away to 2 }
             pure PageCount(x: Integer, y: Integer): Integer
               rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "page count" {
                 (105, 10) == 11
                 (105, 0) rejects MathError.DivideByZero
               }
-            { return (x / y rounded Ceiling to 0).toIntegerExact(); }
+            { return (x / y rounded Ceiling to 0).toIntegerExact() }
             pure NearestNickel(price: Decimal): Rational
               verify "snaps to 0.05 grid" {
                 (2.07) == 2.05
                 (2.08) == 2.10
               }
-            { return price rounded HalfUp by 0.05; }
+            { return price rounded HalfUp by 0.05 }
             """);
     }
 
@@ -474,8 +474,8 @@ public class CodeGenCompilationTests
                 (1) == 2
               }
             {
-              let squared = n * n;
-              return squared + 1;
+              let squared = n * n
+              return squared + 1
             }
             """);
         var emitted = CSharpEmitter.Emit(module, sourceFile: "Step.trulic").ToList();
@@ -531,11 +531,11 @@ public class CodeGenCompilationTests
                 (1) == 1
               }
             {
-              let doubled = n + n;
+              let doubled = n + n
               if (doubled > 0) {
-                return doubled;
+                return doubled
               }
-              return 0;
+              return 0
             }
             """);
 
@@ -709,7 +709,7 @@ public class CodeGenCompilationTests
                 (2, 3) == 5
               }
             {
-              return a + b;
+              return a + b
             }
             """);
     }
@@ -733,7 +733,7 @@ public class CodeGenCompilationTests
                 > 100.00 => "high"
                 > 10.00  => "medium"
                 _        => "low"
-              };
+              }
             }
             """);
     }
@@ -758,7 +758,7 @@ public class CodeGenCompilationTests
               return match amount {
                 -10.00 => "overdrawn"
                 _      => "ok"
-              };
+              }
             }
             """);
     }
@@ -782,7 +782,7 @@ public class CodeGenCompilationTests
                 -0xFF => 2
                 -1 => 3
                 _ => 0
-              };
+              }
             }
             """;
 
@@ -805,7 +805,7 @@ public class CodeGenCompilationTests
               return match t {
                 -(1) => 5
                 _ => 7
-              };
+              }
             }
             """;
 
@@ -835,8 +835,8 @@ public class CodeGenCompilationTests
               verify "parameter" { (s: Shape.Square(3), t: Shape.Point, n: 3) == 22 }
               verify "let" { (s: Shape.Point, t: Shape.Point, n: 2) == 13 }
             {
-              let r = n * 2;
-              let r = r + 1;
+              let r = n * 2
+              let r = r + 1
               let total = match s {
                 Circle(r) => match t {
                   Circle(r) => r + 10
@@ -844,8 +844,8 @@ public class CodeGenCompilationTests
                 }
                 Square(n) => n + 9
                 _ => r + 1
-              };
-              return total + n + r;
+              }
+              return total + n + r
             }
             """;
 
@@ -868,8 +868,8 @@ public class CodeGenCompilationTests
             pure Pick(p: Box): Integer
               verify "inner" { (p: Box { Value: 1, Items: [1] }) == 11 }
             {
-              let p = Box { Value: 9, Items: [10, 20] };
-              return p.Value + p.Items.Length;
+              let p = Box { Value: 9, Items: [10, 20] }
+              return p.Value + p.Items.Length
             }
             """;
 
@@ -896,16 +896,16 @@ public class CodeGenCompilationTests
               verify "then" { (n: 7) == 15 }
               verify "rejects" { (n: 50) rejects Problem.TooBig }
             {
-              let r = n + 1;
+              let r = n + 1
               if (n > 40) {
-                reject Problem.TooBig;
+                reject Problem.TooBig
               }
               if (n > 5) {
-                let r = r * 2;
-                return r - 1;
+                let r = r * 2
+                return r - 1
               } else {
-                let r = r + 1;
-                return r;
+                let r = r + 1
+                return r
               }
             }
             """;
@@ -931,15 +931,15 @@ public class CodeGenCompilationTests
             {
               match x {
                 0 when y > 0 => {
-                  return "positive-zero";
+                  return "positive-zero"
                 }
                 _ when y < 0 => {
-                  return "guarded-default";
+                  return "guarded-default"
                 }
                 _ => {
-                  return "fallback";
+                  return "fallback"
                 }
-              };
+              }
             }
 
             pure Pick(x: Integer, y: Integer): String
@@ -952,20 +952,20 @@ public class CodeGenCompilationTests
                 0 => {
                   match y {
                     1 => {
-                      return "one";
+                      return "one"
                     }
                     _ => {
                       if (y > 5) {
-                        return "big";
+                        return "big"
                       }
                     }
-                  };
+                  }
                 }
                 _ => {
-                  return "fallback";
+                  return "fallback"
                 }
-              };
-              return "after";
+              }
+              return "after"
             }
             """;
 
@@ -993,12 +993,12 @@ public class CodeGenCompilationTests
                 (1, >= 100) => 2
                 (1, _)      => 10
                 (_, _)      => 7
-              };
+              }
               let bonus = match kind {
                 k when k > 5 => k * 10
                 _            => 2
-              };
-              return base + bonus;
+              }
+              return base + bonus
             }
 
             pure Band(amount: Integer, strict: Boolean): String
@@ -1010,7 +1010,7 @@ public class CodeGenCompilationTests
                 (>= 100, true) => "strict-high"
                 (>= 100, _)    => "high"
                 (_, _)         => "low"
-              };
+              }
             }
 
             pure Sign(n: Integer): String
@@ -1022,7 +1022,7 @@ public class CodeGenCompilationTests
                 0 => "zero"
                 x when x > 0 => "positive"
                 _ => "negative"
-              };
+              }
             }
             """;
 
@@ -1066,7 +1066,7 @@ public class CodeGenCompilationTests
                 (Sheet { Items: [Range { Low: 0, High: 5 }], Named: Map { } }, 0, 0) == Sheet { Items: [Range { Low: 0, High: 2 }], Named: Map { } }
               }
             {
-              return sheet with { Items[i].Low: 1, Items[j].High: 2 };
+              return sheet with { Items[i].Low: 1, Items[j].High: 2 }
             }
 
             pure Keys(sheet: Sheet, a: String, b: String): Sheet
@@ -1074,7 +1074,7 @@ public class CodeGenCompilationTests
                 (Sheet { Items: [], Named: Map { "x": Range { Low: 0, High: 5 } } }, "x", "x") == Sheet { Items: [], Named: Map { "x": Range { Low: 0, High: 4 } } }
               }
             {
-              return sheet with { Named[a].Low: 1, Named[b].High: 4 };
+              return sheet with { Named[a].Low: 1, Named[b].High: 4 }
             }
 
             pure Pick(sheet: Sheet, kind: Integer, wide: Boolean): Sheet
@@ -1090,7 +1090,7 @@ public class CodeGenCompilationTests
                   (0, true) => 9
                   (_, _)    => match wide { true => 5, false => 1 }
                 },
-              };
+              }
             }
             """;
 
@@ -1144,7 +1144,7 @@ public class CodeGenCompilationTests
                 (7) == (Bag { Items: [0, 0] } with { Items[it(0)]: 7 }).Items[0]
               }
             {
-              return n;
+              return n
             }
             """;
 
@@ -1178,7 +1178,7 @@ public class CodeGenCompilationTests
                   == Holder { Value: Dep.Choice.Tag { A: 2 } }
               }
             {
-              return h with { Value: Dep.Choice.Tag { A: 2 } };
+              return h with { Value: Dep.Choice.Tag { A: 2 } }
             }
             """;
 
@@ -1215,7 +1215,7 @@ public class CodeGenCompilationTests
               verify "inverted" { (low: 4, high: 3, limit: 5, marks: [2]) rejects Bad.Inverted }
               verify "over" { (low: 1, high: 3, limit: 4, marks: [2, 5]) rejects Bad.OverLimit }
             {
-              return Window { Low: low, High: high, Limit: limit, Marks: marks };
+              return Window { Low: low, High: high, Limit: limit, Marks: marks }
             }
             """;
 
@@ -1345,9 +1345,9 @@ public class CodeGenCompilationTests
               verify "invalid" { (xs: [1, -1]) rejects Bad.NonPositive }
             {
               if (xs.Length == 0) {
-                reject Bad.NonPositive;
+                reject Bad.NonPositive
               }
-              return xs;
+              return xs
             }
             """;
 
@@ -1364,7 +1364,7 @@ public class CodeGenCompilationTests
             pure Pick(): Integer
               verify "double negative" { () == 1 }
             {
-              return -(-1);
+              return -(-1)
             }
             """);
     }
@@ -1392,7 +1392,7 @@ public class CodeGenCompilationTests
               return match amount {
                 >= 100 => "high"
                 _      => "low"
-              };
+              }
             }
             """);
     }
@@ -1417,7 +1417,7 @@ public class CodeGenCompilationTests
               return table (amount) {
                 (>= 100) => "high"
                 (_)      => "low"
-              };
+              }
             }
             """);
     }
@@ -1445,7 +1445,7 @@ public class CodeGenCompilationTests
                 ("x", 0) rejects OrderError.TooLow
               }
             {
-              return true;
+              return true
             }
             """);
     }
@@ -1471,7 +1471,7 @@ public class CodeGenCompilationTests
                 (0) rejects CalcError.Overflow
               }
             {
-              return x;
+              return x
             }
             """;
 
@@ -1500,9 +1500,9 @@ public class CodeGenCompilationTests
               }
             {
               if (x <= 0) {
-                reject CalcError.Overflow;
+                reject CalcError.Overflow
               }
-              return x;
+              return x
             }
             """);
     }
@@ -1572,7 +1572,7 @@ public class CodeGenCompilationTests
               verify "sums its operands" {
                 (2, 3) == 5
               }
-            { return a + b; }
+            { return a + b }
             """);
     }
 
@@ -1622,7 +1622,7 @@ public class CodeGenCompilationTests
                 (3, 4.00) == 12.00
               }
             {
-              return qty * price;
+              return qty * price
             }
 
             tag Auditable
@@ -1644,7 +1644,7 @@ public class CodeGenCompilationTests
             module Test.TG
 
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b;
+              return a + b
             }
             """;
 
@@ -1687,7 +1687,7 @@ public class CodeGenCompilationTests
                 (Order.Sample) == 7
               }
             {
-              return order.Total;
+              return order.Total
             }
 
             pure Process(order: Order): Integer
@@ -1695,7 +1695,7 @@ public class CodeGenCompilationTests
                 (Order.Sample) == 7
               }
             {
-              return order.GetTotal();
+              return order.GetTotal()
             }
             """);
     }
@@ -1773,9 +1773,9 @@ public class CodeGenCompilationTests
               }
             {
               if (orderId == "") {
-                reject OrderError.EmptyOrder("No order ID");
+                reject OrderError.EmptyOrder("No order ID")
               }
-              return orderId;
+              return orderId
             }
 
             pure ProcessOrder(orderId: String): String
@@ -1784,8 +1784,8 @@ public class CodeGenCompilationTests
                 ("ORD-1") == "ORD-1"
               }
             {
-              let validated = ValidateOrder(orderId);
-              return validated;
+              let validated = ValidateOrder(orderId)
+              return validated
             }
             """);
     }
@@ -1808,9 +1808,9 @@ public class CodeGenCompilationTests
               }
             {
               if (x <= 0) {
-                reject CalcError.Overflow;
+                reject CalcError.Overflow
               }
-              return x;
+              return x
             }
 
             pure Run(x: Integer): Integer
@@ -1819,7 +1819,7 @@ public class CodeGenCompilationTests
                 (5) == 5
               }
             {
-              return Compute(x);
+              return Compute(x)
             }
             """);
     }
@@ -1839,7 +1839,7 @@ public class CodeGenCompilationTests
                 ([1, 2]) == [2, 3]
               }
             {
-              return items.map(x => x + 1);
+              return items.map(x => x + 1)
             }
             """);
     }
@@ -1854,7 +1854,7 @@ public class CodeGenCompilationTests
                 ([1, -1, 2]) == [1, 2]
               }
             {
-              return items.filter(x => x > 0);
+              return items.filter(x => x > 0)
             }
             """);
     }
@@ -1869,7 +1869,7 @@ public class CodeGenCompilationTests
                 ([1, 2]) == [0, 0]
               }
             {
-              return items.map(_ => 0);
+              return items.map(_ => 0)
             }
             """);
     }
@@ -1886,7 +1886,7 @@ public class CodeGenCompilationTests
                 ([1, 2]) == [2, 3]
               }
             {
-              return items.map(params => params + 1);
+              return items.map(params => params + 1)
             }
             """);
     }
@@ -1903,8 +1903,8 @@ public class CodeGenCompilationTests
                 (1, 2, 3, 4, 5) == 15
               }
             {
-              let total = foreach + in + and + or + exists;
-              return total;
+              let total = foreach + in + and + or + exists
+              return total
             }
             """);
     }
@@ -1922,7 +1922,7 @@ public class CodeGenCompilationTests
             }
 
             pure GetTotal(order: Order): Integer {
-              return order.Total;
+              return order.Total
             }
             """;
 
@@ -1974,7 +1974,7 @@ public class CodeGenCompilationTests
             contextual Process(order: Order): Integer
               using [Moment, CauseId]
             {
-              return order.Total;
+              return order.Total
             }
             """;
 
@@ -2265,7 +2265,7 @@ public class CodeGenCompilationTests
               return match s {
                 Draft => true
                 Submitted => false
-              };
+              }
             }
             """);
 
@@ -2293,7 +2293,7 @@ public class CodeGenCompilationTests
                 (Color.Red) == true
               }
             {
-              return color == Color.Red;
+              return color == Color.Red
             }
             """);
 
@@ -2326,7 +2326,7 @@ public class CodeGenCompilationTests
                 (Status.Active) == true
               }
             {
-              return s == Status.Active;
+              return s == Status.Active
             }
             """);
         var draftableModule = TrulicParser.Parse("""
@@ -2351,7 +2351,7 @@ public class CodeGenCompilationTests
               return match s {
                 Draft => true
                 Submitted => false
-              };
+              }
             }
             """);
 
@@ -2490,8 +2490,8 @@ public class CodeGenCompilationTests
                 (5, 0, 100) == 5
               }
             {
-              if (value < min) { return min; }
-              return value;
+              if (value < min) { return min }
+              return value
             }
             """);
         var consumer = TrulicParser.Parse("""
@@ -2509,7 +2509,7 @@ public class CodeGenCompilationTests
                 (-5) == 0
               }
             {
-              return Shared.Clamp(raw, 0, 100);
+              return Shared.Clamp(raw, 0, 100)
             }
             """);
 
@@ -2576,8 +2576,8 @@ public class CodeGenCompilationTests
                 ("x", 1) == 2
               }
             {
-              let lock = amount + 1;
-              return lock;
+              let lock = amount + 1
+              return lock
             }
             """);
     }
@@ -2604,7 +2604,7 @@ public class CodeGenCompilationTests
               return match s {
                 Status.Draft => 0
                 Status.Live => 1
-              };
+              }
             }
             """);
     }
@@ -2621,7 +2621,7 @@ public class CodeGenCompilationTests
                 ([1, 2], [1, 9]) == true
               }
             {
-              return a.Head == b.Head;
+              return a.Head == b.Head
             }
             """);
     }
@@ -2639,8 +2639,8 @@ public class CodeGenCompilationTests
                 (1) == 3000000001
               }
             {
-              let base = 3000000000;
-              return base + x;
+              let base = 3000000000
+              return base + x
             }
             """);
     }
@@ -2650,7 +2650,7 @@ public class CodeGenCompilationTests
     {
         // #465: U+2028 inside a string literal must emit as an escape, not a
         // physical newline inside the emitted C# literal.
-        AssertEmittedCodeCompiles("module Test.Sep\n\npure Sep(flag: Boolean): String\n  verify \"carries the separator\" {\n    (true) == \"a\u2028b\"\n  }\n{\n  return \"a\u2028b\";\n}\n");
+        AssertEmittedCodeCompiles("module Test.Sep\n\npure Sep(flag: Boolean): String\n  verify \"carries the separator\" {\n    (true) == \"a\u2028b\"\n  }\n{\n  return \"a\u2028b\"\n}\n");
     }
 
     [Fact]
@@ -2703,7 +2703,7 @@ public class CodeGenCompilationTests
                 ("alice@example.com", "tok-1", "note") is "REDACTED"
               }
             {
-              return "REDACTED";
+              return "REDACTED"
             }
 
             shape Message {
@@ -2739,7 +2739,7 @@ public class CodeGenCompilationTests
                 ("alice@example.com") is "REDACTED"
               }
             {
-              return "REDACTED";
+              return "REDACTED"
             }
             """);
     }
@@ -2793,7 +2793,7 @@ public class CodeGenCompilationTests
                 (Pt { X: 7 }, Pt { X: 1 }) == true
               }
             {
-              return q == (p with { X: 1 });
+              return q == (p with { X: 1 })
             }
             """);
     }
@@ -2811,7 +2811,7 @@ public class CodeGenCompilationTests
                 (true) == []
               }
             {
-              return [];
+              return []
             }
 
             pure Items(flag: Boolean): List<Integer>
@@ -2819,7 +2819,7 @@ public class CodeGenCompilationTests
                 (true) == [1, 2, 3]
               }
             {
-              return [1, 2, 3];
+              return [1, 2, 3]
             }
 
             pure Names(flag: Boolean): List<String>
@@ -2827,8 +2827,8 @@ public class CodeGenCompilationTests
                 (true) == []
               }
             {
-              let xs: List<String> = [];
-              return xs;
+              let xs: List<String> = []
+              return xs
             }
             """);
     }
@@ -2858,7 +2858,7 @@ public class CodeGenCompilationTests
                 Data: [0x01, 0x02],
                 At: "2024-01-01T00:00:00Z",
                 Key: "00000000-0000-0000-0000-000000000001",
-              };
+              }
             }
             """);
     }
@@ -2925,7 +2925,7 @@ public class CodeGenCompilationTests
                 (5) == 3
               }
             {
-              return (x / 2 rounded Ceiling to 0).toIntegerExact();
+              return (x / 2 rounded Ceiling to 0).toIntegerExact()
             }
 
             pure Blocks(x: Integer): Integer
@@ -2933,8 +2933,8 @@ public class CodeGenCompilationTests
                 (5) == 2
               }
             {
-              let pages: Integer = (x / 4 rounded Ceiling to 0).toIntegerExact();
-              return pages + 0;
+              let pages: Integer = (x / 4 rounded Ceiling to 0).toIntegerExact()
+              return pages + 0
             }
             """);
     }
@@ -2991,7 +2991,7 @@ public class CodeGenCompilationTests
               return match s {
                 Ready(a) => a
                 Idle => 0.0
-              };
+              }
             }
             """);
     }
@@ -3010,13 +3010,13 @@ public class CodeGenCompilationTests
             pure Double(n: Integer): Integer
               verify "via Half" { (Half(4)) == 4 }
             {
-              return n * 2;
+              return n * 2
             }
 
             pure Half(n: Integer): Integer
               verify "half" { (4) == 2 }
             {
-              return (Double(n) / 4 rounded Floor to 0).toIntegerExact();
+              return (Double(n) / 4 rounded Floor to 0).toIntegerExact()
             }
             """);
     }
@@ -3086,7 +3086,7 @@ public class CodeGenCompilationTests
             pure Size(s: String): Integer
               verify "size" { ("ab") == 2 }
             {
-              return s.Length;
+              return s.Length
             }
             """;
 

@@ -62,11 +62,11 @@ public sealed partial class Parser
         var condStart = _pos;
         var start = Checkpoint();
         var expr = ParseWith(allowWith, out var condRounded);
+        var condEnd = _pos;
 
-        if (_armPatternDepth > 0 || Kind != TokenKind.Question)
+        if (_armPatternDepth > 0 || !TryAdvancePastNewlineTo(TokenKind.Question))
             return expr;
 
-        var condEnd = _pos;
         OpenAt(start, SyntaxKind.TernaryExpression);
         var question = Advance(); // ?
         if (Kind == TokenKind.Question)
@@ -91,10 +91,11 @@ public sealed partial class Parser
                 $"write `({SourceSlice(condStart, condEnd)}) ? … : …`");
         }
 
+        SkipNewlines();
         var thenStart = _pos;
         _ = ParseWith(allowWith, out var thenRounded);
         var thenEnd = _pos;
-        if (Kind == TokenKind.Question)
+        if (TryAdvancePastNewlineTo(TokenKind.Question))
             throw UnparenthesizedNestedTernary(Current);
         if (thenRounded is { } tr)
         {
@@ -102,13 +103,19 @@ public sealed partial class Parser
                 $"write `… ? ({SourceSlice(thenStart, thenEnd)}) : …`");
         }
 
+        if (!TryAdvancePastNewlineTo(TokenKind.Colon) && Kind == TokenKind.Newline && PeekNonNewline().Kind == TokenKind.Colon)
+        {
+            SkipNewlines();
+            throw ItemCannotStartHere();
+        }
         var colon = Expect(TokenKind.Colon, "between the true and false branches of the `? :` conditional",
             help: "conditionals are written `condition ? whenTrue : whenFalse`");
 
+        SkipNewlines();
         var elseStart = _pos;
         _ = ParseWith(allowWith, out var elseRounded);
         var elseEnd = _pos;
-        if (Kind == TokenKind.Question)
+        if (TryAdvancePastNewlineTo(TokenKind.Question))
             throw UnparenthesizedNestedTernary(Current);
         if (elseRounded is { } er)
         {
@@ -133,16 +140,56 @@ public sealed partial class Parser
             label: "parenthesize the nested `? :` conditional, or use `match` / `table`",
             help: "write `a ? (b ? c : d) : e`, `a ? b : (c ? d : e)`, or replace multi-way conditionals with `match`, `table`, or `if` / `else if`");
 
+    private bool TryAdvanceToWithContinuation()
+    {
+        if (IsContextual("with"))
+            return true;
+        if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline)
+        {
+            var withPos = NextNonNewlineIndex(_pos);
+            var tok = TokenAt(withPos);
+            if (tok.Kind == TokenKind.Identifier && tok.Value == "with"
+                && NextNonNewlineToken(withPos + 1).Kind == TokenKind.LBrace)
+            {
+                SkipNewlines();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool TryAdvanceToRoundedContinuation()
+    {
+        if (IsContextual("rounded"))
+            return true;
+        if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline)
+        {
+            var rPos = NextNonNewlineIndex(_pos);
+            var tok = TokenAt(rPos);
+            if (tok.Kind == TokenKind.Identifier && tok.Value == "rounded")
+            {
+                var mode = NextNonNewlineToken(rPos + 1);
+                if (mode.Kind == TokenKind.TypeIdentifier && Token.RoundingModes.ContainsKey(mode.Value))
+                {
+                    SkipNewlines();
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private ExprInfo ParseWith(bool allowWith, out Token? roundedToken)
     {
         var start = Checkpoint();
         var expr = ParseLogicalOr(out roundedToken);
 
         // with-suffix: expr with { Field: value, ... }
-        if (allowWith && _armPatternDepth == 0 && IsContextual("with"))
+        if (allowWith && _armPatternDepth == 0 && TryAdvanceToWithContinuation())
         {
             OpenAt(start, SyntaxKind.WithExpression);
             AdvanceContextual(TokenKind.With);
+            SkipNewlines();
             ParseWithBlock();
             CloseNode();
             roundedToken = null;
@@ -154,12 +201,15 @@ public sealed partial class Parser
 
     private void ParseWithBlock()
     {
-        using var node = Node(SyntaxKind.WithUpdateList);
-        Expect(TokenKind.LBrace, "to open the `with` update block");
-        SkipNewlines();
-        _ = ParseCommaSepTrailing(ParseFieldAssignmentOrIndexed, TokenKind.RBrace);
-        SkipNewlines();
-        ExpectMemberListClose(TokenKind.RBrace, "to close the `with` update block", "`with` fields");
+        using (Newlines(NewlineMode.Separator))
+        {
+            using var node = Node(SyntaxKind.WithUpdateList);
+            Expect(TokenKind.LBrace, "to open the `with` update block");
+            SkipNewlines();
+            _ = ParseMemberSepTrailing(ParseFieldAssignmentOrIndexed, TokenKind.RBrace);
+            SkipNewlines();
+            ExpectMemberListClose(TokenKind.RBrace, "to close the `with` update block", "`with` fields");
+        }
     }
 
     private ExprInfo ParseLogicalOr() => ParseLogicalOr(out _);
@@ -168,10 +218,11 @@ public sealed partial class Parser
     {
         var start = Checkpoint();
         var left = ParseLogicalAnd(out roundedToken);
-        while (Kind == TokenKind.OrOr)
+        while (TryAdvancePastNewlineTo(TokenKind.OrOr))
         {
             OpenAt(start, ExprOrPattern(SyntaxKind.BinaryExpression));
             Advance();
+            SkipNewlines();
             _ = ParseLogicalAnd(out _);
             CloseNode();
             left = default;
@@ -184,10 +235,11 @@ public sealed partial class Parser
     {
         var start = Checkpoint();
         var left = ParseEquality(out roundedToken);
-        while (Kind == TokenKind.AndAnd)
+        while (TryAdvancePastNewlineTo(TokenKind.AndAnd))
         {
             OpenAt(start, ExprOrPattern(SyntaxKind.BinaryExpression));
             Advance();
+            SkipNewlines();
             _ = ParseEquality(out _);
             CloseNode();
             left = default;
@@ -200,10 +252,11 @@ public sealed partial class Parser
     {
         var start = Checkpoint();
         var left = ParseComparison(out roundedToken);
-        while (Kind is TokenKind.EqualEqual or TokenKind.NotEqual)
+        while (TryAdvancePastNewlineTo(TokenKind.EqualEqual, TokenKind.NotEqual))
         {
             OpenAt(start, ExprOrPattern(SyntaxKind.BinaryExpression));
             Advance();
+            SkipNewlines();
             _ = ParseComparison(out _);
             CloseNode();
             left = default;
@@ -216,11 +269,11 @@ public sealed partial class Parser
     {
         var start = Checkpoint();
         var left = ParseAddSub(out roundedToken);
-        while (Kind is TokenKind.LessEqual or TokenKind.GreaterEqual
-               or TokenKind.LessThan or TokenKind.GreaterThan)
+        while (TryAdvancePastNewlineToComparison())
         {
             OpenAt(start, ExprOrPattern(SyntaxKind.BinaryExpression));
             Advance();
+            SkipNewlines();
             _ = ParseAddSub(out _);
             CloseNode();
             left = default;
@@ -237,9 +290,11 @@ public sealed partial class Parser
         var start = Checkpoint();
         var left = ParseMulDivRounded(out var leftRounded);
         roundedToken = leftRounded;
-        while (Kind is TokenKind.Plus or TokenKind.Minus)
+        while (true)
         {
             var leftEnd = _pos;
+            if (!TryAdvancePastNewlineTo(TokenKind.Plus, TokenKind.Minus))
+                break;
             OpenAt(start, ExprOrPattern(SyntaxKind.BinaryExpression));
             var op = Advance();
             if (leftRounded is { } lr)
@@ -247,6 +302,7 @@ public sealed partial class Parser
                 throw AmbiguousRoundedOperand(lr, op,
                     $"write `({SourceSlice(leftStart, leftEnd)}) {op.Value} …`");
             }
+            SkipNewlines();
             var rightStart = _pos;
             _ = ParseMulDivRounded(out var rightRounded);
             var rightEnd = _pos;
@@ -312,7 +368,7 @@ public sealed partial class Parser
         roundedToken = null;
         var checkpoint = Checkpoint();
         var expr = ParseMulDiv();
-        if (_armPatternDepth > 0 || !IsContextual("rounded"))
+        if (_armPatternDepth > 0 || !TryAdvanceToRoundedContinuation())
             return expr;
 
         OpenAt(checkpoint, SyntaxKind.RoundedExpression);
@@ -327,16 +383,23 @@ public sealed partial class Parser
                 location: expr.LiteralOneLoc);
         }
 
+        SkipNewlines();
         ParseRoundingMode();
+
+        if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline
+            && PeekNonNewline() is { Kind: TokenKind.Identifier, Value: "to" or "by" })
+            SkipNewlines();
 
         if (IsContextual("by"))
         {
             AdvanceContextual(TokenKind.By);
+            SkipNewlines();
             ParseRoundingIncrement();
         }
         else
         {
             ExpectContextual("to", TokenKind.To, "after the rounding mode (`rounded <Mode> to <places>` or `rounded <Mode> by <increment>`)");
+            SkipNewlines();
             var places = Expect(TokenKind.IntegerLiteral, "for the number of decimal places");
 
             // The exponent uses the host index width; allocation remains an operational limit.
@@ -417,11 +480,14 @@ public sealed partial class Parser
         var exprStartPos = _pos;
         var start = Checkpoint();
         var left = ParseUnaryOrPostfix();
-        while (Kind is TokenKind.Star or TokenKind.Slash)
+        while (true)
         {
             var leftEndPos = _pos;
+            if (!TryAdvancePastNewlineTo(TokenKind.Star, TokenKind.Slash))
+                break;
             OpenAt(start, ExprOrPattern(SyntaxKind.BinaryExpression));
             var op = Advance();
+            SkipNewlines();
             var right = ParseUnaryOrPostfix();
             CloseNode();
             left = op.Kind == TokenKind.Slash && right.IsLiteralOne
@@ -439,6 +505,8 @@ public sealed partial class Parser
             var loc = Loc;
             var op = Advance();
             var bare = Kind is TokenKind.IntegerLiteral or TokenKind.DecimalLiteral or TokenKind.HexLiteral;
+            if (!bare)
+                SkipNewlines();
             var operand = ParsePostfixExpr();
             if (_armPatternDepth > 0
                 && op.Kind == TokenKind.Minus
@@ -474,12 +542,13 @@ public sealed partial class Parser
 
     private ExprInfo ParsePostfixSuffixes(ExprInfo expr, int start)
     {
-        while (true)
+        while (TryAdvancePastNewlineToPostfix())
         {
             if (Kind == TokenKind.Dot)
             {
                 OpenAt(start, ExprOrPattern(SyntaxKind.MemberAccessExpression));
                 Advance();
+                SkipNewlines();
                 ParseMemberName();
                 CloseNode();
                 expr = default;
@@ -488,8 +557,13 @@ public sealed partial class Parser
             {
                 OpenAt(start, SyntaxKind.IndexExpression);
                 Advance();
-                _ = ParseExpr();
-                Expect(TokenKind.RBracket, "to close the index expression");
+                using (Newlines(NewlineMode.Whitespace))
+                {
+                    SkipNewlines();
+                    _ = ParseExpr();
+                    SkipNewlines();
+                    Expect(TokenKind.RBracket, "to close the index expression");
+                }
                 CloseNode();
                 expr = default;
             }
@@ -543,14 +617,17 @@ public sealed partial class Parser
         _canFollowWithMatchGuard = false;
         try
         {
+            using var newlines = Newlines(NewlineMode.Whitespace);
             using var node = Node(SyntaxKind.ArgumentList);
             Advance(); // (
+            SkipNewlines();
             var allBinders = true;
             _ = ParseCommaSep(() =>
             {
                 if (!ParseCallArg().IsLeafBinderOrWildcard)
                     allBinders = false;
             }, TokenKind.RParen);
+            SkipNewlines();
             Expect(TokenKind.RParen, closeContext);
             return allBinders;
         }
@@ -572,13 +649,16 @@ public sealed partial class Parser
 
     private ExprInfo ParseCallArg()
     {
-        if ((IsAnyName(Kind) || Kind == TokenKind.Underscore) && Peek().Kind == TokenKind.Arrow)
+        if ((IsAnyName(Kind) || Kind == TokenKind.Underscore)
+            && (AllowLeadingNewlineInExpr ? NextNonNewlineToken(_pos + 1) : Peek()).Kind == TokenKind.Arrow)
         {
             if (_verifyBlockDepth > 0 && Current.Value == "it")
                 throw ItCannotBeBinderError(Current);
             using var node = Node(SyntaxKind.LambdaExpression);
             Advance();
+            SkipNewlines();
             Advance(); // =>
+            SkipNewlines();
             _ = ParseCallArg();
             return default;
         }
@@ -618,7 +698,7 @@ public sealed partial class Parser
                 AdvanceAs(ExprOrPattern(SyntaxKind.NoneExpression));
                 return ArmBinding(default, acceptsPayloadAfterBinder: false, start);
 
-            case TokenKind.Some when _armPatternDepth > 0 && Peek().Kind != TokenKind.LParen:
+            case TokenKind.Some when _armPatternDepth > 0 && PeekPastWrap().Kind != TokenKind.LParen:
                 AdvanceAs(SyntaxKind.SomePattern);
                 return ArmBinding(default, acceptsPayloadAfterBinder: false, start);
 
@@ -631,8 +711,7 @@ public sealed partial class Parser
                 return ExprInfo.LeafBinder;
 
             case TokenKind.If:
-                ParseIfExpr();
-                return default;
+                throw IfAsValueError();
 
             case TokenKind.Match:
                 ParseMatchExpr();
@@ -679,9 +758,12 @@ public sealed partial class Parser
                     _canFollowWithMatchGuard = false;
                     try
                     {
+                        using var newlines = Newlines(NewlineMode.Whitespace);
                         using var node = Node(ExprOrPattern(SyntaxKind.ParenthesizedExpression));
                         Advance();
+                        SkipNewlines();
                         var inner = ParseExpr();
+                        SkipNewlines();
                         Expect(TokenKind.RParen, "to close the parenthesized expression");
                         return inner;
                     }
@@ -724,7 +806,7 @@ public sealed partial class Parser
         TokenKind.Identifier when found.Value == "rejects" =>
             "`rejects` is declared on the function signature, not inside the body",
         TokenKind.RBrace =>
-            "this block may be missing its final expression or statement",
+            "a `return` or `let` needs a value before `}`",
         TokenKind.Semicolon or TokenKind.RParen or TokenKind.Comma or TokenKind.RBracket =>
             "a value or right-hand operand is missing here (e.g. a binary operator needs an operand: `a + b`)",
         _ => null,
@@ -733,13 +815,19 @@ public sealed partial class Parser
     private void ParseSomeExpr()
     {
         var savedCanFollow = _canFollowWithMatchGuard;
+        var wraps = AllowLeadingNewlineInExpr;
         _canFollowWithMatchGuard = false;
         try
         {
+            using var newlines = Newlines(NewlineMode.Whitespace);
             using var node = Node(ExprOrPattern(SyntaxKind.SomeExpression));
             Advance(); // Some
+            if (wraps)
+                SkipNewlines();
             Expect(TokenKind.LParen, "after `Some` (option values are written `Some(value)`)");
+            SkipNewlines();
             _ = ParseExpr();
+            SkipNewlines();
             Expect(TokenKind.RParen, "to close `Some(...)`");
         }
         finally
@@ -947,12 +1035,80 @@ public sealed partial class Parser
         return -1;
     }
 
-    private Token NextNonNewlineToken(int startIdx)
+    /// <summary>The error for an <c>if</c> where a value belongs, after the whole chain, so that recovery resumes after
+    /// it instead of reparsing its branches as statements.</summary>
+    private ParseFailureException IfAsValueError()
+    {
+        var ifToken = Current;
+        var atIf = Mark();
+        if (!TrySkipIfChain())
+        {
+            Reset(atIf);
+            Advance();
+        }
+        return Error(
+            "`if` is a statement, so a conditional value is written `condition ? whenTrue : whenFalse`",
+            ifToken,
+            label: "`if` cannot appear in an expression",
+            help: "write the value with `?:`, or move the `if` to a statement");
+    }
+
+    /// <summary>Advances past <c>if (…) { … } else if (…) { … } else { … }</c> without parsing it, or returns false
+    /// when a bracket in it never closes.</summary>
+    private bool TrySkipIfChain()
+    {
+        while (true)
+        {
+            Advance(); // if
+            SkipNewlines();
+            if (!TrySkipBalanced(TokenKind.LParen, TokenKind.RParen))
+                return false;
+            SkipNewlines();
+            if (!TrySkipBalanced(TokenKind.LBrace, TokenKind.RBrace))
+                return false;
+            var afterBranch = Mark();
+            SkipNewlines();
+            if (Kind != TokenKind.Else)
+            {
+                Reset(afterBranch);
+                return true;
+            }
+            Advance(); // else
+            SkipNewlines();
+            if (Kind != TokenKind.If)
+                return TrySkipBalanced(TokenKind.LBrace, TokenKind.RBrace);
+        }
+    }
+
+    /// <summary>Advances past a bracketed group that starts at the current token, or returns false when the input
+    /// ends inside it.</summary>
+    private bool TrySkipBalanced(TokenKind open, TokenKind close)
+    {
+        if (Kind != open)
+            return true;
+        var depth = 0;
+        do
+        {
+            if (Kind == TokenKind.Eof)
+                return false;
+            if (Kind == open)
+                depth++;
+            else if (Kind == close)
+                depth--;
+            Advance();
+        }
+        while (depth > 0);
+        return true;
+    }
+
+    private Token NextNonNewlineToken(int startIdx) => TokenAt(NextNonNewlineIndex(startIdx));
+
+    private int NextNonNewlineIndex(int startIdx)
     {
         var i = startIdx;
-        while (TokenAt(i).Kind == TokenKind.Newline)
+        while (i < _tokens.Count - 1 && _tokens[i].Kind == TokenKind.Newline)
             i++;
-        return TokenAt(i);
+        return i;
     }
 
     private void ParseComparisonPattern()
@@ -977,6 +1133,8 @@ public sealed partial class Parser
         var literal = ExprOrPattern(SyntaxKind.LiteralExpression);
         switch (Kind)
         {
+            case TokenKind.If:
+                throw IfAsValueError();
             case TokenKind.StringLiteral:
             case TokenKind.DecimalLiteral:
             case TokenKind.IntegerLiteral:
@@ -991,9 +1149,12 @@ public sealed partial class Parser
                     _canFollowWithMatchGuard = false;
                     try
                     {
+                        using var newlines = Newlines(NewlineMode.Whitespace);
                         using var node = Node(ExprOrPattern(SyntaxKind.ParenthesizedExpression));
                         Advance();
+                        SkipNewlines();
                         var inner = ParseExpr();
+                        SkipNewlines();
                         Expect(TokenKind.RParen, "to close the parenthesized expression");
                         return inner;
                     }
@@ -1030,9 +1191,12 @@ public sealed partial class Parser
         _canFollowWithMatchGuard = false;
         try
         {
+            using var newlines = Newlines(NewlineMode.Whitespace);
             using var node = Node(ExprOrPattern(SyntaxKind.ListExpression));
             Advance(); // [
-            _ = ParseCommaSep(() => _ = ParseExpr(), TokenKind.RBracket);
+            SkipNewlines();
+            _ = ParseCommaSepTrailing(() => _ = ParseExpr(), TokenKind.RBracket);
+            SkipNewlines();
             Expect(TokenKind.RBracket, "to close the list literal");
         }
         finally
@@ -1048,9 +1212,16 @@ public sealed partial class Parser
         var firstName = Advance();
         var partCount = 1;
 
-        while (Kind == TokenKind.Dot && IsAnyName(Peek().Kind))
+        while (true)
         {
-            Advance();
+            var beforeDot = Mark();
+            if (!TryAdvancePastNewlineTo(TokenKind.Dot) || !IsAnyName(NextNonNewlineToken(_pos + 1).Kind))
+            {
+                Reset(beforeDot);
+                break;
+            }
+            Advance(); // .
+            SkipNewlines();
             Advance();
             partCount++;
         }
@@ -1082,7 +1253,9 @@ public sealed partial class Parser
 
         if (typeArgCount > 0 && LooksLikeVariantAfterTypeArguments())
         {
+            SkipNewlines();
             Advance(); // .
+            SkipNewlines();
             Advance(); // variantName
             WrapFrom(start, ExprOrPattern(SyntaxKind.QualifiedNameExpression));
             if (Kind != TokenKind.LParen)
@@ -1162,6 +1335,7 @@ public sealed partial class Parser
         _canFollowWithMatchGuard = false;
         try
         {
+            using var newlines = Newlines(NewlineMode.Separator);
             using var node = Node(SyntaxKind.ConstructFieldList);
             Advance(); // {
             SkipNewlines();
@@ -1184,7 +1358,7 @@ public sealed partial class Parser
         var firstFieldEnd = -1;
         var allSimpleBinders = true;
 
-        _ = ParseCommaSepTrailing(() =>
+        _ = ParseMemberSepTrailing(() =>
         {
             total++;
             if (isMap)
@@ -1245,6 +1419,7 @@ public sealed partial class Parser
         using var node = Node(SyntaxKind.MapEntry);
         _ = ParseExpr();
         Expect(TokenKind.Colon, "between the map key and its value");
+        SkipNewlines();
         _ = ParseExpr();
     }
 
@@ -1253,10 +1428,10 @@ public sealed partial class Parser
         if (Kind != closing && IsAnyName(Kind))
         {
             throw Error(
-                $"expected `,` between {itemNoun}, found {DescribeActual(Current)}",
+                $"expected `,` or a line break between {itemNoun}, found {DescribeActual(Current)}",
                 Current,
-                label: "expected `,` here",
-                help: $"separate {itemNoun} with commas: `{{ A: 1, B: 2 }}`",
+                label: "expected `,` or a line break here",
+                help: $"separate {itemNoun} with commas on one line (`{{ A: 1, B: 2 }}`) or put each on its own line",
                 expected: [TokenKind.Comma.ToString()]);
         }
 
@@ -1267,7 +1442,14 @@ public sealed partial class Parser
         _armPatternDepth > 0
         && (Kind is TokenKind.Identifier or TokenKind.Arrow or TokenKind.Comma or TokenKind.RParen or TokenKind.LParen);
 
-    private bool LooksLikeVariantAfterTypeArguments() => Kind == TokenKind.Dot && IsAnyName(Peek().Kind);
+    private bool LooksLikeVariantAfterTypeArguments()
+    {
+        var dot = AllowLeadingNewlineInExpr ? NextNonNewlineIndex(_pos) : _pos;
+        return TokenAt(dot).Kind == TokenKind.Dot && IsAnyName(NextNonNewlineToken(dot + 1).Kind);
+    }
+
+    /// <summary>The token after the current one, past line breaks where a line break is whitespace.</summary>
+    private Token PeekPastWrap() => AllowLeadingNewlineInExpr ? NextNonNewlineToken(_pos + 1) : Peek();
 
     private bool LooksLikeConstructorBlock(bool isMapConstructor = false) =>
         LooksLikeConstructorBlockAt(_pos, isMapConstructor);
@@ -1315,70 +1497,45 @@ public sealed partial class Parser
         return count;
     }
 
-    private void ParseIfExpr()
-    {
-        using var node = Node(SyntaxKind.IfExpression);
-        Advance(); // if
-        Expect(TokenKind.LParen, "after `if` (conditions are parenthesized)",
-            help: "write the condition in parentheses: `if (condition)`");
-        _ = ParseExpr();
-        Expect(TokenKind.RParen, "to close the `if` condition");
-
-        Expect(TokenKind.LBrace, "to open the `if` branch");
-        SkipNewlines();
-        _ = ParseExpr();
-        SkipNewlines();
-        Expect(TokenKind.RBrace, "to close the `if` branch");
-
-        SkipNewlines();
-        using var elseClause = Node(SyntaxKind.ElseExpressionClause);
-        Expect(TokenKind.Else, "after the `if` branch",
-            help: "`if` expressions must have an `else` branch so they always produce a value");
-        ExpectElseBranch();
-        if (Kind == TokenKind.If)
-        {
-            ParseIfExpr();
-            return;
-        }
-        Advance(); // {, checked by ExpectElseBranch
-        SkipNewlines();
-        _ = ParseExpr();
-        SkipNewlines();
-        Expect(TokenKind.RBrace, "to close the `else` branch");
-    }
-
-    private void ParseMatchExpr()
+    private void ParseMatchExpr(bool statementPosition = false)
     {
         using var node = Node(SyntaxKind.MatchExpression);
         Advance(); // match
+        if (AllowLeadingNewlineInExpr)
+            SkipNewlines();
         _ = ParseExpr();
+        if (Kind == TokenKind.Newline && PeekNonNewline().Kind == TokenKind.LBrace)
+            SkipNewlines();
         Expect(TokenKind.LBrace, "to open the `match` body");
 
-        SkipNewlines();
-        if (Kind == TokenKind.RBrace)
+        using (Newlines(NewlineMode.Separator))
         {
-            throw Error(
-                "a `match` expression must have at least one arm",
-                Current,
-                help: "add arms of the form `pattern => result`, ending with a wildcard arm `_ => ...`");
-        }
-
-        ParseMatchArm();
-        while (true)
-        {
-            if (!ConsumeMemberSep())
-                break;
             SkipNewlines();
             if (Kind == TokenKind.RBrace)
-                break; // trailing separator
-            ParseMatchArm();
-        }
+            {
+                throw Error(
+                    "a `match` expression must have at least one arm",
+                    Current,
+                    help: "add arms of the form `pattern => result`, ending with a wildcard arm `_ => ...`");
+            }
 
-        SkipNewlines();
-        Expect(TokenKind.RBrace, "to close the `match` body");
+            ParseMatchArm(statementPosition);
+            while (true)
+            {
+                if (!ConsumeMemberSep())
+                    break;
+                SkipNewlines();
+                if (Kind == TokenKind.RBrace)
+                    break; // trailing separator
+                ParseMatchArm(statementPosition);
+            }
+
+            SkipNewlines();
+            Expect(TokenKind.RBrace, "to close the `match` body");
+        }
     }
 
-    private void ParseMatchArm()
+    private void ParseMatchArm(bool statementPosition)
     {
         SkipNewlines();
         using var node = Node(SyntaxKind.MatchArm);
@@ -1397,16 +1554,18 @@ public sealed partial class Parser
         {
             using var guardClause = Node(SyntaxKind.GuardClause);
             AdvanceContextual(TokenKind.When);
+            SkipNewlines();
             _ = ParseExpr();
         }
 
         Expect(TokenKind.Arrow, "between the match pattern and its result",
             help: "match arms are written `pattern => result`");
+        SkipNewlines();
 
-        ParseMatchArmBody();
+        ParseMatchArmBody(statementPosition);
     }
 
-    private void ParseMatchArmBody()
+    private void ParseMatchArmBody(bool statementPosition)
     {
         if (Kind == TokenKind.LBrace && !LooksLikeBareConstruction())
         {
@@ -1414,6 +1573,21 @@ public sealed partial class Parser
             return;
         }
 
+        if (statementPosition)
+        {
+            if (TryParseKeywordStatement(matchIsStatement: true) is null)
+            {
+                throw Error(
+                    $"expected a block or statement (`let`, `return`, `reject`, `emit`, `if`, or `match`) in a statement `match` arm, found {DescribeActual(Current)}",
+                    Current,
+                    label: "expected a statement or block here",
+                    help: "write `return match ...` to return the match result, or `return <value>` inside the arm");
+            }
+            return;
+        }
+
+        if (Kind == TokenKind.If)
+            throw IfAsValueError();
         ParseStandaloneStatement();
     }
 
@@ -1421,51 +1595,62 @@ public sealed partial class Parser
     {
         using var node = Node(SyntaxKind.TableExpression);
         Advance(); // table
+        if (AllowLeadingNewlineInExpr)
+            SkipNewlines();
         ParseTableInputs();
+        if (Kind == TokenKind.Newline && PeekNonNewline().Kind == TokenKind.LBrace)
+            SkipNewlines();
 
         Expect(TokenKind.LBrace, "to open the table body");
 
-        SkipNewlines();
-        if (Kind == TokenKind.RBrace)
+        using (Newlines(NewlineMode.Separator))
         {
-            throw Error(
-                "a decision table must have at least one row",
-                Current,
-                help: "add rows of the form `(pattern, ...) => result`");
-        }
-
-        ParseTableRow();
-        while (true)
-        {
-            if (!ConsumeMemberSep())
-                break;
             SkipNewlines();
             if (Kind == TokenKind.RBrace)
-                break;
-            ParseTableRow();
-        }
+            {
+                throw Error(
+                    "a decision table must have at least one row",
+                    Current,
+                    help: "add rows of the form `(pattern, ...) => result`");
+            }
 
-        SkipNewlines();
-        Expect(TokenKind.RBrace, "to close the table body");
+            ParseTableRow();
+            while (true)
+            {
+                if (!ConsumeMemberSep())
+                    break;
+                SkipNewlines();
+                if (Kind == TokenKind.RBrace)
+                    break;
+                ParseTableRow();
+            }
+
+            SkipNewlines();
+            Expect(TokenKind.RBrace, "to close the table body");
+        }
     }
 
     private void ParseTableInputs()
     {
-        using var node = Node(SyntaxKind.TableInputList);
-        Expect(TokenKind.LParen, "after `table` to list its input columns",
-            help: "decision tables name their inputs: `table (input1, input2) { ... }`");
-
-        if (Kind == TokenKind.Identifier)
+        using (Newlines(NewlineMode.Whitespace))
         {
-            AdvanceAs(SyntaxKind.NameExpression);
-            while (Kind == TokenKind.Comma)
+            using var node = Node(SyntaxKind.TableInputList);
+            Expect(TokenKind.LParen, "after `table` to list its input columns",
+                help: "decision tables name their inputs: `table (input1, input2) { ... }`");
+            SkipNewlines();
+
+            if (Kind == TokenKind.Identifier)
             {
-                Advance();
-                using (Node(SyntaxKind.NameExpression))
-                    Expect(TokenKind.Identifier, "for the table input column");
+                AdvanceAs(SyntaxKind.NameExpression);
+                while (TryConsumeListComma())
+                {
+                    using (Node(SyntaxKind.NameExpression))
+                        Expect(TokenKind.Identifier, "for the table input column");
+                }
             }
+            SkipNewlines();
+            Expect(TokenKind.RParen, "to close the table input list");
         }
-        Expect(TokenKind.RParen, "to close the table input list");
     }
 
     private void ParseTableRow()
@@ -1474,12 +1659,18 @@ public sealed partial class Parser
         using var node = Node(SyntaxKind.TableRow);
         using (Node(SyntaxKind.TablePatternList))
         {
-            Expect(TokenKind.LParen, "to open the table row patterns");
-            InArmPattern(() => _ = ParseCommaSep(() => _ = ParseExpr(), TokenKind.RParen));
-            Expect(TokenKind.RParen, "to close the table row patterns");
+            using (Newlines(NewlineMode.Whitespace))
+            {
+                Expect(TokenKind.LParen, "to open the table row patterns");
+                SkipNewlines();
+                InArmPattern(() => _ = ParseCommaSep(() => _ = ParseExpr(), TokenKind.RParen));
+                SkipNewlines();
+                Expect(TokenKind.RParen, "to close the table row patterns");
+            }
         }
         Expect(TokenKind.Arrow, "between the table row patterns and its result",
             help: "table rows are written `(pattern, ...) => result`");
+        SkipNewlines();
         _ = ParseExpr();
     }
 
@@ -1495,6 +1686,7 @@ public sealed partial class Parser
             node.Retag(SyntaxKind.MapEntry);
             _ = ParsePrimaryAtom();
             Expect(TokenKind.Colon, "between the map key and its value");
+            SkipNewlines();
             _ = ParseExpr();
             return new FieldAssignmentInfo(IsMapEntry: true, 0, 0, IsSimpleBinder: false);
         }
@@ -1503,6 +1695,7 @@ public sealed partial class Parser
         var segmentCount = ParseDottedNamePath();
         var pathEnd = _pos;
         Expect(TokenKind.Colon, "between the field name and its value");
+        SkipNewlines();
         var value = ParseExpr();
         return new FieldAssignmentInfo(
             IsMapEntry: false,
@@ -1535,6 +1728,7 @@ public sealed partial class Parser
         }
 
         Expect(TokenKind.Colon, "between the field path and its value");
+        SkipNewlines();
         _ = ParseExpr();
     }
 
@@ -1551,9 +1745,14 @@ public sealed partial class Parser
 
         if (Kind == TokenKind.LBracket)
         {
-            Advance();
-            _ = ParseExpr();
-            Expect(TokenKind.RBracket, "to close the index");
+            using (Newlines(NewlineMode.Whitespace))
+            {
+                Advance();
+                SkipNewlines();
+                _ = ParseExpr();
+                SkipNewlines();
+                Expect(TokenKind.RBracket, "to close the index");
+            }
         }
     }
 
@@ -1595,6 +1794,25 @@ public sealed partial class Parser
         var count = 1;
         while (TryConsumeListComma())
         {
+            parseItem();
+            count++;
+        }
+        return count;
+    }
+
+    private int ParseMemberSepTrailing(Action parseItem, TokenKind closing)
+    {
+        SkipNewlines();
+        if (Kind == closing)
+            return 0;
+
+        parseItem();
+        var count = 1;
+        while (ConsumeMemberSep())
+        {
+            SkipNewlines();
+            if (Kind == closing)
+                return count; // trailing separator
             parseItem();
             count++;
         }

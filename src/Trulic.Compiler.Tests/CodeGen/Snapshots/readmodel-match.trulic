@@ -119,7 +119,7 @@ pure TablePassed(g: Grade, phase: Phase): Integer
     return table (g, phase) {
         (Pass, Open) => 2
         (_, _) => 0
-    };
+    }
 }
 
 /// The failing step a tabled grade takes in a phase.
@@ -133,5 +133,5 @@ pure TableFailed(g: Grade, phase: Phase): Integer
     return table (g, phase) {
         (Fail, Open) => 2
         (_, _) => 0
-    };
+    }
 }

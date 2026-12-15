@@ -16,6 +16,8 @@ namespace Trulic.Compiler.CoreIr.Evaluation;
 internal sealed class CoreBranchSites
 {
     private readonly Dictionary<CoreNode, int> _sites = new(CoreInterpreter.ReferenceComparer<CoreNode>.Instance);
+    // A guard that is one leaf is also a node with its own site, such as a conditional, so guard ids live apart.
+    private readonly Dictionary<CoreNode, int> _guards = new(CoreInterpreter.ReferenceComparer<CoreNode>.Instance);
     private readonly Dictionary<CoreNode, int> _leaves = new(CoreInterpreter.ReferenceComparer<CoreNode>.Instance);
     private readonly Dictionary<string, IReadOnlyList<EmittedBranchSite>> _tables = new(System.StringComparer.Ordinal);
     private int _next;
@@ -32,6 +34,9 @@ internal sealed class CoreBranchSites
 
     /// <summary>The site id of <paramref name="node"/>, or -1 where no table records it.</summary>
     public int Of(CoreNode node) => _sites.TryGetValue(node, out var id) ? id : -1;
+
+    /// <summary>The site id of the guard or check condition <paramref name="guard"/>, or -1 where no table records it.</summary>
+    public int GuardOf(CoreNode guard) => _guards.TryGetValue(guard, out var id) ? id : -1;
 
     /// <summary>The index of the guard leaf <paramref name="leaf"/> among its guard's leaves.</summary>
     public int LeafOf(CoreNode leaf) => _leaves.TryGetValue(leaf, out var index) ? index : 0;
@@ -151,7 +156,7 @@ internal sealed class CoreBranchSites
         var leaves = GuardLeaves.Of(guard);
         for (var i = 0; i < leaves.Count; i++)
             _leaves[leaves[i]] = i;
-        _sites[guard] = id;
+        _guards[guard] = id;
         table.Add(new EmittedBranchSite(id, kind, guard.Origin.Location,
         [
             .. leaves.SelectMany((leaf, i) => new[]
@@ -195,7 +200,7 @@ internal sealed class CoreBranchSites
             {
                 var id = _next++;
                 _sites[conditional] = id;
-                table.Add(new EmittedBranchSite(id, BranchSiteKind.If, conditional.Origin.Location,
+                table.Add(new EmittedBranchSite(id, BranchSiteKind.If, conditional.DecisionLocation,
                 [
                     new BranchOutcome(1, conditional.Then.Origin.Location, conditional.Then.Origin.End),
                     new BranchOutcome(0, conditional.Else.Origin.Location, conditional.Else.Origin.End),

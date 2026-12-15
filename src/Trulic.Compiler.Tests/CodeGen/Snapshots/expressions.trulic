@@ -11,7 +11,7 @@ pure Calc(a: Integer, b: Integer, c: Integer): Integer
     (2, 3, 4) == 14
   }
 {
-  return a + b * c;
+  return a + b * c
 }
 
 pure Between(x: Integer, lo: Integer, hi: Integer): Boolean
@@ -19,7 +19,7 @@ pure Between(x: Integer, lo: Integer, hi: Integer): Boolean
     (5, 1, 10) == true
   }
 {
-  return x >= lo && x <= hi;
+  return x >= lo && x <= hi
 }
 
 pure Negate(a: Integer): Integer
@@ -27,7 +27,7 @@ pure Negate(a: Integer): Integer
     (7) == -7
   }
 {
-  return -a;
+  return -a
 }
 
 pure Max(a: Integer, b: Integer): Integer
@@ -35,7 +35,7 @@ pure Max(a: Integer, b: Integer): Integer
     (9, 4) == 9
   }
 {
-  return if (a > b) { a } else { b };
+  return a > b ? a : b
 }
 
 pure Incr(items: List<Integer>): List<Integer>
@@ -43,5 +43,5 @@ pure Incr(items: List<Integer>): List<Integer>
     ([1, 2, 3]) == [2, 3, 4]
   }
 {
-  return items.map(x => x + 1);
+  return items.map(x => x + 1)
 }

@@ -351,7 +351,7 @@ public class ProofDischargeBenchmarks : IDisposable
             (n) == n + n
           }
         {
-          return n * 2;
+          return n * 2
         }
 
         pure WrongDouble(n: Integer): Integer
@@ -359,7 +359,7 @@ public class ProofDischargeBenchmarks : IDisposable
             (n) == n + n + 1
           }
         {
-          return n * 2;
+          return n * 2
         }
 
         pure MultirowIdentity(n: Integer): Integer
@@ -368,7 +368,7 @@ public class ProofDischargeBenchmarks : IDisposable
             (n + 1) == n + 1
           }
         {
-          return n;
+          return n
         }
 
         pure Sum(a: Integer, b: Integer): Rational
@@ -379,7 +379,7 @@ public class ProofDischargeBenchmarks : IDisposable
             (a, 0) == a * 0.25
           }
         {
-          return a * 0.25 + b * 0.25;
+          return a * 0.25 + b * 0.25
         }
 
         pure SplitBill(total: Decimal, parts: Integer): Decimal
@@ -389,7 +389,7 @@ public class ProofDischargeBenchmarks : IDisposable
             (total, 2) <= total
           }
         {
-          return (total / parts rounded HalfUp to 2).toDecimalExact();
+          return (total / parts rounded HalfUp to 2).toDecimalExact()
         }
 
         pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational
@@ -400,7 +400,7 @@ public class ProofDischargeBenchmarks : IDisposable
             (amount, rate) <= amount
           }
         {
-          return amount * (1.0 - rate);
+          return amount * (1.0 - rate)
         }
         """;
 
@@ -413,7 +413,7 @@ public class ProofDischargeBenchmarks : IDisposable
             (n) == n + n
           }
         {
-          return n * 2;
+          return n * 2
         }
 
         pure Max(a: Decimal, b: Decimal): Decimal
@@ -423,7 +423,7 @@ public class ProofDischargeBenchmarks : IDisposable
             (a, b) >= b
           }
         {
-          return if (a > b) { a } else { b };
+          return a > b ? a : b
         }
 
         pure MultirowIdentity(n: Integer): Integer
@@ -433,7 +433,7 @@ public class ProofDischargeBenchmarks : IDisposable
             (n + 1) == n + 1
           }
         {
-          return n;
+          return n
         }
         """;
 }

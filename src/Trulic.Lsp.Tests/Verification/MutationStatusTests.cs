@@ -32,7 +32,7 @@ public sealed class MutationStatusTests : IDisposable
             (10) == 5
           }
         {
-          return if (weightKg > 20) { 12 } else { 5 };
+          return weightKg > 20 ? 12 : 5
         }
         """.ReplaceLineEndings("\n");
 
@@ -240,7 +240,7 @@ public sealed class MutationStatusTests : IDisposable
         Assert.Empty(Published(workspace));
     }
 
-    private static LspDiagnostic Survivor(int lspLine = 9, int lspCharacter = 13) => new()
+    private static LspDiagnostic Survivor(int lspLine = 9, int lspCharacter = 9) => new()
     {
         Range = new LspRange(new Position(lspLine, lspCharacter), new Position(lspLine, lspCharacter + 1)),
         Severity = OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error,
@@ -279,11 +279,11 @@ public sealed class MutationStatusTests : IDisposable
         // declaration's first line where it was, yet move the mutated `>`.
         var workspace = Load();
         workspace.OpenDocument(_uri, WeakSource.Replace(
-            "  return if (weightKg > 20)",
-            "  // Parcels over 20 kg pay the bulk rate.\n\n  return if ( weightKg > 20)",
+            "  return weightKg > 20",
+            "  // Parcels over 20 kg pay the bulk rate.\n\n  return  weightKg > 20",
             StringComparison.Ordinal));
 
-        Assert.Equal([Describe(Survivor(lspLine: 11, lspCharacter: 14))], Published(workspace));
+        Assert.Equal([Describe(Survivor(lspLine: 11, lspCharacter: 10))], Published(workspace));
     }
 
     [Fact]
@@ -354,7 +354,7 @@ public sealed class MutationStatusTests : IDisposable
                 (20) == 5
               }
             {
-              return if (weightKg > 20) { 12 } else { 5 };
+              return weightKg > 20 ? 12 : 5
             }
             """.ReplaceLineEndings("\n"),
             Apply(WeakSource, edit));
@@ -376,7 +376,7 @@ public sealed class MutationStatusTests : IDisposable
               verify "identity" {
                 (1) == 1
               }
-            { return n; }
+            { return n }
             """.ReplaceLineEndings("\n");
         var path = Path.Combine(_root, "Alias.trulic");
         File.WriteAllText(path, source);
@@ -447,7 +447,7 @@ public sealed class MutationStatusTests : IDisposable
               verify "identity" {
                 (1) == 1
               }
-            { return n; }
+            { return n }
             """.ReplaceLineEndings("\n"),
             Apply(source, Assert.Single(edits)));
     }
@@ -466,7 +466,7 @@ public sealed class MutationStatusTests : IDisposable
     public async Task TheQuickFix_IsNotOffered_OnceTheDeclarationChangedSinceTheBuild()
     {
         var workspace = Load();
-        workspace.OpenDocument(_uri, WeakSource.Replace("{ 12 }", "{ 13 }", StringComparison.Ordinal));
+        workspace.OpenDocument(_uri, WeakSource.Replace("? 12 :", "? 13 :", StringComparison.Ordinal));
 
         Assert.Empty(await ActionsAtAsync(workspace, _uri, lspLine: 9, Survivor()));
     }
@@ -495,7 +495,7 @@ public sealed class MutationStatusTests : IDisposable
                     (0) == 0
                 }
             {
-                return n / 2;
+                return n / 2
             }
             """.ReplaceLineEndings("\n"),
             Insert(
@@ -505,7 +505,7 @@ public sealed class MutationStatusTests : IDisposable
                 pure Halve(n: Integer): Integer
                     check n >= 0 rejects HalveError.Negative
                 {
-                    return n / 2;
+                    return n / 2
                 }
                 """.ReplaceLineEndings("\n"),
                 "(0) == 0"));
@@ -523,7 +523,7 @@ public sealed class MutationStatusTests : IDisposable
                 (0) == 0
               }
             {
-              return n / 2;
+              return n / 2
             }
             """.ReplaceLineEndings("\n"),
             Insert(
@@ -531,7 +531,7 @@ public sealed class MutationStatusTests : IDisposable
                 module Test.Insert
 
                 pure Halve(n: Integer): Integer {
-                  return n / 2;
+                  return n / 2
                 }
                 """.ReplaceLineEndings("\n"),
                 "(0) == 0"));
@@ -549,7 +549,7 @@ public sealed class MutationStatusTests : IDisposable
                 (0) == 0
               }
             {
-              return n / 2;
+              return n / 2
             }
             """.ReplaceLineEndings("\n"),
             Insert(
@@ -559,7 +559,7 @@ public sealed class MutationStatusTests : IDisposable
                 pure Halve(n: Integer): Integer
                   verify "halves" { (4) == 2 }
                 {
-                  return n / 2;
+                  return n / 2
                 }
                 """.ReplaceLineEndings("\n"),
                 "(0) == 0"));

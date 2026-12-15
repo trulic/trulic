@@ -80,7 +80,7 @@ public class ExamplesImportAnalyzerTests
         var core = TrulicParser.Parse("""
             module Examples.Core
 
-            pure Noop(): Integer { return 0; }
+            pure Noop(): Integer { return 0 }
             """);
         var app = TrulicParser.Parse("""
             module Acme.Billing

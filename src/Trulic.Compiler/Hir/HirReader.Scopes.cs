@@ -29,7 +29,7 @@ internal sealed partial class HirReader
     {
         var results = expression switch
         {
-            ConditionalExpressionSyntax conditional =>
+            TernaryExpressionSyntax conditional =>
                 new[] { conditional.ThenBranch, conditional.ElseBranch }.OfType<SyntaxView>().ToList(),
             MatchExpressionSyntax match =>
                 match.Arms.Select(arm => arm.Body).OfType<SyntaxView>().ToList(),
@@ -521,7 +521,6 @@ internal sealed partial class HirReader
                                 blockGuards = Append(blockGuards, new PathGuard(exitingCond, Negated: false));
                         }
                     }
-                    Visit(b.TrailingExpr, scope, types, lets, bindingInitializers, sites, analysis, blockGuards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                     break;
                 }
                 var local = new Dictionary<string, string>(scope, StringComparer.Ordinal);
@@ -587,7 +586,6 @@ internal sealed partial class HirReader
                         }
                     }
                 }
-                Visit(b.TrailingExpr, local, localTypes, localLets, localInitializers, sites, analysis, blockGuardsWithLets, select, binders, localInScope, untypedCallbacks, blockUnrecorded, localSnapshot);
                 break;
             }
             case ReturnStatementSyntax r: Visit(r.Value, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
@@ -610,7 +608,7 @@ internal sealed partial class HirReader
                         ifs.Condition is { } elseCond ? Append(guards, new PathGuard(elseCond, true)) : guards,
                         select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 break;
-            case ConditionalExpressionSyntax ife:
+            case TernaryExpressionSyntax ife:
                 Visit(ife.Condition, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 Visit(ife.ThenBranch, scope, types, lets, bindingInitializers, sites, analysis,
                     ife.Condition is { } thenCond ? Append(guards, new PathGuard(thenCond, false)) : guards,
@@ -802,20 +800,19 @@ internal sealed partial class HirReader
         }
     }
 
-    internal static bool AlwaysExits(BlockSyntax block)
+    internal static bool AlwaysExits(BlockSyntax block) => block.Statements.Any(AlwaysExits);
+
+    /// <summary>Whether <paramref name="statement"/>, a statement or a block, leaves the function on every path. A
+    /// statement <c>match</c> is exhaustive, so it leaves when each of its arms leaves.</summary>
+    private static bool AlwaysExits(SyntaxView statement) => statement switch
     {
-        foreach (var statement in block.Statements)
-        {
-            switch (statement)
-            {
-                case ReturnStatementSyntax or RejectStatementSyntax:
-                    return true;
-                case IfStatementSyntax nested when AlwaysExits(nested):
-                    return true;
-            }
-        }
-        return false;
-    }
+        ReturnStatementSyntax or RejectStatementSyntax => true,
+        BlockSyntax block => AlwaysExits(block),
+        IfStatementSyntax nested => AlwaysExits(nested),
+        ExpressionStatementSyntax { Expression: MatchExpressionSyntax match } =>
+            match.Arms.Count > 0 && match.Arms.All(arm => arm.Body is { } body && AlwaysExits(body)),
+        _ => false,
+    };
 
     internal static bool AlwaysExits(IfStatementSyntax statement) =>
         statement.ThenBlock is { } thenBlock && AlwaysExits(thenBlock)

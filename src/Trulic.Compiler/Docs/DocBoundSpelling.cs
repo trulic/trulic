@@ -159,14 +159,9 @@ internal static class DocBoundSpelling
 
     private static string FormatConditional(BoundConditional cond, ISet<SyntaxNode>? redacted)
     {
-        if (!cond.Synthesized && cond.View is TernaryExpressionSyntax)
-            return FormatTernaryPart(cond.Condition, redacted) + " ? "
+        return FormatTernaryPart(cond.Condition, redacted) + " ? "
                 + FormatTernaryPart(cond.Then, redacted) + " : "
                 + FormatTernaryPart(cond.Else, redacted);
-        return "if (" + Format(cond.Condition, redacted) + ") { " + Format(cond.Then, redacted)
-            + (cond.View is IfExpressionSyntax { IsElseIf: true }
-                ? " } else " + Format(cond.Else, redacted)
-                : " } else { " + Format(cond.Else, redacted) + " }");
     }
 
     private static string FormatTernaryPart(BoundExpr part, ISet<SyntaxNode>? redacted)

@@ -31,7 +31,7 @@ public sealed class CompileCommandTests
             type Orders: List<OrderId>
             pure Same(): List<UserId>
             verify "mixed" { () == Orders([1]).Value }
-            { return [1]; }
+            { return [1] }
             """, dir =>
         {
             var (exit, output) = RunVerify(dir);
@@ -54,7 +54,7 @@ public sealed class CompileCommandTests
             union State { A, B }
             pure Pick(s: State): Integer
               verify "a" { (State.A) == 1 }
-            { return match s { A => 1 }; }
+            { return match s { A => 1 } }
             """, dir =>
         {
             var (exit, output) = RunVerify(dir);
@@ -77,7 +77,7 @@ public sealed class CompileCommandTests
             module MissingBudget
             pure F(x: Rational, flag: Boolean): Rational
               verify "zero" { (1, false) == 0 }
-            { if (flag) { return x rounded Floor to 2000; } return 0; }
+            { if (flag) { return x rounded Floor to 2000 } return 0 }
             """;
         InTempWorkspace(source, dir =>
         {
@@ -104,7 +104,7 @@ public sealed class CompileCommandTests
             pure Fine(x: Rational): Rational
               verify "row" { (1.0) == 1.0 }
               verify "identity" forall(x) { (x) == x }
-            { return x rounded HalfUp to {{precision}}; }
+            { return x rounded HalfUp to {{precision}} }
             """;
         InTempWorkspace(source, dir =>
         {
@@ -138,7 +138,7 @@ public sealed class CompileCommandTests
             pure Pick(b: Boolean): Integer
               verify "both" { (true) == 1
                 (false) == 0 }
-            { return if (b) { 1 } else { 0 }; }
+            { return b ? 1 : 0 }
             """;
         InTempWorkspace(source, dir =>
         {
@@ -159,7 +159,7 @@ public sealed class CompileCommandTests
             (3) == 6
           }
         {
-          return n * 2;
+          return n * 2
         }
         """;
 
@@ -173,7 +173,7 @@ public sealed class CompileCommandTests
             (3) == 7
           }
         {
-          return n * 2;
+          return n * 2
         }
         """;
 
@@ -192,7 +192,7 @@ public sealed class CompileCommandTests
             (n, note) == n / 2.0 rounded HalfUp to 2
           }
         {
-          return n / 2.0 rounded HalfUp to 2;
+          return n / 2.0 rounded HalfUp to 2
         }
         shape SampleScope { Values: List<Integer> }
         """;
@@ -212,7 +212,7 @@ public sealed class CompileCommandTests
             (n) == [n]
           }
         {
-          return [n];
+          return [n]
         }
         """;
 
@@ -226,7 +226,7 @@ public sealed class CompileCommandTests
             (3) == 6
           }
         {
-          return n * missing;
+          return n * missing
         }
         """;
 
@@ -251,7 +251,7 @@ public sealed class CompileCommandTests
             (n) == n
           }
         {
-          return n;
+          return n
         }
         """;
 
@@ -319,7 +319,7 @@ public sealed class CompileCommandTests
             pure Margin(revenue: Decimal, cost: Decimal): Rational
               verify "row" { (1000.0, 600.0) == 400.0 }
             {
-              return revenue - cost;
+              return revenue - cost
             }
             """, dir =>
         {
@@ -364,7 +364,7 @@ public sealed class CompileCommandTests
                     ([0, 1, -1, 2]) == 3
                 }
             {
-                return xs.filter(x => x > 0)[0] + xs.filter(x => x > 0).Length;
+                return xs.filter(x => x > 0)[0] + xs.filter(x => x > 0).Length
             }
             """.ReplaceLineEndings("\n") + "\n", dir =>
         {
@@ -545,7 +545,7 @@ public sealed class CompileCommandTests
               verify "base" { ("a") == "a" }
               verify "identity" forall (s) { (s) == s }
             {
-              return s;
+              return s
             }
             """, dir =>
         {
@@ -714,9 +714,9 @@ public sealed class CompileCommandTests
           }
         {
           if (n < 0) {
-            return 0 - n;
+            return 0 - n
           } else {
-            return n;
+            return n
           }
         }
         """;
@@ -768,12 +768,12 @@ public sealed class CompileCommandTests
           }
         {
           if (n < 0) {
-            return -1;
+            return -1
           } else {
             if (n >= 0) {
-              return 1;
+              return 1
             } else {
-              return 0;
+              return 0
             }
           }
         }
@@ -842,7 +842,7 @@ public sealed class CompileCommandTests
             (n) == n
           }
         {
-          return n;
+          return n
         }
 
         pure Twice(n: Integer): Integer
@@ -850,7 +850,7 @@ public sealed class CompileCommandTests
             (2) == 5
           }
         {
-          return n * 2;
+          return n * 2
         }
         """;
 
@@ -921,7 +921,7 @@ public sealed class CompileCommandTests
             (2) == 5
           }
         {
-          return n * 2;
+          return n * 2
         }
         """;
 
@@ -935,7 +935,7 @@ public sealed class CompileCommandTests
             (3) == 6
           }
         {
-          return n * 2;
+          return n * 2
         }
 
         """;
@@ -1083,9 +1083,9 @@ public sealed class CompileCommandTests
           }
         {
           if (n < 0) {
-            return 0 - n;
+            return 0 - n
           } else {
-            return n;
+            return n
           }
         }
         """;
@@ -1684,7 +1684,7 @@ public sealed class CompileCommandTests
             (a) == a / 2.0
           }
         {
-          return a / 2.0;
+          return a / 2.0
         }
         shape SampleScope { Values: List<Integer> }
         """;
@@ -1744,7 +1744,7 @@ public sealed class CompileCommandTests
             (n) == n / 2.0
           }
         {
-          return n / 2.0;
+          return n / 2.0
         }
         shape SampleScope { Values: List<Integer> }
         """;
@@ -1874,7 +1874,7 @@ public sealed class CompileCommandTests
             (a, b) == (b + a) / 2.0
           }
         {
-          return (a + b) / 2.0;
+          return (a + b) / 2.0
         }
         shape SampleScope { Values: List<Integer> }
         """;
@@ -1921,8 +1921,8 @@ public sealed class CompileCommandTests
         Directory.CreateDirectory(Path.Combine(dir, ".git"));
         Directory.CreateDirectory(Path.Combine(dir, "a"));
         Directory.CreateDirectory(Path.Combine(dir, "b"));
-        File.WriteAllText(Path.Combine(dir, "a", "A.trulic"), "module Walk.A\n\npure One(): Integer\n  verify \"one\" {\n    () == 1\n  }\n{\n  return 1;\n}\n");
-        File.WriteAllText(Path.Combine(dir, "b", "B.trulic"), "module Walk.B\n\npure Two(): Integer\n  verify \"two\" {\n    () == 3\n  }\n{\n  return 2;\n}\n");
+        File.WriteAllText(Path.Combine(dir, "a", "A.trulic"), "module Walk.A\n\npure One(): Integer\n  verify \"one\" {\n    () == 1\n  }\n{\n  return 1\n}\n");
+        File.WriteAllText(Path.Combine(dir, "b", "B.trulic"), "module Walk.B\n\npure Two(): Integer\n  verify \"two\" {\n    () == 3\n  }\n{\n  return 2\n}\n");
         try
         {
             var (exit, output) = RunVerify(Path.Combine(dir, "a"));

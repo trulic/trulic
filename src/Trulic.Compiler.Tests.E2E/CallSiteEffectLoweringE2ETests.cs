@@ -65,9 +65,9 @@ public class CallSiteEffectLoweringE2ETests
           }
         {
           if (n < 0) {
-            reject E.Bad("negative");
+            reject E.Bad("negative")
           }
-          return n * 2;
+          return n * 2
         }
 
         /// Pings and doubles a number.
@@ -76,8 +76,8 @@ public class CallSiteEffectLoweringE2ETests
             (2) == 4 emits [Ping.Pinged { N: 2 }]
           }
         {
-          emit Ping.Pinged { N: n };
-          return n * 2;
+          emit Ping.Pinged { N: n }
+          return n * 2
         }
 
         /// Returns its input.
@@ -86,7 +86,7 @@ public class CallSiteEffectLoweringE2ETests
             (2) == 2
           }
         {
-          return n;
+          return n
         }
         """;
 
@@ -108,28 +108,27 @@ public class CallSiteEffectLoweringE2ETests
     private static readonly Position[] Positions =
     [
         // --- conditional: refused ------------------------------------------
-        new("if-expression-branch", "return if (n > 0) { CALL(n) } else { 0 };", 4, 0, Conditional: true),
-        new("ternary-expression-branch", "return n > 0 ? CALL(n) : 0;", 4, 0, Conditional: true),
-        new("match-expression-arm", "return match n > 0 {\n    true => CALL(n)\n    false => 0\n  };", 4, 0, Conditional: true),
-        new("match-guard", "return match n {\n    _ when CALL(n) > 0 => 1\n    _ => 0\n  };", 1, 0, Conditional: true),
-        new("and-right-operand", "let ok = n > 0 && CALL(n) > 0;\n  return if (ok) { 1 } else { 0 };", 1, 0, Conditional: true),
-        new("or-right-operand", "let ok = n < 0 || CALL(n) > 0;\n  return if (ok) { 1 } else { 0 };", 1, 0, Conditional: true),
-        new("lambda-body", "let ys = [n].map(x => CALL(x));\n  return ys.Length;", 1, 1, Conditional: true),
-        new("table-row", "return table (n) {\n    (> 0) => CALL(n)\n    (_) => 0\n  };", 4, 0, Conditional: true),
+        new("ternary-expression-branch", "return n > 0 ? CALL(n) : 0", 4, 0, Conditional: true),
+        new("match-expression-arm", "return match n > 0 {\n    true => CALL(n)\n    false => 0\n  }", 4, 0, Conditional: true),
+        new("match-guard", "return match n {\n    _ when CALL(n) > 0 => 1\n    _ => 0\n  }", 1, 0, Conditional: true),
+        new("and-right-operand", "let ok = n > 0 && CALL(n) > 0\n  return ok ? 1 : 0", 1, 0, Conditional: true),
+        new("or-right-operand", "let ok = n < 0 || CALL(n) > 0\n  return ok ? 1 : 0", 1, 0, Conditional: true),
+        new("lambda-body", "let ys = [n].map(x => CALL(x))\n  return ys.Length", 1, 1, Conditional: true),
+        new("table-row", "return table (n) {\n    (> 0) => CALL(n)\n    (_) => 0\n  }", 4, 0, Conditional: true),
 
         // --- unconditional: hoisted ----------------------------------------
-        new("if-statement-condition", "if (CALL(n) > 0) {\n    return 1;\n  }\n  return 0;", 1, 0, Conditional: false),
-        new("and-left-operand", "let ok = CALL(n) > 0 && n > 0;\n  return if (ok) { 1 } else { 0 };", 1, 0, Conditional: false),
-        new("call-argument", "return Quiet(CALL(n));", 4, 0, Conditional: false),
-        new("list-element", "return [CALL(n)].Length;", 1, 1, Conditional: false),
-        new("binary-operand", "return CALL(n) + 1;", 5, 1, Conditional: false),
-        new("member-receiver", "return CALL(n).Text.Length;", 1, 1, Conditional: false),
-        new("match-subject", "return match CALL(n) {\n    4 => 1\n    _ => 0\n  };", 1, 0, Conditional: false),
+        new("if-statement-condition", "if (CALL(n) > 0) {\n    return 1\n  }\n  return 0", 1, 0, Conditional: false),
+        new("and-left-operand", "let ok = CALL(n) > 0 && n > 0\n  return ok ? 1 : 0", 1, 0, Conditional: false),
+        new("call-argument", "return Quiet(CALL(n))", 4, 0, Conditional: false),
+        new("list-element", "return [CALL(n)].Length", 1, 1, Conditional: false),
+        new("binary-operand", "return CALL(n) + 1", 5, 1, Conditional: false),
+        new("member-receiver", "return CALL(n).Text.Length", 1, 1, Conditional: false),
+        new("match-subject", "return match CALL(n) {\n    4 => 1\n    _ => 0\n  }", 1, 0, Conditional: false),
         // A nested block shares the enclosing C# scope, so its temps must not
         // reuse an outer temp's name (CS0136 on the base of this fix).
-        new("before-and-inside-an-if-block", "let a = CALL(n);\n  if (a > 0) {\n    let b = CALL(n);\n    return b;\n  }\n  return a;", 4, 0, Conditional: false) { Intents = 2 },
-        new("inside-and-after-an-if-block", "if (n > 0) {\n    let b = CALL(n);\n    return b;\n  }\n  let c = CALL(n);\n  return c;", 4, 0, Conditional: false),
-        new("before-and-inside-a-match-arm-block", "let a = CALL(n);\n  match a > 0 {\n    true => {\n      let b = CALL(n);\n      return b;\n    }\n    false => {\n      return a;\n    }\n  };", 4, 0, Conditional: false) { Intents = 2 },
+        new("before-and-inside-an-if-block", "let a = CALL(n)\n  if (a > 0) {\n    let b = CALL(n)\n    return b\n  }\n  return a", 4, 0, Conditional: false) { Intents = 2 },
+        new("inside-and-after-an-if-block", "if (n > 0) {\n    let b = CALL(n)\n    return b\n  }\n  let c = CALL(n)\n  return c", 4, 0, Conditional: false),
+        new("before-and-inside-a-match-arm-block", "let a = CALL(n)\n  match a > 0 {\n    true => {\n      let b = CALL(n)\n      return b\n    }\n    false => {\n      return a\n    }\n  }", 4, 0, Conditional: false) { Intents = 2 },
     ];
 
     public static TheoryData<string, string> Cells()
@@ -188,7 +187,7 @@ public class CallSiteEffectLoweringE2ETests
     /// <paramref name="checks"/>, with a verify row for the rejection the
     /// <c>check</c> raises.</summary>
     private static string CheckedHost(string checks) =>
-        Program(rejects: true, new Position("check", "return n;", 2, 0, Conditional: false), checks)
+        Program(rejects: true, new Position("check", "return n", 2, 0, Conditional: false), checks)
             .Replace("(0) == 0", "(1) rejects E.Bad", StringComparison.Ordinal);
 
     /// <summary>
@@ -227,8 +226,8 @@ public class CallSiteEffectLoweringE2ETests
     /// position, with the same message at the same place.
     /// </summary>
     [Theory]
-    [InlineData("\n  check CALL > 2 rejects E.Bad(\"small\")", "return n;", "TRULIC2141")]
-    [InlineData("", "return if (n > 0) { CALL } else { 0 };", "TRULIC2139")]
+    [InlineData("\n  check CALL > 2 rejects E.Bad(\"small\")", "return n", "TRULIC2141")]
+    [InlineData("", "return n > 0 ? CALL : 0", "TRULIC2139")]
     public void AReceiverCall_IsRefusedAsTheCallItApplies(string checks, string body, string code)
     {
         IReadOnlyList<(string Code, string Message, SourceLocation Location)> Errors(string call)
@@ -695,8 +694,8 @@ public class CallSiteEffectLoweringE2ETests
                 (-1) rejects E.Bad
               }
             {
-              emit Ping.Pinged { N: n };
-              return Risky(n);
+              emit Ping.Pinged { N: n }
+              return Risky(n)
             }
 
             /// The host.
@@ -710,7 +709,7 @@ public class CallSiteEffectLoweringE2ETests
                 Bad(_) => 0
                 4 => 1
                 _ => 2
-              };
+              }
             }
             """);
         var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
@@ -754,8 +753,8 @@ public class CallSiteEffectLoweringE2ETests
                 (-1) rejects E.Bad
               }
             {
-              emit Ping.Pinged { N: n };
-              return Risky(n);
+              emit Ping.Pinged { N: n }
+              return Risky(n)
             }
 
             /// The host.
@@ -764,15 +763,11 @@ public class CallSiteEffectLoweringE2ETests
                 (2, false) == 0
               }
             {
-              return if (flag) {
-                match Both(n) {
+              return flag ? match Both(n) {
                   Bad(_) => 0
                   4 => 1
                   _ => 2
-                }
-              } else {
-                0
-              };
+                } : 0
             }
             """;
         var refusal = Assert.Single(
@@ -824,8 +819,8 @@ public class CallSiteEffectLoweringE2ETests
                 (2) == 2 emits [Ping.Pinged { N: 2 }]
               }
             {
-              emit Ping.Pinged { N: n };
-              return n;
+              emit Ping.Pinged { N: n }
+              return n
             }
 
             /// Classifies a number.
@@ -835,7 +830,7 @@ public class CallSiteEffectLoweringE2ETests
                 (0) == Kind.Idle
               }
             {
-              return if (n > 0) { Kind.Ready(n) } else { Kind.Idle };
+              return n > 0 ? Kind.Ready(n) : Kind.Idle
             }
 
             /// A running total.
@@ -903,7 +898,7 @@ public class CallSiteEffectLoweringE2ETests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
 
             /// Adds one to a doubled number through a BARE call.
@@ -915,7 +910,7 @@ public class CallSiteEffectLoweringE2ETests
                 (2) == 5
               }
             {
-              return Risky(n) + 1;
+              return Risky(n) + 1
             }
             """);
         var foreign = TrulicParser.Parse("""
@@ -938,9 +933,9 @@ public class CallSiteEffectLoweringE2ETests
               }
             {
               if (n < 0) {
-                reject E.Bad("negative");
+                reject E.Bad("negative")
               }
-              return n * 2;
+              return n * 2
             }
             """);
         var assembly = Load([app, foreign], ["App.trulic", "Foreign.trulic"], "a bare namesake in an operand");
@@ -989,7 +984,7 @@ public class CallSiteEffectLoweringE2ETests
                 (-1) rejects E.Bad
               }
             {
-              return Send(n) + Risky(n);
+              return Send(n) + Risky(n)
             }
 
             /// Reads an emitting callee twice.
@@ -998,7 +993,7 @@ public class CallSiteEffectLoweringE2ETests
                 (2) == 8 emits [Ping.Pinged { N: 2 }, Ping.Pinged { N: 2 }]
               }
             {
-              return Send(n) + Send(n);
+              return Send(n) + Send(n)
             }
 
             /// Reads an emitting callee through a sibling that emits transitively.
@@ -1007,8 +1002,8 @@ public class CallSiteEffectLoweringE2ETests
                 (2) == 5 emits [Ping.Pinged { N: 2 }]
               }
             {
-              let doubled = Send(n);
-              return doubled + 1;
+              let doubled = Send(n)
+              return doubled + 1
             }
 
             /// Reads the relay: the intent arrives once, not once per hop.
@@ -1017,7 +1012,7 @@ public class CallSiteEffectLoweringE2ETests
                 (2) == 6 emits [Ping.Pinged { N: 2 }]
               }
             {
-              return Relay(n) + 1;
+              return Relay(n) + 1
             }
             """);
         var assembly = Load([module], ["App.trulic"], "both callees in one expression");
@@ -1058,7 +1053,7 @@ public class CallSiteEffectLoweringE2ETests
                     if (conditional) kinds.Add(node.GetType().Name);
 
         Assert.Equal(
-            ["BinaryExpressionSyntax", "IfExpressionSyntax", "LambdaExpressionSyntax", "MatchExpressionSyntax", "TableExpressionSyntax", "TernaryExpressionSyntax"],
+            ["BinaryExpressionSyntax", "LambdaExpressionSyntax", "MatchExpressionSyntax", "TableExpressionSyntax", "TernaryExpressionSyntax"],
             kinds.OrderBy(k => k, StringComparer.Ordinal).ToArray());
     }
 

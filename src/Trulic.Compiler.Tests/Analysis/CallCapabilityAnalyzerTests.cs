@@ -56,12 +56,12 @@ public class CallCapabilityAnalyzerTests
             contextual Stamp(s: String): String
               using [Moment]
             {
-              return s;
+              return s
             }
 
             pure Caller(s: String): String
             {
-              return Stamp(s);
+              return Stamp(s)
             }
             """);
 
@@ -92,7 +92,7 @@ public class CallCapabilityAnalyzerTests
             contextual Read(n: Integer): Boolean
               using [Moment, CauseId]
             {
-              return n > 0;
+              return n > 0
             }
 
             contextual Pick(n: Integer): Integer
@@ -101,7 +101,7 @@ public class CallCapabilityAnalyzerTests
               return match Read(n) {
                 true => 1
                 false => 2
-              };
+              }
             }
             """);
 
@@ -132,7 +132,7 @@ public class CallCapabilityAnalyzerTests
             contextual Read(n: Integer): Boolean
               using [Moment, CauseId]
             {
-              return n > 0;
+              return n > 0
             }
 
             pure Pick(n: Integer): Integer
@@ -140,7 +140,7 @@ public class CallCapabilityAnalyzerTests
               return match Read(n) {
                 true => 1
                 false => 2
-              };
+              }
             }
             """);
 
@@ -168,14 +168,14 @@ public class CallCapabilityAnalyzerTests
             contextual Stamp(s: String): String
               using [Moment]
             {
-              return s;
+              return s
             }
 
             pure Caller(s: String): String
             {
-              let a = Stamp(s);
-              let b = Stamp(a);
-              return b;
+              let a = Stamp(s)
+              let b = Stamp(a)
+              return b
             }
             """);
 
@@ -201,7 +201,7 @@ public class CallCapabilityAnalyzerTests
             contextual Ready(n: Integer): Boolean
               using [Moment]
             {
-              return n > 0;
+              return n > 0
             }
 
             pure Pick(n: Integer): Integer
@@ -209,7 +209,7 @@ public class CallCapabilityAnalyzerTests
               check Ready(n)
                 rejects PickError.NotReady
             {
-              return n;
+              return n
             }
             """);
 
@@ -236,7 +236,7 @@ public class CallCapabilityAnalyzerTests
             contextual Read(s: Settings): Boolean
               using [Moment]
             {
-              return s.N > 0;
+              return s.N > 0
             }
 
             pure Pick(s: Settings): Integer
@@ -244,7 +244,7 @@ public class CallCapabilityAnalyzerTests
               return match s.Read() {
                 true => 1
                 false => 2
-              };
+              }
             }
             """);
 
@@ -267,7 +267,7 @@ public class CallCapabilityAnalyzerTests
             contextual Read(n: Integer): Boolean
               using [Moment]
             {
-              return n > 0;
+              return n > 0
             }
 
             pure Pick(n: Integer): Integer
@@ -275,7 +275,7 @@ public class CallCapabilityAnalyzerTests
               return match n.Read() {
                 true => 1
                 false => 2
-              };
+              }
             }
             """);
 
@@ -295,7 +295,7 @@ public class CallCapabilityAnalyzerTests
             contextual Stamp(s: String): String
               using [Moment]
             {
-              return s;
+              return s
             }
             """,
             """
@@ -305,7 +305,7 @@ public class CallCapabilityAnalyzerTests
 
             pure Caller(s: String): String
             {
-              return Lib.Stamp(s);
+              return Lib.Stamp(s)
             }
             """);
 
@@ -325,12 +325,12 @@ public class CallCapabilityAnalyzerTests
             contextual Bump(n: Integer): Integer
               using [Moment]
             {
-              return n + 1;
+              return n + 1
             }
 
             pure All(xs: List<Integer>): List<Integer>
             {
-              return xs.map(x => Bump(x));
+              return xs.map(x => Bump(x))
             }
             """);
 
@@ -352,7 +352,7 @@ public class CallCapabilityAnalyzerTests
             contextual Read(n: Integer): Boolean
               using [Moment]
             {
-              return n > 0;
+              return n > 0
             }
 
             contextual Pick(n: Integer): Integer
@@ -361,7 +361,7 @@ public class CallCapabilityAnalyzerTests
               return match Read(n) {
                 true => 1
                 false => 2
-              };
+              }
             }
             """));
     }
@@ -374,7 +374,7 @@ public class CallCapabilityAnalyzerTests
 
             pure Read(n: Integer): Boolean
             {
-              return n > 0;
+              return n > 0
             }
 
             pure Pick(n: Integer): Integer
@@ -382,7 +382,7 @@ public class CallCapabilityAnalyzerTests
               return match Read(n) {
                 true => 1
                 false => 2
-              };
+              }
             }
             """));
     }
@@ -395,7 +395,7 @@ public class CallCapabilityAnalyzerTests
 
             pure Read(n: Integer): Boolean
             {
-              return n > 0;
+              return n > 0
             }
 
             contextual Pick(n: Integer): Integer
@@ -404,7 +404,7 @@ public class CallCapabilityAnalyzerTests
               return match Read(n) {
                 true => 1
                 false => 2
-              };
+              }
             }
             """));
     }
@@ -422,7 +422,7 @@ public class CallCapabilityAnalyzerTests
 
             contextual Read(n: Integer): Boolean
             {
-              return n > 0;
+              return n > 0
             }
 
             pure Pick(n: Integer): Integer
@@ -430,7 +430,7 @@ public class CallCapabilityAnalyzerTests
               return match Read(n) {
                 true => 1
                 false => 2
-              };
+              }
             }
             """));
     }
@@ -455,12 +455,12 @@ public class CallCapabilityAnalyzerTests
             contextual Read(n: Integer): Boolean
               using [Moment]
             {
-              return n > 0;
+              return n > 0
             }
 
             pure Which(n: Integer): Signal
             {
-              return Signal.Read;
+              return Signal.Read
             }
             """));
     }
@@ -483,7 +483,7 @@ public class CallCapabilityAnalyzerTests
             contextual Stamp(s: String): String
               using [Moment]
             {
-              return s;
+              return s
             }
             """,
             """
@@ -493,12 +493,12 @@ public class CallCapabilityAnalyzerTests
 
             pure Stamp(s: String): String
             {
-              return s;
+              return s
             }
 
             pure Caller(s: String): String
             {
-              return Stamp(s);
+              return Stamp(s)
             }
             """));
     }
@@ -516,7 +516,7 @@ public class CallCapabilityAnalyzerTests
 
             pure Sizes(xs: List<String>): List<Integer>
             {
-              return xs.map(x => x.Length);
+              return xs.map(x => x.Length)
             }
             """));
     }
@@ -536,7 +536,7 @@ public class CallCapabilityAnalyzerTests
             contextual Read(n: Integer): Boolean
               using [Moment]
             {
-              return n > 0;
+              return n > 0
             }
 
             contextual Pick(n: Integer): Integer
@@ -544,7 +544,7 @@ public class CallCapabilityAnalyzerTests
               return match Read(n) {
                 true => 1
                 false => 2
-              };
+              }
             }
             """);
 
@@ -586,7 +586,7 @@ public class CallCapabilityAnalyzerTests
             contextual Go(n: Integer): Boolean
               using [Moment]
             {
-              return n > 0;
+              return n > 0
             }
 
             entity Item {
@@ -602,7 +602,7 @@ public class CallCapabilityAnalyzerTests
 
             pure Advance(i: Item): Item
             {
-              return i.Go();
+              return i.Go()
             }
             """);
 
@@ -651,7 +651,7 @@ public class CallCapabilityAnalyzerTests
             contextual Read(s: Settings): Boolean
               using [Moment]
             {
-              return s.N > 0;
+              return s.N > 0
             }
 
             pure Pick(s: Settings): Integer
@@ -659,7 +659,7 @@ public class CallCapabilityAnalyzerTests
               return match s.Read() {
                 true => 1
                 false => 2
-              };
+              }
             }
             """);
 
@@ -712,7 +712,7 @@ public class CallCapabilityAnalyzerTests
             contextual Read(s: Settings): Boolean
               using [Moment]
             {
-              return s.N > 0;
+              return s.N > 0
             }
 
             pure Pick(s: Settings): Integer
@@ -720,7 +720,7 @@ public class CallCapabilityAnalyzerTests
               return match s.Read() {
                 true => 1
                 false => 2
-              };
+              }
             }
             """);
 
@@ -745,7 +745,7 @@ public class CallCapabilityAnalyzerTests
             contextual Stamp(s: String): String
               using [Moment]
             {
-              return s;
+              return s
             }
             """,
             """
@@ -756,12 +756,12 @@ public class CallCapabilityAnalyzerTests
             contextual Stamp(n: Integer): String
               using [Moment]
             {
-              return "x";
+              return "x"
             }
 
             pure Caller(n: Integer): String
             {
-              return Stamp(n);
+              return Stamp(n)
             }
             """));
     }
@@ -785,7 +785,7 @@ public class CallCapabilityAnalyzerTests
             contextual Read(i: Item): Boolean
               using [Moment]
             {
-              return i.N > 0;
+              return i.N > 0
             }
 
             entity Item {
@@ -805,7 +805,7 @@ public class CallCapabilityAnalyzerTests
               return match i.Read() {
                 true => 1
                 false => 2
-              };
+              }
             }
             """);
 
@@ -831,16 +831,16 @@ public class CallCapabilityAnalyzerTests
             contextual Read(s: Settings): Boolean
               using [Moment]
             {
-              return s.N > 0;
+              return s.N > 0
             }
 
             pure Pick(s: Settings): Integer
             {
-              let t = s;
+              let t = s
               return match t.Read() {
                 true => 1
                 false => 2
-              };
+              }
             }
             """);
 
@@ -871,7 +871,7 @@ public class CallCapabilityAnalyzerTests
             contextual Read(s: Settings): Boolean
               using [Moment]
             {
-              return s.N > 0;
+              return s.N > 0
             }
 
             pure Pick(s: Wrapper): Integer
@@ -882,7 +882,7 @@ public class CallCapabilityAnalyzerTests
                   false => 2
                 }
                 Empty => 0
-              };
+              }
             }
             """);
 
@@ -918,7 +918,7 @@ public class CallCapabilityAnalyzerTests
             contextual Read(s: Settings): Boolean
               using [Moment]
             {
-              return s.N > 0;
+              return s.N > 0
             }
 
             pure Pick(other: Widget): Integer
@@ -926,7 +926,7 @@ public class CallCapabilityAnalyzerTests
               return match other.Read() {
                 true => 1
                 false => 2
-              };
+              }
             }
             """);
 
@@ -956,7 +956,7 @@ public class CallCapabilityAnalyzerTests
             contextual Ready(n: Integer): Boolean
               using [Moment]
             {
-              return n > 0;
+              return n > 0
             }
             """,
             """
@@ -1011,12 +1011,12 @@ public class CallCapabilityAnalyzerTests
             contextual Read(s: Settings): Boolean
               using [Moment]
             {
-              return s.N > 0;
+              return s.N > 0
             }
 
             pure Echo(s: Settings): Settings
             {
-              return s;
+              return s
             }
 
             pure All(xs: List<Settings>, one: Settings): List<Boolean>
@@ -1056,7 +1056,7 @@ public class CallCapabilityAnalyzerTests
             contextual Ready(n: Integer): Boolean
               using [Moment]
             {
-              return n > 0;
+              return n > 0
             }
 
             pure Fold(s: Signal, flag: Boolean): Integer
@@ -1134,7 +1134,7 @@ public class CallCapabilityAnalyzerTests
             contextual Ready(n: Integer): Boolean
               using [Moment]
             {
-              return n > 0;
+              return n > 0
             }
 
             pure Fold(s: Signal, flag: Boolean): Boolean
@@ -1163,7 +1163,7 @@ public class CallCapabilityAnalyzerTests
             contextual Bump(n: Integer): Integer
               using [Moment]
             {
-              return n + 1;
+              return n + 1
             }
 
             pure Id(n: Integer): Integer
@@ -1171,7 +1171,7 @@ public class CallCapabilityAnalyzerTests
                 (n) < Bump(n)
               }
             {
-              return n;
+              return n
             }
             """));
     }
@@ -1260,7 +1260,7 @@ public class CallCapabilityAnalyzerTests
             contextual Bump(n: Integer): Integer
               using [Moment]
             {
-              return n + 1;
+              return n + 1
             }
 
             shape Counter {
@@ -1331,7 +1331,7 @@ public class CallCapabilityAnalyzerTests
                 (1) == L.Bump(1)
               }
             {
-              return n + 1;
+              return n + 1
             }
             """, $$"""
             module Lib
@@ -1360,7 +1360,7 @@ public class CallCapabilityAnalyzerTests
                 (1) == Bump(1)
               }
             {
-              return n;
+              return n
             }
             """, "A verify row of function 'Id' calls", RowHolder, RowHelp, 11, 12);
 
@@ -1374,7 +1374,7 @@ public class CallCapabilityAnalyzerTests
                 (Bump(1)) == 2
               }
             {
-              return n;
+              return n
             }
             """, "A verify row of function 'Id' calls", RowHolder, RowHelp, 11, 6);
 
@@ -1387,7 +1387,7 @@ public class CallCapabilityAnalyzerTests
                 (1) == Bump(1)
               }
             {
-              return n + 1;
+              return n + 1
             }
             """, "A verify row of function 'Bump' calls", RowHolder,
             "Write `it(…)` to apply 'Bump': a value past its parameters supplies a capability, "
@@ -1402,7 +1402,7 @@ public class CallCapabilityAnalyzerTests
                 (1) == Probe.Bump(1)
               }
             {
-              return n + 1;
+              return n + 1
             }
             """, "A verify row of function 'Bump' calls", RowHolder,
             "Write `it(…)` to apply 'Bump': a value past its parameters supplies a capability, "
@@ -1417,7 +1417,7 @@ public class CallCapabilityAnalyzerTests
                 (2) == 1.Bump()
               }
             {
-              return n + 1;
+              return n + 1
             }
             """, "A verify row of function 'Bump' calls", RowHolder,
             "Write `it(…)` to apply 'Bump': a value past its parameters supplies a capability, "
@@ -1439,7 +1439,7 @@ public class CallCapabilityAnalyzerTests
                 (11) rejects E.Big(Bump(9))
               }
             {
-              return n;
+              return n
             }
             """, "A verify row of function 'Cap' calls", RowHolder, RowHelp, 17, 24);
 
@@ -1457,8 +1457,8 @@ public class CallCapabilityAnalyzerTests
                 (1) == 0 emits [Ev.Seen(Bump(0))]
               }
             {
-              emit Ev.Seen(n);
-              return 0;
+              emit Ev.Seen(n)
+              return 0
             }
             """, "A verify row of function 'Emit' calls", RowHolder, RowHelp, 15, 29);
 
@@ -1541,14 +1541,14 @@ public class CallCapabilityAnalyzerTests
                 (n) < Bump(n)
               }
             {
-              return n;
+              return n
             }
             """);
         data.Add("a contextual callee that declares no capability", """
             module Probe
 
             contextual Bump(n: Integer): Integer {
-              return n + 1;
+              return n + 1
             }
 
             pure Id(n: Integer): Integer
@@ -1556,7 +1556,7 @@ public class CallCapabilityAnalyzerTests
                 (2) == Bump(1)
               }
             {
-              return n;
+              return n
             }
             """);
         data.Add("a rejects head that shares a contextual function's name", $$"""
@@ -1576,7 +1576,7 @@ public class CallCapabilityAnalyzerTests
                 (0) rejects Bump("low")
               }
             {
-              return n;
+              return n
             }
             """);
         data.Add("the subject applied with it", """
@@ -1588,7 +1588,7 @@ public class CallCapabilityAnalyzerTests
                 (1) == it(1, "2026-01-01T00:00:00Z")
               }
             {
-              return n + 1;
+              return n + 1
             }
             """);
         return data;
@@ -1626,7 +1626,7 @@ public class CallCapabilityAnalyzerTests
             contextual Ready(n: Integer): Boolean
               using [Moment]
             {
-              return n > 0;
+              return n > 0
             }
 
             shape Item {
@@ -1648,7 +1648,7 @@ public class CallCapabilityAnalyzerTests
             contextual Ready(n: Integer): Boolean
               using [Moment]
             {
-              return n > 0;
+              return n > 0
             }
 
             shape Item {
@@ -1669,7 +1669,7 @@ public class CallCapabilityAnalyzerTests
             contextual Ready(n: Integer): Boolean
               using [Moment]
             {
-              return n > 0;
+              return n > 0
             }
 
             entity Item {
@@ -1687,7 +1687,7 @@ public class CallCapabilityAnalyzerTests
             contextual Ready(n: Integer): Boolean
               using [Moment]
             {
-              return n > 0;
+              return n > 0
             }
 
             type Positive: Integer
@@ -1738,7 +1738,7 @@ public class CallCapabilityAnalyzerTests
             contextual Ready(n: Integer): Boolean
               using [Moment]
             {
-              return n > 0;
+              return n > 0
             }
             """;
 
@@ -1749,7 +1749,7 @@ public class CallCapabilityAnalyzerTests
         const string pureTwin = """
             pure Guard(n: Integer): Integer
             {
-              return n;
+              return n
             }
             """;
         const string holderTwin = """

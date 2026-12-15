@@ -20,7 +20,7 @@ pure DeclaredCapabilities(): List<String>
     () == ["Moment", "CauseId", "Collation"]
   }
 {
-  return ["Moment", "CauseId", "Collation"];
+  return ["Moment", "CauseId", "Collation"]
 }
 
 /// The declared capability a written spelling names, or "" when it names none.
@@ -42,7 +42,7 @@ pure DeclaredCapability(spelling: String): String
     "CauseId" => "CauseId"
     "Collation" => "Collation"
     _ => ""
-  };
+  }
 }
 
 /// The Trulic type a capability's slot holds, or "" when the spelling names no
@@ -62,7 +62,7 @@ pure SlotType(spelling: String): String
     "CauseId" => "Uuid"
     "Collation" => "Collation"
     _ => ""
-  };
+  }
 }
 
 /// Whether a built-in type exists only as a synthesized capability slot.
@@ -74,5 +74,5 @@ pure IsCapabilityOnlyType(typeName: String): Boolean
     ("String") == false
   }
 {
-  return typeName == "Collation";
+  return typeName == "Collation"
 }

@@ -48,7 +48,7 @@ public sealed class TernaryVerificationTests : IDisposable
                 {{claimBody}}
               }
             {
-              return n >= 0 ? n : -n;
+              return n >= 0 ? n : -n
             }
             """);
 
@@ -69,7 +69,7 @@ public sealed class TernaryVerificationTests : IDisposable
                 (5) == 1
               }
             {
-              return n > 0 ? 1 : -1;
+              return n > 0 ? 1 : -1
             }
             """);
 
@@ -85,7 +85,7 @@ public sealed class TernaryVerificationTests : IDisposable
                 (-2) == -1
               }
             {
-              return n > 0 ? 1 : -1;
+              return n > 0 ? 1 : -1
             }
             """);
 
@@ -105,7 +105,7 @@ public sealed class TernaryVerificationTests : IDisposable
                 (5) == 5
               }
             {
-              return n < 0 ? -1 : n;
+              return n < 0 ? -1 : n
             }
             """);
 
@@ -126,7 +126,7 @@ public sealed class TernaryVerificationTests : IDisposable
                 (5) == 5
               }
             {
-              return n < 0 ? -1 : n;
+              return n < 0 ? -1 : n
             }
             """);
 
@@ -152,7 +152,7 @@ public sealed class TernaryVerificationTests : IDisposable
                 (0) == 1
               }
             {
-              return if (n > 0) { true } else { n == 0 } ? 1 : 0;
+              return (n > 0 ? true : n == 0) ? 1 : 0
             }
             """);
 
@@ -169,7 +169,7 @@ public sealed class TernaryVerificationTests : IDisposable
                 (-1) == 0
               }
             {
-              return if (n > 0) { true } else { n == 0 } ? 1 : 0;
+              return (n > 0 ? true : n == 0) ? 1 : 0
             }
             """);
 
@@ -193,7 +193,7 @@ public sealed class TernaryVerificationTests : IDisposable
                 (false, "alpha") == false
               }
             {
-              return s.startsWith(flag ? "a" : "b");
+              return s.startsWith(flag ? "a" : "b")
             }
             """);
 

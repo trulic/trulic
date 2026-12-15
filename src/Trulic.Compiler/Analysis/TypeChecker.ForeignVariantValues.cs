@@ -1109,12 +1109,7 @@ public sealed partial class TypeChecker
         }
 
         if (block.Result is { } trailing)
-        {
-            if (HirBinder.Unwrap(trailing) is BoundMatch trailingMatch && BodyFlow.IsStatementShaped(trailingMatch))
-                CollectFromStatementMatch(trailingMatch, arms, lets, results);
-            else
-                results.Add((trailing, [.. arms], [.. lets]));
-        }
+            results.Add((trailing, [.. arms], [.. lets]));
 
         lets.RemoveRange(letCountBefore, lets.Count - letCountBefore);
     }

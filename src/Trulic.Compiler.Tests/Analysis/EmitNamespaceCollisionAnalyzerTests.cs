@@ -103,7 +103,7 @@ public class EmitNamespaceCollisionAnalyzerTests
                 (1) == 1
               }
             {
-              return x;
+              return x
             }
             """);
 
@@ -194,7 +194,7 @@ public class EmitNamespaceCollisionAnalyzerTests
             type Money: Decimal
 
             pure Charge(amount: Money): Decimal {
-              return amount.Value;
+              return amount.Value
             }
             """);
         var externMod = Parse("""
@@ -286,7 +286,7 @@ public class EmitNamespaceCollisionAnalyzerTests
                 (1) == 1
               }
             {
-              return amount.Value;
+              return amount.Value
             }
             """);
 
@@ -376,7 +376,7 @@ public class EmitNamespaceCollisionAnalyzerTests
             module Refunds
 
             pure Double(n: Integer): Integer {
-              return n * 2;
+              return n * 2
             }
             """);
         var externMod = Parse("""
@@ -405,7 +405,7 @@ public class EmitNamespaceCollisionAnalyzerTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
         var externMod = Parse("""
@@ -433,7 +433,7 @@ public class EmitNamespaceCollisionAnalyzerTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
             """),
         ("function claim", """
@@ -444,7 +444,7 @@ public class EmitNamespaceCollisionAnalyzerTests
                 (n) == n * 2
               }
             {
-              return n * 2;
+              return n * 2
             }
             """),
         ("transitions claim", """
@@ -476,7 +476,7 @@ public class EmitNamespaceCollisionAnalyzerTests
             module Gate.JudgedExample
 
             pure Inc(n: Integer): Integer {
-              return n + 1;
+              return n + 1
             }
 
             shape Account {
@@ -510,7 +510,7 @@ public class EmitNamespaceCollisionAnalyzerTests
             module Gate.Neither
 
             pure Double(n: Integer): Integer {
-              return n * 2;
+              return n * 2
             }
             """),
     ];
@@ -570,7 +570,7 @@ public class EmitNamespaceCollisionAnalyzerTests
                 (n) == n * 2
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -711,7 +711,7 @@ public class EmitNamespaceCollisionAnalyzerTests
             }
 
             pure Twice(x: Integer): Integer {
-              return x * 2;
+              return x * 2
             }
             """);
 
@@ -719,7 +719,7 @@ public class EmitNamespaceCollisionAnalyzerTests
     }
 
     [Theory]
-    [InlineData("shape BoxFunctions {\n  Payload: Integer\n}\npure Twice(x: Integer): Integer {\n  return x * 2;\n}",
+    [InlineData("shape BoxFunctions {\n  Payload: Integer\n}\npure Twice(x: Integer): Integer {\n  return x * 2\n}",
         "BoxFunctions", "the shape 'BoxFunctions' and by the module's functions class")]
     [InlineData("entity Page<T> {\n  Id: String\n  Item: T\n\n  example First: Page<String> {\n    Id: \"p\"\n    Item: \"x\"\n  }\n}\nerror Page {\n  Gone\n}",
         null, null)]
@@ -756,7 +756,7 @@ public class EmitNamespaceCollisionAnalyzerTests
             }
 
             pure Twice(x: Integer): Integer {
-              return x * 2;
+              return x * 2
             }
             """));
     }

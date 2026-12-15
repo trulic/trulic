@@ -50,7 +50,7 @@ public class CheckLabelAnalyzerTests
               rejects OrderError
               check "within-cap" order.Length < 10 rejects OrderError.TooManyItems(order.Length + 1, 10)
             {
-              return order;
+              return order
             }
             """);
         Assert.Empty(diags);
@@ -134,7 +134,7 @@ public class CheckLabelAnalyzerTests
               check "nonneg" a >= 0 rejects CalcError.InvalidInput
               check "nonneg" b >= 0 rejects CalcError.InvalidInput
             {
-              return a + b;
+              return a + b
             }
             """);
         Assert.Equal(2, diags.Count);

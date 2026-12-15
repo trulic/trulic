@@ -12,34 +12,33 @@ internal sealed partial class TreeDocBuilder
         if (IsRedacted(block))
             return T(DocRedaction.Placeholder);
         var items = block.ChildNodes()
-            .Select(s => Member(s, () => BuildStatement(s, semicolon: true)))
+            .Select(s => Member(s, () => BuildStatement(s)))
             .ToList();
         return BracedMembers(Doc.Nil, LineOf(block), items, Closing(block), spaceBeforeBrace: false);
     }
 
-    private Doc BuildStatement(SyntaxNode node, bool semicolon)
+    private Doc BuildStatement(SyntaxNode node)
     {
-        var semi = semicolon ? ";" : string.Empty;
         if (IsRedacted(node))
-            return T(DocRedaction.Placeholder + semi);
+            return T(DocRedaction.Placeholder);
         switch (node.Kind)
         {
             case SyntaxKind.LetStatement:
                 var typeAnno = node.ChildNode(SyntaxKind.TypeReference) is { } type ? ": " + TypeText(type) : string.Empty;
                 var value = node.ChildNodes().Last();
-                return Doc.Concat(T("let " + node.ChildToken(TokenKind.Identifier)!.Value + typeAnno + " = "), Expr(value), T(semi));
+                return Doc.Concat(T("let " + node.ChildToken(TokenKind.Identifier)!.Value + typeAnno + " = "), Expr(value));
             case SyntaxKind.ReturnStatement:
-                return Doc.Concat(T("return "), Expr(node.ChildNodes().Single()), T(semi));
+                return Doc.Concat(T("return "), Expr(node.ChildNodes().Single()));
             case SyntaxKind.RejectStatement:
-                return Doc.Concat(T("reject "), Expr(node.ChildNodes().Single()), T(semi));
+                return Doc.Concat(T("reject "), Expr(node.ChildNodes().Single()));
             case SyntaxKind.EmitStatement:
-                return Doc.Concat(T("emit "), Expr(node.ChildNodes().Single()), T(semi));
+                return Doc.Concat(T("emit "), Expr(node.ChildNodes().Single()));
             case SyntaxKind.IfStatement:
-                return BuildIfStatement(node); // never takes a semicolon
+                return BuildIfStatement(node);
             case SyntaxKind.ExpressionStatement:
-                return Doc.Concat(Expr(node.ChildNodes().Single()), T(semi));
+                return Expr(node.ChildNodes().Single());
             default:
-                return Doc.Concat(Expr(node), T(semi));
+                return Expr(node);
         }
     }
 
@@ -120,7 +119,7 @@ internal sealed partial class TreeDocBuilder
                 return Doc.Concat(
                     ParenIf(baseValue, Prec(baseValue) < LogicalOrLevel),
                     T(" with "),
-                    BraceFields(updates.ChildNodes().Select(Expr).ToList(), HasTrailingComma(updates, TokenKind.RBrace)));
+                    BraceFields(updates.ChildNodes().Select(Expr).ToList(), IsWrittenMultiline(updates)));
             case SyntaxKind.ConstructExpression:
             case SyntaxKind.BareConstructExpression:
             case SyntaxKind.RecordPattern:
@@ -135,8 +134,6 @@ internal sealed partial class TreeDocBuilder
                 return BindingPatternDoc(node);
             case SyntaxKind.TypeCasePattern:
                 return T(TypeText(node.ChildNode(SyntaxKind.TypeReference)!));
-            case SyntaxKind.IfExpression:
-                return BuildIfExpression(node);
             case SyntaxKind.TernaryExpression:
                 return BuildTernaryExpression(node);
             case SyntaxKind.ListExpression:
@@ -189,6 +186,8 @@ internal sealed partial class TreeDocBuilder
                 case SyntaxToken { Kind: TokenKind.Dot }:
                     sb.Append('.');
                     break;
+                case SyntaxToken { Kind: TokenKind.Newline }:
+                    break;
                 case SyntaxToken token:
                     sb.Append(token.Value);
                     break;
@@ -221,7 +220,7 @@ internal sealed partial class TreeDocBuilder
             : string.Join(".", head.ChildTokens().Where(t => t.Kind != TokenKind.Dot).Select(t => t.Value));
 
     private Doc ConstructFields(SyntaxNode list) =>
-        BraceFields(list.ChildNodes().Select(BuildFieldAssignment).ToList(), HasTrailingComma(list, TokenKind.RBrace));
+        BraceFields(list.ChildNodes().Select(BuildFieldAssignment).ToList(), IsWrittenMultiline(list));
 
     private Doc BuildTernaryExpression(SyntaxNode ternary)
     {
@@ -236,17 +235,6 @@ internal sealed partial class TreeDocBuilder
 
     private Doc TernaryPart(SyntaxNode part) =>
         ParenIf(part, Unwrap(part).Kind is SyntaxKind.TernaryExpression or SyntaxKind.RoundedExpression or SyntaxKind.LambdaExpression);
-
-    private Doc BuildIfExpression(SyntaxNode ife)
-    {
-        var nodes = ife.ChildNodes().ToList();
-        var elseClause = ife.ChildNode(SyntaxKind.ElseExpressionClause)!;
-        var elseBranch = elseClause.ChildNodes().Single();
-        var elseIf = Unwrap(elseBranch).Kind == SyntaxKind.IfExpression && elseClause.ChildToken(TokenKind.LBrace) is null;
-        return Doc.Concat(
-            T("if ("), Expr(nodes[0]), T(") { "), Expr(nodes[1]),
-            T(elseIf ? " } else " : " } else { "), Expr(elseBranch), T(elseIf ? "" : " }"));
-    }
 
     private Doc BuildBinary(SyntaxNode b)
     {
@@ -292,7 +280,7 @@ internal sealed partial class TreeDocBuilder
     {
         var operand = r.ChildNodes().First();
         var operandDoc = ParenIf(operand, Prec(operand) < 6 || IsBlockBodied(operand));
-        var mode = r.ChildTokens().ElementAt(1).Value;
+        var mode = r.ChildTokens().Where(t => t.Kind != TokenKind.Newline).ElementAt(1).Value;
         Doc target;
         if (r.ChildToken(TokenKind.By) is not null)
         {
@@ -335,7 +323,7 @@ internal sealed partial class TreeDocBuilder
             guard = Doc.Nil;
         }
         var body = nodes[nodes.Count - 1];
-        var bodyDoc = body.Kind != SyntaxKind.Block ? Doc.Concat(T(" "), BuildStatement(body, semicolon: false))
+        var bodyDoc = body.Kind != SyntaxKind.Block ? Doc.Concat(T(" "), BuildStatement(body))
             : elideBlock ? T(" { … }")
             : Doc.Concat(T(" "), BuildBlock(body));
         return Doc.Concat(head, guard, T(" =>"), bodyDoc);
@@ -536,20 +524,28 @@ internal sealed partial class TreeDocBuilder
         return false;
     }
 
-    private static Doc BraceFields(IReadOnlyList<Doc> items, bool forceBreak) =>
-        DelimitedList("{", "}", items, forceBreak, spaceWhenInline: true);
+    /// <summary>Whether a braced list holds a line break between its braces: the formatter keeps such a list one
+    /// item per line.</summary>
+    private static bool IsWrittenMultiline(SyntaxNode list) =>
+        list.Children.Any(child => child is SyntaxToken { Kind: TokenKind.Newline });
 
-    private static Doc DelimitedList(string open, string close, IReadOnlyList<Doc> items, bool forceBreak, bool spaceWhenInline)
+    /// <summary>A braced item list: commas between items on one line, a line break and no comma between items on
+    /// separate lines.</summary>
+    private static Doc BraceFields(IReadOnlyList<Doc> items, bool forceBreak) =>
+        DelimitedList("{", "}", items, forceBreak, spaceWhenInline: true, commasWhenBroken: false);
+
+    private static Doc DelimitedList(string open, string close, IReadOnlyList<Doc> items, bool forceBreak, bool spaceWhenInline,
+        bool commasWhenBroken = true)
     {
         if (items.Count == 0)
             return T(spaceWhenInline ? open + " " + close : open + close);
 
+        var brokenComma = commasWhenBroken ? T(",") : Doc.Nil;
         if (forceBreak)
         {
-            var hsep = Doc.Concat(T(","), Doc.Hardline);
             return Doc.Concat(
                 T(open),
-                Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(hsep, items), T(","))),
+                Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Concat(brokenComma, Doc.Hardline), items), brokenComma)),
                 Doc.Hardline,
                 T(close));
         }
@@ -557,7 +553,7 @@ internal sealed partial class TreeDocBuilder
         var gap = spaceWhenInline ? Doc.Line : Doc.Softline;
         var inner = Doc.Concat(
             T(open),
-            Doc.Indent(Doc.Concat(gap, Doc.Join(Doc.Concat(T(","), Doc.Line), items), Doc.IfBreak(T(","), Doc.Nil))),
+            Doc.Indent(Doc.Concat(gap, Doc.Join(Doc.Concat(Doc.IfBreak(brokenComma, T(",")), Doc.Line), items), Doc.IfBreak(brokenComma, Doc.Nil))),
             gap,
             T(close));
         return Doc.Group(inner);
@@ -576,7 +572,7 @@ internal sealed partial class TreeDocBuilder
         Prec(node) < PostfixLevel || IsBlockBodied(node);
 
     private static bool IsBlockBodied(SyntaxNode node) =>
-        Unwrap(node).Kind is SyntaxKind.IfExpression or SyntaxKind.MatchExpression or SyntaxKind.TableExpression;
+        Unwrap(node).Kind is SyntaxKind.MatchExpression or SyntaxKind.TableExpression;
 
     private static bool IsQualified(SyntaxNode name) => name.ChildTokens().Count(t => t.Kind != TokenKind.Dot) > 1
         || name.ChildNode(SyntaxKind.TypeArgumentList) is not null;

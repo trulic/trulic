@@ -32,12 +32,12 @@ public class DeadOutcomeLiveTests
             }
         {
             if (n < 0) {
-                return -1;
+                return -1
             } else {
                 if (n >= 0) {
-                    return 1;
+                    return 1
                 } else {
-                    return 0;
+                    return 0
                 }
             }
         }
@@ -215,12 +215,12 @@ public class DeadOutcomeLiveTests
 
         pure Sign(n: Integer): Integer {
             if (n < 0) {
-                return -1;
+                return -1
             } else {
                 if (n >= 0) {
-                    return 1;
+                    return 1
                 } else {
-                    return 0;
+                    return 0
                 }
             }
         }
@@ -276,7 +276,7 @@ public class DeadOutcomeLiveTests
         var action = Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator));
         Assert.Equal("Remove else branch (line 14)", action.Title);
         var edit = Assert.Single(action.Edit!.DocumentEdits()[DocumentUri.From(Uri)]);
-        Assert.Equal((11, 8, 15, 9, "return 1;"),
+        Assert.Equal((11, 8, 15, 9, "return 1"),
             (edit.Range.Start.Line, edit.Range.Start.Character, edit.Range.End.Line, edit.Range.End.Character, edit.NewText));
         // The document it leaves is `trulic compile fix`'s output
         // (CompileFixCommandTests.Default_RemovesADeadOutcome_AndTheLastElseIfBecomesElse).
@@ -290,9 +290,9 @@ public class DeadOutcomeLiveTests
                 }
             {
                 if (n < 0) {
-                    return -1;
+                    return -1
                 } else {
-                    return 1;
+                    return 1
                 }
             }
 
@@ -313,13 +313,13 @@ public class DeadOutcomeLiveTests
                 }
             {
                 if (n < 0) {
-                    return 1;
+                    return 1
                 } else if (n < -5) {
-                    return 99;
+                    return 99
                 } else if (n == 0) {
-                    return 2;
+                    return 2
                 }
-                return 3;
+                return 3
             }
             """.ReplaceLineEndings("\n");
         var expected = """
@@ -333,11 +333,11 @@ public class DeadOutcomeLiveTests
                 }
             {
                 if (n < 0) {
-                    return 1;
+                    return 1
                 } else if (n == 0) {
-                    return 2;
+                    return 2
                 }
-                return 3;
+                return 3
             }
             """.ReplaceLineEndings("\n");
         var workspace = new TrulicWorkspace();
@@ -363,7 +363,7 @@ public class DeadOutcomeLiveTests
 
         // The document moves on before the live run sees it: the stored
         // finding names text that is no longer there, so nothing is offered.
-        workspace.UpdateDocument(Uri, DeadElse.Replace("return 0;", "return 0 + 0;", StringComparison.Ordinal));
+        workspace.UpdateDocument(Uri, DeadElse.Replace("return 0", "return 0 + 0", StringComparison.Ordinal));
 
         Assert.Empty(await DeadOutcomeActionsAsync(workspace, coordinator));
     }
@@ -432,9 +432,9 @@ public class DeadOutcomeLiveTests
           }
         {
           if (q <= 0) {
-            return 0;
+            return 0
           }
-          return 1;
+          return 1
         }
 
         """;

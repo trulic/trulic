@@ -43,13 +43,7 @@ internal static class BodyFlow
         foreach (var statement in block.Statements)
             if ((open = FallOff(statement, hir, keptArms, literalConditions)) is null)
                 return null;
-        return block.Result switch
-        {
-            { } trailing when HirBinder.Unwrap(trailing) is BoundMatch match && IsStatementShaped(match) =>
-                FallOff(match, hir, keptArms, literalConditions),
-            not null => null,
-            _ => open,
-        };
+        return block.Result is null ? open : null;
     }
 
     /// <summary>As <see cref="SyntaxBlockReturn.IsStatementShaped"/>, for a <c>match</c> of the typed IR.</summary>

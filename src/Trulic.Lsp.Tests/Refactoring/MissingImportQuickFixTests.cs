@@ -44,7 +44,7 @@ public class MissingImportQuickFixTests
     [Fact]
     public async Task AnUnimportedType_OffersTheImport_OnceForEveryUse()
     {
-        const string app = "module R.E\n\npure Uses(l: Line): Decimal {\n  let m: Line = l;\n  return m.Price;\n}\n";
+        const string app = "module R.E\n\npure Uses(l: Line): Decimal {\n  let m: Line = l\n  return m.Price\n}\n";
 
         var (actions, published) = await ActionsForAsync(app);
 
@@ -62,7 +62,7 @@ public class MissingImportQuickFixTests
     [Fact]
     public async Task ASelectiveImport_TakesTheNameIntoItsList()
     {
-        const string app = "module R.E\n\nimport R.C { Other }\n\npure Uses(l: Line): Decimal {\n  return l.Price;\n}\n";
+        const string app = "module R.E\n\nimport R.C { Other }\n\npure Uses(l: Line): Decimal {\n  return l.Price\n}\n";
 
         var (actions, _) = await ActionsForAsync(app);
 
@@ -76,7 +76,7 @@ public class MissingImportQuickFixTests
     [Fact]
     public async Task ANameSeveralModulesDeclare_OffersNoImport()
     {
-        const string app = "module R.E\n\npure Uses(l: Line): Decimal {\n  return l.Price;\n}\n";
+        const string app = "module R.E\n\npure Uses(l: Line): Decimal {\n  return l.Price\n}\n";
 
         var (actions, published) = await ActionsForAsync(app, "module R.D\n\nshape Line {\n  Price: Decimal\n}\n");
 

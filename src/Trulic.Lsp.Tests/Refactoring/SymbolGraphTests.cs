@@ -25,7 +25,7 @@ public class SymbolGraphTests
 
         pure Discount(amount: Money, rate: Decimal): Money
         {
-          return amount * rate;
+          return amount * rate
         }
         """;
 
@@ -40,7 +40,7 @@ public class SymbolGraphTests
 
         pure Checkout(cart: Cart): Money
         {
-          return Discount(cart.Total, 0.1);
+          return Discount(cart.Total, 0.1)
         }
         """;
 
@@ -59,12 +59,12 @@ public class SymbolGraphTests
             Draft => return true
             Active => return true
             Closed(reason) => return false
-          };
+          }
         }
 
         pure Close(status: Status): Status
         {
-          return Status.Closed("done");
+          return Status.Closed("done")
         }
         """;
 
@@ -91,7 +91,7 @@ public class SymbolGraphTests
             (Person.Standard) is { Email: "" }
           }
         {
-          return person with { Email: "" };
+          return person with { Email: "" }
         }
         """;
 
@@ -104,13 +104,13 @@ public class SymbolGraphTests
             (2) == 4
           }
         {
-          return x * 2;
+          return x * 2
         }
 
         pure Triple(x: Integer): Integer
           fulfills("SPEC-001")
         {
-          return x * 3;
+          return x * 3
         }
         """;
 
@@ -133,7 +133,7 @@ public class SymbolGraphTests
             }
           }
         {
-          return Order { Total: 60.00, Items: ["widget"] };
+          return Order { Total: 60.00, Items: ["widget"] }
         }
         """;
 
@@ -302,7 +302,7 @@ public class SymbolGraphTests
             type Marker: String
             pure Make(): Marker
               verify "marker" { () == Marker("x") }
-            { return Marker("x"); }
+            { return Marker("x") }
             """));
 
         var refs = graph.GetReferences(
@@ -319,8 +319,8 @@ public class SymbolGraphTests
         var graph = BuildGraph(("file:///alias-function-call.trulic", """
             module Refs.AliasFunctionCall
             type Marker: String
-            pure Marker(value: String): String { return value; }
-            pure Use(): String { return Marker("x"); }
+            pure Marker(value: String): String { return value }
+            pure Use(): String { return Marker("x") }
             """));
 
         var aliasValues = graph.GetReferences(
@@ -586,7 +586,7 @@ public class SymbolGraphTests
                 }
               }
             {
-              return Account { Priority: 1, Flags: Flags { Level: 1 } };
+              return Account { Priority: 1, Flags: Flags { Level: 1 } }
             }
             """));
 
@@ -628,7 +628,7 @@ public class SymbolGraphTests
                 }
               }
             {
-              return Account { Priority: 1 };
+              return Account { Priority: 1 }
             }
             """));
 
@@ -656,7 +656,7 @@ public class SymbolGraphTests
                 (Priority) is { Priority: > 0 }
               }
             {
-              return Account { Priority: Priority };
+              return Account { Priority: Priority }
             }
             """));
 
@@ -697,7 +697,7 @@ public class SymbolGraphTests
                 () is { Value.Price: > 0 }
               }
             {
-              return Box { Price: 1 };
+              return Box { Price: 1 }
             }
             """));
 
@@ -719,7 +719,7 @@ public class SymbolGraphTests
             module Refs.MemberNamesake
 
             pure Text(n: Integer): String {
-              return "x";
+              return "x"
             }
 
             pure Keep(Length: String): String
@@ -727,8 +727,8 @@ public class SymbolGraphTests
                 ("ab") is { Text: == "ab", Length: >= 2 }
               }
             {
-              let shown = Text(1);
-              return Length;
+              let shown = Text(1)
+              return Length
             }
             """));
 
@@ -753,7 +753,7 @@ public class SymbolGraphTests
             }
 
             pure Ready(): Boolean {
-              return true;
+              return true
             }
 
             pure Build(): Account
@@ -764,7 +764,7 @@ public class SymbolGraphTests
                 }
               }
             {
-              return Account { Ready: true };
+              return Account { Ready: true }
             }
             """));
 
@@ -810,7 +810,7 @@ public class SymbolGraphTests
               Ready: Ready
             }
 
-            pure Ready(): Boolean { return true; }
+            pure Ready(): Boolean { return true }
 
             pure Build(value: Option<Option<Ready>>): Account
               verify "pattern local" {
@@ -822,7 +822,7 @@ public class SymbolGraphTests
                 }
               }
             {
-              return Account { Ready: Ready { Level: true } };
+              return Account { Ready: Ready { Level: true } }
             }
             """));
 
@@ -889,7 +889,7 @@ public class SymbolGraphTests
 
             pure Anonymize(input: @PII String): @Public String
             {
-              return "REDACTED";
+              return "REDACTED"
             }
             """));
 
@@ -938,7 +938,7 @@ public class SymbolGraphTests
                 (2) == 4
               }
             {
-              return x * 2;
+              return x * 2
             }
             """));
 
@@ -986,7 +986,7 @@ public class SymbolGraphTests
               rejects MathError
               check n > 0 rejects MathError.DivideByZero
             {
-              return n - 1;
+              return n - 1
             }
 
             pure PredecessorOr(n: Integer): Integer
@@ -995,7 +995,7 @@ public class SymbolGraphTests
                 DivideByZero => -1
                 previous when previous > 2 => previous
                 _ => 0
-              };
+              }
             }
             """;
         var graph = BuildGraph(("file:///handling.trulic", source));
@@ -1028,7 +1028,7 @@ public class SymbolGraphTests
           rejects Fault
           check n > 0 rejects Fault.Empty
         {
-          return n;
+          return n
         }
 
         pure TakeOr(n: Integer): Integer
@@ -1037,7 +1037,7 @@ public class SymbolGraphTests
             Empty => 0
             Bad(item) => item.Size
             taken => taken
-          };
+          }
         }
         """;
 
@@ -1099,7 +1099,7 @@ public class SymbolGraphTests
           rejects Fault
           check n > 0 rejects Fault.Empty
         {
-          return n;
+          return n
         }
         """;
 
@@ -1129,7 +1129,7 @@ public class SymbolGraphTests
                 L.Fault.Empty => 0
                 {{arm}}
                 taken => taken
-              };
+              }
             }
             """;
         var graph = BuildGraph(("file:///hflib.trulic", HandlingLibraryModule), ("file:///hfapp.trulic", app));
@@ -1177,24 +1177,24 @@ public class SymbolGraphTests
           rejects Miss
           check n > 0 rejects Miss.Absent
         {
-          return Card { Label: "visa", Owner: Holder { Name: "a" } };
+          return Card { Label: "visa", Owner: Holder { Name: "a" } }
         }
 
         pure Make(n: Integer): Card
         {
-          return Card { Label: "visa", Owner: Holder { Name: "a" } };
+          return Card { Label: "visa", Owner: Holder { Name: "a" } }
         }
 
         pure Draw(n: Integer): Fig
         {
-          return Fig.Circle(Holder { Name: "a" });
+          return Fig.Circle(Holder { Name: "a" })
         }
 
         type Purse: Card
 
         pure Pick(n: Integer): Purse
         {
-          return Card { Label: "visa", Owner: Holder { Name: "a" } };
+          return Card { Label: "visa", Owner: Holder { Name: "a" } }
         }
         """;
 

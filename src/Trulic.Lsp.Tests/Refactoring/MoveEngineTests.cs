@@ -190,7 +190,7 @@ public class MoveEngineTests
 
         pure Use(m: Moved): String
         {
-          return m.Name;
+          return m.Name
         }
         """;
 
@@ -282,7 +282,7 @@ public class MoveEngineTests
 
         pure Use(m: Moved): Keep
         {
-          return m.Name;
+          return m.Name
         }
         """;
 
@@ -503,7 +503,7 @@ public class MoveEngineTests
         module Mv.Dst
 
         pure Anchor(): Integer {
-          return 1;
+          return 1
         }
         """;
 
@@ -513,7 +513,7 @@ public class MoveEngineTests
         import Mv.Dst as D { Anchor }
 
         pure Helper(): Integer {
-          return 2;
+          return 2
         }
 
         shape Moved {
@@ -521,7 +521,7 @@ public class MoveEngineTests
         }
 
         pure Keeper(m: Moved): Integer {
-          return D.Anchor();
+          return D.Anchor()
         }
         """;
 
@@ -531,7 +531,7 @@ public class MoveEngineTests
         import Mv.Src as S { Moved, Helper }
 
         pure Consume(m: Moved): Integer {
-          return S.Helper();
+          return S.Helper()
         }
         """;
 

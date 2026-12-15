@@ -76,10 +76,10 @@ _Project: `examples`_
 
 ```trulic
 Page<Product> {
-    Items: products,
-    PageNumber: 1,
-    PageSize: 50,
-    TotalCount: products.Length,
+    Items: products
+    PageNumber: 1
+    PageSize: 50
+    TotalCount: products.Length
 }
 ```
 

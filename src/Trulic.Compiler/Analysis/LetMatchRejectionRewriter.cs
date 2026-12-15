@@ -76,7 +76,7 @@ public static class LetMatchRejectionRewriter
     {
         if (view is BlockSyntax block)
         {
-            var statements = block.WrittenStatements;
+            var statements = block.Statements;
             for (var i = 0; i < statements.Count - 1; i++)
             {
                 if (statements[i] is LetStatementSyntax { TypeAnnotation: null, Value: CallExpressionSyntax }
@@ -235,7 +235,6 @@ public static class LetMatchRejectionRewriter
         replaceEdit = default;
 
         if (tree.FindNode(letLocation, kind: SyntaxKind.LetStatement) is not { } let
-            || let.ChildToken(TokenKind.Semicolon) is null
             || let.ChildToken(TokenKind.Equals) is not { } equals
             || let.ChildNodes().FirstOrDefault(n => n.Span.Start >= equals.Span.End) is not { } value)
             return false;

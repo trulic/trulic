@@ -440,7 +440,6 @@ internal static class SurfaceRulesAnalyzer
                     return;
                 case BoundBlock { Form: BoundBlockForm.Block } block:
                     foreach (var statement in block.Statements) VisitMatch(statement, inStatementPosition: true, diagnostics);
-                    VisitMatch(block.Result, inStatementPosition: true, diagnostics);
                     return;
                 case BoundBlock { Form: BoundBlockForm.ExpressionStatement } exprBlock:
                     VisitMatch(exprBlock.Result, inStatementPosition, diagnostics);
@@ -912,7 +911,7 @@ internal static class SurfaceRulesAnalyzer
 
         static string Spelled(BoundExpr value) => value switch
         {
-            BoundConditional cond => cond.Syntax.Kind == SyntaxKind.TernaryExpression ? "a `? :` conditional" : "an `if`",
+            BoundConditional => "a `? :` conditional",
             BoundMatch => "a `match`",
             BoundTable => "a `table`",
             _ => $"`{value.Spelling}`",

@@ -1736,6 +1736,10 @@ internal sealed partial class SmtEncoder : IDisposable
                     if (thenE is null || elseE is null)
                         return thenE ?? elseE;
                     return _exprEncoder.Ite(bcond, thenE, elseE);
+                // A statement `match` that ends the block leaves through its arms.
+                case BoundExpressionStatement { Expression: var statement }
+                    when index == block.Statements.Length - 1 && HirBinder.Unwrap(statement) is BoundMatch match:
+                    return Encode(match, localEnv, resultBaseType);
                 default:
                     throw new EncoderUnknownException($"statement form `{stmt.FormName}` is not encoded");
             }
@@ -1743,7 +1747,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
         if (block.Result is null)
         {
-            throw new EncoderUnknownException("block has no trailing expression and no return");
+            throw new EncoderUnknownException("block ends without a return");
         }
         return Encode(block.Result, localEnv, resultBaseType);
     }

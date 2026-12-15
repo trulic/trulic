@@ -29,8 +29,8 @@ _Project: `patterns`_
 
 ```trulic
 MoneyValue {
-    Amount: a.Amount + b.Amount,
-    Currency: a.Currency,
+    Amount: a.Amount + b.Amount
+    Currency: a.Currency
 }
 ```
 
@@ -59,8 +59,8 @@ MoneyValue {
 
 ```trulic
 MoneyValue {
-    Amount: a.Amount - b.Amount,
-    Currency: a.Currency,
+    Amount: a.Amount - b.Amount
+    Currency: a.Currency
 }
 ```
 
@@ -83,8 +83,8 @@ MoneyValue {
 
 ```trulic
 MoneyValue {
-    Amount: money.Amount * factor,
-    Currency: money.Currency,
+    Amount: money.Amount * factor
+    Currency: money.Currency
 }
 ```
 
@@ -173,26 +173,26 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 
 ```trulic
 {
-    let weightSum = weights.fold(0.0, acc => x => acc + x);
+    let weightSum = weights.fold(0.0, acc => x => acc + x)
     if (weightSum == 0.0) {
-        reject AllocationError.InvalidWeights("weights sum to zero");
+        reject AllocationError.InvalidWeights("weights sum to zero")
     }
 
-    let unitsPerMajor = 100.0;
-    let minorUnit = 0.01;
-    let totalMinor = total.Amount * unitsPerMajor;
+    let unitsPerMajor = 100.0
+    let minorUnit = 0.01
+    let totalMinor = total.Amount * unitsPerMajor
 
     // Pass 1: floor every part's exact share to the minor-unit grid.
     // `List.Repeat(_, 0)` seeds the fold with a typed empty list.
     let shares = weights.fold(List.Repeat(AllocationShare {
-        Index: 0,
-        Weight: 0.0,
-        BaseMinor: 0.0,
+        Index: 0
+        Weight: 0.0
+        BaseMinor: 0.0
     }, 0), acc => x => acc.add(AllocationShare {
-        Index: acc.Length,
-        Weight: x,
-        BaseMinor: totalMinor * x / weightSum rounded Floor to 0,
-    }));
+        Index: acc.Length
+        Weight: x
+        BaseMinor: totalMinor * x / weightSum rounded Floor to 0
+    }))
 
     // Pass 2: give the leftover minor units one each to the parts with the
     // largest remainders. A part's remainder is `totalMinor * Weight -
@@ -200,12 +200,12 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
     // scaled by weightSum), so ranking needs no further division. A part
     // is bumped when fewer parts than there are leftover units outrank it,
     // where an equal remainder at an earlier index also outranks.
-    let baseSum = shares.fold(0.0, acc => s => acc + s.BaseMinor);
-    let leftover = totalMinor - baseSum;
+    let baseSum = shares.fold(0.0, acc => s => acc + s.BaseMinor)
+    let leftover = totalMinor - baseSum
     return shares.map(s => MoneyValue {
-        Amount: (s.BaseMinor + (if (shares.fold(0.0, outranked => o => outranked + (if (totalMinor * o.Weight - o.BaseMinor * weightSum > totalMinor * s.Weight - s.BaseMinor * weightSum || totalMinor * o.Weight - o.BaseMinor * weightSum == totalMinor * s.Weight - s.BaseMinor * weightSum && o.Index < s.Index) { 1.0 } else { 0.0 })) < leftover) { 1.0 } else { 0.0 })) * minorUnit,
-        Currency: total.Currency,
-    });
+        Amount: (s.BaseMinor + (shares.fold(0.0, outranked => o => outranked + (totalMinor * o.Weight - o.BaseMinor * weightSum > totalMinor * s.Weight - s.BaseMinor * weightSum || totalMinor * o.Weight - o.BaseMinor * weightSum == totalMinor * s.Weight - s.BaseMinor * weightSum && o.Index < s.Index ? 1.0 : 0.0)) < leftover ? 1.0 : 0.0)) * minorUnit
+        Currency: total.Currency
+    })
 }
 ```
 
@@ -284,9 +284,9 @@ Kept in the template so the property survives every local edit.
 
 ```trulic
 {
-    let parts: List<MoneyValue> = Allocate(total, weights);
-    let allocated = parts.fold(0.00, acc => m => acc + m.Amount);
-    return allocated - total.Amount;
+    let parts: List<MoneyValue> = Allocate(total, weights)
+    let allocated = parts.fold(0.00, acc => m => acc + m.Amount)
+    return allocated - total.Amount
 }
 ```
 

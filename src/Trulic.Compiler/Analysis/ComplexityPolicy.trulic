@@ -15,5 +15,5 @@ pure Exceeds(cc: Integer, maximum: Integer): Boolean
     (cc: 2147483647, maximum: 2147483647) == false
   }
 {
-  return cc > maximum;
+  return cc > maximum
 }

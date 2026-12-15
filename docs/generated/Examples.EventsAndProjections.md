@@ -50,7 +50,7 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 | case | result | shown by |
 |---|---|---|
-| `Draft` | `{ emit OrderEvent.OrderSubmitted { OrderId: order.Id, CustomerId: order.CustomerId, At: Moment, }; return order with { Status: OrderStatus.Submitted }; }` | ["Submit emits OrderSubmitted", row 1](Examples.EventsAndProjections.md#/functions/SubmitOrder/verify/1/row/1) |
+| `Draft` | `{ emit OrderEvent.OrderSubmitted { OrderId: order.Id, CustomerId: order.CustomerId, At: Moment }; return order with { Status: OrderStatus.Submitted } }` | ["Submit emits OrderSubmitted", row 1](Examples.EventsAndProjections.md#/functions/SubmitOrder/verify/1/row/1) |
 | `_` | `reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Submitted" }` | ["Submitting an order that is not a draft is refused", row 1](Examples.EventsAndProjections.md#/functions/SubmitOrder/verify/2/row/1) |
 
 **Verified behaviors:**

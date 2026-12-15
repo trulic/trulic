@@ -17,7 +17,7 @@ public class ReferencesResolverTests
 
         pure Discount(amount: Money, rate: Decimal): Money
         {
-          return amount * rate;
+          return amount * rate
         }
         """;
 
@@ -32,7 +32,7 @@ public class ReferencesResolverTests
 
         pure Checkout(cart: Cart): Money
         {
-          return Discount(cart.Total, 0.1);
+          return Discount(cart.Total, 0.1)
         }
         """;
 
@@ -45,13 +45,13 @@ public class ReferencesResolverTests
             (2) == 4
           }
         {
-          return x * 2;
+          return x * 2
         }
 
         pure Triple(x: Integer): Integer
           fulfills("SPEC-001")
         {
-          return x * 3;
+          return x * 3
         }
         """;
 

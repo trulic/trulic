@@ -38,7 +38,7 @@ public class ManifestClaimDescriptorE2ETests
                 (n) > n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -93,7 +93,7 @@ public class ManifestClaimDescriptorE2ETests
                 (n) == n + n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -131,7 +131,7 @@ public class ManifestClaimDescriptorE2ETests
                 (n) == n + n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """,
             DowngradeMissingHappyPath);
@@ -173,7 +173,7 @@ public class ManifestClaimDescriptorE2ETests
                 (n) > n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """;
 

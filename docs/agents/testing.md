@@ -24,7 +24,7 @@ Read the relevant sections before adding tests, diagnostics, output surfaces, or
 
 ## Pipeline tests
 
-- For parser changes: add negative tests in `NegativeParserTests.cs` for invalid syntax the parser should reject (missing semicolons, unclosed braces, malformed declarations)
+- For parser changes: add negative tests in `NegativeParserTests.cs` for invalid syntax the parser should reject (a bare expression statement, unclosed braces, malformed declarations)
 - For analysis/semantic changes: add tests in the relevant analyzer test class verifying the diagnostic code and message content
 - For codegen changes: add tests verifying both the generated output and that invalid inputs are handled
 - E2E tests (`Trulic.Compiler.Tests.E2E`) exercise the full pipeline on real `.trulic` files from `examples/` and `stdlib/`; `CodeGenCompilationTests` feeds emitted C# into Roslyn and asserts it compiles. Add E2E tests when introducing a language feature end-to-end, adding or modifying an example `.trulic` file, or changing codegen in ways that could produce invalid C#.

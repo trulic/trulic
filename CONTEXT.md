@@ -115,6 +115,14 @@ _Avoid_: extern comment, extern docs.
 A free-text block at the module level that captures high-level business context. Surfaced in generated docs and in the `<remarks>` of the module's emitted functions class.
 _Avoid_: docstring, header comment.
 
+**Statement block**:
+The `{ … }` of a function body, an `if` branch or a `match` arm block. Each statement starts with `let`, `return`, `reject`, `emit`, `if` or `match`; a line break inside a statement is whitespace, and `;` is optional. A block has no implicit value: it gives one with `return` ([ADR-0056](docs/adr/0056-statement-and-item-list-separators.md)).
+_Avoid_: body expression, trailing expression.
+
+**Item list**:
+`match` arms, `table` rows, and a braced field list (`Order { … }`, `with { … }`, `init { … }`, `is { … }`, `example { … }`). A line break or a comma separates two items; a line break continues an item only after a trailing operator ([ADR-0056](docs/adr/0056-statement-and-item-list-separators.md)).
+_Avoid_: record literal separators, comma list.
+
 **Closed rejection set**:
 The rule that a function may only reject with kinds declared in its contract (`rejects`). An explicit body `reject` requires a clause. The contract is a set: `rejects MathError | WireId.OutOfRange` names whole errors, single members and alias rejections, joined by `|`. A caller propagates a callee's rejections only when the callee's set is inside its own. A landing's rejection counts like a `reject` statement (ADR-0041). A [clause-free signature check](docs/language-reference.md#42-signature--return-types) throws a typed rejection.
 _Avoid_: checked exceptions, error contract.

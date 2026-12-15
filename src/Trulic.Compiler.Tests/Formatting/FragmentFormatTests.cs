@@ -31,7 +31,7 @@ public class FragmentFormatTests
         or SyntaxKind.IndexExpression or SyntaxKind.CallExpression or SyntaxKind.LambdaExpression
         or SyntaxKind.SomeExpression or SyntaxKind.NoneExpression or SyntaxKind.ListExpression
         or SyntaxKind.ConstructExpression or SyntaxKind.BareConstructExpression
-        or SyntaxKind.IfExpression or SyntaxKind.MatchExpression or SyntaxKind.TableExpression;
+        or SyntaxKind.TernaryExpression or SyntaxKind.MatchExpression or SyntaxKind.TableExpression;
 
     /// <summary>Each fragment of <paramref name="tree"/> that a caller can quote or write: every expression,
     /// pattern, block, arm, arm body and table row, and each verify row in the form of its owner.</summary>
@@ -205,15 +205,19 @@ public class FragmentFormatTests
               }
             pure Pick(n: Integer): String {
               return match n {
-                1 => { if (n > 0) { return "one"; } else if (n < 0) { return "minus"; } return "zero"; }
+                1 => { if (n > 0) { return "one" } else if (n < 0) { return "minus" } return "zero" }
                 _ => reject E.Bad
-              };
+              }
             }
             entity Door {
               S: Status
               transitions on S {
                 Shut: Open => Closed
-                verify "shut" { Shut(Door.Open) is { S: Status.Closed, } }
+                verify "shut" {
+                  Shut(Door.Open) is {
+                    S: Status.Closed
+                  }
+                }
               }
             }
             """);
@@ -226,7 +230,7 @@ public class FragmentFormatTests
             .DescendantNodes().Where(n => n.Kind == SyntaxKind.VerifyRow).Single();
 
         Assert.Equal(
-            "{\n    if (n > 0) {\n        return \"one\";\n    } else if (n < 0) {\n        return \"minus\";\n    }\n    return \"zero\";\n}",
+            "{\n    if (n > 0) {\n        return \"one\"\n    } else if (n < 0) {\n        return \"minus\"\n    }\n    return \"zero\"\n}",
             Formatter.FormatNode(blockArm.ChildNodes().Last(), FragmentKind.ArmBody));
         Assert.Equal("reject E.Bad", Formatter.FormatNode(rejectArm.ChildNodes().Last(), FragmentKind.ArmBody));
         Assert.Equal("1 => { … }", Formatter.FormatMatchArmNode(blockArm));
@@ -235,7 +239,7 @@ public class FragmentFormatTests
             Formatter.FormatVerifyRowNode(aliasRows[0].Node, VerifyRowOwner.TypeAlias));
         Assert.Equal("-1 rejects E.Bad", Formatter.FormatVerifyRowNode(aliasRows[1].Node, VerifyRowOwner.TypeAlias));
         Assert.Equal(
-            "Shut(Door.Open) is {\n    S: Status.Closed,\n}",
+            "Shut(Door.Open) is {\n    S: Status.Closed\n}",
             Formatter.FormatVerifyRowNode(transitionRow, VerifyRowOwner.Transitions));
     }
 
@@ -247,15 +251,13 @@ public class FragmentFormatTests
     }
 
     [Fact]
-    public void A_long_expression_wraps_and_a_trailing_comma_breaks_its_list()
+    public void A_long_expression_wraps_its_list_one_field_per_line()
     {
         var wide = "Order { Id: \"11111111-1111-1111-1111-111111111111\", Customer: \"22222222-2222-2222-2222-222222222222\", Total: 1 }";
 
         Assert.Equal(
-            "Order {\n    Id: \"11111111-1111-1111-1111-111111111111\",\n    Customer: \"22222222-2222-2222-2222-222222222222\",\n    Total: 1,\n}",
+            "Order {\n    Id: \"11111111-1111-1111-1111-111111111111\"\n    Customer: \"22222222-2222-2222-2222-222222222222\"\n    Total: 1\n}",
             Formatter.FormatExpression(wide));
-        Assert.Equal("Order {\n    Id: 1,\n}", Formatter.FormatExpression("Order { Id: 1, }"));
-        Assert.Equal("(Order {\n    Id: 1,\n}) == 2", Formatter.FormatVerifyRow("(Order{Id:1,})==2"));
     }
 
     [Fact]
@@ -264,7 +266,7 @@ public class FragmentFormatTests
         Assert.Equal("a + b * c", Formatter.FormatExpression("((a) + (b * c))"));
         Assert.Equal("x => x.Total", Formatter.FormatExpression("x  =>  x.Total"));
         Assert.Equal("> 3", Formatter.FormatPattern(">  (3)"));
-        Assert.Equal("{\n    let n = 1;\n    return n;\n}", Formatter.FormatBlock("{ let n = 1; return n; }"));
+        Assert.Equal("{\n    let n = 1\n    return n\n}", Formatter.FormatBlock("{ let n = 1; return n; }"));
         Assert.Equal("reject E.Bad", Formatter.FormatArmBody("reject  E.Bad"));
         Assert.Equal("Some(x) when x > 1 => { … }", Formatter.FormatMatchArm("Some(x) when (x > 1) => { return x; }"));
         Assert.Equal("(_, > 2) => true", Formatter.FormatTableRow("( _ ,> 2 ) =>  true"));
@@ -303,5 +305,21 @@ public class FragmentFormatTests
             _ => Formatter.FormatBlock(text),
         };
         Assert.Equal(text, laidOut);
+    }
+
+    // A documentation table cell holds one line, and the joined text must still read as the same Trulic.
+    [Theory]
+    [InlineData("{\n    emit E(1)\n    return b\n}", "{ emit E(1); return b }")]
+    [InlineData("B {\n    X: 1\n    Y: n + 1\n}", "B { X: 1, Y: n + 1 }")]
+    [InlineData("b with {\n    X: 1\n    Y: 2\n}", "b with { X: 1, Y: 2 }")]
+    [InlineData("match n {\n    1 => b\n    _ => c\n}", "match n { 1 => b, _ => c }")]
+    [InlineData("n\n    + 1", "n + 1")]
+    [InlineData("F(\n    a,\n    b\n)", "F(a, b)")]
+    public void JoinLines_SeparatesStatementsWithSemicolonsAndBracedItemsWithCommas(string text, string expected)
+    {
+        var joined = Formatter.JoinLines(text);
+
+        Assert.Equal(expected, joined);
+        Assert.Equal(Formatter.JoinLines(Formatter.FormatArmBody(joined)), joined);
     }
 }

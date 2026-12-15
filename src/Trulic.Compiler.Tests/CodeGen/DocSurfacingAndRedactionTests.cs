@@ -96,7 +96,7 @@ public class DocSurfacingAndRedactionTests
             ("sk-super-secret") == true
           }
         {
-          return true;
+          return true
         }
         """;
 
@@ -202,7 +202,7 @@ public class DocSurfacingAndRedactionTests
 
             contextual Sort(values: List<String>): List<String>
               using [Collation]
-            { return values.sort(value => value, Collation); }
+            { return values.sort(value => value, Collation) }
 
             shape Order {
               Status: Status
@@ -382,7 +382,7 @@ public class DocSurfacingAndRedactionTests
                 (secret: "leak-me-not", plain: "shown") == true
               }
             {
-              return plain == secret;
+              return plain == secret
             }
             """;
 
@@ -491,7 +491,7 @@ public class DocSurfacingAndRedactionTests
                 (User { Pin: 987654, N: 20 }) == 20
               }
             {
-              return u.N;
+              return u.N
             }
 
             pure Paid(p: Payment): Boolean
@@ -499,7 +499,7 @@ public class DocSurfacingAndRedactionTests
                 (Payment.Card(4111)) == true
               }
             {
-              return true;
+              return true
             }
             """;
         var md = EmitMarkdown(source);
@@ -604,10 +604,10 @@ public class DocSurfacingAndRedactionTests
             }
             pure Read(u: User): Integer
               verify "read" { (User { Pin: 1, N: 20 }) == 20 }
-            { return u.N; }
+            { return u.N }
             pure Login(n: Integer): Integer
               verify "login" { ({{input}}) == {{expectedText}} }
-            { return n; }
+            { return n }
             """;
         var module = TrulicParser.Parse(source);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -674,7 +674,7 @@ public class DocSurfacingAndRedactionTests
             }
             pure Login(n: Integer): Integer
               verify "login" { (User { Pin: 987654, N: 20 }.N) == 20 }
-            { return n; }
+            { return n }
             """;
         var module = TrulicParser.Parse(source);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
@@ -702,8 +702,8 @@ public class DocSurfacingAndRedactionTests
                 (0) == 0
               }
             {
-              if (n > 0) { reject SecretError.Denied(n); }
-              return 0;
+              if (n > 0) { reject SecretError.Denied(n) }
+              return 0
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -812,28 +812,28 @@ public class DocSurfacingAndRedactionTests
                 (n) >= 7919
               }
             {
-              if (n == 0) { reject E.Bad(31337); }
-              return n * 7919;
+              if (n == 0) { reject E.Bad(31337) }
+              return n * 7919
             }
             pure Sealed(n: Integer): @Vault Card
               verify "sealed" { (1) is { N: 4111, M: > 4000 } }
             {
-              return Card { N: 4111, M: 4500 };
+              return Card { N: 4111, M: 4500 }
             }
             pure Codes(n: Integer): @Secret List<Integer>
               verify "codes" { (0) == [] }
             {
-              return [];
+              return []
             }
             pure Mailed(n: Integer): @PII Integer
               verify "mailed" { (1) == 6007 }
             {
-              return 6007;
+              return 6007
             }
             pure Plain(n: Integer): Integer
               verify "plain" { (1) == 5003 }
             {
-              return 5003;
+              return 5003
             }
             """;
         var module = TrulicParser.Parse(source);

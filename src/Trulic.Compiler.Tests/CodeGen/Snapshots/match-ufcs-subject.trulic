@@ -8,7 +8,7 @@ pure Positive(n: Integer): Boolean
     (0) == false
   }
 {
-  return n > 0;
+  return n > 0
 }
 
 pure Flagged(n: Integer): Flag
@@ -17,7 +17,7 @@ pure Flagged(n: Integer): Flag
     (0) == false
   }
 {
-  return n > 0;
+  return n > 0
 }
 
 /// #602 round 14: the subject spelled as a DIRECT call. Baseline for the pair
@@ -31,7 +31,7 @@ pure Direct(n: Integer): Integer
   return match Positive(n) {
     true => 1
     false => 2
-  };
+  }
 }
 
 /// The same call spelled UFCS. It parses as a call whose target is a member
@@ -48,7 +48,7 @@ pure Ufcs(n: Integer): Integer
   return match n.Positive() {
     true => 1
     false => 2
-  };
+  }
 }
 
 /// Same pair over an alias-typed return: the subject must reach its primitive
@@ -63,7 +63,7 @@ pure DirectAlias(n: Integer): Integer
   return match Flagged(n) {
     true => 1
     false => 2
-  };
+  }
 }
 
 pure UfcsAlias(n: Integer): Integer
@@ -75,5 +75,5 @@ pure UfcsAlias(n: Integer): Integer
   return match n.Flagged() {
     true => 1
     false => 2
-  };
+  }
 }

@@ -31,7 +31,7 @@ public class TransitionSelfFieldReadTests
               S: State
               F: Option<Integer>
               transitions on S {
-                Go: Open => Closed(if (self.F != None) { self.F } else { 0 })
+                Go: Open => Closed(self.F != None ? self.F : 0)
                 verify "present" {
                   Go(Host { S: State.Open, F: Some(7) }) is { S: State.Closed(7) }
                   Go(Host { S: State.Open, F: None }) is { S: State.Closed(0) }
@@ -59,7 +59,7 @@ public class TransitionSelfFieldReadTests
               F: Option<Integer>
               N: Integer
               transitions on S {
-                Go: Open => Closed with { N: if (self.F != None) { self.F } else { 0 } }
+                Go: Open => Closed with { N: self.F != None ? self.F : 0 }
                 verify "present" {
                   Go(Host { S: State.Open, F: Some(7), N: 0 }) is { N: 7 }
                   Go(Host { S: State.Open, F: None, N: 1 }) is { N: 0 }

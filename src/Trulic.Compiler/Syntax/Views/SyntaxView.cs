@@ -102,7 +102,7 @@ public abstract class SyntaxView : IEquatable<SyntaxView>
         var children = Node.ChildrenArray;
         for (var i = 0; i < children.Length; i++)
         {
-            if (children[i] is not SyntaxToken token)
+            if (children[i] is not SyntaxToken token || (seen && token.Kind == TokenKind.Newline))
                 continue;
             if (seen)
                 return token;

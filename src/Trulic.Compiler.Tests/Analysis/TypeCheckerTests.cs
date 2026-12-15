@@ -288,7 +288,7 @@ public class TypeCheckerTests
             }
 
             pure UpdatePoint(p: Point): Point {
-              return Point { X: 1, Y: 0 } with { Y: 2 };
+              return Point { X: 1, Y: 0 } with { Y: 2 }
             }
             """);
 
@@ -305,7 +305,7 @@ public class TypeCheckerTests
               Y: Integer
             }
             pure UpdatePoint(p: Point): Point {
-              return Point { X: 1, Y: 2 } with { Z: 3 };
+              return Point { X: 1, Y: 2 } with { Z: 3 }
             }
             """);
 
@@ -328,7 +328,7 @@ public class TypeCheckerTests
               }
 
               when Created(e) {
-                return state;
+                return state
               }
             }
             """);
@@ -525,7 +525,7 @@ public class TypeCheckerTests
             }
 
             pure ProcessOrder(order: String): String {
-              let validated = ValidateOrder(order);
+              let validated = ValidateOrder(order)
             }
             """);
 
@@ -544,7 +544,7 @@ public class TypeCheckerTests
             extern Sha256(data: Bytes): Bytes
 
             pure Digest(data: Bytes): Bytes {
-              let hashed = Sha256(data);
+              let hashed = Sha256(data)
             }
             """);
 
@@ -563,7 +563,7 @@ public class TypeCheckerTests
             module Test.Module
 
             pure Process(data: String): String {
-              let result = Missing(data);
+              let result = Missing(data)
             }
             """);
 
@@ -590,7 +590,7 @@ public class TypeCheckerTests
             pure ProcessOrder(order: String): String
               rejects OrderError
             {
-              let validated = ValidateOrder(order);
+              let validated = ValidateOrder(order)
             }
             """);
 
@@ -621,7 +621,7 @@ public class TypeCheckerTests
             pure ProcessOrder(amount: Integer): String
               rejects OrderError
             {
-              let result = ChargePayment(amount);
+              let result = ChargePayment(amount)
             }
             """);
 
@@ -655,7 +655,7 @@ public class TypeCheckerTests
             {
               let result = match ChargePayment(amount) {
                 _ => "ok"
-              };
+              }
             }
             """);
 
@@ -683,7 +683,7 @@ public class TypeCheckerTests
             }
 
             pure ProcessOrders(orders: String): String {
-              return orders.map(o => ValidateOrder(o));
+              return orders.map(o => ValidateOrder(o))
             }
             """);
 
@@ -702,7 +702,7 @@ public class TypeCheckerTests
             }
 
             pure ProcessOrder(name: String): String {
-              let formatted = FormatName(name);
+              let formatted = FormatName(name)
             }
             """);
 
@@ -732,7 +732,7 @@ public class TypeCheckerTests
             pure ProcessOrders(orders: String): String {
               return orders.map(o => match ValidateOrder(o) {
                 _ => ""
-              });
+              })
             }
             """);
 
@@ -761,8 +761,8 @@ public class TypeCheckerTests
             pure ProcessOrder(a: String, b: String): String {
               let handled = match ValidateOrder(a) {
                 _ => "ok"
-              };
-              let unhandled = ValidateOrder(b);
+              }
+              let unhandled = ValidateOrder(b)
             }
             """);
 
@@ -800,8 +800,8 @@ public class TypeCheckerTests
             {
               let handled = match Charge(a) {
                 _ => "ok"
-              };
-              let unhandled = Charge(b);
+              }
+              let unhandled = Charge(b)
             }
             """);
 
@@ -830,7 +830,7 @@ public class TypeCheckerTests
             }
 
             pure Caller(x: Integer): Integer {
-              let y = if (x > 0) { Risky(x) } else { 0 };
+              let y = x > 0 ? Risky(x) : 0
             }
             """);
 
@@ -856,7 +856,7 @@ public class TypeCheckerTests
             }
 
             pure Caller(x: Integer): Integer {
-              let items = [Risky(x)];
+              let items = [Risky(x)]
             }
             """);
 
@@ -873,7 +873,7 @@ public class TypeCheckerTests
             module Test.With
             shape Order { Total: Decimal }
             pure Fn(orders: List<Order>): List<Order> {
-              return orders.map(o => Order { Total: 0.0 } with { BogusField: 1 });
+              return orders.map(o => Order { Total: 0.0 } with { BogusField: 1 })
             }
             """);
         Assert.Contains(diagnostics, d =>
@@ -1026,7 +1026,7 @@ public class TypeCheckerTests
               Nested: List<Map<String, List<Integer>>>
             }
             pure Parse(raw: String): Result<Integer, ParseError> {
-              return Result.Ok(1);
+              return Result.Ok(1)
             }
             """);
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.GenericArityMismatch);
@@ -1165,7 +1165,7 @@ public class TypeCheckerTests
             module Test.Suggest
             shape Order { Total: Decimal }
             pure Use(o: Ordr): Decimal {
-              return 0.0;
+              return 0.0
             }
             """);
         var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
@@ -1210,7 +1210,7 @@ public class TypeCheckerTests
             module Test.With
             shape Point { X: Integer }
             pure Bump(p: Point): Boolean {
-              return (Point { X: 1 } with { BadField: 2 }) == p;
+              return (Point { X: 1 } with { BadField: 2 }) == p
             }
             """);
         var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
@@ -1226,7 +1226,7 @@ public class TypeCheckerTests
             module Test.With
             shape Point { X: Integer }
             pure Bumps(p: Point): List<Point> {
-              return [Point { X: 1 } with { BadField: 2 }];
+              return [Point { X: 1 } with { BadField: 2 }]
             }
             """);
         var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
@@ -1241,7 +1241,7 @@ public class TypeCheckerTests
             shape Point { X: Integer }
             shape Wrapper { Inner: Point }
             pure Wrap(p: Point): Wrapper {
-              return Wrapper { Inner: Point { X: 1 } with { BadField: 2 } };
+              return Wrapper { Inner: Point { X: 1 } with { BadField: 2 } }
             }
             """);
         var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
@@ -1257,9 +1257,9 @@ public class TypeCheckerTests
             shape Point { X: Integer }
             pure Pick(k: Kind, p: Point): Point {
               return match k {
-                Simple => { return Point { X: 1 } with { BadField: 2 }; }
+                Simple => { return Point { X: 1 } with { BadField: 2 } }
                 Fancy  => p
-              };
+              }
             }
             """);
         var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
@@ -1273,7 +1273,7 @@ public class TypeCheckerTests
             module Test.With
             shape Point { X: Integer }
             pure Bump(p: Point): Boolean {
-              return (Point { X: 1 } with { Bad1: 2 }) == (Point { X: 2 } with { Bad2: 3 });
+              return (Point { X: 1 } with { Bad1: 2 }) == (Point { X: 2 } with { Bad2: 3 })
             }
             """);
         var errors = diagnostics.Where(d => d.Code == DiagnosticCodes.InvalidFieldAccess).ToList();
@@ -1288,9 +1288,9 @@ public class TypeCheckerTests
 
     [Theory]
     [InlineData("trait Holder {\n  V: Subject\n}", 4, 6)]
-    [InlineData("pure Use(): Integer {\n  let v: Subject = 1;\n  return 1;\n}", 4, 10)]
-    [InlineData("pure Use(): Integer {\n  let v = Subject { Amount: 1 };\n  return 1;\n}", 4, 11)]
-    [InlineData("pure Use(n: Integer): Integer\n  verify \"p\" forall (s: Subject) {\n    (1) == 1\n  }\n{\n  return n;\n}", 4, 25)]
+    [InlineData("pure Use(): Integer {\n  let v: Subject = 1\n  return 1\n}", 4, 10)]
+    [InlineData("pure Use(): Integer {\n  let v = Subject { Amount: 1 }\n  return 1\n}", 4, 11)]
+    [InlineData("pure Use(n: Integer): Integer\n  verify \"p\" forall (s: Subject) {\n    (1) == 1\n  }\n{\n  return n\n}", 4, 25)]
     [InlineData("union S {\n  A\n}\n\nshape Door {\n  Status: S\n\n  transitions on Status {\n    Go(s: Subject) {\n      A => A\n    }\n  }\n}", 11, 11)]
     public void AnUndeclaredNameInAnyTypePosition_IsUndefinedType(string body, int line, int column)
     {
@@ -1305,8 +1305,8 @@ public class TypeCheckerTests
     [InlineData("shape Holder {\n  V: Subject\n}")]
     [InlineData("shape Holder {\n  V: List<Subject>\n}")]
     [InlineData("type Holder: Subject")]
-    [InlineData("pure Use(v: Subject): Integer {\n  return 1;\n}")]
-    [InlineData("pure Use(): Integer {\n  let v = Subject { Amount: 1 };\n  return 1;\n}")]
+    [InlineData("pure Use(v: Subject): Integer {\n  return 1\n}")]
+    [InlineData("pure Use(): Integer {\n  let v = Subject { Amount: 1 }\n  return 1\n}")]
     public void ATagInATypePosition_IsRefused(string body)
     {
         var diagnostics = CheckParsed("module Test.Positions\n\ntag Subject\n\n" + body);
@@ -1376,7 +1376,7 @@ public class TypeCheckerTests
             }
 
             pure Use(): Status {
-              return Status.Draft { Note: "x" };
+              return Status.Draft { Note: "x" }
             }
             """);
 
@@ -1395,8 +1395,8 @@ public class TypeCheckerTests
 
 
             pure Use(): Integer {
-              let v = Subject { Amount: 1 };
-              return 1;
+              let v = Subject { Amount: 1 }
+              return 1
             }
             """);
 
@@ -1421,8 +1421,8 @@ public class TypeCheckerTests
             module Test.Construct
 
             pure Use(): Integer {
-              let v = {{construction}};
-              return 1;
+              let v = {{construction}}
+              return 1
             }
             """);
 
@@ -1443,8 +1443,8 @@ public class TypeCheckerTests
             module Test.Construct
 
             pure Use(): Integer {
-              let v = {{construction}};
-              return 1;
+              let v = {{construction}}
+              return 1
             }
             """);
 
@@ -1464,8 +1464,8 @@ public class TypeCheckerTests
             }
 
             pure Use(): Integer {
-              let v = Pair { A: 1 };
-              return 1;
+              let v = Pair { A: 1 }
+              return 1
             }
             """);
 
@@ -1495,11 +1495,11 @@ public class TypeCheckerTests
               let a = match p {
                 Point { X: 0 } => 1
                 _ => 0
-              };
+              }
               return match w {
                 Pt(Point { X: x }) => x
                 _ => a
-              };
+              }
             }
             """);
 
@@ -1523,7 +1523,7 @@ public class TypeCheckerTests
             }
 
             pure Use(): Change {
-              return {{variant}} { Days: 3 };
+              return {{variant}} { Days: 3 }
             }
             """);
 
@@ -1553,7 +1553,7 @@ public class TypeCheckerTests
     }
 
     [Theory]
-    [InlineData("pure Use(n: Integer): Integer rejects Integer {\n  return n;\n}")]
+    [InlineData("pure Use(n: Integer): Integer rejects Integer {\n  return n\n}")]
     [InlineData("shape P {\n  Amount: Integer\n\n  transitions {\n    init { Amount: 0 }\n\n    Ev {\n      Tick: _ => unchanged\n        check true rejects Integer.A\n    }\n  }\n}\n\nunion Ev {\n  Tick(Amount: Integer)\n}")]
     public void RejectingABuiltInThatIsNotAnError_IsRefused(string body)
     {
@@ -1572,7 +1572,7 @@ public class TypeCheckerTests
               using [Moment]
               verify "ok" { ("ok", Moment: "2026-01-20T00:00:00Z") == "ok" }
             {
-              return moment;
+              return moment
             }
             """)]);
         var capError = Assert.Single(capCollision.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
@@ -1586,7 +1586,7 @@ public class TypeCheckerTests
             pure Echo(reason: String, reason: String): String
               verify "ok" { ("ok", "ok") == "ok" }
             {
-              return reason;
+              return reason
             }
             """)]);
         var dupError = Assert.Single(repeated.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
@@ -1631,7 +1631,7 @@ public class TypeCheckerTests
               using [Moment]
               verify "ok" { ("ok", Moment: "2026-01-20T00:00:00Z") == "ok" }
             {
-              return text;
+              return text
             }
             """)]);
         Assert.Empty(clean.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));

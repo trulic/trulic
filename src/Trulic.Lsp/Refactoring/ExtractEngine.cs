@@ -304,7 +304,7 @@ public static class ExtractEngine
         var functionText =
             $"{kind} {newFunctionName}({paramList}): {returnType}{usingLine}{lineBreak}" +
             $"{{{lineBreak}" +
-            $"  return {selectedText};{lineBreak}" +
+            $"  return {selectedText}{lineBreak}" +
             "}";
 
         var callText = $"{newFunctionName}({string.Join(", ", freeVariables)})";

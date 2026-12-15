@@ -913,13 +913,6 @@ public static class NumericNarrowingAnalyzer
         if (block.Result is null)
             return;
 
-        if (UnwrapExpr(block.Result) is BoundMatch trailingMatch
-            && BodyFlow.IsStatementShaped(trailingMatch))
-        {
-            WalkMatchReturns(trailingMatch, returnType, isReturnPosition, ctx);
-            return;
-        }
-
         if (isReturnPosition)
             CheckValue(block.Result, returnType, ctx);
     }
@@ -1871,7 +1864,7 @@ public static class NumericNarrowingAnalyzer
         {
             case null:
                 yield break;
-            case ConditionalExpressionSyntax conditional:
+            case TernaryExpressionSyntax conditional:
                 foreach (var leaf in BranchLeaves(conditional.ThenBranch)) yield return leaf;
                 foreach (var leaf in BranchLeaves(conditional.ElseBranch)) yield return leaf;
                 yield break;
@@ -1884,9 +1877,6 @@ public static class NumericNarrowingAnalyzer
                 foreach (var row in table.Rows)
                     foreach (var leaf in BranchLeaves(row.Result))
                         yield return leaf;
-                yield break;
-            case BlockSyntax { TrailingExpr: { } result }:
-                foreach (var leaf in BranchLeaves(result)) yield return leaf;
                 yield break;
             case BlockSyntax:
                 yield break;
@@ -2114,7 +2104,6 @@ public static class NumericNarrowingAnalyzer
         };
         var kind = disagreement.Branch switch
         {
-            IfExpressionSyntax => "`if`",
             TernaryExpressionSyntax => "`? :`",
             MatchExpressionSyntax => "`match`",
             TableExpressionSyntax => "`table`",

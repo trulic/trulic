@@ -46,8 +46,8 @@
     | "private"→storage.modifier.trulic  "pure"→storage.type.function.trulic  "CourierAt"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "id"→variable.parameter.trulic  ": "→meta.function.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "distanceKm"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "free"→variable.parameter.trulic  ": "→meta.function.trulic  "Boolean"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Courier"→entity.name.type.custom.trulic
  28 | {
     | "{"→-
- 29 |   return Courier { Id: id, DistanceKm: distanceKm, Free: free };
-    | "return"→keyword.control.trulic  "Courier"→entity.name.type.custom.trulic  " { "→-  "Id"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " id, "→-  "DistanceKm"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " distanceKm, "→-  "Free"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " free }"→-  ";"→punctuation.terminator.statement.trulic
+ 29 |   return Courier { Id: id, DistanceKm: distanceKm, Free: free }
+    | "return"→keyword.control.trulic  "Courier"→entity.name.type.custom.trulic  " { "→-  "Id"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " id, "→-  "DistanceKm"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " distanceKm, "→-  "Free"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " free }"→-
  30 | }
     | "}"→-
  32 | /// The nearest free courier within the radius; of two equally near, the one
@@ -88,16 +88,16 @@
     | "}"→punctuation.section.block.end.trulic
  50 | {
     | "{"→-
- 51 |   let candidates = couriers.filter(c => c.Free && c.DistanceKm <= radiusKm);
-    | "let"→keyword.other.trulic  " candidates "→-  "="→keyword.operator.assignment.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "filter"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "Free"→variable.other.member.trulic  "&&"→keyword.operator.logical.trulic  " c"→-  "."→punctuation.accessor.trulic  "DistanceKm"→variable.other.member.trulic  "<="→keyword.operator.comparison.trulic  " radiusKm)"→-  ";"→punctuation.terminator.statement.trulic
+ 51 |   let candidates = couriers.filter(c => c.Free && c.DistanceKm <= radiusKm)
+    | "let"→keyword.other.trulic  " candidates "→-  "="→keyword.operator.assignment.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "filter"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "Free"→variable.other.member.trulic  "&&"→keyword.operator.logical.trulic  " c"→-  "."→punctuation.accessor.trulic  "DistanceKm"→variable.other.member.trulic  "<="→keyword.operator.comparison.trulic  " radiusKm)"→-
  52 |   return match candidates.min(c => c.DistanceKm) {
     | "return"→keyword.control.trulic  "match"→keyword.control.trulic  " candidates"→-  "."→punctuation.accessor.trulic  "min"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "DistanceKm"→variable.other.member.trulic  ") {"→-
  53 |     Some(c) => Dispatch.Assigned(c.Id)
     | "Some"→constant.language.option.trulic  "(c) "→-  "=>"→keyword.operator.arrow.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Assigned"→variable.other.member.trulic  "(c"→-  "."→punctuation.accessor.trulic  "Id"→variable.other.member.trulic  ")"→-
  54 |     None => Dispatch.Unassigned
     | "None"→constant.language.option.trulic  "=>"→keyword.operator.arrow.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Unassigned"→variable.other.member.trulic
- 55 |   };
-    | "  }"→-  ";"→punctuation.terminator.statement.trulic
+ 55 |   }
+    | "  }"→-
  56 | }
     | "}"→-
  58 | /// A queued job goes to the first free courier in queue order, however far.
@@ -130,8 +130,8 @@
     | "Some"→constant.language.option.trulic  "(c) "→-  "=>"→keyword.operator.arrow.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Assigned"→variable.other.member.trulic  "(c"→-  "."→punctuation.accessor.trulic  "Id"→variable.other.member.trulic  ")"→-
  72 |     None => Dispatch.Unassigned
     | "None"→constant.language.option.trulic  "=>"→keyword.operator.arrow.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Unassigned"→variable.other.member.trulic
- 73 |   };
-    | "  }"→-  ";"→punctuation.terminator.statement.trulic
+ 73 |   }
+    | "  }"→-
  74 | }
     | "}"→-
  76 | /// The ids of the couriers, nearest first, for the dispatcher's screen.
@@ -146,8 +146,8 @@
     | "}"→punctuation.section.block.end.trulic
  81 | {
     | "{"→-
- 82 |   return couriers.sort(c => c.DistanceKm).map(c => c.Id);
-    | "return"→keyword.control.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "sort"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "DistanceKm"→variable.other.member.trulic  ")"→-  "."→punctuation.accessor.trulic  "map"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "Id"→variable.other.member.trulic  ")"→-  ";"→punctuation.terminator.statement.trulic
+ 82 |   return couriers.sort(c => c.DistanceKm).map(c => c.Id)
+    | "return"→keyword.control.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "sort"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "DistanceKm"→variable.other.member.trulic  ")"→-  "."→punctuation.accessor.trulic  "map"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "Id"→variable.other.member.trulic  ")"→-
  83 | }
     | "}"→-
  85 | /// The room left in a van after loading the parcels in list order. A parcel
@@ -184,8 +184,8 @@
     | "}"→punctuation.section.block.end.trulic
 101 | {
     | "{"→-
-102 |   return parcelsKg.fold(capacityKg, room => kg => if (kg <= room) { room - kg } else { room });
-    | "return"→keyword.control.trulic  " parcelsKg"→-  "."→punctuation.accessor.trulic  "fold"→variable.other.member.trulic  "(capacityKg, room "→-  "=>"→keyword.operator.arrow.trulic  " kg "→-  "=>"→keyword.operator.arrow.trulic  "if"→keyword.control.trulic  " (kg "→-  "<="→keyword.operator.comparison.trulic  " room) { room "→-  "-"→keyword.operator.arithmetic.trulic  " kg } "→-  "else"→keyword.control.trulic  " { room })"→-  ";"→punctuation.terminator.statement.trulic
+102 |   return parcelsKg.fold(capacityKg, room => kg => kg <= room ? room - kg : room)
+    | "return"→keyword.control.trulic  " parcelsKg"→-  "."→punctuation.accessor.trulic  "fold"→variable.other.member.trulic  "(capacityKg, room "→-  "=>"→keyword.operator.arrow.trulic  " kg "→-  "=>"→keyword.operator.arrow.trulic  " kg "→-  "<="→keyword.operator.comparison.trulic  " room "→-  "?"→keyword.operator.ternary.trulic  " room "→-  "-"→keyword.operator.arithmetic.trulic  " kg "→-  ":"→punctuation.separator.keyvalue.trulic  " room)"→-
 103 | }
     | "}"→-
 105 | /// Whether the zone is staffed: some courier is free, and every courier is
@@ -220,8 +220,8 @@
     | "}"→punctuation.section.block.end.trulic
 120 | {
     | "{"→-
-121 |   return couriers.any(c => c.Free) && couriers.all(c => c.DistanceKm <= radiusKm);
-    | "return"→keyword.control.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "any"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "Free"→variable.other.member.trulic  ") "→-  "&&"→keyword.operator.logical.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "all"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "DistanceKm"→variable.other.member.trulic  "<="→keyword.operator.comparison.trulic  " radiusKm)"→-  ";"→punctuation.terminator.statement.trulic
+121 |   return couriers.any(c => c.Free) && couriers.all(c => c.DistanceKm <= radiusKm)
+    | "return"→keyword.control.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "any"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "Free"→variable.other.member.trulic  ") "→-  "&&"→keyword.operator.logical.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "all"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "DistanceKm"→variable.other.member.trulic  "<="→keyword.operator.comparison.trulic  " radiusKm)"→-
 122 | }
     | "}"→-
 124 | /// Whether more than half the fleet is free.
@@ -242,7 +242,7 @@
     | "}"→punctuation.section.block.end.trulic
 132 | {
     | "{"→-
-133 |   return couriers.count(c => c.Free) * 2 > couriers.Length;
-    | "return"→keyword.control.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "count"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "Free"→variable.other.member.trulic  ") "→-  "*"→keyword.operator.arithmetic.trulic  "2"→constant.numeric.decimal.trulic  ">"→keyword.operator.comparison.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
+133 |   return couriers.count(c => c.Free) * 2 > couriers.Length
+    | "return"→keyword.control.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "count"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "Free"→variable.other.member.trulic  ") "→-  "*"→keyword.operator.arithmetic.trulic  "2"→constant.numeric.decimal.trulic  ">"→keyword.operator.comparison.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic
 134 | }
     | "}"→-

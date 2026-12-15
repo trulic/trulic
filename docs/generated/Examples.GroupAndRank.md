@@ -175,8 +175,8 @@ sharing one key order.
 
 ```trulic
 {
-    let counting = rows.filter(r => Counts(r));
-    return counting.fold(Map<String, Integer> { }, acc => r => Accumulate(acc, r));
+    let counting = rows.filter(r => Counts(r))
+    return counting.fold(Map<String, Integer> { }, acc => r => Accumulate(acc, r))
 }
 ```
 
@@ -216,8 +216,8 @@ than there are yields everything rather than a defect.
 
 ```trulic
 {
-    let totals = Totals(rows);
-    return totals.Keys.sort(k => TotalFor(totals, k)).Reverse.take(n);
+    let totals = Totals(rows)
+    return totals.Keys.sort(k => TotalFor(totals, k)).Reverse.take(n)
 }
 ```
 

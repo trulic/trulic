@@ -28,8 +28,8 @@
    | "}"→punctuation.section.block.end.trulic
 17 | {
    | "{"→-
-18 |   return code.startsWith("INT-") && code.endsWith("-SE");
-   | "return"→keyword.control.trulic  " code"→-  "."→punctuation.accessor.trulic  "startsWith"→variable.other.member.trulic  "("→-  "\""→punctuation.definition.string.begin.trulic  "INT-"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→-  "&&"→keyword.operator.logical.trulic  " code"→-  "."→punctuation.accessor.trulic  "endsWith"→variable.other.member.trulic  "("→-  "\""→punctuation.definition.string.begin.trulic  "-SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→-  ";"→punctuation.terminator.statement.trulic
+18 |   return code.startsWith("INT-") && code.endsWith("-SE")
+   | "return"→keyword.control.trulic  " code"→-  "."→punctuation.accessor.trulic  "startsWith"→variable.other.member.trulic  "("→-  "\""→punctuation.definition.string.begin.trulic  "INT-"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→-  "&&"→keyword.operator.logical.trulic  " code"→-  "."→punctuation.accessor.trulic  "endsWith"→variable.other.member.trulic  "("→-  "\""→punctuation.definition.string.begin.trulic  "-SE"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→-
 19 | }
    | "}"→-
 21 | /// The two-code-point country field at the start of a dispatch code.
@@ -44,8 +44,8 @@
    | "}"→punctuation.section.block.end.trulic
 26 | {
    | "{"→-
-27 |   return code.slice(0, 2);
-   | "return"→keyword.control.trulic  " code"→-  "."→punctuation.accessor.trulic  "slice"→variable.other.member.trulic  "("→-  "0"→constant.numeric.decimal.trulic  ", "→-  "2"→constant.numeric.decimal.trulic  ")"→-  ";"→punctuation.terminator.statement.trulic
+27 |   return code.slice(0, 2)
+   | "return"→keyword.control.trulic  " code"→-  "."→punctuation.accessor.trulic  "slice"→variable.other.member.trulic  "("→-  "0"→constant.numeric.decimal.trulic  ", "→-  "2"→constant.numeric.decimal.trulic  ")"→-
 28 | }
    | "}"→-
 30 | /// The final tag, when the route has any tags.
@@ -66,8 +66,8 @@
    | "}"→punctuation.section.block.end.trulic
 38 | {
    | "{"→-
-39 |   return tags.Last;
-   | "return"→keyword.control.trulic  " tags"→-  "."→punctuation.accessor.trulic  "Last"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
+39 |   return tags.Last
+   | "return"→keyword.control.trulic  " tags"→-  "."→punctuation.accessor.trulic  "Last"→variable.other.member.trulic
 40 | }
    | "}"→-
 42 | /// The first occurrence of each tag, in the author's order.
@@ -82,8 +82,8 @@
    | "}"→punctuation.section.block.end.trulic
 47 | {
    | "{"→-
-48 |   return tags.Distinct;
-   | "return"→keyword.control.trulic  " tags"→-  "."→punctuation.accessor.trulic  "Distinct"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
+48 |   return tags.Distinct
+   | "return"→keyword.control.trulic  " tags"→-  "."→punctuation.accessor.trulic  "Distinct"→variable.other.member.trulic
 49 | }
    | "}"→-
 51 | /// All tags from ordered batches, with one list level removed.
@@ -98,8 +98,8 @@
    | "}"→punctuation.section.block.end.trulic
 56 | {
    | "{"→-
-57 |   return batches.Flatten;
-   | "return"→keyword.control.trulic  " batches"→-  "."→punctuation.accessor.trulic  "Flatten"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
+57 |   return batches.Flatten
+   | "return"→keyword.control.trulic  " batches"→-  "."→punctuation.accessor.trulic  "Flatten"→variable.other.member.trulic
 58 | }
    | "}"→-
 60 | /// Routing overrides without one destination.
@@ -120,7 +120,7 @@
    | "}"→punctuation.section.block.end.trulic
 68 | {
    | "{"→-
-69 |   return routes.remove(destination);
-   | "return"→keyword.control.trulic  " routes"→-  "."→punctuation.accessor.trulic  "remove"→variable.other.member.trulic  "(destination)"→-  ";"→punctuation.terminator.statement.trulic
+69 |   return routes.remove(destination)
+   | "return"→keyword.control.trulic  " routes"→-  "."→punctuation.accessor.trulic  "remove"→variable.other.member.trulic  "(destination)"→-
 70 | }
    | "}"→-

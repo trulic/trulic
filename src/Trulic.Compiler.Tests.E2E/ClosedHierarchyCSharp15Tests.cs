@@ -62,7 +62,7 @@ public sealed class ClosedHierarchyCSharp15Tests
           return match status {
             Pending => "pending"
             Dispatched(carrier) => "dispatched:" + carrier
-          };
+          }
         }
         """;
 
@@ -107,7 +107,7 @@ public sealed class ClosedHierarchyCSharp15Tests
             Pending => "pending"
             Dispatched(carrier) => "dispatched:" + carrier
             Delivered(proof) => "delivered:" + proof
-          };
+          }
         }
         """;
 

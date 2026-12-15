@@ -153,7 +153,7 @@ public class DocumentationMarkdownBenchmarks
                 /// Computes per REQ-{{i}} and GH-{{300 + i}}; supersedes SPEC-{{i + 1}}.
                 pure Compute{{i}}(n: Integer): Integer
                 {
-                  return n + n;
+                  return n + n
                 }
                 """;
             modules.Add(TrulicParser.Parse(source));
@@ -191,7 +191,7 @@ public class DocumentationMarkdownBenchmarks
                     (1) == 2
                   }
                 {
-                  return n + n;
+                  return n + n
                 }
                 """;
             modules.Add(TrulicParser.Parse(source));

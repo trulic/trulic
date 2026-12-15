@@ -57,7 +57,7 @@ pure Classify(x: Decimal): String {
   return table (x) {
     (< 100.0) => ""lo""
     (>= 100.0) => ""hi""
-  };
+  }
 }
 ");
         var coverage = Coverage(results);
@@ -92,7 +92,7 @@ pure Gap(x: Decimal): String {
   return table (x) {
     (< 100.0) => ""lo""
     (>= 150.0) => ""hi""
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -125,7 +125,7 @@ pure Shadow(x: Integer): String {
     (>= 5) => ""a""
     (>= 10) => ""b""
     (_) => ""c""
-  };
+  }
 }
 ");
         // The wildcard makes coverage total.
@@ -162,7 +162,7 @@ module Test.Tables
 pure OpenLow(x: Rational): String {
   return table (x) {
     (>= 100) => ""hi""
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -195,7 +195,7 @@ pure Route(s: Status, x: Integer): String {
   return table (s, x) {
     (Active, >= 100) => ""a""
     (Inactive, >= 100) => ""b""
-  };
+  }
 }
 ");
         // A union column is unencodable and there is no all-wildcard catch-all,
@@ -226,7 +226,7 @@ pure Ship(zip: String, sub: Decimal): Decimal {
     (""10001"", >= 100.00) => 0.00
     (""10001"", _) => 8.00
     (_, _) => 10.00
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -253,7 +253,7 @@ pure Flag(a: Boolean): Integer {
   return table (a) {
     (true) => 1
     (false) => 0
-  };
+  }
 }
 ");
         Assert.DoesNotContain(subjects, s => s.Claim == ModuleVcClaim.DecisionTableCoverage);
@@ -276,7 +276,7 @@ pure Neg(x: Integer): String {
   return table (x) {
     (-10) => ""neg""
     (_) => ""rest""
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -302,7 +302,7 @@ type Score: Integer check value >= -50 rejects TooLow(""lo"") check value <= 50 
 pure Grade(x: Score): String {
   return table (x) {
     (>= 0) => ""ok""
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -334,7 +334,7 @@ type PositiveInt: Integer check value > 0 rejects NonPositive(""must be > 0"")
 pure Tier(x: PositiveInt): String {
   return table (x) {
     (>= 1) => ""ok""
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -354,7 +354,7 @@ pure Tier(x: PositiveInt): String {
   return table (x) {
     (< 10) => ""lo""
     (>= 20) => ""hi""
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -381,7 +381,7 @@ pure Tier(x: PositiveInt): String {
   return table (x) {
     (>= 1) => ""a""
     (>= 10) => ""b""
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -410,7 +410,7 @@ type Pct: Integer check value >= 0 rejects TooSmall(""neg"") check value <= 100 
 pure Grade(x: Pct): String {
   return table (x) {
     (>= 50) => ""hi""
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -436,7 +436,7 @@ pure Hole(x: Integer): String {
   return table (x) {
     (> 100) => ""hi""
     (< 100) => ""lo""
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -465,7 +465,7 @@ pure Grid(x: Rational, y: Rational): String {
   return table (x, y) {
     (< 0, _) => ""neg""
     (> 0, _) => ""pos""
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -493,7 +493,7 @@ pure Guarded(x: Integer): Integer
     (>= 150) => false
   }) rejects Bad(""gap"")
 {
-  return x;
+  return x
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -549,7 +549,7 @@ pure Handle(e: Failure): String {
       (< 0) => ""neg""
       (>= 0) => ""nonneg""
     },
-  };
+  }
 }
 ");
         // `amount` types Integer from the error variant's payload, so the table
@@ -573,7 +573,7 @@ pure Handle(e: Failure): String {
     Bad(amount) => table (amount) {
       (< 0) => ""neg""
     },
-  };
+  }
 }
 ");
         // Integer payload bounds make the nonnegative uncovered region finite.
@@ -599,7 +599,7 @@ pure Handle(e: Ev): String {
       (< 0) => ""neg""
       (>= 0) => ""nonneg""
     },
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -626,7 +626,7 @@ pure Handle(f: ExternFault): String {
       (""timeout"") => ""t""
       (_) => ""other""
     },
-  };
+  }
 }
 ");
         // `d` types String from the built-in's payload, so the table encodes:
@@ -659,7 +659,7 @@ pure Handle(f: ExternFault): String {
       (""timeout"") => ""dead""
       (_) => ""other""
     },
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -690,7 +690,7 @@ pure Handle(f: ExternFault): String {
     Unexpected { Extern: ex, ExceptionType: t, Detail: d } => table (d) {
       (""timeout"") => ""t""
     },
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -725,7 +725,7 @@ pure Handle(e: Failure): String {
       (< 0) => ""neg""
       (>= 0) => ""nonneg""
     },
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -746,13 +746,13 @@ pure Handle(e: Failure): String {
 module Test.Tables
 
 pure Grade(x: Integer): String {
-  let s = x;
+  let s = x
   if (x > 0) {
     return table (s) {
       (> 0) => ""pos""
-    };
+    }
   }
-  return ""nonpos"";
+  return ""nonpos""
 }
 ");
         // On the `x > 0` branch `s == x > 0`, so `(> 0)` covers the whole
@@ -769,14 +769,14 @@ pure Grade(x: Integer): String {
 module Test.Tables
 
 pure Grade(x: Integer): String {
-  let s = x;
-  let t = s;
+  let s = x
+  let t = s
   if (x > 0) {
     return table (t) {
       (> 0) => ""pos""
-    };
+    }
   }
-  return ""nonpos"";
+  return ""nonpos""
 }
 ");
         // t ↦ s ↦ x: the chain resolves to root `x`, so the `x > 0` guard still
@@ -792,13 +792,13 @@ pure Grade(x: Integer): String {
 module Test.Tables
 
 pure Grade(x: Rational): String {
-  let s = x + 1;
+  let s = x + 1
   if (x > 0) {
     return table (s) {
       (> 1) => ""pos""
-    };
+    }
   }
-  return ""nonpos"";
+  return ""nonpos""
 }
 ");
         // `let s = x + 1` is an ARITHMETIC alias. The solver-side defining equality
@@ -817,13 +817,13 @@ pure Grade(x: Rational): String {
 module Test.Tables
 
 pure Grade(x: Rational, flag: Boolean): String {
-  let s = x;
+  let s = x
   if (flag) {
     return table (s) {
       (> 0) => ""pos""
-    };
+    }
   }
-  return ""nonpos"";
+  return ""nonpos""
 }
 ");
         // The `if flag` guard is unrelated to column `s` (aliasing `x`), so it is
@@ -842,11 +842,11 @@ pure Grade(x: Rational, flag: Boolean): String {
 module Test.Tables
 
 pure Grade(x: Integer): Integer {
-  let s = x;
+  let s = x
   return table (s, x) {
     (< 0, >= 0) => 1
     (_, _) => 0
-  };
+  }
 }
 ");
         // SILENT-PASS: `s` and `x` are the same value (`let s = x`), so the
@@ -869,14 +869,14 @@ shape Order {
 }
 
 pure Fee(order: Order): String {
-  let amount = order.Amount;
+  let amount = order.Amount
   if (order.Amount < 100 || order.Amount >= 150) {
     return table (amount) {
       (< 100) => ""lo""
       (>= 150) => ""hi""
-    };
+    }
   }
-  return ""mid"";
+  return ""mid""
 }
 ");
         // False-Failed: the alias is a PROJECTION (`order.Amount`); dropping the
@@ -895,16 +895,16 @@ pure Fee(order: Order): String {
         var results = RunResults(@"
 module Test.Tables
 
-pure Id(n: Integer): Integer { return n; }
+pure Id(n: Integer): Integer { return n }
 
 pure Grade(x: Integer): Integer {
-  let s = Id(x);
+  let s = Id(x)
   if (s > 0) {
     return table (s) {
       (> 0) => 1
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // The initializer `Id(x)` is a call, and the tier now inlines a
@@ -929,16 +929,16 @@ pure Grade(x: Integer): Integer {
         var results = RunResults(@"
 module Test.Tables
 
-pure Loop(n: Integer): Integer { return Loop(n); }
+pure Loop(n: Integer): Integer { return Loop(n) }
 
 pure Grade(x: Integer): Integer {
-  let s = Loop(x);
+  let s = Loop(x)
   if (s > 0) {
     return table (s) {
       (> 0) => 1
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -957,13 +957,13 @@ pure Grade(x: Integer): Integer {
 module Test.Tables
 
 pure Fee(i: Integer, d: Decimal): Decimal {
-  let s = i + d;
+  let s = i + d
   if (i >= 5 && d >= 5.0) {
     return table (s) {
       (>= 10.0) => 1.0
-    };
+    }
   }
-  return 0.0;
+  return 0.0
 }
 ");
         // The Rational sum uses Real; retaining its defining equality lets
@@ -979,13 +979,13 @@ pure Fee(i: Integer, d: Decimal): Decimal {
 module Test.Tables
 
 pure Fee(i: Integer, j: Integer): Integer {
-  let s = i + j;
+  let s = i + j
   if (i >= 5 && j >= 5) {
     return table (s) {
       (>= 10) => 1
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // Control: pure-Integer arithmetic stays Integer; `s == i + j`, `i,j >= 5`
@@ -1003,10 +1003,10 @@ module Test.Tables
 type PositiveInt: Rational check value > 0 rejects NonPositive(""np"")
 
 pure Grade(x: PositiveInt): Integer {
-  let s = x + 1;
+  let s = x + 1
   return table (s) {
     (> 1) => 1
-  };
+  }
 }
 ");
         // The non-column binding `x: PositiveInt` is minted at its BASE
@@ -1029,9 +1029,9 @@ pure Pick(items: List<Integer>, x: Integer): Integer {
   if (items.Length < 0) {
     return table (x) {
       (> 0) => 1
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // `items.Length >= 0` is a domain axiom the encoder records for the
@@ -1055,9 +1055,9 @@ pure Pick(items: List<Integer>, x: Integer): Integer {
   if (items.Length > 0) {
     return table (x) {
       (> 0) => 1
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // Control: `items.Length > 0` is satisfiable under `Length >= 0`, so the
@@ -1078,11 +1078,11 @@ module Test.Tables
 type Email: String check value.contains(""@"") rejects BadEmail(""bad"")
 
 pure Route(e: Email): Integer {
-  let s = e;
+  let s = e
   return table (s) {
     (""a@b"") => 1
     (""noat"") => 2
-  };
+  }
 }
 ");
         // `e: Email` is a referenced non-column binding (`let s = e`), so its
@@ -1169,7 +1169,7 @@ pure Gap(n: Integer): Integer
     (-1) rejects Negative
   }
 {
-  return n;
+  return n
 }
 
 union St {
@@ -1220,7 +1220,7 @@ pure Twice(n: Integer): Integer
     (2) == 4
   }
 {
-  return n * 2;
+  return n * 2
 }
 
 union St {
@@ -1336,11 +1336,11 @@ shape Acct {
     Adjust(amount: Integer) {
       Open => Closed(match Status {
         Closed(cap) => {
-          let x = cap;
+          let x = cap
           return table (x) {
             (> 100) => x
             (_) => 0
-          };
+          }
         }
         Open => 0
       })
@@ -1391,13 +1391,13 @@ shape Order {
 }
 
 pure Classify(order: Order): Integer {
-  let z = order.Zone;
+  let z = order.Zone
   if (order.Zone == ""def"") {
     return table (z) {
       (""abc"") => 1
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // Under `order.Zone == ""def""` and `z == order.Zone`, the `(""abc"")` row is
@@ -1424,11 +1424,11 @@ pure Classify(order: Order): Integer {
 module Test.Tables
 
 pure Neg(x: Rational): Integer {
-  let n = -x;
+  let n = -x
   return table (n) {
     (< 0) => 1
     (>= 0) => 2
-  };
+  }
 }
 ");
         // `-x` types `n` as Integer (negation preserves the numeric base) and the
@@ -1444,11 +1444,11 @@ pure Neg(x: Rational): Integer {
 module Test.Tables
 
 pure Half(x: Integer): Integer {
-  let q = x / 2;
+  let q = x / 2
   return table (q) {
     (< 0) => 1
     (>= 0) => 2
-  };
+  }
 }
 ");
         // Exact division retains its defining equality.
@@ -1465,11 +1465,11 @@ module Test.Tables
 type Email: String check value.contains(""@"") rejects BadEmail(""bad"")
 
 pure Route(x: Integer, email: Email): Integer {
-  let unused = email;
+  let unused = email
   return table (x) {
     (< 0) => 0
     (>= 0) => 1
-  };
+  }
 }
 ");
         // The binding-relevance set is the transitive closure REACHABLE from
@@ -1488,13 +1488,13 @@ pure Route(x: Integer, email: Email): Integer {
 module Test.Tables
 
 pure Route(x: Integer, flag: Boolean): Integer {
-  if (if (flag) { x >= 0 } else { x >= 0 }) {
+  if (flag ? x >= 0 : x >= 0) {
     return table (x) {
       (< 0) => 1
       (>= 0) => 2
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // The path guard is an if-EXPRESSION `if flag { x >= 0 } else { x >= 0 }`.
@@ -1514,11 +1514,11 @@ pure Route(x: Integer, flag: Boolean): Integer {
 module Test.Tables
 
 pure Pick(): Integer {
-  let x = 42;
+  let x = 42
   return table (x) {
     (< 100) => 1
     (>= 100) => 2
-  };
+  }
 }
 ");
         // A `let`-column bound to an integer literal types as Integer (the
@@ -1545,11 +1545,11 @@ import Billing.Order
 type Amount: Integer
 
 pure Classify(o: Order): Integer {
-  let t = o.Total;
+  let t = o.Total
   return table (t) {
     (< 0) => 1
     (>= 0) => 2
-  };
+  }
 }");
         // `App` declares `type Amount: Integer` and imports `Billing.Order`,
         // whose `Total: Amount` means BILLING's `Amount: Decimal`. The bare field
@@ -1594,7 +1594,7 @@ pure Handle(x: Ev): String {
       (< 0) => ""neg""
       (>= 0) => ""nonneg""
     },
-  };
+  }
 }
 ");
         // The arm binds `x` (the payload), shadowing the match subject `x`. The
@@ -1620,7 +1620,7 @@ pure Handle(x: Ev): String {
       (< 0) => ""neg""
       (>= 0) => ""nonneg""
     },
-  };
+  }
 }
 ");
         // Control: a NON-shadowing binder (`amount`) leaves the subject `x`
@@ -1646,7 +1646,7 @@ type Capped: Integer check value >= 0 rejects Lo(""lo"") check value <= 50 + 50 
 pure Grade(x: Capped): String {
   return table (x) {
     (< 60) => ""lo""
-  };
+  }
 }
 ");
         // Domain [0,100]; `< 60` leaves [60,100] uncovered — a bounded hole.
@@ -1677,7 +1677,7 @@ pure First(x: PositiveInt): String {
   return table (x) {
     (< 0) => ""neg""
     (_) => ""rest""
-  };
+  }
 }
 ");
         // The wildcard covers everything, so coverage verifies; but row 1
@@ -1713,7 +1713,7 @@ pure Flag(b: Boolean): Integer {
     (true) => 1
     (true) => 2
     (false) => 3
-  };
+  }
 }
 ");
         // Coverage stays with the syntactic tier — this family emits no
@@ -1739,7 +1739,7 @@ pure Flag(b: Boolean): Integer {
   return table (b) {
     (true) => 1
     (false) => 0
-  };
+  }
 }
 ");
         Assert.Empty(Coverage(results));
@@ -1774,7 +1774,7 @@ pure Route(s: Status, flag: Boolean): Integer {
   return table (s, flag) {
     (Active, true) => 1
     (Inactive, false) => 0
-  };
+  }
 }
 ");
         // status is a union (unencodable) and there is no all-wildcard catch-all,
@@ -1804,7 +1804,7 @@ pure Route(s: Status, flag: Boolean): Integer {
   return table (s, flag) {
     (Active, true) => 1
     (_, _) => 0
-  };
+  }
 }
 ");
         Assert.Empty(Coverage(results));
@@ -1826,7 +1826,7 @@ pure Dup(x: Integer): String {
   return table (x, x) {
     (< 100, _) => ""lo""
     (_, >= 200) => ""hi""
-  };
+  }
 }
 ");
         // The same x is bounded to [100,200) — a bounded hole, not an open tail.
@@ -1847,7 +1847,7 @@ module Test.Tables
 pure Dup(x: Rational): String {
   return table (x, x) {
     (>= 100, _) => ""hi""
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -1874,7 +1874,7 @@ pure Route(x: T): Integer {
   return table (x) {
     (> 20) => 1
     (> 10) => 2
-  };
+  }
 }
 ");
         // Domain is [-50, 100] (value + 50.0 >= 0 ⇒ value >= -50). Coverage is
@@ -1902,7 +1902,7 @@ pure Route(x: T): Integer {
   return table (x) {
     (< 20) => 1
     (< 30) => 2
-  };
+  }
 }
 ");
         // `value + 0.0 + value <= 100` ⇒ value <= 50 (coefficient 2). Domain [0, 50],
@@ -1929,7 +1929,7 @@ pure Route(x: T): Rational {
   return table (x) {
     (< 3) => 1
     (< 5) => 2
-  };
+  }
 }
 ");
         // Only a lower affine bound (value >= -50); the domain is open above. The
@@ -1953,7 +1953,7 @@ pure Route(x: T): Integer {
   return table (x) {
     (< 3) => 1
     (< 5) => 2
-  };
+  }
 }
 ");
         // `value * 1.0 * value <= 100` bounds the domain to [-10, 10], so the gap [5, 10]
@@ -1979,9 +1979,9 @@ pure Route(z: String): Integer {
   if (z == ""abc"") {
     return table (z) {
       (""xyz"") => 1
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // The guard `z == ""abc""` binds z's hybrid id to a single value, so the
@@ -2009,7 +2009,7 @@ pure NegDec(x: Decimal): String {
   return table (x) {
     (-10) => ""neg""
     (_) => ""rest""
-  };
+  }
 }
 ");
         // The negative literal's int→real lift must not throw. Coverage is
@@ -2150,7 +2150,7 @@ union Status {
 pure Route(s: Status): Integer {
   return table (s) {
     (Active) => 1
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -2218,7 +2218,7 @@ pure Grade(n: Integer): Integer {
   return table (n) {
     (< 100) => 1
     (>= 150) => 2
-  };
+  }
 }
 
 shape Dash {
@@ -2253,7 +2253,7 @@ pure Dup(x: Integer): String {
   return table (x, x) {
     (< 0, >= 0) => ""impossible""
     (_, _) => ""rest""
-  };
+  }
 }
 ");
         // Coverage is total via the wildcard row.
@@ -2277,7 +2277,7 @@ pure Dup(x: Integer): String {
   return table (x, x) {
     (< 0, < 0) => ""neg""
     (_, _) => ""rest""
-  };
+  }
 }
 ");
         var reach = Reachability(results);
@@ -2299,7 +2299,7 @@ pure Dup(x: Integer): String {
     (>= 200, _) => ""b""
     (_, < 100) => ""c""
     (_, >= 200) => ""d""
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -2330,11 +2330,11 @@ module Test.Tables
 type PositiveInt: Integer check value > 0 rejects NonPositive(""np"")
 
 pure Shadow(x: PositiveInt): String {
-  let x = x + 1;
+  let x = x + 1
   return table (x) {
     (< 0) => ""neg""
     (>= 0) => ""rest""
-  };
+  }
 }
 ");
         // The column is Integer, so the two rows cover its whole domain.
@@ -2375,7 +2375,7 @@ pure Grade(n: Integer): Integer {
   return table (n) {
     (< 100) => 1
     (>= 150) => 2
-  };
+  }
 }
 
 shape Dash {
@@ -2418,7 +2418,7 @@ pure Put(b: Bag, i: Integer, x: Integer): Bag {
       (< 100) => 1
       (>= 150) => 2
     },
-  };
+  }
 }
 ");
         // Without descending IndexedFieldAssignment the table would be invisible
@@ -2493,7 +2493,7 @@ pure Route(s: Status): Integer {
   return table (s) {
     (_) => 1
     (Active) => 2
-  };
+  }
 }
 ");
         Assert.Empty(Coverage(results));
@@ -2521,7 +2521,7 @@ pure Shadow(x: PositiveInt, xs: List<Integer>): List<String> {
   return xs.map(x => table (x) {
     (< 0) => ""neg""
     (_) => ""rest""
-  });
+  })
 }
 ");
         // The shadowed column is un-typed, and the wildcard makes coverage
@@ -2545,7 +2545,7 @@ pure NoShadow(x: PositiveInt, xs: List<Integer>): List<String> {
   return xs.map(y => table (x) {
     (< 1) => ""neg""
     (_) => ""rest""
-  });
+  })
 }
 ");
         var dead = Assert.Single(Reachability(results), r => r.State == VerificationState.Failed);
@@ -2569,7 +2569,7 @@ pure Route(x: Integer, flag: Boolean): Integer {
   return table (x, flag) {
     (>= 100, true) => 1
     (_, _) => 0
-  };
+  }
 }
 ");
         // A mixed table with an all-wildcard catch-all is trivially total. A
@@ -2590,7 +2590,7 @@ pure Route(x: Integer, flag: Boolean): Integer {
     (< 100, true) => 2
     (>= 100, false) => 3
     (< 100, false) => 4
-  };
+  }
 }
 ");
         // Every (x, flag) is covered: the Boolean is a finite 2-valued dimension
@@ -2613,7 +2613,7 @@ pure Route(x: Pct, flag: Boolean): Integer {
     (< 50, true) => 2
     (>= 50, false) => 3
     (>= 80, false) => 4
-  };
+  }
 }
 ");
         // For flag = false the rows cover x >= 50 only, so [0,50) is uncovered —
@@ -2643,7 +2643,7 @@ pure Route(x: Rational, flag: Boolean): Rational {
     (>= 50, true) => 1
     (< 50, true) => 2
     (>= 50, false) => 3
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -2745,7 +2745,7 @@ pure Handle(evt: Ev): Integer {
       (>= 10) => 2
     }
     Reset => 0
-  };
+  }
 }
 ");
         // `amount` is Bumped's positional field 0 (Integer), so the table
@@ -2773,7 +2773,7 @@ pure Handle(evt: Ev): Integer {
       (>= 10) => 2
     }
     Reset => 0
-  };
+  }
 }
 ");
         // Named destructuring binds `a` to the Amount field (Integer) by name.
@@ -2806,7 +2806,7 @@ pure Handle(evt: Ev, amount: PositiveInt): Integer {
       (_) => 2
     }
     Reset => amount
-  };
+  }
 }
 ");
         // Coverage total via the wildcard; crucially no row is falsely unreachable.
@@ -2832,7 +2832,7 @@ pure Route(x: Integer, flag: Boolean): Integer {
   return table (x, flag) {
     (_, true) => 1
     (_, false) => 0
-  };
+  }
 }
 ");
         // No numeric literal/comparison pattern, but `x` is an encodable non-Bool
@@ -2857,7 +2857,7 @@ type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects
 pure Route(x: Pct, flag: Boolean): Integer {
   return table (x, flag) {
     (_, true) => 1
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -2880,7 +2880,7 @@ pure Flag(a: Boolean, b: Boolean): Integer {
   return table (a, b) {
     (true, true) => 1
     (_, _) => 0
-  };
+  }
 }
 ");
         Assert.DoesNotContain(subjects, s => s.Claim == ModuleVcClaim.DecisionTableCoverage);
@@ -2910,7 +2910,7 @@ pure Handle(evt: Ev): Integer {
       (>= 10) => 2
     }
     Reset => 0
-  };
+  }
 }",
             // Test.B is NOT imported by Test.A; its differing `Bumped(String)`
             // must stay invisible so A's positional `amount` still types Integer.
@@ -2950,7 +2950,7 @@ pure Handle(evt: Ev): Integer {
       (>= 10) => 2
     }
     Reset => 0
-  };
+  }
 }",
             // Test.B (NOT imported) defines a SHAPE Bumped whose Amount is String.
             // Pre-fix, pass-1 indexed it whole-run and occupied (Bumped, Amount)
@@ -2983,7 +2983,7 @@ type Zone: String check value == ""local"" rejects Bad(""not local"")
 pure Route(z: Zone): Integer {
   return table (z) {
     (""local"") => 1
-  };
+  }
 }
 ");
         // `Zone` is the singleton {"local"}, so the one row is total over the
@@ -3004,7 +3004,7 @@ pure Route(z: Zone): Integer {
   return table (z) {
     (""remote"") => 1
     (_) => 2
-  };
+  }
 }
 ");
         // The wildcard makes coverage total; the `("remote")` row can never match
@@ -3028,7 +3028,7 @@ type Ordered: String check value > ""m"" rejects Bad(""hi"")
 pure Route(z: Ordered): Integer {
   return table (z) {
     (""a"") => 1
-  };
+  }
 }
 ");
         // Ordering on the abstract string can't be modelled by the id hybrid — so
@@ -3056,11 +3056,11 @@ pure Route(x: Integer): Integer {
   if (x < 0) {
     return table (x) {
       (< 0) => 1
-    };
+    }
   } else {
     return table (x) {
       (>= 0) => 2
-    };
+    }
   }
 }
 ");
@@ -3082,12 +3082,12 @@ module Test.Tables
 
 pure Route(x: Integer): Integer {
   if (x < 10) {
-    return 1;
+    return 1
   }
   return table (x) {
     (< 5) => 3
     (>= 10) => 2
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -3110,9 +3110,9 @@ pure Route(x: Integer): Integer {
   if (Check(x)) {
     return table (x) {
       (< 0) => 1
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // The guard `Check(x)` references the column but can't be encoded — so the
@@ -3142,7 +3142,7 @@ pure Route(x: Pct): Integer {
       (< 50) => 1
     }
     _ => 0
-  };
+  }
 }
 ");
         // The `< 50` arm runs only for x < 50, so `(< 50)` is exhaustive on that
@@ -3165,7 +3165,7 @@ pure Route(x: Pct): Integer {
     _ => table (x) {
       (>= 50) => 1
     }
-  };
+  }
 }
 ");
         // Under first-match the `_` arm runs only for x >= 50 (the earlier
@@ -3187,7 +3187,7 @@ pure Route(x: Rational, y: Rational): Rational {
       (< 50) => 1
     }
     _ => 0
-  };
+  }
 }
 ");
         // The table is over `y`, not the subject `x`, so the `< 50` arm pattern
@@ -3210,7 +3210,7 @@ pure Route(x: Integer, y: Integer): Integer {
       (< 0) => 1
     }
     _ => 0
-  };
+  }
 }
 ");
         // The arm pattern `< y` compares the subject to a non-constant, which
@@ -3270,7 +3270,7 @@ pure Predecessor(n: Integer): Integer
     (0) rejects DivideByZero
   }
 {
-  return n - 1;
+  return n - 1
 }
 
 pure Route(n: Integer): Integer
@@ -3281,14 +3281,14 @@ pure Route(n: Integer): Integer
     (0) rejects DivideByZero
   }
 {
-  let x = Predecessor(n);
+  let x = Predecessor(n)
   return match x {
     m => 0
     _ => table (x) {
       (< 50) => 1
       (>= 50) => 2
     }
-  };
+  }
 }
 ";
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(Source)]).Diagnostics;
@@ -3311,7 +3311,7 @@ pure Route(x: Pct): Integer {
     _ => table (x) {
       (< 50) => 1
     }
-  };
+  }
 }
 ";
 
@@ -3330,9 +3330,9 @@ pure Route(x: Pct): Integer {
         (< 30) => 1
       }
       _ => 0
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // The if-condition (x < 50) and the arm pattern (x < 30) stack onto the
@@ -3363,7 +3363,7 @@ pure Route(x: Pct, flag: Boolean): Integer {
       (< 50, false) => 1
       (>= 50, _) => 2
     }
-  };
+  }
 }
 ");
         // The `_` arm runs for everything except `x < 50 ∧ flag`. Over that
@@ -3388,7 +3388,7 @@ pure Route(x: Pct, flag: Boolean): Integer {
     _ => table (x) {
       (>= 50) => 1
     }
-  };
+  }
 }
 ");
         // The later table is over `x` only — the prior guard `flag` isn't a table
@@ -3415,7 +3415,7 @@ pure Route(x: Pct): Integer {
       (< 50) => 1
       (>= 50) => 2
     }
-  };
+  }
 }
 ");
         // Universal coverage over the wider domain remains valid without a SAT witness.
@@ -3528,7 +3528,7 @@ pure Route(s: Zone): Boolean {
   return table (s) {
     (_) => true
     (""x"") => false
-  };
+  }
 }
 ");
         Assert.DoesNotContain(Reachability(results),
@@ -3562,7 +3562,7 @@ pure Handle(evt: Ev): Integer {
       (>= 10) => 2
     }
     Reset => 0
-  };
+  }
 }",
             // Test.B (imported → visible) declares its OWN union whose `Bumped`
             // variant carries a String payload, poisoning the bare (Bumped,Amount)
@@ -3602,7 +3602,7 @@ pure Route(x: Pct): Integer {
       (< 50) => 1
     }
     (_) => 0
-  };
+  }
 }
 ");
         // The inner table runs only for x < 50 (the outer `(< 50)` row), so its
@@ -3626,7 +3626,7 @@ pure Route(x: Pct): Integer {
     (_) => table (x) {
       (>= 50) => 1
     }
-  };
+  }
 }
 ");
         // Under first-match the `_` row runs only for x >= 50 (the earlier
@@ -3648,7 +3648,7 @@ pure Route(x: Rational, y: Rational): Rational {
       (< 50) => 1
     }
     (_) => 0
-  };
+  }
 }
 ");
         // The inner table is over `y`, not the outer column `x`, so the outer row
@@ -3671,7 +3671,7 @@ pure Route(x: Integer, z: Integer): Integer {
       (< 0) => 1
     }
     (_) => 0
-  };
+  }
 }
 ");
         // The outer row pattern `< z` compares the column to a non-constant, which
@@ -3697,9 +3697,9 @@ pure Route(x: Pct): Integer {
         (< 40) => 1
       }
       (_) => 0
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // if-guard (x < 40) → outer table row (x < 50) → innermost table: the
@@ -3729,9 +3729,9 @@ pure Route(a: String, b: String): Integer {
     return table (a, b) {
       (""red"", ""blue"") => 1
       (_, _) => 0
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // Under `a == b` the row (""red"",""blue"") is unreachable for every real
@@ -3755,9 +3755,9 @@ pure Route(a: Integer, b: Integer): Integer {
     return table (a, b) {
       (< 0, < 0) => 1
       (_, _) => 0
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // Control: comparing two NUMERIC columns is sound (one shared Int domain,
@@ -3789,9 +3789,9 @@ pure Route(z: String): Integer {
     return table (z) {
       (""abc"") => 1
       (_) => 0
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // `z.startsWith(...)` on a String column is unmodellable by the literal-id
@@ -3814,9 +3814,9 @@ pure Route(z: String): Integer {
     return table (z) {
       (""abc"") => 1
       (_) => 0
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // Control: `z == ""abc""` is the ONE modellable String-column guard form —
@@ -3859,7 +3859,7 @@ pure Grade(n: Integer): Integer {
   return table (n) {
     (< 0) => 1
     (>= 0) => 2
-  };
+  }
 }
 
 shape Dash {
@@ -3910,7 +3910,7 @@ pure Handle(evt: Ev): Integer {
       (>= 0) => 2
     }
     Reset => 0
-  };
+  }
 }",
             // Test.B (imported → visible) defines a colliding `Bumped(Amount: String)`
             // poisoning the bare (Bumped, 0) positional key. The positional arm
@@ -3940,7 +3940,7 @@ union Ev {
 }
 
 pure Id(e: Ev): Ev {
-  return e;
+  return e
 }
 
 pure Handle(evt: Ev): Integer {
@@ -3950,7 +3950,7 @@ pure Handle(evt: Ev): Integer {
       (>= 0) => 2
     }
     Reset => 0
-  };
+  }
 }",
             @"module Test.B
 
@@ -3995,7 +3995,7 @@ union Ev {
 }
 
 pure Id(e: Ev): Ev {
-  return e;
+  return e
 }
 
 pure Handle(evt: Ev): Integer {
@@ -4005,7 +4005,7 @@ pure Handle(evt: Ev): Integer {
       (> 0) => 2
     }
     Reset => 0
-  };
+  }
 }",
             @"module Test.B
 
@@ -4040,7 +4040,7 @@ pure Route(s: St, n: Integer): Integer {
   return table (s, n) {
     (_) => 1
     (A, < 0) => 2
-  };
+  }
 }
 ");
         // The `(_)` row has ONE pattern in a TWO-column table — malformed, not a
@@ -4068,7 +4068,7 @@ pure Route(s: St, n: Integer): Integer {
   return table (s, n) {
     (_, _) => 1
     (A) => 2
-  };
+  }
 }
 ");
         // A malformed table that ALSO has a genuine CORRECT-arity `(_, _)` catch-all
@@ -4094,7 +4094,7 @@ module Test.Tables
 pure Route(x: Integer, y: Integer): Integer {
   return table (x, y) {
     (_, _, _) => 1
-  };
+  }
 }
 ");
         // 3 patterns in a 2-column table — collection must not throw
@@ -4127,7 +4127,7 @@ pure Route(x: Integer): Integer
 {
   return table (x) {
     (>= 0) => 1
-  };
+  }
 }
 ");
         // The body runs only when `x >= 0`, so `(>= 0)` is total on the reachable
@@ -4153,7 +4153,7 @@ pure Route(x: Integer): Integer
     (< 0) => Err.Neg
   }
 {
-  return 0;
+  return 0
 }
 ");
         // The rejects payload runs only when the check FAILED — `x < 0` — so its
@@ -4178,7 +4178,7 @@ pure Route(x: Integer): Integer
   check x >= 0 rejects Err.Neg
   check (table (x) { (>= 0) => true }) rejects Err.Neg
 {
-  return 0;
+  return 0
 }
 ");
         // The SECOND check's condition is evaluated only when the first passed
@@ -4261,7 +4261,7 @@ pure Route(x: Integer): Integer
   return table (x) {
     (< 5) => 1
     (> 8) => 2
-  };
+  }
 }
 ");
         // Control: a bounded hole [5,8] the precondition doesn't close is still a
@@ -4289,7 +4289,7 @@ pure Route(x: Integer): Integer
   return table (x) {
     (< 0) => 1
     (>= 0) => 2
-  };
+  }
 }
 ");
         // Control: the precondition `Check(x)` references the column but can't be
@@ -4323,7 +4323,7 @@ pure Route(x: Integer): Integer
   check x >= 0 rejects Err.Neg
   check (table (x) { (>= 0) => true }) rejects Err.Neg
 {
-  return 0;
+  return 0
 }
 ");
         // A function short-circuits: the second check runs only after the first
@@ -4350,9 +4350,9 @@ pure Route(x: Integer): Integer {
   if (x >= 0 && x <= 10) {
     return table (x) {
       (< 0) => 1
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // The branch guard bounds x to [0, 10], and `(< 0)` covers nothing there,
@@ -4377,9 +4377,9 @@ pure Route(x: Rational): Rational {
   if (x >= 0) {
     return table (x) {
       (< 0) => 1
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // The guard bounds x only below (>= 0); the uncovered region x >= 0 is a
@@ -4414,7 +4414,7 @@ pure Route(e: Ev): Integer {
       (< 0) => 1
     }
     Reset => 0
-  };
+  }
 }
 ");
         // The arm runs only when `x < 0`, so `(< 0)` is exhaustive on that path —
@@ -4440,7 +4440,7 @@ pure Route(e: Ev): Integer {
       (< 0) => 1
     }
     Reset => 0
-  };
+  }
 }
 ");
         // The guard references the column but can't be encoded → Refused, never a
@@ -4464,14 +4464,14 @@ union Ev {
 pure Route(e: Ev, y: Integer): Integer {
   return match e {
     Bumped(x) when x < 0 => {
-      let x = y;
+      let x = y
       return table (x) {
         (10) => 1
         (_) => 2
-      };
+      }
     }
     Reset => 0
-  };
+  }
 }
 ");
         // The inner `let x` shadows the guarded `x`, so the arm's `x < 0` guard is
@@ -4509,7 +4509,7 @@ pure Route(e: SomeUnion): Integer {
       (>= 10) => 2
     }
     Reset => 0
-  };
+  }
 }
 ");
         // Both unions declare a `Bumped` of differing payload, so the bare-name
@@ -4536,7 +4536,7 @@ pure Route(): Integer {
   return table () {
     () => 1
     () => 2
-  };
+  }
 }
 ");
         // A 0-column table's `()` row matches everything, so the second `()` row
@@ -4560,13 +4560,13 @@ module Test.Tables
 
 pure Route(x: Integer, y: Integer): Integer {
   if (x < 0) {
-    let x = y;
+    let x = y
     return table (x) {
       (10) => 1
       (_) => 2
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // The inner `x` is a fresh binding (= y), not the guarded outer `x`, so
@@ -4584,12 +4584,12 @@ module Test.Tables
 
 pure Route(x: Integer, y: Integer): Integer {
   if (x < 0) {
-    let z = y;
+    let z = y
     return table (x) {
       (< 0) => 1
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // The `let z` shadows a DIFFERENT name than the guard/column, so the
@@ -4615,7 +4615,7 @@ type Zone: String check value == ""local"" rejects Bad(""nl"")
 pure Route(z: Zone): Integer {
   return table (z) {
     (""remote"") => 1
-  };
+  }
 }
 ");
         // Zone is the singleton {"local"}; the table covers only "remote", so the
@@ -4637,7 +4637,7 @@ module Test.Tables
 pure Route(z: String): Integer {
   return table (z) {
     (""a"") => 1
-  };
+  }
 }
 ");
         // Control: a wildcard-less String table with no refinement is genuinely
@@ -4657,9 +4657,9 @@ pure Route(x: Rational, flag: Boolean): Rational {
   if (flag) {
     return table (x) {
       (< 0) => 1
-    };
+    }
   }
-  return 0;
+  return 0
 }
 ");
         // `flag` is not the table column, so the guard neither narrows nor
@@ -4695,7 +4695,7 @@ pure Handle(evt: Ev): Integer {
       (>= 10) => 2
     }
     Reset => 0
-  };
+  }
 }",
             // Test.B (imported → visible) declares a SHAPE `Bumped` that owns the
             // aggregate (Bumped, Amount) key with String. The named bind must
@@ -4840,15 +4840,15 @@ pure Band(n: Integer, k: Integer): Integer {
 module Test.Tables
 
 pure Doubled(n: Integer): Rational {
-  return n * 1.0 * 2;
+  return n * 1.0 * 2
 }
 
 pure Holed(n: Integer): String {
-  let m = Doubled(n);
+  let m = Doubled(n)
   return table (m) {
     (< 5) => ""lo""
     (> 5) => ""hi""
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -4934,7 +4934,7 @@ pure Fee(z: Zip): Integer {
   return table (z) {
     (""90210"") => 1
     (""10001"") => 2
-  };
+  }
 }
 ");
         var cov = Assert.Single(Coverage(results));
@@ -4997,7 +4997,7 @@ pure Pick(c: OneChar): Integer {
   return table (c) {
     (""😀"") => 1
     (_) => 2
-  };
+  }
 }
 ");
         var reach = Reachability(results);
@@ -5057,7 +5057,7 @@ pure Fee(z: Zip): Integer {
   return table (z) {
     (""90210"") => 1
     (_) => 2
-  };
+  }
 }
 ");
         var reach = Reachability(results);

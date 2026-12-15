@@ -479,7 +479,7 @@ internal sealed partial class ExpressionEmitSession
         if (!_emitBranchTracking)
             return $"({Value(conditional.Condition)} ? {BranchAt(conditional.Then, conditional.Type)} : {BranchAt(conditional.Else, conditional.Type)})";
         var branchId = NextBranchId();
-        Branches.Record(new EmittedBranchSite(branchId, BranchSiteKind.If, conditional.Origin.Location,
+        Branches.Record(new EmittedBranchSite(branchId, BranchSiteKind.If, conditional.DecisionLocation,
         [
             new BranchOutcome(1, conditional.Then.Origin.Location, conditional.Then.Origin.End),
             new BranchOutcome(0, conditional.Else.Origin.Location, conditional.Else.Origin.End),

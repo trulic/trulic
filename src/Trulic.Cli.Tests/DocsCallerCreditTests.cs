@@ -39,9 +39,9 @@ public sealed class DocsCallerCreditTests : IDisposable
             }
         {
             if (n < 0) {
-                return 0;
+                return 0
             }
-            return n;
+            return n
         }
 
         pure Price(n: Integer): Integer
@@ -51,8 +51,8 @@ public sealed class DocsCallerCreditTests : IDisposable
                 (300) rejects GateError.TooBig
             }
         {
-            let clamped = Clamp(n);
-            return clamped * 10;
+            let clamped = Clamp(n)
+            return clamped * 10
         }
 
         """;
@@ -68,9 +68,9 @@ public sealed class DocsCallerCreditTests : IDisposable
             }
         {
             if (n > 10) {
-                return 10;
+                return 10
             }
-            return n;
+            return n
         }
 
         pure Login(code: @Secret Integer, n: Integer): Integer
@@ -78,7 +78,7 @@ public sealed class DocsCallerCreditTests : IDisposable
                 (-9876, 20) == 10
             }
         {
-            return Mask(code, n);
+            return Mask(code, n)
         }
 
         """;
@@ -103,34 +103,34 @@ public sealed class DocsCallerCreditTests : IDisposable
         pure CheckCard(c: Credential, n: Integer): Integer
             verify "card" { (Credential.Card(1), 5) == 5 }
         {
-            return if (n > 10) { 10 } else { n };
+            return n > 10 ? 10 : n
         }
 
         pure CheckPair(c: Pair, n: Integer): Integer
             verify "pair" { (Pair.Both { Pin: 1, N: 2 }, 5) == 5 }
         {
-            return if (n > 10) { 10 } else { n };
+            return n > 10 ? 10 : n
         }
 
         pure CheckCards(c: List<Credential>, n: Integer): Integer
             verify "cards" { ([Credential.Card(1)], 5) == 5 }
         {
-            return if (n > 10) { 10 } else { n };
+            return n > 10 ? 10 : n
         }
 
         pure CheckUser(c: User, n: Integer): Integer
             verify "user" { (User { Pin: 1, N: 2 }, 5) == 5 }
         {
-            return if (n > 10) { 10 } else { n };
+            return n > 10 ? 10 : n
         }
 
         pure Deny(pin: Integer, n: Integer): AuthError
             verify "deny" { (1, 10) == AuthError.Denied(0) }
         {
             if (n > 10) {
-                return AuthError.Denied(pin);
+                return AuthError.Denied(pin)
             }
-            return AuthError.Denied(0);
+            return AuthError.Denied(0)
         }
 
         pure Login(card: Credential, pair: Pair, cards: List<Credential>, user: User, pin: @Secret Integer, n: Integer): AuthError
@@ -138,11 +138,11 @@ public sealed class DocsCallerCreditTests : IDisposable
                 (Credential.Card(987651), Pair.Both { Pin: 987652, N: 2 }, [Credential.Card(987654)], User { Pin: 987655, N: 2 }, 987653, 20) == AuthError.Denied(987653)
             }
         {
-            let a = CheckCard(card, n);
-            let b = CheckPair(pair, n);
-            let c = CheckCards(cards, n);
-            let d = CheckUser(user, n);
-            return Deny(pin, n);
+            let a = CheckCard(card, n)
+            let b = CheckPair(pair, n)
+            let c = CheckCards(cards, n)
+            let d = CheckUser(user, n)
+            return Deny(pin, n)
         }
 
         """;
@@ -216,27 +216,19 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             - `n <= 100` rejects `GateError.TooBig`
 
-            **Rule:**
+            **Rule:** conditional
 
-            <details><summary>Source</summary>
-
-            ```trulic
-            {
-                if (n < 0) {
-                    return 0;
-                }
-                return n;
-            }
-            ```
-
-            </details>
+            | when | result | shown by |
+            |---|---|---|
+            | `n < 0` | `0` | ["below zero", row 1](Test.Docs.Through.md#/functions/Clamp/verify/1/row/1) |
+            | _otherwise_ | `n` | ["Price", row 1](Test.Docs.Through.md#/functions/Price/verify/1/row/1) |
 
             **Called by Trulic functions:** [Test.Docs.Through.Price](Test.Docs.Through.md#/declarations/function/5072696365)
 
             **Verified behaviors:**
 
             - **below zero** _[verified]_ — listed examples checked
-              - `-5` == 0
+              - <a id="/functions/Clamp/verify/1/row/1"></a>`-5` == 0
               - `500` rejects GateError.TooBig
 
             **Verified through callers:** 4 outcomes · 4 by example (1 through callers: Price "Price")
@@ -273,27 +265,19 @@ public sealed class DocsCallerCreditTests : IDisposable
             """
             ### `pure Mask`(pin: @Secret `Integer`, n: `Integer`): `Integer`
 
-            **Rule:**
+            **Rule:** conditional
 
-            <details><summary>Source</summary>
-
-            ```trulic
-            {
-                if (n > 10) {
-                    return 10;
-                }
-                return n;
-            }
-            ```
-
-            </details>
+            | when | result | shown by |
+            |---|---|---|
+            | `n > 10` | `10` | ["login", row 1](Test.Docs.Through.md#/functions/Login/verify/1/row/1) |
+            | _otherwise_ | `n` | ["mask", row 1](Test.Docs.Through.md#/functions/Mask/verify/1/row/1) |
 
             **Called by Trulic functions:** [Test.Docs.Through.Login](Test.Docs.Through.md#/declarations/function/4c6f67696e)
 
             **Verified behaviors:**
 
             - **mask** _[verified]_ — listed examples checked
-              - `([redacted], 5)` == 5
+              - <a id="/functions/Mask/verify/1/row/1"></a>`([redacted], 5)` == 5
 
             **Verified through callers:** 2 outcomes · 2 by example (1 through callers: Login "login")
 

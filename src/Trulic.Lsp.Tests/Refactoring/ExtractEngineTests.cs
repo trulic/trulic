@@ -23,19 +23,19 @@ public class ExtractEngineTests
         pure Withdraw(amount: Decimal, balance: Decimal): Decimal
           check amount >= 0.0 rejects InvalidAmount("negative")
         {
-          return balance - amount;
+          return balance - amount
         }
 
         pure Deposit(sum: Decimal, balance: Decimal): Decimal
           check sum >= 0.0 rejects InvalidAmount("negative")
         {
-          return balance + sum;
+          return balance + sum
         }
 
         pure Transfer(value: Decimal, fee: Decimal): Decimal
           check value >= 100.0 rejects InvalidAmount("too small")
         {
-          return value - fee;
+          return value - fee
         }
         """;
 
@@ -150,7 +150,7 @@ public class ExtractEngineTests
           check age >= 18 rejects AgeError.TooYoung(age)
             because "Must be an adult"
         {
-          return age;
+          return age
         }
         """;
 
@@ -209,7 +209,7 @@ public class ExtractEngineTests
         pure Pay(amount: Decimal, total: Decimal): Decimal
           check amount == total rejects Mismatch("amounts differ")
         {
-          return amount;
+          return amount
         }
         """;
 
@@ -252,8 +252,8 @@ public class ExtractEngineTests
 
         pure Price(quantity: Integer, unitPrice: Decimal, taxRate: Decimal): Decimal
         {
-          let subtotal = quantity * unitPrice;
-          return subtotal + subtotal * taxRate;
+          let subtotal = quantity * unitPrice
+          return subtotal + subtotal * taxRate
         }
         """;
 
@@ -276,7 +276,7 @@ public class ExtractEngineTests
         Assert.Contains("pure WithTax(", combined);
         Assert.Contains("subtotal", combined);
         Assert.Contains("taxRate", combined);
-        Assert.Contains("return subtotal + subtotal * taxRate;", combined);
+        Assert.Contains("return subtotal + subtotal * taxRate\n", combined);
 
         // The selection is replaced with a call
         Assert.Contains("WithTax(subtotal, taxRate)", combined);
@@ -313,7 +313,7 @@ public class ExtractEngineTests
         contextual Touch(order: Order): Order
           using [Moment]
         {
-          return order with { UpdatedAt: Some(Moment) };
+          return order with { UpdatedAt: Some(Moment) }
         }
         """;
 
@@ -368,9 +368,9 @@ public class ExtractEngineTests
           rejects E
         {
           if (n < 0) {
-            reject E.Bad;
+            reject E.Bad
           }
-          return n;
+          return n
         }
 
         pure Score(n: Integer): Integer
@@ -378,7 +378,7 @@ public class ExtractEngineTests
           return match Risk(n) {
             E.Bad => 0
             value => value + 1
-          };
+          }
         }
         """;
 
@@ -480,14 +480,16 @@ public class ExtractEngineTests
         workspace.OpenDocument("file:///body.trulic", BodyModule);
 
         // End column far past the line end: clamped to the line's end, so the
-        // selection covers "subtotal + subtotal * taxRate;" including the
-        // semicolon -> not a valid expression -> clean refusal, no exception
+        // selection is "subtotal + subtotal * taxRate" and its call replaces
+        // exactly that text, with no exception
         var outcome = ExtractEngine.ExtractFunction(
             workspace, "file:///body.trulic", 6, 10, 6, 999, "Clamped");
 
-        Assert.Null(outcome.Edits);
-        Assert.NotNull(outcome.Refusal);
-        Assert.Equal(DiagnosticCodes.ExtractInvalidSelection, outcome.Refusal.Code);
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        var call = outcome.Edits[0];
+        Assert.Equal((6, 10, 6, 39, "Clamped(subtotal, taxRate)"),
+            (call.StartLine, call.StartColumn, call.EndLine, call.EndColumn, call.NewText));
     }
 
     [Fact]
@@ -526,7 +528,7 @@ public class ExtractEngineTests
 
         pure Calc(rate: Decimal, taxRate: Decimal): Decimal
         {
-          return taxRate * rate;
+          return taxRate * rate
         }
         """;
 
@@ -576,7 +578,7 @@ public class ExtractEngineTests
         var edits = Assert.IsAssignableFrom<IReadOnlyList<RangeEdit>>(outcome.Edits);
         Assert.Equal(2, edits.Count);
         Assert.Equal(new RangeEdit(uri, 6, start, 6, end, "Helper(x)"), edits[0]);
-        Assert.Equal($"\npure Helper(x: {second}): Rational\n{{\n  return {(whitespace ? " " : "")}{expression};\n}}\n", edits[1].NewText);
+        Assert.Equal($"\npure Helper(x: {second}): Rational\n{{\n  return {(whitespace ? " " : "")}{expression}\n}}\n", edits[1].NewText);
         Assert.Equal(source.Replace($"Second(x) => {expression}", whitespace ? "Second(x) =>Helper(x)" : "Second(x) => Helper(x)") + edits[1].NewText,
             ApplyEdits(source, edits));
     }

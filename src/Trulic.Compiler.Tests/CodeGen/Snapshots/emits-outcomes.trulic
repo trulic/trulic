@@ -29,7 +29,7 @@ pure Double(x: Integer): Integer
     (21) == 42
   }
 {
-  return x * 2;
+  return x * 2
 }
 
 // emit-only: returns T, emits events. The equality row has no emits clause,
@@ -44,8 +44,8 @@ pure Submit(orderId: String, total: Integer): String
     ("ORD-2", 5) == "ORD-2"
   }
 {
-  emit OrderEvent.Submitted { OrderId: orderId, Total: total };
-  return orderId;
+  emit OrderEvent.Submitted { OrderId: orderId, Total: total }
+  return orderId
 }
 
 // return+emit with a shape result checked by an `is { … }` pattern row —
@@ -55,8 +55,8 @@ pure BuildReceipt(orderId: String, total: Integer): Receipt
     ("ORD-3", 7) is { OrderId: "ORD-3", Total: 7 }
   }
 {
-  emit OrderEvent.Submitted { OrderId: orderId, Total: total };
-  return Receipt { OrderId: orderId, Total: total };
+  emit OrderEvent.Submitted { OrderId: orderId, Total: total }
+  return Receipt { OrderId: orderId, Total: total }
 }
 
 // rejects+emit: return shape is Result<DomainOutcome<T>, E>. The equality and
@@ -76,8 +76,8 @@ pure Confirm(orderId: String, isDraft: Boolean): String
     ("ORD-5", false) rejects OrderError.NotDraft
   }
 {
-  emit OrderEvent.Submitted { OrderId: orderId, Total: 0 };
-  return orderId;
+  emit OrderEvent.Submitted { OrderId: orderId, Total: 0 }
+  return orderId
 }
 
 // constrained-alias param + emit → the facade must carry DomainOutcome<T>.
@@ -86,6 +86,6 @@ pure Reserve(orderId: String, qty: Quantity): String
     ("ORD-7", 3) == "ORD-7"
   }
 {
-  emit OrderEvent.Submitted { OrderId: orderId, Total: qty };
-  return orderId;
+  emit OrderEvent.Submitted { OrderId: orderId, Total: qty }
+  return orderId
 }

@@ -3,5 +3,5 @@ module Fix.Specs
 pure Double(x: Integer): Integer
   fulfills("SPEC-001")
 {
-  return x * 2;
+  return x * 2
 }

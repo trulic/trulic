@@ -6,7 +6,7 @@ shape Order {
 
 pure Add(a: Integer, b: Integer): Integer
 {
-  return a + b
+  a + b
 }
 
 union Status {
