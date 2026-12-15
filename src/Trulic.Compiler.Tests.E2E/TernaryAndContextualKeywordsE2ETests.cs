@@ -111,4 +111,34 @@ public sealed class TernaryAndContextualKeywordsE2ETests
         Assert.Equal(4, rows.Count);
         Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void MatchGuardReadingParameterNamedWhenWithSubtraction_EvaluatesParameterNotUnaryMinus()
+    {
+        const string source = """
+            module Probe.WhenSubGuardE2E
+
+            union Choice {
+              Ready
+              Empty
+            }
+
+            pure Check(c: Choice, when: Integer): Integer
+              verify "guard evaluates parameter when minus 1" {
+                (Choice.Ready, 3) == 1
+                (Choice.Ready, 1) == 0
+                (Choice.Empty, 3) == 0
+              }
+            {
+              return match c {
+                Choice.Ready when when - 1 > 0 => 1
+                _ => 0
+              };
+            }
+            """;
+
+        var rows = ListSlotElementGridTests.RunRows([source], withActual: true);
+        Assert.Equal(3, rows.Count);
+        Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
+    }
 }

@@ -513,19 +513,20 @@ public sealed partial class Parser
         };
 
     /// <summary>A parenthesized argument list, opening at the current <c>(</c>.</summary>
-    private bool ParseArgumentList(string closeContext)
-    {
-        using var node = Node(SyntaxKind.ArgumentList);
-        Advance(); // (
-        var allBinders = true;
-        _ = ParseCommaSep(() =>
+    private bool ParseArgumentList(string closeContext) =>
+        WithoutMatchGuard(() =>
         {
-            if (!ParseCallArg().IsLeafBinderOrWildcard)
-                allBinders = false;
-        }, TokenKind.RParen);
-        Expect(TokenKind.RParen, closeContext);
-        return allBinders;
-    }
+            using var node = Node(SyntaxKind.ArgumentList);
+            Advance(); // (
+            var allBinders = true;
+            _ = ParseCommaSep(() =>
+            {
+                if (!ParseCallArg().IsLeafBinderOrWildcard)
+                    allBinders = false;
+            }, TokenKind.RParen);
+            Expect(TokenKind.RParen, closeContext);
+            return allBinders;
+        });
 
     /// <summary>Advances over the current token as a node of its own, such as a literal or a name.</summary>
     private Token AdvanceAs(SyntaxKind kind)
@@ -641,13 +642,14 @@ public sealed partial class Parser
                 return default;
 
             case TokenKind.LParen:
+                return WithoutMatchGuard(() =>
                 {
                     using var node = Node(ExprOrPattern(SyntaxKind.ParenthesizedExpression));
                     Advance();
                     var inner = ParseExpr();
                     Expect(TokenKind.RParen, "to close the parenthesized expression");
                     return inner;
-                }
+                });
 
             case TokenKind.Identifier:
                 {
@@ -688,14 +690,15 @@ public sealed partial class Parser
         _ => null,
     };
 
-    private void ParseSomeExpr()
-    {
-        using var node = Node(ExprOrPattern(SyntaxKind.SomeExpression));
-        Advance(); // Some
-        Expect(TokenKind.LParen, "after `Some` (option values are written `Some(value)`)");
-        _ = ParseExpr();
-        Expect(TokenKind.RParen, "to close `Some(...)`");
-    }
+    private void ParseSomeExpr() =>
+        WithoutMatchGuard(() =>
+        {
+            using var node = Node(ExprOrPattern(SyntaxKind.SomeExpression));
+            Advance(); // Some
+            Expect(TokenKind.LParen, "after `Some` (option values are written `Some(value)`)");
+            _ = ParseExpr();
+            Expect(TokenKind.RParen, "to close `Some(...)`");
+        });
 
     private ExprInfo ArmBinding(ExprInfo head, bool acceptsPayloadAfterBinder, int start)
     {
@@ -730,24 +733,38 @@ public sealed partial class Parser
 
     private bool IsWhenUsedAsPatternBinder()
     {
+        if (!_canFollowWithMatchGuard)
+            return true;
+
         var next = Peek();
         if (next.Kind is TokenKind.Arrow or TokenKind.Comma or TokenKind.RParen or TokenKind.RBrace
-            or TokenKind.Colon or TokenKind.RBracket)
+            or TokenKind.Colon or TokenKind.RBracket or TokenKind.Pipe)
             return true;
-        if (!IsContextual("when", offset: 1))
-            return false;
 
-        // `Case when when <guard> =>`: only treat the first `when` as a binder when skipping both
-        // `when` tokens leaves a complete guard expression before `=>`.
-        return Probe(() =>
+        // Prefer a complete match guard (`Case when <guard> =>`) over a binder named `when`.
+        // Lowercase identifiers are never callable in Trulic, so `when when (...) =>` skips
+        // the 1-token guard probe and falls through to the binder + parenthesized-guard probe.
+        if (!(IsContextual("when", offset: 1) && Peek(2).Kind == TokenKind.LParen)
+            && ProbeMatchGuard(skipTokens: 1))
+        {
+            return false;
+        }
+
+        return IsContextual("when", offset: 1) && ProbeMatchGuard(skipTokens: 2);
+    }
+
+    private bool ProbeMatchGuard(int skipTokens) =>
+        Probe(() =>
         {
             var savedArmDepth = _armPatternDepth;
             var savedPatternDepth = _patternContextDepth;
+            var savedCanFollow = _canFollowWithMatchGuard;
             try
             {
-                _pos += 2;
+                _pos += skipTokens;
                 _armPatternDepth = 0;
                 _patternContextDepth = 0;
+                _canFollowWithMatchGuard = false;
                 _ = ParseExpr();
                 return Kind == TokenKind.Arrow;
             }
@@ -755,9 +772,9 @@ public sealed partial class Parser
             {
                 _armPatternDepth = savedArmDepth;
                 _patternContextDepth = savedPatternDepth;
+                _canFollowWithMatchGuard = savedCanFollow;
             }
         });
-    }
 
     private void ParseComparisonPattern()
     {
@@ -790,13 +807,14 @@ public sealed partial class Parser
                 AdvanceAs(literal);
                 return default;
             case TokenKind.LParen:
+                return WithoutMatchGuard(() =>
                 {
                     using var node = Node(ExprOrPattern(SyntaxKind.ParenthesizedExpression));
                     Advance();
                     var inner = ParseExpr();
                     Expect(TokenKind.RParen, "to close the parenthesized expression");
                     return inner;
-                }
+                });
             case TokenKind.Identifier:
                 if (_verifyBlockDepth > 0 && Current.Value == "it")
                 {
@@ -819,13 +837,14 @@ public sealed partial class Parser
         }
     }
 
-    private void ParseListLiteral()
-    {
-        using var node = Node(ExprOrPattern(SyntaxKind.ListExpression));
-        Advance(); // [
-        _ = ParseCommaSep(() => _ = ParseExpr(), TokenKind.RBracket);
-        Expect(TokenKind.RBracket, "to close the list literal");
-    }
+    private void ParseListLiteral() =>
+        WithoutMatchGuard(() =>
+        {
+            using var node = Node(ExprOrPattern(SyntaxKind.ListExpression));
+            Advance(); // [
+            _ = ParseCommaSep(() => _ = ParseExpr(), TokenKind.RBracket);
+            Expect(TokenKind.RBracket, "to close the list literal");
+        });
 
     private ExprInfo ParseTypeIdentExpr(out bool acceptsPayloadAfterBinder)
     {
@@ -942,16 +961,17 @@ public sealed partial class Parser
     }
 
     /// <summary>A constructor's or a record pattern's braced fields, opening at the current <c>{</c>.</summary>
-    private bool ParseConstructFieldList(bool isMap, string closeContext, string itemNoun)
-    {
-        using var node = Node(SyntaxKind.ConstructFieldList);
-        Advance(); // {
-        SkipNewlines();
-        var allSimpleBinders = ParseConstructFields(isMap);
-        SkipNewlines();
-        ExpectMemberListClose(TokenKind.RBrace, closeContext, itemNoun);
-        return allSimpleBinders;
-    }
+    private bool ParseConstructFieldList(bool isMap, string closeContext, string itemNoun) =>
+        WithoutMatchGuard(() =>
+        {
+            using var node = Node(SyntaxKind.ConstructFieldList);
+            Advance(); // {
+            SkipNewlines();
+            var allSimpleBinders = ParseConstructFields(isMap);
+            SkipNewlines();
+            ExpectMemberListClose(TokenKind.RBrace, closeContext, itemNoun);
+            return allSimpleBinders;
+        });
 
     private bool ParseConstructFields(bool isMap)
     {
@@ -1156,7 +1176,16 @@ public sealed partial class Parser
     {
         SkipNewlines();
         using var node = Node(SyntaxKind.MatchArm);
-        InArmPattern(() => _ = ParseExpr());
+        var savedCanFollow = _canFollowWithMatchGuard;
+        _canFollowWithMatchGuard = true;
+        try
+        {
+            InArmPattern(() => _ = ParseExpr());
+        }
+        finally
+        {
+            _canFollowWithMatchGuard = savedCanFollow;
+        }
 
         if (IsContextual("when"))
         {

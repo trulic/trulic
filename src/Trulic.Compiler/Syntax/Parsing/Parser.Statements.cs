@@ -153,20 +153,14 @@ public sealed partial class Parser
 
     private void ParseExpressionStatement()
     {
-        if (IsContextual("check")
-            && Peek().Kind is TokenKind.Identifier or TokenKind.TypeIdentifier or TokenKind.LParen
-                or TokenKind.Bang or TokenKind.True or TokenKind.False or TokenKind.IntegerLiteral
-                or TokenKind.DecimalLiteral or TokenKind.StringLiteral
-            && !SpeculatesValidExpressionStatement())
+        if (IsContextual("check") && LooksLikeMisplacedClause())
         {
             throw Error(
                 $"expected a statement, found {DescribeActual(Current)}",
                 Current,
                 help: "`check` clauses appear after the function signature, before the body — they are not statements");
         }
-        if (IsContextual("rejects")
-            && Peek().Kind == TokenKind.TypeIdentifier
-            && !SpeculatesValidExpressionStatement())
+        if (IsContextual("rejects") && LooksLikeMisplacedClause())
         {
             throw Error(
                 $"expected a statement, found {DescribeActual(Current)}",
@@ -177,11 +171,14 @@ public sealed partial class Parser
         _ = ParseExpr();
     }
 
-    private bool SpeculatesValidExpressionStatement() =>
+    private bool LooksLikeMisplacedClause() =>
         Probe(() =>
         {
+            var startPos = _pos;
             _ = ParseExpr();
-            return Kind is TokenKind.Semicolon or TokenKind.Comma or TokenKind.Newline or TokenKind.RBrace or TokenKind.Eof;
+            if (Kind is TokenKind.Semicolon or TokenKind.Comma or TokenKind.Newline or TokenKind.RBrace or TokenKind.Eof)
+                return false;
+            return _pos == startPos + 1 || IsContextual("rejects") || IsContextual("because");
         });
 
     private void ExpectElseBranch()

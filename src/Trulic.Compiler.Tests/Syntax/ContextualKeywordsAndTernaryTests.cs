@@ -397,10 +397,14 @@ public sealed class ContextualKeywordsAndTernaryTests
         var analysis = SemanticAnalyzer.Analyze([libMod!, conMod]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
-        // Same-line rationale block after module header still lexes as raw prose.
+        // Same-line rationale block after module header (including path ending in `as`) still lexes as raw prose.
         var (sameLine, sameLineDiags) = TrulicParser.TryParse("module Probe.Inline rationale { Plain prose. }\npure F(): Integer { return 1; }");
         Assert.DoesNotContain(sameLineDiags, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal("Plain prose.", sameLine!.Rationale?.Text);
+
+        var (sameLineAs, sameLineAsDiags) = TrulicParser.TryParse("module Probe.as rationale { Plain prose. }\npure F(): Integer { return 1; }");
+        Assert.DoesNotContain(sameLineAsDiags, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal("Plain prose.", sameLineAs!.Rationale?.Text);
     }
 
     [Fact]
@@ -464,6 +468,29 @@ public sealed class ContextualKeywordsAndTernaryTests
         var formatted = Formatter.Format(source).Output!;
         Assert.Equal(formatted, Formatter.Format(formatted).Output!);
         Assert.DoesNotContain(TrulicParser.TryParse(formatted).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        // Malformed rounding expression on `check` reports the rounding-mode diagnostic, not a misplaced `check` clause.
+        var (_, badRoundedDiags) = TrulicParser.TryParse("""
+            module Probe.BadCheckRounded
+            pure F(check: Rational): Rational {
+              return match check {
+                _ => check rounded Unknown to 1
+              };
+            }
+            """);
+        var badRoundedErr = Assert.Single(badRoundedDiags, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("rounding mode", badRoundedErr.Message, StringComparison.OrdinalIgnoreCase);
+
+        // Misplaced `check` with non-identifier value starter (`Some`) keeps the misplaced-clause hint.
+        var (_, misplacedCheckDiags) = TrulicParser.TryParse("""
+            module Probe.MisplacedCheckSome
+            pure F(x: Integer): Integer {
+              check Some(x) == None;
+              return x;
+            }
+            """);
+        var misplacedErr = Assert.Single(misplacedCheckDiags, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("`check` clauses appear after the function signature", misplacedErr.Help ?? "", StringComparison.Ordinal);
     }
 
     [Fact]
@@ -544,6 +571,55 @@ public sealed class ContextualKeywordsAndTernaryTests
             }
             """);
         Assert.DoesNotContain(bareGuardDiags, d => d.Severity == DiagnosticSeverity.Error);
+
+        // Nested patterns and fact heads cannot be followed by a match guard, so `when(...)` and `Got when { ... }` bind unambiguously.
+        const string nestedAndFactSource = """
+            module Probe.WhenNestedAndFact
+
+            union Choice {
+              Ready
+              Card(Amount: Integer)
+            }
+
+            union Ev {
+              Got(Slot: Integer)
+            }
+
+            union Outer {
+              Idle
+              Wrap(Inner: Choice)
+              Held(Slot: Integer)
+
+              transitions {
+                init Idle
+                Ev {
+                  Got when {
+                    _ => Held(when.Slot)
+                  }
+                }
+              }
+            }
+
+            pure Unwrap(o: Outer, when: Integer): Integer
+              verify "nested binder and subtraction guard both parse" {
+                (Outer.Wrap(Choice.Card(7)), 0) == 7
+                (Outer.Wrap(Choice.Ready), 3) == 1
+                (Outer.Wrap(Choice.Ready), 1) == 0
+                (Outer.Held(2), 0) == 2
+              }
+            {
+              return match o {
+                Outer.Wrap(Choice.Card when(amount)) => amount
+                Outer.Wrap(Choice.Ready) when when - 1 > 0 => 1
+                Outer.Held(s) => s
+                _ => 0
+              };
+            }
+            """;
+        var (nestedMod, nestedParseDiags) = TrulicParser.TryParse(nestedAndFactSource);
+        Assert.DoesNotContain(nestedParseDiags, d => d.Severity == DiagnosticSeverity.Error);
+        var nestedAnalysis = SemanticAnalyzer.Analyze([nestedMod!]);
+        Assert.DoesNotContain(nestedAnalysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
     [Theory]

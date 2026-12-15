@@ -462,6 +462,32 @@ public class SemanticTokensHandlerTests
         Assert.Contains(mcItems, item => item.Label == "match");
         Assert.Contains(mcItems, item => item.Label == "true");
         Assert.DoesNotContain(mcItems, item => item.Label == "module");
+
+        // Ternary `?` and `:` inside a transition target offer expression completions, not transition keywords.
+        const string transTernary = """
+            module T.TT
+            union Lot {
+              Empty
+              Parked(Slot: Integer)
+              transitions {
+                init Empty
+                Park(flag: Boolean): Empty => (flag ? Parked(1) : Parked(9))
+              }
+            }
+            """;
+        var ttWorkspace = new TrulicWorkspace();
+        ttWorkspace.OpenDocument("file:///tt.trulic", transTernary);
+        var qTransCol = transTernary.Split('\n')[6].IndexOf('?', StringComparison.Ordinal) + 2;
+        var ttQItems = CompletionProvider.GetCompletions(ttWorkspace, "file:///tt.trulic", 7, qTransCol);
+        Assert.Contains(ttQItems, item => item.Label == "match");
+        Assert.DoesNotContain(ttQItems, item => item.Label == "init");
+        Assert.DoesNotContain(ttQItems, item => item.Label == "never");
+
+        var colonTransCol = transTernary.Split('\n')[6].LastIndexOf(':') + 2;
+        var ttColonItems = CompletionProvider.GetCompletions(ttWorkspace, "file:///tt.trulic", 7, colonTransCol);
+        Assert.Contains(ttColonItems, item => item.Label == "match");
+        Assert.DoesNotContain(ttColonItems, item => item.Label == "init");
+        Assert.DoesNotContain(ttColonItems, item => item.Label == "never");
     }
 
     [Theory]

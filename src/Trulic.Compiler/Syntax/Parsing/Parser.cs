@@ -28,6 +28,8 @@ public sealed partial class Parser
 
     private int _armPatternDepth;
 
+    private bool _canFollowWithMatchGuard;
+
     private int _verifyBlockDepth;
 
     private string? _bindingPatternRole;
@@ -535,6 +537,34 @@ public sealed partial class Parser
         {
             _armPatternDepth--;
             _bindingPatternRole = outer;
+        }
+    }
+
+    private void WithoutMatchGuard(Action production)
+    {
+        var outer = _canFollowWithMatchGuard;
+        _canFollowWithMatchGuard = false;
+        try
+        {
+            production();
+        }
+        finally
+        {
+            _canFollowWithMatchGuard = outer;
+        }
+    }
+
+    private T WithoutMatchGuard<T>(Func<T> production)
+    {
+        var outer = _canFollowWithMatchGuard;
+        _canFollowWithMatchGuard = false;
+        try
+        {
+            return production();
+        }
+        finally
+        {
+            _canFollowWithMatchGuard = outer;
         }
     }
 

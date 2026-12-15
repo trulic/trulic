@@ -138,8 +138,10 @@ public static class CompletionProvider
     {
         // Find the token immediately before the cursor
         Token? prevToken = null;
-        foreach (var token in tokens)
+        var prevTokenIndex = -1;
+        for (var i = 0; i < tokens.Count; i++)
         {
+            var token = tokens[i];
             if (token.Kind is TokenKind.Newline or TokenKind.Eof)
                 continue;
 
@@ -147,23 +149,25 @@ public static class CompletionProvider
                 break;
 
             prevToken = token;
+            prevTokenIndex = i;
         }
 
         if (prevToken is null)
             return CompletionContext.TopLevel;
+
+        // Ternary `?` and `:` open expression branches even inside transition targets.
+        if (prevToken.Kind == TokenKind.Question)
+            return CompletionContext.FunctionBody;
+        if (prevToken.Kind == TokenKind.Colon && IsTernaryColon(tokens, prevTokenIndex))
+            return CompletionContext.FunctionBody;
 
         // Inside a transitions block a colon starts an arrow, not a type.
         if (module is not null && TransitionsAt(module, symbols: null, line, column) is not null
             && prevToken.Kind != TokenKind.Dot)
             return CompletionContext.TransitionsBody;
 
-        // Colon is a type annotation unless it separates the branches of a `? :` ternary expression.
         if (prevToken.Kind == TokenKind.Colon)
-        {
-            if (IsTernaryColon(tokens, line, column))
-                return CompletionContext.FunctionBody;
             return CompletionContext.TypePosition;
-        }
         if (prevToken.Kind == TokenKind.Dot)
             return CompletionContext.MemberAccess;
 
@@ -194,14 +198,13 @@ public static class CompletionProvider
         };
     }
 
-    private static bool IsTernaryColon(IReadOnlyList<Token> tokens, int line, int column)
+    private static bool IsTernaryColon(IReadOnlyList<Token> tokens, int colonTokenIndex)
     {
         var depth = 0;
-        for (var i = tokens.Count - 1; i >= 0; i--)
+        var pendingColons = 0;
+        for (var i = colonTokenIndex - 1; i >= 0; i--)
         {
             var tok = tokens[i];
-            if (tok.Kind == TokenKind.Eof || tok.Line > line || (tok.Line == line && tok.Column >= column))
-                continue;
             if (tok.Kind is TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace)
             {
                 depth++;
@@ -216,10 +219,20 @@ public static class CompletionProvider
             }
             if (depth > 0)
                 continue;
+            if (tok.Kind == TokenKind.Colon)
+            {
+                pendingColons++;
+                continue;
+            }
             if (tok.Kind == TokenKind.Question)
-                return true;
-            if (tok.Kind is TokenKind.Semicolon or TokenKind.Return or TokenKind.Let or TokenKind.Emit
-                or TokenKind.Reject or TokenKind.Module or TokenKind.Import or TokenKind.Pure
+            {
+                if (pendingColons == 0)
+                    return true;
+                pendingColons--;
+                continue;
+            }
+            if (tok.Kind is TokenKind.Arrow or TokenKind.Semicolon or TokenKind.Return or TokenKind.Let
+                or TokenKind.Emit or TokenKind.Reject or TokenKind.Module or TokenKind.Import or TokenKind.Pure
                 or TokenKind.Contextual or TokenKind.Extern or TokenKind.Shape or TokenKind.Entity
                 or TokenKind.Union or TokenKind.Enum or TokenKind.Error or TokenKind.Trait
                 or TokenKind.Type or TokenKind.Private or TokenKind.Public)
