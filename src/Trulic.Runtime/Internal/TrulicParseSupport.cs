@@ -21,7 +21,14 @@ public static class TrulicParseSupport
     public static string Key(string path, string key) =>
         path + "[\"" + key.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"]";
 
-    public static ParseError Redact(ParseError e) => new ParseError(e.Path, e.Code);
+    public static ParseError Redact(ParseError e)
+    {
+        var path = e.Path;
+        var mapKeyIndex = path.IndexOf("[\"", StringComparison.Ordinal);
+        if (mapKeyIndex >= 0)
+            path = path.Substring(0, mapKeyIndex);
+        return new ParseError(path, e.Code);
+    }
 
     public static IReadOnlyDictionary<string, string> MetaActual(object? raw) =>
         new Dictionary<string, string>

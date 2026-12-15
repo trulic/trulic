@@ -68,6 +68,16 @@ internal sealed class CodeGenSession
     /// <summary>The core IR of the module being emitted.</summary>
     public CoreIr.CoreModule? Core { get; set; }
 
+    internal Config.TrulicProjectConfig? ProjectConfig { get; private set; }
+
+    internal void SetProjectConfig(Config.TrulicProjectConfig? config) => ProjectConfig = config;
+
+    internal bool IsExternalModule(string? moduleName) =>
+        moduleName is not null
+        && ProjectConfig is { } config
+        && ((config.ReferenceBoundaries is not null && config.ReferenceBoundaries.ContainsKey(moduleName))
+            || (config.ReferencePrefixes is not null && config.ReferencePrefixes.ContainsKey(moduleName)));
+
     public bool IsProductionEmit { get; set; }
 
     public bool KeepAllCheckParameters { get; set; }

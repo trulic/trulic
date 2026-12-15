@@ -394,9 +394,18 @@ public sealed class BoundaryInputCasingJsonTests
               Count: Integer
             }
 
+            shape TokenBag {
+              Entries: Map<String, Integer>
+            }
+
             shape SecretMapHolder {
               @Secret
               Tokens: Map<String, Integer>
+            }
+
+            shape NestedSecretHolder {
+              @Secret
+              Bag: TokenBag
             }
 
             union Named {
@@ -409,6 +418,15 @@ public sealed class BoundaryInputCasingJsonTests
 
             type MaybeCount: Option<Integer>
               check true rejects Impossible
+
+            type ChainedMaybeCount: MaybeCount
+              check true rejects Impossible
+
+            shape MaybeHolder {
+              Direct: MaybeCount
+              Chained: ChainedMaybeCount
+              Items: List<MaybeCount>
+            }
 
             shape Pair {
               A: Integer
@@ -550,13 +568,40 @@ public sealed class BoundaryInputCasingJsonTests
                             throw new Exception($"Expected $.Payload with Qty detail, got path={ex.Path} msg={ex.Message}");
                     }
 
-                    // P2-10: constrained Option alias round-trips Some and None
+                    // P2-10: constrained Option alias round-trips Some and None standalone, chained, in records, and in lists
                     var someMaybe = JsonSerializer.Deserialize<MaybeCount>("1");
                     if (!someMaybe.Value.IsSome || someMaybe.Value.Value != 1 || JsonSerializer.Serialize(someMaybe) != "1")
                         throw new Exception("MaybeCount Some(1) round-trip failed");
                     var noneMaybe = JsonSerializer.Deserialize<MaybeCount>("null");
                     if (!noneMaybe.Value.IsNone || JsonSerializer.Serialize(noneMaybe) != "null")
                         throw new Exception("MaybeCount None round-trip failed");
+                    var maybeHolderJson = "{\"Direct\":null,\"Chained\":null,\"Items\":[1,null]}";
+                    var maybeHolder = JsonSerializer.Deserialize<MaybeHolder>(maybeHolderJson)!;
+                    if (!maybeHolder.Direct.Value.IsNone || !maybeHolder.Chained.Value.Value.IsNone || maybeHolder.Items.Length != 2 || !maybeHolder.Items[0].Value.IsSome || !maybeHolder.Items[1].Value.IsNone)
+                        throw new Exception("MaybeHolder null/None parse failed");
+                    if (JsonSerializer.Serialize(maybeHolder) != maybeHolderJson)
+                        throw new Exception("MaybeHolder round-trip mismatch: " + JsonSerializer.Serialize(maybeHolder));
+
+                    // Nested @Secret record containing untagged map strips map keys on both Parse and JsonException
+                    using (var nestedDoc = JsonDocument.Parse("{\"Bag\":{\"Entries\":{\"nested-key-999\":\"bad\"}}}"))
+                    {
+                        var nestedParse = NestedSecretHolder.Parse(nestedDoc.RootElement);
+                        if (nestedParse.IsSuccess)
+                            throw new Exception("Expected NestedSecretHolder parse failure");
+                        foreach (var err in nestedParse.Errors)
+                            if (err.Path.Contains("nested-key-999", StringComparison.Ordinal))
+                                throw new Exception($"Nested map key leaked in ParseError: {err.Path}");
+                    }
+                    try
+                    {
+                        JsonSerializer.Deserialize<NestedSecretHolder>("{\"Bag\":{\"Entries\":{\"nested-key-999\":\"bad\"}}}");
+                        throw new Exception("Expected JsonException for NestedSecretHolder");
+                    }
+                    catch (JsonException ex)
+                    {
+                        if ((ex.Path ?? "").Contains("nested-key-999", StringComparison.Ordinal) || ex.Message.Contains("nested-key-999", StringComparison.Ordinal))
+                            throw new Exception($"Nested map key leaked in JsonException: path={ex.Path} msg={ex.Message}");
+                    }
 
                     // P2-11: partial Input<T> over record-base alias defers alias check on omitted fields
                     var pairInput = JsonSerializer.Deserialize<Input<PositivePair>>("{}")!;
@@ -588,12 +633,14 @@ public sealed class BoundaryInputCasingJsonTests
     [Fact]
     public void CrossProjectDifferentBoundaryCasing_RoundTripsCleanly()
     {
-        // P1-5: camel project Holder referencing pascal project Line
+        // P1-5: camel project Holder referencing pascal project Line (full + partial across assemblies)
         var libModule = TrulicParser.Parse("""
             module Probe.Lib
 
             shape Line {
               Qty: Integer
+              Note: String
+              check Qty > 0 rejects BadQty("qty must be positive")
             }
             """);
         var appModule = TrulicParser.Parse("""
@@ -650,13 +697,26 @@ public sealed class BoundaryInputCasingJsonTests
             {
                 public static string Run()
                 {
-                    var holder = new Holder(new Line(3));
+                    var holder = new Holder(new Line(3, "ok"));
                     var json = JsonSerializer.Serialize(holder);
-                    if (json != "{\"orderLine\":{\"Qty\":3}}")
+                    if (json != "{\"orderLine\":{\"Qty\":3,\"Note\":\"ok\"}}")
                         throw new Exception("Unexpected cross-project JSON: " + json);
                     var back = JsonSerializer.Deserialize<Holder>(json)!;
                     if (!back.Equals(holder))
                         throw new Exception("Cross-project round-trip mismatch");
+
+                    // Partial parsing across assembly boundaries: omitted Note stays valid on Input<Holder>, fails on Parse at orderLine.Note
+                    var partial = JsonSerializer.Deserialize<Trulic.Runtime.Input<Holder>>("{\"orderLine\":{\"Qty\":3}}")!;
+                    if (!partial.IsValid)
+                        throw new Exception("Partial cross-assembly input should stay valid: " + string.Join(",", partial.Errors));
+                    var fullFromPartial = Holder.Parse(partial);
+                    if (fullFromPartial.IsSuccess || fullFromPartial.Errors.Count != 1 || fullFromPartial.Errors[0].Path != "orderLine.Note")
+                        throw new Exception("Expected orderLine.Note failure on full parse: " + string.Join(",", fullFromPartial.Errors));
+
+                    // Invalid field in partial cross-assembly input fails immediately at orderLine.Qty
+                    var badPartial = JsonSerializer.Deserialize<Trulic.Runtime.Input<Holder>>("{\"orderLine\":{\"Qty\":-1}}")!;
+                    if (badPartial.IsValid || badPartial.Errors.Count != 1 || badPartial.Errors[0].Path != "orderLine.Qty")
+                        throw new Exception("Expected orderLine.Qty failure on bad partial input: " + string.Join(",", badPartial.Errors));
                     return "ok";
                 }
             }

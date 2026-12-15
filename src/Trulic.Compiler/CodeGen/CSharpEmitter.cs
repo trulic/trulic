@@ -220,6 +220,7 @@ public static class CSharpEmitter
         var traitSource = allModules ?? (IReadOnlyList<ParsedModule>)[module];
         var emitContext = EmitContext.Build(traitSource);
         var moduleLookupForTags = lookupForNamespaces ?? BuildModuleLookup([module]);
+        session.SetProjectConfig(config);
         session.Common.SetTagTypeNames(TagTypeNames(module, emitContext, moduleLookupForTags, config));
         var unions = hir.DeclarationsOf<Hir.BoundUnionDecl>().ToList();
         var enums = hir.DeclarationsOf<Hir.BoundEnumDecl>().ToList();

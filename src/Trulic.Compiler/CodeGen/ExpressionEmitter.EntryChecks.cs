@@ -150,6 +150,11 @@ internal sealed partial class ExpressionEmitSession
             Walk(inner, argument, parameterName, indent + "    ", analysis, verifierOf, ref counter);
             verifiers.Add($"({Spell(argument)} {parameterName}) =>\n{indent}{{\n{inner}{indent}}}");
         }
+        if (_session.IsExternalModule(analysis.DeclarationOf(type)?.Module.Name))
+        {
+            sb.AppendLine($"{indent}{EmittedTypeNames.EntryVerify}.Value({value});");
+            return;
+        }
         var arguments = verifiers.Count == 0 ? "" : ", " + string.Join(", ", verifiers);
         sb.AppendLine($"{indent}{Spell(type)}.__Verify({value}{arguments});");
     }

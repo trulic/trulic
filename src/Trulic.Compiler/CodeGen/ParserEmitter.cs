@@ -93,6 +93,11 @@ public static class ParserEmitter
             type.Type?.Identity is BoundTypeIdentity.BuiltIn builtIn
             && string.Equals(builtIn.Name, name, StringComparison.Ordinal);
 
+        internal bool IsOptionAlias(BoundTypeRef type) =>
+            type.Type is { Identity: BoundTypeIdentity.Declared } bound
+            && _analysis.DeclarationOf(bound)?.Kind == TypeDeclarationKind.Alias
+            && _analysis.ResolveBaseType(bound)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments.Count: 1 };
+
         internal bool TryParser(BoundTypeRef type, out ParserType parser, Func<BoundTypeRef, string>? render = null)
         {
             var bound = type.Type;
@@ -203,7 +208,8 @@ public static class ParserEmitter
         }
         else
         {
-            sb.AppendLine($"        if ({NullExpr("input")}) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"MissingRequired\")); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors); }}");
+            if (!registry.IsOptionAlias(decl.Base))
+                sb.AppendLine($"        if ({NullExpr("input")}) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"MissingRequired\")); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors); }}");
 
             EmitScalarCoercion(sb, "        ", "input", "value", decl.Base, registry, name,
                 onFail: code => $"errors.Add(new {EmittedTypeNames.ParseError}(path, {code})); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);");
@@ -345,6 +351,20 @@ public static class ParserEmitter
             return;
         }
 
+        if (registry.IsOptionAlias(field.Type))
+        {
+            var optPresentVar = "__present_" + field.Name;
+            sb.AppendLine($"{ind}bool {optPresentVar} = map.TryGetValue({Quote(wireName)}, out object? {rawVar});");
+            sb.AppendLine($"{ind}if (!{optPresentVar} && draft) {{ }}");
+            sb.AppendLine($"{ind}else if ({optPresentVar} && {EmittedTypeNames.TrulicJson}.TryUnwrapHostValue<{csType}>({rawVar}, out {csType} __hv_{field.Name})) {{ {local} = __hv_{field.Name}; {ok} = true; }}");
+            sb.AppendLine($"{ind}else");
+            sb.AppendLine($"{ind}{{");
+            EmitParseValue(sb, ind + "    ", $"({optPresentVar} ? {rawVar} : null)", pathExpr, field.Type, local,
+                registry, typeParams, render, redact, okFlag: ok, ctr);
+            sb.AppendLine($"{ind}}}");
+            return;
+        }
+
         var presentVar = "__present_" + field.Name;
         sb.AppendLine($"{ind}bool {presentVar} = map.TryGetValue({Quote(wireName)}, out object? {rawVar});");
         sb.AppendLine($"{ind}bool __has_{field.Name} = {presentVar} && !{NullExpr(rawVar)};");
@@ -372,12 +392,20 @@ public static class ParserEmitter
         sb.AppendLine($"        {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> errors = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}>();");
         sb.AppendLine($"        {resultType} value = default!;");
         sb.AppendLine("        bool ok = false;");
-        sb.AppendLine($"        if ({NullExpr("input")}){NullElementBranch(type, Render, "value", "ok", "path")}");
-        sb.AppendLine("        else");
-        sb.AppendLine("        {");
-        EmitParseValue(sb, "            ", "input", "path", type, "value", registry,
-            new HashSet<string>(typeParams, StringComparer.Ordinal), Render, redact, "ok", new Ctr());
-        sb.AppendLine("        }");
+        if (registry.IsOptionAlias(type))
+        {
+            EmitParseValue(sb, "        ", "input", "path", type, "value", registry,
+                new HashSet<string>(typeParams, StringComparer.Ordinal), Render, redact, "ok", new Ctr());
+        }
+        else
+        {
+            sb.AppendLine($"        if ({NullExpr("input")}){NullElementBranch(type, Render, "value", "ok", "path")}");
+            sb.AppendLine("        else");
+            sb.AppendLine("        {");
+            EmitParseValue(sb, "            ", "input", "path", type, "value", registry,
+                new HashSet<string>(typeParams, StringComparer.Ordinal), Render, redact, "ok", new Ctr());
+            sb.AppendLine("        }");
+        }
         sb.AppendLine($"        return ok && errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>(value) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
         sb.AppendLine("    }");
         return sb.ToString();
@@ -502,11 +530,18 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}        string __elemPath{t} = {EmittedTypeNames.ParseSupportClass}.Index({pathExpr}, __i{t});");
         sb.AppendLine($"{ind}        {elemCs} __elem{t} = default!;");
         sb.AppendLine($"{ind}        bool __elemOk{t} = false;");
-        sb.AppendLine($"{ind}        if ({NullExpr($"__list{t}[__i{t}]")}){NullElementBranch(elem, render, $"__elem{t}", $"__elemOk{t}", "__elemPath" + t)}");
-        sb.AppendLine($"{ind}        else");
-        sb.AppendLine($"{ind}        {{");
-        EmitParseValue(sb, ind + "            ", $"__list{t}[__i{t}]", $"__elemPath{t}", elem, $"__elem{t}", registry, typeParams, render, redact, $"__elemOk{t}", ctr);
-        sb.AppendLine($"{ind}        }}");
+        if (registry.IsOptionAlias(elem))
+        {
+            EmitParseValue(sb, ind + "        ", $"__list{t}[__i{t}]", $"__elemPath{t}", elem, $"__elem{t}", registry, typeParams, render, redact, $"__elemOk{t}", ctr);
+        }
+        else
+        {
+            sb.AppendLine($"{ind}        if ({NullExpr($"__list{t}[__i{t}]")}){NullElementBranch(elem, render, $"__elem{t}", $"__elemOk{t}", "__elemPath" + t)}");
+            sb.AppendLine($"{ind}        else");
+            sb.AppendLine($"{ind}        {{");
+            EmitParseValue(sb, ind + "            ", $"__list{t}[__i{t}]", $"__elemPath{t}", elem, $"__elem{t}", registry, typeParams, render, redact, $"__elemOk{t}", ctr);
+            sb.AppendLine($"{ind}        }}");
+        }
         sb.AppendLine($"{ind}        if (__elemOk{t}) __acc{t}.Add(__elem{t}); else __listOk{t} = false;");
         sb.AppendLine($"{ind}    }}");
         sb.AppendLine($"{ind}    if (__listOk{t}) {{ {assignTo} = {EmittedTypeNames.TrulicList}.Of<{elemCs}>(__acc{t}.ToArray()); {okFlag} = true; }}");
@@ -546,11 +581,18 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}        {valCs} __val{t} = default!;");
         sb.AppendLine($"{ind}        bool __valOk{t} = false;");
         sb.AppendLine($"{ind}        object? __rawVal{t} = __srcMap{t}[__k{t}];");
-        sb.AppendLine($"{ind}        if ({NullExpr($"__rawVal{t}")}){NullElementBranch(valType, render, $"__val{t}", $"__valOk{t}", "__entryPath" + t)}");
-        sb.AppendLine($"{ind}        else");
-        sb.AppendLine($"{ind}        {{");
-        EmitParseValue(sb, ind + "            ", $"__rawVal{t}", $"__entryPath{t}", valType, $"__val{t}", registry, typeParams, render, redact, $"__valOk{t}", ctr);
-        sb.AppendLine($"{ind}        }}");
+        if (registry.IsOptionAlias(valType))
+        {
+            EmitParseValue(sb, ind + "        ", $"__rawVal{t}", $"__entryPath{t}", valType, $"__val{t}", registry, typeParams, render, redact, $"__valOk{t}", ctr);
+        }
+        else
+        {
+            sb.AppendLine($"{ind}        if ({NullExpr($"__rawVal{t}")}){NullElementBranch(valType, render, $"__val{t}", $"__valOk{t}", "__entryPath" + t)}");
+            sb.AppendLine($"{ind}        else");
+            sb.AppendLine($"{ind}        {{");
+            EmitParseValue(sb, ind + "            ", $"__rawVal{t}", $"__entryPath{t}", valType, $"__val{t}", registry, typeParams, render, redact, $"__valOk{t}", ctr);
+            sb.AppendLine($"{ind}        }}");
+        }
         sb.AppendLine($"{ind}        if (__keyOk{t} && __valOk{t}) __pairs{t}.Add(new {EmittedFrameworkTypeNames.KeyValuePair}<{keyCs}, {valCs}>(__key{t}, __val{t})); else __mapOk{t} = false;");
         sb.AppendLine($"{ind}    }}");
         sb.AppendLine($"{ind}    if (__mapOk{t}) {{ {EmittedTypeNames.TrulicMap}<{keyCs}, {valCs}> __mb{t} = {EmittedTypeNames.TrulicMap}.Empty<{keyCs}, {valCs}>(); foreach ({EmittedFrameworkTypeNames.KeyValuePair}<{keyCs}, {valCs}> __p{t} in __pairs{t}) __mb{t} = __mb{t}.Set(__p{t}.Key, __p{t}.Value); {assignTo} = __mb{t}; {okFlag} = true; }}");
