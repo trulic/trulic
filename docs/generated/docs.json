@@ -1,5 +1,5 @@
 {
-  "version": "0.47",
+  "version": "0.48",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 903,
@@ -48388,10 +48388,32 @@
             }
           ],
           "rule": {
-            "kind": "source",
-            "body": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "{\n    if (inside) {\n        return AliasAdvice.UnwrapContainedBase\n    }\n    return container ? AliasAdvice.UnwrapContainerAlias : AliasAdvice.UnwrapBase\n}"
+              "text": "inside"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "AliasAdvice.UnwrapContainedBase"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "container ? AliasAdvice.UnwrapContainerAlias : AliasAdvice.UnwrapBase"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
+              "line": 65,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
+              "line": 65,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -48611,10 +48633,32 @@
             }
           ],
           "rule": {
-            "kind": "source",
-            "body": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "{\n    if (!converts) {\n        return AliasAdvice.UseExpected\n    }\n    return sourceAlias ? AliasAdvice.UseOrRevalidate : AliasAdvice.UseOrValidate\n}"
+              "text": "!converts"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "AliasAdvice.UseExpected"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "sourceAlias ? AliasAdvice.UseOrRevalidate : AliasAdvice.UseOrValidate"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
+              "line": 82,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
+              "line": 82,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -48834,10 +48878,32 @@
             }
           ],
           "rule": {
-            "kind": "source",
-            "body": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "{\n    if (!converts) {\n        return AliasAdvice.PassExpected\n    }\n    return elements ? AliasAdvice.PassOrRevalidateElements : AliasAdvice.PassOrRevalidate\n}"
+              "text": "!converts"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "AliasAdvice.PassExpected"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "elements ? AliasAdvice.PassOrRevalidateElements : AliasAdvice.PassOrRevalidate"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+              "line": 99,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+              "line": 99,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -96946,10 +97012,32 @@
             }
           ],
           "rule": {
-            "kind": "source",
-            "body": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "{\n    if (ownHappyPaths < OwnRowsOwed(isPublic)) {\n        return HappyPathObligation.MissingHappyPath\n    }\n    return HappyPathObligation.Satisfied\n}"
+              "text": "ownHappyPaths < OwnRowsOwed(isPublic)"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "HappyPathObligation.MissingHappyPath"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "HappyPathObligation.Satisfied"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
+              "line": 49,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
+              "line": 49,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -97218,10 +97306,32 @@
             }
           ],
           "rule": {
-            "kind": "source",
-            "body": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "{\n    if (untakenOutcomes > 0) {\n        return HappyPathObligation.UntakenOutcomes(untakenOutcomes)\n    }\n    return HappyPathObligation.Satisfied\n}"
+              "text": "untakenOutcomes > 0"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "HappyPathObligation.UntakenOutcomes(untakenOutcomes)"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "HappyPathObligation.Satisfied"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
+              "line": 64,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
+              "line": 64,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -106692,10 +106802,32 @@
             }
           ],
           "rule": {
-            "kind": "source",
-            "body": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "{\n    if (left == NumericKind.Decimal || right == NumericKind.Decimal) {\n        return ArithmeticResult.Denotes(\"Rational\")\n    }\n    return ArithmeticResult.Denotes(\"Integer\")\n}"
+              "text": "left == NumericKind.Decimal || right == NumericKind.Decimal"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "ArithmeticResult.Denotes(\"Rational\")"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "ArithmeticResult.Denotes(\"Integer\")"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult",
+              "line": 125,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult",
+              "line": 125,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -106890,10 +107022,32 @@
             }
           ],
           "rule": {
-            "kind": "source",
-            "body": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "{\n    if (IsOrderingOperator(op)) {\n        return ArithmeticResult.Denotes(\"Boolean\")\n    }\n    return ArithmeticResult.Refused\n}"
+              "text": "IsOrderingOperator(op)"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "ArithmeticResult.Denotes(\"Boolean\")"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "ArithmeticResult.Refused"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult",
+              "line": 138,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult",
+              "line": 138,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -107005,10 +107159,32 @@
             }
           ],
           "rule": {
-            "kind": "source",
-            "body": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "{\n    if (op == \"+\") {\n        return ArithmeticResult.Denotes(\"String\")\n    }\n    return OrderingResult(op)\n}"
+              "text": "op == \"+\""
+            },
+            "then": {
+              "kind": "shown",
+              "text": "ArithmeticResult.Denotes(\"String\")"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "OrderingResult(op)"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult",
+              "line": 155,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult",
+              "line": 155,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -232410,11 +232586,47 @@
             "Moment"
           ],
           "rule": {
-            "kind": "source",
-            "body": {
+            "kind": "cases",
+            "subject": {
               "kind": "shown",
-              "text": "{\n    match order.Status {\n        Draft => {\n            emit OrderEvent.OrderSubmitted {\n                OrderId: order.Id\n                CustomerId: order.CustomerId\n                At: Moment\n            }\n            return order with { Status: OrderStatus.Submitted }\n        }\n        _ => reject OrderError.InvalidStateTransition { From: \"NonDraft\", To: \"Submitted\" }\n    }\n}"
-            }
+              "text": "order.Status"
+            },
+            "arms": [
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Draft"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "{\n    emit OrderEvent.OrderSubmitted {\n        OrderId: order.Id\n        CustomerId: order.CustomerId\n        At: Moment\n    }\n    return order with { Status: OrderStatus.Submitted }\n}"
+                },
+                "outcome": {
+                  "owner": "Examples.EventsAndProjections.SubmitOrder",
+                  "line": 89,
+                  "column": 3,
+                  "kind": "Match",
+                  "ordinal": 0
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "_"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "reject OrderError.InvalidStateTransition { From: \"NonDraft\", To: \"Submitted\" }"
+                },
+                "outcome": {
+                  "owner": "Examples.EventsAndProjections.SubmitOrder",
+                  "line": 89,
+                  "column": 3,
+                  "kind": "Match",
+                  "ordinal": 1
+                }
+              }
+            ]
           },
           "verifications": [
             {
@@ -241974,10 +242186,32 @@
             }
           ],
           "rule": {
-            "kind": "source",
-            "body": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "{\n    if (n < 0) {\n        return 0 - n\n    } else {\n        return n\n    }\n}"
+              "text": "n < 0"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "0 - n"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "n"
+            },
+            "thenOutcome": {
+              "owner": "Examples.PropertyVerification.Abs",
+              "line": 82,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Examples.PropertyVerification.Abs",
+              "line": 82,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [

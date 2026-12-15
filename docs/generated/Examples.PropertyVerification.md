@@ -85,30 +85,21 @@ non-negative input must pass through `Abs` unchanged. The
 explicitly typed binding form (`n: Integer`) is how to
 quantify over a type that isn't a parameter of the function.
 
-**Rule:**
+**Rule:** conditional
 
-<details><summary>Source</summary>
-
-```trulic
-{
-    if (n < 0) {
-        return 0 - n
-    } else {
-        return n
-    }
-}
-```
-
-</details>
+| when | result | shown by |
+|---|---|---|
+| `n < 0` | `0 - n` | ["negative input flips sign", row 1](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/1) |
+| _otherwise_ | `n` | no row; ["non-negative input passes through unchanged", proof](Examples.PropertyVerification.md#/functions/Abs/forall/1) |
 
 **Verified behaviors:**
 
 - **negative input flips sign** _[verified]_ — listed examples checked
-  - `-5` == 5
+  - <a id="/functions/Abs/verify/1/row/1"></a>`-5` == 5
 
 **Forall claims:**
 
-- **non-negative input passes through unchanged** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (n: Integer) where n >= 0`
+- <a id="/functions/Abs/forall/1"></a>**non-negative input passes through unchanged** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (n: Integer) where n >= 0`
   - `n` == n — inferred: `n: Integer`
 
 **Evidence:** 2 outcomes · 1 by rows · 1 by proof · CC 2

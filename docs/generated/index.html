@@ -306,25 +306,24 @@ equality, and it must reach the aliases the unwrapped values still hold.</p>
 <h3><code>pure BaseAdvice</code>(inside: <code>Boolean</code>, container: <code>Boolean</code>): <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/enum/416c696173416476696365">AliasAdvice</a></h3>
 <p>The advice for an alias beside its own base: inside the operands, at a
 container the alias renames, or at the operands.</p>
-<p><strong>Rule:</strong></p>
-<details><summary>Source</summary>
-<pre class="code" data-lang="trulic">
-{
-    if (inside) {
-        return AliasAdvice.UnwrapContainedBase
-    }
-    return container ? AliasAdvice.UnwrapContainerAlias : AliasAdvice.UnwrapBase
-}
-</pre>
-</details>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>inside</code></td><td><code>AliasAdvice.UnwrapContainedBase</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/1">"base advice", row 1</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/2">"base advice", row 2</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>container ? AliasAdvice.UnwrapContainerAlias : AliasAdvice.UnwrapBase</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/3">"base advice", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/4">"base advice", row 4</a></td></tr>
+</tbody>
+</table>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>base advice</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(inside: true, container: false)</code> == AliasAdvice.UnwrapContainedBase</li>
-<li><code>(inside: true, container: true)</code> == AliasAdvice.UnwrapContainedBase</li>
-<li><code>(inside: false, container: true)</code> == AliasAdvice.UnwrapContainerAlias</li>
-<li><code>(inside: false, container: false)</code> == AliasAdvice.UnwrapBase</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/1"></a><code>(inside: true, container: false)</code> == AliasAdvice.UnwrapContainedBase</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/2"></a><code>(inside: true, container: true)</code> == AliasAdvice.UnwrapContainedBase</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/3"></a><code>(inside: false, container: true)</code> == AliasAdvice.UnwrapContainerAlias</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BaseAdvice/verify/1/row/4"></a><code>(inside: false, container: false)</code> == AliasAdvice.UnwrapBase</li>
 </ul>
 </li>
 </ul>
@@ -337,25 +336,24 @@ container the alias renames, or at the operands.</p>
 <p>The advice for a value a builder converts to an alias it does not
 widen to. Validating the source helps only where its raw value converts
 to the target alias.</p>
-<p><strong>Rule:</strong></p>
-<details><summary>Source</summary>
-<pre class="code" data-lang="trulic">
-{
-    if (!converts) {
-        return AliasAdvice.UseExpected
-    }
-    return sourceAlias ? AliasAdvice.UseOrRevalidate : AliasAdvice.UseOrValidate
-}
-</pre>
-</details>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>!converts</code></td><td><code>AliasAdvice.UseExpected</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/3">"builder advice", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/4">"builder advice", row 4</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>sourceAlias ? AliasAdvice.UseOrRevalidate : AliasAdvice.UseOrValidate</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/1">"builder advice", row 1</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/2">"builder advice", row 2</a></td></tr>
+</tbody>
+</table>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>builder advice</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(sourceAlias: true, converts: true)</code> == AliasAdvice.UseOrRevalidate</li>
-<li><code>(sourceAlias: false, converts: true)</code> == AliasAdvice.UseOrValidate</li>
-<li><code>(sourceAlias: true, converts: false)</code> == AliasAdvice.UseExpected</li>
-<li><code>(sourceAlias: false, converts: false)</code> == AliasAdvice.UseExpected</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/1"></a><code>(sourceAlias: true, converts: true)</code> == AliasAdvice.UseOrRevalidate</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/2"></a><code>(sourceAlias: false, converts: true)</code> == AliasAdvice.UseOrValidate</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/3"></a><code>(sourceAlias: true, converts: false)</code> == AliasAdvice.UseExpected</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/BuilderAdvice/verify/1/row/4"></a><code>(sourceAlias: false, converts: false)</code> == AliasAdvice.UseExpected</li>
 </ul>
 </li>
 </ul>
@@ -368,25 +366,24 @@ to the target alias.</p>
 <p>The advice for an argument of a sibling alias of its parameter.
 Revalidating helps only where the argument's raw value converts to the
 parameter's alias, and must reach the alias elements the argument holds.</p>
-<p><strong>Rule:</strong></p>
-<details><summary>Source</summary>
-<pre class="code" data-lang="trulic">
-{
-    if (!converts) {
-        return AliasAdvice.PassExpected
-    }
-    return elements ? AliasAdvice.PassOrRevalidateElements : AliasAdvice.PassOrRevalidate
-}
-</pre>
-</details>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>!converts</code></td><td><code>AliasAdvice.PassExpected</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/3">"argument advice", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/4">"argument advice", row 4</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>elements ? AliasAdvice.PassOrRevalidateElements : AliasAdvice.PassOrRevalidate</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/1">"argument advice", row 1</a>, <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/2">"argument advice", row 2</a></td></tr>
+</tbody>
+</table>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>argument advice</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(elements: false, converts: true)</code> == AliasAdvice.PassOrRevalidate</li>
-<li><code>(elements: true, converts: true)</code> == AliasAdvice.PassOrRevalidateElements</li>
-<li><code>(elements: false, converts: false)</code> == AliasAdvice.PassExpected</li>
-<li><code>(elements: true, converts: false)</code> == AliasAdvice.PassExpected</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/1"></a><code>(elements: false, converts: true)</code> == AliasAdvice.PassOrRevalidate</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/2"></a><code>(elements: true, converts: true)</code> == AliasAdvice.PassOrRevalidateElements</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/3"></a><code>(elements: false, converts: false)</code> == AliasAdvice.PassExpected</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/ArgumentAdvice/verify/1/row/4"></a><code>(elements: true, converts: false)</code> == AliasAdvice.PassExpected</li>
 </ul>
 </li>
 </ul>
@@ -1220,23 +1217,23 @@ The compiler uses the checked-in bootstrap snapshot from ADR-0018.</p>
 <tr><th>case</th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>"startsWith"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String") Arguments: [ArgumentContract.Exact("String")] Returns: ResultContract.Exact("Boolean") AllowsProperty: false RequiresDeclaredEquality: false Mutation: MutationContract.ReplaceMember("endsWith") })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/5">"all intrinsic contracts", row 5</a></td></tr>
-<tr><td><code>"endsWith"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String") Arguments: [ArgumentContract.Exact("String")] Returns: ResultContract.Exact("Boolean") AllowsProperty: false RequiresDeclaredEquality: false Mutation: MutationContract.ReplaceMember("startsWith") })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/6">"all intrinsic contracts", row 6</a></td></tr>
-<tr><td><code>"equalsIgnoringCase"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String") Arguments: [ArgumentContract.Exact("String")] Returns: ResultContract.Exact("Boolean") AllowsProperty: false RequiresDeclaredEquality: false Mutation: MutationContract.ReplaceWithEquality })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/7">"all intrinsic contracts", row 7</a></td></tr>
-<tr><td><code>"slice"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String") Arguments: [ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")] Returns: ResultContract.Exact("String") AllowsProperty: false RequiresDeclaredEquality: false Mutation: MutationContract.ReplaceWithReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/8">"all intrinsic contracts", row 8</a></td></tr>
-<tr><td><code>"Trim"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String") Arguments: [] Returns: ResultContract.Exact("String") AllowsProperty: true RequiresDeclaredEquality: false Mutation: MutationContract.ReplaceWithReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/9">"all intrinsic contracts", row 9</a></td></tr>
-<tr><td><code>"replace"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String") Arguments: [ArgumentContract.Exact("String"), ArgumentContract.Exact("String")] Returns: ResultContract.Exact("String") AllowsProperty: false RequiresDeclaredEquality: false Mutation: MutationContract.ReplaceWithReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/10">"all intrinsic contracts", row 10</a></td></tr>
-<tr><td><code>"join"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.StringListReceiver Arguments: [ArgumentContract.Exact("String")] Returns: ResultContract.Exact("String") AllowsProperty: false RequiresDeclaredEquality: false Mutation: MutationContract.ReverseReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/11">"all intrinsic contracts", row 11</a></td></tr>
-<tr><td><code>"Last"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver Arguments: [] Returns: ResultContract.OptionOfElement AllowsProperty: true RequiresDeclaredEquality: false Mutation: MutationContract.ReplaceWithHead })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/12">"all intrinsic contracts", row 12</a></td></tr>
-<tr><td><code>"Head"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver Arguments: [] Returns: ResultContract.OptionOfElement AllowsProperty: true RequiresDeclaredEquality: false Mutation: MutationContract.ReplaceMember("Last") })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/13">"all intrinsic contracts", row 13</a></td></tr>
-<tr><td><code>"FirstOrNone"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver Arguments: [] Returns: ResultContract.OptionOfElement AllowsProperty: true RequiresDeclaredEquality: false Mutation: MutationContract.ReplaceMember("Last") })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/14">"all intrinsic contracts", row 14</a></td></tr>
-<tr><td><code>"Distinct"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver Arguments: [] Returns: ResultContract.ReceiverResult AllowsProperty: true RequiresDeclaredEquality: true Mutation: MutationContract.ReplaceWithReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/15">"all intrinsic contracts", row 15</a></td></tr>
-<tr><td><code>"Flatten"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NestedListReceiver Arguments: [] Returns: ResultContract.ListOfNestedElement AllowsProperty: true RequiresDeclaredEquality: false Mutation: MutationContract.ReverseResult })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/16">"all intrinsic contracts", row 16</a></td></tr>
-<tr><td><code>"remove"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.MapReceiver Arguments: [ArgumentContract.MapKey] Returns: ResultContract.ReceiverResult AllowsProperty: false RequiresDeclaredEquality: false Mutation: MutationContract.ReplaceWithReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/17">"all intrinsic contracts", row 17</a></td></tr>
-<tr><td><code>"toDecimalExact"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NumericReceiver Arguments: [] Returns: ResultContract.Exact("Decimal") AllowsProperty: false RequiresDeclaredEquality: false Mutation: MutationContract.ReplaceWithReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/2">"all intrinsic contracts", row 2</a></td></tr>
-<tr><td><code>"toIntegerExact"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NumericReceiver Arguments: [] Returns: ResultContract.Exact("Integer") AllowsProperty: false RequiresDeclaredEquality: false Mutation: MutationContract.ReplaceWithReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/1">"all intrinsic contracts", row 1</a></td></tr>
-<tr><td><code>"mod"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("Integer") Arguments: [ArgumentContract.Exact("Integer")] Returns: ResultContract.Exact("Integer") AllowsProperty: false RequiresDeclaredEquality: false Mutation: MutationContract.ReplaceMember("rem") })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/3">"all intrinsic contracts", row 3</a></td></tr>
-<tr><td><code>"rem"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("Integer") Arguments: [ArgumentContract.Exact("Integer")] Returns: ResultContract.Exact("Integer") AllowsProperty: false RequiresDeclaredEquality: false Mutation: MutationContract.ReplaceMember("mod") })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/4">"all intrinsic contracts", row 4</a></td></tr>
+<tr><td><code>"startsWith"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith") })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/5">"all intrinsic contracts", row 5</a></td></tr>
+<tr><td><code>"endsWith"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("startsWith") })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/6">"all intrinsic contracts", row 6</a></td></tr>
+<tr><td><code>"equalsIgnoringCase"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithEquality })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/7">"all intrinsic contracts", row 7</a></td></tr>
+<tr><td><code>"slice"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/8">"all intrinsic contracts", row 8</a></td></tr>
+<tr><td><code>"Trim"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [], Returns: ResultContract.Exact("String"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/9">"all intrinsic contracts", row 9</a></td></tr>
+<tr><td><code>"replace"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String"), ArgumentContract.Exact("String")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/10">"all intrinsic contracts", row 10</a></td></tr>
+<tr><td><code>"join"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.StringListReceiver, Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/11">"all intrinsic contracts", row 11</a></td></tr>
+<tr><td><code>"Last"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/12">"all intrinsic contracts", row 12</a></td></tr>
+<tr><td><code>"Head"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last") })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/13">"all intrinsic contracts", row 13</a></td></tr>
+<tr><td><code>"FirstOrNone"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last") })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/14">"all intrinsic contracts", row 14</a></td></tr>
+<tr><td><code>"Distinct"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.ReceiverResult, AllowsProperty: true, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/15">"all intrinsic contracts", row 15</a></td></tr>
+<tr><td><code>"Flatten"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NestedListReceiver, Arguments: [], Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/16">"all intrinsic contracts", row 16</a></td></tr>
+<tr><td><code>"remove"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.MapReceiver, Arguments: [ArgumentContract.MapKey], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/17">"all intrinsic contracts", row 17</a></td></tr>
+<tr><td><code>"toDecimalExact"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NumericReceiver, Arguments: [], Returns: ResultContract.Exact("Decimal"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/2">"all intrinsic contracts", row 2</a></td></tr>
+<tr><td><code>"toIntegerExact"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NumericReceiver, Arguments: [], Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/1">"all intrinsic contracts", row 1</a></td></tr>
+<tr><td><code>"mod"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("Integer"), Arguments: [ArgumentContract.Exact("Integer")], Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("rem") })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/3">"all intrinsic contracts", row 3</a></td></tr>
+<tr><td><code>"rem"</code></td><td><code>SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("Integer"), Arguments: [ArgumentContract.Exact("Integer")], Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("mod") })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/4">"all intrinsic contracts", row 4</a></td></tr>
 <tr><td><code>_</code></td><td><code>SignatureLookup.Unknown</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/Lookup/verify/1/row/18">"all intrinsic contracts", row 18</a></td></tr>
 </tbody>
 </table>
@@ -1277,30 +1274,30 @@ The compiler uses the checked-in bootstrap snapshot from ADR-0018.</p>
 <tr><th>case</th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>"add"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver Arity: 1 Callback: CallbackContract.NoCallback Returns: CollectionResultContract.ReceiverResult AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/1">"all emitted collection contracts", row 1</a></td></tr>
-<tr><td><code>"set"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver Arity: 2 Callback: CallbackContract.NoCallback Returns: CollectionResultContract.ReceiverResult AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/2">"all emitted collection contracts", row 2</a></td></tr>
-<tr><td><code>"filter"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver Arity: 1 Callback: CallbackContract.Element(0) Returns: CollectionResultContract.WalkResult AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/3">"all emitted collection contracts", row 3</a></td></tr>
-<tr><td><code>"sort"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver Arity: 1 Callback: CallbackContract.Element(0) Returns: CollectionResultContract.WalkResult AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/4">"all emitted collection contracts", row 4</a></td></tr>
-<tr><td><code>"take"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver Arity: 1 Callback: CallbackContract.NoCallback Returns: CollectionResultContract.WalkResult AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/5">"all emitted collection contracts", row 5</a></td></tr>
-<tr><td><code>"drop"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver Arity: 1 Callback: CallbackContract.NoCallback Returns: CollectionResultContract.WalkResult AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/6">"all emitted collection contracts", row 6</a></td></tr>
-<tr><td><code>"Reverse"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrStringReceiver Arity: 0 Callback: CallbackContract.NoCallback Returns: CollectionResultContract.ReceiverResult AllowsProperty: true })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/7">"all emitted collection contracts", row 7</a></td></tr>
-<tr><td><code>"Distinct"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver Arity: 0 Callback: CallbackContract.NoCallback Returns: CollectionResultContract.ReceiverResult AllowsProperty: true })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/8">"all emitted collection contracts", row 8</a></td></tr>
-<tr><td><code>"map"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver Arity: 1 Callback: CallbackContract.Element(0) Returns: CollectionResultContract.LambdaList(0) AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/9">"all emitted collection contracts", row 9</a></td></tr>
-<tr><td><code>"split"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.StringReceiver Arity: 1 Callback: CallbackContract.NoCallback Returns: CollectionResultContract.StringList AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/10">"all emitted collection contracts", row 10</a></td></tr>
-<tr><td><code>"Keys"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver Arity: 0 Callback: CallbackContract.NoCallback Returns: CollectionResultContract.MapKeys AllowsProperty: true })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/11">"all emitted collection contracts", row 11</a></td></tr>
-<tr><td><code>"Values"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver Arity: 0 Callback: CallbackContract.NoCallback Returns: CollectionResultContract.MapValues AllowsProperty: true })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/12">"all emitted collection contracts", row 12</a></td></tr>
-<tr><td><code>"fold"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver Arity: 2 Callback: CallbackContract.Fold { SeedIndex: 0, ArgumentIndex: 1 } Returns: CollectionResultContract.FoldSeed(0) AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/13">"all emitted collection contracts", row 13</a></td></tr>
-<tr><td><code>"reduce"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver Arity: 1 Callback: CallbackContract.Reduce(0) Returns: CollectionResultContract.ReduceElement AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/14">"all emitted collection contracts", row 14</a></td></tr>
-<tr><td><code>"any"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver Arity: 1 Callback: CallbackContract.Element(0) Returns: CollectionResultContract.BooleanResult AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/15">"all emitted collection contracts", row 15</a></td></tr>
-<tr><td><code>"exists"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver Arity: 1 Callback: CallbackContract.Element(0) Returns: CollectionResultContract.BooleanResult AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/16">"all emitted collection contracts", row 16</a></td></tr>
-<tr><td><code>"some"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver Arity: 1 Callback: CallbackContract.Element(0) Returns: CollectionResultContract.BooleanResult AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/17">"all emitted collection contracts", row 17</a></td></tr>
-<tr><td><code>"all"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver Arity: 1 Callback: CallbackContract.Element(0) Returns: CollectionResultContract.BooleanResult AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/18">"all emitted collection contracts", row 18</a></td></tr>
-<tr><td><code>"forall"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver Arity: 1 Callback: CallbackContract.Element(0) Returns: CollectionResultContract.BooleanResult AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/19">"all emitted collection contracts", row 19</a></td></tr>
-<tr><td><code>"every"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver Arity: 1 Callback: CallbackContract.Element(0) Returns: CollectionResultContract.BooleanResult AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/20">"all emitted collection contracts", row 20</a></td></tr>
-<tr><td><code>"sum"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver Arity: 1 Callback: CallbackContract.Element(0) Returns: CollectionResultContract.NumericSelector(0) AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/21">"all emitted collection contracts", row 21</a></td></tr>
-<tr><td><code>"count"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver Arity: 1 Callback: CallbackContract.Element(0) Returns: CollectionResultContract.IntegerResult AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/22">"all emitted collection contracts", row 22</a></td></tr>
-<tr><td><code>"min"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver Arity: 1 Callback: CallbackContract.Element(0) Returns: CollectionResultContract.ElementOption AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/23">"all emitted collection contracts", row 23</a></td></tr>
-<tr><td><code>"max"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver Arity: 1 Callback: CallbackContract.Element(0) Returns: CollectionResultContract.ElementOption AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/24">"all emitted collection contracts", row 24</a></td></tr>
+<tr><td><code>"add"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/1">"all emitted collection contracts", row 1</a></td></tr>
+<tr><td><code>"set"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 2, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/2">"all emitted collection contracts", row 2</a></td></tr>
+<tr><td><code>"filter"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/3">"all emitted collection contracts", row 3</a></td></tr>
+<tr><td><code>"sort"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/4">"all emitted collection contracts", row 4</a></td></tr>
+<tr><td><code>"take"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/5">"all emitted collection contracts", row 5</a></td></tr>
+<tr><td><code>"drop"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/6">"all emitted collection contracts", row 6</a></td></tr>
+<tr><td><code>"Reverse"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrStringReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/7">"all emitted collection contracts", row 7</a></td></tr>
+<tr><td><code>"Distinct"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/8">"all emitted collection contracts", row 8</a></td></tr>
+<tr><td><code>"map"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/9">"all emitted collection contracts", row 9</a></td></tr>
+<tr><td><code>"split"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.StringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.StringList, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/10">"all emitted collection contracts", row 10</a></td></tr>
+<tr><td><code>"Keys"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapKeys, AllowsProperty: true })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/11">"all emitted collection contracts", row 11</a></td></tr>
+<tr><td><code>"Values"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapValues, AllowsProperty: true })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/12">"all emitted collection contracts", row 12</a></td></tr>
+<tr><td><code>"fold"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 2, Callback: CallbackContract.Fold { SeedIndex: 0, ArgumentIndex: 1 }, Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/13">"all emitted collection contracts", row 13</a></td></tr>
+<tr><td><code>"reduce"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/14">"all emitted collection contracts", row 14</a></td></tr>
+<tr><td><code>"any"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/15">"all emitted collection contracts", row 15</a></td></tr>
+<tr><td><code>"exists"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/16">"all emitted collection contracts", row 16</a></td></tr>
+<tr><td><code>"some"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/17">"all emitted collection contracts", row 17</a></td></tr>
+<tr><td><code>"all"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/18">"all emitted collection contracts", row 18</a></td></tr>
+<tr><td><code>"forall"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/19">"all emitted collection contracts", row 19</a></td></tr>
+<tr><td><code>"every"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/20">"all emitted collection contracts", row 20</a></td></tr>
+<tr><td><code>"sum"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.NumericSelector(0), AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/21">"all emitted collection contracts", row 21</a></td></tr>
+<tr><td><code>"count"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.IntegerResult, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/22">"all emitted collection contracts", row 22</a></td></tr>
+<tr><td><code>"min"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/23">"all emitted collection contracts", row 23</a></td></tr>
+<tr><td><code>"max"</code></td><td><code>CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/24">"all emitted collection contracts", row 24</a></td></tr>
 <tr><td><code>_</code></td><td><code>CollectionOperationLookup.Unknown</code></td><td><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy/functions/CollectionOperationOf/verify/1/row/25">"all emitted collection contracts", row 25</a></td></tr>
 </tbody>
 </table>
@@ -2238,17 +2235,16 @@ none for a private one.</p>
 <h3><code>pure JudgeOwnRows</code>(isPublic: <code>Boolean</code>, ownHappyPaths: <code>Integer</code>): <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/union/4861707079506174684f626c69676174696f6e">HappyPathObligation</a></h3>
 <p>The judgement before any row runs: a function with fewer happy-path
 rows of its own than it owes has nothing guarding it.</p>
-<p><strong>Rule:</strong></p>
-<details><summary>Source</summary>
-<pre class="code" data-lang="trulic">
-{
-    if (ownHappyPaths &lt; OwnRowsOwed(isPublic)) {
-        return HappyPathObligation.MissingHappyPath
-    }
-    return HappyPathObligation.Satisfied
-}
-</pre>
-</details>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>ownHappyPaths &lt; OwnRowsOwed(isPublic)</code></td><td><code>HappyPathObligation.MissingHappyPath</code></td><td><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/1">"Own rows before the run", row 1</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>HappyPathObligation.Satisfied</code></td><td><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/2">"Own rows before the run", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/3">"Own rows before the run", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/4">"Own rows before the run", row 4</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/5">"Own rows before the run", row 5</a></td></tr>
+</tbody>
+</table>
 <p><strong>Calls:</strong> <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/function/4f776e526f77734f776564">Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -2270,24 +2266,23 @@ rows of its own than it owes has nothing guarding it.</p>
 <h3><code>pure JudgeRun</code>(untakenOutcomes: <code>Integer</code>): <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/union/4861707079506174684f626c69676174696f6e">HappyPathObligation</a></h3>
 <p>The judgement after the rows ran: every outcome requires evidence,
 regardless of visibility or the number of rows that ran the body.</p>
-<p><strong>Rule:</strong></p>
-<details><summary>Source</summary>
-<pre class="code" data-lang="trulic">
-{
-    if (untakenOutcomes &gt; 0) {
-        return HappyPathObligation.UntakenOutcomes(untakenOutcomes)
-    }
-    return HappyPathObligation.Satisfied
-}
-</pre>
-</details>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>untakenOutcomes &gt; 0</code></td><td><code>HappyPathObligation.UntakenOutcomes(untakenOutcomes)</code></td><td><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeRun/verify/1/row/2">"Obligation after the rows ran", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeRun/verify/1/row/3">"Obligation after the rows ran", row 3</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>HappyPathObligation.Satisfied</code></td><td><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeRun/verify/1/row/1">"Obligation after the rows ran", row 1</a></td></tr>
+</tbody>
+</table>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Obligation after the rows ran</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>0</code> == HappyPathObligation.Satisfied</li>
-<li><code>1</code> == HappyPathObligation.UntakenOutcomes(1)</li>
-<li><code>2</code> == HappyPathObligation.UntakenOutcomes(2)</li>
+<li><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeRun/verify/1/row/1"></a><code>0</code> == HappyPathObligation.Satisfied</li>
+<li><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeRun/verify/1/row/2"></a><code>1</code> == HappyPathObligation.UntakenOutcomes(1)</li>
+<li><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeRun/verify/1/row/3"></a><code>2</code> == HappyPathObligation.UntakenOutcomes(2)</li>
 </ul>
 </li>
 </ul>
@@ -2528,25 +2523,24 @@ fractional operand denote Rational; Integer-only +, -, * stay checked.</p>
 <p><a id="m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/53756d526573756c74"></a></p>
 <h3><code>pure SumResult</code>(left: <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/union/4e756d657269634b696e64">NumericKind</a>, right: <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/union/4e756d657269634b696e64">NumericKind</a>): <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/union/41726974686d65746963526573756c74">ArithmeticResult</a></h3>
 <p>The type a sum, difference or product over two numbers denotes.</p>
-<p><strong>Rule:</strong></p>
-<details><summary>Source</summary>
-<pre class="code" data-lang="trulic">
-{
-    if (left == NumericKind.Decimal || right == NumericKind.Decimal) {
-        return ArithmeticResult.Denotes("Rational")
-    }
-    return ArithmeticResult.Denotes("Integer")
-}
-</pre>
-</details>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>left == NumericKind.Decimal || right == NumericKind.Decimal</code></td><td><code>ArithmeticResult.Denotes("Rational")</code></td><td><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/NumericResult/verify/1/row/5">"numeric arithmetic", row 5</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/NumericResult/verify/1/row/6">"numeric arithmetic", row 6</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/NumericResult/verify/1/row/7">"numeric arithmetic", row 7</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/SumResult/verify/1/row/1">"sum result", row 1</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/SumResult/verify/1/row/2">"sum result", row 2</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>ArithmeticResult.Denotes("Integer")</code></td><td><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/NumericResult/verify/1/row/2">"numeric arithmetic", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/NumericResult/verify/1/row/3">"numeric arithmetic", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/NumericResult/verify/1/row/4">"numeric arithmetic", row 4</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/SumResult/verify/1/row/3">"sum result", row 3</a></td></tr>
+</tbody>
+</table>
 <p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/4e756d65726963526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>sum result</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(left: NumericKind.Decimal, right: NumericKind.Integer)</code> == ArithmeticResult.Denotes("Rational")</li>
-<li><code>(left: NumericKind.Integer, right: NumericKind.Decimal)</code> == ArithmeticResult.Denotes("Rational")</li>
-<li><code>(left: NumericKind.Integer, right: NumericKind.Integer)</code> == ArithmeticResult.Denotes("Integer")</li>
+<li><a id="m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/SumResult/verify/1/row/1"></a><code>(left: NumericKind.Decimal, right: NumericKind.Integer)</code> == ArithmeticResult.Denotes("Rational")</li>
+<li><a id="m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/SumResult/verify/1/row/2"></a><code>(left: NumericKind.Integer, right: NumericKind.Decimal)</code> == ArithmeticResult.Denotes("Rational")</li>
+<li><a id="m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/SumResult/verify/1/row/3"></a><code>(left: NumericKind.Integer, right: NumericKind.Integer)</code> == ArithmeticResult.Denotes("Integer")</li>
 </ul>
 </li>
 </ul>
@@ -2557,17 +2551,16 @@ fractional operand denote Rational; Integer-only +, -, * stay checked.</p>
 <p><a id="m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/4f72646572696e67526573756c74"></a></p>
 <h3><code>pure OrderingResult</code>(op: <code>String</code>): <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/union/41726974686d65746963526573756c74">ArithmeticResult</a></h3>
 <p>Boolean for an ordering, refused for every other operator.</p>
-<p><strong>Rule:</strong></p>
-<details><summary>Source</summary>
-<pre class="code" data-lang="trulic">
-{
-    if (IsOrderingOperator(op)) {
-        return ArithmeticResult.Denotes("Boolean")
-    }
-    return ArithmeticResult.Refused
-}
-</pre>
-</details>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>IsOrderingOperator(op)</code></td><td><code>ArithmeticResult.Denotes("Boolean")</code></td><td><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/NumericResult/verify/1/row/8">"numeric arithmetic", row 8</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/NumericResult/verify/1/row/9">"numeric arithmetic", row 9</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/OrderingResult/verify/1/row/1">"ordering result", row 1</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TextResult/verify/1/row/2">"text arithmetic", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TextResult/verify/1/row/3">"text arithmetic", row 3</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>ArithmeticResult.Refused</code></td><td><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/NumericResult/verify/1/row/10">"numeric arithmetic", row 10</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/OrderingResult/verify/1/row/2">"ordering result", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TextResult/verify/1/row/4">"text arithmetic", row 4</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TextResult/verify/1/row/5">"text arithmetic", row 5</a></td></tr>
+</tbody>
+</table>
 <p><strong>Calls:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/49734f72646572696e674f70657261746f72">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator</a></p>
 <p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/4e756d65726963526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/54657874526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult</a></p>
 <p><strong>Verified behaviors:</strong></p>
@@ -2587,23 +2580,22 @@ fractional operand denote Rational; Integer-only +, -, * stay checked.</p>
 <h3><code>pure TextResult</code>(op: <code>String</code>): <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/union/41726974686d65746963526573756c74">ArithmeticResult</a></h3>
 <p>What an operator over two Strings denotes: + concatenates and ordering is
 by code point (section 3.1.2, ADR-0032). There is no String - String.</p>
-<p><strong>Rule:</strong></p>
-<details><summary>Source</summary>
-<pre class="code" data-lang="trulic">
-{
-    if (op == "+") {
-        return ArithmeticResult.Denotes("String")
-    }
-    return OrderingResult(op)
-}
-</pre>
-</details>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>op == "+"</code></td><td><code>ArithmeticResult.Denotes("String")</code></td><td><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TextResult/verify/1/row/1">"text arithmetic", row 1</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>OrderingResult(op)</code></td><td><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TextResult/verify/1/row/2">"text arithmetic", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TextResult/verify/1/row/3">"text arithmetic", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TextResult/verify/1/row/4">"text arithmetic", row 4</a>, <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TextResult/verify/1/row/5">"text arithmetic", row 5</a></td></tr>
+</tbody>
+</table>
 <p><strong>Calls:</strong> <a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/declarations/function/4f72646572696e67526573756c74">Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>text arithmetic</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>"+"</code> == ArithmeticResult.Denotes("String")</li>
+<li><a id="m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TextResult/verify/1/row/1"></a><code>"+"</code> == ArithmeticResult.Denotes("String")</li>
 <li><a id="m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TextResult/verify/1/row/2"></a><code>"&lt;"</code> == ArithmeticResult.Denotes("Boolean")</li>
 <li><a id="m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TextResult/verify/1/row/3"></a><code>"&gt;="</code> == ArithmeticResult.Denotes("Boolean")</li>
 <li><a id="m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy/functions/TextResult/verify/1/row/4"></a><code>"-"</code> == ArithmeticResult.Refused</li>
@@ -4508,20 +4500,20 @@ vacuously.</p>
 <tr><th><code>kind</code></th><th><code>state</code></th><th><code>externTaint</code></th><th><code>transient</code></th><th><code>defectReachable</code></th><th><code>assumptionEvidence</code></th><th><code>sampled</code></th><th><code>crossCheck</code></th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Forall</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>Disputed</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3024" Severity: DiagnosticSeverity.Error }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/2">"Diagnostic selection", row 2</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/3">"Diagnostic selection", row 3</a></td></tr>
-<tr><td><code>Forall</code></td><td><code>Verified</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>EmptyDomain</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3025" Severity: DiagnosticSeverity.Error }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/4">"Diagnostic selection", row 4</a></td></tr>
-<tr><td><code>Forall</code></td><td><code>Verified</code></td><td><code>_</code></td><td><code>_</code></td><td><code>true</code></td><td><code>_</code></td><td><code>true</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3016" Severity: DiagnosticSeverity.Warning }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/7">"Diagnostic selection", row 7</a></td></tr>
-<tr><td><code>Forall</code></td><td><code>Verified</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>true</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3006" Severity: DiagnosticSeverity.Warning }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/6">"Diagnostic selection", row 6</a></td></tr>
-<tr><td><code>Forall</code></td><td><code>Verified</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>true</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3018" Severity: DiagnosticSeverity.Info }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/5">"Diagnostic selection", row 5</a></td></tr>
+<tr><td><code>Forall</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>Disputed</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3024", Severity: DiagnosticSeverity.Error }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/2">"Diagnostic selection", row 2</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/3">"Diagnostic selection", row 3</a></td></tr>
+<tr><td><code>Forall</code></td><td><code>Verified</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>EmptyDomain</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3025", Severity: DiagnosticSeverity.Error }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/4">"Diagnostic selection", row 4</a></td></tr>
+<tr><td><code>Forall</code></td><td><code>Verified</code></td><td><code>_</code></td><td><code>_</code></td><td><code>true</code></td><td><code>_</code></td><td><code>true</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/7">"Diagnostic selection", row 7</a></td></tr>
+<tr><td><code>Forall</code></td><td><code>Verified</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>true</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/6">"Diagnostic selection", row 6</a></td></tr>
+<tr><td><code>Forall</code></td><td><code>Verified</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>true</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3018", Severity: DiagnosticSeverity.Info }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/5">"Diagnostic selection", row 5</a></td></tr>
 <tr><td><code>_</code></td><td><code>Verified</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.NoDiagnostic</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/1">"Diagnostic selection", row 1</a></td></tr>
 <tr><td><code>ModuleVc</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.NoDiagnostic</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/8">"Diagnostic selection", row 8</a></td></tr>
-<tr><td><code>Verify</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3010" Severity: DiagnosticSeverity.Error }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/17">"Diagnostic selection", row 17</a></td></tr>
-<tr><td><code>Forall</code></td><td><code>Refused</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>true</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3008" Severity: DiagnosticSeverity.Warning }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/11">"Diagnostic selection", row 11</a></td></tr>
-<tr><td><code>Forall</code></td><td><code>Refused</code></td><td><code>_</code></td><td><code>_</code></td><td><code>true</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3016" Severity: DiagnosticSeverity.Warning }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/10">"Diagnostic selection", row 10</a></td></tr>
-<tr><td><code>Forall</code></td><td><code>Refused</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3006" Severity: DiagnosticSeverity.Warning }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/9">"Diagnostic selection", row 9</a></td></tr>
-<tr><td><code>_</code></td><td><code>Unverified</code></td><td><code>true</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3013" Severity: DiagnosticSeverity.Error }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/12">"Diagnostic selection", row 12</a></td></tr>
-<tr><td><code>_</code></td><td><code>Unverified</code></td><td><code>false</code></td><td><code>true</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3015" Severity: DiagnosticSeverity.Warning }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/14">"Diagnostic selection", row 14</a></td></tr>
-<tr><td><code>_</code></td><td><code>Unverified</code></td><td><code>false</code></td><td><code>false</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3007" Severity: DiagnosticSeverity.Error }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/13">"Diagnostic selection", row 13</a></td></tr>
+<tr><td><code>Verify</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3010", Severity: DiagnosticSeverity.Error }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/17">"Diagnostic selection", row 17</a></td></tr>
+<tr><td><code>Forall</code></td><td><code>Refused</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>true</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3008", Severity: DiagnosticSeverity.Warning }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/11">"Diagnostic selection", row 11</a></td></tr>
+<tr><td><code>Forall</code></td><td><code>Refused</code></td><td><code>_</code></td><td><code>_</code></td><td><code>true</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/10">"Diagnostic selection", row 10</a></td></tr>
+<tr><td><code>Forall</code></td><td><code>Refused</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/9">"Diagnostic selection", row 9</a></td></tr>
+<tr><td><code>_</code></td><td><code>Unverified</code></td><td><code>true</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3013", Severity: DiagnosticSeverity.Error }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/12">"Diagnostic selection", row 12</a></td></tr>
+<tr><td><code>_</code></td><td><code>Unverified</code></td><td><code>false</code></td><td><code>true</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3015", Severity: DiagnosticSeverity.Warning }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/14">"Diagnostic selection", row 14</a></td></tr>
+<tr><td><code>_</code></td><td><code>Unverified</code></td><td><code>false</code></td><td><code>false</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.Emit { Code: "TRULIC3007", Severity: DiagnosticSeverity.Error }</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/13">"Diagnostic selection", row 13</a></td></tr>
 <tr><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>DiagnosticChoice.NoDiagnostic</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/15">"Diagnostic selection", row 15</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/DiagnosticFor/verify/1/row/16">"Diagnostic selection", row 16</a></td></tr>
 </tbody>
 </table>
@@ -5248,7 +5240,7 @@ distinguished. The fold's identity is Agrees.</p>
 </thead>
 <tbody>
 <tr><td><code>Distinguishes(channel)</code></td><td><code>acc</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/CombineSignals/verify/1/row/1">"Signal fold precedence", row 1</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/CombineSignals/verify/1/row/2">"Signal fold precedence", row 2</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/CombineSignals/verify/1/row/3">"Signal fold precedence", row 3</a></td></tr>
-<tr><td><code>NoEvidence</code></td><td><code>match next { Distinguishes(channel) =&gt; next _ =&gt; RowSignal.NoEvidence }</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/CombineSignals/verify/1/row/4">"Signal fold precedence", row 4</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/CombineSignals/verify/1/row/5">"Signal fold precedence", row 5</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/CombineSignals/verify/1/row/6">"Signal fold precedence", row 6</a></td></tr>
+<tr><td><code>NoEvidence</code></td><td><code>match next { Distinguishes(channel) =&gt; next, _ =&gt; RowSignal.NoEvidence }</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/CombineSignals/verify/1/row/4">"Signal fold precedence", row 4</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/CombineSignals/verify/1/row/5">"Signal fold precedence", row 5</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/CombineSignals/verify/1/row/6">"Signal fold precedence", row 6</a></td></tr>
 <tr><td><code>Agrees</code></td><td><code>next</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/CombineSignals/verify/1/row/7">"Signal fold precedence", row 7</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/CombineSignals/verify/1/row/8">"Signal fold precedence", row 8</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/CombineSignals/verify/1/row/9">"Signal fold precedence", row 9</a></td></tr>
 </tbody>
 </table>
@@ -5389,7 +5381,7 @@ entitled channel.</p>
 <tr><th>case</th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>DistinguishedAtInput</code></td><td><code>!rowPresent ? SurvivorGuidance.OfferRowNeutral : match variant { Returned =&gt; SurvivorGuidance.OfferRowWithDirection Rejected =&gt; SurvivorGuidance.OfferRowWithDirection _ =&gt; SurvivorGuidance.OfferRowNeutral }</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/GuidanceForComparison/verify/1/row/1">"Comparison guidance", row 1</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/GuidanceForComparison/verify/1/row/2">"Comparison guidance", row 2</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/GuidanceForComparison/verify/1/row/3">"Comparison guidance", row 3</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/GuidanceForComparison/verify/1/row/4">"Comparison guidance", row 4</a></td></tr>
+<tr><td><code>DistinguishedAtInput</code></td><td><code>!rowPresent ? SurvivorGuidance.OfferRowNeutral : match variant { Returned =&gt; SurvivorGuidance.OfferRowWithDirection, Rejected =&gt; SurvivorGuidance.OfferRowWithDirection, _ =&gt; SurvivorGuidance.OfferRowNeutral }</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/GuidanceForComparison/verify/1/row/1">"Comparison guidance", row 1</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/GuidanceForComparison/verify/1/row/2">"Comparison guidance", row 2</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/GuidanceForComparison/verify/1/row/3">"Comparison guidance", row 3</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/GuidanceForComparison/verify/1/row/4">"Comparison guidance", row 4</a></td></tr>
 <tr><td><code>SampledEquivalent</code></td><td><code>SurvivorGuidance.AdviseDeletion</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/GuidanceForComparison/verify/1/row/5">"Comparison guidance", row 5</a></td></tr>
 <tr><td><code>Inconclusive</code></td><td><code>SurvivorGuidance.ExplainInconclusive</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/GuidanceForComparison/verify/1/row/6">"Comparison guidance", row 6</a></td></tr>
 <tr><td><code>OperationalLoss</code></td><td><code>SurvivorGuidance.ExplainOperationalLoss</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/GuidanceForComparison/verify/1/row/7">"Comparison guidance", row 7</a></td></tr>
@@ -5423,7 +5415,7 @@ Indistinguishable candidate is submitted; disproof and refusal leave it.</p>
 <tr><th>case</th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Indistinguishable</code></td><td><code>match verdict { Proved =&gt; MutationOutcome.Equivalent(EquivalenceEvidence.Proved) EquivalentBySampling =&gt; MutationOutcome.Equivalent(EquivalenceEvidence.Sampled) _ =&gt; MutationOutcome.Indistinguishable }</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/ApplyEquivalence/verify/1/row/1">"Equivalence application", row 1</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ApplyEquivalence/verify/1/row/2">"Equivalence application", row 2</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ApplyEquivalence/verify/1/row/3">"Equivalence application", row 3</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ApplyEquivalence/verify/1/row/4">"Equivalence application", row 4</a></td></tr>
+<tr><td><code>Indistinguishable</code></td><td><code>match verdict { Proved =&gt; MutationOutcome.Equivalent(EquivalenceEvidence.Proved), EquivalentBySampling =&gt; MutationOutcome.Equivalent(EquivalenceEvidence.Sampled), _ =&gt; MutationOutcome.Indistinguishable }</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/ApplyEquivalence/verify/1/row/1">"Equivalence application", row 1</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ApplyEquivalence/verify/1/row/2">"Equivalence application", row 2</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ApplyEquivalence/verify/1/row/3">"Equivalence application", row 3</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ApplyEquivalence/verify/1/row/4">"Equivalence application", row 4</a></td></tr>
 <tr><td><code>_</code></td><td><code>rowOutcome</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/ApplyEquivalence/verify/1/row/5">"Equivalence application", row 5</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ApplyEquivalence/verify/1/row/6">"Equivalence application", row 6</a></td></tr>
 </tbody>
 </table>
@@ -5667,7 +5659,7 @@ nothing either way.</p>
 <tr><th>case</th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Distinguished(channel)</code></td><td><code>match channel { ByAnalysis =&gt; ProgressTally.Other _ =&gt; ProgressTally.Killed }</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/1">"every outcome's column", row 1</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/2">"every outcome's column", row 2</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/3">"every outcome's column", row 3</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/4">"every outcome's column", row 4</a></td></tr>
+<tr><td><code>Distinguished(channel)</code></td><td><code>match channel { ByAnalysis =&gt; ProgressTally.Other, _ =&gt; ProgressTally.Killed }</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/1">"every outcome's column", row 1</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/2">"every outcome's column", row 2</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/3">"every outcome's column", row 3</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/4">"every outcome's column", row 4</a></td></tr>
 <tr><td><code>Indistinguishable</code></td><td><code>ProgressTally.Survived</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/5">"every outcome's column", row 5</a></td></tr>
 <tr><td><code>Equivalent(_)</code></td><td><code>ProgressTally.Equivalent</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/8">"every outcome's column", row 8</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/9">"every outcome's column", row 9</a></td></tr>
 <tr><td><code>_</code></td><td><code>ProgressTally.Other</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/6">"every outcome's column", row 6</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ProgressTallyOf/verify/1/row/7">"every outcome's column", row 7</a></td></tr>
@@ -9346,34 +9338,26 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.</p>
 <h3><code>contextual SubmitOrder</code>(order: <a href="#m-Examples.EventsAndProjections/declarations/shape/4f72646572">Order</a>): <a href="#m-Examples.EventsAndProjections/declarations/shape/4f72646572">Order</a></h3>
 <p><strong>Rejects:</strong> <a href="#m-Examples.EventsAndProjections/declarations/error/4f726465724572726f72">OrderError</a></p>
 <p><strong>Uses capabilities:</strong> <code>Moment</code></p>
-<p><strong>Rule:</strong></p>
-<details><summary>Source</summary>
-<pre class="code" data-lang="trulic">
-{
-    match order.Status {
-        Draft =&gt; {
-            emit OrderEvent.OrderSubmitted {
-                OrderId: order.Id
-                CustomerId: order.CustomerId
-                At: Moment
-            }
-            return order with { Status: OrderStatus.Submitted }
-        }
-        _ =&gt; reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Submitted" }
-    }
-}
-</pre>
-</details>
+<p><strong>Rule:</strong> cases of <code>order.Status</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Draft</code></td><td><code>{ emit OrderEvent.OrderSubmitted { OrderId: order.Id, CustomerId: order.CustomerId, At: Moment }; return order with { Status: OrderStatus.Submitted } }</code></td><td><a href="#m-Examples.EventsAndProjections/functions/SubmitOrder/verify/1/row/1">"Submit emits OrderSubmitted", row 1</a></td></tr>
+<tr><td><code>_</code></td><td><code>reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Submitted" }</code></td><td><a href="#m-Examples.EventsAndProjections/functions/SubmitOrder/verify/2/row/1">"Submitting an order that is not a draft is refused", row 1</a></td></tr>
+</tbody>
+</table>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Submit emits OrderSubmitted</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(Order.Draft, Moment: "2026-01-20T12:00:00Z")</code> == Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }]</li>
+<li><a id="m-Examples.EventsAndProjections/functions/SubmitOrder/verify/1/row/1"></a><code>(Order.Draft, Moment: "2026-01-20T12:00:00Z")</code> == Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }]</li>
 </ul>
 </li>
 <li><strong>Submitting an order that is not a draft is refused</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(Order.Submitted, Moment: "2026-01-20T12:00:00Z")</code> rejects OrderError.InvalidStateTransition</li>
+<li><a id="m-Examples.EventsAndProjections/functions/SubmitOrder/verify/2/row/1"></a><code>(Order.Submitted, Moment: "2026-01-20T12:00:00Z")</code> rejects OrderError.InvalidStateTransition</li>
 </ul>
 </li>
 </ul>
@@ -10410,29 +10394,27 @@ The result remains Rational until an explicit representation conversion.</p>
 non-negative input must pass through <code>Abs</code> unchanged. The
 explicitly typed binding form (<code>n: Integer</code>) is how to
 quantify over a type that isn't a parameter of the function.</p>
-<p><strong>Rule:</strong></p>
-<details><summary>Source</summary>
-<pre class="code" data-lang="trulic">
-{
-    if (n &lt; 0) {
-        return 0 - n
-    } else {
-        return n
-    }
-}
-</pre>
-</details>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>n &lt; 0</code></td><td><code>0 - n</code></td><td><a href="#m-Examples.PropertyVerification/functions/Abs/verify/1/row/1">"negative input flips sign", row 1</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>n</code></td><td>no row; <a href="#m-Examples.PropertyVerification/functions/Abs/forall/1">"non-negative input passes through unchanged", proof</a></td></tr>
+</tbody>
+</table>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>negative input flips sign</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>-5</code> == 5</li>
+<li><a id="m-Examples.PropertyVerification/functions/Abs/verify/1/row/1"></a><code>-5</code> == 5</li>
 </ul>
 </li>
 </ul>
 <p><strong>Forall claims:</strong></p>
 <ul>
-<li><strong>non-negative input passes through unchanged</strong> <span class="badge proven">proven</span> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (n: Integer) where n &gt;= 0</code>
+<li><a id="m-Examples.PropertyVerification/functions/Abs/forall/1"></a><strong>non-negative input passes through unchanged</strong> <span class="badge proven">proven</span> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (n: Integer) where n &gt;= 0</code>
 <ul>
 <li><code>n</code> == n — inferred: <code>n: Integer</code></li>
 </ul>
