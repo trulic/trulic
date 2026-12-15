@@ -383,7 +383,7 @@ internal sealed partial class CoreInterpreter
     /// <summary>A guard or a check's condition, each of its leaves recorded where the body records branches.</summary>
     internal bool Guard(CoreExpr guard, Frame frame)
     {
-        var site = _sites.Of(guard);
+        var site = _sites.GuardOf(guard);
         if (site < 0)
             return AsBool(Eval(guard, frame), guard);
         return Spine(guard, frame, site);

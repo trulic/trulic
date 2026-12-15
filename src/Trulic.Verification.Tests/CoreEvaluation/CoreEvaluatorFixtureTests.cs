@@ -265,6 +265,41 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         """;
 
     /// <summary>A check that fails on a case of a union writes the case into its message as C# interpolation does.</summary>
+    // A check whose condition is a conditional or a match is a site of its own beside the decision it holds.
+    internal const string ConditionalGuardFixture = """
+        module Probe.ConditionalGuard
+
+        error E {
+          Bad
+        }
+
+        pure G(a: Boolean, n: Integer): Integer
+          rejects E
+          check (a ? n > 0 : n > 1) rejects E.Bad
+          verify "rows" {
+            (true, 1) == 1
+            (false, 5) == 1
+            (true, 0) rejects E.Bad
+          }
+        {
+          return 1
+        }
+
+        pure M(n: Integer): Integer
+          rejects E
+          check match n {
+            0 => false
+            _ => true
+          } rejects E.Bad
+          verify "rows" {
+            (1) == 1
+            (0) rejects E.Bad
+          }
+        {
+          return 1
+        }
+        """;
+
     internal const string InterpolatedCaseFixture = """
         module Probe.Interpolated
 
@@ -623,6 +658,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
     [InlineData("Rendering")]
     [InlineData("Text")]
     [InlineData("WiderAlias")]
+    [InlineData("ConditionalGuard")]
     public void AFixtureTheCorpusDoesNotReach_GivesTheEmittedEvidence(string fixture)
     {
         var source = fixture switch
@@ -632,6 +668,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             "Rendering" => RenderingFixture,
             "Text" => TextFixture,
             "WiderAlias" => WiderAliasFixture,
+            "ConditionalGuard" => ConditionalGuardFixture,
             _ => InterpolatedCaseFixture,
         };
         var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([($"probe-{fixture}.trulic", source)]);
