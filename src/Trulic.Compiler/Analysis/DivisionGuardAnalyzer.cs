@@ -709,7 +709,7 @@ public static class DivisionGuardAnalyzer
         var help = unwrapped is BoundConditional { Syntax.Kind: SyntaxKind.TernaryExpression }
             ? $"bind the divisor to a local before dividing and guard it: `let d = {rendered}; if (d == 0) {{ reject MathError.DivideByZero; }}` (then divide by `d`); " +
               "where no statement reaches the division — a lambda body, a decision-table row, an expression-bodied match arm — " +
-              $"pass `{rendered}` to a helper function that guards its divisor parameter (`check d != 0 rejects MathError.DivideByZero`) or branch before dividing; " +
+              "pass the divisor to a non-rejecting helper that handles `d == 0` with a fallback or `Option` (`if (d == 0) { return None; } return Some(n / d);`), or branch on the condition before dividing; " +
               "the rejection carries a variant of your own domain error, and a non-zero literal divisor needs no guard"
             : $"guard it with a precondition such as `check {rendered} != 0 rejects MathError.DivideByZero`, " +
               $"or an early return `if {rendered} == 0 {{ reject MathError.DivideByZero }}` before dividing — " +

@@ -994,8 +994,46 @@ public sealed class ContextualKeywordsAndTernaryTests
         var guardedAnalysis = SemanticAnalyzer.Analyze([guardedMod!]);
         Assert.DoesNotContain(guardedAnalysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
-        // Expression-only scopes (e.g. lambdas) also receive helper-function guidance in TRULIC2053.
-        Assert.Contains("helper function", err.Help ?? "", StringComparison.Ordinal);
+        // Expression-only scopes advise a non-rejecting helper or pre-branching (not a rejecting check helper that TRULIC2139 refuses).
+        Assert.Contains("non-rejecting helper", err.Help ?? "", StringComparison.Ordinal);
+        Assert.DoesNotContain("check d != 0 rejects", err.Help ?? "", StringComparison.Ordinal);
+
+        const string lambdaFixes = """
+            module Probe.TernaryDivisorLambda
+
+            pure SafeDiv(n: Rational, d: Integer): Option<Rational>
+              verify "handles zero" {
+                (10, 2) == Some(5)
+                (10, 0) == None
+              }
+            {
+              if (d == 0) { return None; }
+              return Some(n / d);
+            }
+
+            pure ScaleWithHelper(xs: List<Integer>, gate: Boolean): List<Option<Rational>>
+              verify "helper in lambda" {
+                ([2, 0], true) == [Some(5), None]
+                ([2, 0], false) == [Some(10), Some(10)]
+              }
+            {
+              return xs.map(b => SafeDiv(10, gate ? b : 1));
+            }
+
+            pure ScaleBranched(xs: List<Integer>, gate: Boolean): List<Rational>
+              verify "branched in lambda" {
+                ([2, 0], true) == [5, 0]
+                ([2, 0], false) == [10, 10]
+              }
+            {
+              return xs.map(b => gate ? (b == 0 ? 0 : 10 / b) : 10);
+            }
+            """;
+
+        var (lambdaMod, lambdaParseDiags) = TrulicParser.TryParse(lambdaFixes);
+        Assert.DoesNotContain(lambdaParseDiags, d => d.Severity == DiagnosticSeverity.Error);
+        var lambdaAnalysis = SemanticAnalyzer.Analyze([lambdaMod!]);
+        Assert.DoesNotContain(lambdaAnalysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
     [Fact]
