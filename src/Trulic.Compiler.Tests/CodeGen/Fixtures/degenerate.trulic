@@ -2,9 +2,8 @@ module Test.Degenerate
 
 // Degenerate fixture for the documentation emitters: minimal valid
 // constructs with no doc comments, single-variant unions, and no
-// rationale block. Paired with `degenerate.doc.json` / `degenerate.doc.md`
-// as a golden snapshot to pin emitter output for edge cases that the
-// full-coverage fixture doesn't exercise.
+// rationale block. Its `degenerate.doc.*` goldens pin emitter output
+// for edge cases that the full-coverage fixture does not exercise.
 
 type Code: String
   check value.Length > 0

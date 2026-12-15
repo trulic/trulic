@@ -103,7 +103,7 @@ Non-negative monetary amount.
 **Verified construction:**
 
 - **positive quantity** _[not run]_ — fulfills `SPEC-QTY-001`
-  - `0` rejects InvalidQuantity
+  - `0` rejects InvalidQuantity — inferred: `InvalidQuantity: ValidationError`
   - `1` == 1
 
 ## Traits
@@ -273,9 +273,8 @@ flowchart LR
 **Verified transitions:**
 
 - **lifecycle** _[not run]_ — fulfills `SPEC-LIFE-001`
-  - `Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed }
+  - `Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed } — inferred: `Confirm(Order.Draft): Order`
 
 ## Trust
 
 No trust entries.
-
