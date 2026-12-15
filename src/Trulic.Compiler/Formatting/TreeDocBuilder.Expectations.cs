@@ -130,7 +130,7 @@ internal sealed partial class TreeDocBuilder
     {
         node = Unwrap(node);
         return node.Kind is SyntaxKind.NameExpression or SyntaxKind.QualifiedNameExpression
-            ? node.ChildTokens().Where(t => t.Kind != TokenKind.Dot).Select(t => t.Value).ToList()
+            ? node.ChildTokens().Where(t => t.Kind is not (TokenKind.Dot or TokenKind.Newline)).Select(t => t.Value).ToList()
             : null;
     }
 
@@ -195,11 +195,21 @@ internal sealed partial class TreeDocBuilder
             && path.Count > block.Count)
         {
             Flatten(chain.Left, block, conjuncts);
-            conjuncts.Add(chain.Right);
+            if (chain.Right is Chain { Op: "&&" } right && ComparedPaths(right).Select(path => string.Join(".", path)).Distinct(StringComparer.Ordinal).Skip(1).Any())
+                Flatten(right, block, conjuncts);
+            else
+                conjuncts.Add(chain.Right);
             return;
         }
         conjuncts.Add(node);
     }
+
+    private static IEnumerable<IReadOnlyList<string>> ComparedPaths(Predicate predicate) => predicate switch
+    {
+        Chain chain => ComparedPaths(chain.Left).Concat(ComparedPaths(chain.Right)),
+        Comparison comparison => [comparison.Path],
+        _ => [],
+    };
 
     private static bool StartsWith(IReadOnlyList<string> path, IReadOnlyList<string> prefix) =>
         path.Count >= prefix.Count

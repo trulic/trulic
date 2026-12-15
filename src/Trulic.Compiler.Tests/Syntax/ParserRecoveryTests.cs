@@ -149,6 +149,56 @@ public class ParserRecoveryTests
         Assert.InRange(errors.Count, 1, 3);
     }
 
+    // A statement's own error must not make its inner `}` end the function, nor its unclosed `{` swallow the next one.
+    [Theory]
+    [InlineData("""
+        module Test.R
+        pure G(on: Boolean, k: Integer): Integer
+        {
+          let v = match k {
+            1 => if (on) { 1 } else { 2 }
+            _ => 3
+          }
+          let w = v return w
+        }
+        """,
+        "5:10 `if` is a statement, so a conditional value is written `condition ? whenTrue : whenFalse`",
+        "8:12 expected a line break or `;` after the `let` binding, found `return`")]
+    [InlineData("""
+        module Test.R
+        shape Line { Qty: Integer }
+        pure G(): Line
+        {
+          let l = Line { Qty: * 2 }
+          let w = l return w
+        }
+        """,
+        "5:23 expected an expression, found `*`",
+        "6:12 expected a line break or `;` after the `let` binding, found `return`")]
+    [InlineData("""
+        module Test.R
+        shape Line { Qty: Integer }
+        pure F(): Integer
+        {
+          let l = Line { Qty: * 2
+          return 1
+        }
+
+        pure G(): Integer
+        {
+          let a = 1 return a
+        }
+        """,
+        "5:23 expected an expression, found `*`",
+        "7:3 expected `}` to close the block, found `pure`",
+        "11:12 expected a line break or `;` after the `let` binding, found `return`")]
+    public void AStatementErrorInsideABrace_ResumesAtTheNextStatementOfItsBlock(string source, params string[] expected)
+    {
+        var errors = ParseErrors(source);
+
+        Assert.Equal(expected, errors.Select(e => $"{e.Location.Line}:{e.Location.Column} {e.Message}"));
+    }
+
     // =========================================================================
     // Diagnostic codes and locations
     // =========================================================================

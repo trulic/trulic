@@ -401,10 +401,31 @@ public class ExpressionParserTests
     }
 
     [Fact]
+    public void IfAsAComparisonPatternOperand_IsTheSameOneError()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse(
+            "module Test.If\npure F(a: Integer): Integer {\n  return match a {\n    > if (a > 1) { 1 } else { 2 } => 10\n    _ => 3\n  }\n}");
+
+        var reported = Assert.Single(diagnostics);
+        Assert.Equal((4, 7), (reported.Location.Line, reported.Location.Column));
+    }
+
+    [Fact]
+    public void IfAsAValueWithAnUnclosedCondition_LeavesTheNextFunctionItsOwnError()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse(
+            "module Test.If\npure F(flag: Boolean): Integer {\n  return if (flag { 1 } else { 2 }\n}\n\npure G(): Integer {\n  return\n}\n");
+
+        Assert.Collection(diagnostics,
+            d => Assert.Equal((3, 10), (d.Location.Line, d.Location.Column)),
+            d => Assert.Equal((8, 1), (d.Location.Line, d.Location.Column)));
+    }
+
+    [Fact]
     public void IfAsAValueMatchArm_IsTheSameOneError()
     {
         var (_, diagnostics) = TrulicParser.TryParse(
-            "module Test.If\npure F(a: Integer): Integer {\n  return match a {\n    0 => if (a > 1) { 1 } else { 2 }\n    _ => 3\n  }\n}");
+            "module Test.If\npure F(a: Integer): Integer {\n  let v = match a {\n    0 => if (a > 1) { 1 } else { 2 }\n    _ => 3\n  }\n  return v\n}");
 
         var reported = Assert.Single(diagnostics);
         Assert.Equal(

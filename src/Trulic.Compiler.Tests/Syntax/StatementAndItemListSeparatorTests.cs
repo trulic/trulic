@@ -97,6 +97,33 @@ public sealed class StatementAndItemListSeparatorTests
     }
 
     [Fact]
+    public void AWrapInsideParenthesesKeepsASomePatternAndAGenericVariant()
+    {
+        var f = Function("""
+            module Probe.Wrap
+
+            union Choice<T> { A(Value: T), B }
+
+            pure F(o: Option<Integer>): Choice<Integer>
+            {
+              let n = match o {
+                (Some
+                  (v)) => v
+                None => 0
+              }
+              return Choice<Integer>
+                .A(n)
+            }
+            """, "F");
+
+        var statements = f.Body!.Statements;
+        var arm = Assert.IsType<MatchExpressionSyntax>(Assert.IsType<LetStatementSyntax>(statements[0]).Value).Arms[0];
+        Assert.IsType<SomePatternSyntax>(arm.Pattern);
+        var call = Assert.IsType<CallExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(statements[1]).Value);
+        Assert.Equal(["Choice", "A"], Assert.IsType<QualifiedNameExpressionSyntax>(call.Target).Parts);
+    }
+
+    [Fact]
     public void AnIfOrMatchStatementEndsAtItsBrace()
     {
         var statements = Function(
@@ -333,6 +360,54 @@ public sealed class StatementAndItemListSeparatorTests
             _ = Module(source);
             Assert.Equal(source, Formatter.FormatOrThrow(source, new FormattingOptions(100, IndentStyle.Spaces2)), StringComparer.Ordinal);
         }
+    }
+
+    [Fact]
+    public void Fix_KeepsEveryComparisonOfANestedExpectationOverTwoFields()
+    {
+        const string source = """
+            module Probe.Nested
+            shape C { Name: String, Age: Integer }
+            shape Pair { Customer: C, Other: C }
+            shape Q { P: Pair }
+            pure F(c: C): Q
+              verify "v" {
+                (C { Name: "x", Age: 3 }) is { P: { Customer: { Name: "x", Age: 3 }, Other: { Name: "x", Age: 3 } } }
+              }
+            { return Q { P: Pair { Customer: c, Other: c } } }
+            """;
+
+        var formatted = Formatter.FormatOrThrow(source, new FormattingOptions(100, IndentStyle.Spaces2));
+
+        Assert.Equal("""
+            module Probe.Nested
+
+            shape C {
+              Name: String
+              Age: Integer
+            }
+
+            shape Pair {
+              Customer: C
+              Other: C
+            }
+
+            shape Q {
+              P: Pair
+            }
+
+            pure F(c: C): Q
+              verify "v" {
+                (C { Name: "x", Age: 3 }) is {
+                  P: { Customer.Name: "x", Customer.Age: 3, Other.Name: "x", Other.Age: 3 }
+                }
+              }
+            {
+              return Q { P: Pair { Customer: c, Other: c } }
+            }
+
+            """, formatted, StringComparer.Ordinal);
+        _ = Module(formatted);
     }
 
     [Fact]

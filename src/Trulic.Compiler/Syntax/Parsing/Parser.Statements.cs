@@ -25,7 +25,9 @@ public sealed partial class Parser
                 {
                     if (_speculationDepth > 0)
                         throw;
-                    Recover(depth, before, SyncToStatement);
+                    Recover(depth, before, () => SyncToStatement(before));
+                    if (OnlyStartsADeclaration(Kind))
+                        break;
                 }
                 SkipNewlines();
             }
@@ -113,7 +115,8 @@ public sealed partial class Parser
         SyntaxKind.LetStatement => "after the `let` binding",
         SyntaxKind.ReturnStatement => "after the `return` statement",
         SyntaxKind.RejectStatement => "after the `reject` statement",
-        _ => "after the `emit` statement",
+        SyntaxKind.EmitStatement => "after the `emit` statement",
+        _ => throw new InvalidOperationException($"a {statementKind} ends at its own `}}` and needs no terminator"),
     };
 
     private ParseFailureException UnexpectedBlockItemError()

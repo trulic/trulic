@@ -698,7 +698,7 @@ public sealed partial class Parser
                 AdvanceAs(ExprOrPattern(SyntaxKind.NoneExpression));
                 return ArmBinding(default, acceptsPayloadAfterBinder: false, start);
 
-            case TokenKind.Some when _armPatternDepth > 0 && Peek().Kind != TokenKind.LParen:
+            case TokenKind.Some when _armPatternDepth > 0 && PeekPastWrap().Kind != TokenKind.LParen:
                 AdvanceAs(SyntaxKind.SomePattern);
                 return ArmBinding(default, acceptsPayloadAfterBinder: false, start);
 
@@ -1040,7 +1040,12 @@ public sealed partial class Parser
     private ParseFailureException IfAsValueError()
     {
         var ifToken = Current;
-        SkipIfChain();
+        var atIf = Mark();
+        if (!TrySkipIfChain())
+        {
+            Reset(atIf);
+            Advance();
+        }
         return Error(
             "`if` is a statement, so a conditional value is written `condition ? whenTrue : whenFalse`",
             ifToken,
@@ -1048,47 +1053,52 @@ public sealed partial class Parser
             help: "write the value with `?:`, or move the `if` to a statement");
     }
 
-    /// <summary>Advances past <c>if (…) { … } else if (…) { … } else { … }</c> without parsing it.</summary>
-    private void SkipIfChain()
+    /// <summary>Advances past <c>if (…) { … } else if (…) { … } else { … }</c> without parsing it, or returns false
+    /// when a bracket in it never closes.</summary>
+    private bool TrySkipIfChain()
     {
         while (true)
         {
             Advance(); // if
             SkipNewlines();
-            SkipBalanced(TokenKind.LParen, TokenKind.RParen);
+            if (!TrySkipBalanced(TokenKind.LParen, TokenKind.RParen))
+                return false;
             SkipNewlines();
-            SkipBalanced(TokenKind.LBrace, TokenKind.RBrace);
+            if (!TrySkipBalanced(TokenKind.LBrace, TokenKind.RBrace))
+                return false;
             var afterBranch = Mark();
             SkipNewlines();
             if (Kind != TokenKind.Else)
             {
                 Reset(afterBranch);
-                return;
+                return true;
             }
             Advance(); // else
             SkipNewlines();
             if (Kind != TokenKind.If)
-            {
-                SkipBalanced(TokenKind.LBrace, TokenKind.RBrace);
-                return;
-            }
+                return TrySkipBalanced(TokenKind.LBrace, TokenKind.RBrace);
         }
     }
 
-    private void SkipBalanced(TokenKind open, TokenKind close)
+    /// <summary>Advances past a bracketed group that starts at the current token. A group that a declaration keyword
+    /// interrupts, or that the input ends inside, does not close.</summary>
+    private bool TrySkipBalanced(TokenKind open, TokenKind close)
     {
         if (Kind != open)
-            return;
+            return true;
         var depth = 0;
         do
         {
+            if (Kind == TokenKind.Eof || (depth > 0 && OnlyStartsADeclaration(Kind)))
+                return false;
             if (Kind == open)
                 depth++;
             else if (Kind == close)
                 depth--;
             Advance();
         }
-        while (depth > 0 && Kind != TokenKind.Eof);
+        while (depth > 0);
+        return true;
     }
 
     private Token NextNonNewlineToken(int startIdx) => TokenAt(NextNonNewlineIndex(startIdx));
@@ -1123,6 +1133,8 @@ public sealed partial class Parser
         var literal = ExprOrPattern(SyntaxKind.LiteralExpression);
         switch (Kind)
         {
+            case TokenKind.If:
+                throw IfAsValueError();
             case TokenKind.StringLiteral:
             case TokenKind.DecimalLiteral:
             case TokenKind.IntegerLiteral:
@@ -1241,7 +1253,9 @@ public sealed partial class Parser
 
         if (typeArgCount > 0 && LooksLikeVariantAfterTypeArguments())
         {
+            SkipNewlines();
             Advance(); // .
+            SkipNewlines();
             Advance(); // variantName
             WrapFrom(start, ExprOrPattern(SyntaxKind.QualifiedNameExpression));
             if (Kind != TokenKind.LParen)
@@ -1428,7 +1442,14 @@ public sealed partial class Parser
         _armPatternDepth > 0
         && (Kind is TokenKind.Identifier or TokenKind.Arrow or TokenKind.Comma or TokenKind.RParen or TokenKind.LParen);
 
-    private bool LooksLikeVariantAfterTypeArguments() => Kind == TokenKind.Dot && IsAnyName(Peek().Kind);
+    private bool LooksLikeVariantAfterTypeArguments()
+    {
+        var dot = AllowLeadingNewlineInExpr ? NextNonNewlineIndex(_pos) : _pos;
+        return TokenAt(dot).Kind == TokenKind.Dot && IsAnyName(NextNonNewlineToken(dot + 1).Kind);
+    }
+
+    /// <summary>The token after the current one, past line breaks where a line break is whitespace.</summary>
+    private Token PeekPastWrap() => AllowLeadingNewlineInExpr ? NextNonNewlineToken(_pos + 1) : Peek();
 
     private bool LooksLikeConstructorBlock(bool isMapConstructor = false) =>
         LooksLikeConstructorBlockAt(_pos, isMapConstructor);

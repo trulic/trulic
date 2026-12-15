@@ -658,6 +658,11 @@ describe("P10 — a rounding clause broken across lines and contextual rounding 
     },
   );
 
+  it("leaves a name `rounded` at the end of a line an ordinary identifier", () => {
+    const all = tokens(["pure F(rounded: Integer): Integer {", "  return rounded", "}"].join("\n"));
+    expect(allScopesOn(all, "rounded")).not.toContain("keyword.operator.rounding.trulic");
+  });
+
   it.each(["HalfUp", "HalfEven", "HalfDown", "Truncate", "Floor", "Ceiling", "Away"])(
     "leaves %s an ordinary identifier outside `rounded`",
     (mode) => {

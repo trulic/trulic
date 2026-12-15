@@ -708,10 +708,19 @@ public sealed partial class Parser
         }
     }
 
-    private void SyncToStatement()
+    /// <summary>Skips to the next statement of the block whose statement started at <paramref name="statementStart"/>.
+    /// The braces the failed statement left open must close first, so their <c>}</c> does not end the block.</summary>
+    private void SyncToStatement(int statementStart)
     {
         var depth = 0;
-        while (Kind != TokenKind.Eof)
+        for (var i = statementStart; i < _pos; i++)
+        {
+            if (_tokens[i].Kind == TokenKind.LBrace)
+                depth++;
+            else if (_tokens[i].Kind == TokenKind.RBrace && depth > 0)
+                depth--;
+        }
+        while (Kind != TokenKind.Eof && !OnlyStartsADeclaration(Kind))
         {
             switch (Kind)
             {
@@ -763,6 +772,11 @@ public sealed partial class Parser
         or TokenKind.Entity or TokenKind.Shape or TokenKind.Pure or TokenKind.Contextual
         or TokenKind.Extern or TokenKind.Public or TokenKind.Private
         || (token.Kind == TokenKind.Identifier && token.Value is "tag" or "projection");
+
+    /// <summary>Whether <paramref name="kind"/> can start a declaration and nothing inside a body, so that recovery
+    /// inside a body can stop at it even when a brace is left open.</summary>
+    private static bool OnlyStartsADeclaration(TokenKind kind) => kind is
+        TokenKind.Pure or TokenKind.Contextual or TokenKind.Extern or TokenKind.Shape or TokenKind.Entity or TokenKind.Union;
 
     private static bool IsStatementStart(TokenKind kind) => kind is
         TokenKind.Let or TokenKind.Return or TokenKind.Reject or TokenKind.Emit or TokenKind.If or TokenKind.Match;
