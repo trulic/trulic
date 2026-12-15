@@ -989,6 +989,16 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("**Rule:**\n\n");
                 WriteCode(sb, ValueText(formula.Text));
                 break;
+            case DocRule.Conditional conditional
+                when ValueText(conditional.Condition).Contains('\n')
+                    || ValueText(conditional.Then).Contains('\n')
+                    || ValueText(conditional.Else).Contains('\n'):
+                sb.Append("**Rule:** conditional\n\n");
+                WriteConditionalBranch(sb, page, "**when**", conditional.Condition, conditional.Then, conditional.ThenOutcome, measured);
+                WriteConditionalBranch(sb, page, "_otherwise_", condition: null, conditional.Else, conditional.ElseOutcome, measured);
+                if (!measured)
+                    sb.Append("_No run joined these outcomes to examples._\n\n");
+                break;
             case DocRule.Conditional conditional:
                 sb.Append("**Rule:** conditional\n\n");
                 WriteTable(sb,
@@ -1031,6 +1041,42 @@ public static class DocumentationMarkdownEmitter
             default:
                 throw new ArgumentOutOfRangeException(nameof(rule), rule, "not a rule");
         }
+    }
+
+    private static void WriteConditionalBranch(
+        StringBuilder sb,
+        Page page,
+        string heading,
+        DocValue? condition,
+        DocValue result,
+        DocOutcomeId outcome,
+        bool measured)
+    {
+        var shownBy = measured ? $" — shown by {ShownBy(page, outcome)}" : string.Empty;
+        if (condition is null)
+        {
+            sb.Append(heading).Append(shownBy).Append(":\n\n");
+        }
+        else
+        {
+            var condText = ValueText(condition);
+            if (condText.Contains('\n'))
+            {
+                sb.Append(heading).Append(shownBy).Append(":\n\n");
+                WriteCode(sb, condText);
+                sb.Append("Result:\n\n");
+            }
+            else
+            {
+                sb.Append(heading).Append(" `").Append(condText).Append('`').Append(shownBy).Append(":\n\n");
+            }
+        }
+
+        var resultText = ValueText(result);
+        if (resultText.Contains('\n'))
+            WriteCode(sb, resultText);
+        else
+            sb.Append('`').Append(resultText).Append("`\n\n");
     }
 
     private static string CodeCell(DocValue value) => CodeSpan(value, tableCell: true);

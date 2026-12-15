@@ -348,6 +348,41 @@ public sealed class ContextualKeywordsAndTernaryTests
         var markdown = DocumentationMarkdownEmitter.Emit(system, docMod);
         Assert.Contains("| when | result | shown by |", markdown, StringComparison.Ordinal);
         Assert.Contains("| `vip` | `0.20` |", markdown, StringComparison.Ordinal);
+
+        // A multiline conditional branch preserves its line breaks in a fenced trulic block instead of flattening into invalid inline code.
+        const string multilineCondSource = """
+            module Probe.MultilineConditionalDocs
+
+            pure Pick(flag: Boolean, x: Integer): Integer
+              verify "branches" {
+                (true, 0) == 10
+                (true, 1) == 20
+                (false, 0) == 30
+              }
+            {
+              return flag ? match x {
+                0 => 10
+                _ => 20
+              } : 30;
+            }
+            """;
+        var (mlMod, mlParseDiags) = TrulicParser.TryParse(multilineCondSource);
+        Assert.DoesNotContain(mlParseDiags, d => d.Severity == DiagnosticSeverity.Error);
+        var mlAnalysis = SemanticAnalyzer.Analyze([mlMod!]);
+        Assert.DoesNotContain(mlAnalysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var mlSystem = DocSystemBuilder.Build([mlMod!], mlAnalysis).System;
+        var mlDocMod = Assert.Single(mlSystem.Modules);
+        var mlMarkdown = DocumentationMarkdownEmitter.Emit(mlSystem, mlDocMod);
+        Assert.DoesNotContain("match x { 0 => 10 _ => 20 }", mlMarkdown, StringComparison.Ordinal);
+        var fenceStart = mlMarkdown.IndexOf("```trulic\nmatch x", StringComparison.Ordinal);
+        Assert.True(fenceStart >= 0, $"Expected fenced multiline match block in:\n{mlMarkdown}");
+        var bodyStart = fenceStart + "```trulic\n".Length;
+        var fenceEnd = mlMarkdown.IndexOf("\n```", bodyStart, StringComparison.Ordinal);
+        Assert.True(fenceEnd > bodyStart);
+        var renderedMatch = mlMarkdown[bodyStart..fenceEnd];
+        Assert.Contains('\n', renderedMatch);
+        var reparsed = TrulicParser.TryParse($"module Probe.Reparse\npure F(x: Integer): Integer {{ return {renderedMatch}; }}");
+        Assert.DoesNotContain(reparsed.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Contains("| _otherwise_ | `0.00` |", markdown, StringComparison.Ordinal);
         Assert.Contains("`1.00 + (vip ? 0.20 : 0.00)`", markdown, StringComparison.Ordinal);
 
