@@ -12,7 +12,7 @@ namespace Test.TransitionPatternShadow;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5PhaseWireForm))]
-public abstract record Phase : global::System.IComparable<Phase>
+public closed record Phase : global::System.IComparable<Phase>
 {
     private Phase() { }
 
@@ -245,7 +245,7 @@ namespace Test.TransitionPatternShadow;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7PayloadWireForm))]
-public abstract record Payload : global::System.IComparable<Payload>
+public closed record Payload : global::System.IComparable<Payload>
 {
     private Payload() { }
 
@@ -542,7 +542,7 @@ namespace Test.TransitionPatternShadow;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public abstract record ShadowError : global::System.IComparable<ShadowError>
+public closed record ShadowError : global::System.IComparable<ShadowError>
 {
     private ShadowError() { }
 
@@ -852,7 +852,7 @@ public sealed class Box : global::System.IEquatable<Box>, global::System.ICompar
     }
 
     /// <summary>A command of this type's transitions block: one record per transition, with its parameters.</summary>
-    public abstract record Command
+    public closed record Command
     {
         private Command() { }
 

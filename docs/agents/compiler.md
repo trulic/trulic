@@ -4,7 +4,7 @@ Read this before changing compiler semantics, language constructs, dogfooded mod
 
 ## Compiler
 
-- The projects in `src/` and their target frameworks are listed under [Repository Structure](../../CONTRIBUTING.md#repository-structure). `Trulic.Compiler`, `Trulic.Runtime`, `Trulic.SourceGenerator` and `Trulic.Analyzers` target netstandard2.0 for source generator compatibility; the others target net10.0 via `src/Directory.Build.props`.
+- The projects in `src/` and their target frameworks are listed under [Repository Structure](../../CONTRIBUTING.md#repository-structure). `Trulic.Compiler`, `Trulic.Runtime`, `Trulic.SourceGenerator` and `Trulic.Analyzers` target netstandard2.0 for source generator compatibility; the others target net11.0 via `src/Directory.Build.props`.
 - The pipeline is lossless CST → typed IR → core IR → C#; [architecture](../architecture.md) describes each stage.
 - Inside `Trulic.Compiler`, `Analysis/`, `Hir/`, `CoreIr/` and `Docs/` never reference `CodeGen/`. A fact that both a rule and the emitter need lives in a shared folder instead: `Naming/` holds how generated C# spells names and types (emitted type names, reserved members, host type mapping), and `Lowering/` holds decisions about the lowered form (fall-off points, entry re-checks, the members a function, a `transitions` block or a manifest lowers to, branch sites, `GuardLeaves`). `Analysis/`, `Docs/` and `CodeGen/` all read them, and they in turn read `Analysis/` for the semantics they decide from; only `CodeGen/` writes C#.
 - The lossless CST (`Syntax/Tree/` + `Syntax/Views/`, wrapped by `ParsedModule`) holds written syntax and spans only. Semantic decisions live in `Hir/`: passes read the CST views and their typing, and leave the tree as written.

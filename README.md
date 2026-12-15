@@ -173,7 +173,7 @@ public readonly record struct Rate                      // the same shape as Mon
     public static Rate Create(decimal value);
 }
 
-public abstract record OrderStatus                       // one sealed record per variant under Variants
+public closed record OrderStatus                         // one sealed record per variant under Variants
 {
     public static readonly OrderStatus Draft;
     public static readonly OrderStatus Paid;
@@ -181,7 +181,7 @@ public abstract record OrderStatus                       // one sealed record pe
     public static OrderStatus Cancelled(string reason);
 }
 
-public abstract record OrderError                        // exactly the members the module declares
+public closed record OrderError                          // exactly the members the module declares
 {
     public static readonly OrderError InvalidMoney;
     public static readonly OrderError InvalidRate;
@@ -254,7 +254,7 @@ private static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.Trans
 
 ## Try it
 
-Nothing is published to NuGet or the VS Code Marketplace yet. Build the toolchain from this repository. It needs the .NET 10 SDK, and the first build downloads the Z3 solver package from GitHub once ([CONTRIBUTING](CONTRIBUTING.md#building)).
+Nothing is published to NuGet or the VS Code Marketplace yet. Build the toolchain from this repository. It needs the .NET 11 SDK (C# 15), and the first build downloads the Z3 solver package from GitHub once ([CONTRIBUTING](CONTRIBUTING.md#building)).
 
 ```bash
 git clone https://github.com/trulic/trulic.git

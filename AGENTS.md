@@ -121,7 +121,7 @@ Before adding tests or changing a test harness, read the relevant sections of th
 
 ## Running tests and benchmarks
 
-- Requires .NET 10 SDK (`dotnet --version` should show 10.x); if `dotnet` is not on PATH, use the full path (e.g., `/root/.dotnet/dotnet`)
+- Requires .NET 11 SDK (`dotnet --version` should show 11.x); if `dotnet` is not on PATH, use the full path (e.g., `/root/.dotnet/dotnet`)
 - Prefer per-project test runs. `dotnet test src/Trulic.sln` runs sibling hosts concurrently and can exhaust container memory. See `CONTRIBUTING.md` § "Running Tests".
 - **Check the test process exit code and confirm that the expected tests executed.** A `Passed!` summary can accompany an aborted run, and a filter matching no tests can exit successfully. Capture the test process status before another command or pipeline overwrites it.
 - Read [Running tests and benchmarks](docs/agents/testing.md#running-tests-and-benchmarks) for project commands, verification-suite memory settings, and benchmark setup.

@@ -2973,8 +2973,10 @@ mix both.
   type it emits as (`union Equals { … }`), and a payload field follows the
   rule for a field of a positional record (`TRULIC2169`, §2.3).
 - **State machine**: a union may declare a `transitions { … }` block after its inline cases. The whole union value is then the state (§3.6.1).
-- **Host Mapping**: a union of inline cases emits as a closed record
-  hierarchy; a union with a type case emits as a wrapper (§3.5.3).
+- **Host Mapping**: a union of inline cases emits as a C# 15 `closed record`
+  hierarchy (or `closed class` when governed by a `transitions` block so no
+  record copy constructor is synthesized), requiring .NET 11 / C# 15; a union
+  with a type case emits as a wrapper (§3.5.3).
 
 ```trulic ignore
 union PaymentMethod {

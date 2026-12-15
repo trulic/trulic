@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Analysis.ConversionLatticePolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7CaseFitWireForm))]
-public abstract record CaseFit : global::System.IComparable<CaseFit>
+public closed record CaseFit : global::System.IComparable<CaseFit>
 {
     private CaseFit() { }
 

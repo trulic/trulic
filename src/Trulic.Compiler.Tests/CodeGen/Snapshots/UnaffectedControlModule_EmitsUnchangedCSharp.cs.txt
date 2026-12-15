@@ -10,7 +10,7 @@ namespace Probe.Control;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12UnusedInlineWireFormFactory))]
-public abstract record UnusedInline<T> : global::System.IComparable<UnusedInline<T>>, global::Trulic.Runtime.Internal.IRechecked
+public closed record UnusedInline<T> : global::System.IComparable<UnusedInline<T>>, global::Trulic.Runtime.Internal.IRechecked
 {
     private UnusedInline() { }
 

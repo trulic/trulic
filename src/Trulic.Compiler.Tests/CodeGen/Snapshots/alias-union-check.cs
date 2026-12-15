@@ -231,7 +231,7 @@ namespace Test.AliasUnionCheck;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5GradeWireForm))]
-public abstract record Grade : global::System.IComparable<Grade>
+public closed record Grade : global::System.IComparable<Grade>
 {
     private Grade() { }
 
@@ -503,7 +503,7 @@ namespace Test.AliasUnionCheck;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public abstract record GradeError : global::System.IComparable<GradeError>
+public closed record GradeError : global::System.IComparable<GradeError>
 {
     private GradeError() { }
 

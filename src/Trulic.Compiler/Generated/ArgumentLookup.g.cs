@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic14ArgumentLookupWireForm))]
-public abstract record ArgumentLookup : global::System.IComparable<ArgumentLookup>
+public closed record ArgumentLookup : global::System.IComparable<ArgumentLookup>
 {
     private ArgumentLookup() { }
 

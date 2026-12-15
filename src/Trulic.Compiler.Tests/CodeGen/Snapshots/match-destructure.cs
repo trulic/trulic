@@ -18,7 +18,7 @@ namespace Test.MatchDestructure;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5ShapeWireForm))]
-public abstract record Shape : global::System.IComparable<Shape>
+public closed record Shape : global::System.IComparable<Shape>
 {
     private Shape() { }
 
@@ -499,7 +499,7 @@ namespace Test.MatchDestructure;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4BlobWireForm))]
-public abstract record Blob : global::System.IComparable<Blob>
+public closed record Blob : global::System.IComparable<Blob>
 {
     private Blob() { }
 

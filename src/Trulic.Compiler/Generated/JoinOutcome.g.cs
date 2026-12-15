@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Analysis.ConversionLatticePolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11JoinOutcomeWireForm))]
-public abstract record JoinOutcome : global::System.IComparable<JoinOutcome>
+public closed record JoinOutcome : global::System.IComparable<JoinOutcome>
 {
     private JoinOutcome() { }
 

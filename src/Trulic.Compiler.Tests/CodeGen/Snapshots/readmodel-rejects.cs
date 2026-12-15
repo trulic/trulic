@@ -12,7 +12,7 @@ namespace Snapshot.RejectingReadModels;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11LedgerEventWireForm))]
-public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
+public closed record LedgerEvent : global::System.IComparable<LedgerEvent>
 {
     private LedgerEvent() { }
 
@@ -387,7 +387,7 @@ namespace Snapshot.RejectingReadModels;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public abstract record LedgerError : global::System.IComparable<LedgerError>
+public closed record LedgerError : global::System.IComparable<LedgerError>
 {
     private LedgerError() { }
 

@@ -14,7 +14,7 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic9CaseOwnerWireForm))]
-public abstract record CaseOwner : global::System.IComparable<CaseOwner>
+public closed record CaseOwner : global::System.IComparable<CaseOwner>
 {
     private CaseOwner() { }
 

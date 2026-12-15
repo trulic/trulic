@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic17LiteralPatternFitWireForm))]
-public abstract record LiteralPatternFit : global::System.IComparable<LiteralPatternFit>
+public closed record LiteralPatternFit : global::System.IComparable<LiteralPatternFit>
 {
     private LiteralPatternFit() { }
 

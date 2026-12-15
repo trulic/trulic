@@ -58,7 +58,7 @@ public readonly record struct Code : global::System.IComparable<Code>, global::T
     void global::Trulic.Runtime.Internal.IRechecked.Recheck() => __Verify(this);
 
     /// <summary>The rejections Code's checks name.</summary>
-    public abstract record Rejection : global::System.IComparable<Rejection>
+    public closed record Rejection : global::System.IComparable<Rejection>
     {
         private protected Rejection() { }
 
@@ -208,7 +208,7 @@ namespace Snapshot.Parsers;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6MethodWireForm))]
-public abstract record Method : global::System.IComparable<Method>
+public closed record Method : global::System.IComparable<Method>
 {
     private Method() { }
 
@@ -805,7 +805,7 @@ public sealed class Basket : global::System.IEquatable<Basket>, global::System.I
     }
 
     /// <summary>The rejections Basket's checks name.</summary>
-    public abstract record Rejection : global::System.IComparable<Rejection>
+    public closed record Rejection : global::System.IComparable<Rejection>
     {
         private protected Rejection() { }
 

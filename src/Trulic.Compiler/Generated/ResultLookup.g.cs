@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12ResultLookupWireForm))]
-public abstract record ResultLookup : global::System.IComparable<ResultLookup>
+public closed record ResultLookup : global::System.IComparable<ResultLookup>
 {
     private ResultLookup() { }
 

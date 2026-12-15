@@ -37,7 +37,7 @@ public class UnionEmitterTests
             }
             """);
 
-        Assert.Contains("abstract record OrderStatus", code);
+        Assert.Contains("closed record OrderStatus", code);
         // Backing records live in a nested `Variants` holder so the declared
         // name stays free for the public factory member (#402).
         Assert.Contains("public static class Variants", code);
@@ -84,7 +84,7 @@ public class UnionEmitterTests
     }
 
     [Fact]
-    public void ErrorType_GeneratesSameAbstractRecordPattern()
+    public void ErrorType_GeneratesSameClosedRecordPattern()
     {
         var code = EmitError("""
             module Test.U
@@ -94,7 +94,7 @@ public class UnionEmitterTests
             }
             """);
 
-        Assert.Contains("abstract record PaymentError", code);
+        Assert.Contains("closed record PaymentError", code);
         Assert.Contains("sealed record InsufficientFunds(decimal Available) : PaymentError", code);
         Assert.Contains("sealed record CardDeclined(string Reason) : PaymentError", code);
         Assert.Contains("public static PaymentError InsufficientFunds(decimal available) => new Variants.InsufficientFunds(available)", code);

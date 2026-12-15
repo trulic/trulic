@@ -270,9 +270,21 @@ public class EmittedCodeExecutionTests
     [Fact]
     public void OpaqueApproximatePopulation()
     {
-        Assert.Equal(new[] { "System.Double", "System.Half", "System.Numerics.Complex", "System.Runtime.InteropServices.NFloat", "System.Single" },
+        Assert.Equal(
+            new[]
+            {
+                "System.Double",
+                "System.Half",
+                "System.Numerics.BFloat16",
+                "System.Numerics.Complex",
+                "System.Numerics.Decimal128",
+                "System.Numerics.Decimal32",
+                "System.Numerics.Decimal64",
+                "System.Runtime.InteropServices.NFloat",
+                "System.Single",
+            },
             ApproximateHostScalars().Select(type => type.FullName));
-        Assert.Equal(120, OpaqueApproximateCells().Count());
+        Assert.Equal(216, OpaqueApproximateCells().Count());
     }
 
     [Theory]
@@ -358,6 +370,10 @@ public class EmittedCodeExecutionTests
             "System.Double" => 0.1d,
             "System.Single" => 0.1f,
             "System.Half" => (Half)0.1f,
+            "System.Numerics.BFloat16" => (System.Numerics.BFloat16)0.1f,
+            "System.Numerics.Decimal32" => System.Numerics.Decimal32.Parse("0.1", System.Globalization.CultureInfo.InvariantCulture),
+            "System.Numerics.Decimal64" => System.Numerics.Decimal64.Parse("0.1", System.Globalization.CultureInfo.InvariantCulture),
+            "System.Numerics.Decimal128" => System.Numerics.Decimal128.Parse("0.1", System.Globalization.CultureInfo.InvariantCulture),
             "System.Runtime.InteropServices.NFloat" => new System.Runtime.InteropServices.NFloat(0.1d),
             "System.Numerics.Complex" => new System.Numerics.Complex(1.25, 2.5),
             _ => throw new InvalidOperationException(scalarType.FullName),
@@ -448,7 +464,7 @@ public class EmittedCodeExecutionTests
         Assert.Equal(16, exact.Length);
         Assert.All(exact, type => Assert.False(numericFactory.CanConvert(type)));
         var unsupported = ApproximateHostScalars().Concat(new[] { typeof(IntPtr), typeof(UIntPtr) }).ToArray();
-        Assert.Equal(7, unsupported.Length);
+        Assert.Equal(11, unsupported.Length);
         Assert.All(unsupported, type => Assert.True(numericFactory.CanConvert(type)));
         var partial = new System.Text.Json.JsonSerializerOptions();
         partial.Converters.Add(frozen.Converters[2]);

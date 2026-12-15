@@ -60,7 +60,7 @@ public abstract class DogfoodCorpus
         RepositoryRoot = Path.GetFullPath(DotnetCli.Recorded("TrulicRepositoryRoot"));
         var projectFile = Path.GetFullPath(Path.Combine(RepositoryRoot, project));
         ProjectDirectory = Path.GetDirectoryName(projectFile)!;
-        OutputDirectory = Path.Combine(ProjectDirectory, "bin", configuration, "net10.0");
+        OutputDirectory = Path.Combine(ProjectDirectory, "bin", configuration, "net11.0");
 
         var build = DotnetCli.Run(
             $"build \"{projectFile}\" -c {configuration} --nologo",

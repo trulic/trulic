@@ -12,7 +12,7 @@ namespace Snapshot.Unions;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13PaymentMethodWireForm))]
-public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
+public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
 {
     private PaymentMethod() { }
 

@@ -11,7 +11,7 @@ namespace Snapshot.Functions;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public abstract record DivisionError : global::System.IComparable<DivisionError>
+public closed record DivisionError : global::System.IComparable<DivisionError>
 {
     private DivisionError() { }
 

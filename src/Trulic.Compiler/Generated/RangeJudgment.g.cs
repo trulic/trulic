@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Analysis.IntegerRangePolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13RangeJudgmentWireForm))]
-public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
+public closed record RangeJudgment : global::System.IComparable<RangeJudgment>
 {
     private RangeJudgment() { }
 

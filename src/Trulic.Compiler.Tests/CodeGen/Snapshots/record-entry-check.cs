@@ -133,7 +133,7 @@ namespace Snapshot.EntryCheck;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4SlotWireForm))]
-public abstract record Slot : global::System.IComparable<Slot>, global::Trulic.Runtime.Internal.IRechecked
+public closed record Slot : global::System.IComparable<Slot>, global::Trulic.Runtime.Internal.IRechecked
 {
     private Slot() { }
 
@@ -475,7 +475,7 @@ namespace Snapshot.EntryCheck;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public abstract record AccountError : global::System.IComparable<AccountError>
+public closed record AccountError : global::System.IComparable<AccountError>
 {
     private AccountError() { }
 
@@ -630,7 +630,7 @@ public sealed class Account : global::System.IEquatable<Account>, global::System
     }
 
     /// <summary>The rejections Account's checks name.</summary>
-    public abstract record Rejection : global::System.IComparable<Rejection>
+    public closed record Rejection : global::System.IComparable<Rejection>
     {
         private protected Rejection() { }
 
@@ -660,7 +660,7 @@ public sealed class Account : global::System.IEquatable<Account>, global::System
     public static readonly Rejection Overdrawn = new Variants.Overdrawn();
 
     /// <summary>The rejections Account&apos;s checks name, of more than one owner.</summary>
-    public abstract record CreateRejection : global::Trulic.Runtime.Internal.IRejectionUnion
+    public closed record CreateRejection : global::Trulic.Runtime.Internal.IRejectionUnion
     {
         private CreateRejection() { }
 

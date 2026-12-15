@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Analysis.ObligationPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic19HappyPathObligationWireForm))]
-public abstract record HappyPathObligation : global::System.IComparable<HappyPathObligation>
+public closed record HappyPathObligation : global::System.IComparable<HappyPathObligation>
 {
     private HappyPathObligation() { }
 

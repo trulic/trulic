@@ -213,7 +213,7 @@ public static class TypeEmitter
 
         var rejection = ReservedMemberNames.InlineRejectionType;
         writer.WriteLine($"/// <summary>The rejections {owner}'s checks name.</summary>");
-        using (writer.Block($"public abstract record {rejection} : {EmittedFrameworkTypeNames.IComparable}<{rejection}>"))
+        using (writer.Block($"public closed record {rejection} : {EmittedFrameworkTypeNames.IComparable}<{rejection}>"))
         {
             writer.WriteLine($"private protected {rejection}() {{ }}");
             writer.WriteLine();

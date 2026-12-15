@@ -12,7 +12,7 @@ namespace Snapshot.ReadModels;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12CounterEventWireForm))]
-public abstract record CounterEvent : global::System.IComparable<CounterEvent>
+public closed record CounterEvent : global::System.IComparable<CounterEvent>
 {
     private CounterEvent() { }
 

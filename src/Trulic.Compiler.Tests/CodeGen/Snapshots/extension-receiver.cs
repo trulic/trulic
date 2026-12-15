@@ -53,7 +53,7 @@ public readonly record struct Fahrenheit : global::System.IComparable<Fahrenheit
     void global::Trulic.Runtime.Internal.IRechecked.Recheck() => __Verify(this);
 
     /// <summary>The rejections Fahrenheit's checks name.</summary>
-    public abstract record Rejection : global::System.IComparable<Rejection>
+    public closed record Rejection : global::System.IComparable<Rejection>
     {
         private protected Rejection() { }
 

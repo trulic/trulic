@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Analysis.ConversionLatticePolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4StepWireForm))]
-public abstract record Step : global::System.IComparable<Step>
+public closed record Step : global::System.IComparable<Step>
 {
     private Step() { }
 

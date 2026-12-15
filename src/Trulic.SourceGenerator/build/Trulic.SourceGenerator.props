@@ -139,6 +139,50 @@
     </PropertyGroup>
   </Target>
 
+  <!-- Enforce the .NET 11 SDK, net11.0 target, C# 15 floor, and generator execution before
+       CoreCompile so an older SDK, language pin, or compiler override (even with NoWarn=CS9057
+       or WarningsNotAsErrors=CS9057) cannot silently skip the generator and build without
+       generated Trulic code (ADR-0054, #1772). -->
+  <Target Name="_TrulicValidateHostVersion"
+          BeforeTargets="CoreCompile"
+          Condition="'$(Language)' == 'C#'">
+    <PropertyGroup>
+      <_TrulicTargetVersion>$(TargetFrameworkVersion.TrimStart('vV'))</_TrulicTargetVersion>
+      <_TrulicLangVersionRaw>$([System.String]::Copy('$(LangVersion)').Trim())</_TrulicLangVersionRaw>
+      <_TrulicLangVersionLower>$(_TrulicLangVersionRaw.ToLowerInvariant())</_TrulicLangVersionLower>
+      <_TrulicLangVersionIsNamedAllowed Condition="'$(_TrulicLangVersionLower)' == '' or '$(_TrulicLangVersionLower)' == 'default' or '$(_TrulicLangVersionLower)' == 'latest' or '$(_TrulicLangVersionLower)' == 'latestmajor' or '$(_TrulicLangVersionLower)' == 'preview'">true</_TrulicLangVersionIsNamedAllowed>
+      <_TrulicLangVersionIsNumeric Condition="'$(_TrulicLangVersionIsNamedAllowed)' != 'true'">$([System.Text.RegularExpressions.Regex]::IsMatch('$(_TrulicLangVersionRaw)', '^[0-9]+(\.[0-9]+)?$'))</_TrulicLangVersionIsNumeric>
+      <_TrulicLangVersionSupported Condition="'$(_TrulicLangVersionIsNamedAllowed)' == 'true'">true</_TrulicLangVersionSupported>
+      <_TrulicLangVersionSupported Condition="'$(_TrulicLangVersionIsNumeric)' == 'true' and $([MSBuild]::VersionGreaterThanOrEquals('$(_TrulicLangVersionRaw)', '15.0'))">true</_TrulicLangVersionSupported>
+      <WarningsAsErrors>$(WarningsAsErrors);CS9057</WarningsAsErrors>
+      <_TrulicGeneratorSentinelFile>$(IntermediateOutputPath)TrulicGeneratorSentinel.g.cs</_TrulicGeneratorSentinelFile>
+    </PropertyGroup>
+    <Error Condition="'$(NETCoreSdkVersion)' != '' and $([MSBuild]::VersionLessThan('$(NETCoreSdkVersion)', '11.0'))"
+           Text="Trulic.SourceGenerator requires the .NET 11 SDK or later (found SDK $(NETCoreSdkVersion)). Upgrade the .NET SDK to 11.0 or later." />
+    <Error Condition="'$(TargetFrameworkIdentifier)' != '.NETCoreApp' or '$(_TrulicTargetVersion)' == '' or $([MSBuild]::VersionLessThan('$(_TrulicTargetVersion)', '11.0'))"
+           Text="Trulic.SourceGenerator requires TargetFramework net11.0 or later (found '$(TargetFramework)'). Retarget the project to net11.0 or later." />
+    <Error Condition="'$(_TrulicLangVersionSupported)' != 'true'"
+           Text="Trulic.SourceGenerator requires C# 15 or later (found LangVersion '$(LangVersion)'). Set &lt;LangVersion&gt; to 15 or remove the older pin." />
+    <!-- Compile-time sentinel: declares a required partial method implemented only when TrulicGenerator
+         executes in this compilation. A referenced friend assembly cannot satisfy a partial method, and
+         passing the sentinel through AdditionalFiles works even with GenerateMSBuildEditorConfigFile=false.
+         If Roslyn skips the generator for any reason, CoreCompile fails with unsuppressible CS8795. -->
+    <ItemGroup>
+      <_TrulicSentinelLines Include="// &lt;auto-generated/&gt;" />
+      <_TrulicSentinelLines Include="#pragma warning disable" />
+      <_TrulicSentinelLines Include="namespace Trulic.Generated { internal static partial class __TrulicGeneratorSentinel { internal static partial int __RequireGenerator()%3B } }" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_TrulicGeneratorSentinelFile)"
+                      Lines="@(_TrulicSentinelLines)"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(_TrulicGeneratorSentinelFile)" Exclude="@(Compile)" />
+      <AdditionalFiles Include="$(_TrulicGeneratorSentinelFile)" Exclude="@(AdditionalFiles)" />
+      <FileWrites Include="$(_TrulicGeneratorSentinelFile)" />
+    </ItemGroup>
+  </Target>
+
   <!-- Every build that imports these props, with or without a trulic.json. -->
   <Target Name="_TrulicInputsHash" AfterTargets="ResolveProjectReferences">
     <!-- CoreCompile reruns when an input file changes, but not when one is

@@ -34,7 +34,7 @@ internal static class RejectionUnionEmitter
         var baseName = qualifiedName is not null && groups.Any(group => group.Variant == name) ? qualifiedName : name;
         groups = WithRecordNames(groups);
         writer.WriteLine($"/// <summary>{CommonEmitter.EscapeXmlText(summary)}</summary>");
-        using (writer.Block($"{accessibility} abstract record {name} : {EmittedTypeNames.IRejectionUnion}"))
+        using (writer.Block($"{accessibility} closed record {name} : {EmittedTypeNames.IRejectionUnion}"))
         {
             writer.WriteLine($"private {name}() {{ }}");
             writer.WriteLine();

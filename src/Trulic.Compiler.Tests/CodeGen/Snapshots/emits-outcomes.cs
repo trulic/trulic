@@ -71,7 +71,7 @@ public readonly record struct Quantity : global::System.IComparable<Quantity>, g
     void global::Trulic.Runtime.Internal.IRechecked.Recheck() => __Verify(this);
 
     /// <summary>The rejections Quantity's checks name.</summary>
-    public abstract record Rejection : global::System.IComparable<Rejection>
+    public closed record Rejection : global::System.IComparable<Rejection>
     {
         private protected Rejection() { }
 
@@ -218,7 +218,7 @@ namespace Snapshot.EmitOutcomes;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic10OrderEventWireForm))]
-public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::System.IComparable<OrderEvent>
+public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::System.IComparable<OrderEvent>
 {
     private OrderEvent() { }
 
@@ -626,7 +626,7 @@ namespace Snapshot.EmitOutcomes;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public abstract record OrderError : global::System.IComparable<OrderError>
+public closed record OrderError : global::System.IComparable<OrderError>
 {
     private OrderError() { }
 

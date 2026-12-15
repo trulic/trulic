@@ -24,7 +24,7 @@ public sealed class ReferenceBuildTests
 
     private static string[] Generated(string project) =>
         [.. Directory.GetFiles(Path.Combine(
-                Fixture, project, "obj", DotnetCli.Configuration, "net10.0", "generated",
+                Fixture, project, "obj", DotnetCli.Configuration, "net11.0", "generated",
                 "Trulic.SourceGenerator", "Trulic.SourceGenerator.TrulicGenerator"))
             .Select(Path.GetFileName)
             .Order(StringComparer.Ordinal)!];
@@ -46,7 +46,7 @@ public sealed class ReferenceBuildTests
         }
         // The workspace's namespace_prefix reaches each member, and Orders calls Billing's emitted code.
         var totals = File.ReadAllText(Path.Combine(
-            Fixture, "Orders", "obj", DotnetCli.Configuration, "net10.0", "generated",
+            Fixture, "Orders", "obj", DotnetCli.Configuration, "net11.0", "generated",
             "Trulic.SourceGenerator", "Trulic.SourceGenerator.TrulicGenerator", "TotalsFunctions.g.cs"));
         Assert.Contains("namespace Acme.Orders.Totals;", totals, StringComparison.Ordinal);
         Assert.Contains("global::Acme.Billing.Prices.PricesFunctions.Charge(total)", totals, StringComparison.Ordinal);
