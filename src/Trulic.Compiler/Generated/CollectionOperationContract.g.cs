@@ -65,8 +65,8 @@ public sealed record CollectionOperationContract(
         return 0;
     }
 
-    public static global::Trulic.Runtime.ParseResult<CollectionOperationContract> Parse(object? input) => input is global::Trulic.Runtime.Input<CollectionOperationContract> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<CollectionOperationContract> Parse(global::Trulic.Runtime.Input<CollectionOperationContract>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<CollectionOperationContract> Parse(object? input) => input is global::Trulic.Runtime.Input<CollectionOperationContract> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<CollectionOperationContract> Parse(global::Trulic.Runtime.Input<CollectionOperationContract>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<CollectionOperationContract> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<CollectionOperationContract>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<CollectionOperationContract> ParseAt(object? input, string path, bool draft)
@@ -142,10 +142,11 @@ internal sealed class __Trulic27CollectionOperationContractWireForm : global::Sy
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract.ParseAt(document.RootElement, "", false));
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionOperationContract", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionOperationContract", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract value, global::System.Text.Json.JsonSerializerOptions options)
@@ -159,6 +160,8 @@ internal sealed class __Trulic27CollectionOperationContractWireForm : global::Sy
             throw new global::System.Text.Json.JsonException("Cannot serialize invalid CollectionOperationContract.");
         }
     }
+
+    private static readonly string[] __WireNames = new string[] { "Receiver", "Arity", "Callback", "Returns", "AllowsProperty" };
 
     private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
@@ -195,8 +198,12 @@ internal sealed class __Trulic27CollectionOperationContractWireForm : global::Sy
         {
             __map["AllowsProperty"] = __p_AllowsProperty;
         }
-        using global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead();
-        return global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract.ParseAt(__map, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract.ParseAt(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
     }
 
     private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract value, global::System.Text.Json.JsonSerializerOptions options)

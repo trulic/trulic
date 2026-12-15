@@ -87,8 +87,8 @@ public abstract record CaseFit : global::System.IComparable<CaseFit>
     public static readonly CaseFit Ambiguous = new Variants.Ambiguous();
     public static readonly CaseFit NoCase = new Variants.NoCase();
 
-    public static global::Trulic.Runtime.ParseResult<CaseFit> Parse(object? input) => input is global::Trulic.Runtime.Input<CaseFit> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<CaseFit> Parse(global::Trulic.Runtime.Input<CaseFit>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<CaseFit> Parse(object? input) => input is global::Trulic.Runtime.Input<CaseFit> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<CaseFit> Parse(global::Trulic.Runtime.Input<CaseFit>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<CaseFit> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<CaseFit>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<CaseFit> ParseAt(object? input, string path, bool draft)
@@ -127,10 +127,11 @@ internal sealed class __Trulic7CaseFitWireForm : global::System.Text.Json.Serial
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit> parsed = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseFit", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseFit", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit value, global::System.Text.Json.JsonSerializerOptions options)
@@ -166,10 +167,11 @@ internal sealed class __Trulic7CaseFit7OwnTypeCaseWireForm : global::System.Text
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseFit.OwnType", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseFit.OwnType", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType value, global::System.Text.Json.JsonSerializerOptions options)
@@ -198,10 +200,11 @@ internal sealed class __Trulic7CaseFit9ConvertedCaseWireForm : global::System.Te
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Converted Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Converted> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseFit.Converted", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseFit.Converted", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Converted value, global::System.Text.Json.JsonSerializerOptions options)
@@ -230,10 +233,11 @@ internal sealed class __Trulic7CaseFit9AmbiguousCaseWireForm : global::System.Te
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseFit.Ambiguous", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseFit.Ambiguous", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous value, global::System.Text.Json.JsonSerializerOptions options)
@@ -262,10 +266,11 @@ internal sealed class __Trulic7CaseFit6NoCaseCaseWireForm : global::System.Text.
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.NoCase Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.NoCase> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseFit.NoCase", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseFit.NoCase", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.NoCase value, global::System.Text.Json.JsonSerializerOptions options)

@@ -98,8 +98,8 @@ public abstract record ScalarClass : global::System.IComparable<ScalarClass>
     public static readonly ScalarClass Opaque = new Variants.Opaque();
     public static readonly ScalarClass Unclassified = new Variants.Unclassified();
 
-    public static global::Trulic.Runtime.ParseResult<ScalarClass> Parse(object? input) => input is global::Trulic.Runtime.Input<ScalarClass> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<ScalarClass> Parse(global::Trulic.Runtime.Input<ScalarClass>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<ScalarClass> Parse(object? input) => input is global::Trulic.Runtime.Input<ScalarClass> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<ScalarClass> Parse(global::Trulic.Runtime.Input<ScalarClass>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<ScalarClass> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<ScalarClass>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<ScalarClass> ParseAt(object? input, string path, bool draft)
@@ -146,10 +146,11 @@ internal sealed class __Trulic11ScalarClassWireForm : global::System.Text.Json.S
 {
     public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass> parsed = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass value, global::System.Text.Json.JsonSerializerOptions options)
@@ -191,10 +192,11 @@ internal sealed class __Trulic11ScalarClass4BoolCaseWireForm : global::System.Te
 {
     public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Bool", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Bool", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool value, global::System.Text.Json.JsonSerializerOptions options)
@@ -223,10 +225,11 @@ internal sealed class __Trulic11ScalarClass8IntegralCaseWireForm : global::Syste
 {
     public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Integral", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Integral", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral value, global::System.Text.Json.JsonSerializerOptions options)
@@ -255,10 +258,11 @@ internal sealed class __Trulic11ScalarClass10FractionalCaseWireForm : global::Sy
 {
     public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Fractional", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Fractional", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional value, global::System.Text.Json.JsonSerializerOptions options)
@@ -287,10 +291,11 @@ internal sealed class __Trulic11ScalarClass4TextCaseWireForm : global::System.Te
 {
     public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Text", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Text", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Text value, global::System.Text.Json.JsonSerializerOptions options)
@@ -319,10 +324,11 @@ internal sealed class __Trulic11ScalarClass6OpaqueCaseWireForm : global::System.
 {
     public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Opaque Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Opaque> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Opaque", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Opaque", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Opaque value, global::System.Text.Json.JsonSerializerOptions options)
@@ -351,10 +357,11 @@ internal sealed class __Trulic11ScalarClass12UnclassifiedCaseWireForm : global::
 {
     public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Unclassified", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ScalarClass.Unclassified", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified value, global::System.Text.Json.JsonSerializerOptions options)

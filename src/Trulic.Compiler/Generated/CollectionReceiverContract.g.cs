@@ -92,8 +92,8 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
     public static readonly CollectionReceiverContract ListOrStringReceiver = new Variants.ListOrStringReceiver();
     public static readonly CollectionReceiverContract SequenceReceiver = new Variants.SequenceReceiver();
 
-    public static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> Parse(object? input) => input is global::Trulic.Runtime.Input<CollectionReceiverContract> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> Parse(global::Trulic.Runtime.Input<CollectionReceiverContract>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> Parse(object? input) => input is global::Trulic.Runtime.Input<CollectionReceiverContract> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> Parse(global::Trulic.Runtime.Input<CollectionReceiverContract>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<CollectionReceiverContract> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<CollectionReceiverContract>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> ParseAt(object? input, string path, bool draft)
@@ -140,10 +140,11 @@ internal sealed class __Trulic26CollectionReceiverContractWireForm : global::Sys
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract> parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionReceiverContract", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionReceiverContract", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract value, global::System.Text.Json.JsonSerializerOptions options)
@@ -185,10 +186,11 @@ internal sealed class __Trulic26CollectionReceiverContract12ListReceiverCaseWire
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListReceiver Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListReceiver> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionReceiverContract.ListReceiver", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionReceiverContract.ListReceiver", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListReceiver value, global::System.Text.Json.JsonSerializerOptions options)
@@ -217,10 +219,11 @@ internal sealed class __Trulic26CollectionReceiverContract11MapReceiverCaseWireF
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.MapReceiver Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.MapReceiver> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionReceiverContract.MapReceiver", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionReceiverContract.MapReceiver", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.MapReceiver value, global::System.Text.Json.JsonSerializerOptions options)
@@ -249,10 +252,11 @@ internal sealed class __Trulic26CollectionReceiverContract14StringReceiverCaseWi
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.StringReceiver Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.StringReceiver> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionReceiverContract.StringReceiver", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionReceiverContract.StringReceiver", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.StringReceiver value, global::System.Text.Json.JsonSerializerOptions options)
@@ -281,10 +285,11 @@ internal sealed class __Trulic26CollectionReceiverContract17ListOrMapReceiverCas
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrMapReceiver Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrMapReceiver> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionReceiverContract.ListOrMapReceiver", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionReceiverContract.ListOrMapReceiver", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrMapReceiver value, global::System.Text.Json.JsonSerializerOptions options)
@@ -313,10 +318,11 @@ internal sealed class __Trulic26CollectionReceiverContract20ListOrStringReceiver
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrStringReceiver Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrStringReceiver> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionReceiverContract.ListOrStringReceiver", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionReceiverContract.ListOrStringReceiver", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrStringReceiver value, global::System.Text.Json.JsonSerializerOptions options)
@@ -345,10 +351,11 @@ internal sealed class __Trulic26CollectionReceiverContract16SequenceReceiverCase
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.SequenceReceiver Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.SequenceReceiver> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionReceiverContract.SequenceReceiver", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CollectionReceiverContract.SequenceReceiver", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.SequenceReceiver value, global::System.Text.Json.JsonSerializerOptions options)

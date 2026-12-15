@@ -99,8 +99,8 @@ public abstract record Step : global::System.IComparable<Step>
     public static readonly Step ToCase = new Variants.ToCase();
     public static readonly Step Refused = new Variants.Refused();
 
-    public static global::Trulic.Runtime.ParseResult<Step> Parse(object? input) => input is global::Trulic.Runtime.Input<Step> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<Step> Parse(global::Trulic.Runtime.Input<Step>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<Step> Parse(object? input) => input is global::Trulic.Runtime.Input<Step> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Step> Parse(global::Trulic.Runtime.Input<Step>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Step> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Step>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Step> ParseAt(object? input, string path, bool draft)
@@ -151,10 +151,11 @@ internal sealed class __Trulic4StepWireForm : global::System.Text.Json.Serializa
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step> parsed = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step value, global::System.Text.Json.JsonSerializerOptions options)
@@ -199,10 +200,11 @@ internal sealed class __Trulic4Step8IdentityCaseWireForm : global::System.Text.J
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Identity Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Identity> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step.Identity", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step.Identity", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Identity value, global::System.Text.Json.JsonSerializerOptions options)
@@ -231,10 +233,11 @@ internal sealed class __Trulic4Step5WidenCaseWireForm : global::System.Text.Json
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Widen Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Widen> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step.Widen", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step.Widen", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Widen value, global::System.Text.Json.JsonSerializerOptions options)
@@ -263,10 +266,11 @@ internal sealed class __Trulic4Step6ToBaseCaseWireForm : global::System.Text.Jso
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToBase Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToBase> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step.ToBase", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step.ToBase", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToBase value, global::System.Text.Json.JsonSerializerOptions options)
@@ -295,10 +299,11 @@ internal sealed class __Trulic4Step7ToAliasCaseWireForm : global::System.Text.Js
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToAlias Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToAlias> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step.ToAlias", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step.ToAlias", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToAlias value, global::System.Text.Json.JsonSerializerOptions options)
@@ -327,10 +332,11 @@ internal sealed class __Trulic4Step7ToTraitCaseWireForm : global::System.Text.Js
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToTrait Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToTrait> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step.ToTrait", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step.ToTrait", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToTrait value, global::System.Text.Json.JsonSerializerOptions options)
@@ -359,10 +365,11 @@ internal sealed class __Trulic4Step6ToCaseCaseWireForm : global::System.Text.Jso
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToCase Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToCase> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step.ToCase", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step.ToCase", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToCase value, global::System.Text.Json.JsonSerializerOptions options)
@@ -391,10 +398,11 @@ internal sealed class __Trulic4Step7RefusedCaseWireForm : global::System.Text.Js
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Refused Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Refused> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step.Refused", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Step.Refused", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Refused value, global::System.Text.Json.JsonSerializerOptions options)

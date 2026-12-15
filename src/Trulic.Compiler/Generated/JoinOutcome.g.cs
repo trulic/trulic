@@ -75,8 +75,8 @@ public abstract record JoinOutcome : global::System.IComparable<JoinOutcome>
     public static readonly JoinOutcome NoCandidate = new Variants.NoCandidate();
     public static readonly JoinOutcome Ambiguous = new Variants.Ambiguous();
 
-    public static global::Trulic.Runtime.ParseResult<JoinOutcome> Parse(object? input) => input is global::Trulic.Runtime.Input<JoinOutcome> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<JoinOutcome> Parse(global::Trulic.Runtime.Input<JoinOutcome>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<JoinOutcome> Parse(object? input) => input is global::Trulic.Runtime.Input<JoinOutcome> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<JoinOutcome> Parse(global::Trulic.Runtime.Input<JoinOutcome>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<JoinOutcome> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<JoinOutcome>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<JoinOutcome> ParseAt(object? input, string path, bool draft)
@@ -111,10 +111,11 @@ internal sealed class __Trulic11JoinOutcomeWireForm : global::System.Text.Json.S
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome> parsed = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome value, global::System.Text.Json.JsonSerializerOptions options)
@@ -147,10 +148,11 @@ internal sealed class __Trulic11JoinOutcome6JoinedCaseWireForm : global::System.
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Joined Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Joined> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome.Joined", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome.Joined", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Joined value, global::System.Text.Json.JsonSerializerOptions options)
@@ -179,10 +181,11 @@ internal sealed class __Trulic11JoinOutcome11NoCandidateCaseWireForm : global::S
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.NoCandidate Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.NoCandidate> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome.NoCandidate", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome.NoCandidate", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.NoCandidate value, global::System.Text.Json.JsonSerializerOptions options)
@@ -211,10 +214,11 @@ internal sealed class __Trulic11JoinOutcome9AmbiguousCaseWireForm : global::Syst
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Ambiguous Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Ambiguous> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome.Ambiguous", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome.Ambiguous", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Ambiguous value, global::System.Text.Json.JsonSerializerOptions options)

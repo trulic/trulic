@@ -36,10 +36,21 @@ public static class TypeEmitter
         var chainHasChecks = aliasType is not null && analysis is not null
             && AliasDefaultClassifier.ChainHasChecks(aliasType, analysis);
         var isReferenceBase = analysis is not null && AliasDefaultClassifier.HasReferenceBase(decl, analysis);
+        var nullBaseSuffix = analysis is not null && chainHasChecks
+            ? AliasDefaultClassifier.UncheckedNullBaseSuffix(decl, analysis)
+            : null;
+        var structuralInvalidExpr = analysis is not null && chainHasChecks
+            ? AliasDefaultClassifier.StructuralInvalidCondition(decl, analysis, session, "value")
+            : null;
+        var structuralInvalidReadExpr = analysis is not null && chainHasChecks
+            ? AliasDefaultClassifier.StructuralInvalidCondition(decl, analysis, session, "__value")
+            : null;
         var baseNeedsGuard = analysis is not null && AliasDefaultClassifier.ImmediateBaseNeedsGuard(decl, analysis);
         var guardDefault = classification != AliasDefaultClassification.Valid;
         var needsInitFlag = guardDefault && !boxValue && !isReferenceBase;
-        var guardNullBase = isReferenceBase && chainHasChecks;
+        var guardNullBase = nullBaseSuffix is not null;
+        var needsInvalidDefaultHelper = (guardDefault && !isReferenceBase && (classification == AliasDefaultClassification.Invalid || structuralInvalidExpr is not null))
+            || structuralInvalidExpr is not null;
         var isRedacted = aliasType is not null && analysis is not null && redactingTags is { Count: > 0 }
             && AliasDefaultClassifier.CarriesRedactedValue(aliasType, analysis, redactingTags);
 
@@ -61,7 +72,7 @@ public static class TypeEmitter
         using (writer.Block())
         {
             owner.WriteMembers(writer);
-            WriteValueMember(writer, decl, name, baseType, boxValue, classification, isReferenceBase, baseNeedsGuard, needsInitFlag, guardNullBase);
+            WriteValueMember(writer, decl, name, baseType, boxValue, classification, isReferenceBase, baseNeedsGuard, needsInitFlag, nullBaseSuffix, structuralInvalidExpr, structuralInvalidReadExpr);
             if (stringHops is { } hops)
             {
                 writer.WriteLine($"string {EmittedTypeNames.IStringAlias}.Text => this.Value{string.Concat(Enumerable.Repeat(".Value", hops))};");
@@ -70,12 +81,12 @@ public static class TypeEmitter
             writer.WriteRendered(recheck);
 
             var createError = WriteRejectionTypes(session, writer, owner);
-            WriteCreateMethod(session, writer, decl, owner, baseType, createError, guardNullBase, baseNeedsGuard);
-            WriteCheckedMethod(session, writer, decl, owner, baseType, rejectionIdentity, guardNullBase, baseNeedsGuard, isRedacted);
-            WriteValidateMethod(writer, decl, owner, baseType, guardNullBase, baseNeedsGuard);
+            WriteCreateMethod(session, writer, decl, owner, baseType, createError, nullBaseSuffix, structuralInvalidExpr, baseNeedsGuard);
+            WriteCheckedMethod(session, writer, decl, owner, baseType, rejectionIdentity, nullBaseSuffix, structuralInvalidExpr, baseNeedsGuard, isRedacted);
+            WriteValidateMethod(writer, decl, owner, baseType, nullBaseSuffix, structuralInvalidExpr, baseNeedsGuard);
             if (guardNullBase)
                 WriteNullBaseHelper(writer, name);
-            if (guardDefault && !guardNullBase && owner.Checks.Count == 0 && !baseNeedsGuard)
+            if (needsInvalidDefaultHelper)
                 WriteInvalidDefaultHelper(writer, name);
 
             writer.WriteLine($"public static implicit operator {baseType}({name} self) => self.Value;");
@@ -253,7 +264,8 @@ public static class TypeEmitter
         CheckOwnerEmitter owner,
         string baseType,
         string? createError,
-        bool guardNullBase,
+        string? nullBaseSuffix,
+        string? structuralInvalidExpr,
         bool baseNeedsGuard)
     {
         var name = decl.Name;
@@ -261,10 +273,12 @@ public static class TypeEmitter
         {
             using (writer.Block($"public static {name} Create({baseType} value)"))
             {
-                if (guardNullBase)
-                    writer.WriteLine("if (value is null) throw __NullBase();");
+                if (nullBaseSuffix is not null)
+                    writer.WriteLine($"if (value{nullBaseSuffix} is null) throw __NullBase();");
                 if (baseNeedsGuard)
                     writer.WriteLine("_ = value.Value;");
+                if (structuralInvalidExpr is not null)
+                    writer.WriteLine($"if ({structuralInvalidExpr}) throw __InvalidDefault();");
                 WriteValueNormalization(writer, decl);
                 writer.WriteLine($"return new {name}(value, __checked: true);");
             }
@@ -276,10 +290,12 @@ public static class TypeEmitter
         writer.WriteLine($"/// <summary>The value as a {name}, or the rejection of the first check it fails.</summary>");
         using (writer.Block($"public static {result} Create({baseType} value)"))
         {
-            if (guardNullBase)
-                writer.WriteLine("if (value is null) throw __NullBase();");
+            if (nullBaseSuffix is not null)
+                writer.WriteLine($"if (value{nullBaseSuffix} is null) throw __NullBase();");
             if (baseNeedsGuard)
                 writer.WriteLine("_ = value.Value;");
+            if (structuralInvalidExpr is not null)
+                writer.WriteLine($"if ({structuralInvalidExpr}) throw __InvalidDefault();");
             WriteValueNormalization(writer, decl);
             foreach (var check in owner.Checks)
             {
@@ -299,7 +315,8 @@ public static class TypeEmitter
         CheckOwnerEmitter owner,
         string baseType,
         Func<BoundCheck, string?>? rejectionIdentity,
-        bool guardNullBase,
+        string? nullBaseSuffix,
+        string? structuralInvalidExpr,
         bool baseNeedsGuard,
         bool isRedacted)
     {
@@ -310,10 +327,12 @@ public static class TypeEmitter
         writer.WriteLine();
         using (writer.Block($"private static {baseType} __Check({baseType} value)"))
         {
-            if (guardNullBase)
-                writer.WriteLine("if (value is null) throw __NullBase();");
+            if (nullBaseSuffix is not null)
+                writer.WriteLine($"if (value{nullBaseSuffix} is null) throw __NullBase();");
             if (baseNeedsGuard)
                 writer.WriteLine("_ = value.Value;");
+            if (structuralInvalidExpr is not null)
+                writer.WriteLine($"if ({structuralInvalidExpr}) throw __InvalidDefault();");
             WriteValueNormalization(writer, decl);
             foreach (var check in owner.Checks)
             {
@@ -359,11 +378,14 @@ public static class TypeEmitter
         bool isReferenceBase,
         bool baseNeedsGuard,
         bool needsInitFlag,
-        bool guardNullBase)
+        string? nullBaseSuffix,
+        string? structuralInvalidExpr,
+        string? structuralInvalidReadExpr)
     {
+        var guardNullBase = nullBaseSuffix is not null;
         var normalized = CommonEmitter.NormalizeInstantExpr(decl.Base, "value") ?? "value";
         var checkedValue = decl.Checks.Length == 0
-            ? (guardNullBase || baseNeedsGuard ? "Create(value).__value" : normalized)
+            ? (guardNullBase || baseNeedsGuard || structuralInvalidExpr is not null ? "Create(value).__value" : normalized)
             : "Checked(value).__value";
         var guardDefault = classification != AliasDefaultClassification.Valid;
         var readExpr = guardDefault ? "__Read()" : "__value";
@@ -376,7 +398,7 @@ public static class TypeEmitter
             writer.WriteLine($"private {baseType} __value => __boxed is null ? default! : __boxed.Value;");
             writer.WriteLine();
             if (guardDefault)
-                WriteReadGuard(writer, decl, baseType, classification, isReferenceBase, baseNeedsGuard, guardNullBase, "__boxed is not null");
+                WriteReadGuard(writer, decl, baseType, classification, isReferenceBase, baseNeedsGuard, nullBaseSuffix, structuralInvalidReadExpr, "__boxed is not null");
             using (writer.Block($"public {name}({baseType} Value)"))
             {
                 writer.WriteLine("__boxed = null;");
@@ -399,7 +421,7 @@ public static class TypeEmitter
         if (guardDefault)
         {
             var initializedExpr = needsInitFlag ? "__initialized" : "__value is not null";
-            WriteReadGuard(writer, decl, baseType, classification, isReferenceBase, baseNeedsGuard, guardNullBase, initializedExpr);
+            WriteReadGuard(writer, decl, baseType, classification, isReferenceBase, baseNeedsGuard, nullBaseSuffix, structuralInvalidReadExpr, initializedExpr);
         }
         using (writer.Block($"public {name}({baseType} Value)"))
         {
@@ -450,7 +472,8 @@ public static class TypeEmitter
         AliasDefaultClassification classification,
         bool isReferenceBase,
         bool baseNeedsGuard,
-        bool guardNullBase,
+        string? nullBaseSuffix,
+        string? structuralInvalidReadExpr,
         string initializedExpr)
     {
         writer.WriteLine($"private bool __IsInitialized => {initializedExpr};");
@@ -458,19 +481,31 @@ public static class TypeEmitter
         using (writer.Block($"private {baseType} __Read()"))
         {
             writer.WriteLine("if (__IsInitialized) return __value;");
-            if (guardNullBase)
+            if (nullBaseSuffix is not null && nullBaseSuffix.Length == 0)
             {
                 writer.WriteLine("throw __NullBase();");
             }
             else
             {
+                if (nullBaseSuffix is not null)
+                    writer.WriteLine($"if (__value{nullBaseSuffix} is null) throw __NullBase();");
                 if (baseNeedsGuard)
                     writer.WriteLine("_ = __value.Value;");
+                if (structuralInvalidReadExpr is not null)
+                    writer.WriteLine($"if ({structuralInvalidReadExpr}) throw __InvalidDefault();");
                 if (decl.Checks.Length > 0)
                 {
-                    writer.WriteLine("return __Check(__value);");
+                    if (classification == AliasDefaultClassification.Invalid)
+                    {
+                        writer.WriteLine("_ = __Check(__value);");
+                        writer.WriteLine("throw __InvalidDefault();");
+                    }
+                    else
+                    {
+                        writer.WriteLine("return __Check(__value);");
+                    }
                 }
-                else if (classification == AliasDefaultClassification.Invalid && !baseNeedsGuard)
+                else if (classification == AliasDefaultClassification.Invalid)
                 {
                     writer.WriteLine("throw __InvalidDefault();");
                 }
@@ -551,18 +586,21 @@ public static class TypeEmitter
         BoundTypeAliasDecl decl,
         CheckOwnerEmitter owner,
         string baseType,
-        bool guardNullBase,
+        string? nullBaseSuffix,
+        string? structuralInvalidExpr,
         bool baseNeedsGuard)
     {
         writer.WriteLine($"[{EmittedTypeNames.TrulicAliasValidatorAttribute}]");
         using (writer.Block($"public static bool Validate({baseType} value)"))
         {
-            if (guardNullBase)
-                writer.WriteLine("if (value is null) return false;");
+            if (nullBaseSuffix is not null)
+                writer.WriteLine($"if (value{nullBaseSuffix} is null) return false;");
             if (baseNeedsGuard)
             {
                 writer.WriteLine($"try {{ _ = value.Value; }} catch ({EmittedTypeNames.AliasValidationException}) {{ return false; }}");
             }
+            if (structuralInvalidExpr is not null)
+                writer.WriteLine($"if ({structuralInvalidExpr}) return false;");
             WriteValueNormalization(writer, decl);
             foreach (var check in owner.Checks)
                 writer.WriteRenderedLine($"if (!({owner.Condition(check)})) return false;");

@@ -76,8 +76,8 @@ public abstract record CaseOwner : global::System.IComparable<CaseOwner>
     public static readonly CaseOwner TypeCase = new Variants.TypeCase();
     public static readonly CaseOwner Kind = new Variants.Kind();
 
-    public static global::Trulic.Runtime.ParseResult<CaseOwner> Parse(object? input) => input is global::Trulic.Runtime.Input<CaseOwner> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<CaseOwner> Parse(global::Trulic.Runtime.Input<CaseOwner>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<CaseOwner> Parse(object? input) => input is global::Trulic.Runtime.Input<CaseOwner> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<CaseOwner> Parse(global::Trulic.Runtime.Input<CaseOwner>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<CaseOwner> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<CaseOwner>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<CaseOwner> ParseAt(object? input, string path, bool draft)
@@ -116,10 +116,11 @@ internal sealed class __Trulic9CaseOwnerWireForm : global::System.Text.Json.Seri
 {
     public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner> parsed = global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseOwner", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseOwner", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner value, global::System.Text.Json.JsonSerializerOptions options)
@@ -155,10 +156,11 @@ internal sealed class __Trulic9CaseOwner7VariantCaseWireForm : global::System.Te
 {
     public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Variant Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Variant> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseOwner.Variant", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseOwner.Variant", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Variant value, global::System.Text.Json.JsonSerializerOptions options)
@@ -187,10 +189,11 @@ internal sealed class __Trulic9CaseOwner6MemberCaseWireForm : global::System.Tex
 {
     public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Member Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Member> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseOwner.Member", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseOwner.Member", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Member value, global::System.Text.Json.JsonSerializerOptions options)
@@ -219,10 +222,11 @@ internal sealed class __Trulic9CaseOwner8TypeCaseCaseWireForm : global::System.T
 {
     public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.TypeCase Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.TypeCase> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseOwner.TypeCase", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseOwner.TypeCase", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.TypeCase value, global::System.Text.Json.JsonSerializerOptions options)
@@ -251,10 +255,11 @@ internal sealed class __Trulic9CaseOwner4KindCaseWireForm : global::System.Text.
 {
     public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Kind Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Kind> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseOwner.Kind", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CaseOwner.Kind", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Kind value, global::System.Text.Json.JsonSerializerOptions options)

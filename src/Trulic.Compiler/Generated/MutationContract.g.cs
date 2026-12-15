@@ -119,8 +119,8 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
     public static readonly MutationContract ReverseReceiver = new Variants.ReverseReceiver();
     public static readonly MutationContract ReplaceWithEquality = new Variants.ReplaceWithEquality();
 
-    public static global::Trulic.Runtime.ParseResult<MutationContract> Parse(object? input) => input is global::Trulic.Runtime.Input<MutationContract> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<MutationContract> Parse(global::Trulic.Runtime.Input<MutationContract>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<MutationContract> Parse(object? input) => input is global::Trulic.Runtime.Input<MutationContract> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<MutationContract> Parse(global::Trulic.Runtime.Input<MutationContract>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<MutationContract> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<MutationContract>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<MutationContract> ParseAt(object? input, string path, bool draft)
@@ -137,6 +137,7 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
                 string Name = default!;
                 bool __present_Name = map.TryGetValue("Name", out object? __raw_Name);
                 if (__TrulicParseSupport.IsNull(__raw_Name)) { if (!draft || __present_Name) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Name"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Name, out string __hv_Name)) { Name = __hv_Name; }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Name, out string __v_0)) { Name = __v_0; _ = true; }
@@ -176,10 +177,11 @@ internal sealed class __Trulic16MutationContractWireForm : global::System.Text.J
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract> parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("MutationContract", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("MutationContract", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract value, global::System.Text.Json.JsonSerializerOptions options)
@@ -223,17 +225,18 @@ internal sealed class __Trulic16MutationContract13ReplaceMemberCaseWireForm : gl
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("MutationContract.ReplaceMember", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("MutationContract.ReplaceMember", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember value, global::System.Text.Json.JsonSerializerOptions options)
     {
         try
         {
-            writer.WriteStartObject(); writer.WritePropertyName("Name"); writer.WriteStringValue(value.Name); writer.WriteEndObject();
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("Name"); writer.WriteStringValue(value.Name); writer.WriteEndObject(); }
         }
         catch (global::Trulic.Runtime.AliasValidationException)
         {
@@ -249,12 +252,41 @@ internal sealed class __Trulic16MutationContract13ReplaceMemberCaseWireForm : gl
         string Name = default!;
         bool __present_Name = map.TryGetValue("Name", out object? __raw_Name);
         if (__TrulicParseSupport.IsNull(__raw_Name)) { if (!draft || __present_Name) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Name"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Name, out string __hv_Name)) { Name = __hv_Name; }
         else
         {
             if (__TrulicParseSupport.TryString(__raw_Name, out string __v_0)) { Name = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Name"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Name)));
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember(Name)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Name" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Name = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Name") : "Name");
+        if (root.TryGetProperty(__k_Name, out global::System.Text.Json.JsonElement __p_Name))
+        {
+            __map["Name"] = __p_Name;
+        }
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Name = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Name") : "Name");
+        writer.WritePropertyName(__wprop_Name);
+        writer.WriteStringValue(value.Name);
+        writer.WriteEndObject();
     }
 }
 
@@ -263,10 +295,11 @@ internal sealed class __Trulic16MutationContract19ReplaceWithReceiverCaseWireFor
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithReceiver Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithReceiver> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("MutationContract.ReplaceWithReceiver", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("MutationContract.ReplaceWithReceiver", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithReceiver value, global::System.Text.Json.JsonSerializerOptions options)
@@ -295,10 +328,11 @@ internal sealed class __Trulic16MutationContract15ReplaceWithHeadCaseWireForm : 
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithHead Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithHead> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("MutationContract.ReplaceWithHead", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("MutationContract.ReplaceWithHead", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithHead value, global::System.Text.Json.JsonSerializerOptions options)
@@ -327,10 +361,11 @@ internal sealed class __Trulic16MutationContract13ReverseResultCaseWireForm : gl
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseResult Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseResult> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("MutationContract.ReverseResult", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("MutationContract.ReverseResult", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseResult value, global::System.Text.Json.JsonSerializerOptions options)
@@ -359,10 +394,11 @@ internal sealed class __Trulic16MutationContract15ReverseReceiverCaseWireForm : 
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseReceiver Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseReceiver> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("MutationContract.ReverseReceiver", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("MutationContract.ReverseReceiver", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseReceiver value, global::System.Text.Json.JsonSerializerOptions options)
@@ -391,10 +427,11 @@ internal sealed class __Trulic16MutationContract19ReplaceWithEqualityCaseWireFor
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithEquality Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithEquality> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("MutationContract.ReplaceWithEquality", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("MutationContract.ReplaceWithEquality", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithEquality value, global::System.Text.Json.JsonSerializerOptions options)

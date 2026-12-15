@@ -80,8 +80,8 @@ public static class AliasAdviceBoundary
         _ => global::Trulic.Runtime.Option.None<AliasAdvice>(),
     };
 
-    public static global::Trulic.Runtime.ParseResult<AliasAdvice> Parse(object? input) => input is global::Trulic.Runtime.Input<AliasAdvice> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<AliasAdvice> Parse(global::Trulic.Runtime.Input<AliasAdvice>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<AliasAdvice> Parse(object? input) => input is global::Trulic.Runtime.Input<AliasAdvice> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<AliasAdvice> Parse(global::Trulic.Runtime.Input<AliasAdvice>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<AliasAdvice> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<AliasAdvice>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<AliasAdvice> ParseAt(object? input, string path, bool draft)

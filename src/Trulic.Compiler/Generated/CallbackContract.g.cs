@@ -166,8 +166,8 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
     public static CallbackContract Fold(long seedIndex, long argumentIndex) => new Variants.Fold(seedIndex, argumentIndex);
     public static CallbackContract Reduce(long argumentIndex) => new Variants.Reduce(argumentIndex);
 
-    public static global::Trulic.Runtime.ParseResult<CallbackContract> Parse(object? input) => input is global::Trulic.Runtime.Input<CallbackContract> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<CallbackContract> Parse(global::Trulic.Runtime.Input<CallbackContract>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<CallbackContract> Parse(object? input) => input is global::Trulic.Runtime.Input<CallbackContract> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<CallbackContract> Parse(global::Trulic.Runtime.Input<CallbackContract>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<CallbackContract> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<CallbackContract>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<CallbackContract> ParseAt(object? input, string path, bool draft)
@@ -188,6 +188,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                 long ArgumentIndex = default!;
                 bool __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out object? __raw_ArgumentIndex);
                 if (__TrulicParseSupport.IsNull(__raw_ArgumentIndex)) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_ArgumentIndex, out long __hv_ArgumentIndex)) { ArgumentIndex = __hv_ArgumentIndex; }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
@@ -201,6 +202,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                 long SeedIndex = default!;
                 bool __present_SeedIndex = map.TryGetValue("SeedIndex", out object? __raw_SeedIndex);
                 if (__TrulicParseSupport.IsNull(__raw_SeedIndex)) { if (!draft || __present_SeedIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "SeedIndex"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_SeedIndex, out long __hv_SeedIndex)) { SeedIndex = __hv_SeedIndex; }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_SeedIndex, out long __v_0)) { SeedIndex = __v_0; _ = true; }
@@ -209,6 +211,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                 long ArgumentIndex = default!;
                 bool __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out object? __raw_ArgumentIndex);
                 if (__TrulicParseSupport.IsNull(__raw_ArgumentIndex)) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_ArgumentIndex, out long __hv_ArgumentIndex)) { ArgumentIndex = __hv_ArgumentIndex; }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_1)) { ArgumentIndex = __v_1; _ = true; }
@@ -222,6 +225,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                 long ArgumentIndex = default!;
                 bool __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out object? __raw_ArgumentIndex);
                 if (__TrulicParseSupport.IsNull(__raw_ArgumentIndex)) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_ArgumentIndex, out long __hv_ArgumentIndex)) { ArgumentIndex = __hv_ArgumentIndex; }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
@@ -241,10 +245,11 @@ internal sealed class __Trulic16CallbackContractWireForm : global::System.Text.J
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract> parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CallbackContract", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CallbackContract", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract value, global::System.Text.Json.JsonSerializerOptions options)
@@ -288,10 +293,11 @@ internal sealed class __Trulic16CallbackContract10NoCallbackCaseWireForm : globa
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.NoCallback Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.NoCallback> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CallbackContract.NoCallback", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CallbackContract.NoCallback", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.NoCallback value, global::System.Text.Json.JsonSerializerOptions options)
@@ -320,17 +326,18 @@ internal sealed class __Trulic16CallbackContract7ElementCaseWireForm : global::S
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Element Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Element> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Element> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CallbackContract.Element", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CallbackContract.Element", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Element value, global::System.Text.Json.JsonSerializerOptions options)
     {
         try
         {
-            writer.WriteStartObject(); writer.WritePropertyName("ArgumentIndex"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.ArgumentIndex, options); writer.WriteEndObject();
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("ArgumentIndex"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.ArgumentIndex, options); writer.WriteEndObject(); }
         }
         catch (global::Trulic.Runtime.AliasValidationException)
         {
@@ -346,12 +353,41 @@ internal sealed class __Trulic16CallbackContract7ElementCaseWireForm : global::S
         long ArgumentIndex = default!;
         bool __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out object? __raw_ArgumentIndex);
         if (__TrulicParseSupport.IsNull(__raw_ArgumentIndex)) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "ArgumentIndex"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_ArgumentIndex, out long __hv_ArgumentIndex)) { ArgumentIndex = __hv_ArgumentIndex; }
         else
         {
             if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Element>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Element(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Element>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "ArgumentIndex" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Element> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_ArgumentIndex = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("ArgumentIndex") : "ArgumentIndex");
+        if (root.TryGetProperty(__k_ArgumentIndex, out global::System.Text.Json.JsonElement __p_ArgumentIndex))
+        {
+            __map["ArgumentIndex"] = __p_ArgumentIndex;
+        }
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Element> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Element>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Element value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_ArgumentIndex = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("ArgumentIndex") : "ArgumentIndex");
+        writer.WritePropertyName(__wprop_ArgumentIndex);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.ArgumentIndex, options);
+        writer.WriteEndObject();
     }
 }
 
@@ -360,17 +396,18 @@ internal sealed class __Trulic16CallbackContract4FoldCaseWireForm : global::Syst
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Fold Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Fold> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Fold> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CallbackContract.Fold", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CallbackContract.Fold", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Fold value, global::System.Text.Json.JsonSerializerOptions options)
     {
         try
         {
-            writer.WriteStartObject(); writer.WritePropertyName("SeedIndex"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.SeedIndex, options); writer.WritePropertyName("ArgumentIndex"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.ArgumentIndex, options); writer.WriteEndObject();
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("SeedIndex"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.SeedIndex, options); writer.WritePropertyName("ArgumentIndex"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.ArgumentIndex, options); writer.WriteEndObject(); }
         }
         catch (global::Trulic.Runtime.AliasValidationException)
         {
@@ -386,6 +423,7 @@ internal sealed class __Trulic16CallbackContract4FoldCaseWireForm : global::Syst
         long SeedIndex = default!;
         bool __present_SeedIndex = map.TryGetValue("SeedIndex", out object? __raw_SeedIndex);
         if (__TrulicParseSupport.IsNull(__raw_SeedIndex)) { if (!draft || __present_SeedIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "SeedIndex"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_SeedIndex, out long __hv_SeedIndex)) { SeedIndex = __hv_SeedIndex; }
         else
         {
             if (__TrulicParseSupport.TryLong(__raw_SeedIndex, out long __v_0)) { SeedIndex = __v_0; _ = true; }
@@ -394,12 +432,49 @@ internal sealed class __Trulic16CallbackContract4FoldCaseWireForm : global::Syst
         long ArgumentIndex = default!;
         bool __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out object? __raw_ArgumentIndex);
         if (__TrulicParseSupport.IsNull(__raw_ArgumentIndex)) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "ArgumentIndex"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_ArgumentIndex, out long __hv_ArgumentIndex)) { ArgumentIndex = __hv_ArgumentIndex; }
         else
         {
             if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_1)) { ArgumentIndex = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Fold>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Fold(SeedIndex, ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Fold>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "SeedIndex", "ArgumentIndex" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Fold> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(2, global::System.StringComparer.Ordinal);
+        string __k_SeedIndex = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("SeedIndex") : "SeedIndex");
+        if (root.TryGetProperty(__k_SeedIndex, out global::System.Text.Json.JsonElement __p_SeedIndex))
+        {
+            __map["SeedIndex"] = __p_SeedIndex;
+        }
+        string __k_ArgumentIndex = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("ArgumentIndex") : "ArgumentIndex");
+        if (root.TryGetProperty(__k_ArgumentIndex, out global::System.Text.Json.JsonElement __p_ArgumentIndex))
+        {
+            __map["ArgumentIndex"] = __p_ArgumentIndex;
+        }
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Fold> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Fold>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Fold value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_SeedIndex = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("SeedIndex") : "SeedIndex");
+        writer.WritePropertyName(__wprop_SeedIndex);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.SeedIndex, options);
+        string __wprop_ArgumentIndex = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("ArgumentIndex") : "ArgumentIndex");
+        writer.WritePropertyName(__wprop_ArgumentIndex);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.ArgumentIndex, options);
+        writer.WriteEndObject();
     }
 }
 
@@ -408,17 +483,18 @@ internal sealed class __Trulic16CallbackContract6ReduceCaseWireForm : global::Sy
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Reduce Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Reduce> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Reduce> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CallbackContract.Reduce", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("CallbackContract.Reduce", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Reduce value, global::System.Text.Json.JsonSerializerOptions options)
     {
         try
         {
-            writer.WriteStartObject(); writer.WritePropertyName("ArgumentIndex"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.ArgumentIndex, options); writer.WriteEndObject();
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("ArgumentIndex"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.ArgumentIndex, options); writer.WriteEndObject(); }
         }
         catch (global::Trulic.Runtime.AliasValidationException)
         {
@@ -434,11 +510,40 @@ internal sealed class __Trulic16CallbackContract6ReduceCaseWireForm : global::Sy
         long ArgumentIndex = default!;
         bool __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out object? __raw_ArgumentIndex);
         if (__TrulicParseSupport.IsNull(__raw_ArgumentIndex)) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "ArgumentIndex"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_ArgumentIndex, out long __hv_ArgumentIndex)) { ArgumentIndex = __hv_ArgumentIndex; }
         else
         {
             if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Reduce>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Reduce(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Reduce>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "ArgumentIndex" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Reduce> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_ArgumentIndex = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("ArgumentIndex") : "ArgumentIndex");
+        if (root.TryGetProperty(__k_ArgumentIndex, out global::System.Text.Json.JsonElement __p_ArgumentIndex))
+        {
+            __map["ArgumentIndex"] = __p_ArgumentIndex;
+        }
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Reduce> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Reduce>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Reduce value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_ArgumentIndex = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("ArgumentIndex") : "ArgumentIndex");
+        writer.WritePropertyName(__wprop_ArgumentIndex);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.ArgumentIndex, options);
+        writer.WriteEndObject();
     }
 }

@@ -298,11 +298,12 @@ public static class UnionEmitter
             {
                 using (writer.Block(read))
                 {
+                    writer.WriteLine("int __depth = reader.CurrentDepth;");
                     writer.WriteLine($"using {EmittedFrameworkTypeNames.JsonDocument} document = {EmittedFrameworkTypeNames.JsonDocument}.ParseValue(ref reader);");
                     // The converter's members (`Read`, `Type`, …) hide a union of that name.
                     writer.WriteLine($"{EmittedTypeNames.ParseResult}<{self}> parsed = {session.Common.ResolveTypeName(name)}.ParseAt(document.RootElement.Clone(), \"\", false);");
                     writer.WriteLine("if (parsed.IsSuccess) return parsed.Value;");
-                    writer.WriteLine($"throw {EmittedTypeNames.TrulicJson}.ThrowParseFailure({Quote(name)}, parsed.Errors);");
+                    writer.WriteLine($"throw {EmittedTypeNames.TrulicJson}.ThrowParseFailure({Quote(name)}, parsed.Errors, __depth > 0);");
                 }
             }
             else

@@ -157,8 +157,8 @@ public abstract record Relation : global::System.IComparable<Relation>
     public static readonly Relation CaseOfUnion = new Variants.CaseOfUnion();
     public static readonly Relation Unrelated = new Variants.Unrelated();
 
-    public static global::Trulic.Runtime.ParseResult<Relation> Parse(object? input) => input is global::Trulic.Runtime.Input<Relation> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<Relation> Parse(global::Trulic.Runtime.Input<Relation>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<Relation> Parse(object? input) => input is global::Trulic.Runtime.Input<Relation> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Relation> Parse(global::Trulic.Runtime.Input<Relation>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Relation> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Relation>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Relation> ParseAt(object? input, string path, bool draft)
@@ -179,6 +179,7 @@ public abstract record Relation : global::System.IComparable<Relation>
                 string Value = default!;
                 bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
                 if (__TrulicParseSupport.IsNull(__raw_Value)) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Value, out string __hv_Value)) { Value = __hv_Value; }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Value, out string __v_0)) { Value = __v_0; _ = true; }
@@ -187,6 +188,7 @@ public abstract record Relation : global::System.IComparable<Relation>
                 string Slot = default!;
                 bool __present_Slot = map.TryGetValue("Slot", out object? __raw_Slot);
                 if (__TrulicParseSupport.IsNull(__raw_Slot)) { if (!draft || __present_Slot) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Slot"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Slot, out string __hv_Slot)) { Slot = __hv_Slot; }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Slot, out string __v_1)) { Slot = __v_1; _ = true; }
@@ -226,10 +228,11 @@ internal sealed class __Trulic8RelationWireForm : global::System.Text.Json.Seria
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation> parsed = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation value, global::System.Text.Json.JsonSerializerOptions options)
@@ -278,10 +281,11 @@ internal sealed class __Trulic8Relation8SameTypeCaseWireForm : global::System.Te
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.SameType Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.SameType> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation.SameType", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation.SameType", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.SameType value, global::System.Text.Json.JsonSerializerOptions options)
@@ -310,17 +314,18 @@ internal sealed class __Trulic8Relation7ScalarsCaseWireForm : global::System.Tex
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation.Scalars", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation.Scalars", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars value, global::System.Text.Json.JsonSerializerOptions options)
     {
         try
         {
-            writer.WriteStartObject(); writer.WritePropertyName("Value"); writer.WriteStringValue(value.Value); writer.WritePropertyName("Slot"); writer.WriteStringValue(value.Slot); writer.WriteEndObject();
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("Value"); writer.WriteStringValue(value.Value); writer.WritePropertyName("Slot"); writer.WriteStringValue(value.Slot); writer.WriteEndObject(); }
         }
         catch (global::Trulic.Runtime.AliasValidationException)
         {
@@ -336,6 +341,7 @@ internal sealed class __Trulic8Relation7ScalarsCaseWireForm : global::System.Tex
         string Value = default!;
         bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
         if (__TrulicParseSupport.IsNull(__raw_Value)) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Value"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Value, out string __hv_Value)) { Value = __hv_Value; }
         else
         {
             if (__TrulicParseSupport.TryString(__raw_Value, out string __v_0)) { Value = __v_0; _ = true; }
@@ -344,12 +350,49 @@ internal sealed class __Trulic8Relation7ScalarsCaseWireForm : global::System.Tex
         string Slot = default!;
         bool __present_Slot = map.TryGetValue("Slot", out object? __raw_Slot);
         if (__TrulicParseSupport.IsNull(__raw_Slot)) { if (!draft || __present_Slot) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Slot"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Slot, out string __hv_Slot)) { Slot = __hv_Slot; }
         else
         {
             if (__TrulicParseSupport.TryString(__raw_Slot, out string __v_1)) { Slot = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Slot"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Slot)));
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars>(new global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars(Value, Slot)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Value", "Slot" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(2, global::System.StringComparer.Ordinal);
+        string __k_Value = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Value") : "Value");
+        if (root.TryGetProperty(__k_Value, out global::System.Text.Json.JsonElement __p_Value))
+        {
+            __map["Value"] = __p_Value;
+        }
+        string __k_Slot = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Slot") : "Slot");
+        if (root.TryGetProperty(__k_Slot, out global::System.Text.Json.JsonElement __p_Slot))
+        {
+            __map["Slot"] = __p_Slot;
+        }
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Value = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Value") : "Value");
+        writer.WritePropertyName(__wprop_Value);
+        writer.WriteStringValue(value.Value);
+        string __wprop_Slot = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Slot") : "Slot");
+        writer.WritePropertyName(__wprop_Slot);
+        writer.WriteStringValue(value.Slot);
+        writer.WriteEndObject();
     }
 }
 
@@ -358,10 +401,11 @@ internal sealed class __Trulic8Relation15AlongAliasChainCaseWireForm : global::S
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.AlongAliasChain Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.AlongAliasChain> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation.AlongAliasChain", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation.AlongAliasChain", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.AlongAliasChain value, global::System.Text.Json.JsonSerializerOptions options)
@@ -390,10 +434,11 @@ internal sealed class __Trulic8Relation14IntoAliasChainCaseWireForm : global::Sy
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.IntoAliasChain Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.IntoAliasChain> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation.IntoAliasChain", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation.IntoAliasChain", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.IntoAliasChain value, global::System.Text.Json.JsonSerializerOptions options)
@@ -422,10 +467,11 @@ internal sealed class __Trulic8Relation13DeclaredTraitCaseWireForm : global::Sys
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.DeclaredTrait Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.DeclaredTrait> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation.DeclaredTrait", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation.DeclaredTrait", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.DeclaredTrait value, global::System.Text.Json.JsonSerializerOptions options)
@@ -454,10 +500,11 @@ internal sealed class __Trulic8Relation11CaseOfUnionCaseWireForm : global::Syste
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.CaseOfUnion Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.CaseOfUnion> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation.CaseOfUnion", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation.CaseOfUnion", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.CaseOfUnion value, global::System.Text.Json.JsonSerializerOptions options)
@@ -486,10 +533,11 @@ internal sealed class __Trulic8Relation9UnrelatedCaseWireForm : global::System.T
 {
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Unrelated Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Unrelated> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation.Unrelated", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Relation.Unrelated", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Unrelated value, global::System.Text.Json.JsonSerializerOptions options)

@@ -68,8 +68,8 @@ public abstract record NumericWidth : global::System.IComparable<NumericWidth>
     public static readonly NumericWidth Real = new Variants.Real();
     public static readonly NumericWidth NotNumeric = new Variants.NotNumeric();
 
-    public static global::Trulic.Runtime.ParseResult<NumericWidth> Parse(object? input) => input is global::Trulic.Runtime.Input<NumericWidth> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<NumericWidth> Parse(global::Trulic.Runtime.Input<NumericWidth>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<NumericWidth> Parse(object? input) => input is global::Trulic.Runtime.Input<NumericWidth> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<NumericWidth> Parse(global::Trulic.Runtime.Input<NumericWidth>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<NumericWidth> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<NumericWidth>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<NumericWidth> ParseAt(object? input, string path, bool draft)
@@ -104,10 +104,11 @@ internal sealed class __Trulic12NumericWidthWireForm : global::System.Text.Json.
 {
     public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth> parsed = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericWidth", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericWidth", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth value, global::System.Text.Json.JsonSerializerOptions options)
@@ -140,10 +141,11 @@ internal sealed class __Trulic12NumericWidth5WholeCaseWireForm : global::System.
 {
     public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Whole Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Whole> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericWidth.Whole", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericWidth.Whole", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Whole value, global::System.Text.Json.JsonSerializerOptions options)
@@ -172,10 +174,11 @@ internal sealed class __Trulic12NumericWidth4RealCaseWireForm : global::System.T
 {
     public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Real Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Real> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericWidth.Real", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericWidth.Real", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.Real value, global::System.Text.Json.JsonSerializerOptions options)
@@ -204,10 +207,11 @@ internal sealed class __Trulic12NumericWidth10NotNumericCaseWireForm : global::S
 {
     public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.NotNumeric Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.NotNumeric> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericWidth.NotNumeric", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericWidth.NotNumeric", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Variants.NotNumeric value, global::System.Text.Json.JsonSerializerOptions options)

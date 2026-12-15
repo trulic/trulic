@@ -108,8 +108,83 @@ internal static class AliasDefaultClassifier
         return Classify(boundBase, baseAnalysis) != AliasDefaultClassification.Valid;
     }
 
-    /// <summary>True when <paramref name="type"/> (or any field reachable through its base record/union/container)
-    /// carries a redacting tag (<c>@Secret</c>, <c>@PII</c>, or a blocking tag).</summary>
+    /// <summary>When <paramref name="decl"/>'s immediate base (or an unchecked alias chain beneath it)
+    /// terminates at a reference type before reaching any guarded alias hop, returns the <c>.Value</c>
+    /// suffix needed to reach that reference base (e.g. <c>""</c> for <c>String</c>, <c>".Value"</c> for
+    /// unchecked <c>type Text: String</c>), else <c>null</c>.</summary>
+    internal static string? UncheckedNullBaseSuffix(BoundTypeAliasDecl decl, ModuleAnalysis analysis)
+    {
+        var cur = decl.Base.Type;
+        var suffix = "";
+        var hops = 0;
+        while (cur is not null && hops++ < 64)
+        {
+            if (IsReferenceType(cur, analysis))
+                return suffix;
+            if (cur.Identity is BoundTypeIdentity.Declared
+                && analysis.DeclarationOf(cur) is { Kind: TypeDeclarationKind.Alias } baseDecl
+                && !ChainHasChecks(cur, analysis)
+                && analysis.AliasBaseOf(baseDecl) is { } nextBase)
+            {
+                suffix += ".Value";
+                cur = nextBase;
+                continue;
+            }
+            break;
+        }
+        return null;
+    }
+
+    /// <summary>When <paramref name="decl"/>'s base (walking through unchecked alias hops) is a struct
+    /// whose C# default or raw value can be structurally invalid (a type-union struct with null payload,
+    /// or an enum value outside its declared members), returns a boolean C# predicate expression over
+    /// <paramref name="valueExpr"/> that is true when the value is structurally invalid.</summary>
+    internal static string? StructuralInvalidCondition(
+        BoundTypeAliasDecl decl,
+        ModuleAnalysis analysis,
+        CodeGen.CodeGenSession session,
+        string valueExpr)
+    {
+        var cur = decl.Base.Type;
+        var suffix = "";
+        var hops = 0;
+        while (cur is not null && hops++ < 64)
+        {
+            if (cur.Identity is BoundTypeIdentity.Declared && analysis.DeclarationOf(cur) is { } baseDecl)
+            {
+                if (baseDecl.Kind == TypeDeclarationKind.Alias)
+                {
+                    if (!ChainHasChecks(cur, analysis) && analysis.AliasBaseOf(baseDecl) is { } nextBase)
+                    {
+                        suffix += ".Value";
+                        cur = nextBase;
+                        continue;
+                    }
+                    return null;
+                }
+                if (baseDecl.Kind == TypeDeclarationKind.Union && baseDecl.TypeCaseCount > 0)
+                    return $"{valueExpr}{suffix}.Value is null";
+                if (baseDecl.Kind == TypeDeclarationKind.Enum
+                    && baseDecl.Declaration is Syntax.Views.EnumDeclarationSyntax enumSyntax)
+                {
+                    var enumType = session.Expressions.Spell(cur);
+                    var members = enumSyntax.Members
+                        .Select(m => m.Name)
+                        .Where(n => !string.IsNullOrEmpty(n))
+                        .Select(n => $"{enumType}.{Naming.CSharpSpelling.EscapeCSharpIdentifier(n!)}")
+                        .ToList();
+                    if (members.Count == 0)
+                        return "true";
+                    return $"!({valueExpr}{suffix} is {string.Join(" or ", members)})";
+                }
+            }
+            break;
+        }
+        return null;
+    }
+
+    /// <summary>True when <paramref name="type"/> (or any field reachable through its base record/union/container,
+    /// including substituted generic type arguments and union type cases) carries a redacting tag.</summary>
     internal static bool CarriesRedactedValue(
         BoundType type,
         ModuleAnalysis analysis,
@@ -117,11 +192,13 @@ internal static class AliasDefaultClassifier
         HashSet<string>? visiting = null)
     {
         visiting ??= new HashSet<string>(StringComparer.Ordinal);
+        if (type.TypeArguments.Any(arg => CarriesRedactedValue(arg, analysis, redactingTags, visiting)))
+            return true;
         if (type.Identity is BoundTypeIdentity.BuiltIn)
-            return type.TypeArguments.Any(arg => CarriesRedactedValue(arg, analysis, redactingTags, visiting));
+            return false;
         if (type.Identity is BoundTypeIdentity.Declared declared)
         {
-            var key = $"{declared.ModuleName}.{declared.Name}";
+            var key = $"{declared.ModuleName}.{declared.Name}<{string.Join(",", type.TypeArguments.Select(a => a.Name.Head))}>";
             if (!visiting.Add(key))
                 return false;
             try
@@ -131,7 +208,8 @@ internal static class AliasDefaultClassifier
                 if (decl.Kind == TypeDeclarationKind.Alias)
                     return analysis.AliasBaseOf(decl) is { } aliasBase
                         && CarriesRedactedValue(aliasBase, analysis, redactingTags, visiting);
-                var boundModule = HirBinder.BindOver(decl.Module, analysis.InModule(decl.Module));
+                var declAnalysis = analysis.InModule(decl.Module);
+                var boundModule = HirBinder.BindOver(decl.Module, declAnalysis);
                 if (decl.Kind is TypeDeclarationKind.Shape or TypeDeclarationKind.Entity)
                 {
                     var record = boundModule.DeclarationsOf<BoundRecordDecl>()
@@ -141,7 +219,8 @@ internal static class AliasDefaultClassifier
                     foreach (var field in record.Fields)
                     {
                         if (field.Tags.Any(t => redactingTags.Contains(t.Name))) return true;
-                        if (field.Type.Type is { } ft && CarriesRedactedValue(ft, analysis.InModule(decl.Module), redactingTags, visiting))
+                        var ft = analysis.MemberTypeOf(type, field.Name) ?? field.Type.Type;
+                        if (ft is not null && CarriesRedactedValue(ft, declAnalysis, redactingTags, visiting))
                             return true;
                     }
                     return false;
@@ -151,12 +230,23 @@ internal static class AliasDefaultClassifier
                     var union = boundModule.DeclarationsOf<BoundUnionDecl>()
                         .FirstOrDefault(u => string.Equals(u.Name, decl.Name, StringComparison.Ordinal));
                     if (union is null) return false;
+                    var scope = analysis.VariantInjectionScope();
+                    foreach (var tag in decl.TypeCaseNames)
+                    {
+                        if (analysis.CaseTypeOf(type, tag, scope) is { } caseType
+                            && CarriesRedactedValue(caseType, declAnalysis, redactingTags, visiting))
+                            return true;
+                    }
                     foreach (var variant in union.Variants)
                     {
                         foreach (var field in variant.Fields)
                         {
                             if (field.Tags.Any(t => redactingTags.Contains(t.Name))) return true;
-                            if (field.Type.Type is { } ft && CarriesRedactedValue(ft, analysis.InModule(decl.Module), redactingTags, visiting))
+                            var declaredFieldType = analysis.CaseFieldTypeIn(decl, variant.Name, field.Name);
+                            var ft = declaredFieldType is not null
+                                ? analysis.Instantiated(declaredFieldType, type)
+                                : field.Type.Type;
+                            if (ft is not null && CarriesRedactedValue(ft, declAnalysis, redactingTags, visiting))
                                 return true;
                         }
                     }

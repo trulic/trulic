@@ -63,8 +63,8 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
     public static readonly RangeJudgment Unrepresentable = new Variants.Unrepresentable();
     public static readonly RangeJudgment DeadBoundary = new Variants.DeadBoundary();
 
-    public static global::Trulic.Runtime.ParseResult<RangeJudgment> Parse(object? input) => input is global::Trulic.Runtime.Input<RangeJudgment> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<RangeJudgment> Parse(global::Trulic.Runtime.Input<RangeJudgment>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<RangeJudgment> Parse(object? input) => input is global::Trulic.Runtime.Input<RangeJudgment> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<RangeJudgment> Parse(global::Trulic.Runtime.Input<RangeJudgment>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<RangeJudgment> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<RangeJudgment>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<RangeJudgment> ParseAt(object? input, string path, bool draft)
@@ -99,10 +99,11 @@ internal sealed class __Trulic13RangeJudgmentWireForm : global::System.Text.Json
 {
     public override global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment> parsed = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("RangeJudgment", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("RangeJudgment", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment value, global::System.Text.Json.JsonSerializerOptions options)
@@ -135,10 +136,11 @@ internal sealed class __Trulic13RangeJudgment8AcceptedCaseWireForm : global::Sys
 {
     public override global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Accepted Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Accepted> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("RangeJudgment.Accepted", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("RangeJudgment.Accepted", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Accepted value, global::System.Text.Json.JsonSerializerOptions options)
@@ -167,10 +169,11 @@ internal sealed class __Trulic13RangeJudgment15UnrepresentableCaseWireForm : glo
 {
     public override global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Unrepresentable Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Unrepresentable> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("RangeJudgment.Unrepresentable", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("RangeJudgment.Unrepresentable", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Unrepresentable value, global::System.Text.Json.JsonSerializerOptions options)
@@ -199,10 +202,11 @@ internal sealed class __Trulic13RangeJudgment12DeadBoundaryCaseWireForm : global
 {
     public override global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.DeadBoundary Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.DeadBoundary> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("RangeJudgment.DeadBoundary", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("RangeJudgment.DeadBoundary", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.DeadBoundary value, global::System.Text.Json.JsonSerializerOptions options)

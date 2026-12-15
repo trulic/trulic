@@ -4876,12 +4876,9 @@ host settings and share across generated modules. One adds exact number
 converters. The other also adds time converters for arguments that use
 the boundary's time rules.
 
-An alias over an `Option`, such as `type MaybeAt: Option<Instant>`, takes
-a host value in `Parse`. On the host JSON path a standalone `Some` writes
-the option's properties and reads back as `None`. A standalone `None`
-raises `InvalidOperationException` on write. A field such as
-`W: WithMaybe<Instant>` whose record contains the alias writes the time
-or `null` for the alias. Both reads raise `JsonException`. See
+An alias over an `Option`, such as `type MaybeAt: Option<Instant>`, writes
+the inner value for `Some` or `null` for `None` and reads both forms back
+through its checks in `Parse` and `JsonSerializer`. See
 `TimeTextJsonBoundaryGridTests` for the host outcomes in other positions.
 
 **Option<T> (Null Safety):** consumed by `match` — there is no `null`.

@@ -376,6 +376,319 @@ public sealed class BoundaryInputCasingJsonTests
         Assert.Equal("ok", runner.GetMethod("Run")!.Invoke(null, null));
     }
 
+    [Fact]
+    public void ReviewRegressions_SecretMapKeys_CaseNaming_InputSoundness_GenericInput_OptionAlias_AndPaths()
+    {
+        const string module = """
+            module Probe.ReviewBoundary
+
+            tag Secret propagates blocks [Logging]
+
+            shape CheckedLine {
+              Qty: Integer
+                check Qty > 0 rejects NonPositive("must be positive")
+            }
+
+            shape GenericBox<T> {
+              V: T
+              Count: Integer
+            }
+
+            shape SecretMapHolder {
+              @Secret
+              Tokens: Map<String, Integer>
+            }
+
+            union Named {
+              Item(DisplayName: String)
+            }
+
+            error NamedFault {
+              Bad(DisplayName: String)
+            }
+
+            type MaybeCount: Option<Integer>
+              check true rejects Impossible
+
+            shape Pair {
+              A: Integer
+              B: Integer
+            }
+
+            type PositivePair: Pair
+              check value.A > 0 rejects BadA("A must be positive")
+
+            union Dir {
+              North
+            }
+
+            shape Duo {
+              First: Dir
+              Second: Dir
+            }
+            """;
+
+        var assembly = Compile(module, config: null, extraHostSources:
+            """
+            using System;
+            using System.Collections.Generic;
+            using System.Text.Json;
+            using System.Text.Json.Serialization;
+            using Trulic.Runtime;
+            using Probe.ReviewBoundary;
+
+            namespace HostHarness;
+
+            public sealed record HostEnvelope(CheckedLine Payload);
+
+            public sealed class CountingDirFactory : JsonConverterFactory
+            {
+                public int CreateCount { get; private set; }
+                public override bool CanConvert(Type typeToConvert) => typeToConvert == typeof(Dir);
+                public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
+                {
+                    CreateCount++;
+                    return new DirTokenConverter();
+                }
+
+                private sealed class DirTokenConverter : JsonConverter<Dir>
+                {
+                    public override Dir Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+                        reader.GetString() == "N" ? Dir.North : throw new JsonException("bad dir");
+                    public override void Write(Utf8JsonWriter writer, Dir value, JsonSerializerOptions options) =>
+                        writer.WriteStringValue("N");
+                }
+            }
+
+            public static class ReviewRunner
+            {
+                public static string Run()
+                {
+                    // P1-4: secret map keys never leak in ParseError or JsonException
+                    var parsedMap = SecretMapHolder.Parse(new Dictionary<string, object?>
+                    {
+                        ["Tokens"] = new Dictionary<string, object?> { ["secret-123"] = "bad" },
+                    });
+                    if (parsedMap.IsSuccess || parsedMap.Errors[0].Path.Contains("secret-123", StringComparison.Ordinal))
+                        throw new Exception("Secret map key leaked into ParseError: " + string.Join(",", parsedMap.Errors));
+                    try
+                    {
+                        JsonSerializer.Deserialize<SecretMapHolder>("{\"Tokens\":{\"secret-123\":\"bad\"}}");
+                        throw new Exception("Expected JsonException for bad secret map value");
+                    }
+                    catch (JsonException ex)
+                    {
+                        if ((ex.Path?.Contains("secret-123", StringComparison.Ordinal) ?? false)
+                            || ex.Message.Contains("secret-123", StringComparison.Ordinal))
+                            throw new Exception($"Secret map key leaked into JsonException: path={ex.Path} msg={ex.Message}");
+                    }
+
+                    // P1-6: standalone union/error case records honor host PropertyNamingPolicy
+                    var camel = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+                    var item = JsonSerializer.Deserialize<Named.Variants.Item>("{\"displayName\":\"hello\"}", camel)!;
+                    if (item.DisplayName != "hello" || JsonSerializer.Serialize(item, camel) != "{\"displayName\":\"hello\"}")
+                        throw new Exception("Named.Variants.Item failed camel naming policy");
+                    var fault = JsonSerializer.Deserialize<NamedFault.Variants.Bad>("{\"displayName\":\"oops\"}", camel)!;
+                    if (fault.DisplayName != "oops" || JsonSerializer.Serialize(fault, camel) != "{\"displayName\":\"oops\"}")
+                        throw new Exception("NamedFault.Variants.Bad failed camel naming policy");
+
+                    // P1-7: forged Input.Create delegate cannot bypass T.Parse(input)
+                    var forged = Input.Create<CheckedLine>(null, static (_, _, _) => ParseResult.Success(new CheckedLine(1) with { Qty = -99 }));
+                    if (CheckedLine.Parse(forged).IsSuccess)
+                        throw new Exception("CheckedLine.Parse(forged) must not accept forged delegate");
+                    if (CheckedLine.Parse((object)forged).IsSuccess)
+                        throw new Exception("CheckedLine.Parse((object)forged) must not accept forged delegate");
+
+                    // P1-8: Input<T> factories work for host-closed generics (JSON + Input.From + partial + full)
+                    var genPartial = JsonSerializer.Deserialize<Input<GenericBox<CheckedLine>>>("{\"V\":{}}")!;
+                    if (!genPartial.IsValid)
+                        throw new Exception("Partial GenericBox<CheckedLine> with omitted fields should be valid: " + string.Join(",", genPartial.Errors));
+                    if (genPartial.Parse().IsSuccess)
+                        throw new Exception("Incomplete GenericBox<CheckedLine> must fail full Parse");
+                    var genFull = JsonSerializer.Deserialize<Input<GenericBox<CheckedLine>>>("{\"V\":{\"Qty\":4},\"Count\":2}")!;
+                    var genRes = genFull.Parse();
+                    var genRes2 = GenericBox<CheckedLine>.Parse(genFull);
+                    if (!genRes.IsSuccess || !genRes2.IsSuccess || !genRes.Value.Equals(genRes2.Value) || genRes.Value.V.Qty != 4)
+                        throw new Exception("Closed generic Input<T> full Parse failed");
+                    var genFrom = Input.From<GenericBox<CheckedLine>>(new Dictionary<string, object?>
+                    {
+                        ["V"] = new Dictionary<string, object?> { ["Qty"] = 7L },
+                        ["Count"] = 1L,
+                    }).Parse();
+                    if (!genFrom.IsSuccess || genFrom.Value.V.Qty != 7)
+                        throw new Exception("Input.From<GenericBox<CheckedLine>> failed");
+
+                    // P2-9: host PropertyNamingPolicy path, Box<List<Line>> indexed path, host DTO envelope path
+                    try
+                    {
+                        JsonSerializer.Deserialize<CheckedLine>("{\"qty\":\"bad\"}", camel);
+                        throw new Exception("Expected JsonException for camel qty");
+                    }
+                    catch (JsonException ex)
+                    {
+                        if (ex.Path != "$.qty")
+                            throw new Exception($"Expected $.qty, got {ex.Path}");
+                    }
+                    try
+                    {
+                        JsonSerializer.Deserialize<GenericBox<List<CheckedLine>>>("{\"V\":[{}],\"Count\":1}");
+                        throw new Exception("Expected JsonException for GenericBox<List<CheckedLine>>");
+                    }
+                    catch (JsonException ex)
+                    {
+                        if (ex.Path != "$.V[0].Qty")
+                            throw new Exception($"Expected $.V[0].Qty, got {ex.Path}");
+                    }
+                    try
+                    {
+                        JsonSerializer.Deserialize<HostEnvelope>("{\"Payload\":{}}");
+                        throw new Exception("Expected JsonException for HostEnvelope");
+                    }
+                    catch (JsonException ex)
+                    {
+                        if (ex.Path != "$.Payload" || !ex.Message.Contains("Qty", StringComparison.Ordinal))
+                            throw new Exception($"Expected $.Payload with Qty detail, got path={ex.Path} msg={ex.Message}");
+                    }
+
+                    // P2-10: constrained Option alias round-trips Some and None
+                    var someMaybe = JsonSerializer.Deserialize<MaybeCount>("1");
+                    if (!someMaybe.Value.IsSome || someMaybe.Value.Value != 1 || JsonSerializer.Serialize(someMaybe) != "1")
+                        throw new Exception("MaybeCount Some(1) round-trip failed");
+                    var noneMaybe = JsonSerializer.Deserialize<MaybeCount>("null");
+                    if (!noneMaybe.Value.IsNone || JsonSerializer.Serialize(noneMaybe) != "null")
+                        throw new Exception("MaybeCount None round-trip failed");
+
+                    // P2-11: partial Input<T> over record-base alias defers alias check on omitted fields
+                    var pairInput = JsonSerializer.Deserialize<Input<PositivePair>>("{}")!;
+                    if (!pairInput.IsValid)
+                        throw new Exception("Partial Input<PositivePair>({}) must defer record-alias check: " + string.Join(",", pairInput.Errors));
+                    if (pairInput.Parse().IsSuccess)
+                        throw new Exception("Full PositivePair.Parse({}) must fail");
+
+                    // P2-12: host JsonConverterFactory is cached per frozen JsonSerializerOptions
+                    var factory = new CountingDirFactory();
+                    var factoryOpts = new JsonSerializerOptions { Converters = { factory } };
+                    var d1 = JsonSerializer.Deserialize<Duo>("{\"First\":\"N\",\"Second\":\"N\"}", factoryOpts)!;
+                    var j1 = JsonSerializer.Serialize(d1, factoryOpts);
+                    var d2 = JsonSerializer.Deserialize<Duo>(j1, factoryOpts)!;
+                    if (j1 != "{\"First\":\"N\",\"Second\":\"N\"}" || !d1.Equals(d2))
+                        throw new Exception("Duo factory round-trip failed");
+                    if (factory.CreateCount != 1)
+                        throw new Exception($"Expected cached factory CreateCount == 1, got {factory.CreateCount}");
+
+                    return "ok";
+                }
+            }
+            """);
+
+        var runner = assembly.GetType("HostHarness.ReviewRunner")!;
+        Assert.Equal("ok", runner.GetMethod("Run")!.Invoke(null, null));
+    }
+
+    [Fact]
+    public void CrossProjectDifferentBoundaryCasing_RoundTripsCleanly()
+    {
+        // P1-5: camel project Holder referencing pascal project Line
+        var libModule = TrulicParser.Parse("""
+            module Probe.Lib
+
+            shape Line {
+              Qty: Integer
+            }
+            """);
+        var appModule = TrulicParser.Parse("""
+            module Probe.App
+
+            import Probe.Lib { Line }
+
+            shape Holder {
+              OrderLine: Line
+            }
+            """);
+        var (camelConfig, diags) = TrulicProjectConfigLoader.Parse("""{ "boundary": { "casing": "camel" } }""", "trulic.json");
+        Assert.Empty(diags);
+        var crossConfig = camelConfig with
+        {
+            ReferenceBoundaries = new Dictionary<string, BoundaryConfig>(StringComparer.Ordinal)
+            {
+                ["Probe.Lib"] = BoundaryConfig.Default,
+            },
+        };
+
+        var libEmitted = CodeGenPipeline.EmitProject([libModule], ["Lib.trulic"], TrulicProjectConfig.Empty).ToList();
+        var appEmitted = CodeGenPipeline.EmitProject([appModule, libModule], ["App.trulic", "Lib.trulic"], crossConfig)
+            .Where(e => !libEmitted.Any(l => l.HintName == e.HintName && e.HintName != "__TrulicParseSupport.g.cs"))
+            .ToList();
+
+        // Compile Lib assembly first with Pascal casing, then App assembly referencing Lib with Camel casing.
+        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+            .Split(Path.PathSeparator)
+            .Select(path => MetadataReference.CreateFromFile(path))
+            .Cast<MetadataReference>()
+            .Append(MetadataReference.CreateFromFile(typeof(Option).Assembly.Location))
+            .ToList();
+
+        var libComp = CSharpCompilation.Create(
+            "CrossCasingLib_" + Guid.NewGuid().ToString("N"),
+            libEmitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            refs,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var libMs = new MemoryStream();
+        var libEmit = libComp.Emit(libMs);
+        Assert.True(libEmit.Success, string.Join("\n", libEmit.Diagnostics));
+        var libBytes = libMs.ToArray();
+
+        const string host = """
+            using System;
+            using System.Text.Json;
+            using Probe.App;
+            using Probe.Lib;
+
+            namespace HostHarness;
+
+            public static class CrossRunner
+            {
+                public static string Run()
+                {
+                    var holder = new Holder(new Line(3));
+                    var json = JsonSerializer.Serialize(holder);
+                    if (json != "{\"orderLine\":{\"Qty\":3}}")
+                        throw new Exception("Unexpected cross-project JSON: " + json);
+                    var back = JsonSerializer.Deserialize<Holder>(json)!;
+                    if (!back.Equals(holder))
+                        throw new Exception("Cross-project round-trip mismatch");
+                    return "ok";
+                }
+            }
+            """;
+
+        var appOnly = CSharpEmitter.Emit(appModule, [appModule, libModule], config: crossConfig)
+            .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+            .Append(CSharpSyntaxTree.ParseText(host, path: "CrossRunner.cs"))
+            .ToList();
+        var appComp = CSharpCompilation.Create(
+            "CrossCasingApp_" + Guid.NewGuid().ToString("N"),
+            appOnly,
+            refs.Append(MetadataReference.CreateFromImage(libBytes)),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var appMs = new MemoryStream();
+        var appEmit = appComp.Emit(appMs);
+        Assert.True(appEmit.Success, string.Join("\n", appEmit.Diagnostics));
+        var alc = new System.Runtime.Loader.AssemblyLoadContext("CrossCasing_" + Guid.NewGuid().ToString("N"), isCollectible: true);
+        try
+        {
+            using var libStream = new MemoryStream(libBytes);
+            alc.LoadFromStream(libStream);
+            appMs.Position = 0;
+            var appAsm = alc.LoadFromStream(appMs);
+            Assert.Equal("ok", appAsm.GetType("HostHarness.CrossRunner")!.GetMethod("Run")!.Invoke(null, null));
+        }
+        finally
+        {
+            alc.Unload();
+        }
+    }
+
     private static Assembly Compile(string trulicSource, TrulicProjectConfig? config, string extraHostSources)
     {
         var module = TrulicParser.Parse(trulicSource);

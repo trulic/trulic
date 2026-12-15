@@ -71,8 +71,8 @@ public sealed record IntrinsicSignature(
         return 0;
     }
 
-    public static global::Trulic.Runtime.ParseResult<IntrinsicSignature> Parse(object? input) => input is global::Trulic.Runtime.Input<IntrinsicSignature> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<IntrinsicSignature> Parse(global::Trulic.Runtime.Input<IntrinsicSignature>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<IntrinsicSignature> Parse(object? input) => input is global::Trulic.Runtime.Input<IntrinsicSignature> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<IntrinsicSignature> Parse(global::Trulic.Runtime.Input<IntrinsicSignature>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<IntrinsicSignature> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<IntrinsicSignature>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<IntrinsicSignature> ParseAt(object? input, string path, bool draft)
@@ -178,10 +178,11 @@ internal sealed class __Trulic18IntrinsicSignatureWireForm : global::System.Text
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(document.RootElement, "", false));
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("IntrinsicSignature", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("IntrinsicSignature", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature value, global::System.Text.Json.JsonSerializerOptions options)
@@ -195,6 +196,8 @@ internal sealed class __Trulic18IntrinsicSignatureWireForm : global::System.Text
             throw new global::System.Text.Json.JsonException("Cannot serialize invalid IntrinsicSignature.");
         }
     }
+
+    private static readonly string[] __WireNames = new string[] { "Receiver", "Arguments", "Returns", "AllowsProperty", "RequiresDeclaredEquality", "Mutation" };
 
     private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
@@ -236,8 +239,12 @@ internal sealed class __Trulic18IntrinsicSignatureWireForm : global::System.Text
                 __map["Mutation"] = global::Trulic.Runtime.Internal.TrulicJson.WrapHostValue<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>(global::Trulic.Runtime.Internal.TrulicJson.ReadWithHostConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>(__p_Mutation, __hc_Mutation!, options, __k_Mutation, false));
             else __map["Mutation"] = __p_Mutation;
         }
-        using global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead();
-        return global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(__map, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
     }
 
     private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature value, global::System.Text.Json.JsonSerializerOptions options)

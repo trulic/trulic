@@ -91,8 +91,8 @@ public abstract record ArithmeticResult : global::System.IComparable<ArithmeticR
     public static ArithmeticResult Denotes(string typeName) => new Variants.Denotes(typeName);
     public static readonly ArithmeticResult Refused = new Variants.Refused();
 
-    public static global::Trulic.Runtime.ParseResult<ArithmeticResult> Parse(object? input) => input is global::Trulic.Runtime.Input<ArithmeticResult> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<ArithmeticResult> Parse(global::Trulic.Runtime.Input<ArithmeticResult>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<ArithmeticResult> Parse(object? input) => input is global::Trulic.Runtime.Input<ArithmeticResult> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<ArithmeticResult> Parse(global::Trulic.Runtime.Input<ArithmeticResult>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<ArithmeticResult> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<ArithmeticResult>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<ArithmeticResult> ParseAt(object? input, string path, bool draft)
@@ -109,6 +109,7 @@ public abstract record ArithmeticResult : global::System.IComparable<ArithmeticR
                 string TypeName = default!;
                 bool __present_TypeName = map.TryGetValue("TypeName", out object? __raw_TypeName);
                 if (__TrulicParseSupport.IsNull(__raw_TypeName)) { if (!draft || __present_TypeName) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_TypeName, out string __hv_TypeName)) { TypeName = __hv_TypeName; }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_TypeName, out string __v_0)) { TypeName = __v_0; _ = true; }
@@ -132,10 +133,11 @@ internal sealed class __Trulic16ArithmeticResultWireForm : global::System.Text.J
 {
     public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult> parsed = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ArithmeticResult", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ArithmeticResult", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult value, global::System.Text.Json.JsonSerializerOptions options)
@@ -167,17 +169,18 @@ internal sealed class __Trulic16ArithmeticResult7DenotesCaseWireForm : global::S
 {
     public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ArithmeticResult.Denotes", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ArithmeticResult.Denotes", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes value, global::System.Text.Json.JsonSerializerOptions options)
     {
         try
         {
-            writer.WriteStartObject(); writer.WritePropertyName("TypeName"); writer.WriteStringValue(value.TypeName); writer.WriteEndObject();
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("TypeName"); writer.WriteStringValue(value.TypeName); writer.WriteEndObject(); }
         }
         catch (global::Trulic.Runtime.AliasValidationException)
         {
@@ -193,12 +196,41 @@ internal sealed class __Trulic16ArithmeticResult7DenotesCaseWireForm : global::S
         string TypeName = default!;
         bool __present_TypeName = map.TryGetValue("TypeName", out object? __raw_TypeName);
         if (__TrulicParseSupport.IsNull(__raw_TypeName)) { if (!draft || __present_TypeName) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "TypeName"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_TypeName, out string __hv_TypeName)) { TypeName = __hv_TypeName; }
         else
         {
             if (__TrulicParseSupport.TryString(__raw_TypeName, out string __v_0)) { TypeName = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "TypeName"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_TypeName)));
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes>(new global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "TypeName" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_TypeName = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("TypeName") : "TypeName");
+        if (root.TryGetProperty(__k_TypeName, out global::System.Text.Json.JsonElement __p_TypeName))
+        {
+            __map["TypeName"] = __p_TypeName;
+        }
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_TypeName = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("TypeName") : "TypeName");
+        writer.WritePropertyName(__wprop_TypeName);
+        writer.WriteStringValue(value.TypeName);
+        writer.WriteEndObject();
     }
 }
 
@@ -207,10 +239,11 @@ internal sealed class __Trulic16ArithmeticResult7RefusedCaseWireForm : global::S
 {
     public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Refused Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Refused> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ArithmeticResult.Refused", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ArithmeticResult.Refused", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Refused value, global::System.Text.Json.JsonSerializerOptions options)

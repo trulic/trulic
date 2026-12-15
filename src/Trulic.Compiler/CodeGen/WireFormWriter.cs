@@ -42,7 +42,7 @@ internal static class WireFormWriter
         var root = typeParams.Length > 0 ? "document.RootElement.Clone()" : "document.RootElement";
         var argParsers = ArgumentParsers(arguments.Values);
         var fastWrite = writers.Write(record, "value", IntegerFormatting.Field);
-        var hostWrite = BuildHostOptionsRecordWrite(decl, self, registry, writers, Substitute);
+        var hostWrite = BuildHostOptionsFieldsWrite(decl.Fields, self, registry, writers, Substitute);
         var classes = new StringBuilder();
         EmitConverterClass(
             classes,
@@ -54,10 +54,8 @@ internal static class WireFormWriter
             writers,
             extraMembers: sb =>
             {
-                EmitHostOptionsRecordRead(sb, decl, self, argParsers, registry, Substitute);
+                EmitHostOptionsFieldsRead(sb, decl.Fields, self, $"{self}.ParseAt", argParsers, registry, Substitute);
                 sb.Append(hostWrite);
-                if (typeParams.Length > 0)
-                    EmitReadArgument(sb);
             },
             guardAliasWrite: true);
         if (typeParams.Length > 0)
@@ -76,21 +74,28 @@ internal static class WireFormWriter
         type.Identity is BoundTypeIdentity.Declared
         && analysis.DeclarationOf(type)?.Kind is TypeDeclarationKind.Union;
 
-    private static void EmitHostOptionsRecordRead(
+    private static void EmitHostOptionsFieldsRead(
         StringBuilder sb,
-        Hir.BoundRecordDecl decl,
+        IReadOnlyList<Hir.BoundField> fields,
         string self,
+        string parseMethod,
         string argParsers,
         ParserEmitter.Registry registry,
         Func<string, string?> substitute)
     {
         var applyPolicy = registry.Boundary.Casing == Config.BoundaryCasing.Pascal;
+        var wireNames = fields.Select(f => UnionEmitter.Quote(registry.WireName(f.Name))).ToArray();
+        if (applyPolicy && wireNames.Length > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"    private static readonly string[] __WireNames = new string[] {{ {string.Join(", ", wireNames)} }};");
+        }
         sb.AppendLine();
         sb.AppendLine($"    private static {EmittedTypeNames.ParseResult}<{self}> ReadWithHostOptions({EmittedFrameworkTypeNames.JsonElement} root, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
         sb.AppendLine("    {");
-        sb.AppendLine($"        if (root.ValueKind != {EmittedFrameworkTypeNames.JsonValueKind}.Object) return {self}.ParseAt(root, \"\", false{argParsers});");
-        sb.AppendLine($"        {EmittedFrameworkTypeNames.Dictionary}<string, object?> __map = new {EmittedFrameworkTypeNames.Dictionary}<string, object?>({decl.Fields.Length}, {EmittedFrameworkTypeNames.StringComparer}.Ordinal);");
-        foreach (var field in decl.Fields)
+        sb.AppendLine($"        if (root.ValueKind != {EmittedFrameworkTypeNames.JsonValueKind}.Object) return {parseMethod}(root, \"\", false{argParsers});");
+        sb.AppendLine($"        {EmittedFrameworkTypeNames.Dictionary}<string, object?> __map = new {EmittedFrameworkTypeNames.Dictionary}<string, object?>({fields.Count}, {EmittedFrameworkTypeNames.StringComparer}.Ordinal);");
+        foreach (var field in fields)
         {
             var wire = registry.WireName(field.Name);
             var wireLit = UnionEmitter.Quote(wire);
@@ -127,13 +132,20 @@ internal static class WireFormWriter
             }
             sb.AppendLine("        }");
         }
-        sb.AppendLine($"        using {EmittedTypeNames.TrulicJson}.HostJsonReadScope __scope = {EmittedTypeNames.TrulicJson}.BeginHostJsonRead();");
-        sb.AppendLine($"        return {self}.ParseAt(__map, \"\", false{argParsers});");
+        sb.AppendLine($"        {EmittedTypeNames.ParseResult}<{self}> __parsed;");
+        sb.AppendLine($"        using ({EmittedTypeNames.TrulicJson}.HostJsonReadScope __scope = {EmittedTypeNames.TrulicJson}.BeginHostJsonRead())");
+        sb.AppendLine($"            __parsed = {parseMethod}(__map, \"\", false{argParsers});");
+        if (applyPolicy && wireNames.Length > 0)
+        {
+            sb.AppendLine("        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)");
+            sb.AppendLine($"            return {EmittedTypeNames.ParseResult}.Failure<{self}>({EmittedTypeNames.TrulicJson}.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));");
+        }
+        sb.AppendLine("        return __parsed;");
         sb.AppendLine("    }");
     }
 
-    private static string BuildHostOptionsRecordWrite(
-        Hir.BoundRecordDecl decl,
+    private static string BuildHostOptionsFieldsWrite(
+        IReadOnlyList<Hir.BoundField> fields,
         string self,
         ParserEmitter.Registry registry,
         Writers writers,
@@ -145,7 +157,7 @@ internal static class WireFormWriter
         sb.AppendLine($"    private static void WriteWithHostOptions({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {self} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
         sb.AppendLine("    {");
         sb.AppendLine("        writer.WriteStartObject();");
-        foreach (var field in decl.Fields)
+        foreach (var field in fields)
         {
             var wire = registry.WireName(field.Name);
             var wireLit = UnionEmitter.Quote(wire);
@@ -202,6 +214,7 @@ internal static class WireFormWriter
             ? registry.Session.Expressions.QualifiedInEmittingModule(ownerName)
             : $"{registry.Session.Expressions.QualifiedInEmittingModule(ownerName)}<{string.Join(", ", arguments.Values)}>";
         var root = typeParams.Count > 0 ? "document.RootElement.Clone()" : "document.RootElement";
+        var argParsers = ArgumentParsers(arguments.Values);
         foreach (var variant in variants)
         {
             var name = ConverterName([ownerName, variant.Name], "CaseWireForm");
@@ -226,20 +239,34 @@ internal static class WireFormWriter
             }
             writeBody.Append(" writer.WriteEndObject();");
 
+            var hasFields = variant.Fields.Length > 0;
+            var hostWrite = hasFields
+                ? BuildHostOptionsFieldsWrite(variant.Fields, self, registry, writers, Substitute)
+                : "";
+            var readCall = hasFields
+                ? $"(options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions({root}, options) : ParseCase({root}, \"\", false{argParsers}))"
+                : $"ParseCase({root}, \"\", false{argParsers})";
+            var writeCall = hasFields
+                ? $"if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else {{ {writeBody} }}"
+                : writeBody.ToString();
+
             EmitConverterClass(
                 classes,
                 $"{name}{GenericParameters(arguments)}",
                 self,
-                $"ParseCase({root}, \"\", false{ArgumentParsers(arguments.Values)})",
+                readCall,
                 $"{ownerName}.{variant.Name}",
-                writeBody.ToString(),
+                writeCall,
                 writers,
                 extraMembers: sb =>
                 {
                     sb.AppendLine();
                     sb.Append(ParserEmitter.EmitCaseRecordParser(variant, self, typeParams, registry, Substitute));
-                    if (typeParams.Count > 0)
-                        EmitReadArgument(sb);
+                    if (hasFields)
+                    {
+                        EmitHostOptionsFieldsRead(sb, variant.Fields, self, "ParseCase", argParsers, registry, Substitute);
+                        sb.Append(hostWrite);
+                    }
                 },
                 guardAliasWrite: true);
             if (typeParams.Count > 0)
@@ -277,8 +304,7 @@ internal static class WireFormWriter
             $"{self}.ParseAt({root}, \"\", false{ArgumentParsers(arguments.Values)})",
             decl.Name,
             writers.Write(union, "value"),
-            writers,
-            extraMembers: typeParams.Length > 0 ? EmitReadArgument : null);
+            writers);
         if (typeParams.Length > 0)
         {
             EmitFactory(classes, name, typeParams.Length);
@@ -346,8 +372,6 @@ internal static class WireFormWriter
                 {
                     sb.AppendLine();
                     sb.Append(ParserEmitter.EmitValueParser(field.Type, registry, redact, used, Substitute));
-                    if (used.Count > 0)
-                        EmitReadArgument(sb);
                 }, handleNull: handleNull);
             if (used.Count > 0)
             {
@@ -492,6 +516,7 @@ internal static class WireFormWriter
             return null;
         var name = ConverterName([decl.Name], "WireForm");
         var self = registry.Render(alias);
+        var isOptionBase = registry.Analysis.ResolveBaseType(alias)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" } };
         var writers = new Writers(registry);
         var classes = new StringBuilder();
         EmitConverterClass(
@@ -502,6 +527,7 @@ internal static class WireFormWriter
             decl.Name,
             writers.Write(baseType, "value.Value"),
             writers,
+            handleNull: isOptionBase,
             guardAliasWrite: constrained);
         return ($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}))]", classes.ToString());
     }
@@ -523,15 +549,16 @@ internal static class WireFormWriter
             sb.AppendLine("    public override bool HandleNull => true;");
         sb.AppendLine($"    public override {self} Read(ref {EmittedFrameworkTypeNames.Utf8JsonReader} reader, {EmittedFrameworkTypeNames.Type} typeToConvert, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
         sb.AppendLine("    {");
+        sb.AppendLine("        int __depth = reader.CurrentDepth;");
         sb.AppendLine($"        using {EmittedFrameworkTypeNames.JsonDocument} document = {EmittedFrameworkTypeNames.JsonDocument}.ParseValue(ref reader);");
         sb.AppendLine($"        {EmittedTypeNames.ParseResult}<{self}> parsed = {parseCall};");
         sb.AppendLine("        if (parsed.IsSuccess) return parsed.Value;");
-        sb.AppendLine($"        throw {EmittedTypeNames.TrulicJson}.ThrowParseFailure({UnionEmitter.Quote(errorLabel)}, parsed.Errors);");
+        sb.AppendLine($"        throw {EmittedTypeNames.TrulicJson}.ThrowParseFailure({UnionEmitter.Quote(errorLabel)}, parsed.Errors, __depth > 0);");
         sb.AppendLine("    }");
         sb.AppendLine();
         sb.AppendLine($"    public override void Write({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {self} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
         sb.AppendLine("    {");
-        if (handleNull)
+        if (handleNull && !guardAliasWrite)
             sb.AppendLine($"        if (value is null) throw new {EmittedFrameworkTypeNames.JsonException}(\"not a {errorLabel}\");");
         if (guardAliasWrite)
         {
@@ -628,35 +655,6 @@ internal static class WireFormWriter
         return new(needsBase, holds, reads, optionAlias, needsUnion);
     }
 
-    private static void EmitReadArgument(StringBuilder sb)
-    {
-        sb.AppendLine();
-        sb.AppendLine($"    private static {EmittedTypeNames.ParseResult}<__TArgument> ReadArgument<__TArgument>(object? raw, string path, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
-        sb.AppendLine("    {");
-        sb.AppendLine("        try");
-        sb.AppendLine("        {");
-        sb.AppendLine($"            using {EmittedTypeNames.TrulicJson}.CivilTimeOperation __civilTime = {EmittedTypeNames.ParseSupportClass}.BeginJsonOperation();");
-        sb.AppendLine($"            {EmittedFrameworkTypeNames.JsonSerializerOptions} exact = {EmittedTypeNames.ParseSupportClass}.OptionsFor(options, typeof(__TArgument));");
-        sb.AppendLine($"            __TArgument? value = raw is {EmittedFrameworkTypeNames.JsonElement} element");
-        sb.AppendLine($"                ? {EmittedFrameworkTypeNames.JsonSerializer}.Deserialize<__TArgument>(element, exact)");
-        sb.AppendLine($"                : {EmittedFrameworkTypeNames.JsonSerializer}.Deserialize<__TArgument>({EmittedFrameworkTypeNames.JsonSerializer}.SerializeToUtf8Bytes<object?>(raw, exact), exact);");
-        sb.AppendLine($"            if (value is not null) return {EmittedTypeNames.ParseResult}.Success<__TArgument>(value);");
-        sb.AppendLine("        }");
-        sb.AppendLine($"        catch ({EmittedFrameworkTypeNames.JsonException} __jex) when ({EmittedTypeNames.TrulicJson}.TryGetParseErrors(__jex, out {EmittedFrameworkTypeNames.IReadOnlyList}<{EmittedTypeNames.ParseError}> __nested))");
-        sb.AppendLine("        {");
-        sb.AppendLine($"            return {EmittedTypeNames.ParseResult}.Failure<__TArgument>({EmittedTypeNames.TrulicJson}.RebaseErrors(path, __nested));");
-        sb.AppendLine("        }");
-        sb.AppendLine($"        catch ({EmittedFrameworkTypeNames.JsonException})");
-        sb.AppendLine("        {");
-        sb.AppendLine("        }");
-        sb.AppendLine($"        catch ({EmittedFrameworkTypeNames.NotSupportedException})");
-        sb.AppendLine("        {");
-        sb.AppendLine("        }");
-        sb.AppendLine($"        return {EmittedTypeNames.ParseResult}.Failure<__TArgument>(new {EmittedTypeNames.ParseError}(path, \"InvalidFormat\"));");
-        sb.AppendLine("    }");
-
-    }
-
     private static Dictionary<string, string> ConverterTypeParameters(IReadOnlyList<string> parameters) =>
         parameters.Select((source, index) => (source, emitted: "__T" + index.ToString(System.Globalization.CultureInfo.InvariantCulture)))
             .ToDictionary(pair => pair.source, pair => pair.emitted, StringComparer.Ordinal);
@@ -666,7 +664,7 @@ internal static class WireFormWriter
 
     private static string ArgumentParsers(IEnumerable<string> parameters) =>
         string.Concat(parameters.Select(emitted =>
-            $", (object? __raw, string __path, bool __draft) => ReadArgument<{emitted}>(__raw, __path, options)"));
+            $", (object? __raw, string __path, bool __draft) => {EmittedTypeNames.ParseSupportClass}.ReadArgument<{emitted}>(__raw, __path, options)"));
 
     private static void EmitFactory(StringBuilder sb, string converter, int parameterCount)
     {
@@ -958,7 +956,7 @@ internal static class WireFormWriter
             foreach (var field in decl.CaseFieldNames(variant) ?? [])
             {
                 var member = $"{held}.{CSharpSpelling.EscapeCSharpIdentifier(field)}";
-                sb.AppendLine($"{ind}writer.WritePropertyName({Quote(registry.WireName(field))});");
+                sb.AppendLine($"{ind}writer.WritePropertyName({Quote(registry.WireName(decl.Module.Name, field))});");
                 if (_analysis.CaseFieldTypeIn(decl, variant, field) is { } bound)
                 {
                     var declaredField = declaredUnion is null ? null : _analysis.Instantiated(bound, declaredUnion);
@@ -978,7 +976,7 @@ internal static class WireFormWriter
             foreach (var field in record.FieldNames)
             {
                 var member = $"value.{CSharpSpelling.EscapeCSharpIdentifier(field)}";
-                sb.AppendLine($"{ind}writer.WritePropertyName({Quote(registry.WireName(field))});");
+                sb.AppendLine($"{ind}writer.WritePropertyName({Quote(registry.WireName(record.Module.Name, field))});");
                 var declaredField = declaredFields ? _analysis.FieldTypeIn(record, field)
                     : declaredType is null ? null : _analysis.MemberTypeOf(declaredType, field);
                 var formatting = declaredFields && declaredField is not null

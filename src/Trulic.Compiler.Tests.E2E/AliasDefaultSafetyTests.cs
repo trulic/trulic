@@ -392,4 +392,128 @@ public sealed class AliasDefaultSafetyTests
         var asm = CompileAndLoad(source, host);
         RunHost(asm, "Run");
     }
+
+    [Fact]
+    public void ReviewRegressions_UncheckedRefChain_StructurallyInvalidDefaults_AndGenericSecretRedaction()
+    {
+        const string source = """
+            module P4.ReviewRegressions
+
+            tag Secret propagates blocks [Logging]
+
+            // P1-1: constrained alias over unchecked alias over reference type
+            type Text: String
+
+            type AnyCode: Text
+              check true rejects Impossible
+
+            type NonEmptyCode: Text
+              check value.Value.Length > 0 rejects Empty
+
+            // P1-2: constrained alias over type-union struct and non-zero enum with `check true`
+            union Pick(Integer, String)
+
+            type AnyPick: Pick
+              check true rejects Impossible
+
+            enum NonZero {
+              A = 1
+              B = 2
+            }
+
+            type AnyEnum: NonZero
+              check true rejects Impossible
+
+            // P1-3: secret redaction through closed generics and union type cases
+            shape Credentials {
+              @Secret
+              Token: String
+            }
+
+            shape Box<T> {
+              Item: T
+            }
+
+            type StrongBox: Box<Credentials>
+              check value.Item.Token.Length >= 12 rejects TooShort("too short")
+
+            union SecretUnion(Credentials, Integer)
+
+            type StrongUnion: SecretUnion
+              check false rejects NeverValid("never")
+            """;
+
+        const string host = """
+            using System;
+            using System.Text.Json;
+            using P4.ReviewRegressions;
+            using Trulic.Runtime;
+
+            public static class HostRunner
+            {
+                private static TEx AssertThrows<TEx>(Action action, string label) where TEx : Exception
+                {
+                    try { action(); }
+                    catch (TEx ex) { return ex; }
+                    catch (Exception ex) { throw new Exception($"{label}: expected {typeof(TEx).Name}, got {ex.GetType().Name}: {ex.Message}"); }
+                    throw new Exception($"{label}: expected {typeof(TEx).Name}, succeeded");
+                }
+
+                public static void Run()
+                {
+                    // P1-1: null through unchecked alias chain rejected as MissingRequired before predicate
+                    if (AnyCode.Validate(default(Text)))
+                        throw new Exception("AnyCode.Validate(default(Text)) must be false");
+                    var exCreate = AssertThrows<AliasValidationException>(() => AnyCode.Create(default(Text)), "AnyCode.Create(default)");
+                    if (exCreate.Error.Code != "MissingRequired")
+                        throw new Exception($"Expected MissingRequired, got {exCreate.Error.Code}");
+                    if (NonEmptyCode.Validate(default(Text)))
+                        throw new Exception("NonEmptyCode.Validate(default(Text)) must be false");
+                    var exLen = AssertThrows<AliasValidationException>(() => _ = new NonEmptyCode(default(Text)), "NonEmptyCode(default)");
+                    if (exLen.Error.Code != "MissingRequired")
+                        throw new Exception($"Expected MissingRequired, got {exLen.Error.Code}");
+                    AssertThrows<AliasValidationException>(() => _ = default(AnyCode).Value, "default(AnyCode).Value");
+
+                    // P1-2: type-union and non-zero enum defaults rejected at runtime and on JSON write
+                    if (AnyPick.Validate(default(Pick)))
+                        throw new Exception("AnyPick.Validate(default(Pick)) must be false");
+                    AssertThrows<AliasValidationException>(() => _ = default(AnyPick).Value, "default(AnyPick).Value");
+                    AssertThrows<JsonException>(() => JsonSerializer.Serialize(default(AnyPick)), "JSON default(AnyPick)");
+
+                    if (AnyEnum.Validate(default(NonZero)))
+                        throw new Exception("AnyEnum.Validate(default(NonZero)) must be false");
+                    AssertThrows<AliasValidationException>(() => _ = default(AnyEnum).Value, "default(AnyEnum).Value");
+                    AssertThrows<JsonException>(() => JsonSerializer.Serialize(default(AnyEnum)), "JSON default(AnyEnum)");
+
+                    // Valid controls still succeed
+                    var validPick = AnyPick.Create(new Pick(42L)).Value;
+                    if (!validPick.Value.TryGet(out long n) || n != 42L)
+                        throw new Exception("Valid AnyPick failed");
+                    var validEnum = AnyEnum.Create(NonZero.A).Value;
+                    if (validEnum.Value != NonZero.A)
+                        throw new Exception("Valid AnyEnum failed");
+
+                    // P1-3: closed generic and union type-case secret redaction
+                    var box = new Box<Credentials>(new Credentials("top-secret-val-123"));
+                    var okBox = StrongBox.Create(box).Value;
+                    if (okBox.ToString().Contains("top-secret-val-123", StringComparison.Ordinal))
+                        throw new Exception($"Secret leaked in StrongBox.ToString(): {okBox}");
+                    var weakEx = AssertThrows<AliasValidationException>(
+                        () => _ = new StrongBox(new Box<Credentials>(new Credentials("short-sec"))),
+                        "StrongBox weak");
+                    if (weakEx.Message.Contains("short-sec", StringComparison.Ordinal))
+                        throw new Exception($"Secret leaked in StrongBox exception: {weakEx.Message}");
+
+                    var unionEx = AssertThrows<AliasValidationException>(
+                        () => _ = new StrongUnion(new SecretUnion(new Credentials("union-secret-xyz"))),
+                        "StrongUnion");
+                    if (unionEx.Message.Contains("union-secret-xyz", StringComparison.Ordinal))
+                        throw new Exception($"Secret leaked in StrongUnion exception: {unionEx.Message}");
+                }
+            }
+            """;
+
+        var asm = CompileAndLoad(source, host);
+        RunHost(asm, "Run");
+    }
 }

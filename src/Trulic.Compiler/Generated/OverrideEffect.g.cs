@@ -91,8 +91,8 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
     public static readonly OverrideEffect Dropped = new Variants.Dropped();
     public static OverrideEffect Adjusted(RenderedSeverity severity) => new Variants.Adjusted(severity);
 
-    public static global::Trulic.Runtime.ParseResult<OverrideEffect> Parse(object? input) => input is global::Trulic.Runtime.Input<OverrideEffect> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<OverrideEffect> Parse(global::Trulic.Runtime.Input<OverrideEffect>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<OverrideEffect> Parse(object? input) => input is global::Trulic.Runtime.Input<OverrideEffect> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<OverrideEffect> Parse(global::Trulic.Runtime.Input<OverrideEffect>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<OverrideEffect> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<OverrideEffect>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<OverrideEffect> ParseAt(object? input, string path, bool draft)
@@ -113,6 +113,7 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
                 global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity Severity = default!;
                 bool __present_Severity = map.TryGetValue("Severity", out object? __raw_Severity);
                 if (__TrulicParseSupport.IsNull(__raw_Severity)) { if (!draft || __present_Severity) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Severity"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity>(__raw_Severity, out global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __hv_Severity)) { Severity = __hv_Severity; }
                 else
                 {
                     global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity> __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.ParseAt(__raw_Severity, __TrulicParseSupport.Combine(__vp, "Severity"), draft);
@@ -133,10 +134,11 @@ internal sealed class __Trulic14OverrideEffectWireForm : global::System.Text.Jso
 {
     public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect> parsed = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("OverrideEffect", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("OverrideEffect", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect value, global::System.Text.Json.JsonSerializerOptions options)
@@ -187,10 +189,11 @@ internal sealed class __Trulic14OverrideEffect7DroppedCaseWireForm : global::Sys
 {
     public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Dropped Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Dropped> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("OverrideEffect.Dropped", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("OverrideEffect.Dropped", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Dropped value, global::System.Text.Json.JsonSerializerOptions options)
@@ -219,17 +222,18 @@ internal sealed class __Trulic14OverrideEffect8AdjustedCaseWireForm : global::Sy
 {
     public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("OverrideEffect.Adjusted", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("OverrideEffect.Adjusted", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted value, global::System.Text.Json.JsonSerializerOptions options)
     {
         try
         {
-            writer.WriteStartObject(); writer.WritePropertyName("Severity"); __Write0(writer, value.Severity, options); writer.WriteEndObject();
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("Severity"); __Write0(writer, value.Severity, options); writer.WriteEndObject(); }
         }
         catch (global::Trulic.Runtime.AliasValidationException)
         {
@@ -245,6 +249,7 @@ internal sealed class __Trulic14OverrideEffect8AdjustedCaseWireForm : global::Sy
         global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity Severity = default!;
         bool __present_Severity = map.TryGetValue("Severity", out object? __raw_Severity);
         if (__TrulicParseSupport.IsNull(__raw_Severity)) { if (!draft || __present_Severity) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Severity"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity>(__raw_Severity, out global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __hv_Severity)) { Severity = __hv_Severity; }
         else
         {
             global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity> __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.ParseAt(__raw_Severity, __TrulicParseSupport.Combine(path, "Severity"), draft);
@@ -252,6 +257,38 @@ internal sealed class __Trulic14OverrideEffect8AdjustedCaseWireForm : global::Sy
             else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(new global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Severity" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Severity = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Severity") : "Severity");
+        if (root.TryGetProperty(__k_Severity, out global::System.Text.Json.JsonElement __p_Severity))
+        {
+            if (options.Converters.Count > 0 && global::Trulic.Runtime.Internal.TrulicJson.TryGetHostConverter(options, typeof(global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity), out global::System.Text.Json.Serialization.JsonConverter? __hc_Severity))
+                __map["Severity"] = global::Trulic.Runtime.Internal.TrulicJson.WrapHostValue<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity>(global::Trulic.Runtime.Internal.TrulicJson.ReadWithHostConverter<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity>(__p_Severity, __hc_Severity!, options, __k_Severity, false));
+            else __map["Severity"] = __p_Severity;
+        }
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Severity = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Severity") : "Severity");
+        writer.WritePropertyName(__wprop_Severity);
+        if (options.Converters.Count > 0 && global::Trulic.Runtime.Internal.TrulicJson.TryGetHostConverter(options, typeof(global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity), out global::System.Text.Json.Serialization.JsonConverter? __hc_Severity))
+            global::Trulic.Runtime.Internal.TrulicJson.WriteWithHostConverter<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity>(writer, value.Severity, __hc_Severity!, options, __wprop_Severity);
+        else { __Write0(writer, value.Severity, options); }
+        writer.WriteEndObject();
     }
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity value, global::System.Text.Json.JsonSerializerOptions options)

@@ -34,6 +34,15 @@ public sealed record TrulicProjectConfig(
     /// <c>namespace_prefix</c>, so its code emits as its own build emits it (ADR-0050). Never read from a file.</summary>
     public IReadOnlyDictionary<string, string?>? ReferencePrefixes { get; init; }
 
+    /// <summary>The boundary configuration of each module a referenced project owns, by module name, so cross-project
+    /// wire forms and collision checks honor each module's declaring project settings (#1669). Never read from a file.</summary>
+    public IReadOnlyDictionary<string, BoundaryConfig>? ReferenceBoundaries { get; init; }
+
+    public BoundaryConfig BoundaryFor(string? moduleName) =>
+        moduleName is not null && ReferenceBoundaries is { } refs && refs.TryGetValue(moduleName, out var own)
+            ? own
+            : Boundary;
+
     public static readonly TrulicProjectConfig Empty = new(
         new Dictionary<string, string>(),
         new Dictionary<string, ConfigSeverityOverride>());

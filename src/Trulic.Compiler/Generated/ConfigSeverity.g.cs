@@ -74,8 +74,8 @@ public abstract record ConfigSeverity : global::System.IComparable<ConfigSeverit
     public static readonly ConfigSeverity Info = new Variants.Info();
     public static readonly ConfigSeverity Suppressed = new Variants.Suppressed();
 
-    public static global::Trulic.Runtime.ParseResult<ConfigSeverity> Parse(object? input) => input is global::Trulic.Runtime.Input<ConfigSeverity> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<ConfigSeverity> Parse(global::Trulic.Runtime.Input<ConfigSeverity>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<ConfigSeverity> Parse(object? input) => input is global::Trulic.Runtime.Input<ConfigSeverity> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<ConfigSeverity> Parse(global::Trulic.Runtime.Input<ConfigSeverity>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<ConfigSeverity> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<ConfigSeverity>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<ConfigSeverity> ParseAt(object? input, string path, bool draft)
@@ -114,10 +114,11 @@ internal sealed class __Trulic14ConfigSeverityWireForm : global::System.Text.Jso
 {
     public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity> parsed = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ConfigSeverity", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ConfigSeverity", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity value, global::System.Text.Json.JsonSerializerOptions options)
@@ -153,10 +154,11 @@ internal sealed class __Trulic14ConfigSeverity5ErrorCaseWireForm : global::Syste
 {
     public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Error Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Error> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ConfigSeverity.Error", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ConfigSeverity.Error", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Error value, global::System.Text.Json.JsonSerializerOptions options)
@@ -185,10 +187,11 @@ internal sealed class __Trulic14ConfigSeverity7WarningCaseWireForm : global::Sys
 {
     public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Warning Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Warning> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ConfigSeverity.Warning", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ConfigSeverity.Warning", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Warning value, global::System.Text.Json.JsonSerializerOptions options)
@@ -217,10 +220,11 @@ internal sealed class __Trulic14ConfigSeverity4InfoCaseWireForm : global::System
 {
     public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Info Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Info> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ConfigSeverity.Info", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ConfigSeverity.Info", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Info value, global::System.Text.Json.JsonSerializerOptions options)
@@ -249,10 +253,11 @@ internal sealed class __Trulic14ConfigSeverity10SuppressedCaseWireForm : global:
 {
     public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Suppressed Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Suppressed> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ConfigSeverity.Suppressed", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ConfigSeverity.Suppressed", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Suppressed value, global::System.Text.Json.JsonSerializerOptions options)

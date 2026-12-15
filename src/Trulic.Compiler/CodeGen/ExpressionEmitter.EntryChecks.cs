@@ -154,7 +154,7 @@ internal sealed partial class ExpressionEmitSession
         sb.AppendLine($"{indent}{Spell(type)}.__Verify({value}{arguments});");
     }
 
-    private string Spell(BoundType type) => Common.SpellBoundType(type, BoundTypeNamespace);
+    internal string Spell(BoundType type) => Common.SpellBoundType(type, BoundTypeNamespace);
 
     internal bool DeclarationVerifies(Hir.BoundDecl declaration) =>
         _typeAnalysis is not null

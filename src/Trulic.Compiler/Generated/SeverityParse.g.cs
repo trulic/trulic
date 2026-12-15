@@ -91,8 +91,8 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
     public static SeverityParse Recognized(ConfigSeverity value) => new Variants.Recognized(value);
     public static readonly SeverityParse Unrecognized = new Variants.Unrecognized();
 
-    public static global::Trulic.Runtime.ParseResult<SeverityParse> Parse(object? input) => input is global::Trulic.Runtime.Input<SeverityParse> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<SeverityParse> Parse(global::Trulic.Runtime.Input<SeverityParse>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<SeverityParse> Parse(object? input) => input is global::Trulic.Runtime.Input<SeverityParse> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<SeverityParse> Parse(global::Trulic.Runtime.Input<SeverityParse>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<SeverityParse> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<SeverityParse>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<SeverityParse> ParseAt(object? input, string path, bool draft)
@@ -109,6 +109,7 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
                 global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity Value = default!;
                 bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
                 if (__TrulicParseSupport.IsNull(__raw_Value)) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity>(__raw_Value, out global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity __hv_Value)) { Value = __hv_Value; }
                 else
                 {
                     global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity> __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
@@ -133,10 +134,11 @@ internal sealed class __Trulic13SeverityParseWireForm : global::System.Text.Json
 {
     public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse> parsed = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("SeverityParse", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("SeverityParse", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse value, global::System.Text.Json.JsonSerializerOptions options)
@@ -190,17 +192,18 @@ internal sealed class __Trulic13SeverityParse10RecognizedCaseWireForm : global::
 {
     public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("SeverityParse.Recognized", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("SeverityParse.Recognized", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized value, global::System.Text.Json.JsonSerializerOptions options)
     {
         try
         {
-            writer.WriteStartObject(); writer.WritePropertyName("Value"); __Write0(writer, value.Value, options); writer.WriteEndObject();
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("Value"); __Write0(writer, value.Value, options); writer.WriteEndObject(); }
         }
         catch (global::Trulic.Runtime.AliasValidationException)
         {
@@ -216,6 +219,7 @@ internal sealed class __Trulic13SeverityParse10RecognizedCaseWireForm : global::
         global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity Value = default!;
         bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
         if (__TrulicParseSupport.IsNull(__raw_Value)) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Value"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity>(__raw_Value, out global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity __hv_Value)) { Value = __hv_Value; }
         else
         {
             global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity> __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.ParseAt(__raw_Value, __TrulicParseSupport.Combine(path, "Value"), draft);
@@ -223,6 +227,38 @@ internal sealed class __Trulic13SeverityParse10RecognizedCaseWireForm : global::
             else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized>(new global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Value" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Value = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Value") : "Value");
+        if (root.TryGetProperty(__k_Value, out global::System.Text.Json.JsonElement __p_Value))
+        {
+            if (options.Converters.Count > 0 && global::Trulic.Runtime.Internal.TrulicJson.TryGetHostConverter(options, typeof(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity), out global::System.Text.Json.Serialization.JsonConverter? __hc_Value))
+                __map["Value"] = global::Trulic.Runtime.Internal.TrulicJson.WrapHostValue<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity>(global::Trulic.Runtime.Internal.TrulicJson.ReadWithHostConverter<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity>(__p_Value, __hc_Value!, options, __k_Value, false));
+            else __map["Value"] = __p_Value;
+        }
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Value = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Value") : "Value");
+        writer.WritePropertyName(__wprop_Value);
+        if (options.Converters.Count > 0 && global::Trulic.Runtime.Internal.TrulicJson.TryGetHostConverter(options, typeof(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity), out global::System.Text.Json.Serialization.JsonConverter? __hc_Value))
+            global::Trulic.Runtime.Internal.TrulicJson.WriteWithHostConverter<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity>(writer, value.Value, __hc_Value!, options, __wprop_Value);
+        else { __Write0(writer, value.Value, options); }
+        writer.WriteEndObject();
     }
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity value, global::System.Text.Json.JsonSerializerOptions options)
@@ -253,10 +289,11 @@ internal sealed class __Trulic13SeverityParse12UnrecognizedCaseWireForm : global
 {
     public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Unrecognized Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Unrecognized> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("SeverityParse.Unrecognized", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("SeverityParse.Unrecognized", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Unrecognized value, global::System.Text.Json.JsonSerializerOptions options)

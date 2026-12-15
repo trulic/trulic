@@ -99,8 +99,8 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
     public static readonly HostSpellingLookup NoTrulicMember = new Variants.NoTrulicMember();
     public static readonly HostSpellingLookup Unknown = new Variants.Unknown();
 
-    public static global::Trulic.Runtime.ParseResult<HostSpellingLookup> Parse(object? input) => input is global::Trulic.Runtime.Input<HostSpellingLookup> __in ? __in.Parse() : ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<HostSpellingLookup> Parse(global::Trulic.Runtime.Input<HostSpellingLookup>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.ParseResult<HostSpellingLookup> Parse(object? input) => input is global::Trulic.Runtime.Input<HostSpellingLookup> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<HostSpellingLookup> Parse(global::Trulic.Runtime.Input<HostSpellingLookup>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<HostSpellingLookup> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<HostSpellingLookup>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<HostSpellingLookup> ParseAt(object? input, string path, bool draft)
@@ -117,6 +117,7 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
                 string Member = default!;
                 bool __present_Member = map.TryGetValue("Member", out object? __raw_Member);
                 if (__TrulicParseSupport.IsNull(__raw_Member)) { if (!draft || __present_Member) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Member"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Member, out string __hv_Member)) { Member = __hv_Member; }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Member, out string __v_0)) { Member = __v_0; _ = true; }
@@ -144,10 +145,11 @@ internal sealed class __Trulic18HostSpellingLookupWireForm : global::System.Text
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup> parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("HostSpellingLookup", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("HostSpellingLookup", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup value, global::System.Text.Json.JsonSerializerOptions options)
@@ -182,17 +184,18 @@ internal sealed class __Trulic18HostSpellingLookup5FoundCaseWireForm : global::S
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("HostSpellingLookup.Found", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("HostSpellingLookup.Found", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found value, global::System.Text.Json.JsonSerializerOptions options)
     {
         try
         {
-            writer.WriteStartObject(); writer.WritePropertyName("Member"); writer.WriteStringValue(value.Member); writer.WriteEndObject();
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("Member"); writer.WriteStringValue(value.Member); writer.WriteEndObject(); }
         }
         catch (global::Trulic.Runtime.AliasValidationException)
         {
@@ -208,12 +211,41 @@ internal sealed class __Trulic18HostSpellingLookup5FoundCaseWireForm : global::S
         string Member = default!;
         bool __present_Member = map.TryGetValue("Member", out object? __raw_Member);
         if (__TrulicParseSupport.IsNull(__raw_Member)) { if (!draft || __present_Member) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Member"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Member, out string __hv_Member)) { Member = __hv_Member; }
         else
         {
             if (__TrulicParseSupport.TryString(__raw_Member, out string __v_0)) { Member = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Member"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Member)));
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found(Member)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Member" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Member = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Member") : "Member");
+        if (root.TryGetProperty(__k_Member, out global::System.Text.Json.JsonElement __p_Member))
+        {
+            __map["Member"] = __p_Member;
+        }
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Member = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Member") : "Member");
+        writer.WritePropertyName(__wprop_Member);
+        writer.WriteStringValue(value.Member);
+        writer.WriteEndObject();
     }
 }
 
@@ -222,10 +254,11 @@ internal sealed class __Trulic18HostSpellingLookup14NoTrulicMemberCaseWireForm :
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.NoTrulicMember Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.NoTrulicMember> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("HostSpellingLookup.NoTrulicMember", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("HostSpellingLookup.NoTrulicMember", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.NoTrulicMember value, global::System.Text.Json.JsonSerializerOptions options)
@@ -254,10 +287,11 @@ internal sealed class __Trulic18HostSpellingLookup7UnknownCaseWireForm : global:
 {
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Unknown Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Unknown> parsed = ParseCase(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("HostSpellingLookup.Unknown", parsed.Errors);
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("HostSpellingLookup.Unknown", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Unknown value, global::System.Text.Json.JsonSerializerOptions options)

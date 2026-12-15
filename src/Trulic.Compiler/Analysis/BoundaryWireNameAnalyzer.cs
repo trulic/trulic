@@ -18,13 +18,12 @@ public static class BoundaryWireNameAnalyzer
         IReadOnlyList<ParsedModule> modules,
         TrulicProjectConfig? config)
     {
-        var boundary = config?.Boundary ?? BoundaryConfig.Default;
-        if (boundary.Casing == BoundaryCasing.Pascal)
-            return [];
-
         var diagnostics = new List<ModuleDiagnostic>();
         foreach (var module in modules)
         {
+            var boundary = config?.BoundaryFor(module.Name) ?? BoundaryConfig.Default;
+            if (boundary.Casing == BoundaryCasing.Pascal)
+                continue;
             if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
                 continue;
             foreach (var declaration in syntax.Declarations)
