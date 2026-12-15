@@ -20,7 +20,7 @@ When the shape changes:
 
 ## 0.47 — Structured `conditional` rule for conditional value expressions (#1420)
 
-- Add `conditional` (`DocRule.Conditional`: `condition`, `then`, `else`, `thenOutcome`, `elseOutcome`) to the `DocRule` union. A function whose body returns a conditional value expression (`cond ? a : b` or `if (cond) { a } else { b }`) emits a `conditional` rule carrying both branch `DocOutcomeId`s, rendered in Markdown and HTML as a `when` / `otherwise` table with "shown by" evidence links.
+- Add `conditional` (`DocRule.Conditional`: `condition`, `then`, `else`, `thenOutcome`, `elseOutcome`) to the `DocRule` union. A function whose body returns a conditional value expression (`cond ? a : b` or `if (cond) { a } else { b }`) emits a `conditional` rule carrying both branch `DocOutcomeId`s, rendered in Markdown and HTML as a `when` / `_otherwise_` table (or fenced `when` / `_otherwise_` blocks when a part spans multiple lines) with "shown by" evidence links.
 
 ## 0.46 — Domain revision, lifecycle creation/restoration/field-effect tables, start-kind provenance, and per-source-state citations (#1767, #1740)
 

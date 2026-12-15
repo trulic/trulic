@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-15
 ---
 
-# ADR-0054: Contextual Keywords and Ternary Conditional Expressions
+# ADR-0055: Contextual Keywords and Ternary Conditional Expressions
 
 Related: #1666, #1420, #1684.
 
@@ -30,7 +30,7 @@ Two friction points surfaced repeatedly across real domain specifications:
    - **Shared semantics:** `?:` lowers to the same conditional HIR node as `if` expressions, sharing lazy branch evaluation, call-site effect rules (`TRULIC2139`), SMT encoding, outcome obligations (`TRULIC3005`), and mutation analysis.
 
 3. **Surface top-level conditionals in living documentation (`DocSystem` artifact version `0.47`).**
-   - When a function body returns a conditional directly, living documentation emits a `conditional` rule carrying the condition, both branch values, and both branch outcome ids (then = 1, else = 0), rendered as a two-row `when` / `_otherwise_` table with **"shown by"** links and full disclosure redaction.
+   - When a function body returns a conditional directly, living documentation emits a `conditional` rule carrying the condition, both branch values, and both branch outcome ids (then = 1, else = 0), rendered as a two-row `when` / `_otherwise_` table (or fenced `when` / `_otherwise_` blocks when a part spans multiple lines) with **"shown by"** links and full disclosure redaction.
    - Inline ternaries inside larger expressions remain in their enclosing formula in canonical `cond ? a : b` form.
 
 ## Consequences

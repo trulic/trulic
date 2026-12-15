@@ -714,7 +714,7 @@ pure CalculateDiscount(amount: Money): Money
 
 ### 2.2.5 What the Rendered Pages Add
 
-A module page opens with what a reader needs first (#1384): the module's `rationale`, whether its claims hold, then each public function in source order, before the types and records that support them. Each function states its rule above its examples: the returned expression as a formula, a returned conditional (`?:` or `if`) as a `when` / `_otherwise_` table, a returned `table` as a decision table, a returned `match` as its cases, and any other body as its source, collapsed. Each row of a conditional or table and each case names the verify rows that took its outcome, links to them, and says when no row took it or when only a proof or a sample reached it. An `extern` has no rule. `CommerceOrders_StatesPurposeClaimsAndFirstRuleBeforeItsDetails` pins this order.
+A module page opens with what a reader needs first (#1384): the module's `rationale`, whether its claims hold, then each public function in source order, before the types and records that support them. Each function states its rule above its examples: the returned expression as a formula, a returned conditional (`?:` or `if`) as a `when` / `_otherwise_` table (or fenced `when` / `_otherwise_` blocks when a part spans multiple lines), a returned `table` as a decision table, a returned `match` as its cases, and any other body as its source, collapsed. Each row of a conditional or table and each case names the verify rows that took its outcome, links to them, and says when no row took it or when only a proof or a sample reached it. An `extern` has no rule. `CommerceOrders_StatesPurposeClaimsAndFirstRuleBeforeItsDetails` pins this order.
 
 Each module page, `docs.json` and the single HTML page carry three things no comment states, because the build derives them (#922):
 
@@ -6761,8 +6761,10 @@ must share a common type, and only the selected branch executes.
   same line as their operands.
 - **Living documentation.** When a function returns a conditional expression
   directly, generated documentation renders it as a two-row `when` /
-  `_otherwise_` table linked to covering verification rows. An inline ternary
-  inside a larger formula renders in canonical `cond ? a : b` syntax.
+  `_otherwise_` table (or separate `when` / `_otherwise_` sections with fenced
+  `trulic` blocks when a part spans multiple lines) linked to covering
+  verification rows. An inline ternary inside a larger formula renders in
+  canonical `cond ? a : b` syntax.
 
 ```trulic emit
 module Docs.TernaryConditional
