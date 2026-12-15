@@ -983,7 +983,7 @@ public static class DocumentationMarkdownEmitter
         switch (rule)
         {
             case DocRule.Formula { Text: var text } when !ValueText(text).Contains('\n'):
-                sb.Append("**Rule:** `").Append(ValueText(text)).Append("`\n\n");
+                sb.Append("**Rule:** ").Append(InlineCode(ValueText(text))).Append("\n\n");
                 break;
             case DocRule.Formula formula:
                 sb.Append("**Rule:**\n\n");
@@ -1068,7 +1068,7 @@ public static class DocumentationMarkdownEmitter
             }
             else
             {
-                sb.Append(heading).Append(" `").Append(condText).Append('`').Append(shownBy).Append(":\n\n");
+                sb.Append(heading).Append(' ').Append(InlineCode(condText)).Append(shownBy).Append(":\n\n");
             }
         }
 
@@ -1076,7 +1076,7 @@ public static class DocumentationMarkdownEmitter
         if (resultText.Contains('\n'))
             WriteCode(sb, resultText);
         else
-            sb.Append('`').Append(resultText).Append("`\n\n");
+            sb.Append(InlineCode(resultText)).Append("\n\n");
     }
 
     private static string CodeCell(DocValue value) => CodeSpan(value, tableCell: true);
@@ -1084,7 +1084,16 @@ public static class DocumentationMarkdownEmitter
     private static string CodeSpan(DocValue value, bool tableCell = false)
     {
         var text = Regex.Replace(ValueText(value), @"\s*\n\s*", " ");
-        return "`" + (tableCell ? EscapePipe(text) : text) + "`";
+        return InlineCode(tableCell ? EscapePipe(text) : text);
+    }
+
+    private static string InlineCode(string text)
+    {
+        var longest = Regex.Matches(text, "`+").Cast<Match>().Select(run => run.Length).DefaultIfEmpty(0).Max();
+        var delim = new string('`', longest + 1);
+        var needsPad = text.Length > 0 && (text[0] == '`' || text[text.Length - 1] == '`'
+            || (text[0] == ' ' && text[text.Length - 1] == ' ' && text.Trim().Length > 0));
+        return needsPad ? $"{delim} {text} {delim}" : $"{delim}{text}{delim}";
     }
 
     private static void WriteCode(StringBuilder sb, string code)
