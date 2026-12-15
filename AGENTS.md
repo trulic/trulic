@@ -7,7 +7,7 @@ Trulic (Truth + Logic) is a domain-specific specification language for the busin
 - Keep revision history, rejected alternatives, and review narratives out of code comments and routine documentation.
 - State a design rule in one place and cite it elsewhere with a `<see cref="..."/>` or a probe id. The build checks a `cref`; nothing checks a test name in prose, so keep those rare and do not add a gate to check them.
 - Do not create examples for everything, prefer fewer examples with better descriptions
-- In PRs and ADRs, briefly explain trade-offs or rejected alternatives when they clarify the chosen design or a constraint.
+- In PRs, briefly explain trade-offs or rejected alternatives when they clarify the chosen design or a constraint. **Decision records** says what an ADR holds.
 - When correcting a design statement, update every surface that restates the claim in the same commit, including ADRs, `CONTEXT.md`, and `docs/language-reference.md`. Inspect summaries as well as mechanism descriptions: phrase searches miss paraphrases. Prefer citations to duplicated claims.
 - Complete examples must compile and behave as described. Clearly mark partial or intentionally failing examples. Allow simplified domain assumptions; do not require real-world completeness.
 - Complete the requested behavior, including necessary adjacent work, in the same PR. Apply the defect-handling rule under **Testing guidelines** to other findings.
@@ -18,7 +18,16 @@ Trulic (Truth + Logic) is a domain-specific specification language for the busin
 Trulic is in early development. **Breaking changes are allowed and expected.** Prefer a better model over compatibility.
 
 - **Argue from the design, not from compatibility.** "That would be a breaking change" is not a reason to prefer a worse shape. Say what the right shape is, then state the cost of moving to it as a separate number.
-- **An ADR is a record, not a lock.** `docs/adr/` says what was chosen and why at the time it was chosen. It records the why, not the how: leave class names, test names, and file layout to the code. When a better solution is viable, reopen the decision: name the ADR you contradict, say what changed, and supersede it in the same PR that changes the behaviour. The same holds for anything else already written down in `CONTEXT.md`, the spec, or a prior PR.
+- **An ADR is a record, not a lock.** `docs/adr/` says what was chosen and why at the time it was chosen. It records the why, not the how: leave class names, test names, and file layout to the code. When a better solution is viable, reopen the decision: name the ADR you contradict, say which of its constraints changed or what it missed, and supersede it in the same PR that changes the behaviour. The same holds for anything else already written down in `CONTEXT.md`, the spec, or a prior PR.
+
+## Decision records
+
+The code shows what Trulic does, not why. A `verify` block or a diagnostic pins an invariant. An ADR keeps the reason for it, so that a later change does not undo a decision by accident.
+
+- **Write an ADR when you choose between viable designs** for a language construct, a public contract, or a constraint that later changes must respect, whether the user or you made the choice. When you made it, name the assumption it rests on. Put a smaller trade-off in the PR body.
+- **Give the reasoning that the code cannot hold.** Say what prompted the decision (an issue, a defect, a measurement), the constraints, the decision, the alternatives you rejected and why, and the consequences and risks.
+- **Name the constraints that the decision depends on**, so that a later reader can check whether they still hold. When one no longer holds, reopen the decision as **An ADR is a record, not a lock** says.
+- **Find the ADR before you remove a pattern that looks unnecessary**, such as an indirection, a refusal, or a restriction. Its reason may still hold.
 
 ## Writing for people
 
