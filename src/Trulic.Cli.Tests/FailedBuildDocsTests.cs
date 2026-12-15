@@ -1,0 +1,516 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Json.Schema;
+using Trulic.Cli.Build;
+using Trulic.Cli.Commands;
+using Trulic.Compiler.Docs;
+using Xunit;
+
+namespace Trulic.Cli.Tests;
+
+/// <summary>
+/// End-to-end coverage for #939: a failed <c>trulic compile</c> refreshes every
+/// requested documentation format as a unit, keeps the nonzero exit code, shows
+/// the build failure prominently separately from per-claim verdicts, renders
+/// valid independent modules with redaction intact and claims marked not run,
+/// identifies invalid and dependency-blocked modules, and reports stale output
+/// when the folder cannot be replaced.
+/// </summary>
+[Collection("CliConsole")]
+public sealed class FailedBuildDocsTests : IDisposable
+{
+    private readonly List<string> _roots = [];
+    private static readonly JsonSchema Schema = LoadSchema();
+
+    public void Dispose()
+    {
+        foreach (var root in _roots)
+        {
+            try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private static JsonSchema LoadSchema()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir, "docs", "spec", "doc-artifact.schema.json");
+            if (File.Exists(candidate))
+                return JsonSchema.FromText(File.ReadAllText(candidate));
+            dir = Path.GetDirectoryName(dir);
+        }
+        throw new FileNotFoundException("Could not locate docs/spec/doc-artifact.schema.json.");
+    }
+
+    private static string RepoFile(params string[] parts)
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null)
+        {
+            var candidate = Path.Combine([dir, .. parts]);
+            if (File.Exists(candidate))
+                return candidate;
+            dir = Path.GetDirectoryName(dir);
+        }
+        throw new FileNotFoundException($"Could not locate {Path.Combine(parts)}.");
+    }
+
+    private static void AssertConformsToSchema(string docsJsonText)
+    {
+        var result = Schema.Evaluate(JsonNode.Parse(docsJsonText), new EvaluationOptions { OutputFormat = OutputFormat.List });
+        Assert.True(result.IsValid, "docs.json failed schema validation:\n" + string.Join("\n",
+            (result.Details ?? []).Where(d => !d.IsValid && d.Errors is not null)
+                .SelectMany(d => d.Errors!.Select(e => $"  {d.InstanceLocation} ({e.Key}): {e.Value}"))));
+    }
+
+    private string NewRoot(string config = """{ "docs": { "formats": ["markdown", "json", "html"] } }""")
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trulic-failed-docs-" + Guid.NewGuid().ToString("N"));
+        _roots.Add(root);
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "trulic.json"), config);
+        return root;
+    }
+
+    private static string[] GeneratedEntries(string root) =>
+        Directory.GetFileSystemEntries(Path.Combine(root, "docs", "generated"))
+            .Select(p => Path.GetFileName(p)!)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+    private static string ReadGenerated(string root, string name) =>
+        File.ReadAllText(Path.Combine(root, "docs", "generated", name));
+
+    [Fact]
+    public void Orders_ParseError_ReplacesAllPreviousFilesWithDiagnosticsAlone()
+    {
+        var root = NewRoot();
+        var ordersText = File.ReadAllText(RepoFile("examples", "Orders.trulic"));
+        var ordersPath = Path.Combine(root, "Orders.trulic");
+        File.WriteAllText(ordersPath, ordersText);
+
+        // First: clean passing build creates all 4 files.
+        var (passExit, passOutput) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.True(passExit == 0, passOutput);
+        Assert.Equal(["Commerce.Orders.md", "README.md", "docs.json", "index.html"], GeneratedEntries(root));
+        using (var passJson = JsonDocument.Parse(ReadGenerated(root, "docs.json")))
+            Assert.Equal("passed", passJson.RootElement.GetProperty("build").GetProperty("outcome").GetString());
+
+        // Path 1 from #939: insert `?` after `type Money:`.
+        var broken = ordersText.Replace("type Money:", "type Money: ?", StringComparison.Ordinal);
+        Assert.NotEqual(ordersText, broken);
+        File.WriteAllText(ordersPath, broken);
+
+        var (failExit, failOutput) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, failExit);
+        Assert.Contains("TRULIC1006", failOutput, StringComparison.Ordinal);
+
+        // Previous module page is gone; all requested formats are refreshed as a unit.
+        Assert.Equal(["README.md", "docs.json", "index.html"], GeneratedEntries(root));
+
+        var jsonText = ReadGenerated(root, "docs.json");
+        AssertConformsToSchema(jsonText);
+        using var json = JsonDocument.Parse(jsonText);
+        Assert.Equal(DocSystem.ArtifactVersion, json.RootElement.GetProperty("version").GetString());
+        Assert.Empty(json.RootElement.GetProperty("modules").EnumerateArray());
+        var build = json.RootElement.GetProperty("build");
+        Assert.Equal("failed", build.GetProperty("outcome").GetString());
+        Assert.Contains(build.GetProperty("diagnostics").EnumerateArray(),
+            d => d.GetProperty("code").GetString() == "TRULIC1006"
+                && d.GetProperty("file").GetString() == "Orders.trulic");
+        var unavailable = Assert.Single(build.GetProperty("unavailableModules").EnumerateArray());
+        Assert.Equal("Commerce.Orders", unavailable.GetProperty("name").GetString());
+        Assert.Equal("invalid", unavailable.GetProperty("kind").GetString());
+        Assert.Equal("Orders.trulic", unavailable.GetProperty("file").GetString());
+
+        var readme = ReadGenerated(root, "README.md");
+        Assert.Contains("Build failed", readme, StringComparison.Ordinal);
+        Assert.Contains("TRULIC1006", readme, StringComparison.Ordinal);
+        Assert.Contains("Commerce.Orders", readme, StringComparison.Ordinal);
+        Assert.Contains("No valid module model is available", readme, StringComparison.Ordinal);
+        Assert.DoesNotContain("Commerce.Orders.md", readme, StringComparison.Ordinal);
+
+        var html = ReadGenerated(root, "index.html");
+        Assert.Contains("<title>Build failed — Documentation</title>", html, StringComparison.Ordinal);
+        Assert.Contains("class=\"build-banner\"", html, StringComparison.Ordinal);
+        Assert.Contains("class=\"build-alert\"", html, StringComparison.Ordinal);
+        Assert.Contains("TRULIC1006", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"m-Commerce.Orders\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"trust-report\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Orders_MissingRow_ReportsFailedBuildSeparatelyFromPassingClaims()
+    {
+        var root = NewRoot();
+        var ordersText = File.ReadAllText(RepoFile("examples", "Orders.trulic"));
+        var ordersPath = Path.Combine(root, "Orders.trulic");
+
+        // Path 2 from #939: remove only the 19.99 Pay row.
+        var without1999 = string.Join("\n", ordersText.ReplaceLineEndings("\n").Split('\n')
+            .Where(line => !line.Contains("19.99", StringComparison.Ordinal))) + "\n";
+        Assert.NotEqual(ordersText.ReplaceLineEndings("\n"), without1999);
+        File.WriteAllText(ordersPath, without1999);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC3005", output, StringComparison.Ordinal);
+        Assert.Contains("TRULIC3017", output, StringComparison.Ordinal);
+
+        Assert.Equal(["Commerce.Orders.md", "README.md", "docs.json", "index.html"], GeneratedEntries(root));
+
+        var jsonText = ReadGenerated(root, "docs.json");
+        AssertConformsToSchema(jsonText);
+        using var json = JsonDocument.Parse(jsonText);
+        var build = json.RootElement.GetProperty("build");
+        Assert.Equal("failed", build.GetProperty("outcome").GetString());
+        var codes = build.GetProperty("diagnostics").EnumerateArray()
+            .Select(d => d.GetProperty("code").GetString()!)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.Contains("TRULIC3005", codes);
+        Assert.Contains("TRULIC3017", codes);
+        Assert.All(build.GetProperty("diagnostics").EnumerateArray(),
+            d => Assert.Equal("Commerce.Orders", d.GetProperty("module").GetString()));
+
+        // Actual claim verdicts stay preserved (verified), separate from build.outcome = failed.
+        var module = Assert.Single(json.RootElement.GetProperty("modules").EnumerateArray());
+        Assert.Equal("Commerce.Orders", module.GetProperty("name").GetString());
+        Assert.Equal("verified", module.GetProperty("badge").GetString());
+
+        var readme = ReadGenerated(root, "README.md");
+        Assert.Contains("Build failed", readme, StringComparison.Ordinal);
+        Assert.Contains("TRULIC3005", readme, StringComparison.Ordinal);
+        Assert.Contains("TRULIC3017", readme, StringComparison.Ordinal);
+        Assert.Contains("_[verified]_ (**build failed**:", readme, StringComparison.Ordinal);
+
+        var page = ReadGenerated(root, "Commerce.Orders.md");
+        Assert.Contains("Build failed", page, StringComparison.Ordinal);
+        Assert.Contains("TRULIC3005", page, StringComparison.Ordinal);
+        Assert.Contains("TRULIC3017", page, StringComparison.Ordinal);
+        Assert.Contains("**Claims:** verified", page, StringComparison.Ordinal);
+
+        var html = ReadGenerated(root, "index.html");
+        Assert.Contains("class=\"build-alert\"", html, StringComparison.Ordinal);
+        Assert.Contains("TRULIC3005", html, StringComparison.Ordinal);
+        Assert.Contains("TRULIC3017", html, StringComparison.Ordinal);
+        Assert.Contains("href=\"#m-Commerce.Orders\"><span class=\"status failed\"", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MultiModule_RendersValidIndependentNeighbor_WithRedactionIntact_AndIdentifiesInvalidAndBlockedModules(bool parseError)
+    {
+        var root = NewRoot();
+        const string validCore = """
+            module Demo.Core
+
+            pure BaseValue(n: Integer): Integer
+              verify "base" {
+                (1) == 2
+              }
+            {
+              return n + 1;
+            }
+            """;
+        const string middle = """
+            module Demo.Middle
+
+            import Demo.Core
+
+            pure Step(n: Integer): Integer
+              verify "step" {
+                (1) == 3
+              }
+            {
+              return BaseValue(n) + 1;
+            }
+            """;
+        const string leaf = """
+            module Demo.Leaf
+
+            import Demo.Middle
+
+            pure Final(n: Integer): Integer
+              verify "final" {
+                (1) == 4
+              }
+            {
+              return Step(n) + 1;
+            }
+            """;
+        const string neighbor = """
+            module Demo.Neighbor
+
+            tag Secret propagates blocks [Logging]
+
+            pure Mask(pin: @Secret Integer): Integer
+              verify "mask" {
+                (998877) == 1
+              }
+            {
+              return 1;
+            }
+            """;
+
+        File.WriteAllText(Path.Combine(root, "Core.trulic"), validCore);
+        File.WriteAllText(Path.Combine(root, "Middle.trulic"), middle);
+        File.WriteAllText(Path.Combine(root, "Leaf.trulic"), leaf);
+        File.WriteAllText(Path.Combine(root, "Neighbor.trulic"), neighbor);
+
+        // Initial passing build writes all 4 module pages.
+        var (passExit, passOut) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.True(passExit == 0, passOut);
+        Assert.Equal(
+            ["Demo.Core.md", "Demo.Leaf.md", "Demo.Middle.md", "Demo.Neighbor.md", "GOVERNANCE.md", "README.md", "docs.json", "index.html"],
+            GeneratedEntries(root));
+
+        // Break Demo.Core (either parse error or semantic error).
+        var brokenCore = parseError
+            ? "module Demo.Core\n\npure BaseValue(: Integer\n"
+            : validCore.Replace("return n + 1;", "return n + unknown_symbol;", StringComparison.Ordinal);
+        File.WriteAllText(Path.Combine(root, "Core.trulic"), brokenCore);
+
+        var (failExit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, failExit);
+
+        // Unit replacement: Core, Middle, Leaf pages are removed; only valid Neighbor + Governance + Index/JSON/HTML remain.
+        Assert.Equal(
+            ["Demo.Neighbor.md", "GOVERNANCE.md", "README.md", "docs.json", "index.html"],
+            GeneratedEntries(root));
+
+        var jsonText = ReadGenerated(root, "docs.json");
+        AssertConformsToSchema(jsonText);
+        using var json = JsonDocument.Parse(jsonText);
+        var build = json.RootElement.GetProperty("build");
+        Assert.Equal("failed", build.GetProperty("outcome").GetString());
+
+        var unavailable = build.GetProperty("unavailableModules").EnumerateArray()
+            .ToDictionary(m => m.GetProperty("name").GetString()!, m => m, StringComparer.Ordinal);
+        Assert.Equal(["Demo.Core", "Demo.Leaf", "Demo.Middle"], unavailable.Keys.Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal("invalid", unavailable["Demo.Core"].GetProperty("kind").GetString());
+        Assert.Equal("blocked", unavailable["Demo.Middle"].GetProperty("kind").GetString());
+        Assert.Equal(["Demo.Core"], unavailable["Demo.Middle"].GetProperty("blockedBy").EnumerateArray().Select(s => s.GetString()!).ToArray());
+        Assert.Equal("blocked", unavailable["Demo.Leaf"].GetProperty("kind").GetString());
+        Assert.Equal(["Demo.Middle"], unavailable["Demo.Leaf"].GetProperty("blockedBy").EnumerateArray().Select(s => s.GetString()!).ToArray());
+
+        // Valid independent neighbor is rendered, with claims marked notRun (never verified) and redaction intact.
+        var renderedModule = Assert.Single(json.RootElement.GetProperty("modules").EnumerateArray());
+        Assert.Equal("Demo.Neighbor", renderedModule.GetProperty("name").GetString());
+        Assert.False(renderedModule.TryGetProperty("badge", out _));
+        var claimResult = renderedModule.GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("result").GetProperty("kind").GetString();
+        Assert.Equal("notRun", claimResult);
+
+        foreach (var file in GeneratedEntries(root))
+            Assert.DoesNotContain("998877", ReadGenerated(root, file), StringComparison.Ordinal);
+
+        var readme = ReadGenerated(root, "README.md");
+        Assert.Contains("Build failed", readme, StringComparison.Ordinal);
+        Assert.Contains("`Demo.Core`", readme, StringComparison.Ordinal);
+        Assert.Contains("`Demo.Middle` (`Middle.trulic`) — blocked by `Demo.Core`", readme, StringComparison.Ordinal);
+        Assert.Contains("`Demo.Leaf` (`Leaf.trulic`) — blocked by `Demo.Middle`", readme, StringComparison.Ordinal);
+        Assert.Contains("Claims did not run in this attempt.", readme, StringComparison.Ordinal);
+
+        var neighborPage = ReadGenerated(root, "Demo.Neighbor.md");
+        Assert.Contains("Build failed", neighborPage, StringComparison.Ordinal);
+        Assert.Contains("_[not run]_", neighborPage, StringComparison.Ordinal);
+        Assert.Contains("[redacted]", neighborPage, StringComparison.Ordinal);
+        Assert.DoesNotContain("_[verified]_", neighborPage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FailedBuild_RedactsProtectedValuesInDiagnosticsAndPreservesNoResultVerdicts()
+    {
+        var root = NewRoot();
+        const string source = """
+            module Demo.RedactedFail
+
+            tag Secret propagates blocks [Logging]
+
+            pure Gate(pin: @Secret Integer): Boolean
+              verify "partial" {
+                (555999) == false
+              }
+            {
+              if (pin > 8765432) {
+                return true;
+              }
+              return false;
+            }
+
+            pure Pending(n: Integer): Integer
+              verify "pending" {
+              }
+              verify "ok" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """;
+        File.WriteAllText(Path.Combine(root, "Redacted.trulic"), source);
+
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, exit);
+
+        // Neither the @Secret row input nor a witness for the @Secret parameter may appear in any doc format.
+        foreach (var file in GeneratedEntries(root))
+        {
+            var text = ReadGenerated(root, file);
+            Assert.DoesNotContain("555999", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("8765433", text, StringComparison.Ordinal);
+        }
+
+        var jsonText = ReadGenerated(root, "docs.json");
+        AssertConformsToSchema(jsonText);
+        using var json = JsonDocument.Parse(jsonText);
+        var build = json.RootElement.GetProperty("build");
+        Assert.Equal("failed", build.GetProperty("outcome").GetString());
+        Assert.Contains(build.GetProperty("diagnostics").EnumerateArray(),
+            d => d.GetProperty("code").GetString() == "TRULIC3005" && d.GetProperty("message").GetString() == "[redacted]");
+        Assert.Contains(build.GetProperty("diagnostics").EnumerateArray(),
+            d => d.GetProperty("code").GetString() == "TRULIC3017" && d.GetProperty("message").GetString() == "[redacted]");
+
+        // Pending's empty verify block preserves `noResult` (never replaced with `verified`),
+        // and the module rollup folds verified + unanswered to `unverified` (#930, #940).
+        var module = Assert.Single(json.RootElement.GetProperty("modules").EnumerateArray());
+        Assert.Equal("unverified", module.GetProperty("badge").GetString());
+        var pending = module.GetProperty("functions").EnumerateArray().Single(f => f.GetProperty("name").GetString() == "Pending");
+        Assert.Equal("noResult", pending.GetProperty("verifications")[0].GetProperty("result").GetProperty("kind").GetString());
+    }
+
+    [Fact]
+    public void NoModuleHeader_ParseFailure_ShowsDiagnosticsAloneByRelativeFilePath()
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Broken.trulic"), "? not a module\n");
+
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, exit);
+        Assert.Equal(["README.md", "docs.json", "index.html"], GeneratedEntries(root));
+
+        var jsonText = ReadGenerated(root, "docs.json");
+        AssertConformsToSchema(jsonText);
+        using var json = JsonDocument.Parse(jsonText);
+        Assert.Empty(json.RootElement.GetProperty("modules").EnumerateArray());
+        var unavailable = Assert.Single(json.RootElement.GetProperty("build").GetProperty("unavailableModules").EnumerateArray());
+        Assert.Equal("Broken.trulic", unavailable.GetProperty("name").GetString());
+        Assert.Equal("invalid", unavailable.GetProperty("kind").GetString());
+    }
+
+    [Fact]
+    public void FailedBuild_WhenOutputCannotBeReplaced_ReportsWriteFailureAndMarksPreviousOutputStale()
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "M.trulic"), """
+            module Demo.Stale
+
+            pure Ok(n: Integer): Integer
+              verify "ok" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """);
+
+        var (passExit, passOut) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.True(passExit == 0, passOut);
+        var generated = Path.Combine(root, "docs", "generated");
+        var previousReadme = File.ReadAllText(Path.Combine(generated, "README.md"));
+
+        // Break the file and fail the swap so the old passing docs cannot be replaced.
+        File.WriteAllText(Path.Combine(root, "M.trulic"), "module Demo.Stale\n\npure Ok(: Integer\n");
+        using (DocsOutput.Override(new DocsOutputHooks(MoveStaging: (_, _) => throw new IOException("folder is locked"))))
+        {
+            var (failExit, failOutput) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+            Assert.Equal(1, failExit);
+            var joined = System.Text.RegularExpressions.Regex.Replace(failOutput, @"\s+", " ");
+            Assert.Contains($"Error: could not write the docs into {generated}: folder is locked.", joined, StringComparison.Ordinal);
+            Assert.Contains("The previous docs in this folder were not replaced and are stale.", joined, StringComparison.Ordinal);
+            Assert.Equal(previousReadme, File.ReadAllText(Path.Combine(generated, "README.md")));
+        }
+    }
+
+    [Fact]
+    public void ExecutionAbort_MissingExternImpl_MarksExternInvalid_BlocksDependent_AndRendersNeighbor()
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Ext.trulic"), """
+            extern module Demo.Ext impl "Ext.impl.cs"
+
+            union ExtKind {
+              Fast
+              Slow
+            }
+
+            public extern Run(x: Integer): Integer
+              because "host implementation"
+              verify "runs" {
+                (1) == 1
+              }
+            """);
+        File.WriteAllText(Path.Combine(root, "Consumer.trulic"), """
+            module Demo.Consumer
+
+            import Demo.Ext
+
+            pure IsFast(kind: ExtKind): Boolean
+              verify "fast" {
+                (ExtKind.Fast) == true
+                (ExtKind.Slow) == false
+              }
+            {
+              return match kind {
+                Fast => true
+                Slow => false
+              };
+            }
+            """);
+        File.WriteAllText(Path.Combine(root, "App.trulic"), """
+            module Demo.App
+
+            pure Double(x: Integer): Integer
+              verify "doubles" {
+                (2) == 4
+              }
+            {
+              return x * 2;
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC3012", output, StringComparison.Ordinal);
+
+        Assert.Equal(["Demo.App.md", "README.md", "docs.json", "index.html"], GeneratedEntries(root));
+
+        var jsonText = ReadGenerated(root, "docs.json");
+        AssertConformsToSchema(jsonText);
+        using var json = JsonDocument.Parse(jsonText);
+        var build = json.RootElement.GetProperty("build");
+        Assert.Equal("failed", build.GetProperty("outcome").GetString());
+
+        var unavailable = build.GetProperty("unavailableModules").EnumerateArray()
+            .ToDictionary(m => m.GetProperty("name").GetString()!, m => m, StringComparer.Ordinal);
+        Assert.Equal(["Demo.Consumer", "Demo.Ext"], unavailable.Keys.Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal("invalid", unavailable["Demo.Ext"].GetProperty("kind").GetString());
+        Assert.Equal("Ext.trulic", unavailable["Demo.Ext"].GetProperty("file").GetString());
+        Assert.Equal("blocked", unavailable["Demo.Consumer"].GetProperty("kind").GetString());
+        Assert.Equal(["Demo.Ext"], unavailable["Demo.Consumer"].GetProperty("blockedBy").EnumerateArray().Select(s => s.GetString()!).ToArray());
+
+        var diag = Assert.Single(build.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("TRULIC3012", diag.GetProperty("code").GetString());
+        Assert.Equal("Demo.Ext", diag.GetProperty("module").GetString());
+        Assert.Equal("Ext.trulic", diag.GetProperty("file").GetString());
+
+        var rendered = Assert.Single(json.RootElement.GetProperty("modules").EnumerateArray());
+        Assert.Equal("Demo.App", rendered.GetProperty("name").GetString());
+        Assert.Equal("notRun", rendered.GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("result").GetProperty("kind").GetString());
+    }
+}

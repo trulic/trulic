@@ -9,7 +9,10 @@ public static partial class DocSystemBuilder
     /// <summary>The docs of a workspace (ADR-0050): every member's modules as the member's own build rendered them,
     /// each with the member that declares it, and the links one member's modules make to another's. A module name
     /// is unique in a workspace, so a module keys its links.</summary>
-    public static DocSystem Merge(IReadOnlyList<DocMemberBuild> members, IReadOnlyDictionary<string, string> trackers)
+    public static DocSystem Merge(
+        IReadOnlyList<DocMemberBuild> members,
+        IReadOnlyDictionary<string, string> trackers,
+        DocBuildStatus? buildStatus = null)
     {
         if (members is null) throw new ArgumentNullException(nameof(members));
         var inbound = members.SelectMany(member => member.Build.Linked).ToLookup(module => module.Name, StringComparer.Ordinal);
@@ -60,7 +63,10 @@ public static partial class DocSystemBuilder
                         [.. group.SelectMany(t => t.AppliedTo).Distinct().OrderBy(a => a.Module, StringComparer.Ordinal)],
                         [.. group.SelectMany(t => t.PropagatesThrough).Distinct(StringComparer.Ordinal)])),
             ],
-            trackers);
+            trackers)
+        {
+            Build = buildStatus,
+        };
     }
 
     private static List<string> Sorted(IEnumerable<string> names) =>

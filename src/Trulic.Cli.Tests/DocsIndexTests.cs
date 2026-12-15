@@ -182,7 +182,7 @@ public sealed class DocsIndexTests : IDisposable
         Assert.Equal(0, Build(input));
         var first = Directory.GetFiles(output).Order(StringComparer.Ordinal).ToDictionary(p => Path.GetFileName(p)!, File.ReadAllText);
         using var json = JsonDocument.Parse(first["docs.json"]);
-        Assert.Equal("0.44", json.RootElement.GetProperty("version").GetString());
+        Assert.Equal(Trulic.Compiler.Docs.DocSystem.ArtifactVersion, json.RootElement.GetProperty("version").GetString());
         Assert.Equal(["Links.Right:function:Item:Links.Use", "Links.Right:function:Leaf:Links.Use", "Links.Right:shape:Item:Links.Use"],
             json.RootElement.GetProperty("referenceIndex").EnumerateArray().Select(e =>
                 e.GetProperty("module").GetString() + ":" + e.GetProperty("kind").GetString() + ":" + e.GetProperty("name").GetString() + ":" + string.Join(',', e.GetProperty("referencedBy").EnumerateArray().Select(n => n.GetString()))));
@@ -225,7 +225,7 @@ public sealed class DocsIndexTests : IDisposable
     }
 
     [Fact]
-    public void AmbiguousTypes_AbortBeforeDocs_AndPreserveExistingFiles()
+    public void AmbiguousTypes_RefreshFailedDocs_RenderValidModules_AndMarkInvalidUnavailable()
     {
         var (input, output) = WorkspaceWith("""{ "docs": { "formats": ["markdown", "json", "html"] } }""",
             "module Links.Left\nshape Item { V: Integer }",
@@ -233,9 +233,32 @@ public sealed class DocsIndexTests : IDisposable
             "module Links.Use\nimport Links.Left\nimport Links.Right\nshape Box { Value: Item }");
         Directory.CreateDirectory(output);
         File.WriteAllText(Path.Combine(output, "docs.json"), "existing docs");
+        File.WriteAllText(Path.Combine(output, "Links.Use.md"), "stale page");
+
         Assert.Equal(1, Build(input));
-        Assert.Equal(["docs.json"], Directory.GetFiles(output).Select(Path.GetFileName));
-        Assert.Equal("existing docs", File.ReadAllText(Path.Combine(output, "docs.json")));
+
+        var files = Directory.GetFiles(output).Select(p => Path.GetFileName(p)!).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(["Links.Left.md", "Links.Right.md", "README.md", "docs.json", "index.html"], files);
+
+        using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
+        var build = json.RootElement.GetProperty("build");
+        Assert.Equal("failed", build.GetProperty("outcome").GetString());
+        Assert.Equal(["Links.Use"], build.GetProperty("unavailableModules").EnumerateArray().Select(m => m.GetProperty("name").GetString()!).ToArray());
+        Assert.Equal("invalid", build.GetProperty("unavailableModules")[0].GetProperty("kind").GetString());
+        Assert.Contains(build.GetProperty("diagnostics").EnumerateArray(), d => d.GetProperty("code").GetString() == "TRULIC2082");
+        Assert.Equal(["Links.Left", "Links.Right"], json.RootElement.GetProperty("modules").EnumerateArray().Select(m => m.GetProperty("name").GetString()!).ToArray());
+
+        var readme = File.ReadAllText(Path.Combine(output, "README.md"));
+        Assert.Contains("Build failed", readme, StringComparison.Ordinal);
+        Assert.Contains("Links.Use", readme, StringComparison.Ordinal);
+        Assert.Contains("TRULIC2082", readme, StringComparison.Ordinal);
+        Assert.Contains("Links.Left.md", readme, StringComparison.Ordinal);
+        Assert.Contains("Links.Right.md", readme, StringComparison.Ordinal);
+
+        var html = File.ReadAllText(Path.Combine(output, "index.html"));
+        Assert.Contains("Build failed", html, StringComparison.Ordinal);
+        Assert.Contains("Links.Use", html, StringComparison.Ordinal);
+        Assert.Contains("TRULIC2082", html, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -12,13 +12,25 @@ using Trulic.Verification.Mutation;
 
 namespace Trulic.Cli.Build;
 
-/// <summary>One member's part of a workspace compile: its project, its run, its measured mutation evidence and
-/// its coverage.</summary>
+/// <summary>One member's part of a workspace compile: its project, its run, its measured mutation evidence,
+/// its coverage and its build status.</summary>
 internal sealed record WorkspaceMemberRun(
     TrulicRoot Project,
     VerifyRun Run,
     IReadOnlyDictionary<string, MutationRatchet.Entry>? Evidence,
-    IReadOnlyList<FunctionCoverage>? Coverage);
+    IReadOnlyList<FunctionCoverage>? Coverage,
+    DocBuildStatus? BuildStatus = null);
+
+/// <summary>One workspace-level diagnostic finding, carrying structured duplicate-module identity for TRULIC2060.</summary>
+internal sealed record WorkspaceFinding(Diagnostic Diagnostic, string? SourceFile, string? DuplicateModule = null);
+
+/// <summary>One workspace member's contribution to the workspace docs: either a completed run, a partial failed
+/// build, or a config-aborted member.</summary>
+internal sealed record WorkspaceMemberDocsInput(
+    TrulicRoot Project,
+    WorkspaceMemberRun? Run,
+    PartialProjectDocs? Partial,
+    DocBuildStatus? ConfigAbortStatus);
 
 internal sealed record DocsWritten(string OutputDirectory, int Artifacts, int Errors, bool Replaced);
 
@@ -58,21 +70,33 @@ internal static class DocsOutput
         IReadOnlyDictionary<string, MutationRatchet.Entry>? evidence,
         CancellationToken cancellationToken,
         IReadOnlyList<FunctionCoverage>? precomputedCoverage = null,
-        DocsOutputHooks? hooks = null)
+        DocsOutputHooks? hooks = null,
+        DocBuildStatus? buildStatus = null)
     {
         var errors = 0;
         var build = BuildDocs(
             system.Directory, system.Config, run, verified, evidence, precomputedCoverage,
             run.ReferenceModules.Count == 0 ? null : run.OwnModules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal),
-            linkable: null, ref errors);
+            linkable: null, buildStatus, ref errors);
         return Write(system.Directory, system.Config.Docs, build.System, errors, hooks, cancellationToken);
     }
+
+    public static DocsWritten WriteSystem(
+        string directory,
+        DocsConfig formats,
+        DocSystem docs,
+        int errors,
+        CancellationToken cancellationToken,
+        DocsOutputHooks? hooks = null) =>
+        Write(directory, formats, docs, errors, hooks, cancellationToken);
 
     /// <summary>The docs of a workspace (ADR-0050): each member's docs as its own compile builds them, under its
     /// own settings, merged into one artifact under the workspace folder with the links between members.</summary>
     public static DocsWritten WriteWorkspace(
         TrulicRoot workspace,
-        IReadOnlyList<WorkspaceMemberRun> members,
+        IReadOnlyList<WorkspaceMemberDocsInput> members,
+        IReadOnlyList<WorkspaceFinding> workspaceErrors,
+        int proofErrors,
         bool verified,
         CancellationToken cancellationToken)
     {
@@ -82,25 +106,199 @@ internal static class DocsOutput
             members.SelectMany(m => m.Project.Sources).Select(ProjectFolders.Canonical), ProjectFolders.Comparer);
         var builds = new List<DocMemberBuild>();
         var trackers = new Dictionary<string, string>(StringComparer.Ordinal);
+        var conflictingTrackers = new HashSet<string>(StringComparer.Ordinal);
+        var statuses = new List<DocBuildStatus>();
+        var allReasons = new List<string>();
+        var allDiagnostics = new List<DocBuildDiagnostic>();
+        var allUnavailable = new List<DocUnavailableModule>();
+        var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        var moduleProjects = new Dictionary<string, string>(StringComparer.Ordinal);
+
         foreach (var member in members)
         {
             var folder = Path.GetRelativePath(workspace.Directory, member.Project.Directory).Replace('\\', '/');
-            var run = member.Run;
-            var linkable = new HashSet<string>(StringComparer.Ordinal);
-            for (var i = 0; i < run.Modules.Count && i < run.ModulePaths.Count; i++)
-                if (memberSources.Contains(ProjectFolders.Canonical(run.ModulePaths[i])))
-                    linkable.Add(run.Modules[i].Name);
-            var build = BuildDocs(
-                workspace.Directory, member.Project.Config, run, verified, member.Evidence, member.Coverage,
-                run.OwnModules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal), linkable, ref errors);
-            builds.Add(new DocMemberBuild(folder, build));
-
-            // The compile checked that the members agree on each prefix (TRULIC4021).
             foreach (var (prefix, url) in member.Project.Config.Trackers)
-                trackers.TryAdd(prefix, url);
+            {
+                if (trackers.TryGetValue(prefix, out var existing) && existing != url)
+                    conflictingTrackers.Add(prefix);
+                else
+                    trackers[prefix] = url;
+            }
+
+            if (member.Run is { } completed)
+            {
+                var run = completed.Run;
+                var linkable = new HashSet<string>(StringComparer.Ordinal);
+                for (var i = 0; i < run.Modules.Count && i < run.ModulePaths.Count; i++)
+                {
+                    if (memberSources.Contains(ProjectFolders.Canonical(run.ModulePaths[i])))
+                        linkable.Add(run.Modules[i].Name);
+                    if (!run.ReferenceModules.Contains(run.Modules[i].Name))
+                    {
+                        moduleFiles.TryAdd(run.Modules[i].Name,
+                            Path.GetRelativePath(workspace.Directory, run.ModulePaths[i]).Replace('\\', '/'));
+                        moduleProjects.TryAdd(run.Modules[i].Name, folder);
+                    }
+                }
+                var build = BuildDocs(
+                    workspace.Directory, completed.Project.Config, run, verified, completed.Evidence, completed.Coverage,
+                    run.OwnModules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal), linkable, completed.BuildStatus, ref errors);
+                builds.Add(new DocMemberBuild(folder, build));
+                if (build.System.Build is { } status)
+                    statuses.Add(status);
+            }
+            else if (member.Partial is { } partial)
+            {
+                builds.Add(new DocMemberBuild(folder, partial.Build));
+                statuses.Add(partial.Status);
+            }
+            else if (member.ConfigAbortStatus is { } configAbort)
+            {
+                statuses.Add(configAbort);
+            }
         }
 
-        var docs = DocSystemBuilder.Merge(builds, trackers);
+        foreach (var prefix in conflictingTrackers)
+            trackers.Remove(prefix);
+
+        foreach (var status in statuses)
+        {
+            if (status.Outcome == DocBuildOutcome.Failed)
+            {
+                allReasons.AddRange(status.Reasons);
+                allDiagnostics.AddRange(status.Diagnostics);
+                allUnavailable.AddRange(status.UnavailableModules);
+            }
+        }
+
+        var duplicateModuleNames = new HashSet<string>(StringComparer.Ordinal);
+        if (workspaceErrors.Count > 0)
+        {
+            var redaction = new DocDiagnosticRedaction([]);
+            allReasons.Add("workspace errors");
+            foreach (var finding in workspaceErrors)
+            {
+                allDiagnostics.Add(redaction.ToDocDiagnostic(finding.Diagnostic, moduleName: null, finding.SourceFile));
+                if (finding.DuplicateModule is { Length: > 0 } duplicate)
+                    duplicateModuleNames.Add(duplicate);
+            }
+        }
+
+        if (proofErrors > 0)
+            allReasons.Add("proof artifact check failed");
+
+        // Exclude modules that collide across workspace members (TRULIC2060) and any modules that import them.
+        if (duplicateModuleNames.Count > 0)
+        {
+            var excluded = new HashSet<string>(duplicateModuleNames, StringComparer.Ordinal);
+            var blocked = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+            var allRendered = builds.SelectMany(b => b.Build.System.Modules.Select(m => (Project: b.Project, Module: m))).ToList();
+            foreach (var dup in duplicateModuleNames.OrderBy(n => n, StringComparer.Ordinal))
+            {
+                var matching = allRendered.Where(r => r.Module.Name == dup).ToList();
+                if (matching.Count == 0)
+                {
+                    allUnavailable.Add(new DocUnavailableModule(dup, DocUnavailableKind.Invalid, null, null, []));
+                }
+                else
+                {
+                    foreach (var m in matching)
+                    {
+                        allUnavailable.Add(new DocUnavailableModule(
+                            dup, DocUnavailableKind.Invalid,
+                            moduleFiles.GetValueOrDefault(dup), m.Project, []));
+                    }
+                }
+            }
+
+            var changed = true;
+            while (changed)
+            {
+                changed = false;
+                foreach (var (proj, mod) in allRendered)
+                {
+                    if (excluded.Contains(mod.Name))
+                        continue;
+                    var deps = mod.Imports
+                        .Select(i => i.Module)
+                        .Where(excluded.Contains)
+                        .Distinct(StringComparer.Ordinal)
+                        .OrderBy(d => d, StringComparer.Ordinal)
+                        .ToList();
+                    if (deps.Count > 0)
+                    {
+                        excluded.Add(mod.Name);
+                        blocked[mod.Name] = deps;
+                        allUnavailable.Add(new DocUnavailableModule(
+                            mod.Name, DocUnavailableKind.Blocked,
+                            moduleFiles.GetValueOrDefault(mod.Name), proj, deps));
+                        changed = true;
+                    }
+                }
+            }
+
+            builds = [.. builds.Select(b =>
+            {
+                var kept = b.Build.System.Modules.Where(m => !excluded.Contains(m.Name)).ToList();
+                var keptNames = new HashSet<string>(kept.Select(m => m.Name), StringComparer.Ordinal);
+                DocModule CleanLinks(DocModule m) => m with
+                {
+                    UsedBy = [.. m.UsedBy.Where(u => !excluded.Contains(u))],
+                    DeclarationLinks = [.. m.DeclarationLinks.Select(l => l with
+                    {
+                        UsedBy = [.. l.UsedBy.Where(u => !excluded.Contains(u))],
+                        Calls = [.. l.Calls.Where(t => !excluded.Contains(t.Module))],
+                        CalledBy = [.. l.CalledBy.Where(t => !excluded.Contains(t.Module))],
+                        Types = [.. l.Types.Select(t => t with
+                        {
+                            Parts = [.. t.Parts.Select(p => p.Target is not null && excluded.Contains(p.Target.Module) ? p with { Target = null } : p)],
+                        })],
+                    })],
+                };
+                var prunedSystem = b.Build.System with
+                {
+                    Modules = [.. kept.Select(CleanLinks)],
+                    Requirements = [.. b.Build.System.Requirements
+                        .Select(r => r with { FulfilledBy = [.. r.FulfilledBy.Where(a => keptNames.Contains(a.Module))] })
+                        .Where(r => r.FulfilledBy.Count > 0)],
+                    TagGovernance = [.. b.Build.System.TagGovernance
+                        .Select(t => t with
+                        {
+                            DeclaredIn = [.. t.DeclaredIn.Where(d => !excluded.Contains(d.Module))],
+                            AppliedTo = [.. t.AppliedTo.Where(a => keptNames.Contains(a.Module))],
+                            PropagatesThrough = [.. t.PropagatesThrough.Where(fn => keptNames.Any(n => fn.StartsWith(n + ".", StringComparison.Ordinal)))],
+                        })
+                        .Where(t => t.DeclaredIn.Count > 0 || t.AppliedTo.Count > 0)],
+                };
+                return b with
+                {
+                    Build = b.Build with
+                    {
+                        System = prunedSystem,
+                        Linked = [.. b.Build.Linked.Where(m => !excluded.Contains(m.Name)).Select(CleanLinks)],
+                    },
+                };
+            })];
+        }
+
+        var anyFailed = workspaceErrors.Count > 0
+            || proofErrors > 0
+            || errors > 0
+            || statuses.Any(s => s.Outcome == DocBuildOutcome.Failed);
+
+        var mergedStatus = anyFailed
+            ? new DocBuildStatus(
+                DocBuildOutcome.Failed,
+                [.. allReasons.Distinct(StringComparer.Ordinal)],
+                FailedBuildDocs.SortDiagnostics(allDiagnostics),
+                FailedBuildDocs.SortUnavailable(allUnavailable))
+            : DocBuildStatus.Passed;
+
+        var nonEmptyBuilds = builds.Where(b => b.Build.System.Modules.Count > 0).ToList();
+        var docs = nonEmptyBuilds.Count == 0 && anyFailed
+            ? DocSystemBuilder.FailedWithoutModel(mergedStatus, workspace.Config)
+            : DocSystemBuilder.Merge(builds, trackers, mergedStatus);
         return Write(workspace.Directory, workspace.Config.Docs, docs, errors, CurrentHooks.Value, cancellationToken);
     }
 
@@ -115,6 +313,7 @@ internal static class DocsOutput
         IReadOnlyList<FunctionCoverage>? precomputedCoverage,
         ISet<string>? documented,
         ISet<string>? linkable,
+        DocBuildStatus? buildStatus,
         ref int errors)
     {
         var modules = run.OwnModules.ToList();
@@ -151,18 +350,40 @@ internal static class DocsOutput
                         .ToDictionary(owner => owner.Target, owner => new DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()), StringComparer.Ordinal)
                     : null,
                 Evidence = evidenceReport,
+                BuildStatus = buildStatus,
             },
             documented,
             linkable);
+        var docErrorDiags = new List<AttributedDiagnostic>();
         foreach (var found in build.Diagnostics)
         {
             if (!TrulicProjectConfigLoader.TryApplyOverride(found.Diagnostic, config, out var configured))
                 continue;
-            DiagnosticOutput.WriteDiagnosticLine(
-                configured,
-                run.ModuleFiles.TryGetValue(found.Module, out var path) ? ResultOutput.Relative(directory, path) : null);
+            var relPath = run.ModuleFiles.TryGetValue(found.Module, out var path) ? ResultOutput.Relative(directory, path) : null;
+            DiagnosticOutput.WriteDiagnosticLine(configured, relPath);
             if (configured.Severity == DiagnosticSeverity.Error)
+            {
                 errors++;
+                docErrorDiags.Add(new AttributedDiagnostic(found.Module, configured, relPath));
+            }
+        }
+        if (docErrorDiags.Count > 0)
+        {
+            var redaction = new DocDiagnosticRedaction(run.Modules);
+            var converted = docErrorDiags.Select(e => redaction.ToDocDiagnostic(e.Diagnostic, e.ModuleName, e.SourceFile));
+            var baseStatus = buildStatus is { Outcome: DocBuildOutcome.Failed } existing
+                ? existing
+                : new DocBuildStatus(DocBuildOutcome.Failed, [], [], []);
+            var reasons = baseStatus.Reasons.Count > 0
+                ? baseStatus.Reasons
+                : [$"{docErrorDiags.Count} error diagnostic(s) reported"];
+            var updatedStatus = baseStatus with
+            {
+                Outcome = DocBuildOutcome.Failed,
+                Reasons = reasons,
+                Diagnostics = FailedBuildDocs.SortDiagnostics(baseStatus.Diagnostics.Concat(converted)),
+            };
+            build = build with { System = build.System with { Build = updatedStatus } };
         }
         return build;
     }
@@ -249,8 +470,11 @@ internal static class DocsOutput
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            var stale = Directory.Exists(outputDir)
+                ? " The previous docs in this folder were not replaced and are stale."
+                : "";
             AnsiConsole.MarkupLine(
-                $"[red]Error:[/] could not write the docs into {Markup.Escape(outputDir)}: {Markup.Escape(ex.Message)}");
+                $"[red]Error:[/] could not write the docs into {Markup.Escape(outputDir)}: {Markup.Escape(ex.Message.TrimEnd('.'))}.{stale}");
             errors++;
         }
         finally

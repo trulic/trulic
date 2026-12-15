@@ -211,6 +211,19 @@ internal static class DocSchema
                 When(Inside(nameof(DocExampleAssignment.Value), KindIn<DocValue>(typeof(DocValue.Redacted))),
                     then: Absent(nameof(DocExampleAssignment.InferredType))),
             ];
+        if (type == typeof(DocBuildStatus))
+            return
+            [
+                When(Is(nameof(DocBuildStatus.Outcome), DocBuildOutcome.Passed),
+                    then: Absent(nameof(DocBuildStatus.Reasons), nameof(DocBuildStatus.Diagnostics), nameof(DocBuildStatus.UnavailableModules))),
+            ];
+        if (type == typeof(DocUnavailableModule))
+            return
+            [
+                When(Is(nameof(DocUnavailableModule.Kind), DocUnavailableKind.Blocked),
+                    then: Present(nameof(DocUnavailableModule.BlockedBy)),
+                    otherwise: Absent(nameof(DocUnavailableModule.BlockedBy))),
+            ];
         return [];
     }
 

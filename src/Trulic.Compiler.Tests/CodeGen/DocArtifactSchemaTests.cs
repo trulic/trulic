@@ -560,4 +560,25 @@ public class DocArtifactSchemaTests
         var newest = File.ReadLines(changelog).First(line => line.StartsWith("## ", StringComparison.Ordinal));
         Assert.StartsWith($"## {DocSystem.ArtifactVersion} — ", newest);
     }
+
+    [Fact]
+    public void BuildStatusSchema_RejectsFailureFieldsOnPassed_AndEnforcesBlockedByOnUnavailable()
+    {
+        var schema = LoadSchema();
+        SchemaRegistry.Global.Register(schema);
+        var buildSchema = JsonSchema.FromText(
+            "{\"$ref\": \"https://trulic.dev/spec/doc-artifact.schema.json#/$defs/buildStatus\"}");
+        var unavailableSchema = JsonSchema.FromText(
+            "{\"$ref\": \"https://trulic.dev/spec/doc-artifact.schema.json#/$defs/unavailableModule\"}");
+
+        Assert.True(buildSchema.Evaluate(JsonNode.Parse("""{"outcome":"passed"}""")).IsValid);
+        Assert.False(buildSchema.Evaluate(JsonNode.Parse("""{"outcome":"passed","reasons":["x"]}""")).IsValid);
+        Assert.True(buildSchema.Evaluate(JsonNode.Parse("""{"outcome":"failed","reasons":["1 module(s) failed to compile"]}""")).IsValid);
+
+        Assert.True(unavailableSchema.Evaluate(JsonNode.Parse("""{"name":"Demo.Core","kind":"invalid","file":"Core.trulic"}""")).IsValid);
+        Assert.False(unavailableSchema.Evaluate(JsonNode.Parse("""{"name":"Demo.Core","kind":"invalid","blockedBy":["X"]}""")).IsValid);
+        Assert.True(unavailableSchema.Evaluate(JsonNode.Parse("""{"name":"Demo.Dep","kind":"blocked","blockedBy":["Demo.Core"]}""")).IsValid);
+        Assert.False(unavailableSchema.Evaluate(JsonNode.Parse("""{"name":"Demo.Dep","kind":"blocked"}""")).IsValid);
+        Assert.False(unavailableSchema.Evaluate(JsonNode.Parse("""{"name":"Demo.Dep","kind":"blocked","blockedBy":[]}""")).IsValid);
+    }
 }
