@@ -216,27 +216,19 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             - `n <= 100` rejects `GateError.TooBig`
 
-            **Rule:**
+            **Rule:** conditional
 
-            <details><summary>Source</summary>
-
-            ```trulic
-            {
-                if (n < 0) {
-                    return 0
-                }
-                return n
-            }
-            ```
-
-            </details>
+            | when | result | shown by |
+            |---|---|---|
+            | `n < 0` | `0` | ["below zero", row 1](Test.Docs.Through.md#/functions/Clamp/verify/1/row/1) |
+            | _otherwise_ | `n` | ["Price", row 1](Test.Docs.Through.md#/functions/Price/verify/1/row/1) |
 
             **Called by Trulic functions:** [Test.Docs.Through.Price](Test.Docs.Through.md#/declarations/function/5072696365)
 
             **Verified behaviors:**
 
             - **below zero** _[verified]_ — listed examples checked
-              - `-5` == 0
+              - <a id="/functions/Clamp/verify/1/row/1"></a>`-5` == 0
               - `500` rejects GateError.TooBig
 
             **Verified through callers:** 4 outcomes · 4 by example (1 through callers: Price "Price")
@@ -273,27 +265,19 @@ public sealed class DocsCallerCreditTests : IDisposable
             """
             ### `pure Mask`(pin: @Secret `Integer`, n: `Integer`): `Integer`
 
-            **Rule:**
+            **Rule:** conditional
 
-            <details><summary>Source</summary>
-
-            ```trulic
-            {
-                if (n > 10) {
-                    return 10
-                }
-                return n
-            }
-            ```
-
-            </details>
+            | when | result | shown by |
+            |---|---|---|
+            | `n > 10` | `10` | ["login", row 1](Test.Docs.Through.md#/functions/Login/verify/1/row/1) |
+            | _otherwise_ | `n` | ["mask", row 1](Test.Docs.Through.md#/functions/Mask/verify/1/row/1) |
 
             **Called by Trulic functions:** [Test.Docs.Through.Login](Test.Docs.Through.md#/declarations/function/4c6f67696e)
 
             **Verified behaviors:**
 
             - **mask** _[verified]_ — listed examples checked
-              - `([redacted], 5)` == 5
+              - <a id="/functions/Mask/verify/1/row/1"></a>`([redacted], 5)` == 5
 
             **Verified through callers:** 2 outcomes · 2 by example (1 through callers: Login "login")
 

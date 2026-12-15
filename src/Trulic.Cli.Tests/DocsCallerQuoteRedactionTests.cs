@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Trulic.Cli.Commands;
 using Xunit;
 
@@ -176,7 +177,7 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
         // The caller's own rows read the same, so the quote matches its page.
         foreach (var row in new[] { "`1` == [redacted]", "`2` is [redacted]", "`3` is not [redacted]", "`500` == [redacted]", "`1000` == [redacted]",
                      "`9000` rejects GateError.TooBig(4242)", "`1` is { N: [redacted], [redacted] }", "`1` == 777003", "`1` == 333004" })
-            Assert.Equal(1, Count(markdown, "  - " + row + "\n"));
+            Assert.Single(Regex.Matches(markdown, "^  - (<a id=\"[^\"]+\"></a>)?" + Regex.Escape(row) + "\n", RegexOptions.Multiline));
 
         foreach (var (name, text) in new[] { ("markdown", markdown), ("html", html), ("docs.json", json) })
             foreach (var value in Protected)

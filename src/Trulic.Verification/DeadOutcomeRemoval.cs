@@ -319,7 +319,7 @@ public static class DeadOutcomeRemoval
     /// <c>if</c> and the first statement of <paramref name="live"/>, when that statement starts a line.</summary>
     private static string Dedent(string text, SyntaxTree tree, SyntaxNode ifNode, BlockSyntax live)
     {
-        var first = live.WrittenStatements.Count > 0 ? live.WrittenStatements[0].Node : null;
+        var first = live.Statements.Count > 0 ? live.Statements[0].Node : null;
         if (first is null || first.Location.Line == live.Node.Location.Line) return text;
         return Dedent(text, tree, ifNode, first);
     }

@@ -199,7 +199,8 @@ internal sealed record BoundRounded(
     SyntaxNode Syntax, BoundType? Type, BoundExpr Operand, string Mode, int DecimalPlaces, BoundExpr? Increment)
     : BoundExpr(Syntax, Type);
 
-/// <summary>A block in a value position: its statements, then the value it ends with.</summary>
+/// <summary>A block in a value position: its statements, and a <c>Result</c> only for an expression-statement arm
+/// body or a synthesized block. A written brace block gives its value with <c>return</c>.</summary>
 internal sealed record BoundBlock(SyntaxNode Syntax, BoundType? Type, ImmutableArray<BoundStmt> Statements, BoundExpr? Result)
     : BoundExpr(Syntax, Type)
 {

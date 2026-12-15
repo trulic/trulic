@@ -18,13 +18,25 @@ internal sealed class ParseFailureException : Exception
 
 public sealed partial class Parser
 {
-    /// <summary>What a line break means where the parser is: it separates two items (the default outside a block), it is
-    /// whitespace inside a statement, or it is whitespace inside parentheses and brackets.</summary>
+    /// <summary>What a line break means where the parser is: it separates two items of a braced list (the default
+    /// outside a block), or it is whitespace, inside a statement and inside parentheses and brackets.</summary>
     private enum NewlineMode : byte
     {
-        ItemList = 0,
-        Statement = 1,
-        Delimited = 2,
+        Separator = 0,
+        Whitespace = 1,
+    }
+
+    /// <summary>Sets <see cref="_newlineMode"/> until the scope is disposed.</summary>
+    private NewlineScope Newlines(NewlineMode mode)
+    {
+        var scope = new NewlineScope(this, _newlineMode);
+        _newlineMode = mode;
+        return scope;
+    }
+
+    private readonly struct NewlineScope(Parser parser, NewlineMode saved) : IDisposable
+    {
+        public void Dispose() => parser._newlineMode = saved;
     }
 
     private readonly IReadOnlyList<Token> _tokens;
@@ -39,7 +51,7 @@ public sealed partial class Parser
 
     private bool _canFollowWithMatchGuard;
 
-    private NewlineMode _newlineMode = NewlineMode.ItemList;
+    private NewlineMode _newlineMode = NewlineMode.Separator;
 
     private int[]? _matchingDelimiters;
 
@@ -148,15 +160,9 @@ public sealed partial class Parser
 
     internal void ParseStandalonePattern()
     {
-        var saved = _newlineMode;
-        _newlineMode = NewlineMode.ItemList;
-        try
+        using (Newlines(NewlineMode.Separator))
         {
             InArmPattern(() => _ = ParseExpr());
-        }
-        finally
-        {
-            _newlineMode = saved;
         }
     }
 
@@ -393,22 +399,15 @@ public sealed partial class Parser
         return true;
     }
 
-    private bool AllowLeadingNewlineInExpr => _newlineMode is NewlineMode.Statement or NewlineMode.Delimited;
+    private bool AllowLeadingNewlineInExpr => _newlineMode == NewlineMode.Whitespace;
 
-    private Token PeekNonNewline(out int nextPos)
-    {
-        var i = _pos;
-        while (i < _tokens.Count && _tokens[i].Kind == TokenKind.Newline)
-            i++;
-        nextPos = i < _tokens.Count ? i : _tokens.Count - 1;
-        return _tokens[nextPos];
-    }
+    private Token PeekNonNewline() => NextNonNewlineToken(_pos);
 
     private bool TryAdvancePastNewlineTo(TokenKind kind)
     {
         if (Kind == kind)
             return true;
-        if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline && PeekNonNewline(out _).Kind == kind)
+        if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline && PeekNonNewline().Kind == kind)
         {
             SkipNewlines();
             return true;
@@ -422,7 +421,7 @@ public sealed partial class Parser
             return true;
         if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline)
         {
-            var nextKind = PeekNonNewline(out _).Kind;
+            var nextKind = PeekNonNewline().Kind;
             if (nextKind == a || nextKind == b)
             {
                 SkipNewlines();
@@ -437,7 +436,7 @@ public sealed partial class Parser
         if (Kind is TokenKind.LessEqual or TokenKind.GreaterEqual or TokenKind.LessThan or TokenKind.GreaterThan)
             return true;
         if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline
-            && PeekNonNewline(out _).Kind is TokenKind.LessEqual or TokenKind.GreaterEqual or TokenKind.LessThan or TokenKind.GreaterThan)
+            && PeekNonNewline().Kind is TokenKind.LessEqual or TokenKind.GreaterEqual or TokenKind.LessThan or TokenKind.GreaterThan)
         {
             SkipNewlines();
             return true;
@@ -450,7 +449,7 @@ public sealed partial class Parser
         if (Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.LParen)
             return true;
         if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline
-            && PeekNonNewline(out _).Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.LParen)
+            && PeekNonNewline().Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.LParen)
         {
             SkipNewlines();
             return true;
@@ -487,11 +486,25 @@ public sealed partial class Parser
                 Advance();
                 SkipNewlines();
             }
+            else if (ContinuesAnExpressionOnly(Kind))
+            {
+                throw Error(
+                    $"a line break ends the item above, so this line cannot start with `{Current.Value}`",
+                    Current,
+                    label: "an item cannot start here",
+                    help: $"in an item list, end the line above with `{Current.Value}`, or put the value in parentheses");
+            }
             return true;
         }
 
         return false;
     }
+
+    /// <summary>A token that can continue an expression but cannot start an item of a braced list. A relational
+    /// operator is absent because it starts a comparison pattern.</summary>
+    private static bool ContinuesAnExpressionOnly(TokenKind kind) => kind is TokenKind.Dot or TokenKind.Question
+        or TokenKind.Plus or TokenKind.Star or TokenKind.Slash or TokenKind.EqualEqual or TokenKind.NotEqual
+        or TokenKind.AndAnd or TokenKind.OrOr;
 
     private ParseFailureException Error(
         string message,

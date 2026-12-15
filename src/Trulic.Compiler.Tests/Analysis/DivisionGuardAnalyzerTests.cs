@@ -218,6 +218,39 @@ public class DivisionGuardAnalyzerTests
     }
 
     [Fact]
+    public void EarlyReturnGuard_ThroughAStatementMatch_EstablishesNonZero_OnlyWhenEveryArmLeaves()
+    {
+        var diags = Analyze("""
+            module Test.Div
+            pure Leaves(a: Integer, b: Integer, k: Integer): Rational
+              rejects MathError
+            {
+              if (b == 0) {
+                match k {
+                  1 => return 1
+                  _ => { reject MathError.DivideByZero }
+                }
+              }
+              return a / b
+            }
+            pure FallsThrough(a: Integer, b: Integer, k: Integer): Rational
+              rejects MathError
+            {
+              if (b == 0) {
+                match k {
+                  1 => return 1
+                  _ => { let c = a }
+                }
+              }
+              return a / b
+            }
+            """);
+
+        var diag = Assert.Single(diags);
+        Assert.Equal((22, 14), (diag.Location.Line, diag.Location.Column));
+    }
+
+    [Fact]
     public void GuardThatFallsThrough_DoesNotEstablishNonZero()
     {
         // A guard whose then-block only binds a value or is empty does not diverge,
@@ -1335,22 +1368,25 @@ public class DivisionGuardAnalyzerTests
             { return a / b }
             """)).Help;
 
-        Assert.NotNull(help);
-        Assert.Contains("check b != 0", help);
-        Assert.Contains("if b == 0 {", help);
-        Assert.Contains("block-bodied match arm", help);
-        Assert.Contains("if (b != 0)", help);
-        Assert.Contains("b != 0 && ", help);
         // The short-circuit spelling is offered under its condition, not
         // absolutely — it is unwritable where the position is not Boolean.
-        Assert.Contains("where the position holds a `Boolean`", help);
+        Assert.Equal(
+            "guard it with a precondition such as `check b != 0 rejects MathError.DivideByZero`, "
+            + "or an early return `if (b == 0) { reject MathError.DivideByZero }` before dividing — "
+            + "a block-bodied match arm takes that early return as well; "
+            + "where no statement reaches the division — a lambda body, a decision-table row, an "
+            + "expression-bodied match arm — write the guard into the expression, as "
+            + "`b != 0 ? <the division> : <a fallback>`, or, where the position holds a "
+            + "`Boolean`, as `b != 0 && <a comparison over the division>`; "
+            + "the rejection carries a variant of your own domain error, and a non-zero literal divisor needs no guard",
+            help);
     }
 
     /// <summary>
     /// The control for the condition the help text attaches to the
     /// short-circuit remedy. The rewrite makes the position's value a
     /// `Boolean`, so a `Decimal` arm refuses it with `TRULIC2115` — which is
-    /// why the help offers the `if` expression as the universal spelling and
+    /// why the help offers the `?:` conditional as the universal spelling and
     /// this one only where the position is Boolean. Without this row the help
     /// could drop the condition and every division test would stay green.
     /// </summary>

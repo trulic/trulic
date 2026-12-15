@@ -73,20 +73,17 @@ public sealed class IfStatementSyntax : StatementSyntax
 /// <summary><c>{ statements }</c>.</summary>
 public sealed class BlockSyntax : SyntaxView
 {
-    private IReadOnlyList<SyntaxView>? _writtenStatements;
+    private IReadOnlyList<SyntaxView>? _statements;
 
     internal BlockSyntax(SyntaxNode node) : base(node) { }
 
-    /// <summary>The statements in this block.</summary>
-    public IReadOnlyList<SyntaxView> Statements => WrittenStatements;
-
     /// <summary>Every statement as written.</summary>
-    public IReadOnlyList<SyntaxView> WrittenStatements
+    public IReadOnlyList<SyntaxView> Statements
     {
         get
         {
-            if (_writtenStatements is not null)
-                return _writtenStatements;
+            if (_statements is not null)
+                return _statements;
             var children = Node.ChildrenArray;
             List<SyntaxView>? list = null;
             for (var i = 0; i < children.Length; i++)
@@ -97,7 +94,7 @@ public sealed class BlockSyntax : SyntaxView
                     list.Add(stmt);
                 }
             }
-            return _writtenStatements = list is null ? [] : list;
+            return _statements = list is null ? [] : list;
         }
     }
 }

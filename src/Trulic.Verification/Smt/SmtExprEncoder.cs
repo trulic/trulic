@@ -1142,7 +1142,7 @@ internal sealed class SmtExprEncoder
     }
 
     public Expr Ite(
-        BoolExpr cond, Expr thenBranch, Expr elseBranch, string yields = "an `if` yields")
+        BoolExpr cond, Expr thenBranch, Expr elseBranch, string yields = "a `? :` conditional yields")
     {
         if (!SortsMeet(thenBranch, elseBranch))
         {

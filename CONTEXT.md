@@ -116,7 +116,7 @@ A free-text block at the module level that captures high-level business context.
 _Avoid_: docstring, header comment.
 
 **Statement block**:
-The `{ … }` of a function body, a block lambda, an `if` branch or a `match` arm block. Each statement starts with `let`, `return`, `reject`, `emit`, `if` or `match`; a line break inside a statement is whitespace, and `;` is optional. A block has no implicit value: it gives one with `return` ([ADR-0056](docs/adr/0056-statement-and-item-list-separators.md)).
+The `{ … }` of a function body, an `if` branch or a `match` arm block. Each statement starts with `let`, `return`, `reject`, `emit`, `if` or `match`; a line break inside a statement is whitespace, and `;` is optional. A block has no implicit value: it gives one with `return` ([ADR-0056](docs/adr/0056-statement-and-item-list-separators.md)).
 _Avoid_: body expression, trailing expression.
 
 **Item list**:

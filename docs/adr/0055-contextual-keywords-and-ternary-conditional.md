@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted (the `if` expression superseded in part by ADR-0056)
 date: 2026-12-15
 ---
 

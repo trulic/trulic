@@ -822,7 +822,7 @@ union TrialStatus { Active, Expired, Cancelled }
 
 pure TrialShouldExpire(trial: Trial, now: Instant): Boolean {
   return trial.Status == TrialStatus.Active
-      && now >= trial.ActivatedAt + 30.days;
+      && now >= trial.ActivatedAt + 30.days
 }
 
 pure ExpireTrial(trial: Trial): Trial
@@ -830,7 +830,7 @@ pure ExpireTrial(trial: Trial): Trial
   check trial.Status == TrialStatus.Active
     rejects TrialError.AlreadyExpired
 {
-  return trial with { Status: TrialStatus.Expired };
+  return trial with { Status: TrialStatus.Expired }
 }
 ```
 

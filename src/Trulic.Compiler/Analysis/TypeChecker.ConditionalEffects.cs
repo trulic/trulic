@@ -356,7 +356,7 @@ public sealed partial class TypeChecker
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.EffectfulCallInConditionalPosition,
                     $"{host} calls {effect.Description} in {position}, which runs only on some paths; "
-                    + "write the `if` or `match` as a statement, or bind the call with `let` before "
+                    + "write it as an `if` or `match` statement, or bind the call with `let` before "
                     + "the expression, which runs it on every path",
                     DiagnosticSeverity.Error,
                     call.Location));

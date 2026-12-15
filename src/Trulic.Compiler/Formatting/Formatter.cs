@@ -177,7 +177,7 @@ public static class Formatter
     /// <summary><paramref name="text"/>, a fragment in canonical layout, on one line. A line break between two
     /// statements becomes <c>; </c>, one between two items of a braced list becomes <c>, </c>, and any other
     /// becomes a space. Text that does not parse as a fragment gets a space for each line break.</summary>
-    public static string JoinLines(string text)
+    internal static string JoinLines(string text)
     {
         if (text == null) throw new System.ArgumentNullException(nameof(text));
         if (!text.Contains('\n'))

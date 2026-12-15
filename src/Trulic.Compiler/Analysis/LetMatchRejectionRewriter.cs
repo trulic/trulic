@@ -76,7 +76,7 @@ public static class LetMatchRejectionRewriter
     {
         if (view is BlockSyntax block)
         {
-            var statements = block.WrittenStatements;
+            var statements = block.Statements;
             for (var i = 0; i < statements.Count - 1; i++)
             {
                 if (statements[i] is LetStatementSyntax { TypeAnnotation: null, Value: CallExpressionSyntax }

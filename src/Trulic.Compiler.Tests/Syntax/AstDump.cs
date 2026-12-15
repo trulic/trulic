@@ -119,7 +119,6 @@ internal static class AstDump
             .Where(p => p.GetIndexParameters().Length == 0)
             .Where(p => p.Name is not ("Node" or "Kind" or "Location" or "End" or "WrittenLocation"))
             .Where(p => !IsSpanOrTokenType(p.PropertyType))
-            .Where(p => !(type == typeof(BlockSyntax) && p.Name == nameof(BlockSyntax.WrittenStatements)))
             .Where(p => !(type == typeof(EnumMemberSyntax) && p.Name == nameof(EnumMemberSyntax.WireString)))
             .OrderBy(p => p.MetadataToken);
 

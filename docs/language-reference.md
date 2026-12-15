@@ -714,7 +714,7 @@ pure CalculateDiscount(amount: Money): Money
 
 ### 2.2.5 What the Rendered Pages Add
 
-A module page opens with what a reader needs first (#1384): the module's `rationale`, whether its claims hold, then each public function in source order, before the types and records that support them. Each function states its rule above its examples: the returned expression as a formula, a returned conditional (`?:` or `if`) as a `when` / `_otherwise_` table (or fenced `when` / `_otherwise_` blocks when a part spans multiple lines), a returned `table` as a decision table, a returned `match` as its cases, and any other body as its source, collapsed. Each row of a conditional or table and each case names the verify rows that took its outcome, links to them, and says when no row took it or when only a proof or a sample reached it. An `extern` has no rule. `CommerceOrders_StatesPurposeClaimsAndFirstRuleBeforeItsDetails` pins this order.
+A module page opens with what a reader needs first (#1384): the module's `rationale`, whether its claims hold, then each public function in source order, before the types and records that support them. Each function states its rule above its examples: the returned expression as a formula, a returned `?:` conditional, or an `if` that returns one of two values, as a `when` / `_otherwise_` table (or fenced `when` / `_otherwise_` blocks when a part spans multiple lines), a returned `table` as a decision table, a returned `match` or a `match` statement as its cases, and any other body as its source, collapsed. Each row of a conditional or table and each case names the verify rows that took its outcome, links to them, and says when no row took it or when only a proof or a sample reached it. An `extern` has no rule. `CommerceOrders_StatesPurposeClaimsAndFirstRuleBeforeItsDetails` pins this order.
 
 Each module page, `docs.json` and the single HTML page carry three things no comment states, because the build derives them (#922):
 
@@ -1013,9 +1013,9 @@ timeline has one label in every zone.
 
 ```trulic ignore
 pure InDeletionWindow(at: Instant, zone: Zone): Boolean {
-  let local = at.in(zone);
+  let local = at.in(zone)
   return local.Date.DayOfWeek == DayOfWeek.Sunday
-      && local.Time >= Time("02:00:00");
+      && local.Time >= Time("02:00:00")
 }
 ```
 
@@ -4051,14 +4051,14 @@ For a complete example, see `examples/Core.trulic`.
 Trulic has two separator rules ([ADR-0056](adr/0056-statement-and-item-list-separators.md)):
 one for the statements of a block, and one for item lists.
 
-**Statements.** Each statement in a function body, a block lambda, an `if`
-branch, or a `match` arm block starts with a keyword: `let`, `return`,
+**Statements.** Each statement in a function body, an `if` branch, or a
+`match` arm block starts with a keyword: `let`, `return`,
 `reject`, `emit`, `if`, or `match`. A bare expression is not a statement, and a
 function gives its value with `return`. Inside a statement, a line break is
 whitespace, so a long expression wraps before or after an operator, `.`, `(`,
 `[`, `?`, `:`, `with`, or `rounded`. `;` is optional. Two statements on one line
-need `;` between them, and `trulic compile fix` removes each `;` that ends a
-line.
+need `;` between them. `trulic compile fix` removes each `;` that ends a
+line, and it joins a wrapped expression onto one line.
 
 ```trulic emit
 module Docs.Wrapping
@@ -4083,7 +4083,8 @@ pure Eligible(age: Integer, scores: List<Integer>): Boolean
 line break or a comma separates two items, and a trailing comma is allowed.
 Inside an item, a line break continues the item only after a trailing operator
 (`,`, `=>`, `?`, `:`, `+`, `&&`, `.`, or another binary operator). A line that
-starts with an operator, `(`, `[`, or `.` starts a new item. Inside `( … )` and
+starts with an operator, `(`, `[`, or `.` starts a new item, so a line that
+starts with `&&` or `.` is an error. Inside `( … )` and
 `[ … ]`, a line break is whitespace and commas separate the items.
 
 `trulic compile fix` keeps a braced field list on one line with commas, or puts
@@ -4892,9 +4893,9 @@ pure ProcessOrder(order: Order): Receipt
 {
   // Function returns receipt or rejects OrderError
   if (order.Items.Length == 0) {
-    reject OrderError.EmptyOrder;
+    reject OrderError.EmptyOrder
   }
-  return generateReceipt(order);
+  return generateReceipt(order)
 }
 
 // Implicit unwrapping in verifications
@@ -6161,8 +6162,8 @@ write: `forall (k: Integer)`.
 A string literal spells a scalar only where its position states the type:
 a `Date` slot, a `let start: Date = "2026-01-20"`, a verify row's input
 at a `Date` parameter. A `let` that states no type is a `String`, and a
-later use as a date does not make it one: `let start = "2026-01-20";
-return start.plusClamping(…);` is `TRULIC2111` at the member, since
+later use as a date does not make it one: `let start = "2026-01-20"`
+then `return start.plusClamping(…)` is `TRULIC2111` at the member, since
 `plusClamping` is defined on a `Date` and `start` is a `String`. Write
 `Date("2026-01-20")`, or state the `let`'s type.
 
@@ -6754,7 +6755,7 @@ must share a common type, and only the selected branch executes.
 - **Line breaks.** In a statement, `?` and `:` can start or end a line
   (§3.6.2).
 - **Living documentation.** When a function returns a conditional expression
-  directly, generated documentation renders it as a two-row `when` /
+  directly, or an `if` statement returns one of two values, generated documentation renders it as a two-row `when` /
   `_otherwise_` table (or separate `when` / `_otherwise_` sections with fenced
   `trulic` blocks when a part spans multiple lines) linked to covering
   verification rows. An inline ternary inside a larger formula renders in
@@ -6784,11 +6785,11 @@ pure StatementSign(n: Integer): Integer
     }
 {
     if (n < 0) {
-        return -1;
+        return -1
     } else if (n == 0) {
-        return 0;
+        return 0
     }
-    return 1;
+    return 1
 }
 
 pure ValueSign(n: Integer): Integer
@@ -7630,7 +7631,7 @@ union Other  { Draft, Active, Nix }
 union Status { Draft, Active }
 
 d with { S: Other.Active }   // TRULIC2099 — field S is Status-typed
-return Other.Draft;          // TRULIC2099 — the function returns Status
+return Other.Draft          // TRULIC2099 — the function returns Status
 ```
 
 A variant value only fits its own union, so the program cannot build; the mismatch is refused with `TRULIC2099` (error, non-overridable) instead of leaking a raw host conversion error over generated C#. The check covers every position that places a value against a declared type: a `with`-update field, a `return`, an annotated `let`, a construction field, a call argument against a union-typed parameter, a variant payload field (positional or named record), a transition arrow's own `with { … }` update, verification inputs (a function verify row's arguments, a transition verify row's entry arguments, and a row of facts' event list — all spliced into typed calls by the verify manifest), an `example` block's fields, and the fields of a block's `init { … }` record. A value that reaches the position through result flow — a `match` arm's result, a `?:` branch, or a `table` row's result — answers to the same rule as one placed directly, and so does an element of a typed container: the compiler coerces a list literal into its declared `List<T>` element type and `Some(x)` into its `Option<T>`, so `return [Other.Nix]` from a `List<Status>` function is refused exactly as `return Other.Nix` is (nesting unwraps one level at a time). A verify row's *expectation* side (`is` / `==` against the result) is deliberately not covered for a qualified variant: it lowers to equality and pattern helpers that compile regardless, so a foreign qualified variant there is a failing row, not a build break. An error union's variant in a plain-union position is the same refusal. The message names the variant, the union it belongs to, and the required union — and, when the required union declares a same-named variant (as `Status.Active` above), points at re-qualifying as the fix.
@@ -8155,13 +8156,13 @@ pure UpdateOrderDetails(order: Order): Order {
                   Price: 15.99
               }
           }
-      ),
+      )
       Header: order.Header with {
           Audit: order.Header.Audit with {
               UpdatedBy: "Admin"
           }
       }
-  };
+  }
 }
 ```
 
@@ -9081,11 +9082,11 @@ pure ProcessOrder(
   // Total CC = 5
 
   if (order.Items.Length == 0) {
-    reject OrderError.EmptyOrder;
+    reject OrderError.EmptyOrder
   }
 
   if (!hasStock(order, inventory)) {
-    reject OrderError.InsufficientStock;
+    reject OrderError.InsufficientStock
   }
 
   match order.Status {
@@ -10131,16 +10132,16 @@ tag Secret blocks [Logging]
 contextual LogData(msg: String): Boolean using [Logging]
 
 pure ProcessPassword(pwd: @Secret String): String {
-    LogData(pwd)  // ❌ COMPILE ERROR
-    return "processed";
+    let logged = LogData(pwd)  // ❌ COMPILE ERROR
+    return "processed"
 }
 
 // Block tag (data residency)
 tag EU_Data blocks [US_Context]
 
 pure HandleEUData(data: @EU_Data String): String {
-    ProcessInUS(data)  // ❌ COMPILE ERROR
-    return "handled";
+    let sent = ProcessInUS(data)  // ❌ COMPILE ERROR
+    return "handled"
 }
 ```
 

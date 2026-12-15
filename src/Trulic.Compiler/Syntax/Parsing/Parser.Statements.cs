@@ -7,9 +7,7 @@ public sealed partial class Parser
 
     internal void ParseBlockInternal()
     {
-        var savedMode = _newlineMode;
-        _newlineMode = NewlineMode.Statement;
-        try
+        using (Newlines(NewlineMode.Whitespace))
         {
             using var node = Node(SyntaxKind.Block);
             Expect(TokenKind.LBrace, "to open the block");
@@ -34,48 +32,55 @@ public sealed partial class Parser
 
             ExpectTerminator(TokenKind.RBrace, "to close the block");
         }
-        finally
-        {
-            _newlineMode = savedMode;
-        }
     }
 
     private void ParseBlockItem()
     {
         SkipNewlines();
 
-        switch (Kind)
+        switch (TryParseKeywordStatement(matchIsStatement: true))
         {
-            case TokenKind.If:
-                ParseIfStatement();
+            case null:
+                throw UnexpectedBlockItemError();
+            case SyntaxKind.IfStatement:
                 if (Kind == TokenKind.Semicolon)
                 {
                     Advance();
                     _cst.AbsorbTrailingToken();
                 }
                 return;
+            case { } kind:
+                ConsumeStatementTerminator(kind);
+                return;
+        }
+    }
+
+    /// <summary>Parses a statement that starts with its keyword and returns its kind, or returns null when the current
+    /// token starts none. A <c>match</c> is a statement only where <paramref name="matchIsStatement"/> says so.</summary>
+    private SyntaxKind? TryParseKeywordStatement(bool matchIsStatement)
+    {
+        switch (Kind)
+        {
+            case TokenKind.If:
+                ParseIfStatement();
+                return SyntaxKind.IfStatement;
             case TokenKind.Let:
                 ParseLetStatement();
-                ConsumeStatementTerminator(SyntaxKind.LetStatement);
-                return;
+                return SyntaxKind.LetStatement;
             case TokenKind.Return:
                 ParseReturnStatement();
-                ConsumeStatementTerminator(SyntaxKind.ReturnStatement);
-                return;
+                return SyntaxKind.ReturnStatement;
             case TokenKind.Reject:
                 ParseRejectStatement();
-                ConsumeStatementTerminator(SyntaxKind.RejectStatement);
-                return;
+                return SyntaxKind.RejectStatement;
             case TokenKind.Emit:
                 ParseEmitStatement();
-                ConsumeStatementTerminator(SyntaxKind.EmitStatement);
-                return;
-            case TokenKind.Match:
+                return SyntaxKind.EmitStatement;
+            case TokenKind.Match when matchIsStatement:
                 ParseMatchStatement();
-                ConsumeStatementTerminator(SyntaxKind.ExpressionStatement);
-                return;
+                return SyntaxKind.ExpressionStatement;
             default:
-                throw UnexpectedBlockItemError();
+                return null;
         }
     }
 
@@ -138,27 +143,8 @@ public sealed partial class Parser
 
     internal void ParseStandaloneStatement()
     {
-        switch (Kind)
-        {
-            case TokenKind.If:
-                ParseIfStatement();
-                return;
-            case TokenKind.Let:
-                ParseLetStatement();
-                return;
-            case TokenKind.Return:
-                ParseReturnStatement();
-                return;
-            case TokenKind.Reject:
-                ParseRejectStatement();
-                return;
-            case TokenKind.Emit:
-                ParseEmitStatement();
-                return;
-            default:
-                ParseExpressionStatement();
-                return;
-        }
+        if (TryParseKeywordStatement(matchIsStatement: false) is null)
+            ParseExpressionStatement();
     }
 
     private void ParseLetStatement()
@@ -181,7 +167,7 @@ public sealed partial class Parser
             _ = ParseTypeRefInternal();
         }
 
-        if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline && PeekNonNewline(out _).Kind == TokenKind.Equals)
+        if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline && PeekNonNewline().Kind == TokenKind.Equals)
             SkipNewlines();
 
         Expect(TokenKind.Equals, $"to bind a value to `{name.Value}`",
@@ -258,21 +244,15 @@ public sealed partial class Parser
 
         Expect(TokenKind.LParen, "after `if` (conditions are parenthesized)",
             help: "write the condition in parentheses: `if (condition)`");
-        var savedMode = _newlineMode;
-        _newlineMode = NewlineMode.Delimited;
-        try
+        using (Newlines(NewlineMode.Whitespace))
         {
             SkipNewlines();
             _ = ParseExpr();
             SkipNewlines();
             Expect(TokenKind.RParen, "to close the `if` condition");
         }
-        finally
-        {
-            _newlineMode = savedMode;
-        }
 
-        if (Kind == TokenKind.Newline && PeekNonNewline(out _).Kind == TokenKind.LBrace)
+        if (Kind == TokenKind.Newline && PeekNonNewline().Kind == TokenKind.LBrace)
             SkipNewlines();
         ParseBlockInternal();
 
@@ -282,7 +262,7 @@ public sealed partial class Parser
         {
             using var elseClause = Node(SyntaxKind.ElseClause);
             Advance();
-            if (Kind == TokenKind.Newline && PeekNonNewline(out _).Kind is TokenKind.LBrace or TokenKind.If)
+            if (Kind == TokenKind.Newline && PeekNonNewline().Kind is TokenKind.LBrace or TokenKind.If)
                 SkipNewlines();
             ExpectElseBranch();
             if (Kind == TokenKind.If)
