@@ -16,6 +16,8 @@ public static partial class DocSystemBuilder
         {
             { Statements.Length: 0, Result: { } trailing } => trailing,
             { Statements: [BoundReturn only], Result: null } => only.Value,
+            { Statements: [BoundExpressionStatement { Expression: var statement }], Result: null }
+                when HirBinder.Unwrap(statement) is BoundMatch match => match with { Arms = [.. match.Arms.Select(ReturnedValue)] },
             _ => null,
         };
         switch (returned is null ? null : HirBinder.Unwrap(returned))
@@ -63,6 +65,12 @@ public static partial class DocSystemBuilder
                 return new DocRule.Formula(disclosure.Result(returned!, [], ModuleScope.FormatExpression));
         }
     }
+
+    /// <summary>A statement <c>match</c> arm whose body only returns a value, with that value as its body.</summary>
+    private static BoundMatchArm ReturnedValue(BoundMatchArm arm) =>
+        HirBinder.Unwrap(arm.Body) is BoundBlock { Statements: [BoundReturn returned], Result: null }
+            ? arm with { Body = returned.Value }
+            : arm;
 
     private static DocOutcomeId Outcome(string target, SourceLocation site, BranchSiteKind kind, int ordinal) =>
         new(target, site.Line, site.Column, kind, ordinal);

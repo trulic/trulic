@@ -306,4 +306,20 @@ public class FragmentFormatTests
         };
         Assert.Equal(text, laidOut);
     }
+
+    // A documentation table cell holds one line, and the joined text must still read as the same Trulic.
+    [Theory]
+    [InlineData("{\n    emit E(1)\n    return b\n}", "{ emit E(1); return b }")]
+    [InlineData("B {\n    X: 1\n    Y: n + 1\n}", "B { X: 1, Y: n + 1 }")]
+    [InlineData("b with {\n    X: 1\n    Y: 2\n}", "b with { X: 1, Y: 2 }")]
+    [InlineData("match n {\n    1 => b\n    _ => c\n}", "match n { 1 => b, _ => c }")]
+    [InlineData("n\n    + 1", "n + 1")]
+    [InlineData("F(\n    a,\n    b\n)", "F(a, b)")]
+    public void JoinLines_SeparatesStatementsWithSemicolonsAndBracedItemsWithCommas(string text, string expected)
+    {
+        var joined = Formatter.JoinLines(text);
+
+        Assert.Equal(expected, joined);
+        Assert.Equal(Formatter.JoinLines(Formatter.FormatArmBody(joined)), joined);
+    }
 }

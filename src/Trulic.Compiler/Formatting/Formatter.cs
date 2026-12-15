@@ -174,6 +174,54 @@ public static class Formatter
         return builder.MissingComments(node.Span).Any() ? null : printed;
     }
 
+    /// <summary><paramref name="text"/>, a fragment in canonical layout, on one line. A line break between two
+    /// statements becomes <c>; </c>, one between two items of a braced list becomes <c>, </c>, and any other
+    /// becomes a space. Text that does not parse as a fragment gets a space for each line break.</summary>
+    public static string JoinLines(string text)
+    {
+        if (text == null) throw new System.ArgumentNullException(nameof(text));
+        if (!text.Contains('\n'))
+            return text;
+        foreach (var kind in (FragmentKind[])[FragmentKind.Expression, FragmentKind.ArmBody, FragmentKind.Block, FragmentKind.Pattern])
+        {
+            var host = TreeDocBuilder.FragmentHost(kind, text);
+            var tree = SyntaxTree.Parse(host);
+            if (tree.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)
+                || TreeDocBuilder.FragmentNode(tree, kind) is not { } node
+                || node.Span.Length != text.Trim().Length)
+                continue;
+            var joined = new System.Text.StringBuilder();
+            var position = node.Span.Start;
+            foreach (var newline in node.DescendantTokens().Where(t => t.Kind == TokenKind.Newline))
+            {
+                if (newline.Span.Start < position || newline.PreviousToken() is not { } before)
+                    continue;
+                var after = newline.NextToken();
+                while (after is { Kind: TokenKind.Newline })
+                    after = after.NextToken();
+                if (after is null)
+                    break;
+                joined.Append(host, position, before.Span.End - position).Append(LineSeparator(newline, before, after));
+                position = after.Span.Start;
+            }
+            return joined.Append(host, position, node.Span.End - position).ToString();
+        }
+        return System.Text.RegularExpressions.Regex.Replace(text, @"\s*\n\s*", " ");
+    }
+
+    private static string LineSeparator(SyntaxToken newline, SyntaxToken before, SyntaxToken after)
+    {
+        if (before.Kind is TokenKind.LParen or TokenKind.LBracket || after.Kind is TokenKind.RParen or TokenKind.RBracket)
+            return "";
+        if (before.Kind == TokenKind.LBrace || after.Kind == TokenKind.RBrace)
+            return " ";
+        if (newline.Parent is not { } list)
+            return " ";
+        if (list.Kind == SyntaxKind.Block)
+            return "; ";
+        return list.ChildToken(TokenKind.LBrace) is not null ? ", " : " ";
+    }
+
     internal static string DetectNewline(string source)
     {
         var i = source.IndexOf('\n');

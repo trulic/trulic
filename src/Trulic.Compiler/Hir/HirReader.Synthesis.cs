@@ -88,7 +88,7 @@ internal sealed partial class HirReader
         var unwrapped = UnwrapParens(node);
         var value = unwrapped is ExpressionStatementSyntax { Expression: { } inner } ? inner : unwrapped;
         if (value is null) return false;
-        if (value is ConditionalExpressionSyntax conditional)
+        if (value is TernaryExpressionSyntax conditional)
         {
             return conditional.ThenBranch is { } thenBranch
                 && conditional.ElseBranch is { } elseBranch
@@ -229,7 +229,7 @@ internal sealed partial class HirReader
             return ConversionLattice.CommonType(candidates, analysis) is { } common ? analysis.Relocate(common, node.Location) : null;
         }
 
-        if (node is ConditionalExpressionSyntax conditional)
+        if (node is TernaryExpressionSyntax conditional)
         {
             var results = new List<BoundType>();
             return IfResultTypes(conditional, scope, types, boundTypes, analysis, binders, results)
@@ -998,7 +998,7 @@ internal sealed partial class HirReader
     {
         var unwrapped = UnwrapParens(node);
         if (unwrapped is null) return false;
-        if (unwrapped is ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or WithExpressionSyntax
+        if (unwrapped is TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or WithExpressionSyntax
             or BinaryExpressionSyntax or UnaryExpressionSyntax or ListExpressionSyntax) return true;
         if (analysis is not null
             && unwrapped is CallExpressionSyntax { Target: { } aliasTarget }
@@ -2294,11 +2294,11 @@ internal sealed partial class HirReader
         LiteralPatternSyntax literal => SyntaxSpelling.Spell(literal),
         QualifiedNameExpressionSyntax q => string.Join(".", q.Parts),
         CasePatternSyntax c => string.Join(".", c.Parts),
-        MemberAccessExpressionSyntax m => $"{DescribeInput(m.Object)}.{m.MemberName}",
-        MemberAccessPatternSyntax m => $"{DescribeInput(m.Object)}.{m.MemberName}",
-        IndexExpressionSyntax i => $"{DescribeInput(i.Collection)}[{SyntaxSpelling.Spell(i.Index)}]",
+        MemberAccessExpressionSyntax m => $"{DescribeReceiver(m.Object)}.{m.MemberName}",
+        MemberAccessPatternSyntax m => $"{DescribeReceiver(m.Object)}.{m.MemberName}",
+        IndexExpressionSyntax i => $"{DescribeReceiver(i.Collection)}[{SyntaxSpelling.Spell(i.Index)}]",
         // A call result as written, with its arguments elided (#1110).
-        CallExpressionSyntax c => $"{DescribeInput(c.Target)}({(c.Arguments.Count == 0 ? "" : "…")})",
+        CallExpressionSyntax c => $"{DescribeReceiver(c.Target)}({(c.Arguments.Count == 0 ? "" : "…")})",
         TernaryExpressionSyntax => "… ? … : …",
         MatchExpressionSyntax => "match …",
         TableExpressionSyntax => "table (…)",
@@ -2306,6 +2306,10 @@ internal sealed partial class HirReader
     };
 
     public static string DescribeInput(SyntaxNode? input) => DescribeInput(SyntaxView.Of(input));
+
+    // A conditional receiver keeps its parentheses, so the member reads as applied to the whole conditional.
+    private static string DescribeReceiver(SyntaxView? receiver) =>
+        UnwrapParens(receiver) is TernaryExpressionSyntax ? $"({DescribeInput(receiver)})" : DescribeInput(receiver);
 
     public string? InferLetType(
         LetStatementSyntax let, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
@@ -2386,7 +2390,7 @@ internal sealed partial class HirReader
                 return null;
             case ExpressionStatementSyntax { Expression: { } expr }:
                 return ArithmeticResult(expr, baseOf);
-            case ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax:
+            case TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax:
             {
                 var results = new List<string>();
                 foreach (var leaf in ResultFlow.Leaves(node))

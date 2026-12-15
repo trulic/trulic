@@ -196,7 +196,7 @@ public class FormatterTests
 
             projection Count handles OrderEvent {
               init {
-                Total: 0,
+                Total: 0
               }
 
               when Placed(evt) {
@@ -497,7 +497,7 @@ public class FormatterTests
         var output = Fmt(
             "module M\nprojection L handles E rejects Err { init { X: 0 }\nwhen A(e) { return state } }\n");
         Assert.Equal(
-            "module M\n\nprojection L handles E rejects Err {\n  init {\n    X: 0,\n  }\n\n"
+            "module M\n\nprojection L handles E rejects Err {\n  init {\n    X: 0\n  }\n\n"
             + "  when A(e) {\n    return state\n  }\n}\n",
             output,
             StringComparer.Ordinal);
@@ -509,7 +509,7 @@ public class FormatterTests
         var output = Fmt(
             "module M\nprojection L handles E { init { X: 0 }\nwhen A(e) { return state } }\n");
         Assert.Equal(
-            "module M\n\nprojection L handles E {\n  init {\n    X: 0,\n  }\n\n"
+            "module M\n\nprojection L handles E {\n  init {\n    X: 0\n  }\n\n"
             + "  when A(e) {\n    return state\n  }\n}\n",
             output,
             StringComparer.Ordinal);

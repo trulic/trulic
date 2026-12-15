@@ -130,7 +130,7 @@ public sealed class IntrinsicCallAnalyzerTests
     [InlineData("Holder.Sample.Xs.get(0).Value.Head", "Holder.Sample.Xs.get(…).Value")]
     [InlineData("xs.map(x => x).Reverse.Head.Value.Head", "xs.map(…).Reverse.Head.Value")]
     [InlineData("Holder.Sample.Xs.map(x => x).Head.Value.Head", "Holder.Sample.Xs.map(…).Head.Value")]
-    [InlineData("(b ? xs : xs).Head.Value.Head", "… ? … : ….Head.Value")]
+    [InlineData("(b ? xs : xs).Head.Value.Head", "(… ? … : …).Head.Value")]
     public void ACallResultReceiver_IsNamedAsWrittenOnEachShape(string expression, string described)
     {
         var diagnostic = Assert.Single(ReceiverErrors($$"""
