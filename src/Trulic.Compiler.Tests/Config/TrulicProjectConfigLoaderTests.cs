@@ -1402,18 +1402,24 @@ public class TrulicProjectConfigLoaderTests
     }
 
     [Fact]
-    public void Inherit_WorkspaceLayout_InheritsWhenUnset_AndMemberOverrides()
+    public void WorkspaceWithLayout_EmitsTrulic4023_AndInheritKeepsMemberLayout()
     {
-        var (ws, wsDiags) = TrulicProjectConfigLoader.Parse("""{ "projects": ["A", "B"], "layout": "in-host" }""", "ws/trulic.json");
+        var (_, wsBadDiags) = TrulicProjectConfigLoader.Parse("""{ "projects": ["A"], "layout": "in-host" }""", "ws/trulic.json");
+        var diag = Assert.Single(wsBadDiags);
+        Assert.Equal(DiagnosticCodes.ConfigInvalidLayout, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+
+        var (ws, wsDiags) = TrulicProjectConfigLoader.Parse("""{ "projects": ["A", "B"] }""", "ws/trulic.json");
         Assert.Empty(wsDiags);
+        var syntheticInHostWs = ws with { Layout = ProjectLayout.InHost };
 
         var (memberDefault, m1Diags) = TrulicProjectConfigLoader.Parse("{}", "ws/A/trulic.json");
         Assert.Empty(m1Diags);
-        Assert.Equal(ProjectLayout.InHost, TrulicProjectConfigLoader.Inherit(ws, memberDefault).Layout);
+        Assert.Equal(ProjectLayout.Library, TrulicProjectConfigLoader.Inherit(syntheticInHostWs, memberDefault).Layout);
 
-        var (memberOverride, m2Diags) = TrulicProjectConfigLoader.Parse("""{ "layout": "library" }""", "ws/B/trulic.json");
+        var (memberInHost, m2Diags) = TrulicProjectConfigLoader.Parse("""{ "layout": "in-host" }""", "ws/B/trulic.json");
         Assert.Empty(m2Diags);
-        Assert.Equal(ProjectLayout.Library, TrulicProjectConfigLoader.Inherit(ws, memberOverride).Layout);
+        Assert.Equal(ProjectLayout.InHost, TrulicProjectConfigLoader.Inherit(ws, memberInHost).Layout);
     }
 
     [Theory]

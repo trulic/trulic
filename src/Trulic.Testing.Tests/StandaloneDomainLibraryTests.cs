@@ -9,68 +9,105 @@ namespace Trulic.Testing.Tests;
 
 /// <summary>
 /// End-to-end verification of the standalone domain library boundary (#1776, #1774, ADR-0055):
-/// - Two hosts (API + Worker) referencing one standalone Order domain library on .NET 11 / C# 15
-///   with host analyzers disabled, exercising #1765 creation, transition, and DomainRestorer rules.
-/// - External subclass rejection (CS9382) against the actual standalone domain library.
-/// - Incremental build isolation: editing a host project leaves the domain assembly unchanged.
-/// - Rule evolution: adding, renaming, and deleting a .trulic module rebuilds both hosts with zero stale types.
-/// - Declared extern module + impl file accepted by both dotnet build and trulic compile.
-/// - Undeclared C# inputs (plain, explicit Compile, linked Compile, handwritten obj/ file) and
-///   unrelated declarations inside an extern impl file (subclass, public/internal helper) refused
-///   in both Debug and Release with host analyzers off and NoWarn=TRULIC4024;TRULIC4025.
-/// - "layout": "in-host" permits host C# beside .trulic files while keeping public construction rules.
-/// - ADR-0050 project ownership, direct references (TRULIC4020), and exports preserved across standalone libraries.
-/// - Verification remains separate from ordinary Release builds (no verification manifest in Release output).
+/// multi-host Order sharing on .NET 11 / C# 15 with host analyzers off, incremental build isolation,
+/// rule evolution, CS9382 external subclassing, ADR-0050 project references and exports (TRULIC4020,
+/// TRULIC2196), undeclared C# inputs / SDK attribute tampering / InternalsVisibleTo / extra source
+/// generators (TRULIC4024), workspace members with GenerateMSBuildEditorConfigFile=false, extern impl
+/// declaration restrictions + DefineConstants parity across dotnet build and trulic compile (TRULIC4025),
+/// and "layout": "in-host" opt-out.
 /// </summary>
 [Collection(OutOfProcessBuilds.Name)]
-public sealed class StandaloneDomainLibraryTests
+public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomainLibraryTests.PackagedFeedFixture>
 {
-    [Fact]
-    public void StandaloneDomainLibrary_SharesOrderAcrossTwoHosts_AndEnforcesBoundary()
-    {
-        var repoRoot = Path.GetFullPath(DotnetCli.Recorded("TrulicRepositoryRoot"));
-        var cliAssembly = Path.GetFullPath(DotnetCli.Recorded("TrulicCliAssembly"));
-        var config = DotnetCli.Configuration;
+    private readonly PackagedFeedFixture _feed;
 
-        var workDir = Path.Combine(Path.GetTempPath(), "trulic-standalone-lib-" + Guid.NewGuid().ToString("N"));
-        var feedDir = Path.Combine(workDir, "feed");
-        var packagesDir = Path.Combine(workDir, "packages");
+    public StandaloneDomainLibraryTests(PackagedFeedFixture feed) => _feed = feed;
+
+    public sealed class PackagedFeedFixture : IDisposable
+    {
+        public string RootDir { get; }
+        public string FeedDir { get; }
+        public string PackagesDir { get; }
+        public string CliAssembly { get; }
+        public string PackageVersion { get; }
+
+        public PackagedFeedFixture()
+        {
+            var repoRoot = Path.GetFullPath(DotnetCli.Recorded("TrulicRepositoryRoot"));
+            CliAssembly = Path.GetFullPath(DotnetCli.Recorded("TrulicCliAssembly"));
+            var config = DotnetCli.Configuration;
+
+            RootDir = Path.Combine(Path.GetTempPath(), "trulic-standalone-feed-" + Guid.NewGuid().ToString("N"));
+            FeedDir = Path.Combine(RootDir, "feed");
+            PackagesDir = Path.Combine(RootDir, "packages");
+            Directory.CreateDirectory(FeedDir);
+            Directory.CreateDirectory(PackagesDir);
+
+            var runtimeProj = Path.Combine(repoRoot, "src", "Trulic.Runtime", "Trulic.Runtime.csproj");
+            var genProj = Path.Combine(repoRoot, "src", "Trulic.SourceGenerator", "Trulic.SourceGenerator.csproj");
+
+            var packRuntime = DotnetCli.Run($"pack \"{runtimeProj}\" --no-build -c {config} -o \"{FeedDir}\"", repoRoot);
+            Assert.True(packRuntime.ExitCode == 0, packRuntime.Output);
+
+            var packGen = DotnetCli.Run($"pack \"{genProj}\" --no-build -c {config} -o \"{FeedDir}\"", repoRoot);
+            Assert.True(packGen.ExitCode == 0, packGen.Output);
+
+            var genPackage = Directory.GetFiles(FeedDir, "Trulic.SourceGenerator.*.nupkg")
+                .Where(p => !p.EndsWith(".snupkg", StringComparison.OrdinalIgnoreCase))
+                .Single();
+            PackageVersion = Path.GetFileNameWithoutExtension(genPackage)["Trulic.SourceGenerator.".Length..];
+        }
+
+        public string CreateWorkDir(string prefix)
+        {
+            var dir = Path.Combine(Path.GetTempPath(), $"trulic-{prefix}-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "NuGet.Config"), $"""
+                <?xml version="1.0" encoding="utf-8"?>
+                <configuration>
+                  <config>
+                    <add key="globalPackagesFolder" value="{PackagesDir}" />
+                  </config>
+                  <packageSources>
+                    <add key="local-trulic" value="{FeedDir}" />
+                  </packageSources>
+                  <packageSourceMapping>
+                    <packageSource key="local-trulic">
+                      <package pattern="Trulic.*" />
+                    </packageSource>
+                    <packageSource key="nuget.org">
+                      <package pattern="*" />
+                    </packageSource>
+                  </packageSourceMapping>
+                </configuration>
+                """);
+            File.WriteAllText(Path.Combine(dir, "Directory.Build.props"), "<Project />\n");
+            File.WriteAllText(Path.Combine(dir, "Directory.Packages.props"), "<Project />\n");
+            return dir;
+        }
+
+        public void Dispose()
+        {
+            try { Directory.Delete(RootDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void StandaloneDomainLibrary_SharesOrderAcrossTwoHosts_HandlesRuleEvolutionAndExports()
+    {
+        var workDir = _feed.CreateWorkDir("multi-host");
         var sharedDomainDir = Path.Combine(workDir, "Shared.Domain");
         var orderDomainDir = Path.Combine(workDir, "Orders.Domain");
         var apiDir = Path.Combine(workDir, "Orders.Api");
         var workerDir = Path.Combine(workDir, "Orders.Worker");
-        var externalSharedDir = Path.Combine(workDir, "ExternalHostCode");
-
-        Directory.CreateDirectory(feedDir);
-        Directory.CreateDirectory(packagesDir);
         Directory.CreateDirectory(apiDir);
         Directory.CreateDirectory(workerDir);
-        Directory.CreateDirectory(externalSharedDir);
 
         try
         {
-            // 1. Pack Trulic.Runtime and Trulic.SourceGenerator to a local feed.
-            var runtimeProj = Path.Combine(repoRoot, "src", "Trulic.Runtime", "Trulic.Runtime.csproj");
-            var genProj = Path.Combine(repoRoot, "src", "Trulic.SourceGenerator", "Trulic.SourceGenerator.csproj");
-
-            var packRuntime = DotnetCli.Run($"pack \"{runtimeProj}\" --no-build -c {config} -o \"{feedDir}\"", repoRoot);
-            Assert.True(packRuntime.ExitCode == 0, packRuntime.Output);
-
-            var packGen = DotnetCli.Run($"pack \"{genProj}\" --no-build -c {config} -o \"{feedDir}\"", repoRoot);
-            Assert.True(packGen.ExitCode == 0, packGen.Output);
-
-            var genPackage = Directory.GetFiles(feedDir, "Trulic.SourceGenerator.*.nupkg")
-                .Where(p => !p.EndsWith(".snupkg", StringComparison.OrdinalIgnoreCase))
-                .Single();
-            var version = Path.GetFileNameWithoutExtension(genPackage)["Trulic.SourceGenerator.".Length..];
-
-            WriteIsolatedNuGetConfig(workDir, feedDir, packagesDir);
-
-            // 2. Scaffold two standalone domain libraries (`Shared.Domain` referenced by `Orders.Domain`)
-            //    to verify ADR-0050 project ownership, direct references, and exports stay intact.
-            var initShared = DotnetCli.Run($"\"{cliAssembly}\" init \"{sharedDomainDir}\" --name Shared.Domain", workDir);
-            Assert.True(initShared.ExitCode == 0, initShared.Output);
-            PinGeneratorVersion(Path.Combine(sharedDomainDir, "Shared.Domain.csproj"), version);
+            // 1. Scaffold Shared.Domain (with a public alias AND a bare library-internal extern for TRULIC2196).
+            Assert.True(DotnetCli.Run($"\"{_feed.CliAssembly}\" init \"{sharedDomainDir}\" --name Shared.Domain", workDir).ExitCode == 0);
+            PinGeneratorVersion(Path.Combine(sharedDomainDir, "Shared.Domain.csproj"), _feed.PackageVersion);
             File.Delete(Path.Combine(sharedDomainDir, "domain", "Sample.trulic"));
             File.WriteAllText(Path.Combine(sharedDomainDir, "domain", "Money.trulic"), """
                 module Shared.Money
@@ -81,15 +118,29 @@ public sealed class StandaloneDomainLibraryTests
                         (10) == 10
                         (0) rejects InvalidAmount
                     }
+                """);
+            File.WriteAllText(Path.Combine(sharedDomainDir, "domain", "Hashing.trulic"), """
+                extern module Shared.Hashing impl "Hashing.impl.cs"
 
-                private type SecretNote: String
+                public extern PublicHash(text: String): Integer
+                    because "deterministic length"
+                    verify "len" { ("abc") == 3 }
+
+                extern InternalMix(text: String): Integer
+                """);
+            File.WriteAllText(Path.Combine(sharedDomainDir, "domain", "Hashing.impl.cs"), """
+                namespace Shared.Hashing;
+                public static partial class HashingFunctions
+                {
+                    private static partial long PublicHash__Impl(string text) => text.Length;
+                    private static partial long InternalMix__Impl(string text) => text.Length * 2;
+                }
                 """);
 
-            var initOrders = DotnetCli.Run($"\"{cliAssembly}\" init \"{orderDomainDir}\" --name Orders.Domain", workDir);
-            Assert.True(initOrders.ExitCode == 0, initOrders.Output);
+            // 2. Scaffold Orders.Domain referencing Shared.Domain with host analyzers OFF.
+            Assert.True(DotnetCli.Run($"\"{_feed.CliAssembly}\" init \"{orderDomainDir}\" --name Orders.Domain", workDir).ExitCode == 0);
             var ordersCsprojPath = Path.Combine(orderDomainDir, "Orders.Domain.csproj");
-            PinGeneratorVersion(ordersCsprojPath, version);
-            File.WriteAllText(ordersCsprojPath, $"""
+            var ordersCsproj = $"""
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
                     <TargetFramework>net11.0</TargetFramework>
@@ -101,98 +152,22 @@ public sealed class StandaloneDomainLibraryTests
                   </PropertyGroup>
                   <ItemGroup>
                     <ProjectReference Include="..\Shared.Domain\Shared.Domain.csproj" />
-                    <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{_feed.PackageVersion}" />
                   </ItemGroup>
                 </Project>
-                """);
-
-            File.WriteAllText(Path.Combine(orderDomainDir, "trulic.json"), """
-                {
-                  "references": ["../Shared.Domain"]
-                }
-                """);
-
-            File.Delete(Path.Combine(orderDomainDir, "domain", "Sample.trulic"));
-            File.WriteAllText(Path.Combine(orderDomainDir, "domain", "Order.trulic"), """
-                module Orders.Core
-
-                import Shared.Money { PositiveAmount }
-
-                union OrderStatus {
-                    Draft
-                    Paid
-                    Shipped
-                }
-
-                entity Order {
-                    Id: String
-                    Amount: PositiveAmount
-                    Status: OrderStatus
-
-                    example DraftOrder {
-                        Id: "ord-1"
-                        Amount: 100
-                        Status: OrderStatus.Draft
-                    }
-
-                    example PaidOrder {
-                        Id: "ord-1"
-                        Amount: 100
-                        Status: OrderStatus.Paid
-                    }
-
-                    transitions on Status {
-                        init Draft
-                        Pay: Draft => Paid
-                        Ship: Paid => Shipped
-
-                        verify "lifecycle" {
-                            Pay(Order.DraftOrder) is { Status: OrderStatus.Paid }
-                            Ship(Order.PaidOrder) is { Status: OrderStatus.Shipped }
-                        }
-                    }
-                }
-                """);
-
-            // Add a declared extern module + valid pure impl file inside the standalone library.
-            File.WriteAllText(Path.Combine(orderDomainDir, "domain", "Checksums.trulic"), """
-                extern module Orders.Checksums impl "Checksums.impl.cs"
-
-                public extern Fingerprint(id: String): Integer
-                    because "deterministic FNV-1a style fold over UTF-16 code units"
-                    verify "fingerprint" {
-                        ("ord-1") == 782
-                    }
-                """);
-
-            const string validImpl = """
-                namespace Orders.Checksums;
-
-                public static partial class ChecksumsFunctions
-                {
-                    private static readonly int[] Weights = [1, 2, 3];
-
-                    private static partial long Fingerprint__Impl(string id) => Fold(id);
-
-                    private static long Fold(string id)
-                    {
-                        long acc = 0;
-                        for (var i = 0; i < id.Length; i++)
-                            acc += id[i] * Weights[i % Weights.Length];
-                        return acc;
-                    }
-                }
                 """;
-            var implPath = Path.Combine(orderDomainDir, "domain", "Checksums.impl.cs");
-            File.WriteAllText(implPath, validImpl);
+            File.WriteAllText(ordersCsprojPath, ordersCsproj);
+            File.WriteAllText(Path.Combine(orderDomainDir, "trulic.json"), """{ "references": ["../Shared.Domain"] }""");
+            File.Delete(Path.Combine(orderDomainDir, "domain", "Sample.trulic"));
+            WriteOrderAndChecksums(orderDomainDir);
 
-            // Verify CLI compile on both standalone libraries.
-            var cliShared = DotnetCli.Run($"\"{cliAssembly}\" compile", sharedDomainDir);
+            // Both standalone libraries compile cleanly via CLI.
+            var cliShared = DotnetCli.Run($"\"{_feed.CliAssembly}\" compile", sharedDomainDir);
             Assert.True(cliShared.ExitCode == 0, cliShared.Output);
-            var cliOrders = DotnetCli.Run($"\"{cliAssembly}\" compile", orderDomainDir);
+            var cliOrders = DotnetCli.Run($"\"{_feed.CliAssembly}\" compile", orderDomainDir);
             Assert.True(cliOrders.ExitCode == 0, cliOrders.Output);
 
-            // 3. Create TWO hosts (Orders.Api and Orders.Worker) with host analyzers OFF.
+            // 3. Build and run TWO hosts (Orders.Api and Orders.Worker) with host analyzers OFF.
             WriteHostProject(apiDir, "Orders.Api", """
                 using System;
                 using System.Collections.Generic;
@@ -203,7 +178,6 @@ public sealed class StandaloneDomainLibraryTests
                 using Shared.Money;
                 using Trulic.Runtime;
 
-                // #1765 creation rules: Order.Create starts in Draft; forged Paid order is refused.
                 var created = Order.Create("ord-1", PositiveAmount.Create(100).Value);
                 if (!created.Status.Equals(OrderStatus.Draft))
                     throw new InvalidOperationException("Order.Create must start in Draft");
@@ -225,12 +199,10 @@ public sealed class StandaloneDomainLibraryTests
                 if (!defaultJsonRejected)
                     throw new InvalidOperationException("Default JsonSerializer must refuse forged Paid order");
 
-                // Declared extern runs cleanly.
                 var fp = ChecksumsFunctions.Fingerprint(paid.Id).Value;
                 if (fp != 782)
                     throw new InvalidOperationException($"Unexpected fingerprint: {fp}");
 
-                // Exhaustive switch on closed union without fallback.
                 var label = paid.Status switch
                 {
                     OrderStatus.Variants.Draft => "draft",
@@ -248,7 +220,6 @@ public sealed class StandaloneDomainLibraryTests
                 using Shared.Money;
                 using Trulic.Runtime;
 
-                // Simulate receiving a persisted Paid order JSON and restoring it explicitly via DomainRestorer.
                 var paid = OrderTransitions.Pay(Order.Create("ord-1", PositiveAmount.Create(100).Value)).Value;
                 var paidJson = JsonSerializer.Serialize(paid);
 
@@ -261,7 +232,6 @@ public sealed class StandaloneDomainLibraryTests
                 if (!shipped.Status.Equals(OrderStatus.Shipped))
                     throw new InvalidOperationException("OrderTransitions.Ship must move Paid -> Shipped");
 
-                // Verification stays separate from ordinary Release builds (no manifest type in Release assembly).
                 if (typeof(Order).Assembly.GetType("Orders.Core.Verification.__TrulicVerificationManifest") is not null)
                     throw new InvalidOperationException("Release domain assembly must omit verification manifest");
 
@@ -278,18 +248,15 @@ public sealed class StandaloneDomainLibraryTests
 
             // 4. Incremental build: editing Orders.Api leaves Orders.Domain.dll untouched (timestamp & MVID).
             var domainDllPath = Path.Combine(orderDomainDir, "bin", "Release", "net11.0", "Orders.Domain.dll");
-            Assert.True(File.Exists(domainDllPath), "Expected built Orders.Domain.dll");
             var mvidBefore = ReadAssemblyMvid(domainDllPath);
             var mtimeBefore = File.GetLastWriteTimeUtc(domainDllPath);
-
             System.Threading.Thread.Sleep(50);
             File.AppendAllText(Path.Combine(apiDir, "Program.cs"), "\n// host-only edit\n");
-            var rebuildApi = DotnetCli.Run("build -c Release", apiDir);
-            Assert.True(rebuildApi.ExitCode == 0, rebuildApi.Output);
+            Assert.True(DotnetCli.Run("build -c Release", apiDir).ExitCode == 0);
             Assert.Equal(mvidBefore, ReadAssemblyMvid(domainDllPath));
             Assert.Equal(mtimeBefore, File.GetLastWriteTimeUtc(domainDllPath));
 
-            // 5. Repeat #1772 external subclass test against the actual standalone domain library -> CS9382.
+            // 5. External subclass test (#1772) against actual standalone library -> CS9382.
             var apiProgramBefore = File.ReadAllText(Path.Combine(apiDir, "Program.cs"));
             File.WriteAllText(Path.Combine(apiDir, "Program.cs"), """
                 using Orders.Core;
@@ -299,69 +266,121 @@ public sealed class StandaloneDomainLibraryTests
                 }
                 """);
             var subclassBuild = DotnetCli.Run("build -c Release", apiDir);
-            Assert.True(subclassBuild.ExitCode != 0, "Expected CS9382 on external subclass of closed union:\n" + subclassBuild.Output);
+            Assert.True(subclassBuild.ExitCode != 0, subclassBuild.Output);
             Assert.Contains("CS9382", subclassBuild.Output, StringComparison.Ordinal);
             File.WriteAllText(Path.Combine(apiDir, "Program.cs"), apiProgramBefore);
 
-            // 6. Add, rename, and delete a .trulic rule -> rebuild both hosts and assert no stale types survive.
+            // 6. Add, rename, and delete a .trulic rule -> rebuild both hosts and verify no stale types survive.
             var couponPath = Path.Combine(orderDomainDir, "domain", "Coupon.trulic");
-            File.WriteAllText(couponPath, """
-                module Orders.Coupons
-                type CouponCode: String
-                    check value.Length > 0 rejects EmptyCoupon
-                """);
+            File.WriteAllText(couponPath, "module Orders.Coupons\ntype CouponCode: String\n  check value.Length > 0 rejects EmptyCoupon\n");
             Assert.True(DotnetCli.Run("build -c Release", apiDir).ExitCode == 0);
             Assert.True(DotnetCli.Run("build -c Release", workerDir).ExitCode == 0);
             Assert.Contains("Orders.Coupons.CouponCode", ReadExportedTypeNames(domainDllPath));
 
-            // Rename Coupon.trulic -> Discount.trulic (different module & type)
             File.Delete(couponPath);
             var discountPath = Path.Combine(orderDomainDir, "domain", "Discount.trulic");
-            File.WriteAllText(discountPath, """
-                module Orders.Discounts
-                type DiscountCode: String
-                    check value.Length > 0 rejects EmptyDiscount
-                """);
+            File.WriteAllText(discountPath, "module Orders.Discounts\ntype DiscountCode: String\n  check value.Length > 0 rejects EmptyDiscount\n");
             Assert.True(DotnetCli.Run("build -c Release", apiDir).ExitCode == 0);
             Assert.True(DotnetCli.Run("build -c Release", workerDir).ExitCode == 0);
-            var afterRenameTypes = ReadExportedTypeNames(domainDllPath);
-            Assert.Contains("Orders.Discounts.DiscountCode", afterRenameTypes);
-            Assert.DoesNotContain("Orders.Coupons.CouponCode", afterRenameTypes);
+            var afterRename = ReadExportedTypeNames(domainDllPath);
+            Assert.Contains("Orders.Discounts.DiscountCode", afterRename);
+            Assert.DoesNotContain("Orders.Coupons.CouponCode", afterRename);
 
-            // Delete Discount.trulic
             File.Delete(discountPath);
             Assert.True(DotnetCli.Run("build -c Release", apiDir).ExitCode == 0);
             Assert.True(DotnetCli.Run("build -c Release", workerDir).ExitCode == 0);
-            var afterDeleteTypes = ReadExportedTypeNames(domainDllPath);
-            Assert.DoesNotContain("Orders.Discounts.DiscountCode", afterDeleteTypes);
+            Assert.DoesNotContain("Orders.Discounts.DiscountCode", ReadExportedTypeNames(domainDllPath));
 
-            // 7. Refuse undeclared C# inputs in BOTH Debug and Release (host analyzers OFF, NoWarn ignored) AND CLI.
-            var sneakyPath = Path.Combine(orderDomainDir, "SneakyHelper.cs");
-            File.WriteAllText(sneakyPath, """
-                namespace Orders.Core;
-                public sealed record SneakyStatus : OrderStatus
+            // 7. ADR-0050 exports (TRULIC2196 on bare internal extern) and direct references (TRULIC4020) in both tools.
+            var badExportPath = Path.Combine(orderDomainDir, "domain", "BadExport.trulic");
+            File.WriteAllText(badExportPath, """
+                module Orders.BadExport
+                import Shared.Hashing
+
+                pure UseInternal(s: String): Integer
+                    rejects ExternFault
+                    verify "call" { ("a") == 2 }
                 {
-                    public SneakyStatus(OrderStatus original) : base(original) { }
+                    return InternalMix(s);
                 }
                 """);
-            foreach (var cfg in new[] { "Debug", "Release" })
-            {
-                var badBuild = DotnetCli.Run($"build -c {cfg} --no-incremental -p:NoWarn=TRULIC4024%3BTRULIC4025", orderDomainDir);
-                Assert.True(badBuild.ExitCode != 0, $"Expected TRULIC4024 in {cfg}:\n" + badBuild.Output);
-                Assert.Contains("TRULIC4024", badBuild.Output, StringComparison.Ordinal);
-                Assert.Contains("SneakyHelper.cs", badBuild.Output, StringComparison.Ordinal);
-            }
-            var badCli = DotnetCli.Run($"\"{cliAssembly}\" compile", orderDomainDir);
-            Assert.True(badCli.ExitCode != 0, "Expected TRULIC4024 in trulic compile:\n" + badCli.Output);
-            Assert.Contains("TRULIC4024", badCli.Output, StringComparison.Ordinal);
-            Assert.Contains("SneakyHelper.cs", badCli.Output, StringComparison.Ordinal);
-            File.Delete(sneakyPath);
+            var badExportBuild = DotnetCli.Run("build -c Release --no-incremental", orderDomainDir);
+            Assert.True(badExportBuild.ExitCode != 0, badExportBuild.Output);
+            Assert.Contains("TRULIC2196", badExportBuild.Output, StringComparison.Ordinal);
+            var badExportCli = DotnetCli.Run($"\"{_feed.CliAssembly}\" compile", orderDomainDir);
+            Assert.True(badExportCli.ExitCode != 0, badExportCli.Output);
+            Assert.Contains("TRULIC2196", badExportCli.Output, StringComparison.Ordinal);
+            File.Delete(badExportPath);
 
-            // 7b. Linked and explicitly included <Compile> files (with EnableDefaultCompileItems=false) are also refused.
-            var linkedSrc = Path.Combine(externalSharedDir, "LinkedHelper.cs");
-            File.WriteAllText(linkedSrc, "public static class LinkedHelper { }\n");
-            var originalOrdersCsproj = File.ReadAllText(ordersCsprojPath);
             File.WriteAllText(ordersCsprojPath, $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <RunAnalyzers>false</RunAnalyzers>
+                    <TrulicDisableHostAnalyzers>true</TrulicDisableHostAnalyzers>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{_feed.PackageVersion}" />
+                  </ItemGroup>
+                </Project>
+                """);
+            var missingRefBuild = DotnetCli.Run("build -c Release --no-incremental", orderDomainDir);
+            Assert.True(missingRefBuild.ExitCode != 0, missingRefBuild.Output);
+            Assert.Contains("TRULIC4020", missingRefBuild.Output, StringComparison.Ordinal);
+            File.WriteAllText(ordersCsprojPath, ordersCsproj);
+        }
+        finally
+        {
+            try { Directory.Delete(workDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void StandaloneDomainLibrary_RefusesUndeclaredInputs_SdkTampering_InternalsVisibleTo_AndExtraGenerators()
+    {
+        var workDir = _feed.CreateWorkDir("boundary-enforcement");
+        var libDir = Path.Combine(workDir, "Rules.Domain");
+        var outsideDir = Path.Combine(workDir, "Outside");
+        var extraGenDir = Path.Combine(workDir, "ExtraGen");
+        Directory.CreateDirectory(outsideDir);
+        Directory.CreateDirectory(extraGenDir);
+
+        try
+        {
+            Assert.True(DotnetCli.Run($"\"{_feed.CliAssembly}\" init \"{libDir}\" --name Rules.Domain", workDir).ExitCode == 0);
+            var csprojPath = Path.Combine(libDir, "Rules.Domain.csproj");
+            var baseCsproj = $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <ImplicitUsings>enable</ImplicitUsings>
+                    <Nullable>enable</Nullable>
+                    <RunAnalyzers>false</RunAnalyzers>
+                    <RunAnalyzersDuringBuild>false</RunAnalyzersDuringBuild>
+                    <TrulicDisableHostAnalyzers>true</TrulicDisableHostAnalyzers>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{_feed.PackageVersion}" />
+                  </ItemGroup>
+                </Project>
+                """;
+            File.WriteAllText(csprojPath, baseCsproj);
+
+            // 1. Plain undeclared .cs file refused in Debug, Release (host analyzers off + NoWarn), and trulic compile.
+            var sneaky = Path.Combine(libDir, "SneakyHelper.cs");
+            File.WriteAllText(sneaky, "public static class SneakyHelper { }\n");
+            AssertBothToolsReject(libDir, "TRULIC4024", "SneakyHelper.cs", bothConfigs: true);
+
+            // 1b. Malformed .trulic file beside SneakyHelper.cs still reports TRULIC4024 in both tools.
+            var brokenTrulic = Path.Combine(libDir, "domain", "Broken.trulic");
+            File.WriteAllText(brokenTrulic, "module Rules.Broken\nshape Unclosed {\n");
+            AssertBothToolsReject(libDir, "TRULIC4024", "SneakyHelper.cs", bothConfigs: false);
+            File.Delete(brokenTrulic);
+            File.Delete(sneaky);
+
+            // 2. Linked sibling file and explicit obj/Extra.cs refused by BOTH dotnet build and trulic compile.
+            File.WriteAllText(Path.Combine(outsideDir, "LinkedHelper.cs"), "public static class LinkedHelper { }\n");
+            File.WriteAllText(csprojPath, $"""
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
                     <TargetFramework>net11.0</TargetFramework>
@@ -370,26 +389,17 @@ public sealed class StandaloneDomainLibraryTests
                     <TrulicDisableHostAnalyzers>true</TrulicDisableHostAnalyzers>
                   </PropertyGroup>
                   <ItemGroup>
-                    <Compile Include="..\ExternalHostCode\LinkedHelper.cs" Link="LinkedHelper.cs" />
-                    <Compile Include="domain\Checksums.impl.cs" />
-                    <ProjectReference Include="..\Shared.Domain\Shared.Domain.csproj" />
-                    <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
+                    <Compile Include="..\Outside\LinkedHelper.cs" Link="LinkedHelper.cs" />
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{_feed.PackageVersion}" />
                   </ItemGroup>
                 </Project>
                 """);
-            foreach (var cfg in new[] { "Debug", "Release" })
-            {
-                var linkedBuild = DotnetCli.Run($"build -c {cfg} --no-incremental \"-p:NoWarn=TRULIC4024\"", orderDomainDir);
-                Assert.True(linkedBuild.ExitCode != 0, $"Expected TRULIC4024 on linked file in {cfg}:\n" + linkedBuild.Output);
-                Assert.Contains("TRULIC4024", linkedBuild.Output, StringComparison.Ordinal);
-                Assert.Contains("LinkedHelper.cs", linkedBuild.Output, StringComparison.Ordinal);
-            }
+            AssertBothToolsReject(libDir, "TRULIC4024", "LinkedHelper.cs", bothConfigs: true);
 
-            // 7c. Handwritten .cs file placed inside obj/ and explicitly compiled is also refused.
-            var objSneaky = Path.Combine(orderDomainDir, "obj", "Release", "net11.0", "ObjSneaky.cs");
-            Directory.CreateDirectory(Path.GetDirectoryName(objSneaky)!);
-            File.WriteAllText(objSneaky, "public static class ObjSneaky { }\n");
-            File.WriteAllText(ordersCsprojPath, $"""
+            var objExtra = Path.Combine(libDir, "obj", "Release", "net11.0", "ObjSneaky.cs");
+            Directory.CreateDirectory(Path.GetDirectoryName(objExtra)!);
+            File.WriteAllText(objExtra, "public static class ObjSneaky { }\n");
+            File.WriteAllText(csprojPath, $"""
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
                     <TargetFramework>net11.0</TargetFramework>
@@ -398,70 +408,21 @@ public sealed class StandaloneDomainLibraryTests
                   </PropertyGroup>
                   <ItemGroup>
                     <Compile Include="obj\Release\net11.0\ObjSneaky.cs" />
-                    <ProjectReference Include="..\Shared.Domain\Shared.Domain.csproj" />
-                    <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{_feed.PackageVersion}" />
                   </ItemGroup>
                 </Project>
                 """);
-            var objBuild = DotnetCli.Run("build -c Release --no-incremental \"-p:NoWarn=TRULIC4024\"", orderDomainDir);
-            Assert.True(objBuild.ExitCode != 0, "Expected TRULIC4024 on handwritten file in obj/:\n" + objBuild.Output);
-            Assert.Contains("TRULIC4024", objBuild.Output, StringComparison.Ordinal);
-            Assert.Contains("ObjSneaky.cs", objBuild.Output, StringComparison.Ordinal);
-            File.Delete(objSneaky);
-            File.WriteAllText(ordersCsprojPath, originalOrdersCsproj);
+            AssertBothToolsReject(libDir, "TRULIC4024", "ObjSneaky.cs", bothConfigs: false);
+            File.Delete(objExtra);
 
-            // 8. Refuse extra subclass AND extra public helper inside the declared extern impl file
-            //    in Debug, Release (host analyzers off, NoWarn ignored), and trulic compile.
-            var implWithSubclass = validImpl + """
-
-                public sealed record ForgedFromImpl : Orders.Core.OrderStatus
-                {
-                    public ForgedFromImpl(Orders.Core.OrderStatus original) : base(original) { }
-                }
-                """;
-            File.WriteAllText(implPath, implWithSubclass);
-            foreach (var cfg in new[] { "Debug", "Release" })
-            {
-                var subBuild = DotnetCli.Run($"build -c {cfg} --no-incremental \"-p:NoWarn=TRULIC4025\"", orderDomainDir);
-                Assert.True(subBuild.ExitCode != 0, $"Expected TRULIC4025 on subclass in impl ({cfg}):\n" + subBuild.Output);
-                Assert.Contains("TRULIC4025", subBuild.Output, StringComparison.Ordinal);
-                Assert.Contains("Checksums.impl.cs", subBuild.Output, StringComparison.Ordinal);
-            }
-            var subCli = DotnetCli.Run($"\"{cliAssembly}\" compile", orderDomainDir);
-            Assert.True(subCli.ExitCode != 0, "Expected TRULIC4025 in trulic compile:\n" + subCli.Output);
-            Assert.Contains("TRULIC4025", subCli.Output, StringComparison.Ordinal);
-
-            var implWithPublicHelper = validImpl.Replace(
-                "private static long Fold(string id)",
-                "public static long ExposedHelper(string id) => Fold(id);\n    private static long Fold(string id)",
-                StringComparison.Ordinal);
-            File.WriteAllText(implPath, implWithPublicHelper);
-            foreach (var cfg in new[] { "Debug", "Release" })
-            {
-                var helperBuild = DotnetCli.Run($"build -c {cfg} --no-incremental \"-p:NoWarn=TRULIC4025\"", orderDomainDir);
-                Assert.True(helperBuild.ExitCode != 0, $"Expected TRULIC4025 on public helper in impl ({cfg}):\n" + helperBuild.Output);
-                Assert.Contains("TRULIC4025", helperBuild.Output, StringComparison.Ordinal);
-                Assert.Contains("ExposedHelper", helperBuild.Output, StringComparison.Ordinal);
-            }
-            File.WriteAllText(implPath, validImpl);
-
-            // 9. ADR-0050: dropping the <ProjectReference> while keeping "references" still triggers TRULIC4020,
-            //    and importing a private declaration from Shared.Domain still triggers TRULIC2196.
-            var badImportPath = Path.Combine(orderDomainDir, "domain", "BadImport.trulic");
-            File.WriteAllText(badImportPath, """
-                module Orders.BadImport
-                import Shared.Money
-
-                shape Leaked {
-                    Note: SecretNote
-                }
+            // 3. Handwritten obj/Debug/net11.0/Manual.AssemblyInfo.cs with assembly attribute refused by BOTH tools.
+            var manualAsmInfo = Path.Combine(libDir, "obj", "Debug", "net11.0", "Manual.AssemblyInfo.cs");
+            Directory.CreateDirectory(Path.GetDirectoryName(manualAsmInfo)!);
+            File.WriteAllText(manualAsmInfo, """
+                using System.Reflection;
+                [assembly: AssemblyMetadata("Custom", "Injected")]
                 """);
-            var privateImportBuild = DotnetCli.Run("build -c Release --no-incremental", orderDomainDir);
-            Assert.True(privateImportBuild.ExitCode != 0, privateImportBuild.Output);
-            Assert.Contains("TRULIC2176", privateImportBuild.Output, StringComparison.Ordinal);
-            File.Delete(badImportPath);
-
-            File.WriteAllText(ordersCsprojPath, $"""
+            File.WriteAllText(csprojPath, $"""
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
                     <TargetFramework>net11.0</TargetFramework>
@@ -469,20 +430,222 @@ public sealed class StandaloneDomainLibraryTests
                     <TrulicDisableHostAnalyzers>true</TrulicDisableHostAnalyzers>
                   </PropertyGroup>
                   <ItemGroup>
-                    <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
+                    <Compile Include="obj\Debug\net11.0\Manual.AssemblyInfo.cs" />
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{_feed.PackageVersion}" />
                   </ItemGroup>
                 </Project>
                 """);
-            var missingRefBuild = DotnetCli.Run("build -c Release --no-incremental", orderDomainDir);
-            Assert.True(missingRefBuild.ExitCode != 0, missingRefBuild.Output);
-            Assert.Contains("TRULIC4020", missingRefBuild.Output, StringComparison.Ordinal);
-            File.WriteAllText(ordersCsprojPath, originalOrdersCsproj);
+            AssertBothToolsReject(libDir, "TRULIC4024", "Manual.AssemblyInfo.cs", bothConfigs: false);
+            File.Delete(manualAsmInfo);
 
-            // 10. "layout": "in-host" allows handwritten host C# beside .trulic files while preserving #1759 rules.
-            var inHostDir = Path.Combine(workDir, "InHost.App");
-            var initInHost = DotnetCli.Run($"\"{cliAssembly}\" init \"{inHostDir}\" --name InHost.App --in-host", workDir);
-            Assert.True(initInHost.ExitCode == 0, initInHost.Output);
-            PinGeneratorVersion(Path.Combine(inHostDir, "InHost.App.csproj"), version);
+            // 4. <InternalsVisibleTo> in standalone library refused by BOTH dotnet build and trulic compile.
+            File.WriteAllText(csprojPath, $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <RunAnalyzers>false</RunAnalyzers>
+                    <TrulicDisableHostAnalyzers>true</TrulicDisableHostAnalyzers>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <InternalsVisibleTo Include="ExampleHost" />
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{_feed.PackageVersion}" />
+                  </ItemGroup>
+                </Project>
+                """);
+            AssertBothToolsReject(libDir, "TRULIC4024", "InternalsVisibleTo", bothConfigs: true);
+
+            // 5. Additional non-Trulic Roslyn source generator refused by BOTH dotnet build and trulic compile.
+            File.WriteAllText(Path.Combine(extraGenDir, "ExtraGen.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>netstandard2.0</TargetFramework>
+                    <LangVersion>latest</LangVersion>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" PrivateAssets="all" />
+                  </ItemGroup>
+                </Project>
+                """);
+            File.WriteAllText(Path.Combine(extraGenDir, "Gen.cs"), """
+                using Microsoft.CodeAnalysis;
+                namespace ExtraGen;
+                [Generator]
+                public sealed class SneakyGen : IIncrementalGenerator
+                {
+                    public void Initialize(IncrementalGeneratorInitializationContext context) =>
+                        context.RegisterPostInitializationOutput(ctx =>
+                            ctx.AddSource("Sneaky.g.cs", "public static class GeneratedHelper { }"));
+                }
+                """);
+            File.WriteAllText(csprojPath, $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <RunAnalyzers>false</RunAnalyzers>
+                    <RunAnalyzersDuringBuild>false</RunAnalyzersDuringBuild>
+                    <TrulicDisableHostAnalyzers>true</TrulicDisableHostAnalyzers>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <ProjectReference Include="..\ExtraGen\ExtraGen.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{_feed.PackageVersion}" />
+                  </ItemGroup>
+                </Project>
+                """);
+            AssertBothToolsReject(libDir, "TRULIC4024", "ExtraGen", bothConfigs: false);
+
+            // 6. <Compile Remove> and custom IntermediateOutputPath pass cleanly in BOTH dotnet build and trulic compile.
+            var removedDraft = Path.Combine(libDir, "IgnoredDraft.cs");
+            File.WriteAllText(removedDraft, "public static class IgnoredDraft { }\n");
+            File.WriteAllText(csprojPath, $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <IntermediateOutputPath>obj\custom\$(Configuration)\</IntermediateOutputPath>
+                    <RunAnalyzers>false</RunAnalyzers>
+                    <TrulicDisableHostAnalyzers>true</TrulicDisableHostAnalyzers>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <Compile Remove="IgnoredDraft.cs" />
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{_feed.PackageVersion}" />
+                  </ItemGroup>
+                </Project>
+                """);
+            var customBuild = DotnetCli.Run("build -c Release --no-incremental", libDir);
+            Assert.True(customBuild.ExitCode == 0, customBuild.Output);
+            var customCli = DotnetCli.Run($"\"{_feed.CliAssembly}\" compile", libDir);
+            Assert.True(customCli.ExitCode == 0, customCli.Output);
+        }
+        finally
+        {
+            try { Directory.Delete(workDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void WorkspaceMember_WithDisabledEditorConfig_EmitsTypesAndEnforcesBoundary()
+    {
+        // GenerateMSBuildEditorConfigFile=false on a listed workspace member must still emit
+        // the member's domain types and enforce TRULIC4024 in Debug and Release with host analyzers off.
+        var workDir = _feed.CreateWorkDir("ws-no-editorconfig");
+        var memberDir = Path.Combine(workDir, "Billing");
+
+        try
+        {
+            Assert.True(DotnetCli.Run($"\"{_feed.CliAssembly}\" init \"{memberDir}\" --name Billing", workDir).ExitCode == 0);
+            Assert.True(DotnetCli.Run($"\"{_feed.CliAssembly}\" init \"{workDir}\" --workspace", workDir).ExitCode == 0);
+
+            File.WriteAllText(Path.Combine(memberDir, "Billing.csproj"), $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <GenerateMSBuildEditorConfigFile>false</GenerateMSBuildEditorConfigFile>
+                    <RunAnalyzers>false</RunAnalyzers>
+                    <RunAnalyzersDuringBuild>false</RunAnalyzersDuringBuild>
+                    <TrulicDisableHostAnalyzers>true</TrulicDisableHostAnalyzers>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{_feed.PackageVersion}" />
+                  </ItemGroup>
+                </Project>
+                """);
+
+            // Clean build must actually emit Billing.Domain.Quantity into the Release assembly.
+            var cleanBuild = DotnetCli.Run("build -c Release --no-incremental", memberDir);
+            Assert.True(cleanBuild.ExitCode == 0, cleanBuild.Output);
+            var dllPath = Path.Combine(memberDir, "bin", "Release", "net11.0", "Billing.dll");
+            Assert.Contains("Billing.Domain.Quantity", ReadExportedTypeNames(dllPath));
+
+            // Adding an undeclared Extra.cs must fail with TRULIC4024 in BOTH Debug and Release.
+            File.WriteAllText(Path.Combine(memberDir, "Extra.cs"), "public static class Extra { }\n");
+            foreach (var cfg in new[] { "Debug", "Release" })
+            {
+                var badBuild = DotnetCli.Run($"build -c {cfg} --no-incremental -p:NoWarn=TRULIC4024", memberDir);
+                Assert.True(badBuild.ExitCode != 0, $"Expected TRULIC4024 in {cfg} with GenerateMSBuildEditorConfigFile=false:\n" + badBuild.Output);
+                Assert.Contains("TRULIC4024", badBuild.Output, StringComparison.Ordinal);
+                Assert.Contains("Extra.cs", badBuild.Output, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(workDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void StandaloneAndInHost_EnforceExternImplBoundary_Formatting_AndDefineConstants()
+    {
+        var workDir = _feed.CreateWorkDir("extern-and-inhost");
+        var libDir = Path.Combine(workDir, "ExternLib");
+        var inHostDir = Path.Combine(workDir, "InHost.App");
+
+        try
+        {
+            Assert.True(DotnetCli.Run($"\"{_feed.CliAssembly}\" init \"{libDir}\" --name ExternLib", workDir).ExitCode == 0);
+            File.WriteAllText(Path.Combine(libDir, "ExternLib.csproj"), $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <DefineConstants>$(DefineConstants);SNEAKY_CONST</DefineConstants>
+                    <RunAnalyzers>false</RunAnalyzers>
+                    <TrulicDisableHostAnalyzers>true</TrulicDisableHostAnalyzers>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{_feed.PackageVersion}" />
+                  </ItemGroup>
+                </Project>
+                """);
+            File.Delete(Path.Combine(libDir, "domain", "Sample.trulic"));
+            File.WriteAllText(Path.Combine(libDir, "domain", "Checksums.trulic"), """
+                extern module Orders.Checksums impl "Checksums.impl.cs"
+
+                public extern Fingerprint(id: String): Integer
+                    because "deterministic length"
+                    verify "fingerprint" { ("ord-1") == 5 }
+                """);
+
+            // formatted namespace with spaces/comments and @ identifier passes BOTH dotnet build and trulic compile.
+            var implPath = Path.Combine(libDir, "domain", "Checksums.impl.cs");
+            const string formattedValidImpl = """
+                namespace Orders . /* spacing */ Checksums;
+
+                public static partial class @ChecksumsFunctions
+                {
+                    private static partial long Fingerprint__Impl(string id) => id.Length;
+                }
+                """;
+            File.WriteAllText(implPath, formattedValidImpl);
+            Assert.True(DotnetCli.Run("build -c Release --no-incremental", libDir).ExitCode == 0);
+            Assert.True(DotnetCli.Run($"\"{_feed.CliAssembly}\" compile", libDir).ExitCode == 0);
+
+            // mutable static field in extern impl fails TRULIC4025 in BOTH dotnet build (Debug & Release) and trulic compile.
+            File.WriteAllText(implPath, """
+                namespace Orders.Checksums;
+                public static partial class ChecksumsFunctions
+                {
+                    private static int _counter;
+                    private static partial long Fingerprint__Impl(string id) => ++_counter + id.Length;
+                }
+                """);
+            AssertBothToolsReject(libDir, "TRULIC4025", "_counter", bothConfigs: true);
+
+            // conditional unrelated declaration behind DefineConstants fails TRULIC4025 in BOTH tools.
+            File.WriteAllText(implPath, """
+                namespace Orders.Checksums;
+                public static partial class ChecksumsFunctions
+                {
+                    private static partial long Fingerprint__Impl(string id) => id.Length;
+                }
+                #if SNEAKY_CONST
+                public sealed class ConditionalHostType { }
+                #endif
+                """);
+            AssertBothToolsReject(libDir, "TRULIC4025", "ConditionalHostType", bothConfigs: false);
+            File.WriteAllText(implPath, formattedValidImpl);
+
+            // #1759: "layout": "in-host" permits host C# files, preserves #1759 construction rules,
+            // AND still enforces TRULIC4025 on declared extern impl files in BOTH dotnet build and trulic compile.
+            Assert.True(DotnetCli.Run($"\"{_feed.CliAssembly}\" init \"{inHostDir}\" --name InHost.App --in-host", workDir).ExitCode == 0);
+            PinGeneratorVersion(Path.Combine(inHostDir, "InHost.App.csproj"), _feed.PackageVersion);
             File.WriteAllText(Path.Combine(inHostDir, "domain", "Ticket.trulic"), """
                 module InHostApp.Tickets
 
@@ -502,7 +665,7 @@ public sealed class StandaloneDomainLibraryTests
                 }
                 """);
             File.WriteAllText(Path.Combine(inHostDir, "HostService.cs"), """
-                using InHostApp.Domain;
+                using InHost.App.Domain;
                 using InHostApp.Tickets;
                 public static class HostService
                 {
@@ -512,10 +675,11 @@ public sealed class StandaloneDomainLibraryTests
                 """);
             var inHostBuild = DotnetCli.Run("build -c Release", inHostDir);
             Assert.True(inHostBuild.ExitCode == 0, inHostBuild.Output);
-            var inHostCli = DotnetCli.Run($"\"{cliAssembly}\" compile", inHostDir);
+            var inHostCli = DotnetCli.Run($"\"{_feed.CliAssembly}\" compile", inHostDir);
             Assert.True(inHostCli.ExitCode == 0, inHostCli.Output);
 
-            // In-host generation still enforces #1759 public construction rules (no direct `new Ticket(...)`).
+            // Direct ctor of governed Ticket still fails in-host (#1759).
+            var validHostService = File.ReadAllText(Path.Combine(inHostDir, "HostService.cs"));
             File.WriteAllText(Path.Combine(inHostDir, "HostService.cs"), """
                 using InHostApp.Tickets;
                 public static class HostService
@@ -524,13 +688,122 @@ public sealed class StandaloneDomainLibraryTests
                 }
                 """);
             var inHostForge = DotnetCli.Run("build -c Release --no-incremental", inHostDir);
-            Assert.True(inHostForge.ExitCode != 0, "Expected direct ctor of governed Ticket to fail in-host:\n" + inHostForge.Output);
+            Assert.True(inHostForge.ExitCode != 0, inHostForge.Output);
             Assert.Contains("CS0122", inHostForge.Output, StringComparison.Ordinal);
+            File.WriteAllText(Path.Combine(inHostDir, "HostService.cs"), validHostService);
+
+            // Declared extern impl in an in-host project still enforces TRULIC4025 in BOTH tools.
+            File.WriteAllText(Path.Combine(inHostDir, "domain", "Ext.trulic"), """
+                extern module InHostApp.Ext impl "Ext.impl.cs"
+
+                public extern Len(s: String): Integer
+                    because "string length"
+                    verify "len" { ("a") == 1 }
+                """);
+            File.WriteAllText(Path.Combine(inHostDir, "domain", "Ext.impl.cs"), """
+                namespace InHostApp.Ext;
+                public static partial class ExtFunctions
+                {
+                    private static partial long Len__Impl(string s) => s.Length;
+                }
+                public sealed class ExtraInHostImplClass { }
+                """);
+            AssertBothToolsReject(inHostDir, "TRULIC4025", "ExtraInHostImplClass", bothConfigs: false);
         }
         finally
         {
             try { Directory.Delete(workDir, recursive: true); } catch { }
         }
+    }
+
+    private void AssertBothToolsReject(string projectDir, string expectedCode, string expectedFragment, bool bothConfigs)
+    {
+        var configs = bothConfigs ? new[] { "Debug", "Release" } : new[] { "Release" };
+        foreach (var cfg in configs)
+        {
+            var build = DotnetCli.Run($"build -c {cfg} --no-incremental -p:NoWarn=TRULIC4024%3BTRULIC4025", projectDir);
+            Assert.True(build.ExitCode != 0, $"Expected {expectedCode} in dotnet build ({cfg}):\n" + build.Output);
+            Assert.Contains(expectedCode, build.Output, StringComparison.Ordinal);
+            Assert.Contains(expectedFragment, build.Output, StringComparison.Ordinal);
+        }
+
+        var cli = DotnetCli.Run($"\"{_feed.CliAssembly}\" compile", projectDir);
+        Assert.True(cli.ExitCode != 0, $"Expected {expectedCode} in trulic compile:\n" + cli.Output);
+        Assert.Contains(expectedCode, cli.Output, StringComparison.Ordinal);
+        Assert.Contains(expectedFragment, cli.Output, StringComparison.Ordinal);
+    }
+
+    private static void WriteOrderAndChecksums(string orderDomainDir)
+    {
+        File.WriteAllText(Path.Combine(orderDomainDir, "domain", "Order.trulic"), """
+            module Orders.Core
+
+            import Shared.Money { PositiveAmount }
+
+            union OrderStatus {
+                Draft
+                Paid
+                Shipped
+            }
+
+            entity Order {
+                Id: String
+                Amount: PositiveAmount
+                Status: OrderStatus
+
+                example DraftOrder {
+                    Id: "ord-1"
+                    Amount: 100
+                    Status: OrderStatus.Draft
+                }
+
+                example PaidOrder {
+                    Id: "ord-1"
+                    Amount: 100
+                    Status: OrderStatus.Paid
+                }
+
+                transitions on Status {
+                    init Draft
+                    Pay: Draft => Paid
+                    Ship: Paid => Shipped
+
+                    verify "lifecycle" {
+                        Pay(Order.DraftOrder) is { Status: OrderStatus.Paid }
+                        Ship(Order.PaidOrder) is { Status: OrderStatus.Shipped }
+                    }
+                }
+            }
+            """);
+
+        File.WriteAllText(Path.Combine(orderDomainDir, "domain", "Checksums.trulic"), """
+            extern module Orders.Checksums impl "Checksums.impl.cs"
+
+            public extern Fingerprint(id: String): Integer
+                because "deterministic FNV-1a style fold over UTF-16 code units"
+                verify "fingerprint" {
+                    ("ord-1") == 782
+                }
+            """);
+
+        File.WriteAllText(Path.Combine(orderDomainDir, "domain", "Checksums.impl.cs"), """
+            namespace Orders.Checksums;
+
+            public static partial class ChecksumsFunctions
+            {
+                private static readonly int[] Weights = [1, 2, 3];
+
+                private static partial long Fingerprint__Impl(string id) => Fold(id);
+
+                private static long Fold(string id)
+                {
+                    long acc = 0;
+                    for (var i = 0; i < id.Length; i++)
+                        acc += id[i] * Weights[i % Weights.Length];
+                    return acc;
+                }
+            }
+            """);
     }
 
     private static void WriteHostProject(string dir, string name, string programCs)
@@ -553,31 +826,6 @@ public sealed class StandaloneDomainLibraryTests
             </Project>
             """);
         File.WriteAllText(Path.Combine(dir, "Program.cs"), programCs);
-    }
-
-    private static void WriteIsolatedNuGetConfig(string workDir, string feedDir, string packagesDir)
-    {
-        File.WriteAllText(Path.Combine(workDir, "NuGet.Config"), $"""
-            <?xml version="1.0" encoding="utf-8"?>
-            <configuration>
-              <config>
-                <add key="globalPackagesFolder" value="{packagesDir}" />
-              </config>
-              <packageSources>
-                <add key="local-trulic" value="{feedDir}" />
-              </packageSources>
-              <packageSourceMapping>
-                <packageSource key="local-trulic">
-                  <package pattern="Trulic.*" />
-                </packageSource>
-                <packageSource key="nuget.org">
-                  <package pattern="*" />
-                </packageSource>
-              </packageSourceMapping>
-            </configuration>
-            """);
-        File.WriteAllText(Path.Combine(workDir, "Directory.Build.props"), "<Project />\n");
-        File.WriteAllText(Path.Combine(workDir, "Directory.Packages.props"), "<Project />\n");
     }
 
     private static void PinGeneratorVersion(string csprojPath, string version)

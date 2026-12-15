@@ -1514,7 +1514,10 @@ public sealed class LiveVerificationCoordinator : IDisposable
     }
 
     private static bool IsRunDiagnostic(string code) =>
-        code is DiagnosticCodes.ImpureExternImplementation or DiagnosticCodes.ExternImplFileNotFound ||
+        code is DiagnosticCodes.ImpureExternImplementation
+            or DiagnosticCodes.ExternImplFileNotFound
+            or DiagnosticCodes.ExternImplUnrelatedDeclaration
+            or DiagnosticCodes.LibraryUndeclaredHostSource ||
         code.StartsWith("TRULIC0", StringComparison.Ordinal) ||
         code.StartsWith("TRULIC8", StringComparison.Ordinal);
 

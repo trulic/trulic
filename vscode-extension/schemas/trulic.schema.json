@@ -5,7 +5,10 @@
   "description": "Configuration of a Trulic project or workspace: tracker URL templates, diagnostic severity overrides, sources, references and members.",
   "type": "object",
   "additionalProperties": false,
-  "not": { "required": ["projects", "references"] },
+  "allOf": [
+    { "not": { "required": ["projects", "references"] } },
+    { "not": { "required": ["projects", "layout"] } }
+  ],
   "properties": {
     "$schema": {
       "type": "string",

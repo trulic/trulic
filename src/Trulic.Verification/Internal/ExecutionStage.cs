@@ -76,7 +76,7 @@ internal sealed class ExecutionStage : IDisposable
             return new LoadResult(null, diagnostics, branchTables, implHintNames, implStamps);
 
         var implTargets = implHintNames.Count > 0
-            ? ExternImplPaths.CollectDeclaredTargets(modules, modulePaths, config: null)
+            ? ExternImplPaths.CollectDeclaredTargets(modules, modulePaths)
             : null;
         var (assembly, loadContext, compileDiagnostics) = VerificationPipeline.CompileInMemory(
             sources, references, cancellationToken, implHintNames, concurrentBuild, implTargets);
@@ -124,7 +124,7 @@ internal sealed class ExecutionStage : IDisposable
         }
 
         var implTargets = implHintNames.Count > 0
-            ? ExternImplPaths.CollectDeclaredTargets(modules, modulePaths, config: null)
+            ? ExternImplPaths.CollectDeclaredTargets(modules, modulePaths)
             : null;
         var (assembly, loadContext, compileDiagnostics) = VerificationPipeline.CompileTreesInMemory(
             allTrees, references, cancellationToken, implHintNames, concurrentBuild, implTargets);

@@ -238,6 +238,15 @@ public static class TrulicProjectConfigLoader
                 FileLocation));
         }
 
+        if (projects is not null && written.Contains("layout"))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigInvalidLayout,
+                $"'{configPath}' sets both 'projects' and 'layout'. A workspace owns no host unit, so it sets no 'layout': set 'layout' on each member project instead.",
+                DiagnosticSeverity.Error,
+                FileLocation));
+        }
+
         if (docs is not null && !docs.Renders(DocsConfig.Markdown) && !docs.Renders(DocsConfig.Html))
         {
             var noIndex = new Diagnostic(
@@ -453,7 +462,7 @@ public static class TrulicProjectConfigLoader
             Complexity = Writes("complexity") ? member.Complexity : workspace.Complexity,
             Docs = Writes("docs") ? member.Docs : workspace.Docs,
             Boundary = Writes("boundary") ? member.Boundary : workspace.Boundary,
-            Layout = Writes("layout") ? member.Layout : workspace.Layout,
+            Layout = member.Layout,
             Exclude = member.Exclude,
             References = member.References,
             Projects = member.Projects,

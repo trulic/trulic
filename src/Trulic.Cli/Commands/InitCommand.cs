@@ -64,7 +64,7 @@ public sealed class InitCommand : Command<InitCommand.Settings>
 
         WriteFile(
             Path.Combine("domain", "Sample.trulic"),
-            StarterModule(StarterModuleName(new DirectoryInfo(targetDir).Name)));
+            StarterModule(StarterModuleName(settings.Name ?? new DirectoryInfo(targetDir).Name)));
 
         WriteFile("trulic.json", StarterConfig(settings.InHost));
 
@@ -76,6 +76,12 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         EnsureGitignore(targetDir, created, skipped);
 
         PrintSummary(targetDir, settings.Directory, projectName, settings.InHost, created, skipped);
+        if (!settings.InHost && HasExistingCSharpFiles(targetDir))
+        {
+            AnsiConsole.WriteLine();
+            AnsiConsole.MarkupLine(
+                "[yellow]Note:[/] existing .cs files were found in this folder. A standalone domain library rejects undeclared C# files (TRULIC4024); move them to a host project or re-run with [cyan]--in-host --force[/] (or set [cyan]\"layout\": \"in-host\"[/] in trulic.json).");
+        }
         if (WorkspaceAbove(targetDir) is { } workspace)
         {
             var folder = Path.GetRelativePath(Path.GetDirectoryName(workspace)!, targetDir).Replace('\\', '/');
@@ -90,6 +96,11 @@ public sealed class InitCommand : Command<InitCommand.Settings>
     /// a trulic.json is a member. It owns no module and needs no .csproj.</summary>
     private static int InitWorkspace(string targetDir, Settings settings)
     {
+        if (settings.InHost)
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] --in-host cannot be used with --workspace. Set \"layout\": \"in-host\" on each in-host member project instead.");
+            return 1;
+        }
         var created = new List<string>();
         var skipped = new List<string>();
         var projects = ProjectsBelow(targetDir, out var workspaces);
@@ -100,7 +111,7 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         }
         else
         {
-            File.WriteAllText(config, WorkspaceConfig(projects, settings.InHost), new UTF8Encoding(false));
+            File.WriteAllText(config, WorkspaceConfig(projects), new UTF8Encoding(false));
             created.Add("trulic.json");
         }
 
@@ -185,13 +196,11 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         return found;
     }
 
-    private static string WorkspaceConfig(List<string> projects, bool inHost)
+    private static string WorkspaceConfig(List<string> projects)
     {
         var sb = new StringBuilder();
         sb.Append("{\n");
         sb.Append("  \"$schema\": \"https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json\",\n");
-        if (inHost)
-            sb.Append("  \"layout\": \"in-host\",\n");
         sb.Append("  \"projects\": [");
         for (var i = 0; i < projects.Count; i++)
             sb.Append(i == 0 ? "\n" : ",\n").Append("    ").Append(System.Text.Json.JsonSerializer.Serialize(projects[i]));
@@ -225,28 +234,46 @@ public sealed class InitCommand : Command<InitCommand.Settings>
 
     // -------------------------------------------------------------------------
 
-    /// <summary>The starter module's name: the project folder's name in Pascal case, then <c>.Domain</c>, so the
-    /// starters of two projects in one workspace do not declare one module (TRULIC2060).</summary>
+    /// <summary>The starter module's name: dotted segments from the project or folder name in Pascal case,
+    /// appending <c>.Domain</c> unless it already ends with <c>Domain</c>, so the starters of two projects in one
+    /// workspace do not declare one module (TRULIC2060) and <c>Orders.Domain</c> does not double to
+    /// <c>OrdersDomain.Domain</c>.</summary>
     internal static string StarterModuleName(string folderName)
     {
-        var sb = new StringBuilder();
-        var upper = true;
-        foreach (var c in folderName)
+        var rawSegments = folderName.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        var segments = new List<string>();
+        foreach (var raw in rawSegments)
         {
-            if (char.IsAsciiLetterOrDigit(c))
+            var sb = new StringBuilder();
+            var upper = true;
+            foreach (var c in raw)
             {
-                sb.Append(upper ? char.ToUpperInvariant(c) : c);
-                upper = false;
+                if (char.IsAsciiLetterOrDigit(c))
+                {
+                    sb.Append(upper ? char.ToUpperInvariant(c) : c);
+                    upper = false;
+                }
+                else
+                {
+                    upper = true;
+                }
             }
-            else
-            {
-                upper = true;
-            }
+            if (sb.Length == 0)
+                continue;
+            if (!char.IsAsciiLetter(sb[0]))
+                sb.Insert(0, "Sample");
+            segments.Add(sb.ToString());
         }
-        if (sb.Length == 0 || !char.IsAsciiLetter(sb[0]))
-            sb.Insert(0, "Sample");
-        return sb + ".Domain";
+
+        if (segments.Count == 0)
+            return "Sample.Domain";
+        if (segments.Count >= 2 && string.Equals(segments[^1], "Domain", StringComparison.Ordinal))
+            return string.Join('.', segments);
+        return string.Join('.', segments) + ".Domain";
     }
+
+    private static bool HasExistingCSharpFiles(string targetDir) =>
+        Trulic.Compiler.Config.TrulicSources.ScanCSharpFiles(targetDir, []).Count > 0;
 
     private static string StarterModule(string moduleName) =>
         // In the default format (Spaces4), which the starter trulic.json keeps.

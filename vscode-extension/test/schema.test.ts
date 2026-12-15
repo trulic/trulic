@@ -147,4 +147,8 @@ describe("trulic.json layout (ADR-0055)", () => {
     expect(isValidConfig({ layout: "app" })).toBe(false);
     expect(isValidConfig({ layout: 123 })).toBe(false);
   });
+
+  it("rejects layout on a workspace", () => {
+    expect(isValidConfig({ projects: ["src/Domain"], layout: "in-host" })).toBe(false);
+  });
 });

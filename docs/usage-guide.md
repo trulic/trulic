@@ -26,7 +26,8 @@ This guide walks through Trulic's features in the order you will typically use t
   - [15.1 Preconditions for Cross-Aggregate Facts](#151-preconditions-for-cross-aggregate-facts)
   - [15.2 Time-Based Rules and Scheduled Triggers](#152-time-based-rules-and-scheduled-triggers)
   - [15.3 Accumulating Boundary Validation](#153-accumulating-boundary-validation)
-  - [15.4 Standalone Domain Library Layout](#154-standalone-domain-library-layout)
+  - [15.4 Governed Creation, Atomic Updates, and Restoration](#154-governed-creation-atomic-updates-and-restoration)
+  - [15.5 Standalone Domain Library Layout](#155-standalone-domain-library-layout)
 - [16. Authoring & Refactoring](#16-authoring--refactoring)
 
 ---
@@ -1111,7 +1112,7 @@ Notice the intentional difference between creation and restoration on JSON round
 - Replace `T.Parse(storedRow)` or default `JsonSerializer.Deserialize<T>(storedJson)` in repositories that load non-initial states with `restorer.Restore<T>(storedRow)` or `JsonSerializer.Deserialize<T>(storedJson, restorer.CreateJsonOptions())`.
 - Remove any production references to `example` fixtures (`TRULIC2199`); examples remain available only in `verify`, `forall`, other examples, the editor, and living documentation.
 
-### 15.4 Standalone Domain Library Layout
+### 15.5 Standalone Domain Library Layout
 
 When multiple applications — such as an API and a background worker — share one domain model, keep the `.trulic` modules in a **standalone domain library** `.csproj` and reference it from each host through `<ProjectReference>` ([ADR-0055](adr/0055-standalone-domain-library-boundary.md)):
 

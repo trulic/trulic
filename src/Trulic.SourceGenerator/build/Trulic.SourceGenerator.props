@@ -157,6 +157,12 @@
       <_TrulicLangVersionSupported Condition="'$(_TrulicLangVersionIsNumeric)' == 'true' and $([MSBuild]::VersionGreaterThanOrEquals('$(_TrulicLangVersionRaw)', '15.0'))">true</_TrulicLangVersionSupported>
       <WarningsAsErrors>$(WarningsAsErrors);CS9057</WarningsAsErrors>
       <_TrulicGeneratorSentinelFile>$(IntermediateOutputPath)TrulicGeneratorSentinel.g.cs</_TrulicGeneratorSentinelFile>
+      <_TrulicBuildContextFile>$(IntermediateOutputPath)TrulicBuildContext.g.txt</_TrulicBuildContextFile>
+      <_TrulicIntermediateFull>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)'))</_TrulicIntermediateFull>
+      <_TrulicSentinelFull>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(_TrulicGeneratorSentinelFile)'))</_TrulicSentinelFull>
+      <_TrulicGenAsmInfoFull Condition="'$(GeneratedAssemblyInfoFile)' != '' and '$(GenerateAssemblyInfo)' != 'false'">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(GeneratedAssemblyInfoFile)'))</_TrulicGenAsmInfoFull>
+      <_TrulicGenTfmAttrFull Condition="'$(TargetFrameworkMonikerAssemblyAttributesPath)' != '' and '$(GenerateTargetFrameworkMonikerAttribute)' != 'false'">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(TargetFrameworkMonikerAssemblyAttributesPath)'))</_TrulicGenTfmAttrFull>
+      <_TrulicGenGlobalUsingsFull Condition="'$(GeneratedGlobalUsingsFile)' != ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(GeneratedGlobalUsingsFile)'))</_TrulicGenGlobalUsingsFull>
     </PropertyGroup>
     <Error Condition="'$(NETCoreSdkVersion)' != '' and $([MSBuild]::VersionLessThan('$(NETCoreSdkVersion)', '11.0'))"
            Text="Trulic.SourceGenerator requires the .NET 11 SDK or later (found SDK $(NETCoreSdkVersion)). Upgrade the .NET SDK to 11.0 or later." />
@@ -166,21 +172,39 @@
            Text="Trulic.SourceGenerator requires C# 15 or later (found LangVersion '$(LangVersion)'). Set &lt;LangVersion&gt; to 15 or remove the older pin." />
     <!-- Compile-time sentinel: declares a required partial method implemented only when TrulicGenerator
          executes in this compilation. A referenced friend assembly cannot satisfy a partial method, and
-         passing the sentinel through AdditionalFiles works even with GenerateMSBuildEditorConfigFile=false.
-         If Roslyn skips the generator for any reason, CoreCompile fails with unsuppressible CS8795. -->
+         passing the sentinel and build context through AdditionalFiles works even with
+         GenerateMSBuildEditorConfigFile=false. If Roslyn skips the generator for any reason,
+         CoreCompile fails with unsuppressible CS8795. -->
     <ItemGroup>
       <_TrulicSentinelLines Include="// &lt;auto-generated/&gt;" />
       <_TrulicSentinelLines Include="#pragma warning disable" />
       <_TrulicSentinelLines Include="namespace Trulic.Generated { internal static partial class __TrulicGeneratorSentinel { internal static partial int __RequireGenerator()%3B } }" />
+      <_TrulicContextLines Include="ProjectDir=$(MSBuildProjectDirectory)" />
+      <_TrulicContextLines Include="IntermediateOutputPath=$(_TrulicIntermediateFull)" />
+      <_TrulicContextLines Include="ProductionEmit=$(TrulicProductionEmit)" />
+      <_TrulicContextLines Include="EnableDefaultTrulicItems=$(EnableDefaultTrulicItems)" />
+      <_TrulicContextLines Include="ProjectReferences=$(TrulicProjectReferences)" />
+      <_TrulicContextLines Include="NetCoreRoot=$(NetCoreRoot)" />
+      <_TrulicContextLines Include="SdkFile=$(_TrulicSentinelFull)" />
+      <_TrulicContextLines Include="SdkFile=$(_TrulicGenAsmInfoFull)" Condition="'$(_TrulicGenAsmInfoFull)' != ''" />
+      <_TrulicContextLines Include="SdkFile=$(_TrulicGenTfmAttrFull)" Condition="'$(_TrulicGenTfmAttrFull)' != ''" />
+      <_TrulicContextLines Include="SdkFile=$(_TrulicGenGlobalUsingsFull)" Condition="'$(_TrulicGenGlobalUsingsFull)' != ''" />
+      <_TrulicContextLines Include="@(Analyzer->'Analyzer=%(FullPath)')" />
     </ItemGroup>
     <WriteLinesToFile File="$(_TrulicGeneratorSentinelFile)"
                       Lines="@(_TrulicSentinelLines)"
                       Overwrite="true"
                       WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(_TrulicBuildContextFile)"
+                      Lines="@(_TrulicContextLines)"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <Compile Include="$(_TrulicGeneratorSentinelFile)" Exclude="@(Compile)" />
       <AdditionalFiles Include="$(_TrulicGeneratorSentinelFile)" Exclude="@(AdditionalFiles)" />
+      <AdditionalFiles Include="$(_TrulicBuildContextFile)" Exclude="@(AdditionalFiles)" />
       <FileWrites Include="$(_TrulicGeneratorSentinelFile)" />
+      <FileWrites Include="$(_TrulicBuildContextFile)" />
     </ItemGroup>
   </Target>
 

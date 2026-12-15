@@ -28,7 +28,7 @@ Visibility changes evidence measurements without changing executable logic.
 checks the public/private function toggle.
 
 **Purity gate**:
-The verify-time check (ADR-0005, TRULIC3011) that an extern's host C# implementation contains no impure construct — no banned BCL API (filesystem, network, console, ambient clock/locale, randomness, sync-over-async, reflection, interop), no `unsafe`/pointer/`stackalloc`, no mutable static state. A soundness floor: fixed `error` severity, not overridable via `trulic.json`. Impurity must be modelled as a **capability**, never laundered through an extern.
+The verify-time check (ADR-0005, TRULIC3011) that an extern's host C# implementation contains no impure construct — no banned BCL API (filesystem, network, console, ambient clock/locale, randomness, sync-over-async, reflection, interop), no `unsafe`/pointer/`stackalloc`. Mutable static state is a declaration-shape error (TRULIC4025, ADR-0055) checked in `dotnet build` too. A soundness floor: fixed `error` severity, not overridable via `trulic.json`. Impurity must be modelled as a **capability**, never laundered through an extern.
 _Avoid_: linter, style check.
 
 **Capability**:

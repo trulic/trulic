@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.Loader;
 using System.Threading;
+using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Boundary;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
@@ -223,31 +224,8 @@ public static class VerifyRunner
         }
         if (projects is not null)
             AddAttributedDiagnostics(ReferenceFailures(projects, sources, cancellationToken));
-        if (config is { Layout: ProjectLayout.Library } && configDirectory is not null)
-        {
-            var hasUnparsedOwnSource = sources.Any(s => ReferenceOf(s.Path) is null && s.Module is null);
-            if (!hasUnparsedOwnSource)
-            {
-                var ownBoundaryModules = new List<ParsedModule>();
-                var ownModulePaths = new List<string>();
-                for (var i = 0; i < parsedModules.Count && i < absolutePaths.Count; i++)
-                {
-                    if (ReferenceOf(absolutePaths[i]) is not null)
-                        continue;
-                    ownBoundaryModules.Add(parsedModules[i]);
-                    ownModulePaths.Add(absolutePaths[i]);
-                }
-                var declaredImpls = ExternImplPaths.CollectDeclaredTargets(ownBoundaryModules, ownModulePaths, config);
-                foreach (var csPath in TrulicSources.ScanCSharpFiles(configDirectory, config.Exclude, claimedSubdirectories))
-                {
-                    var canonical = ProjectFolders.CanonicalOrParent(csPath);
-                    if (declaredImpls.ContainsKey(canonical))
-                        continue;
-                    var display = TrulicSources.RelativeToRoot(configDirectory, csPath) ?? csPath;
-                    AddDiagnostics(null, [LibraryBoundary.UndeclaredHostSourceDiagnostic(csPath, display)]);
-                }
-            }
-        }
+        ValidateProjectCSharpBoundary(
+            sources, parsedModules, absolutePaths, config, configDirectory, claimedSubdirectories, ReferenceOf, AddDiagnostics, cancellationToken);
         if (HasErrors(diagnostics, config) || !execute) return MakeRun(Array.Empty<VerificationResult>());
 
         // Only the project's own rows, claims and landings run; its references are verified by their own compile.
@@ -367,6 +345,158 @@ public static class VerifyRunner
         cancellationToken.ThrowIfCancellationRequested();
         if (cacheRoot is not null) callerContext?.Save(cacheRoot);
         return MakeRun(results);
+    }
+
+    private static void ValidateProjectCSharpBoundary(
+        IReadOnlyList<ParsedSource> sources,
+        List<ParsedModule> parsedModules,
+        List<string> absolutePaths,
+        TrulicProjectConfig? config,
+        string? configDirectory,
+        IReadOnlyList<string>? claimedSubdirectories,
+        Func<string?, ProjectBoundaries.Project?> referenceOf,
+        Action<string?, IEnumerable<CompilerDiagnostic>> addDiagnostics,
+        CancellationToken cancellationToken)
+    {
+        var ownBoundaryModules = new List<ParsedModule>();
+        var ownModulePaths = new List<string>();
+        for (var i = 0; i < parsedModules.Count && i < absolutePaths.Count; i++)
+        {
+            if (referenceOf(absolutePaths[i]) is not null)
+                continue;
+            ownBoundaryModules.Add(parsedModules[i]);
+            ownModulePaths.Add(absolutePaths[i]);
+        }
+
+        var declaredImpls = ExternImplPaths.CollectDeclaredTargets(ownBoundaryModules, ownModulePaths);
+        var unparsedOwn = sources
+            .Where(s => referenceOf(s.Path) is null && s.Module is null)
+            .Select(s => (s.Path, Content: TryReadText(s.Path)))
+            .ToList();
+        var unparsedHeaderImpls = unparsedOwn.Count > 0
+            ? ExternImplPaths.CollectRawHeaderImplPaths(unparsedOwn)
+            : null;
+
+        var enforceLibrary = config is { Layout: ProjectLayout.Library } && configDirectory is not null;
+        var seenDiagKeys = new HashSet<(string Code, string? File, int Line, int Col, string Message)>();
+        void EmitUnique(IEnumerable<CompilerDiagnostic> diags)
+        {
+            var fresh = new List<CompilerDiagnostic>();
+            foreach (var d in diags)
+            {
+                if (seenDiagKeys.Add((d.Code, d.SourceFile, d.Location.Line, d.Location.Column, d.Message)))
+                    fresh.Add(d);
+            }
+            if (fresh.Count > 0)
+                addDiagnostics(null, fresh);
+        }
+
+        var defineSets = new List<IReadOnlyList<string>>();
+
+        if (enforceLibrary && MsBuildLibraryInputs.TryEvaluateDirectory(configDirectory!, out var evaluations))
+        {
+            foreach (var eval in evaluations)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                defineSets.Add(eval.DefineConstants);
+
+                EmitUnique(LibraryBoundary.ValidateLibraryAnalyzers(eval.Analyzers, eval.NetCoreRoot, configDirectory));
+
+                foreach (var attr in eval.DisallowedAssemblyAttributes)
+                {
+                    var display = TrulicSources.RelativeToRoot(configDirectory!, eval.CsprojPath) ?? eval.CsprojPath;
+                    EmitUnique([LibraryBoundary.DisallowedSdkAttributeDiagnostic(eval.CsprojPath, display, attr)]);
+                }
+
+                var parseOptions = new CSharpParseOptions(LanguageVersion.CSharp15, preprocessorSymbols: eval.DefineConstants);
+                var summaries = System.Collections.Immutable.ImmutableArray.CreateBuilder<CSharpFileSummary>();
+                var canonicalSdkSet = new HashSet<string>(
+                    eval.SdkFiles.Select(ProjectFolders.CanonicalOrParent), ProjectFolders.Comparer);
+
+                foreach (var csPath in eval.CompileFiles)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var canonical = ProjectFolders.CanonicalOrParent(csPath);
+                    if (File.Exists(csPath))
+                    {
+                        var text = TryReadText(csPath) ?? string.Empty;
+                        var tree = CSharpSyntaxTree.ParseText(text, parseOptions, csPath, cancellationToken: cancellationToken);
+                        summaries.Add(LibraryBoundary.Summarize(tree, cancellationToken));
+                    }
+                    else if (!canonicalSdkSet.Contains(canonical)
+                        && !declaredImpls.ContainsKey(canonical)
+                        && (unparsedHeaderImpls is null || !unparsedHeaderImpls.Contains(canonical)))
+                    {
+                        var display = TrulicSources.RelativeToRoot(configDirectory!, csPath) ?? csPath;
+                        EmitUnique([LibraryBoundary.UndeclaredHostSourceDiagnostic(csPath, display)]);
+                    }
+                }
+
+                foreach (var sdkPath in eval.SdkFiles)
+                {
+                    if (!File.Exists(sdkPath))
+                        continue;
+                    var canonicalSdk = ProjectFolders.CanonicalOrParent(sdkPath);
+                    if (eval.CompileFiles.Any(c => ProjectFolders.SamePath(ProjectFolders.CanonicalOrParent(c), canonicalSdk)))
+                        continue;
+                    var text = TryReadText(sdkPath) ?? string.Empty;
+                    var tree = CSharpSyntaxTree.ParseText(text, parseOptions, sdkPath, cancellationToken: cancellationToken);
+                    summaries.Add(LibraryBoundary.Summarize(tree, cancellationToken));
+                }
+
+                EmitUnique(LibraryBoundary.ValidateInputs(
+                    new CSharpInputSnapshot(summaries.ToImmutable()),
+                    enforceLibraryBoundary: true,
+                    eval.SdkFiles,
+                    eval.IntermediateOutputDir,
+                    declaredImpls,
+                    unparsedHeaderImpls,
+                    analyzers: null,
+                    eval.NetCoreRoot,
+                    configDirectory));
+            }
+        }
+        else if (enforceLibrary)
+        {
+            foreach (var csPath in TrulicSources.ScanCSharpFiles(configDirectory!, config!.Exclude, claimedSubdirectories))
+            {
+                var canonical = ProjectFolders.CanonicalOrParent(csPath);
+                if (declaredImpls.ContainsKey(canonical))
+                    continue;
+                if (unparsedHeaderImpls is not null && unparsedHeaderImpls.Contains(canonical))
+                    continue;
+                var display = TrulicSources.RelativeToRoot(configDirectory!, csPath) ?? csPath;
+                EmitUnique([LibraryBoundary.UndeclaredHostSourceDiagnostic(csPath, display)]);
+            }
+        }
+
+        // Validate declared extern impl files even when execute == false, in-host layout, or under extra DefineConstants.
+        if (declaredImpls.Count > 0)
+        {
+            if (defineSets.Count == 0)
+                defineSets.Add(Array.Empty<string>());
+
+            foreach (var (canonicalImpl, targets) in declaredImpls)
+            {
+                if (!File.Exists(canonicalImpl))
+                    continue;
+                var text = TryReadText(canonicalImpl);
+                if (text is null)
+                    continue;
+                foreach (var symbols in defineSets)
+                {
+                    var parseOptions = new CSharpParseOptions(LanguageVersion.CSharp15, preprocessorSymbols: symbols);
+                    var tree = CSharpSyntaxTree.ParseText(text, parseOptions, canonicalImpl, cancellationToken: cancellationToken);
+                    EmitUnique(LibraryBoundary.ValidateExternImplTree(tree, targets, cancellationToken));
+                }
+            }
+        }
+    }
+
+    private static string? TryReadText(string path)
+    {
+        try { return File.Exists(path) ? File.ReadAllText(path) : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>Each referenced project analyzed as its own compile would, and the host implementation files its

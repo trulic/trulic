@@ -56,13 +56,16 @@ public sealed class ExternImplBoundaryTests : IDisposable
     {
         WriteBaseExternModule();
         Write("Ext.impl.cs", """
-            namespace Test.Ext;
+            namespace Test . /* formatted */ Ext;
 
-            public static partial class ExtFunctions
+            public static partial class @ExtFunctions
             {
+                private const long Offset = 1;
                 private static readonly int[] Weights = [3, 5, 7];
+                private static long ExprProp => 2;
+                private static long GetOnlyProp { get; } = 3;
 
-                private static partial long Hash__Impl(string input) => Mix(input);
+                private static partial long Hash__Impl(string input) => Mix(input) + Offset + ExprProp + GetOnlyProp;
 
                 private static long Mix(string input) => input.Length * Weights[0];
             }
@@ -162,6 +165,54 @@ public sealed class ExternImplBoundaryTests : IDisposable
             private static extern object Forge();
         }
         """, "Forge")]
+    [InlineData("mutable-static-field", """
+        namespace Test.Ext;
+        public static partial class ExtFunctions
+        {
+            private static int _counter;
+            private static partial long Hash__Impl(string input) => ++_counter + input.Length;
+        }
+        """, "_counter")]
+    [InlineData("mutable-static-property", """
+        namespace Test.Ext;
+        public static partial class ExtFunctions
+        {
+            private static int Counter { get; set; }
+            private static partial long Hash__Impl(string input) => Counter + input.Length;
+        }
+        """, "Counter")]
+    [InlineData("private-static-event", """
+        namespace Test.Ext;
+        public static partial class ExtFunctions
+        {
+            private static event System.Action? Changed;
+            private static partial long Hash__Impl(string input) { Changed?.Invoke(); return input.Length; }
+        }
+        """, "Changed")]
+    [InlineData("static-constructor", """
+        namespace Test.Ext;
+        public static partial class ExtFunctions
+        {
+            static ExtFunctions() { }
+            private static partial long Hash__Impl(string input) => input.Length;
+        }
+        """, "constructor ExtFunctions")]
+    [InlineData("unsafe-method-modifier", """
+        namespace Test.Ext;
+        public static partial class ExtFunctions
+        {
+            private static unsafe partial long Hash__Impl(string input) => input.Length;
+        }
+        """, "'unsafe'")]
+    [InlineData("disallowed-library-import-attribute", """
+        namespace Test.Ext;
+        public static partial class ExtFunctions
+        {
+            private static partial long Hash__Impl(string input) => input.Length;
+            [System.Runtime.InteropServices.LibraryImport("libc")]
+            private static partial int NativeCall();
+        }
+        """, "LibraryImport")]
     public void UnrelatedDeclarationInExternImpl_FiresTrulic4025(string _, string implSource, string expectedFragment)
     {
         WriteBaseExternModule();
@@ -192,5 +243,77 @@ public sealed class ExternImplBoundaryTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
         Assert.Contains(run.Diagnostics, d => d.Code == DiagnosticCodes.ImpureExternImplementation);
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ExternImplUnrelatedDeclaration);
+    }
+
+    [Fact]
+    public void SymlinkedDirectoryEscapingSourceTree_IsRejectedWithTrulic3012()
+    {
+        var outsideDir = Path.Combine(Path.GetTempPath(), "trulic-outside-dir-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outsideDir);
+        File.WriteAllText(Path.Combine(outsideDir, "Ext.impl.cs"), """
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial long Hash__Impl(string input) => input.Length;
+            }
+            public sealed class EscapedHostClass { }
+            """);
+
+        var linkDir = Path.Combine(_tempDir, "Link");
+        try
+        {
+            Directory.CreateSymbolicLink(linkDir, outsideDir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            try { Directory.Delete(outsideDir, recursive: true); } catch { }
+            return;
+        }
+
+        try
+        {
+            Write("Ext.trulic", """
+                extern module Test.Ext impl "Link/Ext.impl.cs"
+
+                public extern Hash(input: String): Integer
+                """);
+
+            var run = VerifyRunner.Run(_tempDir);
+            Assert.Contains(run.Diagnostics, d =>
+                d.Code == DiagnosticCodes.ExternImplFileNotFound
+                && d.Message.Contains("symbolic link", StringComparison.Ordinal));
+        }
+        finally
+        {
+            try { Directory.Delete(outsideDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void ExecuteFalse_StillReportsTrulic4025()
+    {
+        WriteBaseExternModule();
+        Write("Ext.impl.cs", """
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial long Hash__Impl(string input) => input.Length;
+            }
+            public sealed class ExtraHostType { }
+            """);
+
+        var sources = Directory.GetFiles(_tempDir, "*.trulic")
+            .Select(p => ParsedSource.Parse(p, File.ReadAllText(p)))
+            .ToList();
+        var run = VerifyRunner.RunParsed(
+            sources,
+            cacheRoot: null,
+            config: Trulic.Compiler.Config.TrulicProjectConfig.Empty,
+            configDirectory: _tempDir,
+            verifiedProofQuerySink: null,
+            cancellationToken: default,
+            execute: false);
+
+        Assert.Contains(run.Diagnostics, d => d.Code == DiagnosticCodes.ExternImplUnrelatedDeclaration);
     }
 }

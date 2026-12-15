@@ -246,14 +246,34 @@ public sealed class InitCommandTests : IDisposable
     }
 
     [Fact]
-    public void WorkspaceWithInHostFlag_WritesInHostLayout()
+    public void WorkspaceWithInHostFlag_IsRejected()
     {
         Directory.CreateDirectory(PathOf("App"));
         File.WriteAllText(PathOf("App/trulic.json"), "{}");
 
         var (exit, output) = RunInit(_dir, "--workspace", "--in-host");
-        Assert.True(exit == 0, output);
-        Assert.Contains("\"layout\": \"in-host\"", ReadFile("trulic.json"), StringComparison.Ordinal);
+        Assert.Equal(1, exit);
+        Assert.Contains("--in-host cannot be used with --workspace", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DefaultInit_InFolderWithExistingCSharp_PrintsInHostMigrationNote()
+    {
+        File.WriteAllText(PathOf("Existing.cs"), "public class Existing { }\n");
+
+        var (exit, output) = RunInit(_dir, "--no-csproj");
+        Assert.Equal(0, exit);
+        Assert.Contains("existing .cs files", output, StringComparison.Ordinal);
+        Assert.Contains("--in-host", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NameWithDomainSuffix_DoesNotDoubleModuleName()
+    {
+        var (exit, _) = RunInit(_dir, "--name", "Orders.Domain", "--no-csproj");
+        Assert.Equal(0, exit);
+        var module = ReadFile(Path.Combine("domain", "Sample.trulic"));
+        Assert.StartsWith("module Orders.Domain\n", module.ReplaceLineEndings("\n"), StringComparison.Ordinal);
     }
 
     // ---------------------------------------------------------------------
@@ -444,6 +464,8 @@ public sealed class InitCommandTests : IDisposable
 
     [Theory]
     [InlineData("Billing", "Billing.Domain")]
+    [InlineData("Orders.Domain", "Orders.Domain")]
+    [InlineData("Acme.Orders", "Acme.Orders.Domain")]
     [InlineData("order-service", "OrderService.Domain")]
     [InlineData("2fa", "Sample2fa.Domain")]
     [InlineData("---", "Sample.Domain")]

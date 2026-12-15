@@ -98,14 +98,17 @@ that is neither `private` nor a bare `extern` (`TRULIC2196`). These are the
 declarations that emit as public in the project's host unit.
 
 A project's `layout` in `trulic.json` ([ADR-0055](adr/0055-standalone-domain-library-boundary.md))
-defaults to `"library"` (a standalone domain library; invalid values fail with
-`TRULIC4023`). Under `"library"`, both `dotnet build` and `trulic compile`
-accept only generated domain code, required SDK infrastructure, and C# files
-named by this project's `extern module ... impl "..."` clauses. Any other C#
-input fails with locked error `TRULIC4024`, and any unrelated host declaration
-inside a declared `impl` file fails with locked error `TRULIC4025`. Setting
-`"layout": "in-host"` permits handwritten host C# beside `.trulic` files in the
-same assembly while preserving public construction and restoration rules.
+defaults to `"library"` (a standalone domain library; invalid values or setting
+`layout` on a workspace fail with `TRULIC4023`). Under `"library"`, both
+`dotnet build` and `trulic compile` accept only generated domain code, required
+SDK infrastructure (without `<InternalsVisibleTo>` or arbitrary assembly
+attributes), and C# files named by this project's `extern module ... impl "..."`
+clauses; any other C# input or non-Trulic source generator fails with locked
+error `TRULIC4024`. In both `"library"` and `"in-host"` layouts, any unrelated
+host declaration inside a declared `impl` file fails with locked error
+`TRULIC4025`. Setting `"layout": "in-host"` permits handwritten host C# beside
+`.trulic` files in the same assembly while preserving public construction and
+restoration rules.
 - **Module-Level Rationale**: High-level business context and documentation lives at the module level.
 
 ```trulic ignore
@@ -6397,7 +6400,7 @@ The compiler emits the wrapper as a `public static partial class` with a renamed
 
 **Visibility — host-implemented, not host-callable.** A bare `extern` is library-`internal`; `public extern` exports a host-callable wrapper. The host's job is to *implement* a primitive the domain depends on, not to *call* it — host code drives the domain through ordinary Trulic functions, which dispatch to externs internally. Most externs are internal helpers, so `public` is the deliberate opt-in.
 
-**Conceptual purity is enforced, not assumed.** An extern function must behave as if it were pure: same inputs, same outputs, no observable side effects, no ambient state (time, randomness, identifiers, locale, the network). The verify pipeline **purity-checks** the bound implementation and rejects impure constructs — banned BCL APIs, `unsafe`/pointers, mutable static state — as `TRULIC3011`, a non-suppressible soundness floor. Nondeterminism is the job of **capabilities** (`Moment`, `CauseId`) on contextual functions, never an extern. See [ADR-0005](adr/0005-extern-host-implemented-not-host-callable.md).
+**Conceptual purity is enforced, not assumed.** An extern function must behave as if it were pure: same inputs, same outputs, no observable side effects, no ambient state (time, randomness, identifiers, locale, the network). The verify pipeline **purity-checks** the bound implementation and rejects impure constructs — banned BCL APIs, `unsafe` blocks, pointers — as `TRULIC3011`, a non-suppressible soundness floor. The implementation file may declare only its module's functions class with private static methods, constants, and get-only properties; anything else, including mutable static state, fails as `TRULIC4025` ([ADR-0055](adr/0055-standalone-domain-library-boundary.md)). Nondeterminism is the job of **capabilities** (`Moment`, `CauseId`) on contextual functions, never an extern. See [ADR-0005](adr/0005-extern-host-implemented-not-host-callable.md).
 
 **Clauses and body.** Extern functions have no Trulic body and cannot carry `rejects`, `using`, or `emits` clauses in source. Instead, every extern has an **implicit rejection**:
 
