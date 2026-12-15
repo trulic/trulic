@@ -1069,7 +1069,7 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
         var analysis = SemanticAnalyzer.Analyze([mod!]);
         var err = Assert.Single(analysis.Diagnostics, d => d.Code == DiagnosticCodes.DivisionByZeroNotGuarded);
-        Assert.Contains("let d = gate ? left : right; if (d == 0) { reject MathError.DivideByZero; }", err.Help ?? "", StringComparison.Ordinal);
+        Assert.Contains("let d = gate ? left : right; if (d == 0) { reject MathError.DivideByZero }", err.Help ?? "", StringComparison.Ordinal);
         Assert.DoesNotContain("check gate ? left : right != 0", err.Help ?? "", StringComparison.Ordinal);
 
         const string guarded = """

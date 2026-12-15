@@ -113,7 +113,7 @@ public static class GuardCapabilityAnalyzer
                             $"Capability '{read}' is accessed inside a match guard; " +
                             "capabilities are not allowed in guards so arm order stays a specification " +
                             "detail and guards stay reorderable. Bind it in a `let` before the match, " +
-                            $"outside the guard (let {Suggest(read)} = {read};), and " +
+                            $"outside the guard (let {Suggest(read)} = {read}), and " +
                             "reference the binding in the guard.",
                             DiagnosticSeverity.Error,
                             inside.Location));

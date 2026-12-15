@@ -299,7 +299,7 @@ public sealed class OptionPresenceTests
             [
                 "11:12 `r.Value` throws when `r` holds an error. A `Result` has no `.Value`; pass it on whole.",
                 "14:12 `o.Value` throws when `o` is `None`, and no guard rules that out here. Rule it out first, "
-                + "as `if (o == None) { return …; }`, then read `o` itself as its value, or match `Some(x)`.",
+                + "as `if (o == None) { return … }`, then read `o` itself as its value, or match `Some(x)`.",
             ],
             errors.Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Message}"));
     }

@@ -496,7 +496,7 @@ internal static class OptionPresence
               + (!isPath
                   ? $"Name it first, as `let x = {spelled}`, then rule out `None` with `if (x == None) {{ return … }}` "
                     + "and read `x` itself as its value, or match `Some(x)`."
-                  : $"Rule it out first, as `if ({spelled} == None) {{ return …; }}`, then read `{spelled}` itself "
+                  : $"Rule it out first, as `if ({spelled} == None) {{ return … }}`, then read `{spelled}` itself "
                     + "as its value, or match `Some(x)`.");
         return new(DiagnosticCodes.UnwrapRefused, message, DiagnosticSeverity.Error, location);
     }

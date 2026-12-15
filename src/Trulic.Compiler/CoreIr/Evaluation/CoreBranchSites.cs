@@ -195,7 +195,7 @@ internal sealed class CoreBranchSites
             {
                 var id = _next++;
                 _sites[conditional] = id;
-                table.Add(new EmittedBranchSite(id, BranchSiteKind.If, conditional.Origin.Location,
+                table.Add(new EmittedBranchSite(id, BranchSiteKind.If, conditional.DecisionLocation,
                 [
                     new BranchOutcome(1, conditional.Then.Origin.Location, conditional.Then.Origin.End),
                     new BranchOutcome(0, conditional.Else.Origin.Location, conditional.Else.Origin.End),

@@ -1116,7 +1116,7 @@ internal sealed class SmtExprEncoder
         var cond = EncodeCondition(ife.Condition, env);
         if (cond is not BoolExpr bcond)
         {
-            throw new EncoderUnknownException("conditional condition is not Boolean");
+            throw new EncoderUnknownException("`? :` condition is not Boolean");
         }
 
         var conditionLine = new[] { ife.Condition.Location.Line };
