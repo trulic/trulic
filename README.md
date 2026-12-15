@@ -73,7 +73,7 @@ entity Order {
       Ship(Order.Draft with { Status: OrderStatus.Paid }) is { Status: OrderStatus.Shipped }
       Ship(Order.Draft) rejects NotAllowed
       Cancel(Order.Draft, "customer request") is {
-        Status: OrderStatus.Cancelled { Reason: "customer request" },
+        Status: OrderStatus.Cancelled { Reason: "customer request" }
       }
     }
   }

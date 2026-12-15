@@ -237,8 +237,8 @@ pure AddItem(order: Order, item: LineItem): Order rejects OrderError {
 
   let lineTotal = item.UnitPrice * item.Quantity
   return order with {
-    Items: order.Items.add(item),
-    Total: order.Total + lineTotal,
+    Items: order.Items.add(item)
+    Total: order.Total + lineTotal
   }
 }
 ```
@@ -259,8 +259,8 @@ pure AddItem(order: Order, item: LineItem): Order
   rejects OrderError
   verify "Adding an item updates total and list" {
     (Order.Draft, LineItem.Standard) is {
-      Items.Length: 2,
-      Total: 40.00,
+      Items.Length: 2
+      Total: 40.00
     }
   }
 {
@@ -489,8 +489,8 @@ contextual RecordPayment(order: Order, amount: Money): Order
   }
 
   return order with {
-    Status: OrderStatus.Paid,
-    Audit.UpdatedAt: Some(Moment),
+    Status: OrderStatus.Paid
+    Audit.UpdatedAt: Some(Moment)
   }
 }
 ```
@@ -520,9 +520,9 @@ contextual SubmitOrder(order: Order): Order
       == Order.Draft with { Status: OrderStatus.Submitted }
       emits [
         OrderEvent.OrderSubmitted {
-          OrderId: "11111111-1111-1111-1111-111111111111",
-          CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
-          At: "2026-01-20T12:00:00Z",
+          OrderId: "11111111-1111-1111-1111-111111111111"
+          CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+          At: "2026-01-20T12:00:00Z"
         }
       ]
   }
@@ -548,21 +548,21 @@ shape CustomerDashboard {
 
   transitions {
     init {
-      CustomerId: Uuid.Empty,
-      OrdersSubmitted: 0,
-      TotalPaid: 0.00,
-      LastActivityAt: None,
+      CustomerId: Uuid.Empty
+      OrdersSubmitted: 0
+      TotalPaid: 0.00
+      LastActivityAt: None
     }
 
     OrderEvent {
       OrderSubmitted evt: _ => with {
-        CustomerId: evt.CustomerId,
-        OrdersSubmitted: OrdersSubmitted + 1,
-        LastActivityAt: Some(evt.At),
+        CustomerId: evt.CustomerId
+        OrdersSubmitted: OrdersSubmitted + 1
+        LastActivityAt: Some(evt.At)
       }
       PaymentCaptured evt: _ => with {
-        TotalPaid: TotalPaid + evt.Amount,
-        LastActivityAt: Some(evt.At),
+        TotalPaid: TotalPaid + evt.Amount
+        LastActivityAt: Some(evt.At)
       }
       InventoryReserved: _ => unchanged
     }
@@ -642,10 +642,10 @@ shape Product {
 
 pure FirstPage(products: List<Product>): Page<Product> {
   return Page<Product> {
-    Items: products,
-    PageNumber: 1,
-    PageSize: 50,
-    TotalCount: products.Length,
+    Items: products
+    PageNumber: 1
+    PageSize: 50
+    TotalCount: products.Length
   }
 }
 ```

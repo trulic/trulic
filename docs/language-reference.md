@@ -4750,10 +4750,10 @@ type OrderState: AsyncState<Order>
 ```trulic ignore
 pure FirstPage(products: List<Product>): Page<Product> {
   return Page<Product> {
-    Items: products,
-    PageNumber: 1,
-    PageSize: 50,
-    TotalCount: products.Length,
+    Items: products
+    PageNumber: 1
+    PageSize: 50
+    TotalCount: products.Length
   }
 }
 ```
@@ -5586,8 +5586,8 @@ shape UserDashboard {
 
     OrderEvent {
       OrderPlaced evt: _ => with {
-        TotalSpend: TotalSpend + evt.Total,
-        LastActive: Some(evt.Timestamp),
+        TotalSpend: TotalSpend + evt.Total
+        LastActive: Some(evt.Timestamp)
       }
       OrderRefunded evt: _ => with { TotalSpend: TotalSpend - evt.Amount }
     }
@@ -7909,8 +7909,8 @@ Deep paths in `with` blocks support:
 4. **Multiple paths in one block:**
    ```trulic ignore
    order with {
-       Items[0].Quantity: 5,
-       Header.Status: Processing,
+       Items[0].Quantity: 5
+       Header.Status: Processing
        Header.Audit.UpdatedBy: "System"
    }
    ```
@@ -7930,7 +7930,7 @@ Deep path updates are **tooling transformations**, not runtime behavior. Tooling
 
 ```trulic ignore
 let updated = current with {
-    Config.Settings.IsEnabled: true,
+    Config.Settings.IsEnabled: true
     Config.Settings.MaxRetries: 3
 }
 ```
@@ -8037,11 +8037,11 @@ contextual ProcessOrder(order: Order): Order
 {
   return order with {
       // Update nested header status
-      Header.Status: OrderStatus.Processing,
+      Header.Status: OrderStatus.Processing
 
       // Update nested audit info
-      Header.Audit.UpdatedBy: "System",
-      Header.Audit.UpdatedAt: Moment,
+      Header.Audit.UpdatedBy: "System"
+      Header.Audit.UpdatedAt: Moment
 
       // Update first item quantity
       Items[0].Quantity: 1
@@ -8150,7 +8150,7 @@ pure UpdateOrderDetails(order: Order): Order {
       Items: order.Items.set(
           0,
           order.Items[0] with {
-              Quantity: order.Items[0].Quantity + 1,
+              Quantity: order.Items[0].Quantity + 1
               Product: order.Items[0].Product with {
                   Price: 15.99
               }
@@ -8171,8 +8171,8 @@ pure UpdateOrderDetails(order: Order): Order {
 // Clean and intent-focused
 pure UpdateOrderDetails(order: Order): Order {
   return order with {
-      Items[0].Quantity: order.Items[0].Quantity + 1,
-      Items[0].Product.Price: 15.99,
+      Items[0].Quantity: order.Items[0].Quantity + 1
+      Items[0].Product.Price: 15.99
       Header.Audit.UpdatedBy: "Admin"
   }
 }
