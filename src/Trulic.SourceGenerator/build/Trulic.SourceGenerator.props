@@ -39,6 +39,7 @@
   -->
   <PropertyGroup>
     <EnableDefaultTrulicItems Condition="'$(EnableDefaultTrulicItems)' == ''">true</EnableDefaultTrulicItems>
+    <TrulicRequireGeneratorSentinel>true</TrulicRequireGeneratorSentinel>
     <!-- Release builds omit verification manifests and branch instrumentation unless
          the project explicitly sets TrulicProductionEmit=false. -->
     <TrulicProductionEmit Condition="'$(TrulicProductionEmit)' == '' and '$(Configuration)' == 'Release'">true</TrulicProductionEmit>
@@ -58,6 +59,7 @@
     <CompilerVisibleProperty Include="TrulicProductionEmit" />
     <CompilerVisibleProperty Include="TrulicProjectReferences" />
     <CompilerVisibleProperty Include="EnableDefaultTrulicItems" />
+    <CompilerVisibleProperty Include="TrulicRequireGeneratorSentinel" />
     <AdditionalFiles Include="$(_TrulicConfigDirectory)/trulic.json" Condition="'$(_TrulicConfigDirectory)' != ''" />
     <AdditionalFiles Include="**/*.trulic"
                      Exclude="**/bin/**;**/obj/**;**/.git/**;**/node_modules/**"
@@ -139,9 +141,10 @@
     </PropertyGroup>
   </Target>
 
-  <!-- Enforce the .NET 11 SDK, net11.0 target, and C# 15 floor before CoreCompile so an
-       older SDK or language pin cannot silently skip the generator with CS9057 or drop closed
-       union support (ADR-0054, #1772). -->
+  <!-- Enforce the .NET 11 SDK, net11.0 target, C# 15 floor, and generator execution before
+       CoreCompile so an older SDK, language pin, or compiler override (even with NoWarn=CS9057
+       or WarningsNotAsErrors=CS9057) cannot silently skip the generator and build without
+       generated Trulic code (ADR-0054, #1772). -->
   <Target Name="_TrulicValidateHostVersion"
           BeforeTargets="CoreCompile"
           Condition="'$(Language)' == 'C#'">
@@ -153,9 +156,8 @@
       <_TrulicLangVersionIsNumeric Condition="'$(_TrulicLangVersionIsNamedAllowed)' != 'true'">$([System.Text.RegularExpressions.Regex]::IsMatch('$(_TrulicLangVersionRaw)', '^[0-9]+(\.[0-9]+)?$'))</_TrulicLangVersionIsNumeric>
       <_TrulicLangVersionSupported Condition="'$(_TrulicLangVersionIsNamedAllowed)' == 'true'">true</_TrulicLangVersionSupported>
       <_TrulicLangVersionSupported Condition="'$(_TrulicLangVersionIsNumeric)' == 'true' and $([MSBuild]::VersionGreaterThanOrEquals('$(_TrulicLangVersionRaw)', '15.0'))">true</_TrulicLangVersionSupported>
-      <!-- Make Roslyn analyzer-version skips (CS9057) fatal even when a project overrides CscToolPath
-           to an older compiler under the .NET 11 SDK (ADR-0054). -->
       <WarningsAsErrors>$(WarningsAsErrors);CS9057</WarningsAsErrors>
+      <_TrulicGeneratorSentinelFile>$(IntermediateOutputPath)TrulicGeneratorSentinel.g.cs</_TrulicGeneratorSentinelFile>
     </PropertyGroup>
     <Error Condition="'$(NETCoreSdkVersion)' != '' and $([MSBuild]::VersionLessThan('$(NETCoreSdkVersion)', '11.0'))"
            Text="Trulic.SourceGenerator requires the .NET 11 SDK or later (found SDK $(NETCoreSdkVersion)). Upgrade the .NET SDK to 11.0 or later." />
@@ -163,37 +165,22 @@
            Text="Trulic.SourceGenerator requires TargetFramework net11.0 or later (found '$(TargetFramework)'). Retarget the project to net11.0 or later." />
     <Error Condition="'$(_TrulicLangVersionSupported)' != 'true'"
            Text="Trulic.SourceGenerator requires C# 15 or later (found LangVersion '$(LangVersion)'). Set &lt;LangVersion&gt; to 15 or remove the older pin." />
-
-    <!-- When a project overrides the C# compiler (e.g. Microsoft.Net.Compilers.Toolset or CscToolPath/CscToolExe),
-         verify the compiler version directly before CoreCompile so NoWarn/WarningsNotAsErrors on CS9057 cannot
-         bypass the generator silently (ADR-0054). -->
-    <PropertyGroup Condition="'$(CscToolPath)' != '' or '$(CscToolExe)' != ''">
-      <_TrulicDefaultCscExe Condition="'$(OS)' == 'Windows_NT'">csc.exe</_TrulicDefaultCscExe>
-      <_TrulicDefaultCscExe Condition="'$(OS)' != 'Windows_NT'">csc</_TrulicDefaultCscExe>
-      <_TrulicCscExeName>$(CscToolExe)</_TrulicCscExeName>
-      <_TrulicCscExeName Condition="'$(_TrulicCscExeName)' == ''">$(_TrulicDefaultCscExe)</_TrulicCscExeName>
-      <_TrulicCscFullPath Condition="'$(CscToolPath)' != ''">$([System.IO.Path]::Combine('$(CscToolPath)', '$(_TrulicCscExeName)'))</_TrulicCscFullPath>
-      <_TrulicCscFullPath Condition="'$(CscToolPath)' == ''">$(_TrulicCscExeName)</_TrulicCscFullPath>
-      <_TrulicCscFullPath Condition="'$(CscToolPath)' != '' and '$(CscToolExe)' == '' and !Exists('$(_TrulicCscFullPath)') and Exists('$([System.IO.Path]::Combine(`$(CscToolPath)`, `csc.dll`))')">$([System.IO.Path]::Combine('$(CscToolPath)', 'csc.dll'))</_TrulicCscFullPath>
-      <_TrulicDotnetHost>$(DOTNET_HOST_PATH)</_TrulicDotnetHost>
-      <_TrulicDotnetHost Condition="'$(_TrulicDotnetHost)' == ''">dotnet</_TrulicDotnetHost>
-      <_TrulicCscVersionCmd Condition="$([System.String]::Copy('$(_TrulicCscFullPath)').EndsWith('.dll', System.StringComparison.OrdinalIgnoreCase))">"$(_TrulicDotnetHost)" "$(_TrulicCscFullPath)" -version</_TrulicCscVersionCmd>
-      <_TrulicCscVersionCmd Condition="'$(_TrulicCscVersionCmd)' == ''">"$(_TrulicCscFullPath)" -version</_TrulicCscVersionCmd>
-    </PropertyGroup>
-    <Exec Condition="'$(CscToolPath)' != '' or '$(CscToolExe)' != ''"
-          Command="$(_TrulicCscVersionCmd)"
-          ConsoleToMSBuild="true"
-          IgnoreExitCode="true"
-          StandardOutputImportance="low"
-          StandardErrorImportance="low">
-      <Output TaskParameter="ConsoleOutput" PropertyName="_TrulicCscVersionOutput" />
-      <Output TaskParameter="ExitCode" PropertyName="_TrulicCscVersionExitCode" />
-    </Exec>
-    <PropertyGroup Condition="'$(CscToolPath)' != '' or '$(CscToolExe)' != ''">
-      <_TrulicCscVersion>$([System.Text.RegularExpressions.Regex]::Match('$(_TrulicCscVersionOutput)', '[0-9]+\.[0-9]+(\.[0-9]+)?').Value)</_TrulicCscVersion>
-    </PropertyGroup>
-    <Error Condition="('$(CscToolPath)' != '' or '$(CscToolExe)' != '') and ('$(_TrulicCscVersionExitCode)' != '0' or '$(_TrulicCscVersion)' == '' or $([MSBuild]::VersionLessThan('$(_TrulicCscVersion)', '5.12.0')))"
-           Text="Trulic.SourceGenerator requires Roslyn 5.12.0 or later (found compiler version '$(_TrulicCscVersion)' via CscToolPath='$(CscToolPath)' CscToolExe='$(CscToolExe)'). Upgrade the C# compiler toolset to 5.12.0 or later." />
+    <!-- Compile-time sentinel: references a marker type emitted only when TrulicGenerator executes.
+         If Roslyn skips the generator for any reason (including an older compiler with NoWarn=CS9057),
+         CoreCompile fails with unsuppressible CS0246 instead of producing an empty domain assembly. -->
+    <ItemGroup>
+      <_TrulicSentinelLines Include="// &lt;auto-generated/&gt;" />
+      <_TrulicSentinelLines Include="#pragma warning disable" />
+      <_TrulicSentinelLines Include="namespace Trulic.Generated { internal static class __TrulicGeneratorSentinel { internal static global::System.Type RequireGenerator() =&gt; typeof(global::Trulic.Generated.__TrulicGeneratorMarker)%3B } }" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_TrulicGeneratorSentinelFile)"
+                      Lines="@(_TrulicSentinelLines)"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(_TrulicGeneratorSentinelFile)" Exclude="@(Compile)" />
+      <FileWrites Include="$(_TrulicGeneratorSentinelFile)" />
+    </ItemGroup>
   </Target>
 
   <!-- Every build that imports these props, with or without a trulic.json. -->

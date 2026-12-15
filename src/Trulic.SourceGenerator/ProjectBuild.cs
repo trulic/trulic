@@ -21,12 +21,13 @@ namespace Trulic.SourceGenerator;
 /// .csproj's direct <c>&lt;ProjectReference&gt;</c> items, separated by <c>;</c>, or null when the build gives none.</summary>
 internal readonly struct BuildOptions : IEquatable<BuildOptions>
 {
-    public BuildOptions(string? projectDir, bool productionEmit, string? projectReferences, bool defaultItems)
+    public BuildOptions(string? projectDir, bool productionEmit, string? projectReferences, bool defaultItems, bool requireSentinel = false)
     {
         ProjectDir = projectDir;
         ProductionEmit = productionEmit;
         ProjectReferences = projectReferences;
         DefaultItems = defaultItems;
+        RequireSentinel = requireSentinel;
     }
 
     public string? ProjectDir { get; }
@@ -37,16 +38,22 @@ internal readonly struct BuildOptions : IEquatable<BuildOptions>
 
     public bool DefaultItems { get; }
 
+    public bool RequireSentinel { get; }
+
     public bool Equals(BuildOptions other) =>
         string.Equals(ProjectDir, other.ProjectDir, StringComparison.Ordinal)
         && ProductionEmit == other.ProductionEmit
         && string.Equals(ProjectReferences, other.ProjectReferences, StringComparison.Ordinal)
-        && DefaultItems == other.DefaultItems;
+        && DefaultItems == other.DefaultItems
+        && RequireSentinel == other.RequireSentinel;
 
     public override bool Equals(object? obj) => obj is BuildOptions other && Equals(other);
 
     public override int GetHashCode() =>
-        (ProjectDir is null ? 0 : StringComparer.Ordinal.GetHashCode(ProjectDir)) ^ (ProductionEmit ? 1 : 0) ^ (DefaultItems ? 2 : 0);
+        (ProjectDir is null ? 0 : StringComparer.Ordinal.GetHashCode(ProjectDir))
+        ^ (ProductionEmit ? 1 : 0)
+        ^ (DefaultItems ? 2 : 0)
+        ^ (RequireSentinel ? 4 : 0);
 }
 
 internal sealed class Reporter(SourceProductionContext context)

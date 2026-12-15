@@ -321,33 +321,39 @@ public sealed class Net11PackagedConsumerTests
             Assert.True(warnCheck.ExitCode == 0, warnCheck.Output);
             Assert.Matches(@"/warnaserror\+:[^\s']*CS0168[^\s']*CS9057", warnCheck.Output);
 
-            // An older C# compiler override (e.g. Roslyn 5.9 via CscToolPath/CscToolExe) must fail before CoreCompile
-            // even when CS9057 is suppressed via NoWarn or demoted via WarningsNotAsErrors.
-            var oldCscToolDir = Path.Combine(workDir, "old-csc");
-            Directory.CreateDirectory(oldCscToolDir);
-            string oldCscExe;
-            if (OperatingSystem.IsWindows())
-            {
-                oldCscExe = "oldcsc.cmd";
-                File.WriteAllText(Path.Combine(oldCscToolDir, oldCscExe), "@echo 5.9.0-1.26570.119\r\n");
-            }
-            else
-            {
-                oldCscExe = "oldcsc.sh";
-                var scriptPath = Path.Combine(oldCscToolDir, oldCscExe);
-                File.WriteAllText(scriptPath, "#!/usr/bin/env sh\necho '5.9.0-1.26570.119'\n");
-                File.SetUnixFileMode(
-                    scriptPath,
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-                    | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
-                    | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-            }
+            // Bare compiler name override (CscToolExe without CscToolPath) still uses the SDK's Roslyn and builds clean.
+            var bareExe = OperatingSystem.IsWindows() ? "csc.exe" : "csc";
+            var bareExeBuild = DotnetCli.Run($"build -c Release --no-incremental -p:CscToolExe={bareExe}", warnOverrideDir);
+            Assert.True(bareExeBuild.ExitCode == 0, bareExeBuild.Output);
 
-            var suppressedOldCsc = DotnetCli.Run(
-                $"build -c Release --no-incremental -p:UseSharedCompilation=false -p:CscToolPath=\"{oldCscToolDir}\" -p:CscToolExe={oldCscExe} -p:NoWarn=CS9057 -p:WarningsNotAsErrors=CS9057 -p:TreatWarningsAsErrors=true",
-                warnOverrideDir);
-            Assert.True(suppressedOldCsc.ExitCode != 0, "Expected older compiler override to fail even with NoWarn=CS9057:\n" + suppressedOldCsc.Output);
-            Assert.Contains("requires Roslyn 5.12.0 or later", suppressedOldCsc.Output, StringComparison.Ordinal);
+            // If Roslyn skips Trulic.SourceGenerator (e.g., older compiler with NoWarn=CS9057 and WarningsNotAsErrors=CS9057),
+            // the compile-time sentinel fails CoreCompile with unsuppressible CS0246.
+            var skippedGenDir = Path.Combine(workDir, "SkippedGen.Domain");
+            Directory.CreateDirectory(skippedGenDir);
+            File.WriteAllText(Path.Combine(skippedGenDir, "trulic.json"), "{}");
+            File.WriteAllText(Path.Combine(skippedGenDir, "Alias.trulic"), "module SkippedGen.Rules\ntype Qty: Integer\n");
+            File.WriteAllText(Path.Combine(skippedGenDir, "SkippedGen.Domain.csproj"), $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+                    <NoWarn>CS9057</NoWarn>
+                    <WarningsNotAsErrors>CS9057</WarningsNotAsErrors>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
+                  </ItemGroup>
+                  <Target Name="_SimulateSkippedGenerator" BeforeTargets="CoreCompile">
+                    <ItemGroup>
+                      <Analyzer Remove="@(Analyzer)" Condition="'%(Filename)' == 'Trulic.SourceGenerator'" />
+                    </ItemGroup>
+                  </Target>
+                </Project>
+                """);
+            var skippedGenBuild = DotnetCli.Run("build -c Release --no-incremental", skippedGenDir);
+            Assert.True(skippedGenBuild.ExitCode != 0, "Expected skipped generator to fail with CS0234 even with CS9057 suppressed:\n" + skippedGenBuild.Output);
+            Assert.Contains("CS0234", skippedGenBuild.Output, StringComparison.Ordinal);
+            Assert.Contains("__TrulicGeneratorMarker", skippedGenBuild.Output, StringComparison.Ordinal);
         }
         finally
         {
