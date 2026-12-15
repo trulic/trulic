@@ -31,6 +31,19 @@ public class RationalTests
     }
 
     [Fact]
+    public void Net11BinaryFloatToDecimalCast_IsPreservedAsSuppliedByHost()
+    {
+        // .NET 11 changed (decimal)double to exact rounding; Trulic preserves the
+        // host-supplied Decimal bits without inferring prior float provenance (#1772).
+        double binary = double.Parse("0.1", System.Globalization.CultureInfo.InvariantCulture);
+        decimal supplied = (decimal)binary;
+        Assert.Equal("0.1000000000000000055511151231", supplied.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var rational = Rational.FromDecimal(supplied);
+        Assert.Equal(supplied, rational.ToDecimalExact());
+        Assert.NotEqual(Rational.FromDecimal(0.1m), rational);
+    }
+
+    [Fact]
     public void CanonicalDefaultAndArithmetic_AreExact()
     {
         Assert.Equal(new Rational(0, 7), default);

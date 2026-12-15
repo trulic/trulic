@@ -30,12 +30,12 @@ internal static class RoslynReferences
 
     private static string? ExpectedJsonReferenceUnification()
     {
-        // The SDK resolves this package reference to the framework assembly on .NET 10.
+        // The SDK resolves this package reference to the framework assembly on .NET 10+.
         // A Roslyn compilation with raw references reports the same unification as a warning.
         var runtime = typeof(Trulic.Runtime.Result).Assembly;
         var framework = typeof(JsonSerializer).Assembly.GetName();
         var package = runtime.GetReferencedAssemblies().SingleOrDefault(name => name.Name == framework.Name);
-        return package is { Version.Major: 9 } && framework.Version?.Major == 10
+        return package is { Version.Major: 9 } && framework.Version?.Major >= 10
             ? $"'{package.FullName}' used by '{runtime.GetName().Name}' matches identity '{framework.FullName}' of '{framework.Name}'"
             : null;
     }

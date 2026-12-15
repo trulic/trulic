@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic14ResultContractWireForm))]
-public abstract record ResultContract : global::System.IComparable<ResultContract>
+public closed record ResultContract : global::System.IComparable<ResultContract>
 {
     private ResultContract() { }
 

@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13SeverityParseWireForm))]
-public abstract record SeverityParse : global::System.IComparable<SeverityParse>
+public closed record SeverityParse : global::System.IComparable<SeverityParse>
 {
     private SeverityParse() { }
 

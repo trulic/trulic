@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11NumericKindWireForm))]
-public abstract record NumericKind : global::System.IComparable<NumericKind>
+public closed record NumericKind : global::System.IComparable<NumericKind>
 {
     private NumericKind() { }
 

@@ -16,7 +16,7 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13LiteralRemedyWireForm))]
-public abstract record LiteralRemedy : global::System.IComparable<LiteralRemedy>
+public closed record LiteralRemedy : global::System.IComparable<LiteralRemedy>
 {
     private LiteralRemedy() { }
 

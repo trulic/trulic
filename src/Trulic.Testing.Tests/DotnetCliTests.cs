@@ -76,7 +76,7 @@ public class DotnetCliTests : IClassFixture<DotnetCliTests.NoisyChild>
         {
             var configuration = DotnetCli.Configuration;
             var directory = Path.GetFullPath(DotnetCli.Recorded("TrulicChildFixtureDirectory"));
-            OutputDirectory = Path.Combine(directory, "bin", configuration, "net10.0");
+            OutputDirectory = Path.Combine(directory, "bin", configuration, "net11.0");
             Assembly = Path.Combine(OutputDirectory, "NoisyChild.dll");
 
             // The build itself writes little, so it cannot fill a pipe — this

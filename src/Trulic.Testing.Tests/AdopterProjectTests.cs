@@ -130,7 +130,7 @@ public class AdopterProjectTests : IClassFixture<AdopterProjectTests.Fixture>
             var configuration = DotnetCli.Configuration;
             ProjectDirectory = Path.Combine(
                 Path.GetFullPath(DotnetCli.Recorded("TrulicAdopterFixtureDirectory")), "App");
-            OutputDirectory = Path.Combine(ProjectDirectory, "bin", configuration, "net10.0");
+            OutputDirectory = Path.Combine(ProjectDirectory, "bin", configuration, "net11.0");
 
             var build = DotnetCli.Run(
                 $"build \"{Path.Combine(ProjectDirectory, "TrulicAdopter.csproj")}\" "

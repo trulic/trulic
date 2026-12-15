@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16ReceiverContractWireForm))]
-public abstract record ReceiverContract : global::System.IComparable<ReceiverContract>
+public closed record ReceiverContract : global::System.IComparable<ReceiverContract>
 {
     private ReceiverContract() { }
 

@@ -15,7 +15,7 @@ namespace Test.ReadModelMatch;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5GradeWireForm))]
-public abstract record Grade : global::System.IComparable<Grade>
+public closed record Grade : global::System.IComparable<Grade>
 {
     private Grade() { }
 
@@ -238,7 +238,7 @@ namespace Test.ReadModelMatch;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5PhaseWireForm))]
-public abstract record Phase : global::System.IComparable<Phase>
+public closed record Phase : global::System.IComparable<Phase>
 {
     private Phase() { }
 
@@ -458,7 +458,7 @@ namespace Test.ReadModelMatch;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ReviewEventWireForm))]
-public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
+public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
 {
     private ReviewEvent() { }
 

@@ -194,7 +194,7 @@ namespace Test.UfcsEmitTarget;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5PhaseWireForm))]
-public abstract record Phase : global::System.IComparable<Phase>
+public closed record Phase : global::System.IComparable<Phase>
 {
     private Phase() { }
 
@@ -427,7 +427,7 @@ namespace Test.UfcsEmitTarget;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic2EvWireForm))]
-public abstract record Ev : global::System.IComparable<Ev>
+public closed record Ev : global::System.IComparable<Ev>
 {
     private Ev() { }
 
@@ -668,7 +668,7 @@ namespace Test.UfcsEmitTarget;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public abstract record CrateError : global::System.IComparable<CrateError>
+public closed record CrateError : global::System.IComparable<CrateError>
 {
     private CrateError() { }
 
@@ -1384,7 +1384,7 @@ public sealed class Crate : global::System.IEquatable<Crate>, global::System.ICo
     }
 
     /// <summary>A command of this type's transitions block: one record per transition, with its parameters.</summary>
-    public abstract record Command
+    public closed record Command
     {
         private Command() { }
 

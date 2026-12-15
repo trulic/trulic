@@ -45,7 +45,7 @@ The server also restarts automatically when the `trulic.lspPath` setting changes
 ### Prerequisites
 
 - Node.js 18+
-- .NET 10 SDK (for building the LSP server)
+- .NET 11 SDK (for building the LSP server)
 
 ### First-time setup
 

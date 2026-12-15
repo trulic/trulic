@@ -235,7 +235,7 @@ namespace Test.MatchArmShadow;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5ShapeWireForm))]
-public abstract record Shape : global::System.IComparable<Shape>
+public closed record Shape : global::System.IComparable<Shape>
 {
     private Shape() { }
 
@@ -712,7 +712,7 @@ namespace Test.MatchArmShadow;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7PairingWireForm))]
-public abstract record Pairing : global::System.IComparable<Pairing>
+public closed record Pairing : global::System.IComparable<Pairing>
 {
     private Pairing() { }
 
@@ -1052,7 +1052,7 @@ namespace Test.MatchArmShadow;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4CellWireForm))]
-public abstract record Cell : global::System.IComparable<Cell>
+public closed record Cell : global::System.IComparable<Cell>
 {
     private Cell() { }
 
@@ -1359,7 +1359,7 @@ namespace Test.MatchArmShadow;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7WrapperWireForm))]
-public abstract record Wrapper : global::System.IComparable<Wrapper>
+public closed record Wrapper : global::System.IComparable<Wrapper>
 {
     private Wrapper() { }
 
@@ -1712,7 +1712,7 @@ namespace Test.MatchArmShadow;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public abstract record GateFault : global::System.IComparable<GateFault>
+public closed record GateFault : global::System.IComparable<GateFault>
 {
     private GateFault() { }
 

@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic15SignatureLookupWireForm))]
-public abstract record SignatureLookup : global::System.IComparable<SignatureLookup>
+public closed record SignatureLookup : global::System.IComparable<SignatureLookup>
 {
     private SignatureLookup() { }
 

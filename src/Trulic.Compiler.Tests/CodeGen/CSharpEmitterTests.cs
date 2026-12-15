@@ -988,14 +988,14 @@ public class CSharpEmitterTests
         // The union appears in an `emit` statement, so it must be
         // marked IDomainEvent so hosts can filter the flat intents bag
         // via outcome.Events / Intents.OfType<IDomainEvent>().
-        Assert.Contains("public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::System.IComparable<OrderEvent>", output);
+        Assert.Contains("public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::System.IComparable<OrderEvent>", output);
     }
 
     [Fact]
     public void NonEventUnion_DoesNotImplementIDomainEvent()
     {
         // Unions never referenced from an `emit` statement must remain
-        // plain abstract records — IDomainEvent is reserved for the
+        // plain closed records — IDomainEvent is reserved for the
         // canonical event hierarchy.
         var output = EmitCombined("""
             module Test.U
@@ -1005,7 +1005,7 @@ public class CSharpEmitterTests
               Paid
             }
             """);
-        Assert.Contains("public abstract record OrderStatus", output);
+        Assert.Contains("public closed record OrderStatus", output);
         Assert.DoesNotContain("OrderStatus : IDomainEvent", output);
     }
 
@@ -1037,8 +1037,8 @@ public class CSharpEmitterTests
             CSharpEmitter.Emit(unrelated, allModules: [emitting, unrelated])
                 .Select(o => o.SourceText));
 
-        Assert.Contains("public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::System.IComparable<OrderEvent>", emittingOutput);
-        Assert.Contains("public abstract record OrderEvent", unrelatedOutput);
+        Assert.Contains("public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::System.IComparable<OrderEvent>", emittingOutput);
+        Assert.Contains("public closed record OrderEvent", unrelatedOutput);
         Assert.DoesNotContain("OrderEvent : IDomainEvent", unrelatedOutput);
     }
 
@@ -1075,7 +1075,7 @@ public class CSharpEmitterTests
             CSharpEmitter.Emit(unrelated, allModules: [emitter, library, unrelated])
                 .Select(o => o.SourceText));
 
-        Assert.Contains("public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::System.IComparable<OrderEvent>", libraryOutput);
+        Assert.Contains("public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::System.IComparable<OrderEvent>", libraryOutput);
         Assert.DoesNotContain("OrderEvent : IDomainEvent", unrelatedOutput);
     }
 

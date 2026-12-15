@@ -47,7 +47,7 @@ public readonly record struct Money : global::System.IComparable<Money>, global:
     void global::Trulic.Runtime.Internal.IRechecked.Recheck() => __Verify(this);
 
     /// <summary>The rejections Money's checks name.</summary>
-    public abstract record Rejection : global::System.IComparable<Rejection>
+    public closed record Rejection : global::System.IComparable<Rejection>
     {
         private protected Rejection() { }
 
@@ -205,7 +205,7 @@ namespace Test.EntitySnapshot;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11OrderStatusWireForm))]
-public abstract record OrderStatus : global::System.IComparable<OrderStatus>
+public closed record OrderStatus : global::System.IComparable<OrderStatus>
 {
     private OrderStatus() { }
 
@@ -633,7 +633,7 @@ public sealed class Order : IBillable, global::System.IEquatable<Order>, global:
     }
 
     /// <summary>A command of this type's transitions block: one record per transition, with its parameters.</summary>
-    public abstract record Command
+    public closed record Command
     {
         private Command() { }
 

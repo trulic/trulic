@@ -6,7 +6,7 @@
        (ADR-0025) diffs the rows of this build against `trulic compile`
        over the same project. -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Trulic.Examples</AssemblyName>

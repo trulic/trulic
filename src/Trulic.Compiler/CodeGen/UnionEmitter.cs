@@ -481,7 +481,7 @@ public static class UnionEmitter
         writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
         if (converterAttribute is not null)
             writer.WriteLine(converterAttribute);
-        var typeKind = governed ? "abstract class" : "abstract record";
+        var typeKind = governed ? "closed class" : "closed record";
         writer.WriteLine($"{visibility.CSharpAccessibility()} {typeKind} {self} : {string.Join(", ", baseTypes)}");
         using (writer.Block())
         {

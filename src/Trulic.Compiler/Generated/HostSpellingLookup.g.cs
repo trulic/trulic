@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic18HostSpellingLookupWireForm))]
-public abstract record HostSpellingLookup : global::System.IComparable<HostSpellingLookup>
+public closed record HostSpellingLookup : global::System.IComparable<HostSpellingLookup>
 {
     private HostSpellingLookup() { }
 

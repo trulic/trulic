@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic14ConfigSeverityWireForm))]
-public abstract record ConfigSeverity : global::System.IComparable<ConfigSeverity>
+public closed record ConfigSeverity : global::System.IComparable<ConfigSeverity>
 {
     private ConfigSeverity() { }
 

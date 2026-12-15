@@ -47,11 +47,11 @@ jobs:
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir artifacts
           ls -l artifacts/
 
-      - name: Setup .NET 10
+      - name: Setup .NET 11
         if: ${{ env.NUGET_API_KEY != '' }}
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.x'
 
       - name: Push NuGet packages to NuGet.org
         if: ${{ env.NUGET_API_KEY != '' }}

@@ -175,7 +175,7 @@ namespace Snapshot.AliasChainLocal;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6StatusWireForm))]
-public abstract record Status : global::System.IComparable<Status>
+public closed record Status : global::System.IComparable<Status>
 {
     private Status() { }
 

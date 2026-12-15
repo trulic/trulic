@@ -135,7 +135,7 @@ The project holds no source file. The platform registers one test framework per 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Trulic.Testing" Version="<version>" />
@@ -149,7 +149,7 @@ The project holds no source file. The platform registers one test framework per 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
@@ -190,7 +190,7 @@ The VS Code extension provides language server support for `.trulic` files:
 
 ## Standalone CLI
 
-Trulic also provides a standalone CLI for compiling `.trulic` files outside of a .NET project. It requires the .NET 10 SDK.
+Trulic also provides a standalone CLI for compiling `.trulic` files outside of a .NET project. Consumers and the toolchain require the .NET 11 SDK and C# 15 (`net11.0`); `Trulic.Runtime`, `Trulic.SourceGenerator`, and `Trulic.Analyzers` still build as `netstandard2.0` for Roslyn host compatibility, while generated named unions and errors emit C# 15 `closed` hierarchies that require `.NET 11` / C# 15. Older .NET hosts are not supported for v0.4.
 
 The CLI is not published to NuGet. Pack it from a clone of this repository and install the package as a global tool from that folder:
 

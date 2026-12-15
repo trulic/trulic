@@ -14,7 +14,7 @@ namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12NumericWidthWireForm))]
-public abstract record NumericWidth : global::System.IComparable<NumericWidth>
+public closed record NumericWidth : global::System.IComparable<NumericWidth>
 {
     private NumericWidth() { }
 

@@ -3,7 +3,7 @@
        not inherit src/Directory.Build.props. It must restore Trulic.Testing the
        way a stranger does: from a feed, with nothing of this tree in scope. -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>

@@ -12,7 +12,7 @@ namespace Snapshot.TableUnion;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6SignalWireForm))]
-public abstract record Signal : global::System.IComparable<Signal>
+public closed record Signal : global::System.IComparable<Signal>
 {
     private Signal() { }
 

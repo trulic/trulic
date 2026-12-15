@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16ArithmeticResultWireForm))]
-public abstract record ArithmeticResult : global::System.IComparable<ArithmeticResult>
+public closed record ArithmeticResult : global::System.IComparable<ArithmeticResult>
 {
     private ArithmeticResult() { }
 

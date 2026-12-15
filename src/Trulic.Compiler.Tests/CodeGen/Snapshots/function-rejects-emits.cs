@@ -12,7 +12,7 @@ namespace Snapshot.Events;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic10OrderEventWireForm))]
-public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::System.IComparable<OrderEvent>
+public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::System.IComparable<OrderEvent>
 {
     private OrderEvent() { }
 
@@ -253,7 +253,7 @@ namespace Snapshot.Events;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
-public abstract record OrderError : global::System.IComparable<OrderError>
+public closed record OrderError : global::System.IComparable<OrderError>
 {
     private OrderError() { }
 

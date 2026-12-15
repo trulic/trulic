@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-- .NET 10 SDK (`dotnet --version` should show 10.x)
+- .NET 11 SDK (`dotnet --version` should show 11.x)
 - Node.js 18+ (for the VS Code extension)
 - Bash (for the workflow tests; Git for Windows supplies the Windows executable)
 
@@ -18,22 +18,22 @@ The compiler lives in `src/` with these projects:
 | `Trulic.Compiler` | netstandard2.0 | Lexer, Parser (recursive descent), lossless CST, Typed IR, Core IR, Analysis, Code Gen, Docs, Formatting |
 | `Trulic.SourceGenerator` | netstandard2.0 | `IIncrementalGenerator` wrapper — the primary integration point |
 | `Trulic.Analyzers` | netstandard2.0 | Roslyn analyzers for host code that calls generated code; ships inside the `Trulic.SourceGenerator` package |
-| `Trulic.Cli` | net10.0 | Spectre.Console CLI (`compile`, `compile fix`, `init`, `lsp`) |
-| `Trulic.Lsp` | net10.0 | Language server (definition, hover, completion, document symbols, diagnostics) |
-| `Trulic.Verification.Execution` | net10.0 | Solver-free `verify` execution core: ManifestLoader, VerificationExecutor, the four-state model (ADR-0023) |
-| `Trulic.Verification` | net10.0 | proof execution on top of it: IncrementalDriver, ProofCache, SMT discharge, purity gate |
-| `Trulic.Compiler.Tests` | net10.0 | Fast unit tests (no file I/O) |
-| `Trulic.Compiler.Tests.E2E` | net10.0 | Full pipeline tests on real `.trulic` files |
-| `Trulic.Lsp.Tests` | net10.0 | LSP handler tests against an in-memory workspace |
-| `Trulic.Verification.Tests` | net10.0 | Verification engine tests |
-| `Trulic.Cli.Tests` | net10.0 | CLI command-surface tests |
-| `Trulic.Analyzers.Tests` | net10.0 | Analyzer tests |
-| `Trulic.Testing` | net10.0 | Microsoft.Testing.Platform test framework for Trulic verify rows (ADR-0025) |
-| `Trulic.Testing.Tests` | net10.0 | Testing-harness tests |
-| `Trulic.Testing.Probe` | net10.0 | No-solver probe of ADR-0023: references only the packed `Trulic.Testing` |
-| `Trulic.Benchmarks` | net10.0 | BenchmarkDotNet with `[MemoryDiagnoser]` |
+| `Trulic.Cli` | net11.0 | Spectre.Console CLI (`compile`, `compile fix`, `init`, `lsp`) |
+| `Trulic.Lsp` | net11.0 | Language server (definition, hover, completion, document symbols, diagnostics) |
+| `Trulic.Verification.Execution` | net11.0 | Solver-free `verify` execution core: ManifestLoader, VerificationExecutor, the four-state model (ADR-0023) |
+| `Trulic.Verification` | net11.0 | proof execution on top of it: IncrementalDriver, ProofCache, SMT discharge, purity gate |
+| `Trulic.Compiler.Tests` | net11.0 | Fast unit tests (no file I/O) |
+| `Trulic.Compiler.Tests.E2E` | net11.0 | Full pipeline tests on real `.trulic` files |
+| `Trulic.Lsp.Tests` | net11.0 | LSP handler tests against an in-memory workspace |
+| `Trulic.Verification.Tests` | net11.0 | Verification engine tests |
+| `Trulic.Cli.Tests` | net11.0 | CLI command-surface tests |
+| `Trulic.Analyzers.Tests` | net11.0 | Analyzer tests |
+| `Trulic.Testing` | net11.0 | Microsoft.Testing.Platform test framework for Trulic verify rows (ADR-0025) |
+| `Trulic.Testing.Tests` | net11.0 | Testing-harness tests |
+| `Trulic.Testing.Probe` | net11.0 | No-solver probe of ADR-0023: references only the packed `Trulic.Testing` |
+| `Trulic.Benchmarks` | net11.0 | BenchmarkDotNet with `[MemoryDiagnoser]` |
 
-`Trulic.Runtime`, `Trulic.Compiler`, `Trulic.SourceGenerator`, and `Trulic.Analyzers` target netstandard2.0 for source generator compatibility; other projects target net10.0 via `Directory.Build.props`.
+`Trulic.Runtime`, `Trulic.Compiler`, `Trulic.SourceGenerator`, and `Trulic.Analyzers` target netstandard2.0 for source generator compatibility; other projects target net11.0 via `Directory.Build.props`.
 
 ## Building
 

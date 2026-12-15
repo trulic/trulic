@@ -926,7 +926,7 @@ internal sealed class TransitionEmitSession
     {
         if (commands.Count == 0) return;
         writer.WriteLine("/// <summary>A command of this type's transitions block: one record per transition, with its parameters.</summary>");
-        using (writer.Block($"public abstract record {CommandUnion}"))
+        using (writer.Block($"public closed record {CommandUnion}"))
         {
             writer.WriteLine($"private {CommandUnion}() {{ }}");
             foreach (var entry in commands)

@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Analysis.ConversionLatticePolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic8RelationWireForm))]
-public abstract record Relation : global::System.IComparable<Relation>
+public closed record Relation : global::System.IComparable<Relation>
 {
     private Relation() { }
 

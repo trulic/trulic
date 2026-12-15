@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic14OverrideEffectWireForm))]
-public abstract record OverrideEffect : global::System.IComparable<OverrideEffect>
+public closed record OverrideEffect : global::System.IComparable<OverrideEffect>
 {
     private OverrideEffect() { }
 
