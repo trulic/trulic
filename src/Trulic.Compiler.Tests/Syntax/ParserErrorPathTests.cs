@@ -756,7 +756,7 @@ public class ParserErrorPathTests
 
     // ProjectionVerify_RejectsExpectation_FailsWithTotalFoldHelp is retired
     // (#744 D5): a projection's `rejects` row now parses, so TRULIC2160 is its
-    // one refusal (RetiredTransitionSpellingTests pins it).
+    // one refusal.
 
     [Fact]
     public void ProjectionVerify_ComparisonOperatorExpectation_FailsWithFunctionVerifiesMessage()

@@ -4,7 +4,6 @@ set -euo pipefail
 [[ $# == 3 ]] || { echo 'usage: abba.sh baseline.sh candidate.sh output-directory' >&2; exit 2; }
 bash "$(dirname "$0")/check-resources.sh"
 [[ $(nproc) -ge 2 ]]
-[[ ${TRULIC_GRIDS:-} == sampled || ${TRULIC_GRIDS:-} == full ]]
 command -v dotnet
 out=$(realpath -m "$3")
 [[ ! -e $out ]] || { echo 'Use a fresh result directory.' >&2; exit 2; }

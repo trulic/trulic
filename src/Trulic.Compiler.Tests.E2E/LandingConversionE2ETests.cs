@@ -18,8 +18,6 @@ namespace Trulic.Compiler.Tests.E2E;
 /// step's container (#1467), a <c>Some</c> at an alias over an option of a
 /// list (#1469), and a whole-number literal at a union with an
 /// <c>Integer</c> case beside an alias over <c>Integer</c> (#1479).
-/// <c>StoredContainerScalarGridTests</c> crosses the same landings with
-/// every container, scalar pair and alias.
 /// </summary>
 public sealed class LandingConversionE2ETests
 {

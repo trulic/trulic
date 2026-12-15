@@ -14,10 +14,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// Round-trip for ADR-0024: the manifest's <c>ClaimDescriptors</c> field must
 /// not merely be emitted as text — it must compile, load, and hand a consumer
-/// real <see cref="ClaimDescriptor"/> records. The unit-level pins in
-/// <c>ManifestClaimDescriptorTests</c> compare emitted source; this compares
-/// the values a consumer actually reads back through reflection, which is the
-/// only tier that can catch an emitted literal that parses but binds to the
+/// real <see cref="ClaimDescriptor"/> records. This compares the values a
+/// consumer actually reads back through reflection, which is the only tier that can catch an emitted literal that parses but binds to the
 /// wrong member (a swapped <c>Line</c>/<c>Column</c>, an unresolvable
 /// <c>ClaimKind</c>).
 /// </summary>

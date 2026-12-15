@@ -1,4 +1,4 @@
 interface:
   display_name: "Ship plan"
-  short_description: "Ship an issue, PR, or multi-PR plan with right-sized review and clean CI"
-  default_prompt: "Use $ship-plan to deliver this work with right-sized review and clean CI."
+  short_description: "Analyze, plan few large PRs, review, and merge on green CI"
+  default_prompt: "Use $ship-plan to analyze this work and related open issues, settle open decisions with me, then ship it in as few PRs as possible."

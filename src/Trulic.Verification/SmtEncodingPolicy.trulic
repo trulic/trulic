@@ -284,9 +284,8 @@ union RefusalOwnership {
 /// one asks for. Every variant below names work a reader can act on.
 ///
 /// A variant may carry a count of zero. That zero is the measurement: the
-/// census pins a count for every variant, and `RefusalCensusTests` drives each
-/// variant from a fixture module so a zero says the corpus reaches nothing of
-/// that kind rather than that the census cannot see it.
+/// census pins a count for every variant, so a zero says the corpus reaches
+/// nothing of that kind rather than that the census cannot see it.
 union RefusalCause {
   /// A `match` FORM the expression encoder still declines. The encoder lowers
   /// the arms to a chain of conditional terms, so a wildcard, a literal, a

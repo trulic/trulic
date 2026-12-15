@@ -38,14 +38,11 @@ public static class MatchPatternPolicyFunctions
     /// Duration left this block when it gained its row. It emits TimeSpan,
     /// which has no constant-pattern spelling, so it is Opaque with Date and
     /// Time, and CalendarDuration and Zone join them for the same reason.</para>
-    /// <para>BuiltInScalarClassTests derives its axis from
-    /// SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
-    /// through unnoticed.</para>
     /// </summary>
     public static ScalarClass ClassOfType(string name)
     {
         #line default
-        #line 105 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 98 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         string @__trulic_match_subject0 = name;
         {
             if (@__trulic_match_subject0 is "Boolean")
@@ -120,7 +117,7 @@ public static class MatchPatternPolicyFunctions
     public static ScalarClass ClassOfLiteral(string kind)
     {
         #line default
-        #line 138 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 131 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         string @__trulic_match_subject1 = kind;
         {
             if (@__trulic_match_subject1 is "Boolean")
@@ -161,9 +158,7 @@ public static class MatchPatternPolicyFunctions
     /// constant-pattern spelling, so every classified literal over one can
     /// never match.</para>
     /// <para>The verify block below is the WHOLE 6x6 cross, not a sample: a partial
-    /// listing cannot notice a catch-all row moving a bucket.
-    /// ScalarClassCrossProductTests derives the axis from the union&apos;s own
-    /// variants and pins the per-outcome counts.</para>
+    /// listing cannot notice a catch-all row moving a bucket.</para>
     /// <para>Compatible means the CLASSES agree, not that the arm will match. A
     /// literal outside the subject&apos;s host range is a second question with a
     /// second answer, rather than per-width classes squaring this table.</para>
@@ -171,7 +166,7 @@ public static class MatchPatternPolicyFunctions
     public static LiteralPatternFit ClassifyLiteralPattern(this ScalarClass literal, ScalarClass subject)
     {
         #line default
-        #line 206 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 197 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_column2 = literal;
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_column3 = subject;
         {
@@ -221,14 +216,12 @@ public static class MatchPatternPolicyFunctions
     /// row here is observable.</para>
     /// <para>The Opaque row is true and REACHED by a program that COMPILES, which is
     /// the only kind that can support a claim about a run-time throw: a
-    /// destructuring arm over the subject&apos;s own members, for every Opaque name.
-    /// Emitted, compiled and EXECUTED by
-    /// ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.</para>
+    /// destructuring arm over the subject&apos;s own members, for every Opaque name.</para>
     /// </summary>
     public static bool ClosableByWildcard(this ScalarClass subject)
     {
         #line default
-        #line 242 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 231 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_subject4 = subject;
         {
             if (@__trulic_match_subject4 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Bool)
@@ -260,15 +253,14 @@ public static class MatchPatternPolicyFunctions
 
     /// <summary>
     /// The remedies a TRULIC2101 message may name, beyond the guard and the
-    /// wildcard that compile for every class. LiteralPatternRemedyGateTests.
-    /// EveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission checks that an
-    /// advised form passes analysis and Roslyn, while an unadvised form stops at
-    /// TRULIC2101, for every built-in subject in each covered class.
+    /// wildcard that compile for every class. An advised form passes analysis and
+    /// Roslyn, while an unadvised form stops at TRULIC2101, for every built-in
+    /// subject in each covered class.
     /// </summary>
     public static LiteralRemedy RemediesFor(this ScalarClass subject)
     {
         #line default
-        #line 267 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 255 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_subject5 = subject;
         {
             if (@__trulic_match_subject5 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral)
@@ -307,7 +299,7 @@ public static class MatchPatternPolicyFunctions
     public static bool SpellsCase(string binder, string caseName)
     {
         #line default
-        #line 300 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 288 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return global::Trulic.Runtime.Internal.TrulicString.EqualsIgnoringCase(binder, caseName);
         #line default
     }
@@ -318,7 +310,7 @@ public static class MatchPatternPolicyFunctions
     public static string CaseNoun(this CaseOwner owner)
     {
         #line default
-        #line 312 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 300 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner @__trulic_match_subject6 = owner;
         {
             if (@__trulic_match_subject6 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Variant)

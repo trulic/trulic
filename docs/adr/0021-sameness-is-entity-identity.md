@@ -51,15 +51,3 @@ To distinguish them, give the domain a field that says how.
   compares that field by the entity's identity. So `==` on the outer value
   answers the domain's question.
 
-## Enforcement
-
-`DeclaredEqualityGateTests` asks the question of the emitted program. It runs
-`a == b` over two values of equal content, then asserts the answer is true. The
-type names come from reflecting `SymbolTable`'s own sets. `NotCompared` holds
-the names it does not compare, each with a reason. The test reads that list in
-both directions. The gate compares every other name. It executes the
-comparison, so its answer moves when the emitter changes.
-
-`KnownDegraded` names the cells the gate baselines, and it holds none. Each
-baselined cell asserts both directions. So a cell fails the day its fix lands,
-and someone must retire the entry.

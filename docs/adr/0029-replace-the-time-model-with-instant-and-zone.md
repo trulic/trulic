@@ -351,8 +351,7 @@ whole `Int64` range, because a `Duration` really does span it.
 
 The timeline travels with the encoded term, so every node that builds a term
 must carry it. A conditional does, and a callee whose body is an `if` inlines to
-that same conditional. `TemporalDomainTests` crosses the feed against the bound,
-so a node that drops the timeline fails there.
+that same conditional.
 
 ## The zone data is bundled and versioned
 
@@ -401,14 +400,12 @@ only. A zone-data difference changes which day a payment falls on.
   its `DateTime` naming.
 - The CI zone matrix in ADR-0022 keeps running. It gains no machine with an
   older TZDB: #795 measured that the runtime cannot reach host zone data at
-  all, and `ZoneDataProvenanceTests` states that as an IL fact over the whole
-  assembly. A second runner samples one alternative; the IL walk closes the
-  question.
+  all. A second runner samples one alternative.
 - #782 gains a test that asserts discharge for `Instant` and `Duration`
   arithmetic.
 - A new probe pins a daylight-saving gap and an overlap, in both directions.
-- `probes/739-untyped-member-access-reads-machine/` is rejected with
-  `TRULIC2123`. It does not move silently.
+- An untyped member access that reads the machine zone (#739) is rejected
+  with `TRULIC2123`. It does not move silently.
 - `CalendarDuration` and `Zone` live in `Trulic.Runtime`, which targets
   netstandard2.0. Both must compile there, and the bundled TZDB must load there
   (ADR-0018).

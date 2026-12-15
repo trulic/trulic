@@ -46,7 +46,7 @@ A **language change** alters what an author writes or what it means: syntax, sem
 
 Before a language change, look for outside prior art: how other specification languages, verifiers and rule engines treat the same shape, and why.
 
-Use the [`research`](../research/SKILL.md) skill for it. It works from primary sources — language specifications, reference manuals, papers, the source of the tool — and writes a cited note into this repository. Search in the shrunk, renamed terms of the reproducer. A web query is an outside request too, so it carries no host names or code.
+Work from primary sources — language specifications, reference manuals, papers, the source of the tool — and write a cited note into this repository. Search in the shrunk, renamed terms of the reproducer. A web query is an outside request too, so it carries no host names or code.
 
 Outside prior art is evidence, not a verdict. Another language's choice tells you the trade-off it made, not that Trulic must make the same one.
 

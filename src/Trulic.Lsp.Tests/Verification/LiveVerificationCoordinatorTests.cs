@@ -795,9 +795,8 @@ public class LiveVerificationCoordinatorTests
         // that does not resolve runs no row, so no dead-outcome report for
         // Pick is current and the obligation is never judged (#302): the
         // diagnostic is absent because nothing ran, not because a predicate
-        // declined. What analysis says over the same partial set (TRULIC3001
-        // only, never an outcome count) is pinned in
-        // `PartialModuleSetObligationTests`.
+        // declined. Analysis over the same partial set says TRULIC3001 only,
+        // never an outcome count.
         Assert.DoesNotContain(
             coordinator.ExtraDiagnosticsForFile("app.trulic"),
             d => d.Code == "TRULIC3005");

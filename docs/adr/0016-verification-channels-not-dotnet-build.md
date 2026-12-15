@@ -38,7 +38,7 @@ not one of them:
    Trulic verifications are the test-equivalent artifact. Putting Z3 in the
    inner build loop breaks the ecosystem's contract about what `build` costs
    (tens of MiB of native solver per RID at Microsoft.Z3 5.1.0, over six
-   identifiers, the sizes `Z3PackageAcquisitionTests` asserts; hot-rebuild
+   identifiers; hot-rebuild
    inflation in IDEs; an SDK floor rise from netstandard2.0 to net10 for merely
    building), and it duplicates a gate CI already holds with better
    incrementality (the proof cache the language server shares keeps the

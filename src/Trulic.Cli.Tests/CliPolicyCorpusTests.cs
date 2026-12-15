@@ -12,8 +12,8 @@ namespace Trulic.Cli.Tests;
 /// The dogfooded <c>CliPolicy.trulic</c> module — the source of truth the
 /// <c>--report</c> kinds and the proof artifact check compile against — must
 /// itself verify cleanly through the runtime it ships, with
-/// every assertion Verified and no error diagnostic (the same bar
-/// <c>VerificationPolicyCorpusTests</c> sets for the verification policy).
+/// every assertion Verified and no error diagnostic (the same bar the
+/// <c>dogfood</c> CI job sets for the verification policy).
 /// An outcome no row takes is a TRULIC3005 error (#302), so the separate
 /// source-coverage test this class held is retired (#1275).
 /// </summary>

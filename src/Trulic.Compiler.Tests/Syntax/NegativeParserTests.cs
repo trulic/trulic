@@ -1401,8 +1401,7 @@ module Test.Orders
 
     // A `rejects` row in a projection without a contract now parses (#744
     // D5): TRULIC2160 is its one refusal, and the merged row of facts is
-    // TRULIC2007. RetiredTransitionSpellingTests and ProjectionMergeFixTests
-    // pin both; the parse error that advised the retired header is gone.
+    // TRULIC2007. The parse error that advised the retired header is gone.
 
     [Fact]
     public void ProjectionVerify_EmitsExpectation_Fails()

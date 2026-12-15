@@ -115,7 +115,7 @@ Rendered messages are locked by golden files:
   `DiagnosticCodes.cs` ships with a snapshot case here.**
 - `samples/bad/expected/` — full rendered output for every file in the
   `samples/bad/` corpus of deliberately broken sources (≥30 files spanning
-  the grammar), exercised by `BadSamplesDiagnosticTests` (E2E).
+  the grammar).
 
 Intentional message changes are accepted by re-running tests with
 `UPDATE_GOLDENS=1` and reviewing the diff. Message drift without a reviewed

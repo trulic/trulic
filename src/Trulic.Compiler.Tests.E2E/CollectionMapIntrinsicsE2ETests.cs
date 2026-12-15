@@ -112,8 +112,7 @@ public class CollectionMapIntrinsicsE2ETests
     /// <summary>
     /// A map's element is an entry, which no Trulic type names, so a map takes
     /// no <c>contains</c> (#1099): the entry form and the key form are both
-    /// refused, and the refusal names <c>containsKey</c>
-    /// (<c>probes/979-map-contains-passes-check</c>, <c>probes/995-map-entry-contains</c>).
+    /// refused, and the refusal names <c>containsKey</c> (#979, #995).
     /// </summary>
     [Theory]
     [InlineData("m.any(kv => m.contains(kv))")]

@@ -47,8 +47,7 @@
     <PackageReference Include="Microsoft.Z3" />
   </ItemGroup>
   <!-- The single import site of the solver acquisition (ADR-0031); every
-       project that needs the solver reaches this one, which
-       Z3PackageAcquisitionTests holds. -->
+       project that needs the solver reaches this one. -->
   <Import Project="$(MSBuildThisFileDirectory)..\Z3Acquisition.targets" />
   <ItemGroup>
     <!-- ADR-0005 purity denylist, embedded so it rides with the toolchain

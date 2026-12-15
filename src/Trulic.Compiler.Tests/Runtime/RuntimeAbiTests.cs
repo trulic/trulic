@@ -112,9 +112,7 @@ public class RuntimeAbiTests
     //
     // IdentityCustomer mirrors EntityEmitter's emitted equality members
     // exactly (identity-only Equals + GetHashCode); PayState mirrors
-    // UnionEmitter's abstract-record + nested-Variants form. The emitted
-    // originals are pinned end-to-end in
-    // Trulic.Compiler.Tests.E2E.EqualityCompositionTests; these tests pin
+    // UnionEmitter's abstract-record + nested-Variants form. These tests pin
     // the runtime half of the dispatch chain.
     // ------------------------------------------------------------------
 

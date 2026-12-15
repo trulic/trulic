@@ -434,7 +434,7 @@ public class RecursionAnalyzerTests
     /// A match-arm pattern head is a BINDER, not a call site: `Ready(a) =>`
     /// destructures the subject's variant, and it parses as a
     /// <c>CallExpr</c> over the same name a function may carry (ADR-0030,
-    /// `probes/763-a-function-and-a-variant-share-a-spelling`). A call-graph
+    /// #763). A call-graph
     /// walk that descends the pattern reads it as a self-call.
     /// </summary>
     [Fact]

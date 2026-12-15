@@ -2226,8 +2226,8 @@ public class TransitionAnalyzerTests
     /// <summary>
     /// The message above NAMES A UNION, which is an
     /// ownership claim. Here the alias chain leaves the module and the
-    /// consumer binds the base's simple name to somebody ELSE's union — the
-    /// shape <c>probes/644-hidden-base-same-named-union</c> holds — so the walk
+    /// consumer binds the base's simple name to somebody ELSE's union (#644),
+    /// so the walk
     /// refuses that hop and the message falls back to the plain form.
     /// <para>
     /// Leaving the module is not what decides it — the twin below leaves the

@@ -5,8 +5,7 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// The cost of the fall-off rule (#1355) that the body-end grid
-/// (<c>BodyEndGridTests</c>) does not measure.
+/// The cost of the fall-off rule (#1355).
 /// </summary>
 public class FallOffAnalyzerTests
 {

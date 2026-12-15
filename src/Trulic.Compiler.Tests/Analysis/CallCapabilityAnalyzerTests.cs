@@ -569,8 +569,7 @@ public class CallCapabilityAnalyzerTests
     /// the author wrote an entry — but the program does not compile either way
     /// (CS1061, since a transition entry emits as
     /// <c>ItemTransitions.Go(Item self)</c> and no extension method exists), and
-    /// silence here costs a call the emitter does lower.
-    /// `probes/979-a-member-call-a-transition-entry-owns` records it.
+    /// silence here costs a call the emitter does lower (#979).
     /// </para>
     /// </summary>
     [Fact]
@@ -944,8 +943,7 @@ public class CallCapabilityAnalyzerTests
     /// The fixture is one the whole pipeline accepts — an extern module that
     /// imports its callee, and a <c>Result</c> return its <c>check</c> clause
     /// can reject into. A fixture refused for two other reasons would let this
-    /// pin pass on a program analysis never judges;
-    /// <c>ExternCallerPipelineTests</c> is the altitude that holds that.
+    /// pin pass on a program analysis never judges.
     /// </para>
     /// </summary>
     [Fact]
@@ -1297,7 +1295,7 @@ public class CallCapabilityAnalyzerTests
     /// manifest passes capabilities only to the subject a row applies, and an
     /// example is built in a static initializer. Each is refused at the call,
     /// with the place named; the generated code reached the host as CS7036
-    /// before. <c>RowContextualCallGridTests</c> crosses the row positions.
+    /// before.
     /// </summary>
     [Theory]
     [MemberData(nameof(PlacesThatHoldNoCapability))]
@@ -1352,7 +1350,6 @@ public class CallCapabilityAnalyzerTests
     {
         var data = new TheoryData<string, string, string, string, string, int, int>();
 
-        // probes/979-a-contextual-call-in-a-verify-row
         data.Add("a function row's expected value", $$"""
             module Probe
 
@@ -1495,7 +1492,6 @@ public class CallCapabilityAnalyzerTests
             }
             """, "A verify row of shape 'Counter' calls", RowHolder, RowHelp, 16, 33);
 
-        // probes/979-a-contextual-call-in-an-example-value
         data.Add("an example value", $$"""
             module Probe
 
@@ -1620,7 +1616,6 @@ public class CallCapabilityAnalyzerTests
     public static TheoryData<string, string, string> DeclarationChecks()
     {
         var data = new TheoryData<string, string, string>();
-        // probes/979-a-contextual-call-in-a-shape-check
         data.Add("a shape's declaration check", """
             module Probe
 
@@ -1686,7 +1681,6 @@ public class CallCapabilityAnalyzerTests
             }
             """, "A check of entity 'Item' calls");
 
-        // probes/979-a-contextual-call-in-an-alias-check
         data.Add("a refined alias's check", """
             module Probe
 

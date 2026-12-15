@@ -1810,9 +1810,6 @@ CalendarShiftFault is a closed error union of rejection kinds.
 Duration left this block when it gained its row. It emits TimeSpan,
 which has no constant-pattern spelling, so it is Opaque with Date and
 Time, and CalendarDuration and Zone join them for the same reason.</p>
-<p>BuiltInScalarClassTests derives its axis from
-SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
-through unnoticed.</p>
 <p><strong>Rule:</strong> cases of <code>name</code></p>
 <table>
 <thead>
@@ -1922,9 +1919,7 @@ at all: Date, Time, Instant, LocalDateTime, Duration, Uuid and Bytes have no
 constant-pattern spelling, so every classified literal over one can
 never match.</p>
 <p>The verify block below is the WHOLE 6x6 cross, not a sample: a partial
-listing cannot notice a catch-all row moving a bucket.
-ScalarClassCrossProductTests derives the axis from the union's own
-variants and pins the per-outcome counts.</p>
+listing cannot notice a catch-all row moving a bucket.</p>
 <p>Compatible means the CLASSES agree, not that the arm will match. A
 literal outside the subject's host range is a second question with a
 second answer, rather than per-width classes squaring this table.</p>
@@ -2003,9 +1998,7 @@ domain; the analyzer keeps no second guard of its own, so mutating a
 row here is observable.</p>
 <p>The Opaque row is true and REACHED by a program that COMPILES, which is
 the only kind that can support a claim about a run-time throw: a
-destructuring arm over the subject's own members, for every Opaque name.
-Emitted, compiled and EXECUTED by
-ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.</p>
+destructuring arm over the subject's own members, for every Opaque name.</p>
 <p><strong>Rule:</strong> cases of <code>subject</code></p>
 <table>
 <thead>
@@ -2040,10 +2033,9 @@ ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.</p>
 <p><a id="m-Trulic.Compiler.Analysis.MatchPatternPolicy/declarations/function/52656d6564696573466f72"></a></p>
 <h3><code>pure RemediesFor</code>(subject: <a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy/declarations/union/5363616c6172436c617373">ScalarClass</a>): <a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy/declarations/union/4c69746572616c52656d656479">LiteralRemedy</a></h3>
 <p>The remedies a TRULIC2101 message may name, beyond the guard and the
-wildcard that compile for every class. LiteralPatternRemedyGateTests.
-EveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission checks that an
-advised form passes analysis and Roslyn, while an unadvised form stops at
-TRULIC2101, for every built-in subject in each covered class.</p>
+wildcard that compile for every class. An advised form passes analysis and
+Roslyn, while an unadvised form stops at TRULIC2101, for every built-in
+subject in each covered class.</p>
 <p><strong>Rule:</strong> cases of <code>subject</code></p>
 <table>
 <thead>
@@ -2166,10 +2158,7 @@ user-declared name.</p>
 class. A guard and a wildcard compile for EVERY class and are not
 enumerated here; this is only what a class adds to them.</p>
 <p>The remedy is a property of the class, so it lives beside the
-classification rather than as a branch in the analyzer.
-LiteralPatternRemedyGateTests.EveryScalarClass_IsCoveredOrExplicitlyDeclined
-derives the complete class axis and requires each class to be covered or
-explicitly declined.</p>
+classification rather than as a branch in the analyzer.</p>
 <ul>
 <li><strong><code>LiteralOrComparison</code></strong></li>
 <li><strong><code>LiteralOnly</code></strong></li>
@@ -6301,9 +6290,8 @@ one sentence answered for a collection gap, a map gap, a string gap and a
 language decision alike, so the census could not separate the work each
 one asks for. Every variant below names work a reader can act on.</p>
 <p>A variant may carry a count of zero. That zero is the measurement: the
-census pins a count for every variant, and <code>RefusalCensusTests</code> drives each
-variant from a fixture module so a zero says the corpus reaches nothing of
-that kind rather than that the census cannot see it.</p>
+census pins a count for every variant, so a zero says the corpus reaches
+nothing of that kind rather than that the census cannot see it.</p>
 <ul>
 <li><strong><code>UnencodedMatchExpression</code></strong> — A <code>match</code> FORM the expression encoder still declines. The encoder lowers the arms to a chain of conditional terms, so a wildcard, a literal, a variant and a variant with payload bindings all encode. What remains is a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, a match over a rejecting call, and a union whose effective variant list the binder cannot pin. Closing one means a recogniser over the payload's own sort, or a lowering of a statement body to a value.</li>
 <li><strong><code>UnencodedExpressionForm</code></strong> — Another expression form the encoder has no case for. Closing it means a case for that form.</li>

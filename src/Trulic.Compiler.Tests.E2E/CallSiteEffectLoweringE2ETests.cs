@@ -41,10 +41,7 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   check, target payload or <c>with</c> update, is <c>TRULIC2141</c> at the
 ///   call; a quiet call there is clean and guards the host.</item>
 /// </list>
-/// The derived grids in <c>QualifiedRejectingCallE2ETests</c> cross spellings
-/// and hosts for the rejecting callee; the probe
-/// <c>probes/694-an-effectful-call-in-a-conditional-position</c> carries the
-/// refusal at corpus altitude. This class is the position axis, both callees.
+/// This class is the position axis, both callees.
 /// </summary>
 public class CallSiteEffectLoweringE2ETests
 {

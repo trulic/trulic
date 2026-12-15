@@ -1086,7 +1086,7 @@ public class MatchEncodingTests
     /// against the subject, so no analysis-clean module reaches this line. It
     /// is pinned for the reason its siblings are
     /// (<see cref="ArmsThatDoNotCloseTheDomain_Refuse"/>, the recursive-callee
-    /// refusal in <c>CallInliningTests</c>): the discharge must be a sound
+    /// refusal): the discharge must be a sound
     /// function of the match ON ITS OWN, so a caller that ever hands this
     /// encoder one has to get a refusal rather than a free answer.</para>
     /// </remarks>

@@ -356,8 +356,7 @@ public class PatternFieldRenameGridTests
     /// record binding, a fact head that binds a record field, a type-case fact
     /// head that destructures its held record, an ordinary construction, and a
     /// verify row's <c>is { … }</c> expectation with a path. A path or a
-    /// nested destructure in a source or a head is refused
-    /// (<c>RetiredTransitionSpellingTests.SourcePathOrNestedDestructure_Produces_TRULIC1014_WithItsReason</c>).
+    /// nested destructure in a source or a head is refused (TRULIC1014).
     /// </summary>
     [Theory]
     [InlineData("record-binding-source", """

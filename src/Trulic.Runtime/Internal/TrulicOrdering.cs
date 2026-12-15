@@ -19,8 +19,7 @@ namespace Trulic.Runtime.Internal;
 /// <c>Bytes</c> compares equal. Every emitted ordering — a constrained alias's
 /// <c>CompareTo</c>, a raw <c>String</c> <c>&lt;</c>, a <c>verify</c> row's
 /// four ordering operators, a map's key order and a <c>.sort</c> key — routes
-/// here, so no caller re-derives the rule.
-/// <c>OrderingSeamConvergenceTests</c> holds that line.</para>
+/// here, so no caller re-derives the rule.</para>
 ///
 /// <para>The seam answers <c>String</c> ordering. <c>Bytes</c> has no order
 /// and stays refused (TRULIC2117, ADR-0020); a <c>Bytes</c> value reaching
@@ -76,8 +75,7 @@ public static class TrulicOrdering
     /// <para>Zero means the two strings are ordinally equal, which
     /// <see cref="TrulicMap{TKey,TValue}"/> key identity depends on: the scan
     /// returns zero only after reading equal units to the end of both, so
-    /// code-point equality and code-unit equality are one answer.
-    /// <c>TextCodePointOrderTests</c> states that property and the rest.</para>
+    /// code-point equality and code-unit equality are one answer.</para>
     /// </summary>
     private static int CompareText(string left, string right)
     {
