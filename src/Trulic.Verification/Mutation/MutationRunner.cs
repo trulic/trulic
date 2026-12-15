@@ -12,6 +12,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Smt;
 using Policy = Trulic.Verification.MutationPolicy;
@@ -721,9 +722,9 @@ internal sealed class MutationRunner : IMutationRunner
         while (queue.Count > 0)
         {
             var cur = queue.Dequeue();
-            foreach (var imp in baseline.Modules[cur].Imports)
+            foreach (var imp in ImportsOf(baseline.Modules[cur]))
             {
-                if (byName.TryGetValue(imp.ModulePath, out var dep) && reached.Add(dep))
+                if (imp.ModulePath is { } path && byName.TryGetValue(path, out var dep) && reached.Add(dep))
                     queue.Enqueue(dep);
             }
         }
@@ -745,7 +746,7 @@ internal sealed class MutationRunner : IMutationRunner
 
     private static bool HasUnchangedPublicInterface(ModuleDecl baseMod, ModuleDecl varMod)
     {
-        if (baseMod.IsExtern || varMod.IsExtern
+        if (IsExternModule(baseMod) || IsExternModule(varMod)
             || !string.Equals(baseMod.Name, varMod.Name, StringComparison.Ordinal)
             || baseMod.ImplPaths.Count != varMod.ImplPaths.Count)
             return false;
@@ -1023,9 +1024,9 @@ internal sealed class MutationRunner : IMutationRunner
             while (queue.Count > 0)
             {
                 var cur = queue.Dequeue();
-                foreach (var imp in scoped[cur].Imports)
+                foreach (var imp in ImportsOf(scoped[cur]))
                 {
-                    if (scopeIdxByName.TryGetValue(imp.ModulePath, out var dep) && subsetIndices.Add(dep))
+                    if (imp.ModulePath is { } path && scopeIdxByName.TryGetValue(path, out var dep) && subsetIndices.Add(dep))
                         queue.Enqueue(dep);
                 }
             }
@@ -1569,11 +1570,17 @@ internal sealed class MutationRunner : IMutationRunner
             added = false;
             foreach (var module in modules)
                 if (!names.Contains(module.Name)
-                    && module.Imports.Any(import => names.Contains(import.ModulePath)))
+                    && ImportsOf(module).Any(import => import.ModulePath is { } path && names.Contains(path)))
                     added |= names.Add(module.Name);
         }
         while (added);
     }
+
+    private static IReadOnlyList<ImportSyntax> ImportsOf(ModuleDecl module) =>
+        module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax ? syntax.Imports : [];
+
+    private static bool IsExternModule(ModuleDecl module) =>
+        module.SyntaxTree is { } tree && ModuleSyntax.Of(tree)?.IsExtern == true;
 
     private static List<ModuleDecl> Substitute(
         IReadOnlyList<ModuleDecl> modules, int index, ModuleDecl replacement)

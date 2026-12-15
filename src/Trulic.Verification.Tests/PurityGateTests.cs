@@ -633,7 +633,7 @@ public class PurityGateTests : IDisposable
             File.Copy(source, Path.Combine(_tempDir, name), overwrite: true);
             foreach (var import in TrulicParser.Parse(File.ReadAllText(source)).Imports)
             {
-                var last = import.ModulePath.Split('.')[^1];
+                var last = import.ModulePath!.Split('.')[^1];
                 pending.Enqueue(last + ".trulic");
             }
         }

@@ -1,11 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Runtime.Internal.Verification;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -14,10 +14,9 @@ public static class VerifyLabelAnalyzer
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
-        if (module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
-            && SameVerifyBlockCount(module, syntax))
-            return Analyze(syntax);
-        return AnalyzeBlocks(Blocks(module));
+        return module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
+            ? Analyze(syntax)
+            : [];
     }
 
     internal static IReadOnlyList<Diagnostic> Analyze(ModuleSyntax module)
@@ -172,84 +171,6 @@ public static class VerifyLabelAnalyzer
                 }
             }
         }
-    }
-
-    private static IEnumerable<Block> Blocks(ModuleDecl module)
-    {
-        for (var index = 0; index < module.Declarations.Count; index++)
-        {
-            switch (module.Declarations[index])
-            {
-                case FunctionDecl fn:
-                {
-                    var owner = $"function `{fn.Name}`";
-                    foreach (var b in fn.VerifyBlocks)
-                        yield return new Block(index, owner, b.Name, b.Location, RowEntries(b.Assertions.Count, (i, n) =>
-                            VerifyEntryNaming.EntryName(fn.Name, b.Name, i, n)));
-                    foreach (var b in fn.ForallBlocks)
-                        yield return new Block(index, owner, b.Name, b.Location,
-                            [VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, fn.Name, b.Name)]);
-                    break;
-                }
-                case TypeAliasDecl alias:
-                    foreach (var b in alias.VerifyBlocks)
-                        yield return new Block(index, $"type alias `{alias.Name}`", b.Name, b.Location,
-                            RowEntries(b.Assertions.Count, (i, n) => VerifyEntryNaming.AliasEntryName(alias.Name, b.Name, i, n)));
-                    break;
-                case ShapeDecl { Transitions: { } transitions } shape:
-                    foreach (var b in transitions.VerifyBlocks)
-                        yield return new Block(index, $"the transitions of shape `{shape.Name}`", b.Name, b.Location,
-                            RowEntries(b.Assertions.Count, (i, n) => VerifyEntryNaming.EntryName(shape.Name, b.Name, i, n)));
-                    foreach (var b in transitions.ForallBlocks)
-                        yield return new Block(index, $"the transitions of shape `{shape.Name}`", b.Name, b.Location,
-                            [VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, shape.Name, b.Name)]);
-                    break;
-                case EntityDecl { Transitions: { } transitions } entity:
-                    foreach (var b in transitions.VerifyBlocks)
-                        yield return new Block(index, $"the transitions of entity `{entity.Name}`", b.Name,
-                            b.Location,
-                            RowEntries(b.Assertions.Count, (i, n) => VerifyEntryNaming.EntryName(entity.Name, b.Name, i, n)));
-                    foreach (var b in transitions.ForallBlocks)
-                        yield return new Block(index, $"the transitions of entity `{entity.Name}`", b.Name, b.Location,
-                            [VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, entity.Name, b.Name)]);
-                    break;
-                case UnionDecl { Transitions: { } transitions } union:
-                    foreach (var b in transitions.VerifyBlocks)
-                        yield return new Block(index, $"the transitions of union `{union.Name}`", b.Name, b.Location,
-                            RowEntries(b.Assertions.Count, (i, n) => VerifyEntryNaming.EntryName(union.Name, b.Name, i, n)));
-                    foreach (var b in transitions.ForallBlocks)
-                        yield return new Block(index, $"the transitions of union `{union.Name}`", b.Name, b.Location,
-                            [VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, union.Name, b.Name)]);
-                    break;
-            }
-        }
-    }
-
-    // Detects synthetic verify-block additions (e.g. conjecture equivalence candidates) or refused transitions.
-    private static bool SameVerifyBlockCount(ModuleDecl module, ModuleSyntax syntax)
-    {
-        var astCount = 0;
-        foreach (var decl in module.Declarations)
-            astCount += decl switch
-            {
-                FunctionDecl fn => fn.VerifyBlocks.Count + fn.ForallBlocks.Count,
-                TypeAliasDecl alias => alias.VerifyBlocks.Count,
-                ShapeDecl { Transitions: { } t } => t.VerifyBlocks.Count + t.ForallBlocks.Count,
-                EntityDecl { Transitions: { } t } => t.VerifyBlocks.Count + t.ForallBlocks.Count,
-                UnionDecl { Transitions: { } t } => t.VerifyBlocks.Count + t.ForallBlocks.Count,
-                _ => 0,
-            };
-        var cstCount = 0;
-        foreach (var decl in syntax.Declarations)
-            cstCount += decl switch
-            {
-                FunctionDeclarationSyntax fn => fn.VerifyBlocks.Count + fn.ForallBlocks.Count,
-                TypeAliasDeclarationSyntax alias => alias.VerifyBlocks.Count,
-                RecordDeclarationSyntax { Transitions: { } t } => t.VerifyBlocks.Count + t.ForallBlocks.Count,
-                UnionDeclarationSyntax { Transitions: { } t } => t.VerifyBlocks.Count + t.ForallBlocks.Count,
-                _ => 0,
-            };
-        return astCount == cstCount;
     }
 
     private static List<string> RowEntries(int count, System.Func<int, int, string> name) =>

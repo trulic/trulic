@@ -3,6 +3,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -489,11 +490,11 @@ public class UndefinedReferenceAnalyzerTests
             { return listed; }
             """;
         var module = TrulicParser.Parse(source);
-        var block = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single();
+        var block = module.Declarations.OfType<FunctionDeclarationSyntax>().Single().ForallBlocks.Single();
         var expression = inWhere
-            ? Assert.IsType<BinaryExpr>(block.Where).Left
-            : block.Assertions.Single().Expected.EqualityValue;
-        var qualified = Assert.IsType<QualifiedIdentifierExpr>(expression);
+            ? Assert.IsType<BinaryExpressionSyntax>(block.Where).Left
+            : block.Assertions.Single().Expected!.EqualityValue;
+        var qualified = Assert.IsType<QualifiedNameExpressionSyntax>(expression);
         Assert.Equal(["Omitted", "V"], qualified.Parts);
 
         var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
@@ -1854,10 +1855,10 @@ public class UndefinedReferenceAnalyzerTests
             """);
         var root = Assert.Single(Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(module),
             candidate => candidate.PredicateSubject is not null);
-        Assert.Equal("Holder", root.PredicateSubject!.Name);
+        Assert.Equal("Holder", root.PredicateSubject!.Head);
         var analysis = ModuleAnalysis.Build(module, [module]);
         var site = Assert.Single(Trulic.Compiler.Hir.HirReader.After.Collect(
-            root, analysis, node => node is CallExpr));
+            root, analysis, node => node is CallExpressionSyntax));
         Assert.Equal("Marked", site.BoundTypes["V"].Name.Head);
     }
 

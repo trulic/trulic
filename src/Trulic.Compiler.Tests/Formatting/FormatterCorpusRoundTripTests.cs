@@ -58,13 +58,13 @@ public partial class FormatterCorpusRoundTripTests
         var after = FormatterCorpus.Parse(once, $"{relativeInput} (formatted at width {width}, {style})");
 
         Assert.Equal(
-            LayoutNeutral(AstDump.Render(Canonical(before), includeSpans: false)),
-            LayoutNeutral(AstDump.Render(Canonical(after), includeSpans: false)),
+            LayoutNeutral(AstDump.Render(before, includeSpans: false, canonicalizeImports: true)),
+            LayoutNeutral(AstDump.Render(after, includeSpans: false, canonicalizeImports: true)),
             StringComparer.Ordinal);
     }
 
     /// <summary>
-    /// Drops the trailing-comma flags, which are layout HINTS the AST carries
+    /// Drops the trailing-comma flags, which are layout HINTS the tree carries
     /// rather than meaning: the printer legitimately adds a trailing comma to
     /// any list it breaks, so a narrow width turns an inline list into a broken
     /// one and the flag flips. Their exact value at the default width is pinned
@@ -78,18 +78,4 @@ public partial class FormatterCorpusRoundTripTests
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^\s*\w*TrailingComma: (true|false)$")]
     private static partial System.Text.RegularExpressions.Regex TrailingCommaFlag();
-
-    /// <summary>
-    /// The one difference the formatter is allowed to make to the tree: it
-    /// sorts imports and their type lists (#216). Applying that sort to BOTH
-    /// sides removes it from the comparison without weakening anything else —
-    /// the sort itself stays pinned by the <c>imports-alphabetical</c> golden.
-    /// </summary>
-    private static ModuleDecl Canonical(ModuleDecl module) => module with
-    {
-        Imports = module.Imports
-            .Select(i => i with { TypeList = i.TypeList.OrderBy(t => t, StringComparer.Ordinal).ToList() })
-            .OrderBy(i => i.ModulePath, StringComparer.Ordinal)
-            .ToList(),
-    };
 }

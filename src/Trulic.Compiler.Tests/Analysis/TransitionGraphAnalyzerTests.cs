@@ -2,17 +2,18 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
 public class TransitionGraphAnalyzerTests
 {
-    private static (ShapeDecl Shape, SymbolTable Symbols) ParseShapeWithUnion(string source)
+    private static (ShapeDeclarationSyntax Shape, SymbolTable Symbols) ParseShapeWithUnion(string source)
     {
         var module = TrulicParser.Parse(source);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().First(s => s.Transitions is not null);
         return (shape, symbols);
     }
 
@@ -499,8 +500,8 @@ public class TransitionGraphAnalyzerTests
     // graph the analyzer, IsTerminal and the docs read.
     // =========================================================================
 
-    private static UnionDecl ParseUnion(string source) =>
-        TrulicParser.Parse(source).Declarations.OfType<UnionDecl>().Single(u => u.Transitions is not null);
+    private static UnionDeclarationSyntax ParseUnion(string source) =>
+        TrulicParser.Parse(source).Declarations.OfType<UnionDeclarationSyntax>().Single(u => u.Transitions is not null);
 
     [Fact]
     public void Union_InitDeclaredAndUsedAsSource_Produces_TRULIC2161()

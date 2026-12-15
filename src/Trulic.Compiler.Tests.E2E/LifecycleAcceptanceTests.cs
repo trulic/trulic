@@ -3,6 +3,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Testing;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -71,11 +72,11 @@ public class LifecycleAcceptanceTests
         }
         """;
 
-    private static (ModuleDecl Module, UnionDecl Lifecycle, string Source) Load()
+    private static (ModuleDecl Module, UnionDeclarationSyntax Lifecycle, string Source) Load()
     {
         var source = LifecycleSource.ReplaceLineEndings("\n");
         var module = TrulicParser.Parse(source);
-        return (module, module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "DeletionStatus"), source);
+        return (module, module.Declarations.OfType<UnionDeclarationSyntax>().Single(u => u.Name == "DeletionStatus"), source);
     }
 
     [Fact]
@@ -84,7 +85,7 @@ public class LifecycleAcceptanceTests
         var (module, lifecycle, source) = Load();
         var block = lifecycle.Transitions!;
 
-        Assert.DoesNotContain(module.Declarations, d => d is ShapeDecl or EntityDecl);
+        Assert.DoesNotContain(module.Declarations, d => d is ShapeDeclarationSyntax or EntityDeclarationSyntax);
         Assert.Equal(5, lifecycle.Variants.Count);
         Assert.Equal(6, block.Entries.Count);
         Assert.Equal(2, block.Never.Count);

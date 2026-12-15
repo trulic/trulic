@@ -3,14 +3,16 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
 internal readonly record struct RejectionForm(
     string Variant,
     string? Owner,
-    IReadOnlyList<AstNode>? PositionalPayload,
-    IReadOnlyList<FieldAssignment>? NamedPayload)
+    IReadOnlyList<SyntaxView>? PositionalPayload,
+    IReadOnlyList<FieldAssignmentSyntax>? NamedPayload)
 {
     public bool HasPayload => PositionalPayload is not null || NamedPayload is not null;
 
@@ -51,7 +53,7 @@ internal readonly record struct RejectionTarget(
     RejectionTargetKind Kind,
     RejectionForm Form,
     VariantDomain? Domain,
-    UnionVariant? Member)
+    VariantCase? Member)
 {
     public bool IsResolved => Kind == RejectionTargetKind.Resolved;
 }
@@ -75,7 +77,7 @@ internal static class RejectionForms
 {
     /// <summary>The rejection <paramref name="check"/> of <paramref name="owner"/> names, as a diagnostic writes it
     /// (<c>Owner.Kind</c>), or null when the check names none.</summary>
-    public static string? Spelling(CheckClause check, string owner) =>
+    public static string? Spelling(CheckClauseSyntax check, string owner) =>
         Spelling(Resolve(check.RejectsExpr), owner);
 
     /// <summary>The rejection <paramref name="check"/> of <paramref name="owner"/> names, as a diagnostic writes it
@@ -90,27 +92,32 @@ internal static class RejectionForms
                 ? $"{owner}.{form.Variant}"
                 : $"{LastSegment(form.Owner)}.{form.Variant}";
 
-    public static RejectionForm? Resolve(AstNode node)
+    public static RejectionForm? Resolve(SyntaxNode? node) => Resolve(SyntaxView.Of(node));
+
+    public static RejectionForm? Resolve(SyntaxView? node)
     {
         switch (node)
         {
-            case IdentifierExpr id:
-                return new RejectionForm(id.Name, null, null, null);
+            case ParenthesizedExpressionSyntax paren:
+                return Resolve(paren.Expression);
 
-            case QualifiedIdentifierExpr qualified:
+            case NameExpressionSyntax { Name: { } name }:
+                return new RejectionForm(name, null, null, null);
+
+            case QualifiedNameExpressionSyntax { Parts: { Count: > 0 } parts }:
                 return new RejectionForm(
-                    qualified.Parts[qualified.Parts.Count - 1],
-                    OwnerOf(qualified.Parts),
+                    parts[parts.Count - 1],
+                    OwnerOf(parts),
                     null,
                     null);
 
-            case CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call
+            case CallExpressionSyntax { Target: NameExpressionSyntax or QualifiedNameExpressionSyntax } call
                 when Resolve(call.Target) is { } target:
                 return target with { PositionalPayload = call.Arguments };
 
-            case ConstructExpr construct:
+            case ConstructExpressionSyntax { Type.Name: { } typeName } construct:
                 {
-                    var parts = construct.Type.Name.Split('.');
+                    var parts = typeName.Split('.');
                     return new RejectionForm(
                         parts[parts.Length - 1],
                         OwnerOf(parts),
@@ -147,7 +154,7 @@ internal static class RejectionForms
             case BoundCall call
                 when HirBinder.Unwrap(call.Callee) is BoundReference { SelfObject: null } or BoundPath
                 && Resolve(call.Callee) is { } target:
-                return target with { PositionalPayload = call.Arguments.Select(argument => argument.Syntax).ToArray() };
+                return target with { PositionalPayload = call.Arguments.Select(argument => argument.View).OfType<SyntaxView>().ToArray() };
 
             case BoundRecord { Written.Head.Length: > 0 } record:
                 {
@@ -156,7 +163,7 @@ internal static class RejectionForms
                         parts[parts.Length - 1],
                         OwnerOf(parts),
                         null,
-                        record.Fields.Select(field => field.Syntax).OfType<FieldAssignment>().ToArray());
+                        record.Fields.Select(field => field.View).OfType<FieldAssignmentSyntax>().ToArray());
                 }
 
             default:
@@ -164,39 +171,43 @@ internal static class RejectionForms
         }
     }
 
-    public static string? VariantOf(AstNode node) => Resolve(node)?.Variant;
+    public static string? VariantOf(SyntaxView? node) => Resolve(node)?.Variant;
 
     public static string? VariantOf(BoundExpr expr) => Resolve(expr)?.Variant;
 
-    /// <summary>The kind and the owner that <see cref="Resolve"/> reads from the written rejection
+    /// <summary>The kind and the owner that <see cref="Resolve(SyntaxView?)"/> reads from the written rejection
     /// <paramref name="node"/>; null when it reads none.</summary>
-    public static (string Variant, string? Owner)? ResolveWritten(Syntax.Views.SyntaxView? node) => node switch
+    public static (string Variant, string? Owner)? ResolveWritten(SyntaxView? node) => node switch
     {
-        Syntax.Views.NameExpressionSyntax { Name: { } name } => (name, null),
-        Syntax.Views.QualifiedNameExpressionSyntax { Parts: { Count: > 0 } parts } => (parts[parts.Count - 1], OwnerOf(parts)),
-        Syntax.Views.CallExpressionSyntax { Target: Syntax.Views.NameExpressionSyntax or Syntax.Views.QualifiedNameExpressionSyntax } call
+        ParenthesizedExpressionSyntax paren => ResolveWritten(paren.Expression),
+        NameExpressionSyntax { Name: { } name } => (name, null),
+        QualifiedNameExpressionSyntax { Parts: { Count: > 0 } parts } => (parts[parts.Count - 1], OwnerOf(parts)),
+        CallExpressionSyntax { Target: NameExpressionSyntax or QualifiedNameExpressionSyntax } call
             => ResolveWritten(call.Target),
-        Syntax.Views.ConstructExpressionSyntax { Type.Name: { } type } => (type.Split('.')[^1], OwnerOf(type.Split('.'))),
+        ConstructExpressionSyntax { Type.Name: { } type } => LastAndOwner(type.Split('.')),
         _ => null,
     };
 
-    public static IReadOnlyList<AstNode>? PayloadOf(RejectionForm form, RejectionKind kind)
+    private static (string Variant, string? Owner) LastAndOwner(string[] parts) =>
+        (parts[parts.Length - 1], OwnerOf(parts));
+
+    public static IReadOnlyList<SyntaxView>? PayloadOf(RejectionForm form, RejectionKind kind)
     {
         if (kind.Variant.Fields.Count == 0) return [];
         if (form.PositionalPayload is { } positional)
             return positional.Count == kind.Variant.Fields.Count ? positional : null;
         if (form.NamedPayload is not { } named) return null;
-        var payload = new List<AstNode>();
+        var payload = new List<SyntaxView>();
         foreach (var field in kind.Variant.Fields)
         {
             var values = named.Where(value => value.Path.Count == 1 && value.Path[0] == field.Name).ToArray();
-            if (values.Length != 1) return null;
-            payload.Add(values[0].Value);
+            if (values.Length != 1 || values[0].Value is not { } val) return null;
+            payload.Add(val);
         }
         return payload;
     }
 
-    public static string? IdentityOf(AstNode node, RejectionScope scope) =>
+    public static string? IdentityOf(SyntaxView? node, RejectionScope scope) =>
         IdentityOfForm(Resolve(node), scope);
 
     public static string? IdentityOf(BoundExpr expr, RejectionScope scope) =>
@@ -214,8 +225,8 @@ internal static class RejectionForms
             : $"{owner.DeclaringModule}.{owner.Name}.{form.Variant}";
     }
 
-    public static RejectionForm? ResolveNamed(AstNode node) =>
-        Resolve(node) ?? (node is CallExpr call ? ResolveNamed(call.Target) : null);
+    public static RejectionForm? ResolveNamed(SyntaxView? node) =>
+        Resolve(node) ?? (node is CallExpressionSyntax call ? ResolveNamed(call.Target) : null);
 
     public static RejectionForm? ResolveNamed(BoundExpr expr)
     {
@@ -223,8 +234,8 @@ internal static class RejectionForms
         return Resolve(unwrapped) ?? (unwrapped is BoundCall call ? ResolveNamed(call.Callee) : null);
     }
 
-    public static bool IsMalformedApplication(AstNode node) =>
-        node is CallExpr call && Resolve(call) is null && NamesAMember(call.Target);
+    public static bool IsMalformedApplication(SyntaxView? node) =>
+        node is CallExpressionSyntax call && Resolve(call) is null && NamesAMember(call.Target);
 
     public static bool IsMalformedApplication(BoundExpr expr)
     {
@@ -232,10 +243,10 @@ internal static class RejectionForms
         return unwrapped is BoundCall call && Resolve(call) is null && NamesAMember(call.Callee);
     }
 
-    private static bool NamesAMember(AstNode node) => node switch
+    private static bool NamesAMember(SyntaxView? node) => node switch
     {
-        IdentifierExpr or QualifiedIdentifierExpr => true,
-        CallExpr call => NamesAMember(call.Target),
+        NameExpressionSyntax or QualifiedNameExpressionSyntax => true,
+        CallExpressionSyntax call => NamesAMember(call.Target),
         _ => false,
     };
 
@@ -248,14 +259,14 @@ internal static class RejectionForms
     };
 
     public static RejectionTarget ResolveTarget(
-        AstNode node, string? declaredChannel, RejectionScope scope) =>
+        SyntaxView? node, string? declaredChannel, RejectionScope scope) =>
         ResolveTargetForm(Resolve(node), declaredChannel, scope);
 
     public static RejectionTarget ResolveTarget(
         BoundExpr expr, string? declaredChannel, RejectionScope scope) =>
         ResolveTargetForm(Resolve(expr), declaredChannel, scope);
 
-    public static RejectionTarget ResolveTarget(AstNode node, ChannelSet channels, RejectionScope scope) =>
+    public static RejectionTarget ResolveTarget(SyntaxView? node, ChannelSet channels, RejectionScope scope) =>
         ResolveTargetForm(Resolve(node), channels, scope);
 
     public static RejectionTarget ResolveTarget(BoundExpr expr, ChannelSet channels, RejectionScope scope) =>
@@ -316,7 +327,7 @@ internal static class RejectionForms
         return null;
     }
 
-    internal static (RejectionForm Form, string Owner)? DeclaredOwner(CheckClause check, ModuleAnalysis analysis) =>
+    internal static (RejectionForm Form, string Owner)? DeclaredOwner(CheckClauseSyntax check, ModuleAnalysis analysis) =>
         TransitionRejections.ReadsAValue(check.RejectsExpr, analysis.Facts)
             ? null
             : DeclaredOwnerOfForm(Resolve(check.RejectsExpr), analysis);
@@ -361,8 +372,8 @@ internal static class RejectionForms
         DeclaredErrorDomainFor(name, index) ?? index.AliasRejectionsOf(name);
 
     internal static bool FieldHeaded(
-        AstNode form, Func<string, bool> isField, Func<string, Binding.ScopeType?> fieldType, ModuleAnalysis analysis) =>
-        (form is CallExpr call ? call.Target : form) is QualifiedIdentifierExpr { Parts.Count: >= 2 } path
+        SyntaxView? form, Func<string, bool> isField, Func<string, Binding.ScopeType?> fieldType, ModuleAnalysis analysis) =>
+        (form is CallExpressionSyntax call ? call.Target : form) is QualifiedNameExpressionSyntax { Parts.Count: >= 2 } path
         && isField(path.Parts[0])
         && Resolve(form) is { Owner: not null }
         && !Binding.ValueHeadedQualifiedNames.KeepsTheStaticReading(path.Parts, fieldType(path.Parts[0]), analysis);

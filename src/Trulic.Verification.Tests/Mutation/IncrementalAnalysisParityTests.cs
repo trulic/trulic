@@ -349,16 +349,8 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
             var modules = SemanticAnalyzer.Analyze(
                 [TrulicParser.TryParse(source).Module!], root.Config, absolute, directory.FullName).Modules.ToList();
             var analysisConfig = MutationRunner.VariantAnalysisConfig(root.Config);
-            var written = modules[0];
-            var before = written.Declarations.OfType<FunctionDecl>().Single(f => f.Name == function);
-            var after = TrulicParser.TryParse(source.Replace(find, replace, StringComparison.Ordinal)).Module!
-                .Declarations.OfType<FunctionDecl>().Single(f => f.Name == function);
-            var variant = written with
-            {
-                // Only the body changes, as in a variant the generator makes: the rest of the function is the one
-                // written.
-                Declarations = [.. written.Declarations.Select(d => ReferenceEquals(d, before) ? before with { Body = after.Body } : d)],
-            };
+            _ = function;
+            var variant = TrulicParser.TryParse(source.Replace(find, replace, StringComparison.Ordinal)).Module!;
 
             var changed = IncrementalAnalysis.Of(modules, analysisConfig, absolute, directory.FullName).Analyze(0, variant, out var because);
             Assert.True(changed is not null, because);

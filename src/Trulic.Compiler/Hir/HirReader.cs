@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Hir;
 
@@ -14,15 +14,15 @@ namespace Trulic.Compiler.Hir;
 internal sealed partial class HirReader
 {
     private readonly ModuleAnalysis? _typing;
-    private readonly Func<AstNode, BoundType?>? _known;
+    private readonly Func<SyntaxView, BoundType?>? _known;
     private readonly IReadOnlyDictionary<(SourceLocation, string), ScopeType?>? _lets;
-    private readonly Func<MatchExpr, RejectionHandling?>? _handlings;
+    private readonly Func<MatchExpressionSyntax, RejectionHandling?>? _handlings;
 
     private HirReader(
         ModuleAnalysis? typing,
-        Func<AstNode, BoundType?>? known,
+        Func<SyntaxView, BoundType?>? known,
         IReadOnlyDictionary<(SourceLocation, string), ScopeType?>? lets,
-        Func<MatchExpr, RejectionHandling?>? handlings = null)
+        Func<MatchExpressionSyntax, RejectionHandling?>? handlings = null)
     {
         _typing = typing;
         _known = known;
@@ -42,23 +42,23 @@ internal sealed partial class HirReader
     /// <summary>This reader, reading the types <paramref name="known"/> records and the <c>let</c> types
     /// <paramref name="lets"/> holds.</summary>
     internal HirReader With(
-        Func<AstNode, BoundType?>? known,
+        Func<SyntaxView, BoundType?>? known,
         IReadOnlyDictionary<(SourceLocation, string), ScopeType?>? lets) =>
         new(_typing, known, lets, _handlings);
 
     /// <summary>This reader, reading the rejection handling of each <c>match</c> from <paramref name="handlings"/>, the
     /// typing pass's own record, where the module's facts are not there to read yet.</summary>
-    internal HirReader WithHandlings(Func<MatchExpr, RejectionHandling?>? handlings) =>
+    internal HirReader WithHandlings(Func<MatchExpressionSyntax, RejectionHandling?>? handlings) =>
         new(_typing, _known, _lets, handlings);
 
     /// <summary>The rejection handling of <paramref name="match"/>: the typing pass's record for the module this reader
     /// types, once it is given one, and the module's facts otherwise.</summary>
-    private RejectionHandling? HandlingOf(MatchExpr match, ModuleAnalysis analysis) =>
+    private RejectionHandling? HandlingOf(MatchExpressionSyntax match, ModuleAnalysis analysis) =>
         Types(analysis) && _handlings is { } handlings ? handlings(match) : RejectionSites.HandlingOf(match, analysis);
 
     private bool Types(ModuleAnalysis analysis) => ReferenceEquals(analysis, _typing);
 
-    private Func<AstNode, BoundType?>? KnownTo(ModuleAnalysis analysis) => Types(analysis) ? _known : null;
+    private Func<SyntaxView, BoundType?>? KnownTo(ModuleAnalysis analysis) => Types(analysis) ? _known : null;
 
     private IReadOnlyDictionary<(SourceLocation, string), ScopeType?>? LetsTo(ModuleAnalysis analysis) =>
         Types(analysis) ? _lets : null;

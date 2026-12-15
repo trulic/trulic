@@ -1,34 +1,36 @@
+using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
 public class SymbolTableTests
 {
-    private static SourceLocation Loc => new(0, 0);
+    private static string ShapeSource(string name) =>
+        $"shape {name} {{\n  Id: String\n}}";
 
-    private static ShapeDecl MakeShape(string name, params FieldDecl[] fields) =>
-        new(name, [], [], fields, [], null, [], [], [], null, Loc);
+    private static string UnionSource(string name, params string[] variants) =>
+        variants.Length == 0
+            ? $"union {name} {{\n  Active\n}}"
+            : $"union {name} {{\n  {string.Join("\n  ", variants)}\n}}";
 
-    private static UnionDecl MakeUnion(string name, params UnionVariant[] variants) =>
-        new(name, [], variants, null, Loc);
+    private static string FunctionSource(string name) =>
+        $"pure {name}(): String {{\n  return \"\";\n}}";
 
-    private static FunctionDecl MakeFunction(string name) =>
-        new(FunctionKind.Pure, name, [], TypeRef.Simple("String"), null, [], [], [], EmptyBlock(), null, [], Loc);
+    private static string ErrorSource(string name, params string[] variants) =>
+        variants.Length == 0
+            ? $"error {name} {{\n  Failed\n}}"
+            : $"error {name} {{\n  {string.Join("\n  ", variants)}\n}}";
 
-    private static ErrorDecl MakeError(string name, params UnionVariant[] variants) =>
-        new(name, variants, null, Loc);
+    private static string TraitSource(string name) =>
+        $"trait {name} {{\n  Id: String\n}}";
 
-    private static TraitDecl MakeTrait(string name, params FieldDecl[] fields) =>
-        new(name, fields, null, Loc);
-
-    private static Block EmptyBlock() =>
-        new([], null, Loc);
-
-    private static ModuleDecl MakeModule(string moduleName, params AstNode[] decls) =>
-        new(moduleName, Array.Empty<ImportDecl>(), decls, null, Loc);
+    private static ModuleDecl ParseModule(string moduleName, params string[] decls) =>
+        TrulicParser.Parse($"module {moduleName}\n\n{string.Join("\n\n", decls)}\n");
 
     // =========================================================================
     // Registration
@@ -38,53 +40,54 @@ public class SymbolTableTests
     public void RegisterShape_ResolveType_ReturnsEntry()
     {
         var table = new SymbolTable("Test");
-        var shape = MakeShape("Order");
-        var module = MakeModule("Test", shape);
+        var module = ParseModule("Test", ShapeSource("Order"));
+        var shape = module.Declarations.Single();
 
         table.Register(module);
 
         var entry = table.ResolveType("Order");
         Assert.NotNull(entry);
         Assert.Equal("Order", entry.Name);
-        Assert.Same(shape, entry.Declaration);
+        Assert.Equal(shape, entry.Syntax);
+        Assert.Same(shape.Node, entry.Declaration);
     }
 
     [Fact]
     public void RegisterUnion_ResolveType_ReturnsEntry()
     {
         var table = new SymbolTable("Test");
-        var union = MakeUnion("Status", new UnionVariant("Active", [], null, Loc));
-        var module = MakeModule("Test", union);
+        var module = ParseModule("Test", UnionSource("Status", "Active"));
+        var union = module.Declarations.Single();
 
         table.Register(module);
 
         var entry = table.ResolveType("Status");
         Assert.NotNull(entry);
-        Assert.Same(union, entry.Declaration);
+        Assert.Equal(union, entry.Syntax);
+        Assert.Same(union.Node, entry.Declaration);
     }
 
     [Fact]
     public void RegisterFunction_ResolveFunction_ReturnsEntry()
     {
         var table = new SymbolTable("Test");
-        var func = MakeFunction("ProcessOrder");
-        var module = MakeModule("Test", func);
+        var module = ParseModule("Test", FunctionSource("ProcessOrder"));
+        var func = module.Declarations.Single();
 
         table.Register(module);
 
         var entry = table.ResolveFunction("ProcessOrder");
         Assert.NotNull(entry);
         Assert.Equal("ProcessOrder", entry.Name);
-        Assert.Same(func, entry.Declaration);
+        Assert.Equal(func, entry.Syntax);
+        Assert.Same(func.Node, entry.Declaration);
     }
 
     [Fact]
     public void RegisterDuplicateType_ProducesTRULIC2003()
     {
         var table = new SymbolTable("Test");
-        var shape1 = MakeShape("Order");
-        var shape2 = MakeShape("Order");
-        var module = MakeModule("Test", shape1, shape2);
+        var module = ParseModule("Test", ShapeSource("Order"), ShapeSource("Order"));
 
         table.Register(module);
 
@@ -95,9 +98,7 @@ public class SymbolTableTests
     public void RegisterDuplicateFunction_ProducesTRULIC2003()
     {
         var table = new SymbolTable("Test");
-        var func1 = MakeFunction("DoWork");
-        var func2 = MakeFunction("DoWork");
-        var module = MakeModule("Test", func1, func2);
+        var module = ParseModule("Test", FunctionSource("DoWork"), FunctionSource("DoWork"));
 
         table.Register(module);
 
@@ -109,7 +110,7 @@ public class SymbolTableTests
     [InlineData("error DaylightSavingFault { Custom }")]
     public void RegisterType_WithBuiltInName_ProducesTRULIC2003(string declaration)
     {
-        var module = Trulic.Compiler.Syntax.TrulicParser.Parse($"module Test\n{declaration}");
+        var module = TrulicParser.Parse($"module Test\n{declaration}");
         var table = new SymbolTable(module.Name);
 
         table.Register(module);
@@ -124,10 +125,23 @@ public class SymbolTableTests
     [Fact]
     public void RegisterType_WithGenericBuiltInName_ProducesTRULIC2003()
     {
-        var declaration = MakeUnion("List", new UnionVariant("One", [], null, Loc));
+        // `List` is lexed as a keyword so source cannot name a union `List`;
+        // rewrite the green tree's identifier token to exercise the symbol-table guard directly.
+        var parsed = ParseModule("Test", UnionSource("Placeholder", "One"));
+        static GreenElement Rewrite(GreenElement element) => element switch
+        {
+            GreenToken token when token.Kind == TokenKind.TypeIdentifier && token.Value == "Placeholder"
+                => new GreenToken(token.Kind, "List", "List", token.Leading, token.Trailing),
+            GreenNode node => new GreenNode(node.Kind, [.. node.Children.Select(Rewrite)]),
+            _ => element,
+        };
+        var rewrittenGreen = (GreenNode)Rewrite(parsed.SyntaxTree.Green);
+        var rewrittenText = new StringBuilder();
+        rewrittenGreen.WriteTo(rewrittenText, leading: true, trailing: true);
+        var rewrittenTree = new SyntaxTree(rewrittenText.ToString(), rewrittenGreen, []);
         var table = new SymbolTable("Test");
 
-        table.Register(MakeModule("Test", declaration));
+        table.Register(ModuleSyntax.Of(rewrittenTree)!);
 
         var error = Assert.Single(
             table.Diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.DuplicateDeclaration);
@@ -163,7 +177,8 @@ public class SymbolTableTests
         Assert.NotNull(entry);
         Assert.Equal(typeName, entry.Name);
         Assert.Equal("builtin", entry.ModuleName);
-        Assert.IsType<BuiltInMarker>(entry.Declaration);
+        Assert.True(entry.IsBuiltIn);
+        Assert.Null(entry.Declaration);
     }
 
     [Theory]
@@ -196,8 +211,7 @@ public class SymbolTableTests
     public void AddImportedTypes_ImportsTypeFromOtherModule()
     {
         var sourceTable = new SymbolTable("Source");
-        var shape = MakeShape("Product");
-        sourceTable.Register(MakeModule("Source", shape));
+        sourceTable.Register(ParseModule("Source", ShapeSource("Product")));
 
         var targetTable = new SymbolTable("Target");
         targetTable.AddImportedTypes(["Source"], ["Product"], sourceTable);
@@ -211,7 +225,7 @@ public class SymbolTableTests
     public void AddImportedTypes_EmptyListImportsAllTypes()
     {
         var sourceTable = new SymbolTable("Source");
-        sourceTable.Register(MakeModule("Source", MakeShape("Product"), MakeShape("Order")));
+        sourceTable.Register(ParseModule("Source", ShapeSource("Product"), ShapeSource("Order")));
 
         var targetTable = new SymbolTable("Target");
         targetTable.AddImportedTypes(["Source"], Array.Empty<string>(), sourceTable);
@@ -235,8 +249,7 @@ public class SymbolTableTests
     public void AddImportedTypes_SupportsQualifiedAccess()
     {
         var sourceTable = new SymbolTable("Shared");
-        var shape = MakeShape("Money");
-        sourceTable.Register(MakeModule("Shared", shape));
+        sourceTable.Register(ParseModule("Shared", ShapeSource("Money")));
 
         var targetTable = new SymbolTable("Target");
         targetTable.AddImportedTypes(["Shared"], ["Money"], sourceTable);
@@ -260,10 +273,10 @@ public class SymbolTableTests
         // modules) is a dedicated hard error naming both exporting modules —
         // not the generic duplicate-declaration used for import-vs-own clashes.
         var sourceA = new SymbolTable("ModuleA");
-        sourceA.Register(MakeModule("ModuleA", MakeShape("Money")));
+        sourceA.Register(ParseModule("ModuleA", ShapeSource("Money")));
 
         var sourceB = new SymbolTable("ModuleB");
-        sourceB.Register(MakeModule("ModuleB", MakeShape("Money")));
+        sourceB.Register(ParseModule("ModuleB", ShapeSource("Money")));
 
         var targetTable = new SymbolTable("Target");
         targetTable.AddImportedTypes(["A"], ["Money"], sourceA);
@@ -283,10 +296,10 @@ public class SymbolTableTests
     public void ImportSameFunctionFromTwoModules_ProducesCrossImportCollision_NamingBothModules()
     {
         var sourceA = new SymbolTable("ModuleA");
-        sourceA.Register(MakeModule("ModuleA", MakeFunction("Clamp")));
+        sourceA.Register(ParseModule("ModuleA", FunctionSource("Clamp")));
 
         var sourceB = new SymbolTable("ModuleB");
-        sourceB.Register(MakeModule("ModuleB", MakeFunction("Clamp")));
+        sourceB.Register(ParseModule("ModuleB", FunctionSource("Clamp")));
 
         var targetTable = new SymbolTable("Target");
         targetTable.AddImportedFunctions(["A"], ["Clamp"], sourceA);
@@ -305,10 +318,10 @@ public class SymbolTableTests
     public void ImportConflictingType_ProducesTRULIC2003()
     {
         var sourceTable = new SymbolTable("Source");
-        sourceTable.Register(MakeModule("Source", MakeShape("Item")));
+        sourceTable.Register(ParseModule("Source", ShapeSource("Item")));
 
         var targetTable = new SymbolTable("Target");
-        targetTable.Register(MakeModule("Target", MakeShape("Item")));
+        targetTable.Register(ParseModule("Target", ShapeSource("Item")));
 
         targetTable.AddImportedTypes(["Source"], ["Item"], sourceTable);
 
@@ -323,8 +336,9 @@ public class SymbolTableTests
     public void AddImportedFunctions_ImportsFunctionFromOtherModule()
     {
         var sourceTable = new SymbolTable("Source");
-        var func = MakeFunction("Compute");
-        sourceTable.Register(MakeModule("Source", func));
+        var sourceModule = ParseModule("Source", FunctionSource("Compute"));
+        var func = sourceModule.Declarations.Single();
+        sourceTable.Register(sourceModule);
 
         var targetTable = new SymbolTable("Target");
         targetTable.AddImportedFunctions(["Source"], ["Compute"], sourceTable);
@@ -332,14 +346,15 @@ public class SymbolTableTests
         var entry = targetTable.ResolveFunction("Compute");
         Assert.NotNull(entry);
         Assert.Equal("Compute", entry.Name);
-        Assert.Same(func, entry.Declaration);
+        Assert.Equal(func, entry.Syntax);
+        Assert.Same(func.Node, entry.Declaration);
     }
 
     [Fact]
     public void AddImportedFunctions_EmptyListImportsAllFunctions()
     {
         var sourceTable = new SymbolTable("Source");
-        sourceTable.Register(MakeModule("Source", MakeFunction("Foo"), MakeFunction("Bar")));
+        sourceTable.Register(ParseModule("Source", FunctionSource("Foo"), FunctionSource("Bar")));
 
         var targetTable = new SymbolTable("Target");
         targetTable.AddImportedFunctions(["Source"], Array.Empty<string>(), sourceTable);
@@ -352,8 +367,7 @@ public class SymbolTableTests
     public void AddImportedFunctions_SupportsQualifiedAccess()
     {
         var sourceTable = new SymbolTable("Helpers");
-        var func = MakeFunction("FormatDate");
-        sourceTable.Register(MakeModule("Helpers", func));
+        sourceTable.Register(ParseModule("Helpers", FunctionSource("FormatDate")));
 
         var targetTable = new SymbolTable("Target");
         targetTable.AddImportedFunctions(["Helpers"], ["FormatDate"], sourceTable);
@@ -383,10 +397,10 @@ public class SymbolTableTests
     public void ImportConflictingFunction_ProducesTRULIC2003()
     {
         var sourceTable = new SymbolTable("Source");
-        sourceTable.Register(MakeModule("Source", MakeFunction("Process")));
+        sourceTable.Register(ParseModule("Source", FunctionSource("Process")));
 
         var targetTable = new SymbolTable("Target");
-        targetTable.Register(MakeModule("Target", MakeFunction("Process")));
+        targetTable.Register(ParseModule("Target", FunctionSource("Process")));
 
         targetTable.AddImportedFunctions(["Source"], ["Process"], sourceTable);
 
@@ -397,11 +411,12 @@ public class SymbolTableTests
     public void AllTypes_ReturnsAllRegisteredTypes()
     {
         var table = new SymbolTable("Test");
-        var shape = MakeShape("Order");
-        var union = MakeUnion("Status");
-        var error = MakeError("OrderError");
-        var trait = MakeTrait("Billable");
-        var module = MakeModule("Test", shape, union, error, trait);
+        var module = ParseModule(
+            "Test",
+            ShapeSource("Order"),
+            UnionSource("Status"),
+            ErrorSource("OrderError"),
+            TraitSource("Billable"));
 
         table.Register(module);
 
@@ -417,9 +432,7 @@ public class SymbolTableTests
     public void AllFunctions_ReturnsAllRegisteredFunctions()
     {
         var table = new SymbolTable("Test");
-        var f1 = MakeFunction("CreateOrder");
-        var f2 = MakeFunction("CancelOrder");
-        var module = MakeModule("Test", f1, f2);
+        var module = ParseModule("Test", FunctionSource("CreateOrder"), FunctionSource("CancelOrder"));
 
         table.Register(module);
 

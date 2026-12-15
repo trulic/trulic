@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.CoreIr;
@@ -13,18 +14,18 @@ public class TransitionEmitterTests
     private static string EmitTransitions(string source)
     {
         var module = TrulicParser.Parse(source);
-        var decl = module.Declarations.OfType<ShapeDecl>()
+        var decl = module.Declarations.OfType<ShapeDeclarationSyntax>()
             .First(s => s.Transitions is not null);
         // The governed union, as CSharpEmitter resolves it, so IsTerminal
         // reads the real graph.
-        var stateType = decl.Fields.First(f => f.Name == decl.Transitions!.TargetField).Type.Name;
+        var stateType = decl.Fields.First(f => f.Name == decl.Transitions!.TargetField).Type!.Name!;
         // The emitter called on its own keys its call records under no module name.
         var unnamed = module with { Name = string.Empty };
         var session = new CodeGenSession { Core = CoreLowerer.Lower(HirBinder.Bind(unnamed, [unnamed])) };
         var analysis = ModuleAnalysis.Build(unnamed);
         session.Common.SetTypeAnalysis(analysis);
         return session.Transitions.Emit(
-            session.Declared<Trulic.Compiler.Hir.BoundShapeDecl>(decl.Name), EmitContext.Build([module]),
+            session.Declared<Trulic.Compiler.Hir.BoundShapeDecl>(decl.Name!), EmitContext.Build([module]),
             stateUnion: analysis.TypeDeclarationIn(unnamed.Name, stateType) is { Kind: TypeDeclarationKind.Union } union ? union : null);
     }
 

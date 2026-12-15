@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Docs;
@@ -35,16 +35,14 @@ internal static class DocRowDisclosure
     /// argument holds replaced.</summary>
     public static DisclosedRow Disclose(
         BoundVerifyRow row, IReadOnlyCollection<int>? redacted, bool result, bool transitionRows,
-        BoundModule hir, IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields,
-        AstSyntaxMap? syntaxMap = null)
+        BoundModule hir, IReadOnlyCollection<string> redactingTagNames, DocTaggedFields fields)
     {
-        var map = syntaxMap ?? hir.Syntax.SyntaxTree?.AstMap;
         var taggedRedacted = fields.CollectRedacted(row, ProtectedArguments(row, transitionRows, hir, redactingTagNames));
         var shownRedacted = AddShownRedactions(row, taggedRedacted, redacted, result);
         DisclosedValue Disclosed(BoundExpr display, BoundExpr bound) =>
             new(shownRedacted is not null && (shownRedacted.Contains(display.Syntax) || shownRedacted.Contains(HirBinder.Unwrap(display).Syntax))
                 ? null
-                : DocBoundSpelling.Format(display, shownRedacted, map), bound);
+                : DocBoundSpelling.Format(display, shownRedacted), bound);
         DisclosedValue DisclosedExpr(BoundExpr bound) => Disclosed(bound, bound);
 
         var inputs = row.Inputs.Select(input => HirBinder.Unwrap(input.Value) switch
@@ -63,14 +61,14 @@ internal static class DocRowDisclosure
             && row.Inputs.Length == 1
             && row.CalledTransition is { } entryName
             && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall { Arguments.Length: > 0 } call
-                ? (entryName, DocBoundSpelling.Format(call.Arguments[0], taggedRedacted, map))
+                ? (entryName, DocBoundSpelling.Format(call.Arguments[0], taggedRedacted))
                 : null;
         return new DisclosedRow(
             inputs,
-            from is null ? null : DocBoundSpelling.Format(from, taggedRedacted, map),
+            from is null ? null : DocBoundSpelling.Format(from, taggedRedacted),
             bound.Equality is { } equality ? DisclosedExpr(equality) : null,
-            bound.Emits is { } emits ? emits.Select(v => DocBoundSpelling.Format(v, shownRedacted, map)).ToList() : null,
-            bound.TaggedWith is { } tagged ? tagged.Select(t => DocBoundSpelling.FormatTag(t, shownRedacted, map)).ToList() : null,
+            bound.Emits is { } emits ? emits.Select(v => DocBoundSpelling.Format(v, shownRedacted)).ToList() : null,
+            bound.TaggedWith is { } tagged ? tagged.Select(t => DocBoundSpelling.FormatTag(t, shownRedacted)).ToList() : null,
             bound.PatternItems is { } items
                 ? items.Select(item => item switch
                 {
@@ -137,10 +135,88 @@ internal static class DocRowDisclosure
         }
         if (call.Target is BoundIntrinsicSymbol or BoundVariantSymbol)
             return null;
-        var slots = isMemberReceiver && call.Callee.Syntax is MemberAccessExpr member
-            ? hir.Analysis.DeclaredReceiverCallParameters(member) is { } withReceiver && withReceiver.Count == call.Arguments.Length + 1 ? withReceiver : null
-            : hir.Analysis.DeclaredCallParameters(call.Callee.Syntax);
-        return slots is null ? null : HiddenCallArguments(call, slots, offset, redactingTagNames);
+        return FallbackCallParameters(call, isMemberReceiver, hir) is { } fallback
+            ? HiddenCallArguments(call, fallback, offset, redactingTagNames)
+            : null;
+    }
+
+    private static ImmutableArray<BoundParameter>? FallbackCallParameters(
+        BoundCall call, bool isMemberReceiver, BoundModule hir)
+    {
+        string? key;
+        if (isMemberReceiver)
+        {
+            if (call.Callee.WrittenMemberAccess is not { Member: var memberName }
+                || IntrinsicMemberCalls.IsReserved(memberName))
+                return null;
+            key = memberName;
+        }
+        else if (call.Callee.WrittenName is { } bare)
+        {
+            key = bare;
+        }
+        else if (call.Callee.WrittenPath is { Count: >= 2 } parts)
+        {
+            key = string.Join(".", parts);
+        }
+        else
+        {
+            return null;
+        }
+
+        ImmutableArray<BoundParameter>? matched = null;
+        var poisoned = false;
+        void Offer(BoundFunctionDecl candidate)
+        {
+            if (poisoned)
+                return;
+            if (matched is { } seen)
+            {
+                if (!SameParameterTypes(seen, candidate.Parameters))
+                    poisoned = true;
+                return;
+            }
+            matched = candidate.Parameters;
+        }
+
+        foreach (var fn in hir.DeclarationsOf<BoundFunctionDecl>())
+        {
+            if (string.Equals(fn.Name, key, StringComparison.Ordinal)
+                || string.Equals(hir.Name + "." + fn.Name, key, StringComparison.Ordinal))
+                Offer(fn);
+        }
+
+        foreach (var import in hir.Imports)
+        {
+            if (hir.Analysis.ModuleNamed(import.Module) is not { } sourceMod
+                || ReferenceEquals(sourceMod, hir.Syntax))
+                continue;
+            var source = hir.Declaring(sourceMod);
+            foreach (var fn in source.DeclarationsOf<BoundFunctionDecl>())
+            {
+                if (!fn.Visibility.IsImportable())
+                    continue;
+                if (import.Types.Length > 0 && !import.Types.Contains(fn.Name, StringComparer.Ordinal))
+                    continue;
+                if (string.Equals(fn.Name, key, StringComparison.Ordinal)
+                    || import.Qualifiers.Any(q => string.Equals(q + "." + fn.Name, key, StringComparison.Ordinal)))
+                    Offer(fn);
+            }
+        }
+
+        if (poisoned || matched is not { } found)
+            return null;
+        return isMemberReceiver && found.Length != call.Arguments.Length + 1 ? null : found;
+    }
+
+    private static bool SameParameterTypes(ImmutableArray<BoundParameter> a, ImmutableArray<BoundParameter> b)
+    {
+        if (a.Length != b.Length)
+            return false;
+        for (var i = 0; i < a.Length; i++)
+            if (!string.Equals(a[i].Type.Spelling, b[i].Type.Spelling, StringComparison.Ordinal))
+                return false;
+        return true;
     }
 
     private static List<int> HiddenCallArguments(
@@ -155,24 +231,6 @@ internal static class DocRowDisclosure
             var parameter = HirBinder.Unwrap(call.Arguments[i]) is BoundFieldInit { IsMapEntry: false, Path.Length: 1 } named
                 ? parameters.Skip(offset).FirstOrDefault(slot => slot.Name == named.Path[0])
                 : i + offset < parameters.Length ? parameters[i + offset] : null;
-            if (Hides(parameter))
-                hidden.Add(i);
-        }
-        return hidden;
-    }
-
-    private static List<int> HiddenCallArguments(
-        BoundCall call, IReadOnlyList<ParamDecl?> slots, int offset, IReadOnlyCollection<string> redactingTagNames)
-    {
-        bool Hides(ParamDecl? parameter) => parameter is not null && DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames);
-        var hidden = new List<int>();
-        if (offset == 1 && slots.Count > 0 && Hides(slots[0]))
-            hidden.Add(Receiver);
-        for (var i = 0; i < call.Arguments.Length; i++)
-        {
-            var parameter = HirBinder.Unwrap(call.Arguments[i]) is BoundFieldInit { IsMapEntry: false, Path.Length: 1 } named
-                ? slots.Skip(offset).FirstOrDefault(slot => slot?.Name == named.Path[0])
-                : i + offset < slots.Count ? slots[i + offset] : null;
             if (Hides(parameter))
                 hidden.Add(i);
         }
@@ -201,14 +259,14 @@ internal static class DocRowDisclosure
             _ => false,
         };
 
-    public static HashSet<AstNode>? AddShownRedactions(
-        BoundVerifyRow row, HashSet<AstNode>? existing, IReadOnlyCollection<int>? inputs, bool result)
+    public static HashSet<SyntaxNode>? AddShownRedactions(
+        BoundVerifyRow row, HashSet<SyntaxNode>? existing, IReadOnlyCollection<int>? inputs, bool result)
     {
         if ((inputs is null || inputs.Count == 0) && !result)
             return existing;
         var combined = existing is null
-            ? new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance)
-            : new HashSet<AstNode>(existing, RejectionSites.ReferenceComparer<AstNode>.Instance);
+            ? new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance)
+            : new HashSet<SyntaxNode>(existing, RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
         if (inputs is not null)
         {
             for (var i = 0; i < row.Inputs.Length; i++)
@@ -228,9 +286,15 @@ internal static class DocRowDisclosure
                 foreach (var item in items)
                 {
                     if (item.Field is { } field)
+                    {
                         combined.Add(field.Value.Syntax);
+                    }
                     else if (item.Predicate is { } predicate)
+                    {
                         combined.Add(predicate.Syntax);
+                        if (!item.Synthesized && !ReferenceEquals(item.Syntax, Synthesis.NoSyntax))
+                            combined.Add(item.Syntax);
+                    }
                 }
             }
         }

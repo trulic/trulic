@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Verification.Smt;
 
@@ -80,6 +81,6 @@ internal static class PayloadCaseConstruction
     internal static Func<BoundExpr, bool> CallsOf(ModuleAnalysis analysis)
     {
         var calls = TransitionTargets.CallsBy(analysis);
-        return node => !node.Synthesized && calls(node.Syntax);
+        return node => !node.Synthesized && SyntaxView.Of(node.Syntax) is { } view && calls(view);
     }
 }

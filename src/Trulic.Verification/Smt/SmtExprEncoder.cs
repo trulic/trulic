@@ -446,8 +446,8 @@ internal sealed class SmtExprEncoder
                     CollectEvaluatedHeads(boundCheck.Condition, read);
                     var env = new Dictionary<string, Expr>(StringComparer.Ordinal);
                     foreach (var field in type.Fields)
-                        if (read.Contains(field.Name))
-                            env[field.Name] = EncodeProjection(record, field.Name);
+                        if (field.Name is { } fieldName && read.Contains(fieldName))
+                            env[fieldName] = EncodeProjection(record, fieldName);
                     if (Encode(boundCheck.Condition, env) is not BoolExpr holds)
                         continue;
                     axioms.Add(holds);
@@ -1886,7 +1886,8 @@ internal sealed class SmtExprEncoder
             return recogniser;
         }
 
-        if (Hir?.Owning(pattern).PatternAt(pattern) is BoundRecordPattern { Scalar: not null }
+        if ((Hir?.Owning(pattern).PatternAt(pattern) ?? (pattern.Synthesized ? pattern : null))
+                is BoundRecordPattern { Scalar: not null }
             && pattern is BoundRecordPattern record)
         {
             var fields = new List<BoolExpr>();

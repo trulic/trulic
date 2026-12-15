@@ -1,6 +1,6 @@
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Analysis.Binding;
 
@@ -10,33 +10,29 @@ namespace Trulic.Compiler.Tests.Analysis.Binding;
 /// </summary>
 public class SelfFieldReadsTests
 {
-    private static SourceLocation Loc => new(1, 1);
-
-    private static AstNode Self => new IdentifierExpr("self", Loc);
+    private static SyntaxView Expr(string source) => TrulicParser.ParseExpression(source);
 
     [Fact]
     public void ADottedRead_ThroughSelf_ReadsThePathAfterIt()
     {
-        Assert.Equal(["Count"], SelfFieldReads.PathOf(new QualifiedIdentifierExpr(["self", "Count"], Loc)));
-        Assert.Equal(["Inner", "Size"], SelfFieldReads.PathOf(new QualifiedIdentifierExpr(["self", "Inner", "Size"], Loc)));
-        Assert.Equal(["Count"], SelfFieldReads.PathOf(new MemberAccessExpr(Self, "Count", Loc)));
+        Assert.Equal(["Count"], SelfFieldReads.PathOf(Expr("self.Count")));
+        Assert.Equal(["Inner", "Size"], SelfFieldReads.PathOf(Expr("self.Inner.Size")));
+        Assert.Equal(["Count"], SelfFieldReads.PathOf(Expr("(self).Count")));
     }
 
     [Fact]
     public void ARead_NotThroughSelf_ReadsNoField()
     {
-        Assert.Null(SelfFieldReads.PathOf(Self));
-        Assert.Null(SelfFieldReads.PathOf(new IdentifierExpr("Count", Loc)));
-        Assert.Null(SelfFieldReads.PathOf(new QualifiedIdentifierExpr(["Order", "Count"], Loc)));
-        Assert.Null(SelfFieldReads.PathOf(new MemberAccessExpr(new IdentifierExpr("order", Loc), "Count", Loc)));
+        Assert.Null(SelfFieldReads.PathOf(Expr("self")));
+        Assert.Null(SelfFieldReads.PathOf(Expr("Count")));
+        Assert.Null(SelfFieldReads.PathOf(Expr("Order.Count")));
+        Assert.Null(SelfFieldReads.PathOf(Expr("order.Count")));
     }
 
     [Fact]
     public void TheHeads_OfAReadThroughSelf_AreItsField()
     {
-        var guard = new BinaryExpr(
-            new QualifiedIdentifierExpr(["self", "Inner", "Size"], Loc), ">",
-            new IdentifierExpr("k", Loc), Loc);
+        var guard = Expr("self.Inner.Size > k");
         var heads = new HashSet<string>(StringComparer.Ordinal);
 
         SelfFieldReads.CollectHeads(guard, heads);
@@ -47,14 +43,13 @@ public class SelfFieldReadsTests
     [Fact]
     public void AnOperand_ByName_SpellsEachReadThroughSelfByItsField_AndKeepsTheRestAsWritten()
     {
-        var untouched = new IdentifierExpr("k", Loc);
-        var operand = new BinaryExpr(new QualifiedIdentifierExpr(["self", "N"], Loc), "-", untouched, Loc);
+        var operand = Assert.IsType<BinaryExpressionSyntax>(Expr("self.N - k"));
 
-        var byName = Assert.IsType<BinaryExpr>(SelfFieldReads.ByName(operand));
+        var byName = Assert.IsType<BinaryExpressionSyntax>(SelfFieldReads.ByName(operand));
 
-        Assert.Equal("N", Assert.IsType<IdentifierExpr>(byName.Left).Name);
-        Assert.Same(untouched, byName.Right);
-        var plain = new BinaryExpr(new IdentifierExpr("N", Loc), "-", untouched, Loc);
+        Assert.Equal("N", Assert.IsType<NameExpressionSyntax>(byName.Left).Name);
+        Assert.Same(operand.Right!.Node.Green, byName.Right!.Node.Green);
+        var plain = Expr("N - k");
         Assert.Same(plain, SelfFieldReads.ByName(plain));
     }
 }

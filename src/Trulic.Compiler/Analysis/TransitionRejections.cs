@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -10,7 +12,7 @@ internal static class TransitionRejections
     internal const string NotAllowed = "NotAllowed";
 
     internal static IReadOnlyList<VariantDomain> BlockErrors(
-        TransitionsBlock block, ModuleAnalysis analysis, BoundFacts? typed = null)
+        TransitionsBlockSyntax block, ModuleAnalysis analysis, BoundFacts? typed = null)
     {
         var errors = new List<VariantDomain>();
         void Add(VariantDomain? error)
@@ -39,12 +41,12 @@ internal static class TransitionRejections
         return errors;
     }
 
-    internal static VariantDomain? LentError(TransitionsBlock block, ModuleAnalysis analysis)
+    internal static VariantDomain? LentError(TransitionsBlockSyntax block, ModuleAnalysis analysis)
     {
         var decoration = analysis.TransitionFold.OfBlock(block);
-        var name = decoration is { Refused: false } ? decoration.LentErrorUnion : block.LentErrorUnion;
-        var module = decoration is { Refused: false } ? decoration.LentErrorModule : block.LentErrorModule;
-        return ResolveLentError(name, module, analysis);
+        return decoration is { Refused: false }
+            ? ResolveLentError(decoration.LentErrorUnion, decoration.LentErrorModule, analysis)
+            : null;
     }
 
     internal static VariantDomain? LentError(BoundTransitions block, ModuleAnalysis analysis) =>
@@ -57,13 +59,13 @@ internal static class TransitionRejections
                 ? declared
                 : RejectionForms.ErrorDomainFor(name, analysis.RejectionDomains);
 
-    internal static VariantDomain? BlockError(TransitionsBlock block, ModuleAnalysis analysis) =>
+    internal static VariantDomain? BlockError(TransitionsBlockSyntax block, ModuleAnalysis analysis) =>
         BlockErrors(block, analysis) is { Count: > 0 } errors ? errors[0] : null;
 
     internal static VariantDomain? BlockError(BoundTransitions block, ModuleAnalysis analysis) =>
         BlockErrors(block, analysis) is { Count: > 0 } errors ? errors[0] : null;
 
-    internal static VariantDomain? ErrorOf(AstNode payload, ModuleAnalysis analysis, BoundFacts? typed = null)
+    internal static VariantDomain? ErrorOf(SyntaxView payload, ModuleAnalysis analysis, BoundFacts? typed = null)
     {
         typed ??= analysis.Facts;
         if (ReadsAValue(payload, typed))
@@ -78,13 +80,13 @@ internal static class TransitionRejections
     {
         if (ReadsAValue(payload))
             return (HirBinder.Unwrap(payload).Type ?? payload.Type) is { } value ? ValueError(value, analysis) : null;
-        return RejectionForms.Resolve(payload.Syntax) is { Owner: not null } form
+        return RejectionForms.Resolve(payload) is { Owner: not null } form
             ? RejectionForms.WrittenOwner(form, analysis.RejectionScope)
               ?? RejectionForms.ErrorDomainFor(form.OwnerType!, analysis.RejectionDomains)
             : null;
     }
 
-    internal static VariantDomain? FactError(HandlesGroup group, ModuleAnalysis analysis, BoundFacts? typed = null)
+    internal static VariantDomain? FactError(FactGroupSyntax group, ModuleAnalysis analysis, BoundFacts? typed = null)
     {
         typed ??= analysis.Facts;
         return FactChannelPayload(group, typed) is { } payload ? ErrorOf(payload, analysis, typed) : null;
@@ -94,7 +96,7 @@ internal static class TransitionRejections
         FactChannelPayload(group) is { } payload ? ErrorOf(payload, analysis) : null;
 
     /// <summary>The declared type a fact group's rejection channel names, or null when the group names no error.</summary>
-    internal static BoundType? FactChannelType(HandlesGroup group, ModuleAnalysis analysis)
+    internal static BoundType? FactChannelType(FactGroupSyntax group, ModuleAnalysis analysis)
     {
         var typed = analysis.Facts;
         if (FactChannelPayload(group, typed) is not { } payload)
@@ -102,35 +104,29 @@ internal static class TransitionRejections
         var bound = ReadsAValue(payload, typed) ? typed.TypeOf(payload)
             : RejectionForms.Resolve(payload) is { Owner: { } owner } form
                 && RejectionForms.WrittenOwner(form, analysis.RejectionScope) is not null
-                ? analysis.VisibleTypeHead(TypeRef.Simple(owner, payload.Location)) : null;
+                ? analysis.VisibleTypeHead(WrittenType.Simple(owner, payload.Location)) : null;
         return bound is not null && FactError(group, analysis) is not null ? analysis.ResolveBaseType(bound)?.Base ?? bound : null;
     }
 
-    internal static AstNode? FactChannelPayload(HandlesGroup group, BoundFacts typed) =>
+    internal static SyntaxView? FactChannelPayload(FactGroupSyntax group, BoundFacts typed) =>
         FactPayloads(group).FirstOrDefault(payload =>
             ReadsAValue(payload, typed) || RejectionForms.Resolve(payload) is { Owner: not null });
 
     internal static BoundExpr? FactChannelPayload(BoundHandlesGroup group) =>
         FactPayloads(group).FirstOrDefault(payload =>
-            ReadsAValue(payload) || RejectionForms.Resolve(payload.Syntax) is { Owner: not null });
+            ReadsAValue(payload) || RejectionForms.Resolve(payload) is { Owner: not null });
 
-    internal static IEnumerable<AstNode> FactPayloads(HandlesGroup group) =>
-        group.Facts.SelectMany(fact => fact.Arrows).SelectMany(arrow => arrow.Checks).Select(check => check.RejectsExpr);
+    internal static IEnumerable<SyntaxView> FactPayloads(FactGroupSyntax group) =>
+        group.Facts.SelectMany(fact => fact.Arrows).SelectMany(arrow => arrow.Checks)
+            .Select(check => check.RejectsExpr).OfType<SyntaxView>();
 
     internal static IEnumerable<BoundExpr> FactPayloads(BoundHandlesGroup group) =>
         group.Facts.SelectMany(fact => fact.Arrows).SelectMany(arrow => arrow.Checks).Select(check => check.Rejects);
 
-    internal static IEnumerable<Syntax.Views.SyntaxView> FactPayloads(Syntax.Views.FactGroupSyntax group) =>
-        group.Facts.SelectMany(fact => fact.Arrows).SelectMany(arrow => arrow.Checks)
-            .Select(check => check.RejectsExpr).OfType<Syntax.Views.SyntaxView>();
-
-    internal static bool Rejects(TransitionsBlock block) =>
-        block.LentErrorUnion is not null || RejectionPayloads(block).Any();
-
     internal static bool Rejects(BoundTransitions block) =>
         block.HasLentError || RejectionPayloads(block).Any();
 
-    internal static bool Rejects(Syntax.Views.TransitionsBlockSyntax block) =>
+    internal static bool Rejects(TransitionsBlockSyntax block) =>
         RejectionPayloads(block).Any();
 
     internal static VariantDomain? ValueError(BoundType type, ModuleAnalysis analysis) =>
@@ -139,7 +135,7 @@ internal static class TransitionRejections
             ? error
             : null;
 
-    internal static string? ValueErrorSpelling(AstNode payload, ModuleAnalysis analysis) =>
+    internal static string? ValueErrorSpelling(SyntaxView payload, ModuleAnalysis analysis) =>
         ReadsAValue(payload, analysis.Facts)
         && analysis.Facts.TypeOf(payload) is { } type
         && ValueError(type, analysis) is { } error
@@ -173,12 +169,12 @@ internal static class TransitionRejections
         if (ownership.HasVisibleContest)
             return null;
         var holder = ownership.IsAccessible ? ownership.Declaring : null;
-        if (holder is null && analysis.BindType(TypeRef.Simple(error.Name)) is { Identity: not BoundTypeIdentity.Declared })
+        if (holder is null && analysis.BindType(WrittenType.Simple(error.Name)) is { Identity: not BoundTypeIdentity.Declared })
             return null;
         return new HiddenError(error, $"import {module} {{ {error.Name} }}", holder?.Name);
     }
 
-    internal static string? FieldValueOf(TransitionsBlock block, VariantDomain error, ModuleAnalysis analysis) =>
+    internal static string? FieldValueOf(TransitionsBlockSyntax block, VariantDomain error, ModuleAnalysis analysis) =>
         RejectionPayloads(block)
             .Where(payload => ReadsAValue(payload, analysis.Facts) && ErrorOf(payload, analysis) is { } of && of.SameAs(error))
             .Select(payload => FieldPath(payload, analysis.Facts))
@@ -190,13 +186,15 @@ internal static class TransitionRejections
             .Select(FieldPath)
             .FirstOrDefault(path => path is not null);
 
-    private static string? FieldPath(AstNode value, BoundFacts typed) => value switch
+    private static string? FieldPath(SyntaxView? value, BoundFacts typed) => value switch
     {
-        MemberAccessExpr { Object: IdentifierExpr { Name: "self" } self } access
-            when typed.SymbolOf(self) is Binding.Symbol.Parameter => access.MemberName,
-        MemberAccessExpr access => FieldPath(access.Object, typed) is { } path ? $"{path}.{access.MemberName}" : null,
-        QualifiedIdentifierExpr path when typed.PathHeadSymbolOf(path) is Binding.Symbol.Field => string.Join(".", path.Parts),
-        IdentifierExpr name when typed.SymbolOf(name) is Binding.Symbol.Field => name.Name,
+        MemberAccessExpressionSyntax { Object: NameExpressionSyntax { Name: "self" } self, MemberName: { } member }
+            when typed.SymbolOf(self) is Binding.Symbol.Parameter => member,
+        MemberAccessExpressionSyntax { MemberName: { } member } access =>
+            FieldPath(access.Object, typed) is { } path ? $"{path}.{member}" : null,
+        QualifiedNameExpressionSyntax path when typed.PathHeadSymbolOf(path) is Binding.Symbol.Field =>
+            string.Join(".", path.Parts),
+        NameExpressionSyntax { Name: { } name } id when typed.SymbolOf(id) is Binding.Symbol.Field => name,
         _ => null,
     };
 
@@ -215,12 +213,15 @@ internal static class TransitionRejections
             ? error
             : null;
 
-    internal static bool ReadsAValue(AstNode payload, BoundFacts typed) =>
-        (payload is CallExpr call ? call.Target : payload) switch
+    internal static bool ReadsAValue(SyntaxNode? payload, BoundFacts typed) =>
+        ReadsAValue(SyntaxView.Of(payload), typed);
+
+    internal static bool ReadsAValue(SyntaxView? payload, BoundFacts typed) =>
+        (payload is CallExpressionSyntax call ? call.Target : payload) switch
         {
-            MemberAccessExpr => true,
-            QualifiedIdentifierExpr path => IsValue(typed.PathHeadSymbolOf(path), path.Parts[0]),
-            IdentifierExpr name => IsValue(typed.SymbolOf(name), name.Name),
+            MemberAccessExpressionSyntax => true,
+            QualifiedNameExpressionSyntax { Parts.Count: > 0 } path => IsValue(typed.PathHeadSymbolOf(path), path.Parts[0]),
+            NameExpressionSyntax { Name: { } name } id => IsValue(typed.SymbolOf(id), name),
             _ => false,
         };
 
@@ -257,9 +258,10 @@ internal static class TransitionRejections
         _ => false,
     };
 
-    internal static IReadOnlyList<string> WrittenOwnerNames(TransitionsBlock block, ModuleAnalysis analysis)
+    internal static IReadOnlyList<string> WrittenOwnerNames(TransitionsBlockSyntax block, ModuleAnalysis analysis)
     {
-        var names = block.LentErrorUnion is { Length: > 0 } lent && block.LentErrorModule is null
+        var decoration = analysis.TransitionFold.OfBlock(block);
+        var names = decoration is { Refused: false, LentErrorUnion: { Length: > 0 } lent, LentErrorModule: null }
             ? new List<string> { lent }
             : new List<string>();
         foreach (var payload in RejectionPayloads(block))
@@ -279,21 +281,6 @@ internal static class TransitionRejections
         return names;
     }
 
-    internal static IEnumerable<AstNode> RejectionPayloads(TransitionsBlock block)
-    {
-        foreach (var entry in block.Entries)
-        {
-            foreach (var arrow in entry.Arrows)
-                foreach (var check in arrow.Checks)
-                    yield return check.RejectsExpr;
-            if (entry.Clauses is { } clauses)
-                foreach (var check in clauses.Checks)
-                    yield return check.RejectsExpr;
-            if (entry.OtherwiseRejects is { } otherwise)
-                yield return otherwise;
-        }
-    }
-
     internal static IEnumerable<BoundExpr> RejectionPayloads(BoundTransitions block)
     {
         foreach (var entry in block.Entries)
@@ -309,7 +296,7 @@ internal static class TransitionRejections
         }
     }
 
-    internal static IEnumerable<Syntax.Views.SyntaxView> RejectionPayloads(Syntax.Views.TransitionsBlockSyntax block)
+    internal static IEnumerable<SyntaxView> RejectionPayloads(TransitionsBlockSyntax block)
     {
         foreach (var entry in block.Entries)
         {
@@ -326,63 +313,59 @@ internal static class TransitionRejections
         }
     }
 
-    internal static bool NamesNotAllowed(AstNode rejectsValue) =>
-        rejectsValue is IdentifierExpr { Name: NotAllowed };
+    internal static bool NamesNotAllowed(SyntaxNode? rejectsValue) =>
+        NamesNotAllowed(SyntaxView.Of(rejectsValue));
 
     internal static bool NamesNotAllowed(BoundExpr rejectsValue) =>
         HirBinder.Unwrap(rejectsValue).WrittenName == NotAllowed;
 
-    internal static bool NamesNotAllowed(Syntax.Views.SyntaxView? rejectsValue) =>
-        rejectsValue is Syntax.Views.NameExpressionSyntax { Name: NotAllowed };
+    internal static bool NamesNotAllowed(SyntaxView? rejectsValue) =>
+        rejectsValue is NameExpressionSyntax { Name: NotAllowed };
 
-    internal static bool NamesRetiredInvalidState(AstNode rejectsValue) => rejectsValue switch
-    {
-        IdentifierExpr id => id.Name == Syntax.RetiredTransitionSpellings.InjectedMember,
-        QualifiedIdentifierExpr q => q.Parts.Count >= 2
-            && q.Parts[^1] == Syntax.RetiredTransitionSpellings.InjectedMember,
-        _ => false,
-    };
+    internal static bool NamesRetiredInvalidState(SyntaxNode? rejectsValue) =>
+        NamesRetiredInvalidState(SyntaxView.Of(rejectsValue));
 
     internal static bool NamesRetiredInvalidState(BoundExpr rejectsValue) => HirBinder.Unwrap(rejectsValue) switch
     {
         BoundReference { SelfObject: null, Name: var name } and not BoundFieldReference { WrittenWithSelf: true } =>
-            name == Syntax.RetiredTransitionSpellings.InjectedMember,
+            name == RetiredTransitionSpellings.InjectedMember,
         BoundPath { Parts.Length: >= 2 } q =>
-            q.Parts[q.Parts.Length - 1] == Syntax.RetiredTransitionSpellings.InjectedMember,
+            q.Parts[q.Parts.Length - 1] == RetiredTransitionSpellings.InjectedMember,
         _ => false,
     };
 
-    internal static bool NamesRetiredInvalidState(Syntax.Views.SyntaxView? rejectsValue) => rejectsValue switch
+    internal static bool NamesRetiredInvalidState(SyntaxView? rejectsValue) => rejectsValue switch
     {
-        Syntax.Views.NameExpressionSyntax id => id.Name == Syntax.RetiredTransitionSpellings.InjectedMember,
-        Syntax.Views.QualifiedNameExpressionSyntax { Parts.Count: >= 2 } q =>
-            q.Parts[q.Parts.Count - 1] == Syntax.RetiredTransitionSpellings.InjectedMember,
+        NameExpressionSyntax id => id.Name == RetiredTransitionSpellings.InjectedMember,
+        QualifiedNameExpressionSyntax { Parts.Count: >= 2 } q =>
+            q.Parts[q.Parts.Count - 1] == RetiredTransitionSpellings.InjectedMember,
         _ => false,
     };
 
-    internal static string? ErrorUnionOf(AstNode rejectsExpr) => rejectsExpr switch
-    {
-        CallExpr { Target: QualifiedIdentifierExpr q } when q.Parts.Count >= 2 => q.Parts[^2],
-        QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[^2],
-        ConstructExpr { Type: var t } when t.Name.Contains('.') => t.Name.Split('.')[^2],
-        _ => null
-    };
+    internal static string? ErrorUnionOf(SyntaxNode? rejectsExpr) =>
+        ErrorUnionOf(SyntaxView.Of(rejectsExpr));
 
     internal static string? ErrorUnionOf(BoundExpr rejectsExpr) => HirBinder.Unwrap(rejectsExpr) switch
     {
         BoundCall { Callee: var callee } when HirBinder.Unwrap(callee) is BoundPath { Parts.Length: >= 2 } q =>
             q.Parts[q.Parts.Length - 2],
         BoundPath { Parts.Length: >= 2 } q => q.Parts[q.Parts.Length - 2],
-        BoundRecord { Written.Head: var name } when name.IndexOf('.') >= 0 => name.Split('.')[^2],
+        BoundRecord { Written.Head: var name } when name.IndexOf('.') >= 0 => SecondToLast(name),
         _ => null,
     };
 
-    internal static string? ErrorUnionOf(Syntax.Views.SyntaxView? rejectsExpr) => rejectsExpr switch
+    internal static string? ErrorUnionOf(SyntaxView? rejectsExpr) => rejectsExpr switch
     {
-        Syntax.Views.CallExpressionSyntax { Target: Syntax.Views.QualifiedNameExpressionSyntax { Parts.Count: >= 2 } q } =>
+        CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts.Count: >= 2 } q } =>
             q.Parts[q.Parts.Count - 2],
-        Syntax.Views.QualifiedNameExpressionSyntax { Parts.Count: >= 2 } q => q.Parts[q.Parts.Count - 2],
-        Syntax.Views.ConstructExpressionSyntax { Type.Name: { } name } when name.IndexOf('.') >= 0 => name.Split('.')[^2],
+        QualifiedNameExpressionSyntax { Parts.Count: >= 2 } q => q.Parts[q.Parts.Count - 2],
+        ConstructExpressionSyntax { Type.Name: { } name } when name.IndexOf('.') >= 0 => SecondToLast(name),
         _ => null,
     };
+
+    private static string SecondToLast(string dotted)
+    {
+        var parts = dotted.Split('.');
+        return parts[parts.Length - 2];
+    }
 }

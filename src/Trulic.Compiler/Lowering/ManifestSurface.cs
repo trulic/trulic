@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Lowering;
 
@@ -17,11 +17,7 @@ internal static class ManifestSurface
         || TransitionDeclsWithVerify(module).Any();
 
     internal static bool HasVerifyRows(ModuleDecl module) =>
-        module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
-            ? HasVerifyRows(syntax)
-            : module.Declarations.OfType<FunctionDecl>().Any(f => f.VerifyBlocks.Count > 0)
-                || module.Declarations.OfType<TypeAliasDecl>().Any(a => a.VerifyBlocks.Count > 0)
-                || TransitionDeclsWithVerify(module).Any();
+        module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax && HasVerifyRows(syntax);
 
     internal static bool EmitsManifest(ModuleDecl module, IReadOnlyList<ModuleDecl> modules) =>
         EmitsManifest(module, () => ModuleAnalysis.Build(
@@ -29,8 +25,7 @@ internal static class ManifestSurface
 
     internal static bool EmitsManifest(ModuleDecl module, Func<ModuleAnalysis?> analysis) =>
         module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
-            ? HasVerifyRows(syntax) || ClaimOwners(syntax).Any() || ValueJudgements(syntax, module, analysis).Any()
-            : HasVerifyRows(module) || ClaimOwners(module).Any() || ValueJudgementsAst(module, analysis).Any();
+        && (HasVerifyRows(syntax) || ClaimOwners(syntax).Any() || ValueJudgements(syntax, module, analysis).Any());
 
     internal static IEnumerable<(string Owner, IReadOnlyList<ForallBlockSyntax> Blocks)> ClaimOwners(ModuleSyntax module)
     {
@@ -41,23 +36,6 @@ internal static class ManifestSurface
                 FunctionDeclarationSyntax f => (f.Name, f.ForallBlocks),
                 RecordDeclarationSyntax { Transitions: { } t } r => (r.Name, t.ForallBlocks),
                 UnionDeclarationSyntax { Transitions: { } t } u => (u.Name, t.ForallBlocks),
-                _ => (null, null),
-            };
-            if (owner is not null && blocks is { Count: > 0 })
-                yield return (owner, blocks);
-        }
-    }
-
-    internal static IEnumerable<(string Owner, IReadOnlyList<ForallBlock> Blocks)> ClaimOwners(ModuleDecl module)
-    {
-        foreach (var declaration in module.Declarations)
-        {
-            var (owner, blocks) = declaration switch
-            {
-                FunctionDecl f => (f.Name, f.ForallBlocks),
-                ShapeDecl { Transitions: { } t } s => (s.Name, t.ForallBlocks),
-                EntityDecl { Transitions: { } t } e => (e.Name, t.ForallBlocks),
-                UnionDecl { Transitions: { } t } u => (u.Name, t.ForallBlocks),
                 _ => (null, null),
             };
             if (owner is not null && blocks is { Count: > 0 })
@@ -126,7 +104,7 @@ internal static class ManifestSurface
     internal static IEnumerable<ValueJudgement> ValueJudgements(ModuleDecl module, Func<ModuleAnalysis?> analysis) =>
         module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
             ? ValueJudgements(syntax, module, analysis)
-            : ValueJudgementsAst(module, analysis);
+            : [];
 
     internal static IEnumerable<ValueJudgement> ValueJudgements(
         ModuleSyntax syntax, ModuleDecl module, Func<ModuleAnalysis?> analysis)
@@ -257,39 +235,6 @@ internal static class ManifestSurface
         return false;
     }
 
-    private static IEnumerable<ValueJudgement> ValueJudgementsAst(ModuleDecl module, Func<ModuleAnalysis?> analysis)
-    {
-        ModuleAnalysis? built = null;
-        var asked = false;
-        ModuleAnalysis? Analysis()
-        {
-            if (!asked)
-            {
-                built = analysis();
-                asked = true;
-            }
-            return built;
-        }
-
-        foreach (var declaration in module.Declarations)
-        {
-            var (name, typeParams, examples, transitions) = declaration switch
-            {
-                ShapeDecl shape => (shape.Name, shape.TypeParams, shape.Examples, shape.Transitions),
-                EntityDecl entity => (entity.Name, entity.TypeParams, entity.Examples, entity.Transitions),
-                _ => (null, null, null, null),
-            };
-            if (name is null || typeParams is null || examples is null)
-                continue;
-            foreach (var example in examples)
-                if (Trulic.Compiler.Analysis.SureLandingAnalyzer.NeedsRunJudgement(declaration, module, example.Assignments, Analysis()))
-                    yield return new ValueJudgement(name, example.Name, example.Location);
-            if (transitions?.InitRecord is { Count: > 0 } seed && typeParams.Count == 0
-                && Trulic.Compiler.Analysis.SureLandingAnalyzer.NeedsRunJudgement(declaration, module, seed, Analysis()))
-                yield return new ValueJudgement(name, null, seed[0].Location);
-        }
-    }
-
     internal static IEnumerable<(string Name, TransitionsBlockSyntax Transitions)> TransitionDeclsWithVerify(
         ModuleSyntax module)
     {
@@ -299,23 +244,6 @@ internal static class ManifestSurface
             {
                 RecordDeclarationSyntax record => (record.Name, record.Transitions),
                 UnionDeclarationSyntax union => (union.Name, union.Transitions),
-                _ => (null, null),
-            };
-            if (name is not null && transitions is { VerifyBlocks.Count: > 0 })
-                yield return (name, transitions);
-        }
-    }
-
-    internal static IEnumerable<(string Name, TransitionsBlock Transitions)> TransitionDeclsWithVerify(
-        ModuleDecl module)
-    {
-        foreach (var decl in module.Declarations)
-        {
-            var (name, transitions) = decl switch
-            {
-                ShapeDecl s => (s.Name, s.Transitions),
-                EntityDecl e => (e.Name, e.Transitions),
-                UnionDecl u => (u.Name, u.Transitions),
                 _ => (null, null),
             };
             if (name is not null && transitions is { VerifyBlocks.Count: > 0 })

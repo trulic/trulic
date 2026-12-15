@@ -1,5 +1,5 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Naming;
 
@@ -89,8 +89,8 @@ internal static class ReservedMemberNames
     }
 
     internal static IEnumerable<string> GeneratedTypeNames(
-        string owner, string ownKey, IReadOnlyList<CheckClause> checks,
-        Func<CheckClause, (RejectionForm Form, string Owner)?> read)
+        string owner, string ownKey, IReadOnlyList<CheckClauseSyntax> checks,
+        Func<CheckClauseSyntax, (RejectionForm Form, string Owner)?> read)
     {
         if (InlineRejectionsOf(owner, checks) is not null)
         {
@@ -101,7 +101,7 @@ internal static class ReservedMemberNames
             yield return CreateRejectionName;
     }
 
-    internal static VariantDomain? InlineRejectionsOf(string owner, IReadOnlyList<CheckClause> checks) =>
+    internal static VariantDomain? InlineRejectionsOf(string owner, IReadOnlyList<CheckClauseSyntax> checks) =>
         AliasRejectionKinds.DomainOf(string.Empty, owner, checks);
 
     internal static readonly IReadOnlyCollection<string> ShapeReservedNames = new HashSet<string>(StringComparer.Ordinal)

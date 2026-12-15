@@ -3,11 +3,12 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Parsing;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -55,10 +56,17 @@ internal static class FieldNameAnalyzer
             if (!visited.Add(node)) yield break;
             switch (node)
             {
-                case BoundRecordPattern pattern when pattern.Syntax is ConstructExpr { FromPath: true }:
+                case BoundRecordPattern pattern when SyntaxView.Of(pattern.Syntax) is FieldAssignmentSyntax:
                     break;
                 case BoundRecordPattern pattern:
-                    IReadOnlyList<Written> patternNames = pattern.Syntax is ConstructExpr { WrittenAssignments: { } written }
+                    IReadOnlyList<FieldAssignmentSyntax>? written = SyntaxView.Of(pattern.Syntax) switch
+                    {
+                        RecordPatternSyntax recordPattern => recordPattern.Fields,
+                        ConstructExpressionSyntax construct => construct.Assignments,
+                        BoundCasePatternSyntax { Fields: { } boundFields } => boundFields,
+                        _ => null,
+                    };
+                    IReadOnlyList<Written> patternNames = written is not null
                         ? [.. written.Where(a => !a.IsMapEntry)
                             .Select(a => new Written(a.Location, [.. a.Path.Select(name => new Segment(name, null))], null))]
                         : [.. pattern.Fields
@@ -194,12 +202,12 @@ internal static class FieldNameAnalyzer
     }
 
     private static Owner? FieldOwner(BoundFieldInit field, BoundFacts typed) =>
-        field.Syntax is FieldAssignment assignment && typed.TryGetFieldOwner(assignment, out var owner) && owner is not null
+        typed.TryGetFieldOwner(field.Syntax, out var owner) && owner is not null
             ? new Owner(owner)
             : null;
 
     private static BoundType? RecordOf(BoundRecord construct, ModuleAnalysis analysis) =>
-        (construct.Written.Type ?? analysis.ConstructType(construct.Written.Written)) is var type && analysis.IsRecord(type)
+        (construct.Written.Type ?? analysis.ConstructType(construct.Written.WrittenType)) is var type && analysis.IsRecord(type)
             ? type
             : null;
 
@@ -212,7 +220,7 @@ internal static class FieldNameAnalyzer
             || analysis.DeclarationOf(resolved) is null
             || analysis.VariantDomainOf(resolved, scope) is not { } domain
             || domain.Variant(RejectionForms.LastSegment(construct.Written.Head)) is not { } variant
-            || UnionCases.TypeOf(variant) is not null)
+            || variant.TypeCase is not null)
             return null;
         return analysis.CaseTypeOf(resolved, variant.Name, scope) is { Identity: BoundTypeIdentity.Case } @case
             ? @case
@@ -360,8 +368,8 @@ internal static class FieldNameAnalyzer
             (BoundReference x, BoundReference y) when x is not BoundFieldReference { WrittenWithSelf: true } && y is not BoundFieldReference { WrittenWithSelf: true } =>
                 x.Name == y.Name,
             (BoundPath x, BoundPath y) =>
-                (x.Syntax is not QualifiedIdentifierExpr qx || qx.HeadTypeArguments.Count == 0)
-                && (y.Syntax is not QualifiedIdentifierExpr qy || qy.HeadTypeArguments.Count == 0)
+                (SyntaxView.Of(x.Syntax) is not QualifiedNameExpressionSyntax qx || qx.HeadTypeArguments.Count == 0)
+                && (SyntaxView.Of(y.Syntax) is not QualifiedNameExpressionSyntax qy || qy.HeadTypeArguments.Count == 0)
                 && x.Parts.SequenceEqual(y.Parts, StringComparer.Ordinal),
             (BoundMemberAccess x, BoundMemberAccess y) => x.Member == y.Member && SameIndex(x.Object, y.Object),
             (BoundUnary x, BoundUnary y) => x.Operator == y.Operator && SameIndex(x.Operand, y.Operand),
@@ -370,10 +378,35 @@ internal static class FieldNameAnalyzer
             _ => false,
         };
 
-    internal static bool SameIndex(AstNode? a, AstNode? b) =>
-        SameIndex(
-            a is null ? null : new UnboundHir(null).Expression(a),
-            b is null ? null : new UnboundHir(null).Expression(b));
+    internal static bool SameIndex(SyntaxNode? a, SyntaxNode? b) =>
+        SameIndex(SyntaxView.Of(a), SyntaxView.Of(b));
+
+    internal static bool SameIndex(SyntaxView? a, SyntaxView? b) =>
+        (UnwrapParens(a), UnwrapParens(b)) switch
+        {
+            (null, null) => true,
+            (LiteralExpressionSyntax x, LiteralExpressionSyntax y) => x.LiteralKind == y.LiteralKind && x.RawValue == y.RawValue,
+            (NameExpressionSyntax x, NameExpressionSyntax y) => x.Name == y.Name,
+            (QualifiedNameExpressionSyntax x, QualifiedNameExpressionSyntax y) =>
+                x.HeadTypeArguments.Count == 0 && y.HeadTypeArguments.Count == 0
+                && x.Parts.SequenceEqual(y.Parts, StringComparer.Ordinal),
+            (MemberAccessExpressionSyntax x, MemberAccessExpressionSyntax y) =>
+                x.MemberName == y.MemberName && SameIndex(x.Object, y.Object),
+            (UnaryExpressionSyntax x, UnaryExpressionSyntax y) =>
+                x.Operator == y.Operator && SameIndex(x.Operand, y.Operand),
+            (BinaryExpressionSyntax x, BinaryExpressionSyntax y) =>
+                x.Operator == y.Operator && SameIndex(x.Left, y.Left) && SameIndex(x.Right, y.Right),
+            (IndexExpressionSyntax x, IndexExpressionSyntax y) =>
+                SameIndex(x.Collection, y.Collection) && SameIndex(x.Index, y.Index),
+            _ => false,
+        };
+
+    private static SyntaxView? UnwrapParens(SyntaxView? view)
+    {
+        while (view is ParenthesizedExpressionSyntax { Expression: { } inner })
+            view = inner;
+        return view;
+    }
 
     private static string Spelled(IEnumerable<Segment> path) =>
         string.Join(".", path.Select(segment => segment.Index is null
@@ -475,18 +508,18 @@ internal static class FieldNameAnalyzer
         return null;
     }
 
-    private static IReadOnlyList<UnionVariant>? WholeCases(BoundType type, ModuleAnalysis analysis) =>
+    private static IReadOnlyList<VariantCase>? WholeCases(BoundType type, ModuleAnalysis analysis) =>
         analysis.UnionOfCase(type) is null && analysis.ResolveBaseType(type) is { } resolved
             ? analysis.DeclarationOf(resolved.Base)?.Declaration switch
             {
-                UnionDecl union => union.Variants,
-                ErrorDecl error => error.Variants,
-                EnumDecl e => e.Variants,
+                UnionDeclarationSyntax union => UnionCases.Of(union),
+                ErrorDeclarationSyntax error => [.. error.Variants.Select(VariantCase.Of)],
+                EnumDeclarationSyntax e => [.. e.Members.Select(VariantCase.OfEnumMember)],
                 _ => null,
             }
             : null;
 
-    private static Diagnostic NoCaseMember(Written name, int at, BoundType type, IReadOnlyList<UnionVariant> cases)
+    private static Diagnostic NoCaseMember(Written name, int at, BoundType type, IReadOnlyList<VariantCase> cases)
     {
         var segment = name.Path[at];
         var owner = type.Name.Format();
@@ -558,9 +591,8 @@ internal static class FieldNameAnalyzer
         return analysis.ResolveBaseType(type) is { } resolved
             ? analysis.DeclarationOf(resolved.Base)?.Declaration switch
             {
-                ShapeDecl shape => [.. shape.Fields.Select(field => field.Name)],
-                EntityDecl entity => [.. entity.Fields.Select(field => field.Name)],
-                TraitDecl trait => [.. trait.Fields.Select(field => field.Name)],
+                RecordDeclarationSyntax record => [.. record.Fields.Select(field => field.Name).OfType<string>()],
+                TraitDeclarationSyntax trait => [.. trait.Fields.Select(field => field.Name).OfType<string>()],
                 _ => null,
             }
             : null;

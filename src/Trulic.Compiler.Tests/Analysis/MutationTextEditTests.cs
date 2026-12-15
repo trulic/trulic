@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Tests.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -98,11 +99,11 @@ public class MutationTextEditTests
             v => v.TargetFqn == "Probe.Decorated.Order" && v.Original == "==");
         Assert.Contains("check amount != Total", variant.Edit!.Text, StringComparison.Ordinal);
 
-        // The edit is grafted into the clause where it is written, and the analysis of the variant folds the edited
+        // The edit is applied to the clause where it is written, and the analysis of the variant folds the edited
         // clause into each arrow.
-        var order = Assert.IsType<ShapeDecl>(variant.Module.Declarations.Single(d => d is ShapeDecl));
+        var order = Assert.IsType<ShapeDeclarationSyntax>(variant.Module.Declarations.Single(d => d is ShapeDeclarationSyntax));
         var written = Assert.Single(order.Transitions!.Entries.Single(e => e.Name == "Pay").Clauses!.Checks);
-        Assert.Equal("!=", Assert.IsType<BinaryExpr>(written.Condition).Operator);
+        Assert.Equal("!=", Assert.IsType<BinaryExpressionSyntax>(written.Condition).Operator);
         var bound = Assert.Single(SemanticAnalyzer.Analyze([variant.Module]).Hir);
         var boundOrder = bound.DeclarationsOf<Trulic.Compiler.Hir.BoundShapeDecl>().Single();
         var boundUnion = bound.DeclarationsOf<Trulic.Compiler.Hir.BoundUnionDecl>().Single();
@@ -110,8 +111,11 @@ public class MutationTextEditTests
         var conditions = displayed.Entries.Single(e => e.Name == "Pay").Arrows
             .SelectMany(arrow => arrow.Checks).Select(check => Assert.IsType<Trulic.Compiler.Hir.BoundBinary>(check.Condition)).ToList();
         Assert.Equal(["!=", "!="], conditions.Select(condition => condition.Operator));
-        // The union's own graph is not edited.
-        Assert.Same(module.Declarations.Single(d => d is UnionDecl), variant.Module.Declarations.Single(d => d is UnionDecl));
+        // The union's own graph is preserved structurally and the variant's SyntaxTree round-trips the edited text.
+        Assert.Null(AstShape.Difference(
+            module.Declarations.Single(d => d is UnionDeclarationSyntax),
+            variant.Module.Declarations.Single(d => d is UnionDeclarationSyntax)));
+        Assert.Equal(variant.Edit!.Text, variant.Module.SyntaxTree.Root.ToFullString());
     }
 
     // A change that would join the text beside it into other tokens gets a space on that side; one that would not is
@@ -161,8 +165,8 @@ public class MutationTextEditTests
         var swap = Assert.Single(MutationVariantGenerator.Generate(source), v => v.Original == "*" && v.Replacement == "/");
 
         Assert.Contains("return x/ /* scale */2.0;", swap.Edit!.Text, StringComparison.Ordinal);
-        var function = Assert.IsType<FunctionDecl>(Assert.Single(swap.Module.Declarations));
-        Assert.Equal("/", Assert.IsType<BinaryExpr>(Assert.IsType<ReturnStatement>(Assert.Single(function.Body!.Statements)).Value).Operator);
+        var function = Assert.IsType<FunctionDeclarationSyntax>(Assert.Single(swap.Module.Declarations));
+        Assert.Equal("/", Assert.IsType<BinaryExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(Assert.Single(function.Body!.Statements)).Value).Operator);
     }
 
     // `/* outer` and `/* end */` are one comment over two lines. A `/` written against it starts `//`, a line comment
@@ -184,10 +188,10 @@ public class MutationTextEditTests
         var swap = Assert.Single(MutationVariantGenerator.Generate(source), v => v.Original == "*" && v.Replacement == "/");
 
         Assert.Contains($"return x / /* outer{lineEnd}/* end */2.0;", swap.Edit!.Text, StringComparison.Ordinal);
-        var function = Assert.IsType<FunctionDecl>(Assert.Single(swap.Module.Declarations));
-        var product = Assert.IsType<BinaryExpr>(Assert.IsType<ReturnStatement>(Assert.Single(function.Body!.Statements)).Value);
+        var function = Assert.IsType<FunctionDeclarationSyntax>(Assert.Single(swap.Module.Declarations));
+        var product = Assert.IsType<BinaryExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(Assert.Single(function.Body!.Statements)).Value);
         Assert.Equal("/", product.Operator);
-        Assert.Equal("2.0", Assert.IsType<LiteralExpr>(product.Right).RawValue);
+        Assert.Equal("2.0", Assert.IsType<LiteralExpressionSyntax>(product.Right).RawValue);
     }
 
     // An argument moved to the receiver's place takes the `.Member` after it. A dotted name or a bare case name there
@@ -230,9 +234,9 @@ public class MutationTextEditTests
                 && v.Original.StartsWith(type == "Status" ? "a." : "n.", StringComparison.Ordinal));
 
         Assert.Contains(expected, transposition.Edit!.Text, StringComparison.Ordinal);
-        var probe = transposition.Module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Probe");
-        var call = Assert.IsType<CallExpr>(Assert.IsType<ReturnStatement>(probe.Body!.Statements[^1]).Value);
-        Assert.IsType<MemberAccessExpr>(call.Target);
+        var probe = transposition.Module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "Probe");
+        var call = Assert.IsType<CallExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(probe.Body!.Statements[^1]).Value);
+        Assert.IsType<MemberAccessExpressionSyntax>(call.Target);
     }
 
     // The guard under every edit: the new parse must read as the node the label spells. A receiver written bare
@@ -361,9 +365,9 @@ public class MutationTextEditTests
         var swap = Assert.Single(MutationVariantGenerator.Generate(source), v => v.Original == "*" && v.Replacement == "/");
 
         Assert.Contains("return x / 1.0 rounded HalfUp to 1;", swap.Edit!.Text, StringComparison.Ordinal);
-        var function = Assert.IsType<FunctionDecl>(Assert.Single(swap.Module.Declarations));
-        var rounded = Assert.IsType<RoundedExpr>(Assert.IsType<ReturnStatement>(Assert.Single(function.Body!.Statements)).Value);
-        Assert.Equal("/", Assert.IsType<BinaryExpr>(rounded.Operand).Operator);
+        var function = Assert.IsType<FunctionDeclarationSyntax>(Assert.Single(swap.Module.Declarations));
+        var rounded = Assert.IsType<RoundedExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(Assert.Single(function.Body!.Statements)).Value);
+        Assert.Equal("/", Assert.IsType<BinaryExpressionSyntax>(rounded.Operand).Operator);
         var (written, diagnostics) = TrulicParser.TryParse(swap.Edit.Text);
         Assert.Null(written);
         Assert.Contains(diagnostics, d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.RoundedDivisionByOne);
@@ -424,6 +428,8 @@ public class MutationTextEditTests
                     edits[variant.Op]++;
                     if (edit.Changes.Count > 1)
                         parenthesized++;
+                    if (variant.Module.SyntaxTree.Root.ToFullString() != edit.Text)
+                        failures.Add($"{at}: SyntaxTree text does not match edited text");
                     if (Difference(variant.Module, module, edit.Declaration) is { } difference)
                         failures.Add($"{at}: {difference}");
                 }
@@ -464,18 +470,19 @@ public class MutationTextEditTests
         $"{v.TargetFqn}|{v.Op}|{v.Location}|{v.End}|{v.Original}|{v.Replacement}|{v.SubjectKind}|{v.RemovedOperand}|{v.RemovedConnective}";
 
     // The edited declaration differs from the original's in structure, not only in places; every other declaration
-    // stays the original's.
-    private static string? Difference(ModuleDecl variant, ModuleDecl original, AstNode edited)
+    // stays structurally identical to the original's.
+    private static string? Difference(ModuleDecl variant, ModuleDecl original, SyntaxNode edited)
     {
         if (variant.Declarations.Count != original.Declarations.Count)
             return $"{variant.Declarations.Count} declarations, the original has {original.Declarations.Count}";
         for (var k = 0; k < variant.Declarations.Count; k++)
         {
-            var kept = ReferenceEquals(variant.Declarations[k], original.Declarations[k]);
-            if (kept == ReferenceEquals(original.Declarations[k], edited))
-                return $"declaration {k} is {(kept ? "kept" : "edited")}";
-            if (!kept && AstShape.Difference(original.Declarations[k], variant.Declarations[k], $"declaration {k}") is null)
+            var isEdited = ReferenceEquals(original.Declarations[k].Node, edited);
+            var diff = AstShape.Difference(original.Declarations[k], variant.Declarations[k], $"declaration {k}");
+            if (isEdited && diff is null)
                 return $"declaration {k} reads as the original";
+            if (!isEdited && diff is not null)
+                return $"unchanged declaration {k} differs: {diff}";
         }
         return null;
     }

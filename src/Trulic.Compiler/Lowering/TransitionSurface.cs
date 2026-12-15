@@ -1,6 +1,6 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Naming;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Lowering;
 
@@ -80,17 +80,6 @@ internal static class TransitionSurface
     }
 
     internal const string StateParameterName = "self";
-
-    internal static IEnumerable<(EntryArgumentKind Kind, int Index)> EntryArguments(
-        TransitionEntry entry, IReadOnlyList<string> capabilities)
-    {
-        if (!entry.IsCreation)
-            yield return (EntryArgumentKind.State, 0);
-        for (var i = 0; i < entry.Params.Count; i++)
-            yield return (EntryArgumentKind.Parameter, i);
-        for (var i = 0; i < capabilities.Count; i++)
-            yield return (EntryArgumentKind.Capability, i);
-    }
 
     internal static IEnumerable<(EntryArgumentKind Kind, int Index)> EntryArguments(
         Hir.BoundTransitionEntry entry, IReadOnlyList<string> capabilities) =>

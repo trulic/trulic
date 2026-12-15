@@ -1,13 +1,13 @@
+using System.Collections.Generic;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Hir;
 
 /// <summary>How a <c>match</c> over a rejecting call takes the callee's rejections: the success type, the error
 /// union with the kinds it carries, and, for a call that rejects through several channels, each channel's owner.</summary>
 internal sealed record RejectionHandling(
-    TypeRef Success, TypeRef Errors, string? ErrorsModule, IReadOnlyList<string> Kinds)
+    WrittenType Success, WrittenType Errors, string? ErrorsModule, IReadOnlyList<string> Kinds)
 {
     /// <summary>The success type as the binder resolved it, where the handling was made from a bound type rather
     /// than a written one; <see cref="Success"/> then only spells it.</summary>

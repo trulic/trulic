@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Text;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -17,27 +17,6 @@ public static partial class LogicHasher
     /// a node <see cref="ClaimRows"/> reads at its place takes its type and symbol from there and names no receiver
     /// function.
     /// </summary>
-    public static ulong ClaimHash(
-        ulong seed,
-        ForallBlock block,
-        FunctionDecl subject,
-        string self,
-        IReadOnlyDictionary<string, ulong>? targetHashes)
-    {
-        if (block is null) throw new ArgumentNullException(nameof(block));
-        if (subject is null) throw new ArgumentNullException(nameof(subject));
-        BoundModule? bound = null;
-        if (targetHashes is SourceHashes source)
-            bound = BoundFor(self, source);
-        else if (targetHashes is not null)
-            throw new ArgumentException("Dependency folding requires source-bound hashes from ComputeTargetHashes.", nameof(targetHashes));
-        var boundBlock = bound?.Node(block) as BoundForall ?? new UnboundHir(bound).Forall(block);
-        var boundSubject = bound?.Node(subject) as BoundFunctionDecl ?? new UnboundHir(bound).Function(subject);
-        return ClaimHash(seed, boundBlock, boundSubject, self, targetHashes);
-    }
-
-    /// <summary>As <see cref="ClaimHash(ulong, ForallBlock, FunctionDecl, string, IReadOnlyDictionary{string, ulong}?)"/>,
-    /// over typed HIR.</summary>
     internal static ulong ClaimHash(
         ulong seed,
         BoundForall block,
@@ -422,7 +401,7 @@ public static partial class LogicHasher
                     _out.Open("item");
                     Node(item.Field);
                     Node(item.Predicate);
-                    _out.Flag(item.Syntax is VerifyPatternItem { ColonBound: true });
+                    _out.Flag(item.WrittenSyntax is { ColonBound: true });
                     _out.Texts(item.BoundPath);
                     break;
                 case BoundTag tag:
@@ -575,7 +554,7 @@ public static partial class LogicHasher
                 case BoundSome some:
                     _out.Open("some");
                     Node(some.Value);
-                    _out.Flag(some.Syntax is SomeExpr { NoPayload: true });
+                    _out.Flag(!some.Synthesized && SyntaxView.Of(some.Syntax) is SomePatternSyntax { NoPayload: true });
                     break;
                 case BoundNone:
                     _out.Open("none");
@@ -673,7 +652,7 @@ public static partial class LogicHasher
                 case BoundSomePattern somePattern:
                     _out.Open("some");
                     Node(somePattern.Value);
-                    _out.Flag(somePattern.Syntax is SomeExpr { NoPayload: true });
+                    _out.Flag(!somePattern.Synthesized && SyntaxView.Of(somePattern.Syntax) is SomePatternSyntax { NoPayload: true });
                     break;
                 case BoundComparisonPattern comparison:
                     _out.Open("binary");
@@ -745,10 +724,16 @@ public static partial class LogicHasher
         private void WriteHeadTypeArguments(BoundNode node)
         {
             _out.Builder.Append('[');
-            if (!node.Synthesized && node.Syntax is QualifiedIdentifierExpr { HeadTypeArguments.Count: > 0 } qualified)
+            IReadOnlyList<TypeReferenceSyntax>? headArgs = node.Synthesized ? null : SyntaxView.Of(node.Syntax) switch
             {
-                for (var i = 0; i < qualified.HeadTypeArguments.Count; i++)
-                    WriteTypeSpelling(qualified.HeadTypeArguments[i].Format());
+                QualifiedNameExpressionSyntax { HeadTypeArguments.Count: > 0 } qualified => qualified.HeadTypeArguments,
+                CasePatternSyntax { HeadTypeArguments.Count: > 0 } casePattern => casePattern.HeadTypeArguments,
+                _ => null,
+            };
+            if (headArgs is not null)
+            {
+                for (var i = 0; i < headArgs.Count; i++)
+                    WriteTypeSpelling(headArgs[i].Format());
             }
             _out.Builder.Append(']');
         }

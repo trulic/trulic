@@ -5,10 +5,10 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -528,7 +528,7 @@ public static class ScalarEqualityAnalyzer
     {
         static bool Declared(BoundType type, ModuleAnalysis analysis) =>
             ConversionLattice.IsDeclaredKind(type, analysis)
-            && analysis.DeclarationOf(type)?.Declaration is not TraitDecl;
+            && analysis.DeclarationOf(type)?.Kind != TypeDeclarationKind.Trait;
         if (!Declared(left, analysis) || !Declared(right, analysis))
             return false;
         var refusals = new List<Diagnostic>();
@@ -632,7 +632,7 @@ public static class ScalarEqualityAnalyzer
     private static bool DeclaredBesideBuiltIn(BoundType declared, BoundType builtIn, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(declared)?.Base is { } declaredBase
         && ConversionLattice.IsDeclaredKind(declaredBase, analysis)
-        && analysis.DeclarationOf(declaredBase)?.Declaration is not TraitDecl
+        && analysis.DeclarationOf(declaredBase)?.Kind != TypeDeclarationKind.Trait
         && analysis.ResolveBaseType(builtIn)?.Base is { } builtInBase
         && ConversionLattice.IsJudgedBuiltIn(builtInBase);
 
@@ -1285,7 +1285,7 @@ public static class ScalarEqualityAnalyzer
 
     private static string? NameHere(BoundType type, SourceLocation location, ModuleAnalysis analysis) =>
         HirReader.ScopeName(type) is { Length: > 0 } name
-        && analysis.BindType(TypeRef.Simple(name, location)) is { } here
+        && analysis.BindType(WrittenType.Simple(name, location)) is { } here
         && here.Identity == type.Identity
             ? name
             : null;

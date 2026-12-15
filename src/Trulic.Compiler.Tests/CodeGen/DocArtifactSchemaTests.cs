@@ -6,6 +6,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.CodeGen;
 
@@ -149,8 +150,8 @@ public class DocArtifactSchemaTests
         var result = SemanticAnalyzer.Analyze([module]);
         AssertConformsToSchema(DocRender.Json([module], result));
 
-        var blocks = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks;
-        string KeyOf(ForallBlock block) => DocVerificationStatus.KeyFor(
+        var blocks = module.Declarations.OfType<FunctionDeclarationSyntax>().Single().ForallBlocks;
+        string KeyOf(ForallBlockSyntax block) => DocVerificationStatus.KeyFor(
             "Test.PropertyBlocks.ApplyDiscount", DocVerificationStatus.Forall,
             block.Location.Line, block.Location.Column);
         foreach (var (first, second) in new (ClaimResult, ClaimResult)[]

@@ -11,13 +11,13 @@ internal static class ImportQualifiers
         IReadOnlyDictionary<string, Ast.ModuleDecl>? moduleLookup)
     {
         var map = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal);
-        if (moduleLookup is null) return map;
+        if (moduleLookup is null || VariantDomains.TryModuleSyntax(module) is not { } syntax) return map;
 
         var shadowed = Analysis.Binding.BoundNames.OfModule(module, moduleLookup.Values);
 
-        foreach (var import in module.Imports)
+        foreach (var import in syntax.Imports)
         {
-            if (!moduleLookup.TryGetValue(import.ModulePath, out var source))
+            if (import.ModulePath is not { } modulePath || !moduleLookup.TryGetValue(modulePath, out var source))
                 continue;
 
             var selected = import.TypeList.Count > 0

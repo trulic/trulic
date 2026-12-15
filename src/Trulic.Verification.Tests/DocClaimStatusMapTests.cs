@@ -7,6 +7,7 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification;
 using Xunit;
 
@@ -19,8 +20,8 @@ namespace Trulic.Verification.Tests;
 /// </summary>
 public class DocClaimStatusMapTests
 {
-    private static FunctionDecl Fn(ModuleDecl m) =>
-        m.Declarations.OfType<FunctionDecl>().Single();
+    private static FunctionDeclarationSyntax Fn(ModuleDecl m) =>
+        m.Declarations.OfType<FunctionDeclarationSyntax>().Single();
 
     /// <summary>
     /// A verified row for the happy-path <c>verify</c> block a legal function
@@ -29,7 +30,7 @@ public class DocClaimStatusMapTests
     /// measure the mixed answered/unanswered case instead of the fold it
     /// names.
     /// </summary>
-    private static VerificationResult HappyRow(FunctionDecl fn, string module)
+    private static VerificationResult HappyRow(FunctionDeclarationSyntax fn, string module)
     {
         var assertion = fn.VerifyBlocks.Single().Assertions[0];
         return new VerificationResult(
@@ -219,7 +220,7 @@ public class DocClaimStatusMapTests
               check value > 0 rejects Bad.Invalid
               verify "boundary" { (1) == 1 }
             """);
-        var alias = module.Declarations.OfType<TypeAliasDecl>().Single();
+        var alias = module.Declarations.OfType<TypeAliasDeclarationSyntax>().Single();
         var block = alias.VerifyBlocks.Single();
         var assertion = block.Assertions.Single();
         var rows = new[]
@@ -300,7 +301,7 @@ public class DocClaimStatusMapTests
               verify "g" forall (n) { (n) == n }
             { return n; }
             """);
-        var fns = module.Declarations.OfType<FunctionDecl>().ToList();
+        var fns = module.Declarations.OfType<FunctionDeclarationSyntax>().ToList();
         var f = fns.Single(x => x.Name == "F").ForallBlocks.Single();
         var g = fns.Single(x => x.Name == "G").ForallBlocks.Single();
         var rows = new[]
@@ -362,7 +363,7 @@ public class DocClaimStatusMapTests
             { return n; }
             """);
         var transition = TransitionVerify(module);
-        var proof = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single();
+        var proof = module.Declarations.OfType<FunctionDeclarationSyntax>().Single().ForallBlocks.Single();
         var rows = new[]
         {
             new VerificationResult("verify_Doc_lifecycle", "T.trulic",
@@ -371,7 +372,7 @@ public class DocClaimStatusMapTests
             new VerificationResult("forall_Id_identity", "T.trulic",
                 proof.Location.Line, proof.Location.Column,
                 VerificationState.Verified, TargetFunction: "T.Id"),
-            HappyRow(module.Declarations.OfType<FunctionDecl>().Single(), "T"),
+            HappyRow(module.Declarations.OfType<FunctionDeclarationSyntax>().Single(), "T"),
         };
 
         var rollup = DocClaimStatusMap.BuildModuleRollup(new[] { module }, rows);
@@ -503,30 +504,30 @@ public class DocClaimStatusMapTests
         // still carries verify blocks, but only so TRULIC2160 can name it and
         // `compile fix` can merge it (#744 D5): analysis drops it, so no row
         // is emitted under it.
-        var carriers = typeof(ModuleDecl).Assembly.GetTypes()
-            .Where(t => typeof(AstNode).IsAssignableFrom(t))
+        var carriers = typeof(SyntaxView).Assembly.GetTypes()
+            .Where(t => typeof(SyntaxView).IsAssignableFrom(t) && !t.IsAbstract)
             .Where(t => t.GetProperties().Any(pr =>
-                pr.PropertyType == typeof(IReadOnlyList<VerifyBlock>)))
+                pr.PropertyType == typeof(IReadOnlyList<VerifyBlockSyntax>)))
             .Select(t => t.Name)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
 
         Assert.Equal(
-            new[] { "FunctionDecl", "ProjectionDecl", "TransitionsBlock", "TypeAliasDecl" },
+            new[] { "FunctionDeclarationSyntax", "ProjectionDeclarationSyntax", "TransitionsBlockSyntax", "TypeAliasDeclarationSyntax" },
             carriers);
     }
 
     [Fact]
     public void EveryAstNodeCarryingATransitionsBlock_IsReachedByThisWalk()
     {
-        var carriers = typeof(ModuleDecl).Assembly.GetTypes()
-            .Where(t => typeof(AstNode).IsAssignableFrom(t))
-            .Where(t => t.GetProperties().Any(pr => pr.PropertyType == typeof(TransitionsBlock)))
+        var carriers = typeof(SyntaxView).Assembly.GetTypes()
+            .Where(t => typeof(SyntaxView).IsAssignableFrom(t) && !t.IsAbstract)
+            .Where(t => t.GetProperties().Any(pr => pr.PropertyType == typeof(TransitionsBlockSyntax)))
             .Select(t => t.Name)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(new[] { "EntityDecl", "ShapeDecl", "UnionDecl" }, carriers);
+        Assert.Equal(new[] { "EntityDeclarationSyntax", "ShapeDeclarationSyntax", "UnionDeclarationSyntax" }, carriers);
     }
 
     [Fact]
@@ -534,17 +535,18 @@ public class DocClaimStatusMapTests
     {
         // The third carrier axis. The two gates above derive verify-block and
         // transitions carriers; a forall-carrying owner added anywhere but
-        // FunctionDecl would be dropped in silence, with no gate firing. A
+        // FunctionDeclarationSyntax would be dropped in silence, with no gate firing. A
         // transitions block carries its claims about a transition (#744), and
         // the walk reads them through ForallClaimsFrom.
-        var carriers = typeof(ModuleDecl).Assembly.GetTypes()
+        var carriers = typeof(SyntaxView).Assembly.GetTypes()
+            .Where(t => typeof(SyntaxView).IsAssignableFrom(t) && !t.IsAbstract)
             .Where(t => t.GetProperties().Any(pr =>
-                pr.PropertyType == typeof(IReadOnlyList<ForallBlock>)))
+                pr.PropertyType == typeof(IReadOnlyList<ForallBlockSyntax>)))
             .Select(t => t.Name)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(new[] { "FunctionDecl", "TransitionsBlock" }, carriers);
+        Assert.Equal(new[] { "FunctionDeclarationSyntax", "TransitionsBlockSyntax" }, carriers);
     }
 
     [Theory]
@@ -570,12 +572,12 @@ public class DocClaimStatusMapTests
             + "entry-name kind test can now misread a verify row as a forall claim.");
     }
 
-    private static VerifyBlock TransitionVerify(ModuleDecl module) =>
+    private static VerifyBlockSyntax TransitionVerify(ModuleDecl module) =>
         module.Declarations
             .Select(d => d switch
             {
-                ShapeDecl s => s.Transitions,
-                EntityDecl e => e.Transitions,
+                ShapeDeclarationSyntax s => s.Transitions,
+                EntityDeclarationSyntax e => e.Transitions,
                 _ => null,
             })
             .Single(t => t is not null)!

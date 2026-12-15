@@ -1,6 +1,6 @@
 using System;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -108,8 +108,8 @@ public static class TypeProse
             return Reason(mismatch, "its");
         var lead = $"the type argument `{misfit.Argument.Name.Format()}` of `{misfit.Instance.Name.Format()}` "
             + $"does not convert to `{misfit.SlotArgument.Name.Format()}`";
-        return analysis.DeclarationOf(misfit.Argument)?.Declaration is TypeAliasDecl
-            && analysis.DeclarationOf(misfit.SlotArgument)?.Declaration is TypeAliasDecl
+        return analysis.DeclarationOf(misfit.Argument)?.Declaration is TypeAliasDeclarationSyntax
+            && analysis.DeclarationOf(misfit.SlotArgument)?.Declaration is TypeAliasDeclarationSyntax
             ? lead + ": an alias converts to its base, never to another alias"
             : lead + ", and a type argument converts only to its base, to a union it is a case of, or to a wider number";
     }

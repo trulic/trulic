@@ -29,7 +29,7 @@ public sealed class SourceModule
     }
 
     private SourceModule(string text, ModuleDecl module, IReadOnlyList<Diagnostic> diagnostics, string? path, SyntaxTree? tree)
-        : this(text, module, diagnostics, path, tree, module.Name, module.Imports.Select(i => i.ModulePath).ToArray(), module.ImplPaths)
+        : this(text, module, diagnostics, path, tree, module.Name, module.Imports.Select(i => i.ModulePath).OfType<string>().ToArray(), module.ImplPaths)
     {
     }
 

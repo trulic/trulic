@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -19,14 +21,14 @@ internal enum CodeRootKind
 }
 
 internal readonly record struct CodeRoot(
-    AstNode Node,
+    SyntaxView Node,
     IReadOnlyDictionary<string, string> Scope,
     string ContextName,
     string TargetFqn,
     bool SyntacticExhaustiveness,
     IReadOnlyList<PathGuard> InitialGuards,
     CodeRootKind Kind,
-    IReadOnlyDictionary<string, TypeRef>? Types = null,
+    IReadOnlyDictionary<string, WrittenType>? Types = null,
     string? CheckLabel = null,
     bool Copy = false,
     string? EntryScope = null)
@@ -76,8 +78,9 @@ internal static class CodeRootEnumerator
 
         var resolvedFold = fold ?? TransitionDecoration.Fold(modules is { Count: > 0 } ? modules : [module]);
         var list = new List<CodeRoot>();
-        foreach (var decl in module.Declarations)
-            list.AddRange(Enumerate(module, decl, modules, boundaryParser, resolvedFold));
+        if (module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
+            foreach (var decl in syntax.Declarations)
+                list.AddRange(Enumerate(module, decl, modules, boundaryParser, resolvedFold));
         var roots = list.ToArray();
         if (entries is not null)
         {
@@ -106,55 +109,49 @@ internal static class CodeRootEnumerator
     }
 
     public static IEnumerable<CodeRoot> Enumerate(
-        ModuleDecl module, AstNode decl, IReadOnlyList<ModuleDecl>? modules = null, bool boundaryParser = false, TransitionFold? fold = null)
+        ModuleDecl module, DeclarationSyntax decl, IReadOnlyList<ModuleDecl>? modules = null, bool boundaryParser = false, TransitionFold? fold = null)
     {
         switch (decl)
         {
-            case FunctionDecl fn:
+            case FunctionDeclarationSyntax fn:
             {
+                var fnName = fn.Name ?? "";
                 var scope = ParamScope(fn.Params);
                 var types = ParamTypes(fn.Params);
                 AddCapabilities(fn.Capabilities, scope, types);
-                var target = $"{module.Name}.{fn.Name}";
+                var target = $"{module.Name}.{fnName}";
                 if (fn.Body is not null)
-                    yield return new CodeRoot(fn.Body, scope, fn.Name, target, SyntacticExhaustiveness: true,
+                    yield return new CodeRoot(fn.Body, scope, fnName, target, SyntacticExhaustiveness: true,
                         InitialGuards: AllChecksPassed(fn.Checks), CodeRootKind.FunctionBody, types);
-                foreach (var root in CheckRoots(fn.Checks, scope, fn.Name, target, syntactic: true, sequenced: true, types))
+                foreach (var root in CheckRoots(fn.Checks, scope, fnName, target, syntactic: true, sequenced: true, types))
                     yield return root;
                 break;
             }
-            case ShapeDecl shape:
+            case RecordDeclarationSyntax record:
             {
-                var decoration = shape.Transitions is null ? null
-                    : (fold ?? TransitionDecoration.Fold(modules is { Count: > 0 } ? modules : [module])).Of(shape);
-                foreach (var root in ShapeRoots(module, shape.Name, shape.Fields, shape.Checks, shape.Transitions, modules, decoration))
+                var recordName = record.Name ?? "";
+                var decoration = record.Transitions is null ? null
+                    : (fold ?? TransitionDecoration.Fold(modules is { Count: > 0 } ? modules : [module])).Of(record);
+                foreach (var root in ShapeRoots(module, recordName, record.Fields, record.Checks, record.Transitions, modules, decoration))
                     yield return root;
                 break;
             }
-            case EntityDecl entity:
-            {
-                var decoration = entity.Transitions is null ? null
-                    : (fold ?? TransitionDecoration.Fold(modules is { Count: > 0 } ? modules : [module])).Of(entity);
-                foreach (var root in ShapeRoots(module, entity.Name, entity.Fields, entity.Checks, entity.Transitions, modules, decoration))
-                    yield return root;
-                break;
-            }
-            case UnionDecl { Transitions: { } unionTransitions } union:
+            case UnionDeclarationSyntax { Transitions: { } unionTransitions } union:
                 // A union block's arrows bind no fields: the state is the value.
-                foreach (var root in TransitionRoots(module, union.Name, [], unionTransitions, modules))
+                foreach (var root in TransitionRoots(module, union.Name ?? "", [], unionTransitions, modules))
                     yield return root;
                 break;
-            case TypeAliasDecl alias:
+            case TypeAliasDeclarationSyntax alias:
             {
-                var scope = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                var aliasName = alias.Name ?? "";
+                var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+                var types = new Dictionary<string, WrittenType>(StringComparer.Ordinal);
+                if (alias.BaseType is { } baseType)
                 {
-                    ["value"] = alias.BaseType.Name,
-                };
-                var types = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal)
-                {
-                    ["value"] = alias.BaseType,
-                };
-                foreach (var root in CheckRoots(alias.Checks, scope, alias.Name, $"{module.Name}.{alias.Name}",
+                    scope["value"] = baseType.Name ?? "";
+                    types["value"] = WrittenType.Of(baseType);
+                }
+                foreach (var root in CheckRoots(alias.Checks, scope, aliasName, $"{module.Name}.{aliasName}",
                     syntactic: false, sequenced: !boundaryParser, types))
                     yield return root;
                 break;
@@ -163,15 +160,15 @@ internal static class CodeRootEnumerator
     }
 
     private static IEnumerable<CodeRoot> ShapeRoots(
-        ModuleDecl module, string name, IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<CheckClause> checks, TransitionsBlock? transitions, IReadOnlyList<ModuleDecl>? modules,
+        ModuleDecl module, string name, IReadOnlyList<FieldDeclarationSyntax> fields,
+        IReadOnlyList<CheckClauseSyntax> checks, TransitionsBlockSyntax? transitions, IReadOnlyList<ModuleDecl>? modules,
         TransitionFold.Decoration? decoration = null)
     {
         var target = $"{module.Name}.{name}";
         var fieldScope = FieldScope(fields);
         var fieldTypes = FieldTypes(fields);
         foreach (var root in CheckRoots(checks, fieldScope, name, target, syntactic: true, sequenced: false, fieldTypes,
-                     hostFields: new HashSet<string>(fields.Select(f => f.Name), StringComparer.Ordinal)))
+                     hostFields: new HashSet<string>(fields.Select(f => f.Name).OfType<string>(), StringComparer.Ordinal)))
             yield return root;
 
         if (transitions is not null && decoration is not { Refused: true })
@@ -180,7 +177,7 @@ internal static class CodeRootEnumerator
     }
 
     public static IEnumerable<CodeRoot> TransitionRoots(
-        ModuleDecl module, string name, IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions,
+        ModuleDecl module, string name, IReadOnlyList<FieldDeclarationSyntax> fields, TransitionsBlockSyntax transitions,
         IReadOnlyList<ModuleDecl>? modules = null, TransitionFold.Decoration? decoration = null)
     {
         if (decoration is { Refused: true })
@@ -193,44 +190,46 @@ internal static class CodeRootEnumerator
         // The record seed (#744) is built before any state exists.
         if (transitions.InitRecord is { } record)
             foreach (var assignment in record)
-                yield return new CodeRoot(assignment.Value, new Dictionary<string, string>(System.StringComparer.Ordinal),
-                    name, target, SyntacticExhaustiveness: false, InitialGuards: new List<PathGuard>(),
-                    CodeRootKind.TransitionInit);
+                if (assignment.Value is { } seedValue)
+                    yield return new CodeRoot(seedValue, new Dictionary<string, string>(StringComparer.Ordinal),
+                        name, target, SyntacticExhaustiveness: false, InitialGuards: new List<PathGuard>(),
+                        CodeRootKind.TransitionInit);
 
-        var writtenScopes = new Dictionary<string, Dictionary<string, TypeRef>>(System.StringComparer.Ordinal);
         if (decoration is not null)
         {
-            var seenDecorations = new HashSet<TransitionEntry>(ReferenceComparer.Instance);
+            var writtenScopes = new Dictionary<string, Dictionary<string, WrittenType>>(StringComparer.Ordinal);
+            var seenDecorations = new HashSet<TransitionSyntax>();
             foreach (var lent in decoration.Transitions)
             {
                 if (lent.Decoration?.Clauses is not { } clauses)
                     continue;
-                var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
-                var types = new Dictionary<string, TypeRef>(fieldTypes, System.StringComparer.Ordinal);
+                var scope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+                var types = new Dictionary<string, WrittenType>(fieldTypes, StringComparer.Ordinal);
                 foreach (var p in lent.Parameters)
                 {
-                    scope[p.Name] = p.Type.Name;
+                    scope[p.Name] = p.Type.Head;
                     types[p.Name] = p.Type;
                 }
                 AddCapabilities(decoration.CapabilitiesInForce, scope, types);
                 HashSet<string>? hostFields = null;
                 if (fieldScope.Count > 0)
                 {
-                    hostFields = new HashSet<string>(fieldScope.Keys, System.StringComparer.Ordinal);
+                    hostFields = new HashSet<string>(fieldScope.Keys, StringComparer.Ordinal);
                     foreach (var p in lent.Parameters) hostFields.Remove(p.Name);
                     foreach (var capability in decoration.CapabilitiesInForce) hostFields.Remove(capability);
                 }
 
+                var declaredName = lent.Declared.Name ?? "";
                 var isFirst = seenDecorations.Add(lent.Decoration);
                 string? entryScope = null;
                 var secondaryOverload = false;
                 if (isFirst)
                 {
-                    writtenScopes[lent.Declared.Name] = types;
+                    writtenScopes[declaredName] = types;
                 }
                 else
                 {
-                    var sameScope = writtenScopes.TryGetValue(lent.Declared.Name, out var written)
+                    var sameScope = writtenScopes.TryGetValue(declaredName, out var written)
                         && written.All(pair => types.TryGetValue(pair.Key, out var type)
                             && type.Format() == pair.Value.Format());
                     if (sameScope)
@@ -242,152 +241,213 @@ internal static class CodeRootEnumerator
                 var arrowPassed = new List<PathGuard>();
                 foreach (var check in clauses.Checks)
                 {
-                    yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.CheckCondition, types,
-                        check.Label, Copy: false, EntryScope: entryScope)
+                    if (check.Condition is { } cond)
                     {
-                        HostFields = hostFields,
-                        SecondaryOverload = secondaryOverload,
-                    };
-                    var rej = new List<PathGuard>(arrowPassed) { new PathGuard(check.Condition, Negated: true) };
-                    yield return new CodeRoot(check.RejectsExpr, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: rej, CodeRootKind.RejectionPayload, types, Copy: false, EntryScope: entryScope)
+                        yield return new CodeRoot(cond, scope, name, target, SyntacticExhaustiveness: false,
+                            InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.CheckCondition, types,
+                            check.Label, Copy: false, EntryScope: entryScope)
+                        {
+                            HostFields = hostFields,
+                            SecondaryOverload = secondaryOverload,
+                        };
+                        if (check.RejectsExpr is { } rejExpr)
+                        {
+                            var rej = new List<PathGuard>(arrowPassed) { new PathGuard(cond, Negated: true) };
+                            yield return new CodeRoot(rejExpr, scope, name, target, SyntacticExhaustiveness: false,
+                                InitialGuards: rej, CodeRootKind.RejectionPayload, types, Copy: false, EntryScope: entryScope)
+                            {
+                                HostFields = hostFields,
+                                SecondaryOverload = secondaryOverload,
+                            };
+                        }
+                        arrowPassed.Add(new PathGuard(cond, Negated: false));
+                    }
+                    else if (check.RejectsExpr is { } rejExpr)
                     {
-                        HostFields = hostFields,
-                        SecondaryOverload = secondaryOverload,
-                    };
-                    arrowPassed.Add(new PathGuard(check.Condition, Negated: false));
+                        yield return new CodeRoot(rejExpr, scope, name, target, SyntacticExhaustiveness: false,
+                            InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.RejectionPayload, types, Copy: false, EntryScope: entryScope)
+                        {
+                            HostFields = hostFields,
+                            SecondaryOverload = secondaryOverload,
+                        };
+                    }
                 }
                 foreach (var update in clauses.WithUpdates)
-                    yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types,
-                        Copy: false, EntryScope: entryScope)
-                    {
-                        HostFields = hostFields,
-                        SecondaryOverload = secondaryOverload,
-                    };
+                    if (update.Value is { } updateValue)
+                        yield return new CodeRoot(updateValue, scope, name, target, SyntacticExhaustiveness: false,
+                            InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types,
+                            Copy: false, EntryScope: entryScope)
+                        {
+                            HostFields = hostFields,
+                            SecondaryOverload = secondaryOverload,
+                        };
             }
         }
 
         var stateUnion = transitions.TargetField is { } governed
-            ? fields.FirstOrDefault(field => field.Name == governed)?.Type
-            : transitions.WholeRecord ? null : TypeRef.Simple(name, transitions.Location);
+            ? fields.FirstOrDefault(field => field.Name == governed)?.Type is { } governedType
+                ? WrittenType.Of(governedType)
+                : null
+            : transitions.WholeRecord ? null : WrittenType.Simple(name, transitions.Location);
         var unionNamed = TransitionFacts.UnionsIn(module, modules ?? []);
         var fieldsOf = TransitionFacts.RecordFieldsIn(module, modules ?? []);
         var instantiatedFieldsOf = TransitionFacts.RecordFieldsByTypeIn(module, modules ?? []);
         var paths = new BinderPathContext(unionNamed, fieldsOf, stateUnion);
-        var inputs = (decoration is not null ? Enumerable.Empty<(TransitionEntry Entry, HandlesGroup? Group)>()
-                : transitions.Entries.Select(entry => (Entry: entry, Group: (HandlesGroup?)null)))
-            .Concat(transitions.Handles.SelectMany(group => group.Facts.Select(fact => (Entry: fact, Group: (HandlesGroup?)group))));
-        foreach (var (entry, group) in inputs)
+
+        if (decoration is null)
         {
-            var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
-            var types = new Dictionary<string, TypeRef>(fieldTypes, System.StringComparer.Ordinal);
-            foreach (var p in entry.Params)
+            foreach (var entry in transitions.Entries)
             {
-                scope[p.Name] = p.Type.Name;
-                types[p.Name] = p.Type;
-            }
-            if (group is null)
-                AddCapabilities(transitions.Capabilities, scope, types);
-            else if (entry.Binding is { } binding)
-            {
-                var (heldName, held) = TransitionPatterns.HeldBy(
-                    group.Union.Name, unionNamed(group.Union.Name), entry.Name, group.Union);
-                scope[binding] = heldName;
-                types.Remove(binding);
-                if (held is not null) types[binding] = held;
-            }
-            var entryScope0 = scope;
-            var entryTypes0 = types;
-            HashSet<string>? entryFields = null;
-            if (fieldScope.Count > 0)
-            {
-                entryFields = new HashSet<string>(fieldScope.Keys, System.StringComparer.Ordinal);
-                foreach (var p in entry.Params) entryFields.Remove(p.Name);
-                if (group is null)
+                var entryScope0 = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+                var entryTypes0 = new Dictionary<string, WrittenType>(fieldTypes, StringComparer.Ordinal);
+                foreach (var p in entry.Params)
+                {
+                    if (p.Name is not { } pName || p.Type is not { } pType) continue;
+                    entryScope0[pName] = pType.Name ?? "";
+                    entryTypes0[pName] = WrittenType.Of(pType);
+                }
+                AddCapabilities(transitions.Capabilities, entryScope0, entryTypes0);
+                HashSet<string>? entryFields = null;
+                if (fieldScope.Count > 0)
+                {
+                    entryFields = new HashSet<string>(fieldScope.Keys, StringComparer.Ordinal);
+                    foreach (var p in entry.Params)
+                        if (p.Name is { } pName) entryFields.Remove(pName);
                     foreach (var capability in transitions.Capabilities) entryFields.Remove(capability);
-                else if (entry.Binding is { } bindingName)
-                    entryFields.Remove(bindingName);
+                }
+                foreach (var arrow in entry.Arrows)
+                {
+                    var (scope, types, hostFields) = ExtendWithArrowBinders(
+                        entryScope0, entryTypes0, entryFields,
+                        TransitionPatterns.ArrowScope(null, null, arrow.Sources, stateUnion, unionNamed, fieldsOf, instantiatedFieldsOf));
+                    var excluded = EarlierGuardsFailed(entry, arrow, paths);
+                    foreach (var root in EmitArrowRoots(arrow, scope, types, hostFields, excluded, name, target))
+                        yield return root;
+                }
+                if (entry.OtherwiseRejects is { } otherwise)
+                    yield return new CodeRoot(otherwise, entryScope0, name, target, SyntacticExhaustiveness: false,
+                        InitialGuards: FallthroughGuards(entry, paths), CodeRootKind.RejectionPayload, entryTypes0) { HostFields = entryFields };
             }
-            var hostFields = entryFields;
-            foreach (var arrow in entry.Arrows)
+        }
+
+        foreach (var group in transitions.Handles)
+        {
+            foreach (var fact in group.Facts)
             {
-                scope = entryScope0;
-                types = entryTypes0;
-                hostFields = entryFields;
-                if (TransitionPatterns.ArrowScope(entry.HeadPattern, group, arrow.SourcePatterns, stateUnion, unionNamed, fieldsOf, instantiatedFieldsOf) is { Count: > 0 } bound)
+                var entryScope0 = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+                var entryTypes0 = new Dictionary<string, WrittenType>(fieldTypes, StringComparer.Ordinal);
+                if (fact.Binding is { } binding && group.Union is { Name: { } groupUnionName } groupUnion)
                 {
-                    scope = new Dictionary<string, string>(entryScope0, System.StringComparer.Ordinal);
-                    types = new Dictionary<string, TypeRef>(entryTypes0, System.StringComparer.Ordinal);
-                    if (entryFields is not null)
-                        hostFields = new HashSet<string>(entryFields, System.StringComparer.Ordinal);
-                    foreach (var (binder, typeName, type) in bound)
-                    {
-                        types.Remove(binder);
-                        if (typeName is null) scope.Remove(binder);
-                        else scope[binder] = typeName;
-                        if (type is not null) types[binder] = type;
-                        hostFields?.Remove(binder);
-                    }
+                    var (heldName, held) = TransitionPatterns.HeldBy(
+                        groupUnionName, unionNamed(groupUnionName), fact.Name ?? "", WrittenType.Of(groupUnion));
+                    entryScope0[binding] = heldName;
+                    entryTypes0.Remove(binding);
+                    if (held is not null) entryTypes0[binding] = held;
                 }
-                if (arrow.Inherited && !arrow.ClauseCopy)
-                    writtenScopes[entry.Name] = types;
-                var copy = arrow.ClauseCopy
-                    && (!ReferenceEquals(arrow, entry.Arrows[0])
-                        || (writtenScopes.TryGetValue(entry.Name, out var written)
-                            && written.All(name => types.TryGetValue(name.Key, out var type)
-                                && type.Format() == name.Value.Format())));
-                var entryScope = arrow.ClauseCopy && !copy ? $"{name}.{TransitionChains.OverloadName(transitions, entry)}" : null;
-                var excluded = group is null
-                    ? EarlierGuardsFailed(entry, arrow, paths)
-                    : EarlierFactGuardsFailed(group, entry, arrow, paths);
-                var arrowPassed = new List<PathGuard>(excluded);
-                if (arrow.Guard is { } guard)
+                HashSet<string>? entryFields = null;
+                if (fieldScope.Count > 0)
                 {
-                    yield return new CodeRoot(guard, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(excluded), CodeRootKind.TransitionGuard, types) { HostFields = hostFields };
-                    arrowPassed.Add(new PathGuard(guard, Negated: false));
+                    entryFields = new HashSet<string>(fieldScope.Keys, StringComparer.Ordinal);
+                    if (fact.Binding is { } bindingName)
+                        entryFields.Remove(bindingName);
                 }
-                foreach (var check in arrow.Checks)
+                foreach (var arrow in fact.Arrows)
                 {
-                    yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.CheckCondition, types,
-                        check.Label, copy, entryScope) { HostFields = hostFields };
-                    var rej = new List<PathGuard>(arrowPassed) { new PathGuard(check.Condition, Negated: true) };
-                    yield return new CodeRoot(check.RejectsExpr, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: rej, CodeRootKind.RejectionPayload, types, Copy: copy, EntryScope: entryScope) { HostFields = hostFields };
-                    arrowPassed.Add(new PathGuard(check.Condition, Negated: false));
+                    var (scope, types, hostFields) = ExtendWithArrowBinders(
+                        entryScope0, entryTypes0, entryFields,
+                        TransitionPatterns.ArrowScope(fact.HeadPattern, group, arrow.Sources, stateUnion, unionNamed, fieldsOf, instantiatedFieldsOf));
+                    var excluded = EarlierFactGuardsFailed(group, fact, arrow, paths);
+                    foreach (var root in EmitArrowRoots(arrow, scope, types, hostFields, excluded, name, target))
+                        yield return root;
                 }
-                if (!arrow.Inherited && arrow.TargetVariant is { } targetVariant)
-                    yield return new CodeRoot(targetVariant, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionTarget, types) { HostFields = hostFields };
-                foreach (var update in arrow.WithUpdates)
-                    yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types, Copy: copy, EntryScope: entryScope) { HostFields = hostFields };
             }
-            scope = entryScope0;
-            types = entryTypes0;
-            if (entry.OtherwiseRejects is { } otherwise)
-                yield return new CodeRoot(otherwise, scope, name, target, SyntacticExhaustiveness: false,
-                    InitialGuards: FallthroughGuards(entry, paths), CodeRootKind.RejectionPayload, types) { HostFields = entryFields };
         }
     }
 
-    private static List<PathGuard> EarlierGuardsFailed(
-        TransitionEntry entry, TransitionArrow arrow, BinderPathContext paths)
+    private static (Dictionary<string, string> Scope, Dictionary<string, WrittenType> Types, HashSet<string>? HostFields)
+        ExtendWithArrowBinders(
+            Dictionary<string, string> entryScope0,
+            Dictionary<string, WrittenType> entryTypes0,
+            HashSet<string>? entryFields,
+            List<(string Name, string? TypeName, WrittenType? Type)> bound)
     {
-        List<AstNode>? shared = null;
+        if (bound.Count == 0)
+            return (entryScope0, entryTypes0, entryFields);
+        var scope = new Dictionary<string, string>(entryScope0, StringComparer.Ordinal);
+        var types = new Dictionary<string, WrittenType>(entryTypes0, StringComparer.Ordinal);
+        var hostFields = entryFields is null ? null : new HashSet<string>(entryFields, StringComparer.Ordinal);
+        foreach (var (binder, typeName, type) in bound)
+        {
+            types.Remove(binder);
+            if (typeName is null) scope.Remove(binder);
+            else scope[binder] = typeName;
+            if (type is not null) types[binder] = type;
+            hostFields?.Remove(binder);
+        }
+        return (scope, types, hostFields);
+    }
+
+    private static IEnumerable<CodeRoot> EmitArrowRoots(
+        TransitionArrowSyntax arrow,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType> types,
+        HashSet<string>? hostFields,
+        List<PathGuard> excluded,
+        string name,
+        string target)
+    {
+        var arrowPassed = new List<PathGuard>(excluded);
+        if (arrow.Guard is { } guard)
+        {
+            yield return new CodeRoot(guard, scope, name, target, SyntacticExhaustiveness: false,
+                InitialGuards: new List<PathGuard>(excluded), CodeRootKind.TransitionGuard, types) { HostFields = hostFields };
+            arrowPassed.Add(new PathGuard(guard, Negated: false));
+        }
+        foreach (var check in arrow.Checks)
+        {
+            if (check.Condition is { } cond)
+            {
+                yield return new CodeRoot(cond, scope, name, target, SyntacticExhaustiveness: false,
+                    InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.CheckCondition, types,
+                    check.Label) { HostFields = hostFields };
+                if (check.RejectsExpr is { } rejExpr)
+                {
+                    var rej = new List<PathGuard>(arrowPassed) { new PathGuard(cond, Negated: true) };
+                    yield return new CodeRoot(rejExpr, scope, name, target, SyntacticExhaustiveness: false,
+                        InitialGuards: rej, CodeRootKind.RejectionPayload, types) { HostFields = hostFields };
+                }
+                arrowPassed.Add(new PathGuard(cond, Negated: false));
+            }
+            else if (check.RejectsExpr is { } rejExpr)
+            {
+                yield return new CodeRoot(rejExpr, scope, name, target, SyntacticExhaustiveness: false,
+                    InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.RejectionPayload, types) { HostFields = hostFields };
+            }
+        }
+        if (arrow.TargetVariant is { } targetVariant)
+            yield return new CodeRoot(targetVariant, scope, name, target, SyntacticExhaustiveness: false,
+                InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionTarget, types) { HostFields = hostFields };
+        foreach (var update in arrow.WithUpdates)
+            if (update.Value is { } updateValue)
+                yield return new CodeRoot(updateValue, scope, name, target, SyntacticExhaustiveness: false,
+                    InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types) { HostFields = hostFields };
+    }
+
+    private static List<PathGuard> EarlierGuardsFailed(
+        TransitionSyntax entry, TransitionArrowSyntax arrow, BinderPathContext paths)
+    {
+        List<SyntaxView>? shared = null;
         foreach (var source in TransitionChains.SourcesOf(arrow))
         {
             if (TransitionChains.ArmShadowed(entry, arrow, source))
                 continue;
-            var here = paths.At(entry, null, arrow, source);
+            var here = paths.At(null, null, arrow, source);
             var above = TransitionChains.Chain(entry, source)
-                .TakeWhile(earlier => !ReferenceEquals(earlier, arrow))
+                .TakeWhile(earlier => !earlier.Equals(arrow))
+                .Where(earlier => earlier.Guard is not null)
                 .Select(earlier => ChainGuardTranslation.Translate(
-                    earlier.Guard!, paths.At(entry, null, earlier, source), here))
-                .OfType<AstNode>()
+                    earlier.Guard!, paths.At(null, null, earlier, source), here))
+                .OfType<SyntaxView>()
                 .ToList();
             shared = shared is null ? above : SharedGuards(shared, above);
         }
@@ -395,20 +455,23 @@ internal static class CodeRootEnumerator
     }
 
     private static List<PathGuard> EarlierFactGuardsFailed(
-        HandlesGroup group, TransitionEntry fact, TransitionArrow arrow, BinderPathContext paths)
+        FactGroupSyntax group, FactSyntax fact, TransitionArrowSyntax arrow, BinderPathContext paths)
     {
-        IReadOnlyList<string?> sources = arrow.FromAny ? [null] : [.. arrow.SourceVariants];
-        List<AstNode>? shared = null;
+        var factName = fact.Name ?? "";
+        var arrowSources = arrow.SourceVariants;
+        IReadOnlyList<string?> sources = arrow.FromAny ? [null] : [.. arrowSources];
+        List<SyntaxView>? shared = null;
         foreach (var source in sources)
         {
             var here = paths.At(fact, group, arrow, source);
-            var read = new List<AstNode>();
-            foreach (var (earlierFact, earlier) in TransitionFacts.ArrowsOf(group, fact.Name))
+            var read = new List<SyntaxView>();
+            foreach (var (earlierFact, earlier) in TransitionFacts.ArrowsOf(group, factName))
             {
-                if (ReferenceEquals(earlier, arrow))
+                if (earlier.Equals(arrow))
                     break;
+                var earlierSources = earlier.SourceVariants;
                 var leavesEvery = earlier.FromAny
-                    || !arrow.FromAny && arrow.SourceVariants.All(state => earlier.SourceVariants.Contains(state));
+                    || !arrow.FromAny && arrowSources.All(state => earlierSources.Contains(state));
                 if (earlier.Guard is { } guard && leavesEvery
                     && ChainGuardTranslation.Translate(guard, paths.At(earlierFact, group, earlier, source), here) is { } translated)
                     read.Add(translated);
@@ -419,54 +482,114 @@ internal static class CodeRootEnumerator
     }
 
     private sealed record BinderPathContext(
-        System.Func<string, UnionDecl?> UnionNamed,
-        System.Func<string, IReadOnlyList<FieldDecl>?> FieldsOf,
-        TypeRef? StateUnion)
+        Func<string, UnionDeclarationSyntax?> UnionNamed,
+        Func<string, IReadOnlyList<VariantField>?> FieldsOf,
+        WrittenType? StateUnion)
     {
         public Dictionary<string, string?> At(
-            TransitionEntry entry, HandlesGroup? group, TransitionArrow arrow, string? source)
+            FactSyntax? fact, FactGroupSyntax? group, TransitionArrowSyntax arrow, string? source)
         {
             var all = new List<(string Name, string? Path)>();
-            if (group is not null)
+            if (group is not null && fact is not null)
             {
-                if (entry.Binding is { } whole)
+                if (fact.Binding is { } whole)
                     all.Add((whole, ChainGuardTranslation.FactRoot));
-                if (entry.HeadPattern is { } head)
+                if (fact.HeadPattern is { } head && group.Union?.Name is { } unionName)
                     all.AddRange(TransitionPatterns.BinderPaths(
-                        head, ChainGuardTranslation.FactRoot, UnionNamed(group.Union.Name), FieldsOf));
+                        head, ChainGuardTranslation.FactRoot, UnionNamed(unionName), FieldsOf));
             }
             if (StateUnion is not null)
-                for (var i = 0; i < arrow.SourceVariants.Count; i++)
-                    if ((source is null || arrow.SourceVariants[i] == source)
+            {
+                var sourceVariants = arrow.SourceVariants;
+                for (var i = 0; i < sourceVariants.Count; i++)
+                    if ((source is null || sourceVariants[i] == source)
                         && TransitionPatterns.SourceAt(arrow, i) is { } pattern)
                         all.AddRange(TransitionPatterns.BinderPaths(
-                            pattern, $"{ChainGuardTranslation.StateRoot}:{arrow.SourceVariants[i]}",
-                            UnionNamed(StateUnion.Name), FieldsOf));
-            var merged = new Dictionary<string, string?>(System.StringComparer.Ordinal);
+                            pattern, $"{ChainGuardTranslation.StateRoot}:{sourceVariants[i]}",
+                            UnionNamed(StateUnion.Head), FieldsOf));
+            }
+            var merged = new Dictionary<string, string?>(StringComparer.Ordinal);
             foreach (var (name, path) in all)
                 merged[name] = merged.TryGetValue(name, out var known) && known != path ? null : path;
             return merged;
         }
     }
 
-    private static List<AstNode> SharedGuards(List<AstNode> shared, List<AstNode> chain)
+    private static List<SyntaxView> SharedGuards(List<SyntaxView> shared, List<SyntaxView> chain)
     {
-        var unbound = new UnboundHir(null);
-        var written = new HashSet<string>(
-            chain.Select(guard => LogicHasher.HirFormOf(unbound.Expression(guard))),
-            System.StringComparer.Ordinal);
-        return shared.Where(guard => written.Contains(LogicHasher.HirFormOf(unbound.Expression(guard)))).ToList();
+        var written = new HashSet<string>(chain.Select(GuardKey), StringComparer.Ordinal);
+        return shared.Where(guard => written.Contains(GuardKey(guard))).ToList();
     }
 
-    private static List<PathGuard> FallthroughGuards(TransitionEntry entry, BinderPathContext paths)
+    private static string GuardKey(SyntaxView guard)
     {
-        List<AstNode>? shared = null;
-        var none = new Dictionary<string, string?>(System.StringComparer.Ordinal);
+        if (!HasBranchingExpr(guard))
+            return SyntaxSpelling.Spell(guard);
+        var sb = new StringBuilder();
+        AppendGuardKey(guard, sb);
+        return sb.ToString();
+    }
+
+    private static bool HasBranchingExpr(SyntaxView view)
+    {
+        if (view is IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax)
+            return true;
+        foreach (var child in SyntaxWalk.Children(view))
+            if (HasBranchingExpr(child))
+                return true;
+        return false;
+    }
+
+    private static void AppendGuardKey(SyntaxView view, StringBuilder sb)
+    {
+        while (view is ParenthesizedExpressionSyntax { Expression: { } innerExpr })
+            view = innerExpr;
+        while (view is ParenthesizedPatternSyntax { Pattern: { } innerPat })
+            view = innerPat;
+
+        if (!HasBranchingExpr(view))
+        {
+            sb.Append(SyntaxSpelling.Spell(view));
+            return;
+        }
+
+        sb.Append('(').Append(view.Kind);
+        switch (view)
+        {
+            case BinaryExpressionSyntax bin:
+                sb.Append(' ').Append(bin.Operator);
+                break;
+            case UnaryExpressionSyntax una:
+                sb.Append(' ').Append(una.Operator);
+                break;
+            case MemberAccessExpressionSyntax mem:
+                sb.Append(' ').Append(mem.MemberName);
+                break;
+            case LambdaExpressionSyntax lam:
+                sb.Append(' ').Append(lam.Parameter);
+                break;
+            case LetStatementSyntax let:
+                sb.Append(' ').Append(let.Name);
+                break;
+        }
+        foreach (var child in SyntaxWalk.Children(view))
+        {
+            sb.Append(' ');
+            AppendGuardKey(child, sb);
+        }
+        sb.Append(')');
+    }
+
+    private static List<PathGuard> FallthroughGuards(TransitionSyntax entry, BinderPathContext paths)
+    {
+        List<SyntaxView>? shared = null;
+        var none = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var source in TransitionChains.OpenSources(entry))
         {
             var chain = TransitionChains.Chain(entry, source)
-                .Select(arrow => ChainGuardTranslation.Translate(arrow.Guard!, paths.At(entry, null, arrow, source), none))
-                .OfType<AstNode>()
+                .Where(arrow => arrow.Guard is not null)
+                .Select(arrow => ChainGuardTranslation.Translate(arrow.Guard!, paths.At(null, null, arrow, source), none))
+                .OfType<SyntaxView>()
                 .ToList();
             shared = shared is null ? chain : SharedGuards(shared, chain);
         }
@@ -474,88 +597,96 @@ internal static class CodeRootEnumerator
     }
 
     private static IEnumerable<CodeRoot> CheckRoots(
-        IReadOnlyList<CheckClause> checks,
+        IReadOnlyList<CheckClauseSyntax> checks,
         IReadOnlyDictionary<string, string> scope,
         string contextName,
         string target,
         bool syntactic,
         bool sequenced,
-        IReadOnlyDictionary<string, TypeRef>? types = null,
+        IReadOnlyDictionary<string, WrittenType>? types = null,
         HashSet<string>? hostFields = null)
     {
         var passed = new List<PathGuard>(); // conditions of the earlier checks (sequenced only)
         foreach (var check in checks)
         {
-            var condGuards = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
-            yield return new CodeRoot(check.Condition, scope, contextName, target, syntactic,
-                InitialGuards: condGuards, CodeRootKind.CheckCondition, types, check.Label);
-            var rej = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
-            rej.Add(new PathGuard(check.Condition, Negated: true));
-            yield return new CodeRoot(check.RejectsExpr, scope, contextName, target, syntactic, InitialGuards: rej,
-                CodeRootKind.RejectionPayload, types) { HostFields = hostFields };
-            if (sequenced) passed.Add(new PathGuard(check.Condition, Negated: false));
+            if (check.Condition is { } condition)
+            {
+                var condGuards = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
+                yield return new CodeRoot(condition, scope, contextName, target, syntactic,
+                    InitialGuards: condGuards, CodeRootKind.CheckCondition, types, check.Label);
+                if (check.RejectsExpr is { } rejectsExpr)
+                {
+                    var rej = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
+                    rej.Add(new PathGuard(condition, Negated: true));
+                    yield return new CodeRoot(rejectsExpr, scope, contextName, target, syntactic, InitialGuards: rej,
+                        CodeRootKind.RejectionPayload, types) { HostFields = hostFields };
+                }
+                if (sequenced) passed.Add(new PathGuard(condition, Negated: false));
+            }
+            else if (check.RejectsExpr is { } rejectsExpr)
+            {
+                var rej = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
+                yield return new CodeRoot(rejectsExpr, scope, contextName, target, syntactic, InitialGuards: rej,
+                    CodeRootKind.RejectionPayload, types) { HostFields = hostFields };
+            }
         }
     }
 
-    private static List<PathGuard> AllChecksPassed(IReadOnlyList<CheckClause> checks)
+    private static List<PathGuard> AllChecksPassed(IReadOnlyList<CheckClauseSyntax> checks)
     {
         var guards = new List<PathGuard>(checks.Count);
         foreach (var c in checks)
-            guards.Add(new PathGuard(c.Condition, Negated: false));
+            if (c.Condition is { } condition)
+                guards.Add(new PathGuard(condition, Negated: false));
         return guards;
     }
 
-    private static readonly PathGuard[] EmptyGuards = System.Array.Empty<PathGuard>();
-
-    private static Dictionary<string, string> ParamScope(IReadOnlyList<ParamDecl> parameters)
+    private static Dictionary<string, string> ParamScope(IReadOnlyList<ParameterSyntax> parameters)
     {
-        var scope = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        var scope = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var p in parameters)
-            scope[p.Name] = p.Type.Name;
+            if (p.Name is { } pName && p.Type is { } pType)
+                scope[pName] = pType.Name ?? "";
         return scope;
     }
 
     private static void AddCapabilities(
         IReadOnlyList<string> capabilities,
         Dictionary<string, string> scope,
-        Dictionary<string, TypeRef> types)
+        Dictionary<string, WrittenType> types)
     {
         foreach (var capability in capabilities)
         {
-            if (Capabilities.DeclaredType(capability) is not { } type) continue;
-            scope[capability] = type.Name;
-            types[capability] = type;
+            if (Capabilities.DeclaredTypeName(capability) is not { } typeName) continue;
+            scope[capability] = typeName.Head;
+            types[capability] = WrittenType.Of(typeName);
         }
     }
 
-    private static Dictionary<string, string> FieldScope(IReadOnlyList<FieldDecl> fields)
+    private static Dictionary<string, string> FieldScope(IReadOnlyList<FieldDeclarationSyntax> fields)
     {
-        var scope = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        var scope = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var f in fields)
-            scope[f.Name] = f.Type.Name;
+            if (f.Name is { } fName && f.Type is { } fType)
+                scope[fName] = fType.Name ?? "";
         return scope;
     }
 
-    private static Dictionary<string, TypeRef> ParamTypes(IReadOnlyList<ParamDecl> parameters)
+    private static Dictionary<string, WrittenType> ParamTypes(IReadOnlyList<ParameterSyntax> parameters)
     {
-        var types = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
+        var types = new Dictionary<string, WrittenType>(StringComparer.Ordinal);
         foreach (var p in parameters)
-            types[p.Name] = p.Type;
+            if (p.Name is { } pName && p.Type is { } pType)
+                types[pName] = WrittenType.Of(pType);
         return types;
     }
 
-    private static Dictionary<string, TypeRef> FieldTypes(IReadOnlyList<FieldDecl> fields)
+    private static Dictionary<string, WrittenType> FieldTypes(IReadOnlyList<FieldDeclarationSyntax> fields)
     {
-        var types = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
+        var types = new Dictionary<string, WrittenType>(StringComparer.Ordinal);
         foreach (var f in fields)
-            types[f.Name] = f.Type;
+            if (f.Name is { } fName && f.Type is { } fType)
+                types[fName] = WrittenType.Of(fType);
         return types;
-    }
-
-    private sealed class ReferenceComparer : IEqualityComparer<TransitionEntry>
-    {
-        public static readonly ReferenceComparer Instance = new();
-        public bool Equals(TransitionEntry? x, TransitionEntry? y) => ReferenceEquals(x, y);
-        public int GetHashCode(TransitionEntry obj) => RuntimeHelpers.GetHashCode(obj);
     }
 }

@@ -1481,24 +1481,20 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             """);
         var module = baseline.Modules[0];
         var prover = new SmtEquivalenceProver();
-        var pick = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single(f => f.Name == "Pick");
-        var cap = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single(f => f.Name == "Cap");
+        var pick = module.Declarations.OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single(f => f.Name == "Pick");
+        var cap = module.Declarations.OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single(f => f.Name == "Cap");
 
         // The same condition, another error: whether the check passes is
         // unchanged, which error it names is not.
-        var swapped = pick with
-        {
-            Checks = [pick.Checks[0] with
-            {
-                RejectsExpr = new Trulic.Compiler.Ast.QualifiedIdentifierExpr(
-                    ["PickError", "TooBig"], pick.Checks[0].RejectsExpr.Location),
-            }],
-        };
-        var rejection = prover.Check(module, baseline.Modules, Variant(module, pick, swapped), default);
+        var swapped = Trulic.Compiler.Syntax.TrulicParser.Parse(
+            module.SyntaxTree.Text.Replace(
+                "check n >= 0 rejects PickError.TooSmall",
+                "check n >= 0 rejects PickError.TooBig",
+                StringComparison.Ordinal));
+        var rejection = prover.Check(module, baseline.Modules, Variant(swapped, pick), default);
         // A body with a `reject` statement is a partiality the encoder does
         // not model.
-        var bodyEdit = cap with { Body = cap.Body! with { } };
-        var body = prover.Check(module, baseline.Modules, Variant(module, cap, bodyEdit), default);
+        var body = prover.Check(module, baseline.Modules, Variant(module, cap), default);
 
         Assert.Equal(
             EquivalenceAssessment.Refused(
@@ -1513,12 +1509,11 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     private static MutationVariant Variant(
-        Trulic.Compiler.Ast.ModuleDecl module,
-        Trulic.Compiler.Ast.FunctionDecl original,
-        Trulic.Compiler.Ast.FunctionDecl replacement) =>
+        Trulic.Compiler.Ast.ModuleDecl mutatedModule,
+        Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax original) =>
         new(
-            module with { Declarations = module.Declarations.Select(d => ReferenceEquals(d, original) ? replacement : d).ToList() },
-            module.Name + "." + original.Name,
+            mutatedModule,
+            mutatedModule.Name + "." + original.Name,
             MutationOp.RejectionKindSwap,
             original.Location,
             null,

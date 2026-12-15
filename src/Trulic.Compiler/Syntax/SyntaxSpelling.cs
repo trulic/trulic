@@ -7,10 +7,8 @@ using Trulic.Compiler.Syntax.Views;
 namespace Trulic.Compiler.Syntax;
 
 /// <summary>The canonical one-line spelling of a node of the lossless tree, which a diagnostic, a hover or
-/// the docs quote (ADR 0051). For an expression, a pattern, a field item, a type or a tag it writes what
-/// <see cref="TrulicExpressionFormatter"/> writes for the Ast node of the same syntax, and a type as
-/// <see cref="Ast.TypeRef.Format"/> writes it. It reads only the tokens: it drops trivia and parentheses,
-/// writes the formatter's spaces and parentheses, and writes each literal by its value.
+/// the docs quote (ADR 0051). It reads only the tokens: it drops trivia and parentheses, writes canonical
+/// spaces and parentheses, and writes each literal by its value.
 /// <para>Where the parser desugars, the printer writes what the Ast node holds: a comparison pattern
 /// <c>&gt; 0</c> as <c>_ &gt; 0</c>, a sign before a parenthesized number <c>-(1)</c> as <c>-1</c>, a bound case
 /// <c>Circle(r) c</c> as <c>Circle c(r)</c>, and an <c>if</c>, a <c>match</c> or a <c>table</c> as the formatter's

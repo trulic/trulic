@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -115,98 +116,33 @@ public sealed class TransitionGraph
         return seen;
     }
 
-    public static TransitionGraph Of(TransitionsBlock block, UnionDecl stateUnion) => Of(block, stateUnion, entered: null);
+    public static TransitionGraph Of(TransitionsBlockSyntax block, UnionDeclarationSyntax stateUnion) =>
+        Of(block, stateUnion, entered: null);
 
-    internal static TransitionGraph Of(TransitionsBlock block, UnionDecl stateUnion, TransitionTargets.EnteredCases cases) =>
+    internal static TransitionGraph Of(
+        TransitionsBlockSyntax block, UnionDeclarationSyntax stateUnion, TransitionTargets.EnteredCases cases) =>
         Of(block, stateUnion, entered: null, cases);
 
     internal static TransitionGraph Of(
-        TransitionsBlock block, UnionDecl stateUnion, Func<AstNode, string?>? entered,
+        TransitionsBlockSyntax block, UnionDeclarationSyntax stateUnion, Func<SyntaxNode, string?>? entered,
         TransitionTargets.EnteredCases? cases = null) =>
-        Of(block, TransitionFacts.StatesOf(stateUnion),
-            block.Decorating && stateUnion.Transitions is { } own && !ReferenceEquals(own, block)
-                ? own.Entries.Where(entry => entry.IsCreation)
-                : [],
-            entered, cases);
+        Of(block, TransitionFacts.StatesOf(stateUnion), [], entered, cases);
 
     internal static TransitionGraph Of(
-        BoundTransitions block, UnionDecl stateUnion, TransitionTargets.EnteredCases? cases = null) =>
-        Of(block.Written, TransitionFacts.StatesOf(stateUnion),
-            block.Decorating && stateUnion.Transitions is { } own && !ReferenceEquals(own, block.Written)
-                ? own.Entries
-                : [],
-            entered: null, cases, startOverride: block.StartState);
+        BoundTransitions block, UnionDeclarationSyntax stateUnion, TransitionTargets.EnteredCases? cases = null) =>
+        block.WrittenSyntax is { } written
+            ? Of(written, TransitionFacts.StatesOf(stateUnion),
+                block.Decorating && stateUnion.Transitions is { } own && !own.Equals(written)
+                    ? own.Entries
+                    : [],
+                entered: null, cases, startOverride: block.StartState)
+            : Of(block, TransitionFacts.StatesOf(stateUnion), cases);
 
-    public static TransitionGraph Of(
-        Syntax.Views.TransitionsBlockSyntax block, Syntax.Views.UnionDeclarationSyntax stateUnion) =>
-        Of(block, TransitionFacts.StatesOf(stateUnion));
-
-    public static TransitionGraph Of(Syntax.Views.TransitionsBlockSyntax block, IReadOnlyList<string> states)
-    {
-        var edges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        void Add(string from, string to)
-        {
-            if (!edges.TryGetValue(from, out var targets))
-                edges[from] = targets = [];
-            if (!targets.Contains(to, StringComparer.Ordinal))
-                targets.Add(to);
-        }
-
-        var start = TransitionTargets.StartStateOf(block);
-        if (start is not null)
-            Add(Entry, start);
-
-        var creationTargets = new List<string>();
-        var kept = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var entry in block.Entries)
-        {
-            foreach (var arrow in entry.Arrows)
-            {
-                var arrowSources = TransitionPatterns.SourceStates(arrow);
-                if (arrow.TargetVariant is not { } target)
-                {
-                    if (!arrow.FromInit && arrowSources is [var only] && only != "_")
-                        kept.Add(only);
-                    continue;
-                }
-                if (TargetName(target) is not { } targetName)
-                    continue;
-                if (arrow.FromInit)
-                {
-                    Add(Entry, targetName);
-                    creationTargets.Add(targetName);
-                }
-                foreach (var source in arrowSources)
-                    Add(source, targetName);
-            }
-        }
-
-        foreach (var group in block.Handles)
-        foreach (var fact in group.Facts)
-        {
-            if (TransitionPatterns.StateName(fact.HeadPattern) is not { } variant)
-                continue;
-            foreach (var arrow in fact.Arrows)
-            {
-                var sources = TransitionChains.FactArmSources(group, variant, arrow, states);
-                if (arrow.TargetVariant is not { } target)
-                {
-                    if (!arrow.FromAny && TransitionPatterns.SourceStates(arrow) is [_] && sources is [var only])
-                        kept.Add(only);
-                    continue;
-                }
-                if (TargetName(target) is not { } targetName)
-                    continue;
-                foreach (var source in sources)
-                    Add(source, targetName);
-            }
-        }
-
-        return new TransitionGraph(states, edges, start, creationTargets, kept);
-    }
+    public static TransitionGraph Of(TransitionsBlockSyntax block, IReadOnlyList<string> states) =>
+        Of(block, states, [], entered: null, cases: null);
 
     /// <summary>The graph of the union's own <c>transitions</c> block; null when <paramref name="union"/> declares none.</summary>
-    public static TransitionGraph? OfOwnTransitions(Syntax.Views.UnionDeclarationSyntax union) =>
+    public static TransitionGraph? OfOwnTransitions(UnionDeclarationSyntax union) =>
         union.Transitions is { } transitions ? Of(transitions, union) : null;
 
     internal static TransitionGraph Of(
@@ -234,7 +170,7 @@ public sealed class TransitionGraph
     /// <summary>The graph of the union's own <c>transitions</c> block; null when <paramref name="union"/> is not a union
     /// with one.</summary>
     internal static TransitionGraph? OfOwnTransitions(SymbolEntry union, TransitionTargets.EnteredCases? cases) =>
-        union.Declaration is UnionDecl { Transitions: { } transitions } declared
+        union.Syntax is UnionDeclarationSyntax { Transitions: { } transitions } declared
             ? Of(transitions, declared, entered: null, cases)
             : null;
 
@@ -323,17 +259,17 @@ public sealed class TransitionGraph
     }
 
     private static TransitionGraph Of(
-        TransitionsBlock block, IReadOnlyList<string> states, IEnumerable<TransitionEntry> lentCreation,
-        Func<AstNode, string?>? entered, TransitionTargets.EnteredCases? cases, string? startOverride = null)
+        TransitionsBlockSyntax block, IReadOnlyList<string> states, IEnumerable<TransitionSyntax> lentEntries,
+        Func<SyntaxNode, string?>? entered, TransitionTargets.EnteredCases? cases, string? startOverride = null)
     {
-        string? Entered(TransitionArrow arrow, AstNode target)
+        string? Entered(TransitionArrowSyntax arrow, SyntaxView target, bool inherited)
         {
-            if (cases?.Of(arrow) is { } read)
+            if (cases?.Of(arrow, inherited) is { } read)
                 return read;
             var named = TargetName(target);
             if (named is not null && states.Contains(named, StringComparer.Ordinal))
                 return named;
-            return entered?.Invoke(target) ?? named;
+            return entered?.Invoke(target.Node) ?? named;
         }
 
         var edges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
@@ -345,72 +281,73 @@ public sealed class TransitionGraph
                 targets.Add(to);
         }
 
-        var start = startOverride ?? cases?.StartStateOf(block) ?? block.StartStateOf(entered);
+        var start = startOverride
+            ?? cases?.StartStateOf(block)
+            ?? block.StartStateOf(entered is null ? null : view => entered(view.Node));
         if (start is not null)
             Add(Entry, start);
 
         var creationTargets = new List<string>();
         var kept = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var entry in block.Entries.Concat(lentCreation))
+        var ownCount = block.Entries.Count;
+        var index = 0;
+        foreach (var entry in block.Entries.Concat(lentEntries))
         {
+            var inherited = index >= ownCount;
+            index++;
             foreach (var arrow in entry.Arrows)
             {
+                var arrowSources = TransitionPatterns.SourceStates(arrow);
                 if (arrow.TargetVariant is not { } target)
                 {
-                    if (!arrow.FromInit && arrow.SourceVariants is [var only] && only != "_")
+                    if (!arrow.FromInit && arrowSources is [var only] && only != "_")
                         kept.Add(only);
                     continue;
                 }
-                if (Entered(arrow, target) is not { } targetName)
+                if (Entered(arrow, target, inherited) is not { } targetName)
                     continue;
                 if (arrow.FromInit)
                 {
                     Add(Entry, targetName);
                     creationTargets.Add(targetName);
                 }
-                foreach (var source in arrow.SourceVariants)
+                foreach (var source in arrowSources)
                     Add(source, targetName);
             }
         }
 
         foreach (var group in block.Handles)
         foreach (var fact in group.Facts)
-        foreach (var arrow in fact.Arrows)
         {
-            var sources = TransitionChains.FactArmSources(group, fact.Name, arrow, states);
-            if (arrow.TargetVariant is not { } target)
+            if (TransitionPatterns.StateName(fact.HeadPattern) is not { } variant)
+                continue;
+            foreach (var arrow in fact.Arrows)
             {
-                if (!arrow.FromAny && arrow.SourceVariants is [_] && sources is [var only])
-                    kept.Add(only);
-                continue;
+                var sources = TransitionChains.FactArmSources(group, variant, arrow, states);
+                if (arrow.TargetVariant is not { } target)
+                {
+                    if (!arrow.FromAny && TransitionPatterns.SourceStates(arrow) is [_] && sources is [var only])
+                        kept.Add(only);
+                    continue;
+                }
+                if (Entered(arrow, target, inherited: false) is not { } targetName)
+                    continue;
+                foreach (var source in sources)
+                    Add(source, targetName);
             }
-            if (Entered(arrow, target) is not { } targetName)
-                continue;
-            foreach (var source in sources)
-                Add(source, targetName);
         }
 
         return new TransitionGraph(states, edges, start, creationTargets, kept);
     }
 
-    public static string? TargetName(AstNode target) => target switch
+    public static string? TargetName(SyntaxView? target) => target switch
     {
-        IdentifierExpr id => id.Name,
-        QualifiedIdentifierExpr qid => qid.Parts[^1],
-        CallExpr { Target: IdentifierExpr id } => id.Name,
-        CallExpr { Target: QualifiedIdentifierExpr qid } => qid.Parts[^1],
-        ConstructExpr { Type: { TypeArgs.Count: 0, Name: var name } } => name[(name.LastIndexOf('.') + 1)..],
-        _ => null,
-    };
-
-    public static string? TargetName(Syntax.Views.SyntaxView? target) => target switch
-    {
-        Syntax.Views.NameExpressionSyntax id => id.Name,
-        Syntax.Views.QualifiedNameExpressionSyntax { Parts.Count: > 0 } qid => qid.Parts[qid.Parts.Count - 1],
-        Syntax.Views.CallExpressionSyntax { Target: Syntax.Views.NameExpressionSyntax id } => id.Name,
-        Syntax.Views.CallExpressionSyntax { Target: Syntax.Views.QualifiedNameExpressionSyntax { Parts.Count: > 0 } qid } =>
+        NameExpressionSyntax id => id.Name,
+        QualifiedNameExpressionSyntax { Parts.Count: > 0 } qid => qid.Parts[qid.Parts.Count - 1],
+        CallExpressionSyntax { Target: NameExpressionSyntax id } => id.Name,
+        CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts.Count: > 0 } qid } =>
             qid.Parts[qid.Parts.Count - 1],
-        Syntax.Views.ConstructExpressionSyntax { Type: { TypeArgs.Count: 0, Name: { } name } } =>
+        ConstructExpressionSyntax { Type: { TypeArgs.Count: 0, Name: { } name } } =>
             name.Substring(name.LastIndexOf('.') + 1),
         _ => null,
     };
@@ -428,21 +365,12 @@ public sealed class TransitionGraph
         _ => null,
     };
 
-    public static string ResolveVariantName(AstNode? target) => target switch
+    public static string ResolveVariantName(SyntaxView? target) => target switch
     {
-        IdentifierExpr id => id.Name,
-        QualifiedIdentifierExpr qid when qid.Parts.Count > 0 => qid.Parts[qid.Parts.Count - 1],
-        CallExpr call => ResolveVariantName(call.Target),
-        ConstructExpr construct => TargetName(construct) ?? "Unknown",
-        _ => "Unknown",
-    };
-
-    public static string ResolveVariantName(Syntax.Views.SyntaxView? target) => target switch
-    {
-        Syntax.Views.NameExpressionSyntax { Name: { } name } => name,
-        Syntax.Views.QualifiedNameExpressionSyntax { Parts.Count: > 0 } qid => qid.Parts[qid.Parts.Count - 1],
-        Syntax.Views.CallExpressionSyntax call => ResolveVariantName(call.Target),
-        Syntax.Views.ConstructExpressionSyntax construct => TargetName(construct) ?? "Unknown",
+        NameExpressionSyntax { Name: { } name } => name,
+        QualifiedNameExpressionSyntax { Parts.Count: > 0 } qid => qid.Parts[qid.Parts.Count - 1],
+        CallExpressionSyntax call => ResolveVariantName(call.Target),
+        ConstructExpressionSyntax construct => TargetName(construct) ?? "Unknown",
         _ => "Unknown",
     };
 

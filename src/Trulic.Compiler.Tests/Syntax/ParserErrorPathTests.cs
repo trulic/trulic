@@ -1,6 +1,6 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Syntax;
 
@@ -171,18 +171,18 @@ public class ParserErrorPathTests
     public void RoundedDivision_PlacesAboveDecimalScale_Parses()
     {
         var module = TrulicParser.Parse(WrapInFunction("  return a / b rounded HalfUp to 29;"));
-        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
-        Assert.Equal(29, Assert.IsType<RoundedExpr>(Assert.IsType<ReturnStatement>(function.Body!.Statements[0]).Value).DecimalPlaces);
+        var function = Assert.Single(module.Declarations.OfType<FunctionDeclarationSyntax>());
+        Assert.Equal(29, Assert.IsType<RoundedExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(function.Body!.Statements[0]).Value).DecimalPlaces);
     }
 
     [Fact]
     public void RoundedDivision_PlacesAtDecimalScaleLimit_Parses()
     {
         var module = TrulicParser.Parse(WrapInFunction("  return a / b rounded HalfUp to 28;"));
-        var fn = module.Declarations.OfType<FunctionDecl>().Single();
-        var ret = Assert.IsType<ReturnStatement>(fn.Body!.Statements[0]);
-        var rounded = Assert.IsType<RoundedExpr>(ret.Value);
-        Assert.IsType<BinaryExpr>(rounded.Operand);
+        var fn = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        var ret = Assert.IsType<ReturnStatementSyntax>(fn.Body!.Statements[0]);
+        var rounded = Assert.IsType<RoundedExpressionSyntax>(ret.Value);
+        Assert.IsType<BinaryExpressionSyntax>(rounded.Operand);
         Assert.Equal(28, rounded.DecimalPlaces);
     }
 
@@ -190,11 +190,11 @@ public class ParserErrorPathTests
     public void RoundedDivision_ByIncrement_ParsesIncrementLiteral()
     {
         var module = TrulicParser.Parse(WrapInFunction("  return a / b rounded HalfUp by 0.05;"));
-        var fn = module.Declarations.OfType<FunctionDecl>().Single();
-        var ret = Assert.IsType<ReturnStatement>(fn.Body!.Statements[0]);
-        var rounded = Assert.IsType<RoundedExpr>(ret.Value);
-        var increment = Assert.IsType<LiteralExpr>(rounded.Increment);
-        Assert.Equal(LiteralKind.Decimal, increment.Kind);
+        var fn = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        var ret = Assert.IsType<ReturnStatementSyntax>(fn.Body!.Statements[0]);
+        var rounded = Assert.IsType<RoundedExpressionSyntax>(ret.Value);
+        var increment = Assert.IsType<LiteralExpressionSyntax>(rounded.Increment);
+        Assert.Equal(LiteralKind.Decimal, increment.LiteralKind);
         Assert.Equal("0.05", increment.RawValue);
     }
 
@@ -226,20 +226,20 @@ public class ParserErrorPathTests
     public void RoundedSuffix_OnAProduct_RoundsTheProduct()
     {
         var module = TrulicParser.Parse(WrapInFunction("  return total * rate rounded HalfUp to 2;"));
-        var fn = module.Declarations.OfType<FunctionDecl>().Single();
-        var ret = Assert.IsType<ReturnStatement>(fn.Body!.Statements[0]);
-        var rounded = Assert.IsType<RoundedExpr>(ret.Value);
-        Assert.Equal("*", Assert.IsType<BinaryExpr>(rounded.Operand).Operator);
+        var fn = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        var ret = Assert.IsType<ReturnStatementSyntax>(fn.Body!.Statements[0]);
+        var rounded = Assert.IsType<RoundedExpressionSyntax>(ret.Value);
+        Assert.Equal("*", Assert.IsType<BinaryExpressionSyntax>(rounded.Operand).Operator);
     }
 
     [Fact]
     public void RoundedSuffix_OnAName_RoundsTheName()
     {
         var module = TrulicParser.Parse(WrapInFunction("  return chosen rounded HalfEven to 2;"));
-        var fn = module.Declarations.OfType<FunctionDecl>().Single();
-        var ret = Assert.IsType<ReturnStatement>(fn.Body!.Statements[0]);
-        var rounded = Assert.IsType<RoundedExpr>(ret.Value);
-        Assert.Equal("chosen", Assert.IsType<IdentifierExpr>(rounded.Operand).Name);
+        var fn = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        var ret = Assert.IsType<ReturnStatementSyntax>(fn.Body!.Statements[0]);
+        var rounded = Assert.IsType<RoundedExpressionSyntax>(ret.Value);
+        Assert.Equal("chosen", Assert.IsType<NameExpressionSyntax>(rounded.Operand).Name);
         Assert.Equal("HalfEven", rounded.RoundingMode);
         Assert.Equal(2, rounded.DecimalPlaces);
     }
@@ -503,9 +503,9 @@ public class ParserErrorPathTests
     public void Constructor_Empty_Parses()
     {
         var module = TrulicParser.Parse(WrapInFunction("  return Empty { };"));
-        var fn = module.Declarations.OfType<FunctionDecl>().Single();
-        var ret = Assert.IsType<ReturnStatement>(fn.Body!.Statements[0]);
-        var ctor = Assert.IsType<ConstructExpr>(ret.Value);
+        var fn = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        var ret = Assert.IsType<ReturnStatementSyntax>(fn.Body!.Statements[0]);
+        var ctor = Assert.IsType<ConstructExpressionSyntax>(ret.Value);
         Assert.Empty(ctor.Assignments);
     }
 
@@ -513,9 +513,9 @@ public class ParserErrorPathTests
     public void Constructor_DottedFieldPath_Parses()
     {
         var module = TrulicParser.Parse(WrapInFunction("  return Order { Audit.UpdatedAt: now };"));
-        var fn = module.Declarations.OfType<FunctionDecl>().Single();
-        var ret = Assert.IsType<ReturnStatement>(fn.Body!.Statements[0]);
-        var ctor = Assert.IsType<ConstructExpr>(ret.Value);
+        var fn = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        var ret = Assert.IsType<ReturnStatementSyntax>(fn.Body!.Statements[0]);
+        var ctor = Assert.IsType<ConstructExpressionSyntax>(ret.Value);
         Assert.Equal(new[] { "Audit", "UpdatedAt" }, ctor.Assignments[0].Path);
     }
 
@@ -672,7 +672,7 @@ public class ParserErrorPathTests
               , Y: Integer
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         Assert.Equal(2, shape.Fields.Count);
     }
 
@@ -990,7 +990,7 @@ public class ParserErrorPathTests
     public void ParseStatement_IfStatement_Parses()
     {
         var stmt = TrulicParser.ParseStatement("if (x > 0) { return x; }");
-        Assert.IsType<IfStatement>(stmt);
+        Assert.IsType<IfStatementSyntax>(stmt);
     }
 
     [Fact]

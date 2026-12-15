@@ -1,14 +1,10 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Syntax.Views;
 
-/// <summary>A typed view of one <see cref="SyntaxNode"/>: one class for each construct kind, with
-/// accessors named after the fields of the Ast record that the kind replaces (ADR 0051).
-/// <para>An accessor gives what was written. Where the parser desugars, the view does not: the doc
-/// comment of the accessor names the Ast shape, and a reader that moves from the Ast must desugar there
-/// (<see cref="AstSyntaxKinds"/> lists the desugarings). An accessor looks through parentheses, as the
-/// Ast does; the parentheses stay in the tree, as <see cref="ParenthesizedExpressionSyntax"/>.</para>
+/// <summary>A typed view of one <see cref="SyntaxNode"/>: one class for each construct kind (ADR 0051).
+/// <para>An accessor gives what was written and looks through parentheses; the parentheses stay in the
+/// tree as <see cref="ParenthesizedExpressionSyntax"/> or <see cref="ParenthesizedPatternSyntax"/>.</para>
 /// <para>A tree with parse errors can be missing any part of a construct. No accessor throws: an
 /// accessor for a part gives null when the part is missing, and an accessor for a list gives the items
 /// that were written. A name is a name token or null, never punctuation or an empty string. So a reader
@@ -70,9 +66,9 @@ public abstract class SyntaxView : IEquatable<SyntaxView>
         }
     }
 
-    /// <summary>Where the construct starts as written when the parser records a separate written start
+    /// <summary>Where the construct starts as written when a separate written start is recorded
     /// (verify-row inputs, including enclosing parentheses or a parenthesized left operand); null for every
-    /// other construct, matching <see cref="AstNode.WrittenLocation"/>.</summary>
+    /// other construct.</summary>
     public SourceLocation? WrittenLocation
     {
         get

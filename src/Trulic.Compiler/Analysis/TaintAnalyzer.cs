@@ -3,11 +3,12 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -73,11 +74,12 @@ public static class TaintAnalyzer
         foreach (var decl in hir.Declarations)
             if (decl is BoundTagDecl) return true;
         foreach (var m in hir.Analysis.BuiltOver)
-            foreach (var d in m.Declarations)
-                if (d is TagDecl) return true;
+            if (VariantDomains.TryModuleSyntax(m) is { } syntax
+                && syntax.Declarations.OfType<TagDeclarationSyntax>().Any())
+                return true;
         if (symbols is not null)
             foreach (var entry in symbols.AllTypes)
-                if (entry.Declaration is TagDecl) return true;
+                if (entry.Syntax is TagDeclarationSyntax) return true;
         return false;
     }
 
@@ -202,8 +204,8 @@ public static class TaintAnalyzer
             {
                 foreach (var entry in symbols.AllTypes)
                 {
-                    if (entry.Declaration is TagDecl importedTag)
-                        _tagDecls[importedTag.Name] = new TagInfo(importedTag.Propagates, [.. importedTag.Blocks]);
+                    if (entry.Syntax is TagDeclarationSyntax { Name: { Length: > 0 } tagName } importedTag)
+                        _tagDecls[tagName] = new TagInfo(importedTag.Propagates, [.. importedTag.Blocks]);
                 }
             }
             else
@@ -246,7 +248,7 @@ public static class TaintAnalyzer
         public BoundFunctionDecl? FindFunction(string name) =>
             _hir.Declaration<BoundFunctionDecl>(name);
 
-        public BoundType? Bind(TypeRef? type) =>
+        public BoundType? Bind(WrittenType? type) =>
             type is null ? null : _hir.Analysis.BindType(type);
 
         public BoundType? Bind(BoundTypeRef? type) =>
@@ -270,9 +272,9 @@ public static class TaintAnalyzer
             if (_symbols is not null)
             {
                 var resolved = _symbols.ResolveType(typeName);
-                fieldTags = PropagatingFieldTags(resolved?.Declaration, resolved?.ModuleName);
+                fieldTags = PropagatingFieldTags(resolved?.Syntax, resolved?.ModuleName);
             }
-            else if (_hir.Analysis.BindType(TypeRef.Simple(typeName)) is { } bound)
+            else if (_hir.Analysis.BindType(WrittenType.Simple(typeName)) is { } bound)
             {
                 fieldTags = GetFieldTags(bound) ?? new Dictionary<string, HashSet<string>>();
             }
@@ -309,14 +311,11 @@ public static class TaintAnalyzer
         }
 
         private Dictionary<string, HashSet<string>> PropagatingFieldTags(
-            AstNode? declaration, string? declaringModule) =>
+            DeclarationSyntax? declaration, string? declaringModule) =>
             PropagatingFieldTags(
-                declaration switch
-                {
-                    ShapeDecl shape => CollectFieldTags(shape.Fields),
-                    EntityDecl entity => CollectFieldTags(entity.Fields),
-                    _ => new Dictionary<string, HashSet<string>>(),
-                },
+                declaration is RecordDeclarationSyntax record
+                    ? CollectFieldTags(record.Fields)
+                    : new Dictionary<string, HashSet<string>>(),
                 declaringModule);
 
         private Dictionary<string, HashSet<string>> PropagatingFieldTags(
@@ -337,7 +336,7 @@ public static class TaintAnalyzer
             return fieldTags;
         }
 
-        public IReadOnlyList<FieldDecl>? GetVariantFields(BoundCall call, string typeName, string variantName)
+        public IReadOnlyList<VariantField>? GetVariantFields(BoundCall call, string typeName, string variantName)
         {
             if (call.Target is BoundVariantSymbol variantSym
                 && VariantDomainOf(variantSym.Owner)?.PayloadOf(variantSym.Name) is { } boundFields)
@@ -346,7 +345,7 @@ public static class TaintAnalyzer
                 return VariantDomains
                     .DomainOf(_symbols.ResolveType(typeName, includeErrorTypes: true), _symbols)
                     ?.PayloadOf(variantName);
-            return _hir.Analysis.BindType(TypeRef.Simple(typeName)) is { } bound
+            return _hir.Analysis.BindType(WrittenType.Simple(typeName)) is { } bound
                 ? VariantDomainOf(bound)?.PayloadOf(variantName)
                 : null;
         }
@@ -380,13 +379,25 @@ public static class TaintAnalyzer
         }
 
         private static Dictionary<string, HashSet<string>> CollectFieldTags(
-            IReadOnlyList<FieldDecl> fields)
+            IReadOnlyList<FieldDeclarationSyntax> fields)
         {
             var fieldTags = new Dictionary<string, HashSet<string>>();
             foreach (var field in fields)
             {
-                if (field.Tags.Count > 0)
-                    fieldTags[field.Name] = new HashSet<string>(field.Tags.Select(t => t.Name));
+                if (field.Name is { } name && field.Tags.Count > 0)
+                    fieldTags[name] = new HashSet<string>(field.Tags.Select(t => t.Name).OfType<string>());
+            }
+            return fieldTags;
+        }
+
+        private static Dictionary<string, HashSet<string>> CollectFieldTags(
+            IReadOnlyList<VariantField> fields)
+        {
+            var fieldTags = new Dictionary<string, HashSet<string>>();
+            foreach (var field in fields)
+            {
+                if (field.TagNames.Count > 0)
+                    fieldTags[field.Name] = new HashSet<string>(field.TagNames);
             }
             return fieldTags;
         }
@@ -806,7 +817,7 @@ public static class TaintAnalyzer
         TaintContext ctx,
         LocalScope scope)
     {
-        if (pattern.WrittenName is null)
+        if (pattern is BoundAsPattern || pattern.WrittenName is null)
             BindArmPattern(pattern, subjectTags, subjectDirect, subjectType, ctx, scope);
     }
 
@@ -908,24 +919,24 @@ public static class TaintAnalyzer
         var declaringModule = domain?.DeclaringModule;
         if (errors is null
             && pattern is BoundRecordPattern { Head.Type: { } read }
-            && ctx.Analysis.ResolvedDeclarationOf(read) is { Declaration: ShapeDecl or EntityDecl } record)
+            && ctx.Analysis.ResolvedDeclarationOf(read) is { Declaration: RecordDeclarationSyntax recordDecl } record)
         {
-            fields = record.Declaration is ShapeDecl shape ? shape.Fields : ((EntityDecl)record.Declaration).Fields;
+            fields = [.. recordDecl.Fields.Select(VariantField.Of)];
             declaringModule = record.Module.Name;
         }
 
-        IEnumerable<(FieldDecl? Field, BoundPattern Pattern)> positions = pattern switch
+        IEnumerable<(VariantField? Field, BoundPattern Pattern)> positions = pattern switch
         {
             BoundVariantPattern vp => vp.Payload
                 .Select((argument, i) => (
-                    Field: fields is not null && i < fields.Count ? fields[i] : (FieldDecl?)null,
+                    Field: fields is not null && i < fields.Count ? fields[i] : (VariantField?)null,
                     Pattern: argument)),
             BoundRecordPattern rp => rp.Fields
                 .Where(assignment => assignment.Path.Length == 1)
                 .Select(assignment => (
                     Field: fields?.FirstOrDefault(f => string.Equals(f.Name, assignment.Path[0], StringComparison.Ordinal)),
                     Pattern: assignment.Pattern)),
-            _ => Enumerable.Empty<(FieldDecl?, BoundPattern)>(),
+            _ => Enumerable.Empty<(VariantField?, BoundPattern)>(),
         };
 
         var tagContext = declaringModule is { } declaring ? ctx.ContextForModule(declaring) : ctx;
@@ -936,13 +947,13 @@ public static class TaintAnalyzer
             if (field is not null)
             {
                 fieldType = tagContext.Bind(field.Type);
-                foreach (var tag in field.Tags)
+                foreach (var tagName in field.TagNames)
                 {
-                    if (!tagContext.IsPropagating(tag.Name))
+                    if (!tagContext.IsPropagating(tagName))
                         continue;
                     if (ReferenceEquals(tags, subjectTags))
                         tags = new HashSet<string>(subjectTags);
-                    tags.Add(tag.Name);
+                    tags.Add(tagName);
                 }
             }
 
@@ -1087,9 +1098,9 @@ public static class TaintAnalyzer
             foreach (var tag in valueTags.OrderBy(t => t, StringComparer.Ordinal))
             {
                 var fieldIsTagged = false;
-                foreach (var fieldTag in field.Tags)
+                foreach (var fieldTag in field.TagNames)
                 {
-                    if (fieldTag.Name == tag)
+                    if (fieldTag == tag)
                     {
                         fieldIsTagged = true;
                         break;
@@ -1312,7 +1323,7 @@ public static class TaintAnalyzer
         {
             var callee = HirBinder.Unwrap(call.Callee);
             var name = callee.WrittenName ?? (callee.WrittenPath is { } parts ? string.Join(".", parts) : null);
-            if (name is not null && ctx.Symbols.ResolveFunction(name) is { Declaration: FunctionDecl } entry)
+            if (name is not null && ctx.Symbols.ResolveFunction(name) is { Syntax: FunctionDeclarationSyntax } entry)
             {
                 var targetCtx = ctx.ContextForModule(entry.ModuleName);
                 if (targetCtx.FindFunction(entry.Name) is { } boundFn)

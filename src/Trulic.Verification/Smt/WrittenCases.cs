@@ -35,7 +35,8 @@ internal static class WrittenCases
     {
         if (pattern.WrittenPath is [.., var builtUnion, "Variants", var builtCase])
             return (builtUnion, builtCase);
-        return hir.PatternAt(pattern) switch
+        var bound = hir.PatternAt(pattern) ?? (pattern.Synthesized ? pattern : null);
+        return bound switch
         {
             BoundVariantPattern written when UnionName(written.Slot, hir) is { } met
                 && (written.Symbol is BoundVariantSymbol symbol

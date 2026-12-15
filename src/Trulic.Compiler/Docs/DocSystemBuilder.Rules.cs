@@ -1,7 +1,7 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Docs;
 
@@ -24,13 +24,13 @@ public static partial class DocSystemBuilder
             {
                 var hidden = table.Inputs.Select(column => disclosure.Reads(column, [])).ToArray();
                 return new DocRule.Table(
-                    [.. table.Inputs.Select(column => (DocValue)new DocValue.Shown(scope.FormatExpression(column, null), null))],
+                    [.. table.Inputs.Select(column => (DocValue)new DocValue.Shown(ModuleScope.FormatExpression(column, null), null))],
                     [.. table.Rows.Select((row, ordinal) =>
                     {
                         var bound = new HashSet<string>(StringComparer.Ordinal);
                         var cells = row.Patterns.Select((pattern, column) =>
                             disclosure.Pattern(pattern, hidden[column], bound)).ToList();
-                        return new DocRuleRow(cells, disclosure.Result(row.Result, bound, scope.FormatExpression),
+                        return new DocRuleRow(cells, disclosure.Result(row.Result, bound, ModuleScope.FormatExpression),
                             Outcome(target, table.Location, BranchSiteKind.Table, ordinal));
                     })]);
             }
@@ -38,22 +38,22 @@ public static partial class DocSystemBuilder
             {
                 var hidden = disclosure.Reads(match.Subject, []);
                 return new DocRule.Cases(
-                    hidden && !IsNamePath(match.Subject) ? new DocValue.Redacted() : disclosure.Shown(match.Subject, scope.FormatExpression),
+                    hidden && !IsNamePath(match.Subject) ? new DocValue.Redacted() : disclosure.Shown(match.Subject, ModuleScope.FormatExpression),
                     [.. match.Arms.Select((arm, ordinal) =>
                     {
                         var bound = new HashSet<string>(StringComparer.Ordinal);
                         var pattern = disclosure.Pattern(arm.Pattern, hidden, bound);
                         return new DocRuleCase(
                             pattern,
-                            arm.Guard is null ? null : disclosure.Value(arm.Guard, bound, scope.FormatExpression),
-                            disclosure.Result(arm.Body, bound, scope.FormatArmBody),
+                            arm.Guard is null ? null : disclosure.Value(arm.Guard, bound, ModuleScope.FormatExpression),
+                            disclosure.Result(arm.Body, bound, ModuleScope.FormatArmBody),
                             Outcome(target, match.Location, BranchSiteKind.Match, ordinal));
                     })]);
             }
             case null:
-                return new DocRule.Source(disclosure.Result(body, [], scope.FormatBlock));
+                return new DocRule.Source(disclosure.Result(body, [], ModuleScope.FormatBlock));
             default:
-                return new DocRule.Formula(disclosure.Result(returned!, [], scope.FormatExpression));
+                return new DocRule.Formula(disclosure.Result(returned!, [], ModuleScope.FormatExpression));
         }
     }
 
@@ -75,7 +75,6 @@ public static partial class DocSystemBuilder
 
     private sealed class RuleDisclosure(ModuleScope scope, BoundFunctionDecl function)
     {
-        private readonly ModuleScope _scope = scope;
         private readonly Context _context = scope.Context;
         private readonly BoundModule _hir = scope.Hir;
         private readonly HashSet<string> _parameters = DocRowDisclosure.RedactingParameters(function, scope.Context.RedactingTagNames);
@@ -148,7 +147,7 @@ public static partial class DocSystemBuilder
                 foreach (var position in node.Positions)
                 {
                     var tagged = position.Field is { } field
-                        ? DocRedaction.ShouldRedact(field.Tags, _context.RedactingTagNames)
+                        ? field.Tags.Any(tag => tag.Name is { } tagName && _context.RedactingTagNames.Contains(tagName))
                         : spelled;
                     if (tagged)
                         names.UnionWith(position.Pattern.Binders.Select(binder => binder.Name));
@@ -163,23 +162,23 @@ public static partial class DocSystemBuilder
         public DocValue Pattern(BoundPattern pattern, bool hidden, HashSet<string> bound)
         {
             if (pattern is BoundWildcardPattern)
-                return Shown(pattern, _scope.FormatPattern);
+                return Shown(pattern, ModuleScope.FormatPattern);
             if (hidden)
             {
                 bound.UnionWith(pattern.Binders.Select(binder => binder.Name));
                 return new DocValue.Redacted();
             }
             bound.UnionWith(Binders(pattern));
-            return Shown(pattern, _scope.FormatPattern);
+            return Shown(pattern, ModuleScope.FormatPattern);
         }
 
-        public DocValue Result(BoundNode node, HashSet<string> bound, Func<BoundNode, ISet<AstNode>?, string> format) =>
+        public DocValue Result(BoundNode node, HashSet<string> bound, Func<BoundNode, ISet<SyntaxNode>?, string> format) =>
             _result ? new DocValue.Redacted() : Value(node, bound, format);
 
-        public DocValue Value(BoundNode node, HashSet<string> bound, Func<BoundNode, ISet<AstNode>?, string> format) =>
+        public DocValue Value(BoundNode node, HashSet<string> bound, Func<BoundNode, ISet<SyntaxNode>?, string> format) =>
             Reads(node, bound) ? new DocValue.Redacted() : Shown(node, format);
 
-        public DocValue Shown(BoundNode node, Func<BoundNode, ISet<AstNode>?, string> format)
+        public DocValue Shown(BoundNode node, Func<BoundNode, ISet<SyntaxNode>?, string> format)
         {
             var redacted = _context.TaggedFields.CollectRedacted(node, ProtectedArguments);
             return redacted is not null && redacted.Contains(node.Syntax)

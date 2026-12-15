@@ -4,6 +4,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -1797,9 +1798,9 @@ public class ValueMatchExhaustivenessTests
             }
             """)]);
         var module = analyzed.Modules.Single();
-        var function = module.Declarations.OfType<FunctionDecl>().Single();
-        var match = Assert.IsType<MatchExpr>(
-            Assert.IsType<ReturnStatement>(function.Body!.Statements.Single()).Value);
+        var function = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        var match = Assert.IsType<MatchExpressionSyntax>(
+            Assert.IsType<ReturnStatementSyntax>(function.Body!.Statements.Single()).Value);
 
         var firstLive = MatchArmSubsumption.LiveArms(match);
         var moduleAnalysis = ModuleAnalysis.Build(module, analyzed.Modules);

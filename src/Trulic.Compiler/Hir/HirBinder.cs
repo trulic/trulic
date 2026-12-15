@@ -6,9 +6,11 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Hir;
 
@@ -58,10 +60,21 @@ internal sealed partial class HirBinder
     /// <summary>The typed IR of each of <paramref name="declarations"/>, declarations of <paramref name="module"/>, read
     /// from <paramref name="analysis"/> as <see cref="BindOver"/> reads them, without binding the rest of the module.</summary>
     internal static ImmutableArray<BoundDecl> BindDeclarationsOver(
-        ModuleDecl module, ModuleAnalysis analysis, IEnumerable<AstNode> declarations)
+        ModuleDecl module, ModuleAnalysis analysis, IEnumerable<DeclarationSyntax> declarations)
     {
         var binder = new HirBinder(module, analysis);
         return [.. declarations.Select(binder.BindDeclaration)];
+    }
+
+    /// <summary>As <see cref="BindDeclarationsOver(ModuleDecl, ModuleAnalysis, IEnumerable{DeclarationSyntax})"/>, for
+    /// raw <see cref="SyntaxNode"/> declarations.</summary>
+    internal static ImmutableArray<BoundDecl> BindDeclarationsOver(
+        ModuleDecl module, ModuleAnalysis analysis, IEnumerable<SyntaxNode> declarations)
+    {
+        var binder = new HirBinder(module, analysis);
+        return [.. declarations.Select(node => SyntaxView.Of(node) is DeclarationSyntax decl
+            ? binder.BindDeclaration(decl)
+            : binder.Register<BoundDecl>(new BoundUnknownDecl(node)))];
     }
 
     private sealed class BoundModuleList : IReadOnlyList<BoundModule>
@@ -112,10 +125,11 @@ internal sealed partial class HirBinder
     private readonly ModuleDecl _module;
     private readonly ModuleAnalysis _analysis;
     private readonly BoundFacts _facts;
-    private readonly Dictionary<AstNode, BoundNode> _bySyntax = new(ByReference.Instance);
-    private readonly Dictionary<AstNode, BoundExpr> _slotted = new(ByReference.Instance);
+    private readonly Dictionary<SyntaxNode, BoundNode> _bySyntax = new(ByReference.Instance);
+    private readonly Dictionary<SyntaxNode, BoundExpr> _slotted = new(ByReference.Instance);
     private HashSet<string>? _recordFields;
     private HashSet<string>? _capabilities;
+    private BoundType? _predicateSubject;
 
     private HirBinder(ModuleDecl module, ModuleAnalysis analysis)
     {
@@ -126,17 +140,26 @@ internal sealed partial class HirBinder
 
     private BoundModule BindModule(Func<ImmutableArray<Diagnostic>> diagnostics)
     {
-        var imports = _module.Imports
-            .Select(import => Register(new BoundImport(import, import.ModulePath, import.Alias, [.. import.TypeList])))
-            .ToImmutableArray();
-        var declarations = _module.Declarations.Select(BindDeclaration).ToImmutableArray();
+        var syntax = _module.SyntaxTree is { } tree ? ModuleSyntax.Of(tree) : null;
+        ImmutableArray<BoundImport> imports = syntax is null
+            ? ImmutableArray<BoundImport>.Empty
+            : [.. syntax.Imports.Select(import => Register(new BoundImport(
+                import.Node, import.ModulePath ?? "", import.Alias, [.. import.TypeList])))];
+        ImmutableArray<BoundDecl> declarations = syntax is null
+            ? ImmutableArray<BoundDecl>.Empty
+            : [.. syntax.Declarations.Select(BindDeclaration)];
         var rootValues = new Dictionary<SourceLocation, BoundExpr>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(_module))
         {
-            var value = root.Node is FieldAssignment named ? named.Value : root.Node;
+            var value = root.Node switch
+            {
+                FieldAssignmentSyntax { Value: { } assigned } => assigned,
+                FieldExpectationSyntax { Value: { } expected } => expected,
+                _ => root.Node,
+            };
             if (rootValues.ContainsKey(value.Location) || TypeOf(value) is null)
                 continue;
-            rootValues[value.Location] = _bySyntax.TryGetValue(value, out var known) && known is BoundExpr expression
+            rootValues[value.Location] = _bySyntax.TryGetValue(value.Node, out var known) && known is BoundExpr expression
                 ? expression
                 : Unwrap(BindExpr(value));
         }
@@ -147,68 +170,163 @@ internal sealed partial class HirBinder
 
     private T Register<T>(T node) where T : BoundNode
     {
-        if (!_bySyntax.ContainsKey(node.Syntax))
+        if (!node.Synthesized && !_bySyntax.ContainsKey(node.Syntax))
             _bySyntax[node.Syntax] = node;
         return node;
     }
 
-    private static string? DocOf(DocComment? doc) => doc?.Text;
+    private static string? DocOf(DocCommentSyntax? doc) => doc?.Text;
 
-    private BoundDecl BindDeclaration(AstNode declaration) => Register<BoundDecl>(declaration switch
+    private static BoundTypeRef MissingTypeRef(SourceLocation location) =>
+        new(Synthesis.NoSyntax, null)
+        {
+            Synthesized = true,
+            SynthesizedAt = location,
+        };
+
+    private static BoundErrorExpr MissingExpr(SourceLocation location) =>
+        new(Synthesis.NoSyntax, null, [])
+        {
+            Synthesized = true,
+            SynthesizedAt = location,
+        };
+
+    private static BoundBlock EmptyBlock(SourceLocation location) =>
+        new(Synthesis.NoSyntax, null, [], null)
+        {
+            Synthesized = true,
+            SynthesizedAt = location,
+        };
+
+    private BoundDecl BindDeclaration(DeclarationSyntax declaration) => Register<BoundDecl>(declaration switch
     {
-        ShapeDecl shape => new BoundShapeDecl(
-            shape, shape.Name, shape.Visibility, DocOf(shape.Doc), [.. shape.TypeParams],
+        ShapeDeclarationSyntax shape => new BoundShapeDecl(
+            shape.Node, shape.Name ?? "", shape.Visibility, DocOf(shape.Doc), [.. shape.TypeParams],
             BindTypes(shape.TraitImpls), BindFields(shape.Fields), BindRecordChecks(shape.Fields, shape.Checks),
             shape.Transitions is null ? null : BindTransitions(shape, shape.Transitions),
             BindExamples(shape.Examples), BindTags(shape.Tags), BindImplementations(shape.ImplementBlocks)),
-        EntityDecl entity => new BoundEntityDecl(
-            entity, entity.Name, entity.Visibility, DocOf(entity.Doc), [.. entity.TypeParams],
+        EntityDeclarationSyntax entity => new BoundEntityDecl(
+            entity.Node, entity.Name ?? "", entity.Visibility, DocOf(entity.Doc), [.. entity.TypeParams],
             BindTypes(entity.TraitImpls), BindFields(entity.Fields), BindRecordChecks(entity.Fields, entity.Checks),
             entity.Transitions is null ? null : BindTransitions(entity, entity.Transitions),
             BindExamples(entity.Examples), BindTags(entity.Tags), BindImplementations(entity.ImplementBlocks),
             entity.ExplicitIdentityFields is null ? null : [.. entity.ExplicitIdentityFields],
-            [.. EntityIdentityAnalyzer.IdentityFieldsOf(entity)]),
-        UnionDecl union => new BoundUnionDecl(
-            union, union.Name, union.Visibility, DocOf(union.Doc), [.. union.TypeParams],
+            IdentityFieldsOf(entity)),
+        UnionDeclarationSyntax union => new BoundUnionDecl(
+            union.Node, union.Name ?? "", union.Visibility, DocOf(union.Doc), [.. union.TypeParams],
             BindVariants(union.Variants), BindTypes(union.TypeCases),
             union.Transitions is null ? null : BindTransitions(union, union.Transitions)),
-        ErrorDecl error => new BoundErrorDecl(error, error.Name, error.Visibility, DocOf(error.Doc), BindVariants(error.Variants)),
-        EnumDecl @enum => new BoundEnumDecl(
-            @enum, @enum.Name, @enum.Visibility, DocOf(@enum.Doc),
+        ErrorDeclarationSyntax error => new BoundErrorDecl(
+            error.Node, error.Name ?? "", error.Visibility, DocOf(error.Doc), BindVariants(error.Variants)),
+        EnumDeclarationSyntax @enum => new BoundEnumDecl(
+            @enum.Node, @enum.Name ?? "", @enum.Visibility, DocOf(@enum.Doc),
             [.. @enum.EffectiveDiscriminants().Select(pair =>
-                Register(new BoundEnumMember(pair.Member, pair.Member.Name, pair.Value, pair.Member.Alias, DocOf(pair.Member.Doc))))]),
-        TypeAliasDecl alias => new BoundTypeAliasDecl(
-            alias, alias.Name, alias.Visibility, DocOf(alias.Doc), BindDeclaredType(alias.BaseType),
-            BindChecks(alias.Checks), BindVerifyBlocks(alias.VerifyBlocks)),
-        TraitDecl trait => new BoundTraitDecl(trait, trait.Name, trait.Visibility, DocOf(trait.Doc), BindFields(trait.Fields)),
-        TagDecl tag => new BoundTagDecl(tag, tag.Name, tag.Propagates, [.. tag.Blocks], BindFields(tag.Fields)),
-        FunctionDecl function => BindFunction(function),
-        ProjectionDecl projection => new BoundProjectionDecl(
-            projection, projection.Name, BindDeclaredType(projection.EventUnion),
-            projection.Rejects is null ? null : BindDeclaredType(projection.Rejects),
-            BindBlock(projection.InitBlock),
-            [.. projection.Handlers.Select(handler => Register(new BoundWhenHandler(
-                handler, handler.EventVariantName, handler.BindingName, BindBlock(handler.Body))))],
-            BindVerifyBlocks(projection.VerifyBlocks)),
-        _ => new BoundUnknownDecl(declaration),
+                Register(new BoundEnumMember(
+                    pair.Member.Node, pair.Member.Name ?? "", pair.Value, pair.Member.Alias, DocOf(pair.Member.Doc))))]),
+        TypeAliasDeclarationSyntax alias => BindTypeAlias(alias),
+        TraitDeclarationSyntax trait => new BoundTraitDecl(
+            trait.Node, trait.Name ?? "", trait.Visibility, DocOf(trait.Doc), BindFields(trait.Fields)),
+        TagDeclarationSyntax tag => new BoundTagDecl(
+            tag.Node, tag.Name ?? "", tag.Propagates, [.. tag.Blocks], BindFields(tag.Fields)),
+        FunctionDeclarationSyntax function => BindFunction(function),
+        ProjectionDeclarationSyntax projection => BindProjection(projection),
+        _ => new BoundUnknownDecl(declaration.Node),
     });
 
-    private BoundFunctionDecl BindFunction(FunctionDecl function)
+    private BoundTypeAliasDecl BindTypeAlias(TypeAliasDeclarationSyntax alias)
+    {
+        var subject = alias.Name is { } name ? _analysis.BindTypeNamed(name, alias.Location) : null;
+        using var predicateScope = WithPredicateSubject(subject);
+        return new BoundTypeAliasDecl(
+            alias.Node, alias.Name ?? "", alias.Visibility, DocOf(alias.Doc),
+            alias.BaseType is { } baseType ? BindDeclaredType(baseType) : MissingTypeRef(alias.Location),
+            BindChecks(alias.Checks), BindVerifyBlocks(alias.VerifyBlocks));
+    }
+
+    private BoundProjectionDecl BindProjection(ProjectionDeclarationSyntax projection)
+    {
+        var initLoc = projection.InitLocation ?? projection.Location;
+        var initEnd = projection.InitEnd;
+        var initTypeRef = new BoundTypeRef(
+            Synthesis.NoSyntax,
+            BoundType.Made("_Init", new BoundTypeIdentity.BuiltIn("_Init"), [], initLoc))
+        {
+            Synthesized = true,
+            SynthesizedAt = initLoc,
+        };
+        var initRecord = new BoundRecord(
+            Synthesis.NoSyntax, null, initTypeRef, BindFieldInits(projection.Init), Bare: false)
+        {
+            Synthesized = true,
+            SynthesizedAt = initLoc,
+            SynthesizedEnd = initEnd,
+        };
+        var initBlock = new BoundBlock(Synthesis.NoSyntax, null, [], initRecord)
+        {
+            Synthesized = true,
+            SynthesizedAt = initLoc,
+            SynthesizedEnd = initEnd,
+        };
+        return new BoundProjectionDecl(
+            projection.Node,
+            projection.Name ?? "",
+            projection.EventUnion is { } eventUnion ? BindDeclaredType(eventUnion) : MissingTypeRef(projection.Location),
+            projection.Rejects is null ? null : BindDeclaredType(projection.Rejects),
+            initBlock,
+            [.. projection.Handlers.Select(handler => Register(new BoundWhenHandler(
+                handler.Node, handler.EventVariantName ?? "", handler.BindingName ?? "",
+                handler.Body is { } body ? BindBlock(body) : EmptyBlock(handler.Location))))],
+            BindVerifyBlocks(projection.VerifyBlocks));
+    }
+
+    private static ImmutableArray<string> IdentityFieldsOf(EntityDeclarationSyntax entity)
+    {
+        if (entity.ExplicitIdentityFields is { } explicitFields)
+        {
+            var fieldNames = new HashSet<string>(
+                entity.Fields.Select(f => f.Name).OfType<string>(), StringComparer.Ordinal);
+            return explicitFields.All(fieldNames.Contains)
+                ? [.. explicitFields]
+                : ImmutableArray<string>.Empty;
+        }
+
+        var name = entity.Name ?? "";
+        var idx = name.IndexOf('<');
+        var entityNameBase = idx >= 0 ? name.Substring(0, idx) : name;
+        var candidates = entity.Fields
+            .Select(f => f.Name)
+            .OfType<string>()
+            .Where(f => string.Equals(f, "Id", StringComparison.Ordinal)
+                     || string.Equals(f, entityNameBase + "Id", StringComparison.Ordinal))
+            .ToList();
+
+        return candidates.Count == 1 ? [candidates[0]] : ImmutableArray<string>.Empty;
+    }
+
+    private BoundFunctionDecl BindFunction(FunctionDeclarationSyntax function)
     {
         using var capabilities = Using(function.Capabilities);
+        var returnType = function.ReturnType is { } ret ? BindDeclaredType(ret) : MissingTypeRef(function.Location);
+        var subject = function.FunctionKind == FunctionKind.Extern
+            && function.ReturnType is { Name: "Result", TypeArgs: [var success, _] }
+            ? _analysis.BindType(success)
+            : returnType.Type;
+        using var predicateScope = WithPredicateSubject(subject);
         return new(
-            function, function.Name, function.Visibility, DocOf(function.Doc), function.Kind,
-            BindParameters(function.Params), BindDeclaredType(function.ReturnType), BindTags(function.ReturnTags),
+            function.Node, function.Name ?? "", function.Visibility, DocOf(function.Doc), function.FunctionKind,
+            BindParameters(function.Params), returnType, BindTags(function.ReturnTags),
             [.. function.RejectsChannels.Select(BindDeclaredType)], [.. function.Capabilities],
             BindChecks(function.Checks), BindVerifyBlocks(function.VerifyBlocks), BindForallBlocks(function.ForallBlocks),
             function.Body is null ? null : BindBlock(function.Body), [.. function.Fulfills], function.Because);
     }
 
     /// <summary>The checks of a shape or an entity, which read the record's fields.</summary>
-    private ImmutableArray<BoundCheck> BindRecordChecks(IReadOnlyList<FieldDecl> fields, IEnumerable<CheckClause> checks)
+    private ImmutableArray<BoundCheck> BindRecordChecks(
+        IReadOnlyList<FieldDeclarationSyntax> fields, IEnumerable<CheckClauseSyntax> checks)
     {
         var outer = _recordFields;
-        _recordFields = new HashSet<string>(fields.Select(field => field.Name), StringComparer.Ordinal);
+        _recordFields = new HashSet<string>(
+            fields.Select(field => field.Name).OfType<string>(), StringComparer.Ordinal);
         try
         {
             return BindChecks(checks);
@@ -228,82 +346,127 @@ internal sealed partial class HirBinder
         return new Restore(() => _capabilities = outer);
     }
 
+    private Restore WithPredicateSubject(BoundType? subject)
+    {
+        var outer = _predicateSubject;
+        _predicateSubject = subject;
+        return new Restore(() => _predicateSubject = outer);
+    }
+
     private readonly struct Restore(Action restore) : IDisposable
     {
         public void Dispose() => restore();
     }
 
-    private ImmutableArray<BoundTypeRef> BindTypes(IEnumerable<TypeRef> types) => [.. types.Select(BindDeclaredType)];
+    private ImmutableArray<BoundTypeRef> BindTypes(IEnumerable<TypeReferenceSyntax> types) => [.. types.Select(BindDeclaredType)];
 
     /// <summary>A type in a declaration position: the type the typing gives it there, else the type it names in this
     /// module.</summary>
-    private BoundTypeRef BindDeclaredType(TypeRef type) =>
-        Register(new BoundTypeRef(type, _facts.TypeOf(type) ?? _analysis.BindType(type)));
+    private BoundTypeRef BindDeclaredType(TypeReferenceSyntax type) =>
+        Register(new BoundTypeRef(type.Node, _facts.TypeOf(type) ?? _analysis.BindType(type)));
 
     /// <summary>A type inside a value or a pattern: only the type the typing gives it there.</summary>
-    private BoundTypeRef BindWrittenType(TypeRef type) => Register(new BoundTypeRef(type, _facts.TypeOf(type)));
+    private BoundTypeRef BindWrittenType(TypeReferenceSyntax type) =>
+        Register(new BoundTypeRef(type.Node, _facts.TypeOf(type)));
 
-    private ImmutableArray<BoundField> BindFields(IEnumerable<FieldDecl> fields) => [.. fields.Select(field => Register(new BoundField(
-        field, field.Name, BindDeclaredType(field.Type), BindTags(field.Tags), DocOf(field.Doc),
-        field.Default is null ? null : BindExpr(field.Default))))];
+    private ImmutableArray<BoundField> BindFields(IEnumerable<FieldDeclarationSyntax> fields) => [.. fields.Select(field =>
+        Register(new BoundField(
+            field.Node, field.Name ?? "",
+            field.Type is { } fieldType ? BindDeclaredType(fieldType) : MissingTypeRef(field.Location),
+            BindTags(field.Tags), DocOf(field.Doc), Default: null)))];
 
-    private ImmutableArray<BoundParameter> BindParameters(IEnumerable<ParamDecl> parameters) => [.. parameters.Select(parameter =>
-        Register(new BoundParameter(parameter, parameter.Name, BindDeclaredType(parameter.Type), BindTags(parameter.Tags))))];
+    private ImmutableArray<BoundParameter> BindParameters(IEnumerable<ParameterSyntax> parameters) => [.. parameters.Select(parameter =>
+        Register(new BoundParameter(
+            parameter.Node, parameter.Name ?? "",
+            parameter.Type is { } paramType ? BindDeclaredType(paramType) : MissingTypeRef(parameter.Location),
+            BindTags(parameter.Tags))))];
 
-    private ImmutableArray<BoundVariant> BindVariants(IEnumerable<UnionVariant> variants) => [.. variants.Select(variant =>
-        Register(new BoundVariant(variant, variant.Name, BindFields(variant.Fields), DocOf(variant.Doc))))];
+    private ImmutableArray<BoundVariant> BindVariants(IEnumerable<UnionVariantSyntax> variants) => [.. variants.Select(variant =>
+        Register(new BoundVariant(variant.Node, variant.Name ?? "", BindFields(variant.Fields), DocOf(variant.Doc))))];
 
-    private ImmutableArray<BoundTag> BindTags(IEnumerable<TagApplication> tags) => [.. tags.Select(tag =>
-        Register(new BoundTag(tag, tag.Name, BindFieldInits(tag.Args))))];
+    private ImmutableArray<BoundTag> BindTags(IEnumerable<TagApplicationSyntax> tags) => [.. tags.Select(tag =>
+        Register(new BoundTag(tag.Node, tag.Name ?? "", BindFieldInits(tag.Args))))];
 
-    private ImmutableArray<BoundImplementation> BindImplementations(IEnumerable<ImplementBlock> blocks) => [.. blocks.Select(block =>
-        Register(new BoundImplementation(block, block.TraitName,
-            [.. block.Mappings.Select(mapping => (mapping.TraitField, mapping.SourcePath.ToImmutableArray()))])))];
+    private ImmutableArray<BoundImplementation> BindImplementations(IEnumerable<ImplementBlockSyntax> blocks) => [.. blocks.Select(block =>
+        Register(new BoundImplementation(block.Node, block.TraitName ?? "",
+            [.. block.Mappings.Select(mapping => (mapping.TraitField ?? "", mapping.SourcePath.ToImmutableArray()))])))];
 
-    private ImmutableArray<BoundCheck> BindChecks(IEnumerable<CheckClause> checks) => [.. checks.Select(check =>
-        Register(new BoundCheck(check, check.Label, BindExpr(check.Condition), BindExpr(check.RejectsExpr), check.Because)))];
+    private ImmutableArray<BoundCheck> BindChecks(IEnumerable<CheckClauseSyntax> checks) => [.. checks.Select(check =>
+        Register(new BoundCheck(
+            check.Node, check.Label,
+            check.Condition is { } cond ? BindExpr(cond) : MissingExpr(check.Location),
+            check.RejectsExpr is { } rej ? BindExpr(rej) : MissingExpr(check.Location),
+            check.Because)))];
 
-    private ImmutableArray<BoundExample> BindExamples(IEnumerable<ExampleBlock> examples) => [.. examples.Select(example =>
-        Register(new BoundExample(example, example.Name, example.Type is null ? null : BindDeclaredType(example.Type),
+    private ImmutableArray<BoundExample> BindExamples(IEnumerable<ExampleBlockSyntax> examples) => [.. examples.Select(example =>
+        Register(new BoundExample(
+            example.Node, example.Name ?? "", example.Type is null ? null : BindDeclaredType(example.Type),
             BindFieldInits(example.Assignments), DocOf(example.Doc))))];
 
-    private ImmutableArray<BoundFieldInit> BindFieldInits(IEnumerable<FieldAssignment> assignments) =>
+    private ImmutableArray<BoundFieldInit> BindFieldInits(IEnumerable<FieldAssignmentSyntax> assignments) =>
         [.. assignments.Select(assignment => (BoundFieldInit)Unwrap(BindExpr(assignment)))];
 
-    private ImmutableArray<BoundVerify> BindVerifyBlocks(IEnumerable<VerifyBlock> blocks) => [.. blocks.Select(block =>
-        Register(new BoundVerify(block, block.Name, BindRows(block.Assertions), [.. block.Fulfills], DocOf(block.Doc))))];
+    private ImmutableArray<BoundVerify> BindVerifyBlocks(IEnumerable<VerifyBlockSyntax> blocks) => [.. blocks.Select(block =>
+        Register(new BoundVerify(
+            block.Node, block.Name ?? "", BindRows(block.Assertions), [.. block.Fulfills], DocOf(block.Doc))))];
 
-    private ImmutableArray<BoundForall> BindForallBlocks(IEnumerable<ForallBlock> blocks) => [.. blocks.Select(block =>
+    private ImmutableArray<BoundForall> BindForallBlocks(IEnumerable<ForallBlockSyntax> blocks) => [.. blocks.Select(block =>
         Register(new BoundForall(
-            block, block.Name,
+            block.Node, block.Name ?? "",
             [.. block.Bindings.Select(binding => Register(new BoundForallBinding(
-                binding, binding.Name, ForallBindingTypes.Resolved(binding, _facts), _facts.TypeOf(binding),
+                binding.Node, binding.Name ?? "", ForallBindingTypes.Resolved(binding, _facts), _facts.TypeOf(binding),
                 _facts.UsedAtTwoTypes(binding))))],
             block.Where is null ? null : BindExpr(block.Where),
             BindRows(block.Assertions), [.. block.Fulfills])))];
 
-    private ImmutableArray<BoundVerifyRow> BindRows(IEnumerable<VerifyAssertion> rows) => [.. rows.Select(BindRow)];
+    private ImmutableArray<BoundVerifyRow> BindRows(IEnumerable<VerifyRowSyntax> rows) => [.. rows.Select(BindRow)];
 
-    private BoundVerifyRow BindRow(VerifyAssertion row)
+    private BoundVerifyRow BindRow(VerifyRowSyntax row)
     {
         var inputs = row.Inputs.Select(input => Register(new BoundRowInput(
-            input, BindExpr(input), _facts.RowSlotOf(row, input) is { } slot ? Slot(slot) : null))).ToImmutableArray();
-        var expected = row.Expected;
-        var expectation = Register(new BoundExpectation(
-            expected,
-            expected.EqualityValue is null ? null : BindExpr(expected.EqualityValue),
-            expected.ComparisonOp,
-            expected.PatternItems is null ? null : [.. expected.PatternItems.Select(item => Register(new BoundExpectationItem(
-                item,
-                item.Field is null ? null : (BoundFieldInit)Unwrap(BindExpr(item.Field)),
-                item.Predicate is null ? null : BindExpr(item.Predicate),
-                item.BoundPath is null ? null : [.. item.BoundPath])))],
-            expected.RejectsValue is null ? null : BindExpr(expected.RejectsValue),
-            expected.EmitsValues is null ? null : [.. expected.EmitsValues.Select(BindExpr)],
-            expected.TaggedWith is null ? null : BindTags(expected.TaggedWith),
-            expected.NotTagged));
+            input.Node, BindExpr(input), _facts.RowSlotOf(row, input) is { } slot ? Slot(slot) : null))).ToImmutableArray();
+        var expectation = row.Expected is { } expected
+            ? BindExpectation(expected)
+            : new BoundExpectation(Synthesis.NoSyntax, null, "==", null, null, null, null, false)
+            {
+                Synthesized = true,
+                SynthesizedAt = row.Location,
+            };
         return Register(new BoundVerifyRow(
-            row, inputs, [.. _facts.RowSlotsOf(row).Select(Slot)], expectation, row.SubjectExplicit, row.StartsFromState));
+            row.Node, inputs, [.. _facts.RowSlotsOf(row).Select(Slot)], expectation, row.SubjectExplicit, row.StartsFromState));
+    }
+
+    private BoundExpectation BindExpectation(VerifyExpectationSyntax expected) => Register(new BoundExpectation(
+        expected.Node,
+        expected.EqualityValue is null ? null : BindExpr(expected.EqualityValue),
+        expected.ComparisonOp,
+        expected.PatternItems is null ? null : [.. expected.PatternItems.Select(BindExpectationItem)],
+        expected.RejectsValue is null ? null : BindExpr(expected.RejectsValue),
+        expected.EmitsValues is null ? null : [.. expected.EmitsValues.Select(BindExpr)],
+        expected.TaggedWith is null ? null : BindTags(expected.TaggedWith),
+        expected.NotTagged));
+
+    private BoundExpectationItem BindExpectationItem(FieldExpectationSyntax item)
+    {
+        if (item.Value is { } val)
+        {
+            ImmutableArray<string> path = item.Path is { } itemPath ? [.. itemPath] : ImmutableArray<string>.Empty;
+            var field = new BoundFieldInit(
+                item.Node, TypeOf(item), path, Key: null, BindExpr(val));
+            return Register(new BoundExpectationItem(item.Node, field, Predicate: null, BoundPath: null));
+        }
+        if (item.Nested is { } nested)
+        {
+            var predicate = BindNestedFieldExpectation(nested, item.Path ?? Array.Empty<string>());
+            return Register(new BoundExpectationItem(item.Node, Field: null, predicate, BoundPath: null));
+        }
+        if (item.BoundPath is { } boundPath && item.Predicate is { } comparison)
+        {
+            var predicate = BindFieldExpectationPredicate(comparison, boundPath);
+            return Register(new BoundExpectationItem(item.Node, Field: null, predicate, [.. boundPath]));
+        }
+        return Register(new BoundExpectationItem(
+            item.Node, Field: null, item.Predicate is null ? null : BindExpr(item.Predicate), BoundPath: null));
     }
 
     private static BoundRowSlot Slot(RowSlot slot) => new(
@@ -317,26 +480,30 @@ internal sealed partial class HirBinder
         slot.Declared,
         slot.Type);
 
-    private BoundTransitions BindTransitions(AstNode host, TransitionsBlock block)
+    private BoundTransitions BindTransitions(DeclarationSyntax host, TransitionsBlockSyntax block)
     {
         var decoration = _analysis.TransitionFold.Of(host);
         var isDecorating = decoration is { Refused: false };
         var isRefusedDecoration = decoration is { Refused: true };
-        var isDecorated = host is UnionDecl union && _analysis.TransitionFold.IsDecorated(union);
+        var isDecorated = host is UnionDeclarationSyntax union && _analysis.TransitionFold.IsDecorated(union);
         ImmutableArray<string> capabilitiesInForce = isDecorating
             ? decoration!.CapabilitiesInForce
             : [.. block.Capabilities];
         using var capabilities = Using(capabilitiesInForce);
+        var hostType = host.Name is { } hostName ? _analysis.BindTypeNamed(hostName, host.Location) : null;
+        using var predicateScope = WithPredicateSubject(hostType);
         ImmutableArray<BoundFieldInit>? initRecord = block.InitRecord is null ? null : BindFieldInits(block.InitRecord);
         ImmutableArray<BoundTransitionEntry> entries = [.. block.Entries.Select(BindTransitionEntry)];
         return Register(new BoundTransitions(
-            block, block.TargetField, [.. block.Capabilities], block.InitState,
+            block.Node, block.TargetField, [.. block.Capabilities], block.InitState,
             initRecord,
             entries,
             [.. block.Never.Select(never => Register(new BoundNeverTransition(
-                never, [.. never.SourceVariants], never.TargetVariant, never.Because, never.Ever, never.FromInit)))],
+                never.Node, [.. never.SourceVariants], never.TargetVariant ?? "", never.Because, never.Ever, never.FromInit)))],
             [.. block.Handles.Select(group => Register(new BoundHandlesGroup(
-                group, BindDeclaredType(group.Union), [.. group.Facts.Select(BindTransitionEntry)],
+                group.Node,
+                group.Union is { } groupUnion ? BindDeclaredType(groupUnion) : MissingTypeRef(group.Location),
+                [.. group.Facts.Select(BindFactEntry)],
                 TransitionRejections.FactChannelType(group, _analysis))))],
             BindVerifyBlocks(block.VerifyBlocks), BindForallBlocks(block.ForallBlocks),
             block.WholeRecord, isDecorated, isDecorating)
@@ -352,14 +519,14 @@ internal sealed partial class HirBinder
     }
 
     private BoundLentTransition BindLentTransition(
-        TransitionsBlock block,
+        TransitionsBlockSyntax block,
         TransitionFold.LentTransition lent,
         TransitionFold.Decoration decoration,
         ImmutableArray<BoundTransitionEntry> entries)
     {
         var boundDecoration = lent.Decoration is null
             ? null
-            : entries.FirstOrDefault(entry => ReferenceEquals(entry.Syntax, lent.Decoration));
+            : entries.FirstOrDefault(entry => ReferenceEquals(entry.Syntax, lent.Decoration.Node));
         var parameters = ImmutableArray.CreateBuilder<BoundLentParameter>(lent.Parameters.Length);
         var boundParams = ImmutableArray.CreateBuilder<BoundParameter>(lent.Parameters.Length);
         for (var i = 0; i < lent.Parameters.Length; i++)
@@ -374,9 +541,17 @@ internal sealed partial class HirBinder
             }
             else
             {
-                var boundType = _facts.TypeOf(written.Type) ?? _analysis.BindType(written.Type);
+                var boundType = (written.Type.Syntax is { } typeSyntax ? _facts.TypeOf(typeSyntax) : null)
+                    ?? _analysis.BindType(written.Type);
+                var boundTypeRef = written.Type.Syntax is { } ts
+                    ? new BoundTypeRef(ts.Node, boundType)
+                    : new BoundTypeRef(Synthesis.NoSyntax, boundType)
+                    {
+                        Synthesized = true,
+                        SynthesizedAt = written.Type.Location,
+                    };
                 parameters.Add(new BoundLentParameter(written.Name, boundType, null));
-                boundParams.Add(new BoundParameter(written, written.Name, new BoundTypeRef(written.Type, boundType), BindTags(written.Tags)));
+                boundParams.Add(new BoundParameter(written.Syntax.Node, written.Name, boundTypeRef, BindTags(written.Tags)));
             }
         }
         var clauses = boundDecoration?.Clauses;
@@ -390,7 +565,7 @@ internal sealed partial class HirBinder
             : isPlain ? null
             : lent.End;
         return new BoundLentTransition(
-            lent.Declared.Name, lent.Location, lent.End, lent.LentParameters, parameters.MoveToImmutable(),
+            lent.Declared.Name ?? "", lent.Location, lent.End, lent.LentParameters, parameters.MoveToImmutable(),
             clauses, lent.Moves)
         {
             LentFrom = lent.At,
@@ -403,41 +578,56 @@ internal sealed partial class HirBinder
         };
     }
 
-    private BoundTransitionEntry BindTransitionEntry(TransitionEntry entry)
+    private BoundTransitionEntry BindTransitionEntry(TransitionSyntax entry)
     {
-        if (_bySyntax.TryGetValue(entry, out var known) && known is BoundTransitionEntry bound)
+        if (_bySyntax.TryGetValue(entry.Node, out var known) && known is BoundTransitionEntry bound)
             return bound;
         return Register(new BoundTransitionEntry(
-            entry, entry.Name, BindParameters(entry.Params),
+            entry.Node, entry.Name ?? "", BindParameters(entry.Params),
             [.. entry.Arrows.Select(BindArrow)],
             entry.Clauses is null ? null : BindArrow(entry.Clauses),
             DocOf(entry.Doc), entry.StatedRationale,
             entry.OtherwiseRejects is null ? null : BindExpr(entry.OtherwiseRejects),
-            entry.HeadPattern is null ? null : BindPattern(entry.HeadPattern, null, null),
-            entry.Binding));
+            HeadPattern: null,
+            Binding: null));
     }
 
-    private BoundTransitionArrow BindArrow(TransitionArrow arrow)
+    private BoundTransitionEntry BindFactEntry(FactSyntax fact)
     {
-        if (_bySyntax.TryGetValue(arrow, out var known) && known is BoundTransitionArrow bound)
+        if (_bySyntax.TryGetValue(fact.Node, out var known) && known is BoundTransitionEntry bound)
             return bound;
+        return Register(new BoundTransitionEntry(
+            fact.Node, fact.Name ?? "", [],
+            [.. fact.Arrows.Select(BindArrow)],
+            Clauses: null,
+            DocOf(fact.Doc), Rationale: null,
+            OtherwiseRejects: null,
+            fact.HeadPattern is null ? null : BindPattern(fact.HeadPattern, null, null, topLevel: true),
+            fact.Binding));
+    }
+
+    private BoundTransitionArrow BindArrow(TransitionArrowSyntax arrow)
+    {
+        if (_bySyntax.TryGetValue(arrow.Node, out var known) && known is BoundTransitionArrow bound)
+            return bound;
+        var hasSourcePatterns = !arrow.FromAny
+            && arrow.Sources.Any(p => p is not (WildcardPatternSyntax or NameExpressionSyntax or NamePatternSyntax or CasePatternSyntax { Parts.Count: 1 }));
+        ImmutableArray<BoundPattern> sourcePatterns = hasSourcePatterns
+            ? [.. arrow.Sources.Select(pattern => BindPattern(pattern, null, null, topLevel: true))]
+            : [];
         return Register(new BoundTransitionArrow(
-            arrow, [.. arrow.SourceVariants],
-            arrow.SourcePatterns is null ? [] : [.. arrow.SourcePatterns.Select(pattern => BindPattern(pattern, null, null))],
+            arrow.Node, [.. arrow.SourceVariants],
+            sourcePatterns,
             arrow.TargetVariant is null ? null : BindExpr(arrow.TargetVariant),
             arrow.Guard is null ? null : BindExpr(arrow.Guard),
             BindChecks(arrow.Checks), BindFieldInits(arrow.WithUpdates), [.. arrow.Fulfills],
-            arrow.StatedRationale, arrow.FromInit, arrow.FromAny)
-        {
-            Inherited = arrow.Inherited,
-            ClauseCopy = arrow.ClauseCopy,
-        });
+            arrow.StatedRationale, arrow.FromInit, arrow.FromAny));
     }
 
-    private sealed class ByReference : IEqualityComparer<AstNode>
+    private sealed class ByReference : IEqualityComparer<SyntaxNode>
     {
         public static readonly ByReference Instance = new();
-        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
-        public int GetHashCode(AstNode obj) => RuntimeHelpers.GetHashCode(obj);
+        public bool Equals(SyntaxNode? x, SyntaxNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(SyntaxNode obj) => RuntimeHelpers.GetHashCode(obj);
     }
 }

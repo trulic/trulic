@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// The row kinds a function can carry, DERIVED from
-/// <see cref="FunctionDecl"/> rather than listed: every member holding a list
-/// of blocks whose <c>Assertions</c> are <see cref="VerifyAssertion"/>s.
+/// <see cref="FunctionDeclarationSyntax"/> rather than listed: every member holding a list
+/// of blocks whose <c>Assertions</c> are <see cref="VerifyRowSyntax"/>es.
 /// <para>
 /// A hand-written list passes on the day a fourth kind is added and gates
 /// nothing, so every consumer that must span the axis reads it from here.
@@ -37,7 +37,7 @@ internal static class RowBearingBlocks
 
     private static string[] Derive()
     {
-        var fn = typeof(FunctionDecl);
+        var fn = typeof(FunctionDeclarationSyntax);
         var members = fn.GetProperties()
             .Select(p => p.PropertyType)
             .Concat(fn.GetConstructors().SelectMany(c => c.GetParameters()).Select(p => p.ParameterType));
@@ -46,8 +46,8 @@ internal static class RowBearingBlocks
             .Where(t => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(IReadOnlyList<>))
             .Select(t => t.GetGenericArguments()[0])
             .Where(HoldsAssertions)
-            .Select(t => t.Name.EndsWith("Block", StringComparison.Ordinal)
-                ? t.Name.Substring(0, t.Name.Length - "Block".Length).ToLowerInvariant()
+            .Select(t => t.Name.EndsWith("BlockSyntax", StringComparison.Ordinal)
+                ? t.Name.Substring(0, t.Name.Length - "BlockSyntax".Length).ToLowerInvariant()
                 : t.Name.ToLowerInvariant())
             .Distinct(StringComparer.Ordinal)
             .OrderBy(n => n, StringComparer.Ordinal)
@@ -59,5 +59,5 @@ internal static class RowBearingBlocks
             p.Name == "Assertions"
             && p.PropertyType.IsGenericType
             && p.PropertyType.GetGenericTypeDefinition() == typeof(IReadOnlyList<>)
-            && p.PropertyType.GetGenericArguments()[0] == typeof(VerifyAssertion));
+            && p.PropertyType.GetGenericArguments()[0] == typeof(VerifyRowSyntax));
 }

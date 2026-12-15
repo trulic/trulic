@@ -326,19 +326,13 @@ public sealed partial class ConjectureSampler
     private sealed record AnalyzedEquivalenceRow(
         BoundFunctionDecl Function, BoundModule Hir, string Owner, string Block, bool OwnedByAlias);
 
-    private static bool HasCurrentSyntaxTree(ModuleDecl module) =>
-        module.SyntaxTree is { } tree
-        && (tree.Module is null
-            || (ReferenceEquals(module.Declarations, tree.Module.Declarations)
-                && ReferenceEquals(module.Imports, tree.Module.Imports)));
-
     private static AnalyzedEquivalenceRow? AnalyzeEquivalenceRow(
         string row, BoundFunctionDecl function, BoundModule hir, string? aliasOwner)
     {
         var module = hir.Syntax;
-        if (HasCurrentSyntaxTree(module) && ModuleSyntax.Of(module.SyntaxTree!) is { } syntax)
-            return AnalyzeEquivalenceRowFromSyntax(row, function, hir, aliasOwner, module, module.SyntaxTree!, syntax);
-        return AnalyzeEquivalenceRowFromAst(row, function, hir, aliasOwner, module);
+        if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+            return null;
+        return AnalyzeEquivalenceRowFromSyntax(row, function, hir, aliasOwner, module, tree, syntax);
     }
 
     private static AnalyzedEquivalenceRow? AnalyzeEquivalenceRowFromSyntax(
@@ -516,99 +510,6 @@ public sealed partial class ConjectureSampler
         foreach (var report in candidate)
         {
             var key = (report.ModuleName, report.Diagnostic.Code, report.Diagnostic.Message, report.Diagnostic.Location);
-            if (!counts.TryGetValue(key, out var count) || count == 0) return true;
-            counts[key] = count - 1;
-        }
-        return false;
-    }
-
-    // Fallback when a module has no matching SyntaxTree (e.g. a grafted MutationTextEdit variant or AST-cloned test module).
-    private static AnalyzedEquivalenceRow? AnalyzeEquivalenceRowFromAst(
-        string row, BoundFunctionDecl function, BoundModule hir, string? aliasOwner, ModuleDecl module)
-    {
-        if (ParseEquivalenceRow(row) is not { } assertion) return null;
-        AstNode? owner = aliasOwner is null
-            ? hir.Declaration<BoundFunctionDecl>(function.Name)?.Syntax
-            : hir.Declaration<BoundTypeAliasDecl>(aliasOwner)?.Syntax;
-        if (owner is null) return null;
-        var candidateBlock = NoncollidingEquivalenceBlock(assertion, owner, module);
-        var checkedModule = module with
-        {
-            Declarations = ReplaceOwner(module, owner, WithVerifyBlock(owner, candidateBlock)),
-        };
-        var baseScope = hir.Analysis.BuiltOver.Select(visible => visible.Name == module.Name ? module : visible).ToArray();
-        var checkedScope = baseScope.Select(visible => visible.Name == module.Name ? checkedModule : visible).ToArray();
-        var existingErrors = SemanticAnalyzer.Analyze(baseScope).ModuleDiagnostics
-            .Where(report => report.Diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
-        var result = SemanticAnalyzer.Analyze(checkedScope);
-        var candidateErrors = result.ModuleDiagnostics
-            .Where(report => report.Diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
-        if (IntroducesModuleDiagnostic(existingErrors, candidateErrors)) return null;
-
-        var checkedResultModule = result.Modules.Single(visible => visible.Name == module.Name);
-        var checkedHir = EngineModules.Bind(checkedResultModule, result.Modules);
-        var checkedFunction = aliasOwner is null
-            ? checkedHir.Declaration<BoundFunctionDecl>(function.Name)
-            : function;
-        if (checkedFunction is null) return null;
-        return new(checkedFunction, checkedHir, aliasOwner ?? function.Name, candidateBlock.Name, aliasOwner is not null);
-    }
-
-    private static VerifyAssertion? ParseEquivalenceRow(string row)
-    {
-        try
-        {
-            var module = TrulicParser.Parse($$"""
-                module Trulic.Internal.EquivalenceRow
-                pure Subject(): Integer
-                  verify "candidate" { {{row}} }
-                { return 0; }
-                """);
-            return module.Declarations.OfType<FunctionDecl>().Single().VerifyBlocks.Single().Assertions.Single();
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            return null;
-        }
-    }
-
-    private static VerifyBlock NoncollidingEquivalenceBlock(
-        VerifyAssertion assertion, AstNode owner, ModuleDecl module)
-    {
-        var existing = VerifyLabelAnalyzer.Analyze(module);
-        for (var suffix = 1; ; suffix++)
-        {
-            var block = new VerifyBlock($"equivalence candidate {suffix}", [assertion], [], assertion.Location);
-            var candidate = module with
-            {
-                Declarations = ReplaceOwner(module, owner, WithVerifyBlock(owner, block)),
-            };
-            if (!IntroducesDiagnostic(existing, VerifyLabelAnalyzer.Analyze(candidate)))
-                return block;
-        }
-    }
-
-    private static AstNode WithVerifyBlock(AstNode owner, VerifyBlock block) => owner switch
-    {
-        FunctionDecl declaration => declaration with
-            { VerifyBlocks = declaration.VerifyBlocks.Concat([block]).ToArray() },
-        TypeAliasDecl declaration => declaration with
-            { VerifyBlocks = declaration.VerifyBlocks.Concat([block]).ToArray() },
-        _ => throw new InvalidOperationException("an equivalence row owner must be a function or alias"),
-    };
-
-    private static AstNode[] ReplaceOwner(ModuleDecl module, AstNode owner, AstNode replacement) =>
-        module.Declarations.Select(declaration => ReferenceEquals(declaration, owner) ? replacement : declaration).ToArray();
-
-    private static bool IntroducesDiagnostic(
-        IReadOnlyList<Diagnostic> existing, IReadOnlyList<Diagnostic> candidate)
-    {
-        var counts = existing
-            .GroupBy(diagnostic => (diagnostic.Code, diagnostic.Message, diagnostic.Location))
-            .ToDictionary(group => group.Key, group => group.Count());
-        foreach (var diagnostic in candidate)
-        {
-            var key = (diagnostic.Code, diagnostic.Message, diagnostic.Location);
             if (!counts.TryGetValue(key, out var count) || count == 0) return true;
             counts[key] = count - 1;
         }

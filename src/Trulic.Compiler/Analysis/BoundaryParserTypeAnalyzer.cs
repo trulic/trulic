@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -111,11 +111,11 @@ public static class BoundaryParserTypeAnalyzer
     internal static bool HasBoundaryParser(TypeReferenceSyntax type, ModuleAnalysis analysis) =>
         FindUnsupported(type, analysis.Module.Name, "", [], analysis) is null;
 
-    internal static bool HasBoundaryParser(TypeRef type, ModuleAnalysis analysis) =>
+    internal static bool HasBoundaryParser(WrittenType type, ModuleAnalysis analysis) =>
         FindUnsupported(type, analysis) is null;
 
     internal static bool HasBoundaryParser(Hir.BoundTypeRef type, ModuleAnalysis analysis) =>
-        HasBoundaryParser(type.Written, analysis);
+        HasBoundaryParser(type.WrittenType, analysis);
 
     private sealed record Unsupported(string ArgumentSpelling, string Reason)
     {
@@ -177,7 +177,7 @@ public static class BoundaryParserTypeAnalyzer
         if (type.Name is not { Length: > 0 } name) return null;
         if (type.TypeArgs.Count == 0 && typeParams.Contains(name, StringComparer.Ordinal))
             return BoundType.Made(name, new BoundTypeIdentity.TypeParameter(moduleName, ownerName, name), [], type.Location);
-        var head = analysis.BindType(TypeRef.Simple(name, type.Location));
+        var head = analysis.BindType(WrittenType.Simple(name, type.Location));
         if (head is null) return null;
         if (type.TypeArgs.Count == 0) return head;
         var args = new List<BoundType>(type.TypeArgs.Count);
@@ -211,80 +211,77 @@ public static class BoundaryParserTypeAnalyzer
                     return unsupported;
             return null;
         }
-        return analysis.DeclarationOf(bound)?.Declaration switch
+        return analysis.DeclarationOf(bound)?.Kind switch
         {
-            TraitDecl => new Unsupported(arg.Format(), "is a trait, which has no boundary parser"),
-            ErrorDecl => new Unsupported(arg.Format(), "is an error, which has no boundary parser"),
+            TypeDeclarationKind.Trait => new Unsupported(arg.Format(), "is a trait, which has no boundary parser"),
+            TypeDeclarationKind.Error => new Unsupported(arg.Format(), "is an error, which has no boundary parser"),
             _ => new Unsupported(arg.Format(), NoParser),
         };
     }
 
     private static Unsupported? FindUnsupported(
-        TypeRef type,
+        WrittenType type,
         ModuleAnalysis analysis)
     {
-        if (string.IsNullOrEmpty(type.Name)) return null;
+        if (string.IsNullOrEmpty(type.Head)) return null;
         var bound = analysis.BindType(type);
         if (bound is null) return null;
         if (bound.Identity is BoundTypeIdentity.TypeParameter) return null;
         if (bound.Identity is BoundTypeIdentity.BuiltIn)
         {
-            switch (type.Name)
+            switch (type.Head)
             {
-                case "List" when type.TypeArgs.Count == 1:
-                case "Option" when type.TypeArgs.Count == 1:
-                    return FindUnsupported(type.TypeArgs[0], analysis);
-                case "Map" when type.TypeArgs.Count == 2:
-                    return FindUnsupported(type.TypeArgs[0], analysis)
-                        ?? FindUnsupported(type.TypeArgs[1], analysis);
+                case "List" when type.Arguments.Count == 1:
+                case "Option" when type.Arguments.Count == 1:
+                    return FindUnsupported(type.Arguments[0], analysis);
+                case "Map" when type.Arguments.Count == 2:
+                    return FindUnsupported(type.Arguments[0], analysis)
+                        ?? FindUnsupported(type.Arguments[1], analysis);
             }
             return null;
         }
 
         if (ParserSurface.ParserDeclarationOf(bound, analysis) is { } declaration)
         {
-            if (declaration.Arity == 0 || type.TypeArgs.Count == 0) return null;
+            if (declaration.Arity == 0 || type.Arguments.Count == 0) return null;
             // A wrong argument count is TRULIC2019's; no parser claim is made.
-            if (type.TypeArgs.Count != declaration.Arity) return null;
-            for (var i = 0; i < type.TypeArgs.Count; i++)
-                if (UnsupportedArg(type.TypeArgs[i], bound.TypeArguments[i], analysis) is { } unsupported)
+            if (type.Arguments.Count != declaration.Arity) return null;
+            for (var i = 0; i < type.Arguments.Count; i++)
+                if (UnsupportedArg(type.Arguments[i], bound.TypeArguments[i], analysis) is { } unsupported)
                     return unsupported;
         }
         return null;
     }
 
     private static Unsupported? UnsupportedArg(
-        TypeRef arg,
+        WrittenType arg,
         BoundType bound,
         ModuleAnalysis analysis)
     {
         if (bound.Identity is BoundTypeIdentity.TypeParameter)
             return null;
         if (bound.Identity is BoundTypeIdentity.BuiltIn)
-            return ParserSurface.HasScalarParser(arg.Name) ? null
-                : arg.Name is "List" or "Map" or "Option" ? new(Render(arg), "is a container, " + NotComposable)
-                : new(Render(arg), "is a built-in type, which has no boundary parser");
+            return ParserSurface.HasScalarParser(arg.Head) ? null
+                : arg.Head is "List" or "Map" or "Option" ? new(arg.Format(), "is a container, " + NotComposable)
+                : new(arg.Format(), "is a built-in type, which has no boundary parser");
         if (ParserSurface.ParserDeclarationOf(bound, analysis) is { } parserDeclaration)
         {
-            if (parserDeclaration.Arity == 0 || arg.TypeArgs.Count == 0) return null;
-            if (arg.TypeArgs.Count != parserDeclaration.Arity) return null;
-            for (var i = 0; i < arg.TypeArgs.Count; i++)
-                if (UnsupportedArg(arg.TypeArgs[i], bound.TypeArguments[i], analysis) is { } unsupported)
+            if (parserDeclaration.Arity == 0 || arg.Arguments.Count == 0) return null;
+            if (arg.Arguments.Count != parserDeclaration.Arity) return null;
+            for (var i = 0; i < arg.Arguments.Count; i++)
+                if (UnsupportedArg(arg.Arguments[i], bound.TypeArguments[i], analysis) is { } unsupported)
                     return unsupported;
             return null;
         }
-        return analysis.DeclarationOf(bound)?.Declaration switch
+        return analysis.DeclarationOf(bound)?.Kind switch
         {
-            TraitDecl => new Unsupported(Render(arg), "is a trait, which has no boundary parser"),
-            ErrorDecl => new Unsupported(Render(arg), "is an error, which has no boundary parser"),
-            _ => new Unsupported(Render(arg), NoParser),
+            TypeDeclarationKind.Trait => new Unsupported(arg.Format(), "is a trait, which has no boundary parser"),
+            TypeDeclarationKind.Error => new Unsupported(arg.Format(), "is an error, which has no boundary parser"),
+            _ => new Unsupported(arg.Format(), NoParser),
         };
     }
 
     private const string NotComposable = "which is not composable as an element parser";
 
     private const string NoParser = "has no boundary parser";
-
-    private static string Render(TypeRef type) =>
-        type.TypeArgs.Count == 0 ? type.Name : $"{type.Name}<{string.Join(", ", type.TypeArgs.Select(Render))}>";
 }

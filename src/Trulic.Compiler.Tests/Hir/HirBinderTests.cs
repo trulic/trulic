@@ -6,6 +6,7 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Hir;
 
@@ -182,7 +183,7 @@ public sealed class HirBinderTests
         Assert.Equal(
             [("r", typeof(BoundBinderReference)), ("r", typeof(BoundBinderReference)), ("side", typeof(BoundLocalReference))],
             body.Select(reference => (reference.Name, reference.GetType())));
-        Assert.Same(let.Written, Assert.IsType<BoundLocalSymbol>(body[2].Symbol).Declaration);
+        Assert.Same(let.Syntax, Assert.IsType<BoundLocalSymbol>(body[2].Symbol).Declaration.Node);
     }
 
     [Fact]
@@ -279,7 +280,7 @@ public sealed class HirBinderTests
         Assert.Equal(
             [("Open", "Shut", "Ajar"), ("Bump", "Ajar", null), ("Close", "Ajar", "Shut")],
             transitions.Entries.Select(entry => entry.Arrows.Single()).Select((arrow, i) =>
-                (transitions.Entries[i].Name, arrow.Sources.Single(), arrow.Target is null ? null : ((IdentifierExpr)arrow.Target.Syntax).Name)));
+                (transitions.Entries[i].Name, arrow.Sources.Single(), arrow.Target is null ? null : ((NameExpressionSyntax)SyntaxView.Of(arrow.Target.Syntax)!).Name)));
         Assert.Equal("Integer", transitions.Entries[0].Parameters.Single().Type.Type?.Name.Format());
         var row = transitions.Verify.Single().Rows.Single();
         Assert.Equal(
@@ -588,12 +589,12 @@ public sealed class HirBinderTests
         var analysis = bound.Analysis;
         var node = ExpressionRootEnumerator.Enumerate(caller)
             .SelectMany(root => Nodes(root.Node))
-            .Single(candidate => TrulicExpressionFormatter.Format(candidate) == read);
+            .Single(candidate => SyntaxSpelling.Spell(candidate) == read);
 
         Assert.Equal(type, bound.TypeOf(node)?.Name.Format());
         Assert.Empty(analysis.Facts.DiagnosticsBeside([], analysis));
 
-        static IEnumerable<AstNode> Nodes(AstNode node) => AstWalk.Children(node).SelectMany(Nodes).Prepend(node);
+        static IEnumerable<SyntaxView> Nodes(SyntaxView node) => SyntaxWalk.Children(node).SelectMany(Nodes).Prepend(node);
     }
 
     private const string RejectingMatch = """
@@ -627,8 +628,8 @@ public sealed class HirBinderTests
     public void ARejectingMatchsSuccessBinder_IsInTheScopeOfItsArm()
     {
         var bound = BindParsed(RejectingMatch);
-        var score = bound.Syntax.Declarations.OfType<FunctionDecl>().Single(function => function.Name == "Score");
-        var sum = Nodes(score.Body!).OfType<BinaryExpr>().Single();
+        var score = bound.Syntax.Declarations.OfType<FunctionDeclarationSyntax>().Single(function => function.Name == "Score");
+        var sum = Nodes(score.Body!).OfType<BinaryExpressionSyntax>().Single();
 
         var scope = bound.ScopeAt(sum);
 
@@ -636,7 +637,7 @@ public sealed class HirBinderTests
         Assert.Equal("Integer", scope.Types["value"].Format());
         Assert.Equal("Integer", scope.BoundTypes["value"].Name.Format());
 
-        static IEnumerable<AstNode> Nodes(AstNode node) => AstWalk.Children(node).SelectMany(Nodes).Prepend(node);
+        static IEnumerable<SyntaxView> Nodes(SyntaxView node) => SyntaxWalk.Children(node).SelectMany(Nodes).Prepend(node);
     }
 
     [Fact]
@@ -662,7 +663,7 @@ public sealed class HirBinderTests
     {
         var forall = Declaration<BoundFunctionDecl>(BindParsed(Decorated), "Size").Forall.Single();
         var binding = forall.Bindings.Single();
-        Assert.Null(binding.Written.Type);
+        Assert.Null(((ForallBindingSyntax)SyntaxView.Of(binding.Syntax)!).Type);
         Assert.Equal(("t", "String", "String", false),
             (binding.Name, binding.Declared?.Format(), binding.Type?.Name.Format(), binding.UsedAtTwoTypes));
     }
@@ -672,7 +673,7 @@ public sealed class HirBinderTests
     {
         var size = Declaration<BoundFunctionDecl>(BindParsed(Decorated), "Size");
         var match = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(size)));
-        Assert.Equal("ParseError", match.Handled?.Errors.Name);
+        Assert.Equal("ParseError", match.Handled?.Errors.Head);
         Assert.Equal(["Empty"], match.Handled!.Kinds);
         Assert.Equal("Result<Integer, ParseError>", HirBinder.Unwrap(match.Subject).Type?.Name.Format());
         Assert.Equal("ParseError", match.Arms[0].Pattern.Type?.Name.Format());
@@ -742,19 +743,19 @@ public sealed class HirBinderTests
         var module = BindParsed(source);
 
         var receiverMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "FromReceiver"))));
-        Assert.Equal("ParseError", receiverMatch.Handled?.Errors.Name);
+        Assert.Equal("ParseError", receiverMatch.Handled?.Errors.Head);
         Assert.Equal(["Empty"], receiverMatch.Handled!.Kinds);
         Assert.Equal("Result<Integer, ParseError>", HirBinder.Unwrap(receiverMatch.Subject).Type?.Name.Format());
         Assert.Equal("ParseError", receiverMatch.Arms[0].Pattern.Type?.Name.Format());
 
         var aliasMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "FromAlias"))));
-        Assert.Equal("NumError", aliasMatch.Handled?.Errors.Name);
+        Assert.Equal("NumError", aliasMatch.Handled?.Errors.Head);
         Assert.Equal(["NotPositive"], aliasMatch.Handled!.Kinds);
         Assert.Equal("Result<PositiveInt, NumError>", HirBinder.Unwrap(aliasMatch.Subject).Type?.Name.Format());
         Assert.Equal("NumError", aliasMatch.Arms[0].Pattern.Type?.Name.Format());
 
         var temporalMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "FromTemporal"))));
-        Assert.Equal("DaylightSavingFault", temporalMatch.Handled?.Errors.Name);
+        Assert.Equal("DaylightSavingFault", temporalMatch.Handled?.Errors.Head);
         Assert.Contains("AmbiguousByDaylightSaving", temporalMatch.Handled!.Kinds);
         Assert.Contains("SkippedByDaylightSaving", temporalMatch.Handled!.Kinds);
         Assert.Equal("DaylightSavingFault", temporalMatch.Arms[0].Pattern.Type?.Name.Format());
@@ -1085,8 +1086,8 @@ public sealed class HirBinderTests
         Assert.Equal("Go_0", desk.NameOf(go));
     }
 
-    private static IEnumerable<AstNode> Descendants(AstNode node) =>
-        AstWalk.Children(node).SelectMany(Descendants).Prepend(node);
+    private static IEnumerable<SyntaxView> Descendants(SyntaxView node) =>
+        SyntaxWalk.Children(node).SelectMany(Descendants).Prepend(node);
 
     private static string Dump(BoundModule module) =>
         string.Join("\n", module.AllNodes().Select(node =>

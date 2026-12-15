@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -52,7 +54,7 @@ public static class RejectionRowAnalyzer
         var scopeModules = analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [module];
         var names = RejectionScope.For(module, scopeModules);
         var slots = NumericNarrowingAnalyzer.VisibleAliases.For(module, scopeModules);
-        var helps = new Lazy<IReadOnlyDictionary<AstNode, string>>(
+        var helps = new Lazy<IReadOnlyDictionary<SyntaxNode, string>>(
             () => VariantConstructionAnalyzer.Helps(module, scopeModules));
 
         foreach (var row in Rows(hir, scopeModules, names, analysis))
@@ -275,7 +277,7 @@ public static class RejectionRowAnalyzer
     }
 
     private static IEnumerable<Diagnostic> NamedPayloadDiagnostics(
-        RejectionTarget target, string owner, UnionVariant member, NumericNarrowingAnalyzer.VisibleAliases slots)
+        RejectionTarget target, string owner, VariantCase member, NumericNarrowingAnalyzer.VisibleAliases slots)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var assignment in target.Form.NamedPayload ?? [])
@@ -306,8 +308,11 @@ public static class RejectionRowAnalyzer
             if (!seen.Add(name))
                 continue;
 
+            if (assignment.Value is not { } assignedValue)
+                continue;
+
             foreach (var diagnostic in SlotDiagnostics(
-                assignment.Value, field, owner, member.Name, slots))
+                assignedValue, field, owner, member.Name, slots))
             {
                 yield return diagnostic;
             }
@@ -315,13 +320,9 @@ public static class RejectionRowAnalyzer
     }
 
     private static IEnumerable<Diagnostic> SlotDiagnostics(
-        AstNode value, FieldDecl field, string owner, string member, NumericNarrowingAnalyzer.VisibleAliases aliases) =>
-        SlotDiagnostics(new UnboundHir(null).Expression(value), field, owner, member, aliases);
-
-    private static IEnumerable<Diagnostic> SlotDiagnostics(
-        BoundExpr value, FieldDecl field, string owner, string member, NumericNarrowingAnalyzer.VisibleAliases aliases)
+        SyntaxView value, VariantField field, string owner, string member, NumericNarrowingAnalyzer.VisibleAliases aliases)
     {
-        var slot = field.Type.Name;
+        var slot = field.Type.Head;
         if (!NumericNarrowingAnalyzer.IsTheBuiltInItself(slot, aliases)
             || !NumericNarrowingAnalyzer.IsConstant(value)
             || NumericNarrowingAnalyzer.ConstantSpellsSlot(value, slot))
@@ -345,15 +346,22 @@ public static class RejectionRowAnalyzer
             value.Location);
     }
 
-    private static string? WrittenClass(BoundExpr value) => HirBinder.Unwrap(value) switch
+    private static string? WrittenClass(SyntaxView value) => UnwrapParens(value) switch
     {
-        BoundUnary { Operator: "-" } negated => WrittenClass(negated.Operand),
-        BoundLiteral { Kind: LiteralKind.String } => "String",
-        BoundLiteral { Kind: LiteralKind.Boolean } => "Boolean",
-        BoundLiteral { Kind: LiteralKind.Integer } => "Integer",
-        BoundLiteral { Kind: LiteralKind.Decimal } => "Decimal",
+        UnaryExpressionSyntax { Operator: "-", Operand: { } operand } => WrittenClass(operand),
+        LiteralExpressionSyntax { LiteralKind: LiteralKind.String } => "String",
+        LiteralExpressionSyntax { LiteralKind: LiteralKind.Boolean } => "Boolean",
+        LiteralExpressionSyntax { LiteralKind: LiteralKind.Integer } => "Integer",
+        LiteralExpressionSyntax { LiteralKind: LiteralKind.Decimal } => "Decimal",
         _ => null,
     };
+
+    private static SyntaxView UnwrapParens(SyntaxView view)
+    {
+        while (view is ParenthesizedExpressionSyntax { Expression: { } inner })
+            view = inner;
+        return view;
+    }
 
     private static bool HasRejectionRows(BoundModule hir)
     {
@@ -482,14 +490,15 @@ public static class RejectionRowAnalyzer
         {
             foreach (var declaration in analysis.AliasDeclarationsOf(baseType))
             {
-                var current = (TypeAliasDecl)declaration.Declaration;
+                var current = (TypeAliasDeclarationSyntax)declaration.Declaration;
                 var ownerScope = ReferenceEquals(declaration.Module, analysis.Module)
                     ? names
                     : RejectionScope.For(declaration.Module, scopeModules);
                 foreach (var check in current.Checks)
-                    kinds.Add(AliasRejectionKinds.CheckIdentity(
-                            check.RejectsExpr, declaration.Module.Name, current.Name, ownerScope)
-                        ?? TransitionGraph.ResolveVariantName(check.RejectsExpr));
+                    if (check.RejectsExpr is { } rejectsExpr)
+                        kinds.Add(AliasRejectionKinds.CheckIdentity(
+                                rejectsExpr, declaration.Module.Name, current.Name ?? "", ownerScope)
+                            ?? TransitionGraph.ResolveVariantName(rejectsExpr));
             }
         }
         return kinds;

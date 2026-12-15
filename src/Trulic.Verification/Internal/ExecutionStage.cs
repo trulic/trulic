@@ -13,6 +13,7 @@ using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification.Internal;
@@ -325,9 +326,13 @@ internal sealed class ExecutionStage : IDisposable
                 while (queue.Count > 0)
                 {
                     var cur = queue.Dequeue();
-                    foreach (var imp in baselineModules[cur].Imports)
+                    if (baselineModules[cur].SyntaxTree is not { } curTree
+                        || ModuleSyntax.Of(curTree) is not { } curSyntax)
+                        continue;
+                    foreach (var imp in curSyntax.Imports)
                     {
-                        if (indexByName.TryGetValue(imp.ModulePath, out var depIdx) && forwardSet.Add(depIdx))
+                        if (imp.ModulePath is { } importPath
+                            && indexByName.TryGetValue(importPath, out var depIdx) && forwardSet.Add(depIdx))
                             queue.Enqueue(depIdx);
                     }
                 }
@@ -408,7 +413,9 @@ internal sealed class ExecutionStage : IDisposable
                             for (var f = frozen.Count - 1; f >= 0; f--)
                             {
                                 var idx = frozen[f];
-                                if (baselineModules[idx].Imports.Any(imp => mutableSet.Contains(imp.ModulePath)))
+                                if (baselineModules[idx].SyntaxTree is { } frozenTree
+                                    && ModuleSyntax.Of(frozenTree) is { } frozenSyntax
+                                    && frozenSyntax.Imports.Any(imp => imp.ModulePath is { } path && mutableSet.Contains(path)))
                                 {
                                     mutableSet.Add(baselineModules[idx].Name);
                                     mutable.Add(idx);

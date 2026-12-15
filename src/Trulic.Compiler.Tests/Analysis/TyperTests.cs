@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -29,17 +30,17 @@ public class TyperTests
         return (result.Analyses.For(module).Facts, module);
     }
 
-    private static IEnumerable<AstNode> Nodes(ModuleDecl module)
+    private static IEnumerable<SyntaxView> Nodes(ModuleDecl module)
     {
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
             foreach (var node in Descendants(root.Node))
                 yield return node;
     }
 
-    private static IEnumerable<AstNode> Descendants(AstNode node)
+    private static IEnumerable<SyntaxView> Descendants(SyntaxView node)
     {
         yield return node;
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in SyntaxWalk.Children(node))
             foreach (var descendant in Descendants(child))
                 yield return descendant;
     }
@@ -89,7 +90,7 @@ public class TyperTests
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var (typed, module) = Table(result, "Test.Events");
-        var enabled = Nodes(module).OfType<MemberAccessExpr>().Single(m => m.MemberName == "Enabled");
+        var enabled = Nodes(module).OfType<MemberAccessExpressionSyntax>().Single(m => m.MemberName == "Enabled");
         Assert.Equal("Flag", Name(typed.TypeOf(enabled)));
     }
 
@@ -131,9 +132,9 @@ public class TyperTests
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var (typed, module) = Table(result, "App.Q");
-        var example = Nodes(module).OfType<QualifiedIdentifierExpr>().Single(q => q.Parts[^1] == "Ex");
+        var example = Nodes(module).OfType<QualifiedNameExpressionSyntax>().Single(q => q.Parts[^1] == "Ex");
         Assert.Equal(new BoundTypeIdentity.Declared("Lib.Items", "Item"), typed.TypeOf(example)!.Identity);
-        var callee = Nodes(module).OfType<QualifiedIdentifierExpr>().Single(q => q.Parts[^1] == "LibTotal");
+        var callee = Nodes(module).OfType<QualifiedNameExpressionSyntax>().Single(q => q.Parts[^1] == "LibTotal");
         Assert.Equal(new Symbol.Declaration("Lib.Items", "LibTotal"), typed.SymbolOf(callee));
     }
 
@@ -155,7 +156,7 @@ public class TyperTests
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
         var (typed, module) = Table(result, "Test.Join");
-        var let = Nodes(module).OfType<LetStatement>().Single();
+        var let = Nodes(module).OfType<LetStatementSyntax>().Single();
         Assert.Equal(joined, Name(typed.TypeOf(let)));
     }
 
@@ -186,15 +187,15 @@ public class TyperTests
             """;
         var unimported = Analyze(Library, Consumer.Replace("@IMPORT@", "", StringComparison.Ordinal));
         var (typed, module) = Table(unimported, "Test.Consumer");
-        var call = Nodes(module).OfType<CallExpr>().Single();
-        Assert.Null(typed.SymbolOf(call.Target));
+        var call = Nodes(module).OfType<CallExpressionSyntax>().Single();
+        Assert.Null(typed.SymbolOf(call.Target!));
         Assert.Null(typed.TypeOf(call));
         Assert.Contains(unimported.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && d.Location.Line == 6);
 
         var imported = Analyze(Library, Consumer.Replace("@IMPORT@", "\nimport Test.Library", StringComparison.Ordinal));
         (typed, module) = Table(imported, "Test.Consumer");
-        call = Nodes(module).OfType<CallExpr>().Single();
-        Assert.Equal(new Symbol.Declaration("Test.Library", "Twice"), typed.SymbolOf(call.Target));
+        call = Nodes(module).OfType<CallExpressionSyntax>().Single();
+        Assert.Equal(new Symbol.Declaration("Test.Library", "Twice"), typed.SymbolOf(call.Target!));
         Assert.Equal("Integer", Name(typed.TypeOf(call)));
         Assert.DoesNotContain(imported.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
@@ -224,8 +225,8 @@ public class TyperTests
             }
             """);
         var (typed, module) = Table(result, "Test.Subject");
-        var subject = Nodes(module).Single(node => node is CallExpr { Target: ItExpr } || (node is ItExpr && !Nodes(module).Any(
-            parent => parent is CallExpr { Target: var target } && ReferenceEquals(target, node))));
+        var subject = Nodes(module).Single(node => node is CallExpressionSyntax { Target: ItExpressionSyntax } || (node is ItExpressionSyntax && !Nodes(module).Any(
+            parent => parent is CallExpressionSyntax { Target: var target } && ReferenceEquals(target, node))));
         Assert.Equal(type, Name(typed.TypeOf(subject)));
     }
 
@@ -353,7 +354,7 @@ public class TyperTests
             }
             """);
         var (typed, module) = Table(result, "Test.Fold");
-        var seed = Nodes(module).OfType<ListExpr>().Single(list => list.Elements.Count == 0);
+        var seed = Nodes(module).OfType<ListExpressionSyntax>().Single(list => list.Elements.Count == 0);
         Assert.Equal("List<Integer>", Name(typed.TypeOf(seed)));
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
     }
@@ -374,8 +375,8 @@ public class TyperTests
             }
             """);
         var (typed, module) = Table(result, "Test.Fold");
-        var fold = Nodes(module).OfType<CallExpr>().Single(call => call.Arguments.Count == 2);
-        var step = Assert.IsType<LambdaExpr>(fold.Arguments[1]);
+        var fold = Nodes(module).OfType<CallExpressionSyntax>().Single(call => call.Arguments.Count == 2);
+        var step = Assert.IsType<LambdaExpressionSyntax>(fold.Arguments[1]);
         Assert.Equal(expected, Name(typed.TypeOf(fold)));
         Assert.True(typed.TryGetLambdaParameter(step, out var accumulator));
         Assert.Equal(expected, Name(accumulator));
@@ -394,7 +395,7 @@ public class TyperTests
             }
             """);
         var (typed, module) = Table(result, "Test.Fold");
-        var fold = Nodes(module).OfType<CallExpr>().Single(call => call.Arguments.Count == 2);
+        var fold = Nodes(module).OfType<CallExpressionSyntax>().Single(call => call.Arguments.Count == 2);
         Assert.Equal("Integer", Name(typed.TypeOf(fold)));
     }
 
@@ -614,8 +615,8 @@ public class TyperTests
             }
             """);
         var typed = ModuleAnalysis.Build(module, [module]).Facts;
-        var bump = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Bump");
-        var call = ((LetStatement)bump.Body!.Statements[0]).Value;
+        var bump = module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "Bump");
+        var call = ((LetStatementSyntax)bump.Body!.Statements[0]).Value!;
 
         Assert.Equal("Integer", typed.TypeOf(call)?.Name.Head);
     }
@@ -639,10 +640,10 @@ public class TyperTests
             }
             """);
         var typed = ModuleAnalysis.Build(module, [module]).Facts;
-        var body = module.Declarations.OfType<FunctionDecl>().Single().Body!;
-        var equality = (BinaryExpr)((ReturnStatement)body.Statements[0]).Value!;
+        var body = module.Declarations.OfType<FunctionDeclarationSyntax>().Single().Body!;
+        var equality = (BinaryExpressionSyntax)((ReturnStatementSyntax)body.Statements[0]).Value!;
 
-        Assert.Equal(join, typed.TypeOf(equality.Left)?.Name.Head);
+        Assert.Equal(join, typed.TypeOf(equality.Left!)?.Name.Head);
         Assert.Equal(refused, SemanticAnalyzer.Analyze([module]).Diagnostics
             .Any(d => d.Code == DiagnosticCodes.AliasBaseComparison));
     }
@@ -673,8 +674,8 @@ public class TyperTests
             }
             """);
         var typed = ModuleAnalysis.Build(module, [module]).Facts;
-        var fact = module.Declarations.OfType<ShapeDecl>().Single().Transitions!.Handles.Single().Facts.Single();
-        var value = fact.Arrows.Single().WithUpdates.Single().Value;
+        var fact = module.Declarations.OfType<ShapeDeclarationSyntax>().Single().Transitions!.Handles.Single().Facts.Single();
+        var value = fact.Arrows.Single().WithUpdates.Single().Value!;
 
         Assert.Equal(type, typed.TypeOf(value)?.Name.Head);
         Assert.Equal(element, Assert.Single(typed.TypeOf(value)!.TypeArguments).Name.Head);
@@ -714,7 +715,7 @@ public class TyperTests
             }
             """);
         var (typed, module) = Table(result, "Test.Door");
-        var row = module.Declarations.OfType<ShapeDecl>().Single().Transitions!.VerifyBlocks[0].Assertions[0];
+        var row = module.Declarations.OfType<ShapeDeclarationSyntax>().Single().Transitions!.VerifyBlocks[0].Assertions[0];
         var type = typed.TypeOf(row.Inputs[0]);
 
         Assert.Equal("Door", type?.Name.Head);
@@ -757,8 +758,8 @@ public class TyperTests
             """;
         var result = Analyze(source);
         var (typed, module) = Table(result, "Test.Door");
-        var row = module.Declarations.OfType<ShapeDecl>().Single().Transitions!.VerifyBlocks[0].Assertions[0];
-        var target = row.TransitionHead()!.Target;
+        var row = module.Declarations.OfType<ShapeDeclarationSyntax>().Single().Transitions!.VerifyBlocks[0].Assertions[0];
+        var target = row.TransitionHead()!.Target!;
 
         if (error is null)
         {
@@ -859,9 +860,9 @@ public class TyperTests
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
         var (typed, module) = Table(result, "Test.Lists");
-        var equality = Nodes(module).OfType<BinaryExpr>().Single(b => b.Operator == "==" && b.Left is not IdentifierExpr);
-        Assert.Equal(joined, Name(typed.TypeOf(equality.Left)));
-        Assert.Equal(joined, Name(typed.TypeOf(equality.Right)));
+        var equality = Nodes(module).OfType<BinaryExpressionSyntax>().Single(b => b.Operator == "==" && b.Left is not NameExpressionSyntax);
+        Assert.Equal(joined, Name(typed.TypeOf(equality.Left!)));
+        Assert.Equal(joined, Name(typed.TypeOf(equality.Right!)));
     }
 
     [Fact]
@@ -890,7 +891,7 @@ public class TyperTests
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
         var (typed, module) = Table(result, "Test.Nested");
-        var inner = Nodes(module).OfType<IfExpr>().Single(i => i.Condition is IdentifierExpr { Name: "q" });
+        var inner = Nodes(module).OfType<IfExpressionSyntax>().Single(i => i.Condition is NameExpressionSyntax { Name: "q" });
         Assert.Equal("Totalled", Name(typed.TypeOf(inner)));
     }
 
@@ -933,7 +934,7 @@ public class TyperTests
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
         var (typed, module) = Table(result, "Test.Alias");
-        var reads = Nodes(module).OfType<MemberAccessExpr>().Where(m => m.MemberName == "Value").ToList();
+        var reads = Nodes(module).OfType<MemberAccessExpressionSyntax>().Where(m => m.MemberName == "Value").ToList();
         Assert.Equal(["Integer", "Quantity"], reads.Select(read => Name(typed.TypeOf(read))));
     }
 
@@ -962,7 +963,7 @@ public class TyperTests
         Assert.DoesNotContain(result.Diagnostics, d =>
             d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
         var (typed, module) = Table(result, "Test.Member");
-        var binder = Nodes(module).OfType<FieldAssignment>().Single().Value;
+        var binder = Nodes(module).OfType<FieldAssignmentSyntax>().Single().Value!;
         Assert.Equal(bound, Name(typed.TypeOf(binder)));
     }
 
@@ -1013,7 +1014,7 @@ public class TyperTests
         Assert.DoesNotContain(result.Diagnostics, d =>
             d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
         var (typed, module) = Table(result, "Test.Member");
-        var pattern = Nodes(module).OfType<ConstructExpr>().Single();
+        var pattern = Nodes(module).OfType<RecordPatternSyntax>().Single();
         Assert.Equal("Uuid", Name(typed.TypeOf(pattern)));
     }
 
@@ -1034,7 +1035,7 @@ public class TyperTests
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var (typed, module) = Table(result, "Test.Member");
-        var read = Nodes(module).OfType<MemberAccessExpr>().Single(m => m.MemberName == "Length");
+        var read = Nodes(module).OfType<MemberAccessExpressionSyntax>().Single(m => m.MemberName == "Length");
         Assert.Equal("Integer", Name(typed.TypeOf(read)));
     }
 
@@ -1058,7 +1059,7 @@ public class TyperTests
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var (typed, module) = Table(result, "Test.Member");
-        var binder = Nodes(module).OfType<IdentifierExpr>().First(i => i.Name == "x");
+        var binder = Nodes(module).OfType<NamePatternSyntax>().First(i => i.Name == "x");
         Assert.Equal("Integer", Name(typed.TypeOf(binder)));
     }
 
@@ -1445,7 +1446,7 @@ public class TyperTests
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error
             && d.Code != DiagnosticCodes.MissingHappyPathVerification);
         var (typed, module) = Table(result, "Test.Path");
-        var binder = Nodes(module).OfType<IdentifierExpr>().First(id => id.Name == "a");
+        var binder = Nodes(module).OfType<NamePatternSyntax>().First(id => id.Name == "a");
         Assert.Equal("Decimal", Name(typed.TypeOf(binder)));
     }
 
@@ -1481,7 +1482,7 @@ public class TyperTests
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
         var (typed, module) = Table(result, "Consumer.GenArg");
-        var read = Nodes(module).OfType<QualifiedIdentifierExpr>().Single(q => q.Parts.Count == 3);
+        var read = Nodes(module).OfType<QualifiedNameExpressionSyntax>().Single(q => q.Parts.Count == 3);
         Assert.Equal("Integer", Name(typed.TypeOf(read)));
     }
 
@@ -1509,7 +1510,7 @@ public class TyperTests
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
         var (typed, module) = Table(result, "Test.Statements");
-        var outer = Nodes(module).OfType<MatchExpr>().First();
+        var outer = Nodes(module).OfType<MatchExpressionSyntax>().First();
         Assert.Equal("Unit", Name(typed.TypeOf(outer)));
     }
 
@@ -1598,7 +1599,7 @@ public class TyperTests
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var (typed, module) = Table(result, "Test.Zone");
-        var let = Nodes(module).OfType<LetStatement>().Single();
+        var let = Nodes(module).OfType<LetStatementSyntax>().Single();
         Assert.Equal("Instant", Name(typed.TypeOf(let)));
     }
 
@@ -1629,13 +1630,13 @@ public class TyperTests
         else
             Assert.Equal(hole, Assert.Single(errors).Message);
         var (typed, module) = Table(result, "Test.Shift");
-        var plus = Nodes(module).OfType<BinaryExpr>().Single(binary => binary.Operator == "+");
+        var plus = Nodes(module).OfType<BinaryExpressionSyntax>().Single(binary => binary.Operator == "+");
         Assert.Equal(type, Name(typed.TypeOf(plus)));
     }
 
     /// <summary>
     /// A subject application's arguments fill the slots a row's inputs fill
-    /// (<see cref="HirTyping.PositionalRowSlot(FunctionDecl, int)"/>): the
+    /// (<see cref="HirTyping.PositionalRowSlot(FunctionDeclarationSyntax, int)"/>): the
     /// parameter, then each capability in <c>using</c> order. A text there is
     /// the capability's value, an <c>Instant</c> and a <c>Uuid</c>; past the
     /// capabilities there is no slot.
@@ -1657,7 +1658,7 @@ public class TyperTests
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var (typed, module) = Table(result, "Test.Stamp");
-        var application = Nodes(module).OfType<CallExpr>().Single(call => call.Target is ItExpr);
+        var application = Nodes(module).OfType<CallExpressionSyntax>().Single(call => call.Target is ItExpressionSyntax);
         Assert.Equal(
             ["Integer", "Instant", "Uuid"],
             application.Arguments.Select(argument => Name(typed.SlotAt(argument))));
@@ -1698,9 +1699,9 @@ public class TyperTests
             """);
         Assert.DoesNotContain(ok.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var (typed, module) = Table(ok, "Probe");
-        var reduce = Nodes(module).OfType<CallExpr>().Single(call => call.Target is MemberAccessExpr { MemberName: "reduce" });
-        var outer = Assert.IsType<LambdaExpr>(reduce.Arguments[0]);
-        var inner = Assert.IsType<LambdaExpr>(outer.Body);
+        var reduce = Nodes(module).OfType<CallExpressionSyntax>().Single(call => call.Target is MemberAccessExpressionSyntax { MemberName: "reduce" });
+        var outer = Assert.IsType<LambdaExpressionSyntax>(reduce.Arguments[0]);
+        var inner = Assert.IsType<LambdaExpressionSyntax>(outer.Body);
         Assert.True(typed.TryGetLambdaParameter(outer, out var aType));
         Assert.True(typed.TryGetLambdaParameter(inner, out var bType));
         Assert.Equal("List<Pair<Integer>>", Name(aType));
@@ -1727,9 +1728,9 @@ public class TyperTests
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var (typed, module) = Table(result, "ReviewFoldResidual");
-        var fold = Nodes(module).OfType<CallExpr>().Single(call => call.Target is MemberAccessExpr { MemberName: "fold" });
-        var outer = Assert.IsType<LambdaExpr>(fold.Arguments[1]);
-        var inner = Assert.IsType<LambdaExpr>(outer.Body);
+        var fold = Nodes(module).OfType<CallExpressionSyntax>().Single(call => call.Target is MemberAccessExpressionSyntax { MemberName: "fold" });
+        var outer = Assert.IsType<LambdaExpressionSyntax>(fold.Arguments[1]);
+        var inner = Assert.IsType<LambdaExpressionSyntax>(outer.Body);
         Assert.True(typed.TryGetLambdaParameter(outer, out var accType));
         Assert.True(typed.TryGetLambdaParameter(inner, out var elemType));
         Assert.Equal("Integer", Name(accType));

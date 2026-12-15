@@ -1,11 +1,9 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Syntax.Views;
 
 /// <summary><c>transitions on Field { … }</c> in a shape or an entity, or <c>transitions { … }</c> in a
-/// union or over the whole record. The Ast record is <see cref="TransitionsBlock"/>; its fields that a
-/// later pass sets (<see cref="TransitionsBlock.Decorated"/>, the lent error union) have no syntax.</summary>
+/// union or over the whole record.</summary>
 public sealed class TransitionsBlockSyntax : SyntaxView
 {
     private IReadOnlyList<string>? _capabilities;
@@ -109,8 +107,7 @@ public sealed class TransitionsBlockSyntax : SyntaxView
     }
 }
 
-/// <summary><c>Name(params): From =&gt; To</c> or <c>Name { arrows }</c>. The Ast record is
-/// <see cref="TransitionEntry"/>.</summary>
+/// <summary><c>Name(params): From =&gt; To</c> or <c>Name { arrows }</c>.</summary>
 public sealed class TransitionSyntax : SyntaxView
 {
     private IReadOnlyList<ParameterSyntax>? _params;
@@ -147,16 +144,14 @@ public sealed class TransitionSyntax : SyntaxView
     public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
 }
 
-/// <summary><c>Head: From =&gt; To</c> or <c>Head { arrows }</c> in a fact group. The Ast record is
-/// <see cref="TransitionEntry"/>; its <see cref="TransitionEntry.Name"/> is the state that
-/// <see cref="HeadPattern"/> names.</summary>
+/// <summary><c>Head: From =&gt; To</c> or <c>Head { arrows }</c> in a fact group.</summary>
 public sealed class FactSyntax : SyntaxView
 {
     private IReadOnlyList<TransitionArrowSyntax>? _arrows;
 
     internal FactSyntax(SyntaxNode node) : base(node) { }
 
-    /// <summary>The state that <see cref="HeadPattern"/> names, matching <see cref="TransitionEntry.Name"/>.</summary>
+    /// <summary>The state that <see cref="HeadPattern"/> names.</summary>
     public string? Name => TransitionArrowSyntax.StateNameOf(HeadPattern);
 
     /// <summary>The head pattern as written, such as <c>Captured</c> or <c>Captured c</c>.</summary>
@@ -172,7 +167,7 @@ public sealed class FactSyntax : SyntaxView
     public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
 }
 
-/// <summary><c>Head { facts }</c> in a transitions block. The Ast record is <see cref="HandlesGroup"/>.</summary>
+/// <summary><c>Head { facts }</c> in a transitions block.</summary>
 public sealed class FactGroupSyntax : SyntaxView
 {
     private IReadOnlyList<FactSyntax>? _facts;
@@ -185,9 +180,7 @@ public sealed class FactGroupSyntax : SyntaxView
 }
 
 /// <summary><c>From =&gt; To when guard</c> with its checks, updates and references, or the clauses of a
-/// clauses-only transition. The Ast record is <see cref="TransitionArrow"/>. The view gives the sources as
-/// written patterns; the Ast's <see cref="TransitionArrow.SourceVariants"/> are the states they name, and
-/// its <see cref="TransitionArrow.SourcePatterns"/> are kept only when a source binds.</summary>
+/// clauses-only transition.</summary>
 public sealed class TransitionArrowSyntax : SyntaxView
 {
     private IReadOnlyList<SyntaxView>? _sources;
@@ -204,7 +197,7 @@ public sealed class TransitionArrowSyntax : SyntaxView
             ? ListItems(list)
             : [.. BeforeArrow.Where(n => SyntaxViews.IsValue(n.Kind)).Select(Unwrapped).OfType<SyntaxView>()];
 
-    /// <summary>The state names of <see cref="Sources"/>, matching <see cref="TransitionArrow.SourceVariants"/>.</summary>
+    /// <summary>The state names of <see cref="Sources"/>.</summary>
     public IReadOnlyList<string> SourceVariants
     {
         get
@@ -286,9 +279,7 @@ public sealed class TransitionArrowSyntax : SyntaxView
         Node.Children.TakeWhile(c => c is not SyntaxToken { Kind: TokenKind.Arrow }).OfType<SyntaxNode>();
 }
 
-/// <summary><c>never From =&gt; To because "reason"</c>. The Ast record is
-/// <see cref="NeverTransitionEntry"/>; for the last claim of a retired <c>forbidden { … }</c> block, the
-/// Ast ends the claim at the <c>}</c> of the block.</summary>
+/// <summary><c>never From =&gt; To because "reason"</c>.</summary>
 public sealed class NeverClaimSyntax : SyntaxView
 {
     private string[]? _sourceVariants;

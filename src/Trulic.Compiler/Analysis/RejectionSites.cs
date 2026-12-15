@@ -4,12 +4,14 @@ using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>A call of a function by <paramref name="Name"/>; <paramref name="OnReceiver"/> when the call is written on
 /// the function's first argument, such as <c>n.Risky()</c>.</summary>
-internal readonly record struct RejectionCallSite(CallExpr Call, string? Qualifier, string Name, bool OnReceiver = false);
+internal readonly record struct RejectionCallSite(CallExpressionSyntax Call, string? Qualifier, string Name, bool OnReceiver = false);
 
 public enum NoHandlingForm
 {
@@ -22,46 +24,49 @@ public enum NoHandlingForm
 
 internal readonly record struct UnhandledSites(
     IReadOnlyList<RejectionCallSite> Calls,
-    IReadOnlyList<(CallExpr Call, TemporalMembers.Member Member)> Conversions);
+    IReadOnlyList<(CallExpressionSyntax Call, TemporalMembers.Member Member)> Conversions);
 
 internal static class RejectionSites
 {
-    public static IEnumerable<AstNode> HeadsOf(FunctionDecl function) =>
-        function.Checks.Select(c => c.RejectsExpr)
-            .Concat(function.Body is null ? [] : FindRejectStatements(function.Body).Select(r => r.Error));
+    public static IEnumerable<SyntaxView> HeadsOf(FunctionDeclarationSyntax function) =>
+        function.Checks.Select(c => c.RejectsExpr).OfType<SyntaxView>()
+            .Concat(function.Body is null ? [] : FindRejectStatements(function.Body).Select(r => r.Error).OfType<SyntaxView>());
 
-    public static IEnumerable<AstNode> CallRootsOf(FunctionDecl function) =>
-        function.Checks.Select(c => c.RejectsExpr)
-            .Concat(function.Body is null ? [] : new AstNode[] { function.Body });
+    public static IEnumerable<SyntaxView> CallRootsOf(FunctionDeclarationSyntax function) =>
+        function.Checks.Select(c => c.RejectsExpr).OfType<SyntaxView>()
+            .Concat(function.Body is null ? [] : new SyntaxView[] { function.Body });
 
     public static UnhandledSites UnhandledInFunction(
-        FunctionDecl function, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, ModuleAnalysis? analysis)
+        FunctionDeclarationSyntax function, IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> conversions, ModuleAnalysis? analysis)
     {
         var roots = CallRootsOf(function);
         var sites = roots.Select(root => Unhandled(root, conversions, analysis)).ToList();
         return new UnhandledSites(sites.SelectMany(s => s.Calls).ToList(), sites.SelectMany(s => s.Conversions).ToList());
     }
 
-    public static IEnumerable<RejectStatement> FindRejectStatements(AstNode node)
+    public static IEnumerable<RejectStatementSyntax> FindRejectStatements(SyntaxView node)
     {
-        if (node is RejectStatement reject)
+        if (node is RejectStatementSyntax reject)
             yield return reject;
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in SyntaxWalk.Children(node))
             foreach (var nested in FindRejectStatements(child))
                 yield return nested;
     }
 
-    public static IEnumerable<CallExpr> FindMatchSubjectCallSites(AstNode node, ModuleAnalysis? analysis)
+    public static IEnumerable<RejectStatementSyntax> FindRejectStatements(SyntaxNode node) =>
+        SyntaxView.Of(node) is { } view ? FindRejectStatements(view) : [];
+
+    public static IEnumerable<CallExpressionSyntax> FindMatchSubjectCallSites(SyntaxView node, ModuleAnalysis? analysis)
     {
-        if (node is MatchExpr { Subject: CallExpr subjectCall } match && analysis?.HandlingOf(match) is not null)
+        if (node is MatchExpressionSyntax { Subject: CallExpressionSyntax subjectCall } match && analysis?.HandlingOf(match) is not null)
             yield return subjectCall;
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in SyntaxWalk.Children(node))
             foreach (var site in FindMatchSubjectCallSites(child, analysis))
                 yield return site;
     }
 
     public static UnhandledSites Unhandled(
-        AstNode? root, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, ModuleAnalysis? analysis)
+        SyntaxView? root, IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> conversions, ModuleAnalysis? analysis)
     {
         if (root is null) return new UnhandledSites([], []);
         var handled = NewCallSiteSet();
@@ -72,21 +77,28 @@ internal static class RejectionSites
             TemporalRejectionSites.Under(root, conversions).Where(site => !handled.Contains(site.Call)).ToList());
     }
 
+    public static UnhandledSites Unhandled(
+        SyntaxNode? root, IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> conversions, ModuleAnalysis? analysis) =>
+        Unhandled(SyntaxView.Of(root), conversions, analysis);
+
     /// <summary>The calls under <paramref name="node"/> that can reject: each call of a function by name, and each
     /// receiver call the typing of <paramref name="analysis"/> resolves to a declared function.</summary>
-    public static IEnumerable<RejectionCallSite> FindCallSites(AstNode node, ModuleAnalysis? analysis)
+    public static IEnumerable<RejectionCallSite> FindCallSites(SyntaxView node, ModuleAnalysis? analysis)
     {
-        if (node is CallExpr call && CallSiteOf(call, analysis) is { } site)
+        if (node is CallExpressionSyntax call && CallSiteOf(call, analysis) is { } site)
             yield return site;
 
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in SyntaxWalk.Children(node))
             foreach (var found in FindCallSites(child, analysis))
                 yield return found;
     }
 
+    public static IEnumerable<RejectionCallSite> FindCallSites(SyntaxNode node, ModuleAnalysis? analysis) =>
+        SyntaxView.Of(node) is { } view ? FindCallSites(view, analysis) : [];
+
     /// <summary>The function <paramref name="call"/> calls: for a receiver call, the function the typing of
     /// <paramref name="analysis"/> resolves; otherwise the function its spelling names.</summary>
-    public static RejectionCallSite? CallSiteOf(CallExpr call, ModuleAnalysis? analysis)
+    public static RejectionCallSite? CallSiteOf(CallExpressionSyntax call, ModuleAnalysis? analysis)
     {
         if (analysis?.ReceiverCallOf(call) is { Function: var function })
             return new RejectionCallSite(
@@ -94,15 +106,15 @@ internal static class RejectionSites
                 function.Name, OnReceiver: true);
         return call.Target switch
         {
-            IdentifierExpr id => new RejectionCallSite(call, null, id.Name),
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } qid => new RejectionCallSite(
+            NameExpressionSyntax { Name: { } name } => new RejectionCallSite(call, null, name),
+            QualifiedNameExpressionSyntax { Parts.Count: >= 2 } qid => new RejectionCallSite(
                 call, string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)), qid.Parts[qid.Parts.Count - 1]),
             _ => null,
         };
     }
 
     public static RejectionHandling? HandlingFormOf(
-        FunctionDecl callee, bool emits, VariantDomainIndex calleeScope, out VariantDomain? errors)
+        FunctionDeclarationSyntax callee, bool emits, VariantDomainIndex calleeScope, out VariantDomain? errors)
     {
         errors = null;
         if (WhyNoHandlingForm(callee, calleeScope) is not null)
@@ -111,9 +123,9 @@ internal static class RejectionSites
         var rejects = ExternContracts.GetEffectiveRejects(callee)!;
         return new RejectionHandling(
             ExternContracts.GetSuccessType(callee),
-            string.Equals(rejects.Name, errors.Name, StringComparison.Ordinal)
+            string.Equals(rejects.Head, errors.Name, StringComparison.Ordinal)
                 ? rejects
-                : new TypeRef(errors.Name, [], rejects.Location),
+                : WrittenType.Simple(errors.Name, rejects.Location),
             errors.DeclaringModule,
             errors.EffectiveVariants.Select(v => v.Name).ToList())
         {
@@ -121,7 +133,7 @@ internal static class RejectionSites
         };
     }
 
-    public static NoHandlingForm? WhyNoHandlingForm(FunctionDecl callee, VariantDomainIndex calleeScope)
+    public static NoHandlingForm? WhyNoHandlingForm(FunctionDeclarationSyntax callee, VariantDomainIndex calleeScope)
     {
         if (ExternContracts.GetEffectiveRejects(callee) is null)
             return NoHandlingForm.NoRejection;
@@ -136,12 +148,12 @@ internal static class RejectionSites
         _ => null,
     };
 
-    public static VariantDomain? HandledErrors(FunctionDecl callee, VariantDomainIndex calleeScope)
+    public static VariantDomain? HandledErrors(FunctionDeclarationSyntax callee, VariantDomainIndex calleeScope)
     {
         var channels = RejectionChannels.Of(callee, calleeScope);
         if (channels.HasProblem || channels.Groups.Count != 1)
             return channels.Entries.Count == 1 && channels.HasProblem
-                ? calleeScope.DomainOf(ExternContracts.GetEffectiveRejects(callee)!.Name)
+                ? calleeScope.DomainOf(ExternContracts.GetEffectiveRejects(callee)!.Head)
                 : null;
         var group = channels.Groups[0];
         return channels.Kinds.Count == group.EffectiveVariants.Count
@@ -154,28 +166,30 @@ internal static class RejectionSites
         && VariantDomains.BuiltInErrorDomains.FirstOrDefault(d =>
                string.Equals(d.Name, rejects, StringComparison.Ordinal)) is { } errors
             ? new RejectionHandling(
-                new TypeRef(member.Result, [], location), new TypeRef(rejects, [], location),
+                WrittenType.Simple(member.Result, location), WrittenType.Simple(rejects, location),
                 VariantDomains.BuiltInModule, errors.EffectiveVariants.Select(v => v.Name).ToList())
             : null;
 
     public static RejectionHandling? HandlingFormOfAlias(
-        CallExpr call,
+        CallExpressionSyntax call,
         ModuleAnalysis analysis,
         out IReadOnlyList<VariantDomain>? domains,
         Func<string?, string?>? emittedNamespaceOf = null)
     {
         domains = null;
         if (!LandingSites.IsHandledAliasCall(call, analysis)
-            || analysis.AliasCall(call.Target) is not { } plan
-            || analysis.DeclarationOf(plan.AliasType) is not { Declaration: TypeAliasDecl alias } declaration
+            || call.Target is not { } target
+            || analysis.AliasCall(target) is not { } plan
+            || analysis.DeclarationOf(plan.AliasType) is not { Declaration: TypeAliasDeclarationSyntax alias } declaration
+            || alias.Name is not { } aliasName
             || AliasRejectionKinds.HandledOwners(alias, declaration.Module, analysis) is not { } owners)
             return null;
 
         domains = owners;
-        var success = TypeRef.Simple(plan.AliasType.Name.Head, plan.AliasType.Location);
+        var success = WrittenType.Simple(plan.AliasType.Name.Head, plan.AliasType.Location);
         var parts = owners.Select(domain => new RejectionHandling(
             success,
-            TypeRef.Simple(domain.Name, call.Location),
+            WrittenType.Simple(domain.Name, call.Location),
             domain.DeclaringModule,
             domain.EffectiveVariants.Select(v => v.Name).ToList())
         {
@@ -186,13 +200,13 @@ internal static class RejectionSites
             return parts[0];
 
         var merged = new VariantDomain(
-            alias.Name, IsError: true, DistinctByName(owners.SelectMany(d => d.EffectiveVariants)))
+            aliasName, IsError: true, DistinctByName(owners.SelectMany(d => d.EffectiveVariants)))
         {
             DeclaringModule = declaration.Module.Name,
         };
         return new RejectionHandling(
             success,
-            TypeRef.Simple(alias.Name + ".CreateRejection", call.Location),
+            WrittenType.Simple(aliasName + ".CreateRejection", call.Location),
             declaration.Module.Name,
             merged.EffectiveVariants.Select(v => v.Name).ToList())
         {
@@ -215,18 +229,18 @@ internal static class RejectionSites
                     return null;
                 parts.Add(part);
             }
-            return new VariantDomain(handling.Success.Name, IsError: true, DistinctByName(parts.SelectMany(p => p.EffectiveVariants)))
+            return new VariantDomain(handling.Success.Head, IsError: true, DistinctByName(parts.SelectMany(p => p.EffectiveVariants)))
             {
                 DeclaringModule = handling.ErrorsModule,
             };
         }
         if (string.Equals(handling.ErrorsModule, VariantDomains.BuiltInModule, StringComparison.Ordinal))
             return VariantDomains.BuiltInErrorDomains.FirstOrDefault(d =>
-                string.Equals(d.Name, handling.Errors.Name, StringComparison.Ordinal));
+                string.Equals(d.Name, handling.Errors.Head, StringComparison.Ordinal));
         if (handling.ErrorsModule is not { } owner || !moduleLookup.TryGetValue(owner, out var module))
             return null;
         var index = VariantDomains.BuildIndex(module, null, moduleLookup);
-        var domain = index.DomainOf(handling.Errors.Name) ?? index.AliasRejectionsOf(handling.Errors.Name);
+        var domain = index.DomainOf(handling.Errors.Head) ?? index.AliasRejectionsOf(handling.Errors.Head);
         return domain is null || domain.EffectiveVariants.Count == handling.Kinds.Count
             ? domain
             : domain with
@@ -238,7 +252,7 @@ internal static class RejectionSites
 
     public static VariantDomain? ErrorDomainOfArm(
         RejectionHandling handling,
-        AstNode pattern,
+        SyntaxView? pattern,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
         if (handling.Owners is null)
@@ -250,53 +264,75 @@ internal static class RejectionSites
             : ErrorDomainOf(handling, moduleLookup);
     }
 
-    public static RejectionHandling? ArmOwner(RejectionHandling handling, AstNode pattern)
+    public static VariantDomain? ErrorDomainOfArm(
+        RejectionHandling handling,
+        SyntaxNode pattern,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
+        ErrorDomainOfArm(handling, SyntaxView.Of(pattern), moduleLookup);
+
+    public static RejectionHandling? ArmOwner(RejectionHandling handling, SyntaxView? pattern)
     {
         if (handling.Owners is not { } owners || MatchArmSubsumption.VariantName(pattern) is not { } variant)
             return null;
         if (QualifierOf(pattern) is { } qualifier)
             return OwnersNamed(handling, qualifier) == 1
-                ? owners.First(o => string.Equals(o.Errors.Name, qualifier, StringComparison.Ordinal))
+                ? owners.First(o => string.Equals(o.Errors.Head, qualifier, StringComparison.Ordinal))
                 : null;
         var declaring = owners.Where(o => o.Kinds.Contains(variant)).ToList();
         return declaring.Count == 1 ? declaring[0] : null;
     }
 
+    public static RejectionHandling? ArmOwner(RejectionHandling handling, SyntaxNode pattern) =>
+        ArmOwner(handling, SyntaxView.Of(pattern));
+
     private static int OwnersNamed(RejectionHandling handling, string name) =>
-        handling.Owners?.Count(o => string.Equals(o.Errors.Name, name, StringComparison.Ordinal)) ?? 0;
+        handling.Owners?.Count(o => string.Equals(o.Errors.Head, name, StringComparison.Ordinal)) ?? 0;
 
     public static IReadOnlyList<RejectionHandling> OwnersSharing(RejectionHandling handling, string variant) =>
         handling.Owners is { } owners && owners.Count(o => o.Kinds.Contains(variant)) > 1
             ? owners.Where(o => o.Kinds.Contains(variant)).ToList()
             : [];
 
-    public static string? KindKey(RejectionHandling handling, AstNode pattern)
+    public static string? KindKey(RejectionHandling handling, SyntaxView? pattern)
     {
         if (MatchArmSubsumption.VariantName(pattern) is not { } variant)
             return null;
         return OwnersSharing(handling, variant).Count > 0 && ArmOwner(handling, pattern) is { } owner
-            ? $"{owner.Errors.Name}.{variant}"
+            ? $"{owner.Errors.Head}.{variant}"
             : variant;
     }
+
+    public static string? KindKey(RejectionHandling handling, SyntaxNode pattern) =>
+        KindKey(handling, SyntaxView.Of(pattern));
 
     public static IReadOnlyList<string> KindKeys(RejectionHandling handling) =>
         handling.Owners is not { } owners
             ? handling.Kinds
             : owners.SelectMany(owner => owner.Kinds.Select(kind => OwnersSharing(handling, kind).Count > 0
-                    ? $"{owner.Errors.Name}.{kind}"
+                    ? $"{owner.Errors.Head}.{kind}"
                     : kind))
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
 
-    internal static string? QualifierOf(AstNode pattern)
+    internal static string? QualifierOf(SyntaxView? pattern)
     {
-        switch (pattern)
+        switch (UnwrapParens(pattern))
         {
-            case CallExpr call:
+            case BoundCasePatternSyntax binding:
+                return QualifierOf(binding.Case);
+            case CasePayloadPatternSyntax payload:
+                return QualifierOf(payload.Target);
+            case CallExpressionSyntax call:
                 return QualifierOf(call.Target);
-            case ConstructExpr ctor:
-                return OwnerSegment(ctor.Type.Name.Split('.'));
-            case QualifiedIdentifierExpr { Parts.Count: >= 2 } path:
+            case RecordPatternSyntax { Type.Name: { } name }:
+                return OwnerSegment(name.Split('.'));
+            case ConstructExpressionSyntax { Type.Name: { } name }:
+                return OwnerSegment(name.Split('.'));
+            case TypeCasePatternSyntax { Type.Name: { } name }:
+                return OwnerSegment(name.Split('.'));
+            case CasePatternSyntax { Parts.Count: >= 2 } path:
+                return OwnerSegment(path.Parts);
+            case QualifiedNameExpressionSyntax { Parts.Count: >= 2 } path:
                 return OwnerSegment(path.Parts);
             default:
                 return null;
@@ -315,7 +351,9 @@ internal static class RejectionSites
         }
     }
 
-    internal static List<UnionVariant> DistinctByName(IEnumerable<UnionVariant> variants)
+    internal static string? QualifierOf(SyntaxNode pattern) => QualifierOf(SyntaxView.Of(pattern));
+
+    internal static List<VariantCase> DistinctByName(IEnumerable<VariantCase> variants)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         return variants.Where(v => seen.Add(v.Name)).ToList();
@@ -323,22 +361,46 @@ internal static class RejectionSites
 
     /// <summary>The rejection handling the typing of <paramref name="analysis"/> decides for <paramref name="match"/>;
     /// none while the typing pass runs.</summary>
-    public static RejectionHandling? HandlingOf(MatchExpr match, ModuleAnalysis? analysis) =>
+    public static RejectionHandling? HandlingOf(MatchExpressionSyntax match, ModuleAnalysis? analysis) =>
         analysis is { IsTyping: false } ? analysis.Facts.HandlingOf(match) : null;
 
-    public static IdentifierExpr? ValueBinding(RejectionHandling? handling, AstNode pattern) =>
-        handling is not null && HirReader.TopBinder(pattern) is { } binder ? binder : null;
+    public static RejectionHandling? HandlingOf(SyntaxNode match, ModuleAnalysis? analysis) =>
+        analysis is { IsTyping: false } ? analysis.Facts.HandlingOf(match) : null;
 
-    public static bool IsValueArm(RejectionHandling handling, AstNode pattern, ModuleAnalysis? analysis) =>
-        HirReader.CaseOf(pattern) is var matched
-        && (HirReader.TopBinder(pattern) is not null || matched is not IdentifierExpr { Name: "_" })
-        && !(MatchArmSubsumption.VariantName(matched) is { } kind
-             && (Binding.WrittenOwners.PatternUnionOwner(matched, analysis) is null
-                 ? handling.Kinds.Contains(kind)
-                 : QualifiedByTheErrors(handling, matched, analysis))
-             && matched is not (SomeExpr or NoneExpr or ConstructExpr { Bare: true }));
+    public static PatternBinder? ValueBinding(RejectionHandling? handling, SyntaxView? pattern)
+    {
+        if (handling is null || pattern is null)
+            return null;
+        var unwrapped = UnwrapParens(pattern);
+        if (unwrapped is null || SyntaxPatternHelpers.TopBinderToken(unwrapped) is not { } token)
+            return null;
+        return new PatternBinder(token.Value, token.Location, token.EndLocation, unwrapped.Node);
+    }
 
-    private static bool QualifiedByTheErrors(RejectionHandling handling, AstNode matched, ModuleAnalysis? analysis)
+    public static PatternBinder? ValueBinding(RejectionHandling? handling, SyntaxNode pattern) =>
+        ValueBinding(handling, SyntaxView.Of(pattern));
+
+    public static bool IsValueArm(RejectionHandling handling, SyntaxView? pattern, ModuleAnalysis? analysis)
+    {
+        if (pattern is null)
+            return false;
+        var matched = SyntaxPatternHelpers.CaseOf(pattern);
+        if (matched is null)
+            return false;
+        if (SyntaxPatternHelpers.TopBinderToken(pattern) is null && SyntaxPatternHelpers.IsWildcard(matched))
+            return false;
+        return !(MatchArmSubsumption.VariantName(matched) is { } kind
+                 && (Binding.WrittenOwners.PatternUnionOwner(matched, analysis) is null
+                     ? handling.Kinds.Contains(kind)
+                     : QualifiedByTheErrors(handling, matched, analysis))
+                 && matched is not (SomePatternSyntax or NonePatternSyntax or SomeExpressionSyntax or NoneExpressionSyntax
+                     or RecordPatternSyntax { Bare: true } or ConstructExpressionSyntax { Bare: true }));
+    }
+
+    public static bool IsValueArm(RejectionHandling handling, SyntaxNode pattern, ModuleAnalysis? analysis) =>
+        IsValueArm(handling, SyntaxView.Of(pattern), analysis);
+
+    private static bool QualifiedByTheErrors(RejectionHandling handling, SyntaxView matched, ModuleAnalysis? analysis)
     {
         IReadOnlyList<string> names;
         if (analysis?.BindPatternQualifier(matched) is { } bound)
@@ -370,13 +432,16 @@ internal static class RejectionSites
             || handling.Owners is { } owners && owners.Any(o => NamesOwner(o, name)));
     }
 
-    private static (string Module, string Owner)? EmittedQualifierOwner(AstNode matched)
+    private static (string Module, string Owner)? EmittedQualifierOwner(SyntaxView matched)
     {
-        var head = matched switch
+        var head = UnwrapParens(matched) switch
         {
-            ConstructExpr ctor => ctor.Type.Name,
-            CallExpr { Target: QualifiedIdentifierExpr q } => string.Join(".", q.Parts),
-            QualifiedIdentifierExpr q => string.Join(".", q.Parts),
+            RecordPatternSyntax { Type.Name: { } name } => name,
+            ConstructExpressionSyntax { Type.Name: { } name } => name,
+            CasePayloadPatternSyntax { Target: CasePatternSyntax { Parts.Count: >= 2 } c } => string.Join(".", c.Parts),
+            CallExpressionSyntax { Target: QualifiedNameExpressionSyntax q } => string.Join(".", q.Parts),
+            CasePatternSyntax { Parts.Count: >= 2 } c => string.Join(".", c.Parts),
+            QualifiedNameExpressionSyntax q => string.Join(".", q.Parts),
             _ => null,
         };
         if (head is null || !head.StartsWith("global::", StringComparison.Ordinal))
@@ -430,23 +495,23 @@ internal static class RejectionSites
     }
 
     private static bool NamesOwner(RejectionHandling handling, string owner) =>
-        string.Equals(owner, handling.Errors.Name.Split('.')[^1], StringComparison.Ordinal);
+        string.Equals(owner, handling.Errors.Head.Split('.')[^1], StringComparison.Ordinal);
 
-    public static HashSet<CallExpr> NewCallSiteSet() =>
-        new(ReferenceComparer<CallExpr>.Instance);
+    public static HashSet<CallExpressionSyntax> NewCallSiteSet() =>
+        new(ReferenceComparer<CallExpressionSyntax>.Instance);
 
-    public static FunctionDecl? ResolveCallee(
+    public static FunctionDeclarationSyntax? ResolveCallee(
         string? qualifier,
         string name,
         SymbolTable symbols,
-        IReadOnlyDictionary<string, FunctionDecl> moduleFunctions) =>
+        IReadOnlyDictionary<string, FunctionDeclarationSyntax> moduleFunctions) =>
         ResolveCallee(qualifier, name, symbols, moduleFunctions, out _);
 
-    public static FunctionDecl? ResolveCallee(
+    public static FunctionDeclarationSyntax? ResolveCallee(
         string? qualifier,
         string name,
         SymbolTable symbols,
-        IReadOnlyDictionary<string, FunctionDecl> moduleFunctions,
+        IReadOnlyDictionary<string, FunctionDeclarationSyntax> moduleFunctions,
         out string? declaringModule)
     {
         declaringModule = null;
@@ -458,7 +523,7 @@ internal static class RejectionSites
                 return local;
             }
             var entry = symbols.ResolveFunction(name);
-            if (entry?.Declaration is not FunctionDecl imported)
+            if (entry?.Syntax is not FunctionDeclarationSyntax imported)
                 return null;
             declaringModule = entry.ModuleName;
             return imported;
@@ -472,7 +537,7 @@ internal static class RejectionSites
         }
 
         var qualified = symbols.ResolveFunction(qualifier + "." + name);
-        if (qualified?.Declaration is FunctionDecl direct)
+        if (qualified?.Syntax is FunctionDeclarationSyntax direct)
         {
             declaringModule = qualified.ModuleName;
             return direct;
@@ -482,7 +547,7 @@ internal static class RejectionSites
         if (!string.Equals(lastSegment, qualifier, StringComparison.Ordinal))
         {
             var viaLast = symbols.ResolveFunction(lastSegment + "." + name);
-            if (viaLast?.Declaration is FunctionDecl viaLastSegment)
+            if (viaLast?.Syntax is FunctionDeclarationSyntax viaLastSegment)
             {
                 declaringModule = viaLast.ModuleName;
                 return viaLastSegment;
@@ -492,13 +557,31 @@ internal static class RejectionSites
         return null;
     }
 
-    public static Dictionary<string, FunctionDecl> IndexModuleFunctions(ModuleDecl module)
+    public static Dictionary<string, FunctionDeclarationSyntax> IndexModuleFunctions(ModuleDecl module) =>
+        module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
+            ? IndexModuleFunctions(syntax)
+            : new Dictionary<string, FunctionDeclarationSyntax>(StringComparer.Ordinal);
+
+    public static Dictionary<string, FunctionDeclarationSyntax> IndexModuleFunctions(ModuleSyntax module)
     {
-        var byName = new Dictionary<string, FunctionDecl>(StringComparer.Ordinal);
-        foreach (var f in module.Declarations.OfType<FunctionDecl>())
-            if (!byName.ContainsKey(f.Name))
-                byName[f.Name] = f;
+        var byName = new Dictionary<string, FunctionDeclarationSyntax>(StringComparer.Ordinal);
+        foreach (var f in module.Declarations.OfType<FunctionDeclarationSyntax>())
+            if (f.Name is { } name && !byName.ContainsKey(name))
+                byName[name] = f;
         return byName;
+    }
+
+    private static SyntaxView? UnwrapParens(SyntaxView? view)
+    {
+        while (true)
+        {
+            if (view is ParenthesizedPatternSyntax parenPat)
+                view = parenPat.Pattern;
+            else if (view is ParenthesizedExpressionSyntax parenExpr)
+                view = parenExpr.Expression;
+            else
+                return view;
+        }
     }
 
     private static string LastSegment(string qualified)

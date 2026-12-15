@@ -2,27 +2,19 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
 internal static class TransitionTargets
 {
-    public static Func<AstNode, string?> EnteredBy(ModuleAnalysis analysis) =>
+    public static Func<SyntaxNode, string?> EnteredBy(ModuleAnalysis analysis) =>
         target => CaseOf(analysis.Facts.ConversionAt(target));
 
     public static Func<BoundExpr, string?> EnteredBy(BoundModule hir) =>
         target => CaseOf(target) ?? CaseOf(hir.Facts.ConversionAt(target.Syntax));
-
-    public static bool ConstructsState(CallExpr call, Func<string, bool> namesAState, HashSet<string> moduleQualifiers) =>
-        call.Target switch
-        {
-            IdentifierExpr head => namesAState(head.Name),
-            QualifiedIdentifierExpr head => namesAState(head.Parts[^1])
-                && !moduleQualifiers.Contains(string.Join(".", head.Parts.Take(head.Parts.Count - 1))),
-            _ => false,
-        };
 
     public static bool ConstructsState(BoundCall call, Func<string, bool> namesAState, HashSet<string> moduleQualifiers) =>
         HirBinder.Unwrap(call.Callee) switch
@@ -33,24 +25,24 @@ internal static class TransitionTargets
             _ => false,
         };
 
-    public static bool ConstructsState(Syntax.Views.CallExpressionSyntax call, Func<string, bool> namesAState, HashSet<string> moduleQualifiers) =>
+    public static bool ConstructsState(CallExpressionSyntax call, Func<string, bool> namesAState, HashSet<string> moduleQualifiers) =>
         call.Target switch
         {
-            Syntax.Views.NameExpressionSyntax { Name: { } head } => namesAState(head),
-            Syntax.Views.QualifiedNameExpressionSyntax { Parts.Count: > 0 } head => namesAState(head.Parts[head.Parts.Count - 1])
+            NameExpressionSyntax { Name: { } head } => namesAState(head),
+            QualifiedNameExpressionSyntax { Parts.Count: > 0 } head => namesAState(head.Parts[head.Parts.Count - 1])
                 && !moduleQualifiers.Contains(string.Join(".", head.Parts.Take(head.Parts.Count - 1))),
             _ => false,
         };
 
-    public static Func<AstNode, bool> CallsBy(ModuleAnalysis analysis) =>
-        target => target is CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call
-            && analysis.Facts.SymbolOf(call.Target) is Symbol.Declaration;
+    public static Func<SyntaxView, bool> CallsBy(ModuleAnalysis analysis) =>
+        target => target is CallExpressionSyntax { Target: (NameExpressionSyntax or QualifiedNameExpressionSyntax) and var callee }
+            && analysis.Facts.SymbolOf(callee) is Symbol.Declaration;
 
     public static Func<BoundExpr, bool> CallsBy(BoundModule hir) =>
         target => HirBinder.Unwrap(target) is BoundCall { Callee: BoundReference or BoundPath, Target: BoundDeclarationSymbol };
 
-    public static Func<AstNode, string?> EnteredByAny(
-        Func<AstNode, string?> own, IReadOnlyList<Func<AstNode, string?>> all) =>
+    public static Func<SyntaxNode, string?> EnteredByAny(
+        Func<SyntaxNode, string?> own, IReadOnlyList<Func<SyntaxNode, string?>> all) =>
         target => own(target) ?? all.Select(reader => reader(target)).FirstOrDefault(found => found is not null);
 
     public static Func<BoundExpr, string?> EnteredByAny(
@@ -97,7 +89,7 @@ internal static class TransitionTargets
         return value is null ? null : entered?.Invoke(value) ?? CaseOf(value) ?? SpelledCase(value);
     }
 
-    internal static string? StartStateOf(Syntax.Views.TransitionsBlockSyntax block)
+    internal static string? StartStateOf(TransitionsBlockSyntax block)
     {
         if (block.InitState is { } init)
             return init;
@@ -107,13 +99,13 @@ internal static class TransitionTargets
         return value is null ? null : SpelledCase(value);
     }
 
-    internal static string? SpelledCase(Syntax.Views.SyntaxView value) => value switch
+    internal static string? SpelledCase(SyntaxView value) => value switch
     {
-        Syntax.Views.NameExpressionSyntax { Name: { } name } => name,
-        Syntax.Views.QualifiedNameExpressionSyntax { Parts.Count: > 0 } path => path.Parts[path.Parts.Count - 1],
-        Syntax.Views.CallExpressionSyntax { Target: (Syntax.Views.NameExpressionSyntax or Syntax.Views.QualifiedNameExpressionSyntax) and var callee } =>
+        NameExpressionSyntax { Name: { } name } => name,
+        QualifiedNameExpressionSyntax { Parts.Count: > 0 } path => path.Parts[path.Parts.Count - 1],
+        CallExpressionSyntax { Target: (NameExpressionSyntax or QualifiedNameExpressionSyntax) and var callee } =>
             SpelledCase(callee),
-        Syntax.Views.ConstructExpressionSyntax { Type.Name: { } name } => name.Substring(name.LastIndexOf('.') + 1),
+        ConstructExpressionSyntax { Type.Name: { } name } => name.Substring(name.LastIndexOf('.') + 1),
         _ => null,
     };
 
@@ -131,21 +123,25 @@ internal static class TransitionTargets
     /// binder it names binds.</summary>
     internal sealed class EnteredCases
     {
-        private readonly Func<AstNode, string?>? _own;
-        private readonly Lazy<IReadOnlyList<Func<AstNode, string?>>>? _all;
+        private readonly Func<SyntaxNode, string?>? _own;
+        private readonly Lazy<IReadOnlyList<Func<SyntaxNode, string?>>>? _all;
 
         internal EnteredCases(ModuleAnalysis analysis)
         {
-            if (!analysis.BuiltOver.Append(analysis.Module).SelectMany(m => m.Declarations).OfType<UnionDecl>()
+            if (!analysis.BuiltOver.Append(analysis.Module)
+                    .Select(VariantDomains.TryModuleSyntax)
+                    .OfType<ModuleSyntax>()
+                    .SelectMany(m => m.Declarations)
+                    .OfType<UnionDeclarationSyntax>()
                     .Any(u => u.TypeCases.Count > 0))
                 return;
             _own = EnteredBy(analysis);
             _all = new(() => [.. analysis.BuiltOver.Select(m => EnteredBy(analysis.InModule(m)))]);
         }
 
-        public string? Of(TransitionArrow arrow) =>
+        public string? Of(TransitionArrowSyntax arrow, bool inherited = false) =>
             arrow.TargetVariant is not { } target ? null
-                : (_own is null ? null : (arrow.Inherited ? EnteredByAny(_own, _all!.Value) : _own)(target))
+                : (_own is null ? null : (inherited ? EnteredByAny(_own, _all!.Value) : _own)(target.Node))
                     ?? SourceCaseOf(arrow, target);
 
         public string? Of(BoundTransitionArrow arrow)
@@ -158,20 +154,22 @@ internal static class TransitionTargets
         }
 
         /// <summary>The state <paramref name="block"/> starts in, naming the type case its seed value enters.</summary>
-        public string? StartStateOf(TransitionsBlock block) => block.StartStateOf(_own);
+        public string? StartStateOf(TransitionsBlockSyntax block) =>
+            block.StartStateOf(_own is null ? null : view => _own(view.Node));
 
         public string? StartStateOf(BoundTransitions block) =>
             TransitionTargets.StartStateOf(block, _own is null ? null : target => CaseOf(target) ?? _own(target.Syntax));
     }
 
-    private static string? SourceCaseOf(TransitionArrow arrow, AstNode target)
+    private static string? SourceCaseOf(TransitionArrowSyntax arrow, SyntaxView target)
     {
-        if (target is not IdentifierExpr { Name: var name } || arrow.SourcePatterns is not { } written)
+        if (target is not NameExpressionSyntax { Name: { } name } || arrow.Sources.Count == 0)
             return null;
-        var cases = written
-            .OfType<BindingPattern>()
-            .Where(binding => string.Equals(binding.Name.Name, name, StringComparison.Ordinal))
+        var cases = arrow.Sources
+            .OfType<BoundCasePatternSyntax>()
+            .Where(binding => string.Equals(binding.Name, name, StringComparison.Ordinal))
             .Select(TransitionPatterns.StateName)
+            .OfType<string>()
             .Distinct(StringComparer.Ordinal)
             .ToList();
         return cases.Count == 1 ? cases[0] : null;

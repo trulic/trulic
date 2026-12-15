@@ -144,7 +144,7 @@ public class TransitionHandlesTests
         var analysed = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         var set = Assert.IsType<ModuleAnalysisSet>(analysed.Analyses);
         var module = set.Modules.Single();
-        var group = Assert.Single(module.Declarations.OfType<Trulic.Compiler.Ast.UnionDecl>()
+        var group = Assert.Single(module.Declarations.OfType<Trulic.Compiler.Syntax.Views.UnionDeclarationSyntax>()
             .Single(u => u.Name == "Lamp").Transitions!.Handles);
         Assert.Equal("LampError", TransitionRejections.FactError(group, set.For(module))?.Name);
     }
@@ -266,7 +266,7 @@ public class TransitionHandlesTests
         Assert.Equal([18, 22, 25], warnings.Select(w => w.Location.Line));
         Assert.DoesNotContain(Analyze(ShadowedLamp), d => d.Severity == DiagnosticSeverity.Error);
 
-        var union = TrulicParser.Parse(ShadowedLamp).Declarations.OfType<Trulic.Compiler.Ast.UnionDecl>()
+        var union = TrulicParser.Parse(ShadowedLamp).Declarations.OfType<Trulic.Compiler.Syntax.Views.UnionDeclarationSyntax>()
             .Single(u => u.Name == "LampState");
         var graph = TransitionGraph.Of(union.Transitions!, union);
         Assert.False(graph.HasEdge("Lit", "Dim"));

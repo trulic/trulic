@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -12,17 +13,16 @@ internal static class BoundNames
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var decl in module.Declarations)
+        if (module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
         {
-            var fields = decl switch
+            foreach (var decl in syntax.Declarations)
             {
-                ShapeDecl s => s.Fields,
-                EntityDecl e => e.Fields,
-                _ => null,
-            };
-            if (fields is null) continue;
-            foreach (var field in fields)
-                names.Add(field.Name);
+                if (decl is not RecordDeclarationSyntax record)
+                    continue;
+                foreach (var field in record.Fields)
+                    if (field.Name is { } fieldName)
+                        names.Add(fieldName);
+            }
         }
 
         var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, [module]);

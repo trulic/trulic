@@ -1,3 +1,5 @@
+using Trulic.Compiler.Syntax.Views;
+
 namespace Trulic.Compiler.Naming;
 
 public static class EmittedTypeNames
@@ -81,16 +83,16 @@ public static class EmittedTypeNames
 
     public const string ManifestSubNamespace = "Verification";
 
-    internal static string? ForDeclaration(Ast.AstNode declaration) => declaration switch
+    internal static string? ForDeclaration(DeclarationSyntax declaration) => declaration switch
     {
-        Ast.ShapeDecl s => s.Name,
-        Ast.EntityDecl e => e.Name,
-        Ast.UnionDecl u => u.Name,
-        Ast.EnumDecl en => en.Name,
-        Ast.ErrorDecl er => er.Name,
-        Ast.TypeAliasDecl a => a.Name,
-        Ast.TraitDecl t => ForTrait(t.Name),
-        Ast.TagDecl g => ForTag(g.Name),
+        ShapeDeclarationSyntax s => s.Name,
+        EntityDeclarationSyntax e => e.Name,
+        UnionDeclarationSyntax u => u.Name,
+        EnumDeclarationSyntax en => en.Name,
+        ErrorDeclarationSyntax er => er.Name,
+        TypeAliasDeclarationSyntax a => a.Name,
+        TraitDeclarationSyntax t => t.Name is { } name ? ForTrait(name) : null,
+        TagDeclarationSyntax g => g.Name is { } name ? ForTag(name) : null,
         _ => null,
     };
 }

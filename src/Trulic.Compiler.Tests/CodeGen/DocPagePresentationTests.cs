@@ -5,6 +5,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.CodeGen;
@@ -582,8 +583,8 @@ public class DocPagePresentationTests
         ModuleDecl[] modules = [TrulicParser.Parse(source), TrulicParser.Parse(Other)];
         Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var claimEntry = VerifyEntryNaming.ClaimEntryName(Trulic.Runtime.Internal.Verification.ClaimKind.Forall, "Rate",
-            modules[0].Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single().Name);
-        var flip = modules[0].Declarations.OfType<UnionDecl>().Single().Transitions!.Entries.Single().Arrows;
+            modules[0].Declarations.OfType<FunctionDeclarationSyntax>().Single().ForallBlocks.Single().Name!);
+        var flip = modules[0].Declarations.OfType<UnionDeclarationSyntax>().Single().Transitions!.Entries.Single().Arrows;
         DocEvidenceReference Row(string target, string entry) => new(target, entry, DocEvidenceReferenceKind.Row);
         var owner = Owner(1,
         [

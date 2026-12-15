@@ -1,8 +1,8 @@
 using System.IO;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -203,31 +203,9 @@ public sealed class ProjectBoundaries
     /// <summary>An import of a module whose project is neither the importer's nor one it references directly.</summary>
     internal static IEnumerable<Diagnostic> UnreferencedImports(
         ModuleDecl module, IReadOnlyDictionary<string, Project> byModule) =>
-        module.SyntaxTree is { } tree
-        && (tree.Module is null || ReferenceEquals(module.Imports, tree.Module.Imports))
-        && ModuleSyntax.Of(tree) is { } syntax
+        VariantDomains.TryModuleSyntax(module) is { } syntax
             ? UnreferencedImports(syntax, byModule, module.Name)
-            : UnreferencedImportsAst(module, byModule);
-
-    private static IEnumerable<Diagnostic> UnreferencedImportsAst(
-        ModuleDecl module, IReadOnlyDictionary<string, Project> byModule)
-    {
-        if (!byModule.TryGetValue(module.Name, out var own))
-            yield break;
-        foreach (var import in module.Imports)
-        {
-            if (!byModule.TryGetValue(import.ModulePath, out var other) || ReferenceEquals(other, own) || own.References(other))
-                continue;
-            yield return new Diagnostic(
-                DiagnosticCodes.ImportFromUnreferencedProject,
-                $"'{import.ModulePath}' is a module of the project '{other.Name}', which the project '{own.Name}' does not reference",
-                DiagnosticSeverity.Error,
-                import.Location)
-            {
-                Help = $"add the folder of '{other.Name}' to 'references' in the trulic.json of '{own.Name}'",
-            };
-        }
-    }
+            : [];
 
     private static string[] ModuleNamesOf(IReadOnlyList<ModuleSyntax> modules)
     {

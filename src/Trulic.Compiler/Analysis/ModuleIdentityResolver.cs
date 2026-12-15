@@ -2,11 +2,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -50,11 +50,8 @@ public static class ModuleIdentityResolver
         for (var i = 0; i < modules.Count; i++)
         {
             var module = modules[i];
-            inputs[i] = module.SyntaxTree is { } tree
-                && ModuleSyntax.Of(tree) is { } syntax
-                && string.Equals(syntax.Name, module.Name, System.StringComparison.Ordinal)
-                ? (syntax.Name ?? "", syntax.Location)
-                : (module.Name, module.Location);
+            var location = VariantDomains.TryModuleSyntax(module)?.Location ?? new SourceLocation(0, 0);
+            inputs[i] = (module.Name, location);
         }
 
         var (names, diagnostics) = ResolveCore(inputs, modulePaths, moduleNames, configDirectory!);

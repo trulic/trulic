@@ -4,10 +4,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -227,21 +228,6 @@ public static partial class LogicHasher
 
     private static ulong HashText(string text) => XxHash64(Encoding.UTF8.GetBytes(text));
 
-    public static ulong FoldReferencedDependencies(
-        ulong seed,
-        AstNode block,
-        string self,
-        IReadOnlyDictionary<string, ulong>? targetHashes)
-    {
-        if (block is null) throw new ArgumentNullException(nameof(block));
-        if (targetHashes is null) return seed;
-
-        if (targetHashes is SourceHashes source)
-            return FoldBoundReferences(seed, block, self, source);
-
-        throw new ArgumentException("Dependency folding requires source-bound hashes from ComputeTargetHashes.", nameof(targetHashes));
-    }
-
     internal static ulong FoldReferencedDependencies(
         ulong seed,
         BoundNode block,
@@ -319,10 +305,16 @@ public static partial class LogicHasher
     /// <summary>The typed HIR of each declaration of <paramref name="module"/> that has a Logic Hash, with its name.</summary>
     private static List<(BoundDecl Bound, string Name)> NamedDeclarations(ModuleDecl module, ModuleAnalysis analysis)
     {
-        var named = new List<(AstNode Declaration, string Name)>(module.Declarations.Count);
-        foreach (var declaration in module.Declarations)
+        if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
+            return [];
+        var declarations = syntax.Declarations;
+        var named = new List<(DeclarationSyntax Declaration, string Name)>(declarations.Count);
+        for (var i = 0; i < declarations.Count; i++)
+        {
+            var declaration = declarations[i];
             if (DeclName(declaration) is { } name)
                 named.Add((declaration, name));
+        }
         var bound = HirBinder.BindDeclarationsOver(module, analysis, named.Select(entry => entry.Declaration));
         var result = new List<(BoundDecl, string)>(named.Count);
         for (var i = 0; i < named.Count; i++)
@@ -681,9 +673,11 @@ public static partial class LogicHasher
             for (var i = 0; i < _baseline.Length; i++) importers[i] = new List<int>();
             for (var i = 0; i < _baseline.Length; i++)
             {
-                foreach (var import in _baseline[i].Imports)
+                if (VariantDomains.TryModuleSyntax(_baseline[i]) is not { } modSyntax)
+                    continue;
+                foreach (var import in modSyntax.Imports)
                 {
-                    if (indexByName.TryGetValue(import.ModulePath, out var targetIdx) && targetIdx != i)
+                    if (import.ModulePath is { } path && indexByName.TryGetValue(path, out var targetIdx) && targetIdx != i)
                     {
                         if (!importers[targetIdx].Contains(i))
                             importers[targetIdx].Add(i);
@@ -717,7 +711,8 @@ public static partial class LogicHasher
             {
                 var module = _baseline[key.ModuleIndex];
                 var analysis = _baselineAnalyses![key.ModuleIndex];
-                var bound = HirBinder.BindDeclarationsOver(module, analysis, [module.Declarations[key.DeclIndex]])[0];
+                var decl = VariantDomains.TryModuleSyntax(module)!.Declarations[key.DeclIndex];
+                var bound = HirBinder.BindDeclarationsOver(module, analysis, [decl])[0];
                 var form = FormOf(bound, analysis, specification: true);
                 return new CachedFunctionSpec(form.Specification!, form.SpecificationReferences!);
             });
@@ -821,10 +816,12 @@ public static partial class LogicHasher
         {
             if (_logicGraph is null) return true;
             if (!_logicGraph.IndexOf.TryGetValue(targetFqn, out var targetIdx)) return true;
+            if (VariantDomains.TryModuleSyntax(module) is not { } syntax) return false;
             var prefix = module.Name + ".";
-            for (var d = 0; d < module.Declarations.Count; d++)
+            var declarations = syntax.Declarations;
+            for (var d = 0; d < declarations.Count; d++)
             {
-                var name = DeclName(module.Declarations[d]);
+                var name = DeclName(declarations[d]);
                 if (name is null) continue;
                 var fqn = prefix + name;
                 if (string.Equals(fqn, targetFqn, StringComparison.Ordinal)) return true;
@@ -891,95 +888,102 @@ public static partial class LogicHasher
             if (baseMod.IsExtern
                 || replacement.IsExtern
                 || !string.Equals(baseMod.Name, replacement.Name, StringComparison.Ordinal)
-                || baseMod.Imports.Count != replacement.Imports.Count
-                || baseMod.Declarations.Count != replacement.Declarations.Count)
+                || baseMod.SyntaxTree is not { } baseTree
+                || replacement.SyntaxTree is not { } replTree
+                || ModuleSyntax.Of(baseTree) is not { } baseSyntax
+                || ModuleSyntax.Of(replTree) is not { } replSyntax
+                || baseSyntax.Imports.Count != replSyntax.Imports.Count
+                || baseSyntax.Declarations.Count != replSyntax.Declarations.Count)
                 return false;
 
-            for (var i = 0; i < baseMod.Imports.Count; i++)
-                if (!Equals(baseMod.Imports[i], replacement.Imports[i])) return false;
+            for (var i = 0; i < baseSyntax.Imports.Count; i++)
+                if (!SameImport(baseSyntax.Imports[i], replSyntax.Imports[i])) return false;
+
+            var baseText = baseTree.Text;
+            var replText = replTree.Text;
+            var baseDecls = baseSyntax.Declarations;
+            var replDecls = replSyntax.Declarations;
 
             var changedDeclIdx = -1;
-            for (var d = 0; d < baseMod.Declarations.Count; d++)
+            for (var d = 0; d < baseDecls.Count; d++)
             {
-                if (ReferenceEquals(baseMod.Declarations[d], replacement.Declarations[d]))
+                if (SameSyntax(baseDecls[d], baseText, replDecls[d], replText))
                     continue;
                 if (changedDeclIdx >= 0) return false;
                 changedDeclIdx = d;
             }
             if (changedDeclIdx < 0) return false;
 
-            AstNode changedDecl;
             string changedDeclName;
-            FunctionDecl? varFn = null;
+            bool isFunction = false;
             bool paramsPermuted = false;
             bool reuseBaselineFunctionSpec = false;
-            if (baseMod.Declarations[changedDeclIdx] is FunctionDecl baseFn
-                && replacement.Declarations[changedDeclIdx] is FunctionDecl candidateFn)
+            if (baseDecls[changedDeclIdx] is FunctionDeclarationSyntax baseFn
+                && replDecls[changedDeclIdx] is FunctionDeclarationSyntax candidateFn)
             {
-                if (!string.Equals(baseFn.Name, candidateFn.Name, StringComparison.Ordinal)
-                    || baseFn.Kind != candidateFn.Kind
+                if (candidateFn.Name is not { } fnName
+                    || !string.Equals(baseFn.Name, fnName, StringComparison.Ordinal)
+                    || baseFn.FunctionKind != candidateFn.FunctionKind
                     || baseFn.Visibility != candidateFn.Visibility
-                    || !Equals(baseFn.ReturnType, candidateFn.ReturnType)
-                    || !Equals(baseFn.Rejects, candidateFn.Rejects)
-                    || !baseFn.MoreRejects.SequenceEqual(candidateFn.MoreRejects)
+                    || !SameSyntax(baseFn.ReturnType, baseText, candidateFn.ReturnType, replText)
+                    || !SameSyntaxList(baseFn.RejectsChannels, baseText, candidateFn.RejectsChannels, replText)
+                    || !SameSyntaxList(baseFn.ReturnTags, baseText, candidateFn.ReturnTags, replText)
                     || !SemanticAnalyzer.ParamsAreSameTypePermutation(baseFn.Params, candidateFn.Params, out paramsPermuted)
                     || !baseFn.Capabilities.SequenceEqual(candidateFn.Capabilities, StringComparer.Ordinal))
                     return false;
                 reuseBaselineFunctionSpec = !paramsPermuted
-                    && ReferenceEquals(baseFn.VerifyBlocks, candidateFn.VerifyBlocks)
-                    && ReferenceEquals(baseFn.ForallBlocks, candidateFn.ForallBlocks);
-                varFn = reuseBaselineFunctionSpec
-                    ? candidateFn with { VerifyBlocks = Array.Empty<VerifyBlock>(), ForallBlocks = Array.Empty<ForallBlock>() }
-                    : candidateFn;
-                changedDecl = varFn;
-                changedDeclName = candidateFn.Name;
+                    && SameSyntaxList(baseFn.VerifyBlocks, baseText, candidateFn.VerifyBlocks, replText)
+                    && SameSyntaxList(baseFn.ForallBlocks, baseText, candidateFn.ForallBlocks, replText);
+                isFunction = true;
+                changedDeclName = fnName;
             }
-            else if (baseMod.Declarations[changedDeclIdx] is TypeAliasDecl baseAlias
-                && replacement.Declarations[changedDeclIdx] is TypeAliasDecl varAlias
-                && string.Equals(baseAlias.Name, varAlias.Name, StringComparison.Ordinal)
+            else if (baseDecls[changedDeclIdx] is TypeAliasDeclarationSyntax baseAlias
+                && replDecls[changedDeclIdx] is TypeAliasDeclarationSyntax varAlias
+                && varAlias.Name is { } aliasName
+                && string.Equals(baseAlias.Name, aliasName, StringComparison.Ordinal)
                 && baseAlias.Visibility == varAlias.Visibility
-                && SameCheckRejections(baseAlias.Checks, varAlias.Checks)
-                && Equals(baseAlias.BaseType, varAlias.BaseType))
+                && SameCheckRejections(baseAlias.Checks, baseText, varAlias.Checks, replText)
+                && SameSyntax(baseAlias.BaseType, baseText, varAlias.BaseType, replText))
             {
-                changedDecl = varAlias;
-                changedDeclName = varAlias.Name;
+                changedDeclName = aliasName;
             }
-            else if (baseMod.Declarations[changedDeclIdx] is ShapeDecl baseShape
-                && replacement.Declarations[changedDeclIdx] is ShapeDecl varShape
-                && string.Equals(baseShape.Name, varShape.Name, StringComparison.Ordinal)
+            else if (baseDecls[changedDeclIdx] is ShapeDeclarationSyntax baseShape
+                && replDecls[changedDeclIdx] is ShapeDeclarationSyntax varShape
+                && varShape.Name is { } shapeName
+                && string.Equals(baseShape.Name, shapeName, StringComparison.Ordinal)
                 && baseShape.Visibility == varShape.Visibility
-                && SameCheckRejections(baseShape.Checks, varShape.Checks)
-                && baseShape.Fields.SequenceEqual(varShape.Fields)
+                && SameCheckRejections(baseShape.Checks, baseText, varShape.Checks, replText)
+                && SameSyntaxList(baseShape.Fields, baseText, varShape.Fields, replText)
                 && baseShape.TypeParams.SequenceEqual(varShape.TypeParams, StringComparer.Ordinal)
-                && baseShape.TraitImpls.SequenceEqual(varShape.TraitImpls)
-                && baseShape.Examples.SequenceEqual(varShape.Examples))
+                && SameSyntaxList(baseShape.TraitImpls, baseText, varShape.TraitImpls, replText)
+                && SameSyntaxList(baseShape.Examples, baseText, varShape.Examples, replText))
             {
-                changedDecl = varShape;
-                changedDeclName = varShape.Name;
+                changedDeclName = shapeName;
             }
-            else if (baseMod.Declarations[changedDeclIdx] is EntityDecl baseEntity
-                && replacement.Declarations[changedDeclIdx] is EntityDecl varEntity
-                && string.Equals(baseEntity.Name, varEntity.Name, StringComparison.Ordinal)
+            else if (baseDecls[changedDeclIdx] is EntityDeclarationSyntax baseEntity
+                && replDecls[changedDeclIdx] is EntityDeclarationSyntax varEntity
+                && varEntity.Name is { } entityName
+                && string.Equals(baseEntity.Name, entityName, StringComparison.Ordinal)
                 && baseEntity.Visibility == varEntity.Visibility
-                && SameCheckRejections(baseEntity.Checks, varEntity.Checks)
-                && baseEntity.Fields.SequenceEqual(varEntity.Fields)
+                && SameCheckRejections(baseEntity.Checks, baseText, varEntity.Checks, replText)
+                && SameSyntaxList(baseEntity.Fields, baseText, varEntity.Fields, replText)
                 && baseEntity.TypeParams.SequenceEqual(varEntity.TypeParams, StringComparer.Ordinal)
-                && baseEntity.TraitImpls.SequenceEqual(varEntity.TraitImpls)
-                && baseEntity.Examples.SequenceEqual(varEntity.Examples))
+                && SameSyntaxList(baseEntity.TraitImpls, baseText, varEntity.TraitImpls, replText)
+                && SameSyntaxList(baseEntity.Examples, baseText, varEntity.Examples, replText)
+                && SameOptionalStringList(baseEntity.ExplicitIdentityFields, varEntity.ExplicitIdentityFields))
             {
-                changedDecl = varEntity;
-                changedDeclName = varEntity.Name;
+                changedDeclName = entityName;
             }
-            else if (baseMod.Declarations[changedDeclIdx] is UnionDecl baseUnion
-                && replacement.Declarations[changedDeclIdx] is UnionDecl varUnion
-                && string.Equals(baseUnion.Name, varUnion.Name, StringComparison.Ordinal)
+            else if (baseDecls[changedDeclIdx] is UnionDeclarationSyntax baseUnion
+                && replDecls[changedDeclIdx] is UnionDeclarationSyntax varUnion
+                && varUnion.Name is { } unionName
+                && string.Equals(baseUnion.Name, unionName, StringComparison.Ordinal)
                 && baseUnion.Visibility == varUnion.Visibility
-                && baseUnion.Variants.SequenceEqual(varUnion.Variants)
+                && SameSyntaxList(baseUnion.Variants, baseText, varUnion.Variants, replText)
                 && baseUnion.TypeParams.SequenceEqual(varUnion.TypeParams, StringComparer.Ordinal)
-                && baseUnion.TypeCases.SequenceEqual(varUnion.TypeCases))
+                && SameSyntaxList(baseUnion.TypeCases, baseText, varUnion.TypeCases, replText))
             {
-                changedDecl = varUnion;
-                changedDeclName = varUnion.Name;
+                changedDeclName = unionName;
             }
             else
             {
@@ -1003,26 +1007,21 @@ public static partial class LogicHasher
 
             var importFingerprint = _baselineImportFingerprints![moduleIndex];
 
-            // Build a skeleton module that keeps only the mutated declaration intact.
-            var skelDecls = new AstNode[replacement.Declarations.Count];
-            for (var d = 0; d < skelDecls.Length; d++)
-            {
-                skelDecls[d] = d == changedDeclIdx
-                    ? changedDecl
-                    : StripDeclarationForHashing(replacement.Declarations[d]);
-            }
-            var skelMod = replacement with { Declarations = skelDecls };
+            // Build a skeleton tree that keeps only the mutated declaration intact.
+            var skelTree = BuildSkeletonTree(replTree, changedDeclIdx, stripKeptFunctionSpecs: reuseBaselineFunctionSpec);
+            var skelMod = replacement with { SyntaxTree = skelTree };
+            var skelDecl = ModuleSyntax.Of(skelTree)!.Declarations[changedDeclIdx];
 
             var skelModules = (ModuleDecl[])_baseline.Clone();
             skelModules[moduleIndex] = skelMod;
-            var analysis = varFn is not null
-                ? _baselineAnalyses![moduleIndex].WithSingleFunction(skelMod, skelModules, varFn, paramsPermuted)
+            var analysis = isFunction
+                ? _baselineAnalyses![moduleIndex].WithSingleFunction(skelMod, skelModules, (FunctionDeclarationSyntax)skelDecl, paramsPermuted)
                 : ModuleAnalysis.Build(skelMod, skelModules);
 
             DeclarationForm form;
             string specification;
             HashSet<string>? specificationReferences;
-            var changed = HirBinder.BindDeclarationsOver(skelMod, analysis, [changedDecl])[0];
+            var changed = HirBinder.BindDeclarationsOver(skelMod, analysis, [skelDecl])[0];
             if (changed is BoundFunctionDecl { Body: { } changedBody } && ContainsEmitStatement(changedBody))
                 return false;
             if (reuseBaselineFunctionSpec)
@@ -1107,60 +1106,217 @@ public static partial class LogicHasher
 
         // Other declarations bind against the rejections a type's checks declare and land values in an alias only while
         // it has checks, so a change there moves their forms and the subset must be computed in full.
-        private static bool SameCheckRejections(IReadOnlyList<CheckClause> baseline, IReadOnlyList<CheckClause> variant)
+        private static bool SameCheckRejections(
+            IReadOnlyList<CheckClauseSyntax> baseline, string baseText,
+            IReadOnlyList<CheckClauseSyntax> variant, string variantText)
         {
             if (baseline.Count != variant.Count) return false;
             for (var i = 0; i < baseline.Count; i++)
-            {
-                if (!ReferenceEquals(baseline[i].RejectsExpr, variant[i].RejectsExpr)
-                    && !Equals(baseline[i].RejectsExpr, variant[i].RejectsExpr))
+                if (!SameSyntax(baseline[i].RejectsExpr, baseText, variant[i].RejectsExpr, variantText))
                     return false;
-            }
+            return true;
+        }
+
+        private static bool SameImport(ImportSyntax left, ImportSyntax right) =>
+            string.Equals(left.ModulePath, right.ModulePath, StringComparison.Ordinal)
+            && string.Equals(left.Alias, right.Alias, StringComparison.Ordinal)
+            && left.TypeList.SequenceEqual(right.TypeList, StringComparer.Ordinal);
+
+        private static bool SameOptionalStringList(IReadOnlyList<string>? left, IReadOnlyList<string>? right) =>
+            (left is null && right is null)
+            || (left is not null && right is not null && left.SequenceEqual(right, StringComparer.Ordinal));
+
+        private static bool SameSyntax(SyntaxView? left, string leftText, SyntaxView? right, string rightText)
+        {
+            if (left is null && right is null) return true;
+            if (left is null || right is null) return false;
+            if (ReferenceEquals(left.Node, right.Node)) return true;
+            var leftSpan = left.Node.Span;
+            var rightSpan = right.Node.Span;
+            if (left.Node.Kind != right.Node.Kind || leftSpan.Length != rightSpan.Length)
+                return false;
+            if (leftSpan.End <= leftText.Length && rightSpan.End <= rightText.Length)
+                return string.CompareOrdinal(leftText, leftSpan.Start, rightText, rightSpan.Start, leftSpan.Length) == 0;
+            return string.Equals(left.Node.ToString(), right.Node.ToString(), StringComparison.Ordinal);
+        }
+
+        private static bool SameSyntaxList<T>(
+            IReadOnlyList<T> left, string leftText,
+            IReadOnlyList<T> right, string rightText) where T : SyntaxView
+        {
+            if (left.Count != right.Count) return false;
+            for (var i = 0; i < left.Count; i++)
+                if (!SameSyntax(left[i], leftText, right[i], rightText))
+                    return false;
             return true;
         }
 
         private static bool ContainsEmitStatement(BoundNode node) =>
             HirWalk.DescendantsAndSelf(node).Any(static n => n is BoundEmit);
 
-        private static AstNode StripDeclarationForHashing(AstNode decl) => decl switch
+        private static SyntaxTree BuildSkeletonTree(SyntaxTree source, int keptDeclarationIndex, bool stripKeptFunctionSpecs)
         {
-            FunctionDecl fn => fn with
+            var rootChildren = source.Green.Children;
+            var newRootChildren = new GreenElement[rootChildren.Length];
+            for (var i = 0; i < rootChildren.Length; i++)
             {
-                Body = null,
-                Checks = Array.Empty<CheckClause>(),
-                VerifyBlocks = Array.Empty<VerifyBlock>(),
-                ForallBlocks = Array.Empty<ForallBlock>(),
-            },
-            TypeAliasDecl alias => alias with
+                if (rootChildren[i] is GreenNode { Kind: SyntaxKind.Module } moduleNode)
+                    newRootChildren[i] = StripModuleGreen(moduleNode, keptDeclarationIndex, stripKeptFunctionSpecs);
+                else
+                    newRootChildren[i] = rootChildren[i];
+            }
+            return new SyntaxTree(source.Text, new GreenNode(source.Green.Kind, newRootChildren), source.Diagnostics);
+        }
+
+        private static GreenNode StripModuleGreen(GreenNode moduleNode, int keptDeclarationIndex, bool stripKeptFunctionSpecs)
+        {
+            var children = moduleNode.Children;
+            var updated = new GreenElement[children.Length];
+            var declIndex = 0;
+            for (var i = 0; i < children.Length; i++)
             {
-                VerifyBlocks = Array.Empty<VerifyBlock>(),
-            },
-            ShapeDecl shape => shape with
-            {
-                Transitions = shape.Transitions is null ? null : shape.Transitions with
+                if (children[i] is GreenNode child && IsDeclarationKind(child.Kind))
                 {
-                    VerifyBlocks = Array.Empty<VerifyBlock>(),
-                    ForallBlocks = Array.Empty<ForallBlock>(),
-                },
-            },
-            EntityDecl entity => entity with
-            {
-                Transitions = entity.Transitions is null ? null : entity.Transitions with
+                    updated[i] = declIndex == keptDeclarationIndex
+                        ? (stripKeptFunctionSpecs && child.Kind == SyntaxKind.FunctionDeclaration
+                            ? StripChildNodes(child, static k => k is SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock)
+                            : child)
+                        : StripSiblingDeclarationGreen(child);
+                    declIndex++;
+                }
+                else
                 {
-                    VerifyBlocks = Array.Empty<VerifyBlock>(),
-                    ForallBlocks = Array.Empty<ForallBlock>(),
-                },
-            },
-            UnionDecl union => union with
-            {
-                Transitions = union.Transitions is null ? null : union.Transitions with
-                {
-                    VerifyBlocks = Array.Empty<VerifyBlock>(),
-                    ForallBlocks = Array.Empty<ForallBlock>(),
-                },
-            },
-            _ => decl,
+                    updated[i] = children[i];
+                }
+            }
+            return new GreenNode(moduleNode.Kind, updated);
+        }
+
+        private static bool IsDeclarationKind(SyntaxKind kind) => kind is
+            SyntaxKind.TypeAliasDeclaration or SyntaxKind.TraitDeclaration or SyntaxKind.UnionDeclaration
+            or SyntaxKind.EnumDeclaration or SyntaxKind.ErrorDeclaration or SyntaxKind.ShapeDeclaration
+            or SyntaxKind.EntityDeclaration or SyntaxKind.FunctionDeclaration or SyntaxKind.TagDeclaration
+            or SyntaxKind.ProjectionDeclaration;
+
+        private static GreenNode StripSiblingDeclarationGreen(GreenNode declaration) => declaration.Kind switch
+        {
+            SyntaxKind.FunctionDeclaration => StripChildNodes(
+                declaration,
+                static k => k is SyntaxKind.Block or SyntaxKind.CheckClause or SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock),
+            SyntaxKind.TypeAliasDeclaration => StripChildNodes(declaration, static k => k == SyntaxKind.VerifyBlock),
+            SyntaxKind.ShapeDeclaration or SyntaxKind.EntityDeclaration or SyntaxKind.UnionDeclaration =>
+                StripTransitionsSpecs(declaration),
+            _ => declaration,
         };
+
+        private static GreenNode StripTransitionsSpecs(GreenNode declaration)
+        {
+            var children = declaration.Children;
+            GreenElement[]? updated = null;
+            for (var i = 0; i < children.Length; i++)
+            {
+                if (children[i] is GreenNode { Kind: SyntaxKind.TransitionsBlock } transitions)
+                {
+                    updated ??= (GreenElement[])children.Clone();
+                    updated[i] = StripChildNodes(
+                        transitions, static k => k is SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock);
+                }
+            }
+            return updated is null ? declaration : new GreenNode(declaration.Kind, updated);
+        }
+
+        private static GreenNode StripChildNodes(GreenNode parent, Func<SyntaxKind, bool> shouldStrip)
+        {
+            var children = parent.Children;
+            var any = false;
+            for (var i = 0; i < children.Length; i++)
+            {
+                if (children[i] is GreenNode node && shouldStrip(node.Kind))
+                {
+                    any = true;
+                    break;
+                }
+            }
+            if (!any) return parent;
+
+            var kept = new List<GreenElement>(children.Length);
+            StringBuilder? pending = null;
+            foreach (var child in children)
+            {
+                if (child is GreenNode node && shouldStrip(node.Kind))
+                {
+                    pending ??= new StringBuilder();
+                    node.WriteTo(pending, leading: true, trailing: true);
+                    continue;
+                }
+
+                if (pending is { Length: > 0 })
+                {
+                    var trivia = new GreenTrivia(SyntaxTriviaKind.Whitespace, pending.ToString());
+                    pending.Clear();
+                    if (!TryAttachTrailing(kept, trivia))
+                        kept.Add(AttachLeading(child, trivia));
+                    else
+                        kept.Add(child);
+                }
+                else
+                {
+                    kept.Add(child);
+                }
+            }
+
+            if (pending is { Length: > 0 })
+                TryAttachTrailing(kept, new GreenTrivia(SyntaxTriviaKind.Whitespace, pending.ToString()));
+
+            return new GreenNode(parent.Kind, [.. kept]);
+        }
+
+        private static bool TryAttachTrailing(List<GreenElement> kept, GreenTrivia trivia)
+        {
+            for (var i = kept.Count - 1; i >= 0; i--)
+            {
+                if (kept[i].HasToken)
+                {
+                    kept[i] = AttachTrailing(kept[i], trivia);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static GreenElement AttachTrailing(GreenElement element, GreenTrivia trivia)
+        {
+            if (element is GreenToken token)
+                return new GreenToken(token.Kind, token.Text, token.Value, token.Leading, [.. token.Trailing, trivia]);
+            var node = (GreenNode)element;
+            var children = (GreenElement[])node.Children.Clone();
+            for (var i = children.Length - 1; i >= 0; i--)
+            {
+                if (children[i].HasToken)
+                {
+                    children[i] = AttachTrailing(children[i], trivia);
+                    break;
+                }
+            }
+            return new GreenNode(node.Kind, children);
+        }
+
+        private static GreenElement AttachLeading(GreenElement element, GreenTrivia trivia)
+        {
+            if (element is GreenToken token)
+                return new GreenToken(token.Kind, token.Text, token.Value, [trivia, .. token.Leading], token.Trailing);
+            var node = (GreenNode)element;
+            var children = (GreenElement[])node.Children.Clone();
+            for (var i = 0; i < children.Length; i++)
+            {
+                if (children[i].HasToken)
+                {
+                    children[i] = AttachLeading(children[i], trivia);
+                    break;
+                }
+            }
+            return new GreenNode(node.Kind, children);
+        }
 
         internal (IReadOnlyDictionary<string, ulong> Target, IReadOnlyDictionary<string, ulong> Specified)
             ComputeForSubstituted(int moduleIndex, ModuleDecl replacement)
@@ -1249,17 +1405,20 @@ public static partial class LogicHasher
         {
             var aggregates = new HashSet<string>(StringComparer.Ordinal);
             var nonAggregates = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var decl in module.Declarations)
+            if (VariantDomains.TryModuleSyntax(module) is { } syntax)
             {
-                switch (decl)
+                foreach (var decl in syntax.Declarations)
                 {
-                    case ShapeDecl s: aggregates.Add(s.Name); break;
-                    case EntityDecl e: aggregates.Add(e.Name); break;
-                    case UnionDecl u: nonAggregates.Add(u.Name); break;
-                    case EnumDecl en: nonAggregates.Add(en.Name); break;
-                    case ErrorDecl er: nonAggregates.Add(er.Name); break;
-                    case TraitDecl t: nonAggregates.Add(t.Name); break;
-                    case TypeAliasDecl a: nonAggregates.Add(a.Name); break;
+                    switch (decl)
+                    {
+                        case ShapeDeclarationSyntax { Name: { } name }: aggregates.Add(name); break;
+                        case EntityDeclarationSyntax { Name: { } name }: aggregates.Add(name); break;
+                        case UnionDeclarationSyntax { Name: { } name }: nonAggregates.Add(name); break;
+                        case EnumDeclarationSyntax { Name: { } name }: nonAggregates.Add(name); break;
+                        case ErrorDeclarationSyntax { Name: { } name }: nonAggregates.Add(name); break;
+                        case TraitDeclarationSyntax { Name: { } name }: nonAggregates.Add(name); break;
+                        case TypeAliasDeclarationSyntax { Name: { } name }: nonAggregates.Add(name); break;
+                    }
                 }
             }
             var aggArr = aggregates.ToArray();
@@ -1627,16 +1786,18 @@ public static partial class LogicHasher
 
     private static ulong ImportFingerprint(ModuleDecl module)
     {
-        var entries = module.Imports
+        var imports = VariantDomains.TryModuleSyntax(module)?.Imports ?? [];
+        var entries = imports
             .Select(i =>
             {
+                var path = i.ModulePath ?? "";
                 var alias = string.IsNullOrEmpty(i.Alias)
-                    ? i.ModulePath.Split('.').Last()
+                    ? path.Split('.').Last()
                     : i.Alias!;
                 var types = i.TypeList.Count == 0
                     ? ""
                     : "(" + string.Join(",", i.TypeList.OrderBy(t => t, StringComparer.Ordinal)) + ")";
-                return $"{alias}=>{i.ModulePath}{types}";
+                return $"{alias}=>{path}{types}";
             })
             .OrderBy(s => s, StringComparer.Ordinal);
         return XxHash64(Encoding.UTF8.GetBytes(string.Join(";", entries)));
@@ -1649,16 +1810,10 @@ public static partial class LogicHasher
         _ => null,
     };
 
-    internal static string? DeclName(AstNode decl) => decl switch
+    internal static string? DeclName(DeclarationSyntax decl) => decl switch
     {
-        FunctionDecl f => f.Name,
-        ShapeDecl s => s.Name,
-        EntityDecl e => e.Name,
-        UnionDecl u => u.Name,
-        EnumDecl en => en.Name,
-        ErrorDecl er => er.Name,
-        TraitDecl t => t.Name,
-        TypeAliasDecl a => a.Name,
+        FunctionDeclarationSyntax or ShapeDeclarationSyntax or EntityDeclarationSyntax or UnionDeclarationSyntax
+            or EnumDeclarationSyntax or ErrorDeclarationSyntax or TraitDeclarationSyntax or TypeAliasDeclarationSyntax => decl.Name,
         _ => null,
     };
 

@@ -85,7 +85,7 @@ export function parseKeywordLexemes(source: string): Map<string, string> {
  * the dispatch switch. Its `default:` arm throws.
  */
 export function parseDeclarationKinds(source: string): Set<string> {
-  const method = source.indexOf("AstNode? ParseDeclaration()");
+  const method = source.indexOf("private void ParseDeclaration()");
   if (method < 0) throw new Error("no ParseDeclaration in the parser source");
   const open = source.indexOf("switch (Kind)", method);
   const close = source.indexOf("default:", open);
@@ -115,7 +115,7 @@ export function parseFileHeaderKinds(source: string): Set<string> {
   // The end anchor is the next method's SIGNATURE. Its call site sits inside
   // the region, so an anchor on the bare name would cut the region short.
   const start = source.indexOf("ParseModuleRoot()");
-  const end = source.indexOf("private ImportDecl ParseImportDecl()", start);
+  const end = source.indexOf("private void ParseImportDecl()", start);
   if (start < 0 || end < 0) throw new Error("no file-header region in the parser source");
   const kinds = [...source.slice(start, end).matchAll(/TokenKind\.(\w+)/g)].map((m) => m[1]);
   return nonEmpty("file header token kinds", kinds);

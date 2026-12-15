@@ -1,8 +1,7 @@
 using Trulic.Compiler;
-using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Syntax;
 
@@ -184,17 +183,17 @@ public class KeywordProductionTests
 
     private static List<Type> NodeKinds(ModuleDecl module)
     {
-        var kinds = new List<Type> { module.GetType() };
+        var kinds = new List<Type> { module.Syntax.GetType() };
         foreach (var decl in module.Declarations)
             kinds.Add(decl.GetType());
-        foreach (var root in ExpressionRootEnumerator.WrittenNodes(module))
+        foreach (var root in SyntaxWalk.WrittenRoots(module.Syntax))
             Collect(root, kinds);
         return kinds;
 
-        static void Collect(AstNode node, List<Type> acc)
+        static void Collect(SyntaxView node, List<Type> acc)
         {
             acc.Add(node.GetType());
-            foreach (var child in AstWalk.Children(node))
+            foreach (var child in SyntaxWalk.Children(node))
                 Collect(child, acc);
         }
     }

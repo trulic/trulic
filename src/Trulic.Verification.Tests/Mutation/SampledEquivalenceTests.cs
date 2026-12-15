@@ -38,7 +38,7 @@ public class SampledEquivalenceTests
         var module = TrulicParser.Parse("module Probe.Decimal error RateError { Off(Value: Decimal) } "
             + "pure F(n: Integer): Integer rejects RateError { return n; }");
         var analysis = ModuleAnalysis.Build(module, [module]);
-        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var function = Assert.Single(module.Declarations.OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>());
         var kind = Assert.Single(RejectionChannels.Of(function, analysis.RejectionDomains).Kinds);
         var outcome = new ConjectureSampler.SubjectOutcome(
             ConjectureSampler.SubjectOutcomeKind.Rejected,
@@ -54,7 +54,7 @@ public class SampledEquivalenceTests
         var module = TrulicParser.Parse("module Probe.Display error E { Bad(Id: Uuid) } "
             + "pure F(id: Uuid): Uuid rejects E { return id; }");
         var analysis = ModuleAnalysis.Build(module, [module]);
-        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var function = Assert.Single(module.Declarations.OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>());
         var kind = Assert.Single(RejectionChannels.Of(function, analysis.RejectionDomains).Kinds);
         var id = Guid.Parse("00000000-0000-0000-0000-000000000001");
         var outcome = new ConjectureSampler.SubjectOutcome(

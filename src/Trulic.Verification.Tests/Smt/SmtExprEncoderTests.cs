@@ -203,7 +203,7 @@ public class SmtExprEncoderTests
         var enc = new SmtExprEncoder(ctx);
 
         var error = Assert.Throws<EncoderUnknownException>(
-            () => enc.Encode(new BoundNone(new NoneExpr(Loc), null), new Dictionary<string, Expr>()));
+            () => enc.Encode(new BoundNone(TrulicParser.ParseExpression("None").Node, null), new Dictionary<string, Expr>()));
 
         Assert.Equal(
             "expression form `NoneExpr` is not encoded by the SMT expression encoder",

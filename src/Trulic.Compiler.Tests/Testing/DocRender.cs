@@ -7,6 +7,7 @@ using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Testing;
 
@@ -116,15 +117,15 @@ internal static class DocRender
             mermaidScript);
 
     /// <summary>The diagram of the block <paramref name="host"/> declares within <paramref name="module"/>.</summary>
-    public static MermaidRender Mermaid(ModuleDecl module, AstNode host)
+    public static MermaidRender Mermaid(ModuleDecl module, DeclarationSyntax host)
     {
         var build = DocSystemBuilder.Build([module]);
         var docs = build.System.Modules.Single();
         var graph = host switch
         {
-            UnionDecl union => docs.Unions.Single(u => u.Name == union.Name).TransitionGraph,
-            ShapeDecl shape => docs.Shapes.Single(s => s.Name == shape.Name).TransitionGraph,
-            EntityDecl entity => docs.Entities.Single(e => e.Name == entity.Name).TransitionGraph,
+            UnionDeclarationSyntax union => docs.Unions.Single(u => u.Name == union.Name).TransitionGraph,
+            ShapeDeclarationSyntax shape => docs.Shapes.Single(s => s.Name == shape.Name).TransitionGraph,
+            EntityDeclarationSyntax entity => docs.Entities.Single(e => e.Name == entity.Name).TransitionGraph,
             _ => throw new ArgumentException($"{host.GetType().Name} declares no transitions block.", nameof(host)),
         };
         return new MermaidRender(

@@ -3,10 +3,11 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 using Advice = Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice;
 using HelpPolicy = Trulic.Compiler.Analysis.AliasHelpPolicy.AliasHelpPolicyFunctions;
 
@@ -106,7 +107,7 @@ public static class AliasMixingAnalyzer
 
     private static string? NameHere(BoundType type, SourceLocation location, ModuleAnalysis analysis) =>
         HirReader.ScopeName(type) is { Length: > 0 } name
-        && analysis.BindType(TypeRef.Simple(name, location)) is { } here
+        && analysis.BindType(WrittenType.Simple(name, location)) is { } here
         && here.Identity == type.Identity
             ? name
             : null;
@@ -577,7 +578,7 @@ public static class AliasMixingAnalyzer
     }
 
     private static bool IsAlias(BoundType type, ModuleAnalysis analysis) =>
-        analysis.DeclarationOf(type)?.Declaration is TypeAliasDecl;
+        analysis.DeclarationOf(type)?.Kind == TypeDeclarationKind.Alias;
 
     internal static bool CheckBoundSiblingComparison(
         string op, SourceLocation location, BoundType left, BoundType right,
@@ -617,9 +618,12 @@ public static class AliasMixingAnalyzer
             return;
         }
 
-        var foreign = analysis.ModuleNamed(target.Module)?.Declarations
-            .OfType<FunctionDecl>()
-            .FirstOrDefault(fn => string.Equals(fn.Name, target.Name, StringComparison.Ordinal));
+        var foreign = analysis.ModuleNamed(target.Module) is { SyntaxTree: { } foreignTree }
+            && ModuleSyntax.Of(foreignTree) is { } foreignSyntax
+            ? foreignSyntax.Declarations
+                .OfType<FunctionDeclarationSyntax>()
+                .FirstOrDefault(fn => string.Equals(fn.Name, target.Name, StringComparison.Ordinal))
+            : null;
         if (foreign is null || foreign.Params.Count != arguments.Length)
             return;
 
@@ -628,11 +632,12 @@ public static class AliasMixingAnalyzer
             // Bind the parameter where its declaration writes it; a same-named caller alias is another type.
             var param = foreign.Params[i];
             var arg = UnwrapExpr(arguments[i]);
-            if (OperandType(arg, hir) is not { } argBound
-                || analysis.BindTypeIn(param.Type, target.Module) is not { } paramBound
+            if (param.Type is not { } paramWritten
+                || OperandType(arg, hir) is not { } argBound
+                || analysis.BindTypeIn(paramWritten, target.Module) is not { } paramBound
                 || !OwnsDistinctAliasComparison(argBound, paramBound, analysis))
                 continue;
-            ReportDistinctArgument(foreign.Name, i, param.Name, argBound, paramBound, arg.Location, call.Location, analysis, diagnostics);
+            ReportDistinctArgument(foreign.Name ?? "", i, param.Name ?? "", argBound, paramBound, arg.Location, call.Location, analysis, diagnostics);
         }
     }
 

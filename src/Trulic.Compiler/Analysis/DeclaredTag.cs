@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -27,21 +27,8 @@ internal sealed record DeclaredTag(
         var tags = new Dictionary<string, DeclaredTag>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
-            if (TryModuleSyntax(module) is { } syntax)
-            {
+            if (VariantDomains.TryModuleSyntax(module) is { } syntax)
                 AddFromSyntax(tags, syntax);
-                continue;
-            }
-            foreach (var declaration in module.Declarations)
-            {
-                if (declaration is TagDecl tag && !tags.ContainsKey(tag.Name))
-                {
-                    var fieldNames = new string[tag.Fields.Count];
-                    for (var i = 0; i < tag.Fields.Count; i++)
-                        fieldNames[i] = tag.Fields[i].Name;
-                    tags.Add(tag.Name, new DeclaredTag(tag.Name, tag.Propagates, tag.Blocks, fieldNames));
-                }
-            }
         }
         return tags;
     }
@@ -62,12 +49,4 @@ internal sealed record DeclaredTag(
             }
         }
     }
-
-    private static ModuleSyntax? TryModuleSyntax(ModuleDecl module) =>
-        module.SyntaxTree is { } tree
-        && (tree.Module is null
-            || (ReferenceEquals(module.Declarations, tree.Module.Declarations)
-                && ReferenceEquals(module.Imports, tree.Module.Imports)))
-            ? ModuleSyntax.Of(tree)
-            : null;
 }

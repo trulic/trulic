@@ -1,29 +1,99 @@
+using System;
 using System.Collections.Generic;
-using Trulic.Compiler.Ast;
-using Trulic.Compiler.Lowering;
+using System.Linq;
+using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 using ArithmeticPolicy = Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 
 namespace Trulic.Compiler.Hir;
 
 internal sealed partial class HirReader
 {
+    private readonly record struct MemberPath(
+        SyntaxView? ObjectView,
+        IReadOnlyList<string>? ObjectParts,
+        SourceLocation ObjectLocation,
+        string MemberName);
+
+    private static MemberPath? AsMemberPath(SyntaxView? node, IReadOnlyDictionary<string, string> scope) =>
+        UnwrapParens(node) switch
+        {
+            MemberAccessExpressionSyntax { Object: { } obj, MemberName: { } memberName } =>
+                new MemberPath(obj, null, obj.Location, memberName),
+            MemberAccessPatternSyntax { Object: { } obj, MemberName: { } memberName } =>
+                new MemberPath(obj, null, obj.Location, memberName),
+            QualifiedNameExpressionSyntax { Parts.Count: 2 } qualified when scope.ContainsKey(qualified.Parts[0]) =>
+                new MemberPath(null, [qualified.Parts[0]], qualified.Location, qualified.Parts[1]),
+            QualifiedNameExpressionSyntax { Parts.Count: > 2 } longer =>
+                new MemberPath(null, Slice(longer.Parts, longer.Parts.Count - 1), longer.Location, longer.Parts[longer.Parts.Count - 1]),
+            _ => null,
+        };
+
+    private static string[] Slice(IReadOnlyList<string> parts, int count)
+    {
+        var result = new string[count];
+        for (var i = 0; i < count; i++) result[i] = parts[i];
+        return result;
+    }
+
+    private static SyntaxView? UnwrapParens(SyntaxView? node)
+    {
+        while (true)
+        {
+            if (node is ParenthesizedExpressionSyntax { Expression: { } expr })
+                node = expr;
+            else if (node is ParenthesizedPatternSyntax { Pattern: { } pat })
+                node = pat;
+            else
+                return node;
+        }
+    }
+
+    private static bool IsConstantExpression(SyntaxView value) => UnwrapParens(value) switch
+    {
+        LiteralExpressionSyntax or LiteralPatternSyntax => true,
+        UnaryExpressionSyntax { Operator: "-", Operand: { } operand } => IsConstantExpression(operand),
+        UnaryPatternSyntax { FoldedSignedLiteral: not null } => true,
+        UnaryPatternSyntax { Operator: "-", Operand: { } operand } => IsConstantExpression(operand),
+        BinaryExpressionSyntax { Operator: "+" or "-" or "*", Left: { } left, Right: { } right } =>
+            IsConstantExpression(left) && IsConstantExpression(right),
+        BinaryPatternSyntax { Operator: "+" or "-" or "*", Left: { } left, Right: { } right } =>
+            IsConstantExpression(left) && IsConstantExpression(right),
+        _ => false,
+    };
+
+    private static string? ClassifyScalarLiteralConstructor(CallExpressionSyntax call, ModuleAnalysis analysis) =>
+        call.Target is NameExpressionSyntax { Name: { } head }
+        && ScalarLiteralConstructors.Names.Contains(head)
+        && call.Arguments.Count == 1
+        && !analysis.DeclarationClaimsBuiltInName(head)
+        && call.Arguments[0] is LiteralExpressionSyntax { LiteralKind: LiteralKind.String }
+            ? head
+            : null;
+
     private bool IfResultTypes(
-        AstNode node,
+        SyntaxView node,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders,
         List<BoundType> into)
     {
-        var value = node is ExprStatement { Expression: var inner } ? inner : node;
-        if (value is IfExpr conditional)
+        var unwrapped = UnwrapParens(node);
+        var value = unwrapped is ExpressionStatementSyntax { Expression: { } inner } ? inner : unwrapped;
+        if (value is null) return false;
+        if (value is IfExpressionSyntax conditional)
         {
-            return IfResultTypes(conditional.ThenBranch, scope, types, boundTypes, analysis, binders, into)
-                && IfResultTypes(conditional.ElseBranch, scope, types, boundTypes, analysis, binders, into);
+            return conditional.ThenBranch is { } thenBranch
+                && conditional.ElseBranch is { } elseBranch
+                && IfResultTypes(thenBranch, scope, types, boundTypes, analysis, binders, into)
+                && IfResultTypes(elseBranch, scope, types, boundTypes, analysis, binders, into);
         }
         if (Read(value, scope, types, boundTypes, analysis, binders) is not { } type)
             return false;
@@ -44,55 +114,89 @@ internal sealed partial class HirReader
         BoundType? ElementType,
         IReadOnlyList<BoundType> ElementTypes);
 
-    public static bool IsWildcard(AstNode pattern) => PatternSyntax.IsWildcard(pattern);
+    public static bool IsWildcard(SyntaxView? pattern) => SyntaxPatternHelpers.IsWildcard(pattern);
+
+    public static bool IsWildcard(SyntaxNode? pattern) => IsWildcard(SyntaxView.Of(pattern));
 
     internal BoundType? Read(
-        AstNode node,
+        SyntaxNode? node,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders = null) =>
+        SyntaxView.Of(node) is { } view
+            ? Read(view, scope, types, boundTypes, analysis, binders)
+            : null;
+
+    internal BoundType? Read(
+        SyntaxView? node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders = null)
     {
+        if (UnwrapParens(node) is not { } unwrapped)
+            return null;
         // The typing pass takes `self.Field` as written, and records no type for it; a reader after it reads the
         // field by its name.
-        if (!TypingOf(analysis) && SelfFieldPath(node, scope) is { } selfField)
-            return ReadSelfField(selfField, node, scope, types, boundTypes, analysis, binders);
+        if (!TypingOf(analysis) && SelfFieldPath(unwrapped, scope) is { } selfField)
+            return ReadSelfField(selfField, unwrapped, scope, types, boundTypes, analysis, binders);
         if (TypingOf(analysis))
-            return Synthesize(node, scope, types, boundTypes, analysis, binders);
+            return Synthesize(unwrapped, scope, types, boundTypes, analysis, binders);
         var typed = analysis.Facts;
-        if (typed.TryGetType(node, out var type)) return type;
-        return Synthesize(node, scope, types, boundTypes, analysis, binders, typed.TypeOf);
+        if (typed.TryGetType(unwrapped, out var type)) return type;
+        return Synthesize(unwrapped, scope, types, boundTypes, analysis, binders, typed.TypeOf);
     }
 
     internal BoundType? Synthesize(
-        AstNode node,
+        SyntaxView node,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders = null,
-        Func<AstNode, BoundType?>? knownTypes = null)
+        Func<SyntaxView, BoundType?>? knownTypes = null)
     {
+        if (UnwrapParens(node) is not { } current)
+            return null;
+        node = current;
         if (!TypingOf(analysis) && SelfFieldPath(node, scope) is { } selfField)
             return ReadSelfField(selfField, node, scope, types, boundTypes, analysis, binders);
         var lookupKnown = knownTypes ?? KnownTo(analysis);
         if (lookupKnown?.Invoke(node) is { } known)
             return known;
-        if (node is LiteralExpr literal)
-            return LiteralShapes.DefaultLiteralTypeName(literal.Kind) is { } name
+        if (node is LiteralExpressionSyntax literal)
+            return LiteralShapes.DefaultLiteralTypeName(literal.LiteralKind) is { } name
                 ? analysis.BuiltInType(name, literal.Location)
                 : null;
+        if (node is LiteralPatternSyntax literalPat)
+            return LiteralShapes.DefaultLiteralTypeName(literalPat.LiteralKind) is { } patName
+                ? analysis.BuiltInType(patName, literalPat.Location)
+                : null;
+        if (node is UnaryPatternSyntax { FoldedSignedLiteral: { } folded })
+            return LiteralShapes.DefaultLiteralTypeName(folded.Kind) is { } foldedName
+                ? analysis.BuiltInType(foldedName, node.Location)
+                : null;
 
-        if (node is IdentifierExpr boundId
+        if (node is NameExpressionSyntax { Name: { } boundIdName }
             && boundTypes is not null
-            && boundTypes.TryGetValue(boundId.Name, out var bound))
+            && boundTypes.TryGetValue(boundIdName, out var bound))
             return bound;
 
-        if (node is IdentifierExpr id && types.TryGetValue(id.Name, out var typed))
+        if (node is NameExpressionSyntax { Name: { } idName } && types.TryGetValue(idName, out var typed))
             return analysis.BindType(typed);
 
-        if (node is QualifiedIdentifierExpr { Parts.Count: >= 2 } examplePath
+        if (node is NamePatternSyntax { Name: { } patIdName })
+        {
+            if (boundTypes is not null && boundTypes.TryGetValue(patIdName, out var patBound))
+                return patBound;
+            if (types.TryGetValue(patIdName, out var patTyped))
+                return analysis.BindType(patTyped);
+        }
+
+        if (node is QualifiedNameExpressionSyntax { Parts.Count: >= 2 } examplePath
             && !scope.ContainsKey(examplePath.Parts[0])
             && binders?.Contains(examplePath.Parts[0]) != true
             && analysis.ExampleRoot(examplePath.Parts) is { } exampleRoot
@@ -104,13 +208,13 @@ internal sealed partial class HirReader
                 examplePath.Parts, examplePath.Location, scope, types, boundTypes, analysis, binders);
         }
 
-        if (node is ExprStatement wrapped)
-            return Read(wrapped.Expression, scope, types, boundTypes, analysis, binders);
+        if (node is ExpressionStatementSyntax { Expression: { } wrappedExpr })
+            return Read(wrappedExpr, scope, types, boundTypes, analysis, binders);
 
-        if (node is MatchExpr or TableExpr)
+        if (node is MatchExpressionSyntax or TableExpressionSyntax)
         {
             var branchSites = BranchResults(node, scope, types, boundTypes, analysis);
-            var expected = node is MatchExpr match ? match.Arms.Count : ((TableExpr)node).Rows.Count;
+            var expected = node is MatchExpressionSyntax match ? match.Arms.Count : ((TableExpressionSyntax)node).Rows.Count;
             if (branchSites.Count != expected) return null;
             var candidates = new List<BoundType>(branchSites.Count);
             foreach (var site in branchSites)
@@ -125,7 +229,7 @@ internal sealed partial class HirReader
             return ConversionLattice.CommonType(candidates, analysis) is { } common ? analysis.Relocate(common, node.Location) : null;
         }
 
-        if (node is IfExpr conditional)
+        if (node is IfExpressionSyntax conditional)
         {
             var results = new List<BoundType>();
             return IfResultTypes(conditional, scope, types, boundTypes, analysis, binders, results)
@@ -134,14 +238,14 @@ internal sealed partial class HirReader
                 : null;
         }
 
-        if (node is WithExpr with)
+        if (node is WithExpressionSyntax { Base: { } withBase } with)
         {
             var baseType = Read(
-                with.Base, scope, types, boundTypes, analysis, binders);
+                withBase, scope, types, boundTypes, analysis, binders);
             return baseType is null ? null : analysis.Relocate(baseType, with.Location);
         }
 
-        if (node is BinaryExpr binary)
+        if (node is BinaryExpressionSyntax binary)
         {
             if (binary.Operator is "==" or "!=" or "<" or "<=" or ">" or ">="
                 or "&&" or "||")
@@ -149,12 +253,10 @@ internal sealed partial class HirReader
                 return analysis.BuiltInType("Boolean", binary.Location);
             }
 
-            if (binary.Operator is "+" or "-" or "*")
+            if (binary.Operator is "+" or "-" or "*" && binary.Left is { } bLeft && binary.Right is { } bRight)
             {
-                var left = Read(
-                    binary.Left, scope, types, boundTypes, analysis, binders);
-                var right = Read(
-                    binary.Right, scope, types, boundTypes, analysis, binders);
+                var left = Read(bLeft, scope, types, boundTypes, analysis, binders);
+                var right = Read(bRight, scope, types, boundTypes, analysis, binders);
                 return SumResult(binary.Operator, BuiltInBaseName(left, analysis), BuiltInBaseName(right, analysis))
                     is { } operationResult
                     ? analysis.BuiltInType(operationResult, binary.Location)
@@ -162,8 +264,29 @@ internal sealed partial class HirReader
             }
         }
 
+        if (node is BinaryPatternSyntax binaryPat)
+        {
+            if (binaryPat.Operator is "==" or "!=" or "<" or "<=" or ">" or ">="
+                or "&&" or "||")
+            {
+                return analysis.BuiltInType("Boolean", binaryPat.Location);
+            }
+
+            if (binaryPat.Operator is "+" or "-" or "*" && binaryPat.Left is { } bpLeft && binaryPat.Right is { } bpRight)
+            {
+                var left = Read(bpLeft, scope, types, boundTypes, analysis, binders);
+                var right = Read(bpRight, scope, types, boundTypes, analysis, binders);
+                return SumResult(binaryPat.Operator, BuiltInBaseName(left, analysis), BuiltInBaseName(right, analysis))
+                    is { } operationResult
+                    ? analysis.BuiltInType(operationResult, binaryPat.Location)
+                    : null;
+            }
+        }
+
         // Grid operations and division preserve Rational through containers.
-        if (node is RoundedExpr or BinaryExpr { Operator: "/" })
+        if (node is RoundedExpressionSyntax
+            or BinaryExpressionSyntax { Operator: "/" }
+            or BinaryPatternSyntax { Operator: "/" })
         {
             return ArithmeticResult(node, BuiltInBaseOfParts(node, scope, types, boundTypes, analysis, binders))
                 is { } hostType
@@ -171,14 +294,13 @@ internal sealed partial class HirReader
                 : null;
         }
 
-        if (node is UnaryExpr unary)
+        if (node is UnaryExpressionSyntax unary)
         {
             if (unary.Operator is "not" or "!")
                 return analysis.BuiltInType("Boolean", unary.Location);
-            if (unary.Operator == "-")
+            if (unary.Operator == "-" && unary.Operand is { } unaryOp)
             {
-                var operand = Read(
-                    unary.Operand, scope, types, boundTypes, analysis, binders);
+                var operand = Read(unaryOp, scope, types, boundTypes, analysis, binders);
                 var operandBase = BuiltInBaseName(operand, analysis);
                 return operandBase is not null
                        && ConversionLattice.IsNumeric(operandBase)
@@ -187,7 +309,22 @@ internal sealed partial class HirReader
             }
         }
 
-        if (node is ListExpr { Elements.Count: > 0 } list)
+        if (node is UnaryPatternSyntax unaryPat)
+        {
+            if (unaryPat.Operator is "not" or "!")
+                return analysis.BuiltInType("Boolean", unaryPat.Location);
+            if (unaryPat.Operator == "-" && unaryPat.Operand is { } unaryPatOp)
+            {
+                var operand = Read(unaryPatOp, scope, types, boundTypes, analysis, binders);
+                var operandBase = BuiltInBaseName(operand, analysis);
+                return operandBase is not null
+                       && ConversionLattice.IsNumeric(operandBase)
+                    ? analysis.BuiltInType(NegatedBase(operandBase)!, unaryPat.Location)
+                    : null;
+            }
+        }
+
+        if (node is ListExpressionSyntax { Elements.Count: > 0 } list)
         {
             var composition = ComposeList(
                 list, scope, types, boundTypes, analysis, binders);
@@ -195,22 +332,23 @@ internal sealed partial class HirReader
                 return analysis.BuiltInType("List", [element], list.Location);
         }
 
-        if (node is ConstructExpr construct)
-            return analysis.ConstructType(construct.Type)
-                   ?? (construct.Type.Name.Split('.') is { Length: >= 3 } constructParts
+        if (node is ConstructExpressionSyntax { Type: { } constructType })
+            return analysis.ConstructType(constructType)
+                   ?? (constructType.Name is { } constructName
+                       && constructName.Split('.') is { Length: >= 3 } constructParts
                        && !scope.ContainsKey(constructParts[0])
                        && binders?.Contains(constructParts[0]) != true
                            ? VariantValueBoundType(constructParts, analysis, node.Location)
                            : null);
 
-        if (node is SomeExpr some
-            && !NumericNarrowingAnalyzer.IsConstant(some.Value)
-            && Read(some.Value, scope, types, boundTypes, analysis, binders) is { } payload)
+        if (node is SomeExpressionSyntax { Value: { } someVal } some
+            && !IsConstantExpression(someVal)
+            && Read(someVal, scope, types, boundTypes, analysis, binders) is { } payload)
         {
             return analysis.BuiltInType("Option", [payload], some.Location);
         }
 
-        if (node is CallExpr repeat
+        if (node is CallExpressionSyntax repeat
             && ListBuilders.IsRepeat(repeat)
             && Read(
                 repeat.Arguments[0], scope, types, boundTypes, analysis, binders) is { } repeated)
@@ -218,9 +356,9 @@ internal sealed partial class HirReader
             return analysis.BuiltInType("List", [repeated], repeat.Location);
         }
 
-        if (node is IndexExpr index)
+        if (node is IndexExpressionSyntax { Collection: { } indexCollection })
         {
-            var collection = Read(index.Collection, scope, types, boundTypes, analysis, binders);
+            var collection = Read(indexCollection, scope, types, boundTypes, analysis, binders);
             var resolved = collection is null ? null : analysis.ResolveBaseType(collection);
             return resolved?.Base switch
             {
@@ -230,10 +368,10 @@ internal sealed partial class HirReader
             };
         }
 
-        if (node is MemberAccessExpr member)
+        if (node is MemberAccessExpressionSyntax { Object: { } memberObj, MemberName: { } memberName } member)
         {
-            var objectType = Read(member.Object, scope, types, boundTypes, analysis, binders);
-            if (member.MemberName == "Length"
+            var objectType = Read(memberObj, scope, types, boundTypes, analysis, binders);
+            if (memberName == "Length"
                 && objectType is not null
                 && analysis.ResolveBaseType(objectType)?.Base.Identity is
                     BoundTypeIdentity.BuiltIn { Name: "String" or "Bytes" or "List" or "Map" })
@@ -242,24 +380,23 @@ internal sealed partial class HirReader
             }
             if (objectType is not null)
             {
-                var ownedField = analysis.MemberTypeOf(objectType, member.MemberName)
-                    ?? (member.MemberName == "Value" ? ValueOf(objectType, analysis) : null);
+                var ownedField = analysis.MemberTypeOf(objectType, memberName)
+                    ?? (memberName == "Value" ? ValueOf(objectType, analysis) : null);
                 if (ownedField is not null)
                     return analysis.Relocate(ownedField, member.Location);
             }
-            else if (DeclaredName(member.Object, scope, analysis) is { } declaredObject)
+            else if (DeclaredName(memberObj, scope, analysis) is { } declaredObject)
             {
                 var fieldType = ResolveMemberTypeRef(
-                    declaredObject, member.MemberName, analysis);
+                    declaredObject, memberName, analysis);
                 if (fieldType is not null)
                     return analysis.BindType(fieldType);
             }
         }
 
-        if (node is CallExpr call && BytesMembers.AsMemberPath(call.Target, scope) is { } calledMember)
+        if (node is CallExpressionSyntax call && AsMemberPath(call.Target, scope) is { } calledMember)
         {
-            var receiver = Read(
-                calledMember.Object, scope, types, boundTypes, analysis, binders);
+            var receiver = ReadMemberObject(calledMember, scope, types, boundTypes, analysis, binders);
             var signature = IntrinsicCallSignatures.Named(calledMember.MemberName)
                 .FirstOrDefault(candidate => candidate.Arity == call.Arguments.Count);
             if (signature is not null)
@@ -285,28 +422,29 @@ internal sealed partial class HirReader
 
             if (BytesMembers.Of(calledMember.MemberName) is { } bytesMember
                 && bytesMember.Arity == call.Arguments.Count
-                && BytesMembers.NamesAByteString(TypeNameOf(calledMember.Object, scope, analysis), analysis)
+                && BytesMembers.NamesAByteString(MemberObjectTypeName(calledMember, scope, analysis), analysis)
                 && BytesMembers.ResultTypeOf(calledMember.MemberName, call.Location, analysis) is { } bytesResult)
                 return bytesResult;
 
             if (CollectionIntrinsicBoundResult(
-                    call, calledMember, call.Arguments, called: true,
+                    call, call.Location, receiver, calledMember.MemberName, call.Arguments, called: true,
                     scope, types, boundTypes, analysis, binders) is { } collectionResult)
                 return collectionResult;
 
             if (call.Arguments.Count == 0
                 && IntrinsicMemberCalls.ZeroArgument(calledMember.MemberName)
-                && Read(calledMember, scope, types, boundTypes, analysis, binders) is { } parenless)
+                && call.Target is { } callTarget
+                && Read(callTarget, scope, types, boundTypes, analysis, binders) is { } parenless)
                 return analysis.Relocate(parenless, call.Location);
         }
 
-        if (BytesMembers.AsMemberPath(node, scope) is { } propertyMember)
+        if (AsMemberPath(node, scope) is { } propertyMember)
         {
             var signature = IntrinsicCallSignatures.Named(propertyMember.MemberName)
                 .FirstOrDefault(candidate => candidate.Arity == 0 && candidate.AllowsProperty);
             if (signature is not null)
             {
-                var receiver = Read(propertyMember.Object, scope, types, boundTypes, analysis, binders);
+                var receiver = ReadMemberObject(propertyMember, scope, types, boundTypes, analysis, binders);
                 var intrinsicResult = IntrinsicCallSignatures.ResultOf(signature,
                     receiver is null
                         ? null
@@ -318,54 +456,58 @@ internal sealed partial class HirReader
 
             if (TemporalMembers.ReceiversCarrying(propertyMember.MemberName).Count > 0
                 && TemporalResult(
-                    Read(propertyMember.Object, scope, types, boundTypes, analysis, binders),
+                    ReadMemberObject(propertyMember, scope, types, boundTypes, analysis, binders),
                     propertyMember.MemberName, 0, node.Location, analysis) is { } temporalComponent)
                 return temporalComponent;
 
             if (CollectionIntrinsicBoundResult(
-                    node, propertyMember, Array.Empty<AstNode>(), called: false,
+                    node, node.Location,
+                    ReadMemberObject(propertyMember, scope, types, boundTypes, analysis, binders),
+                    propertyMember.MemberName, Array.Empty<SyntaxView>(), called: false,
                     scope, types, boundTypes, analysis, binders) is { } collectionResult)
                 return collectionResult;
         }
 
-        if (node is CallExpr { Target: MemberAccessExpr ufcsTarget } ufcsCall
-            && Read(ufcsTarget.Object, scope, types, boundTypes, analysis, binders) is { } ufcsReceiver
+        if (node is CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } ufcsObj, MemberName: { } ufcsMember } } ufcsCall
+            && Read(ufcsObj, scope, types, boundTypes, analysis, binders) is { } ufcsReceiver
             && analysis.UfcsCallResultType(
-                ufcsTarget, ufcsCall.Arguments.Count, ufcsReceiver, node.Location) is { } ufcsResult)
+                ufcsMember, ufcsCall.Arguments.Count, ufcsReceiver, node.Location) is { } ufcsResult)
         {
             return ufcsResult;
         }
 
-        if (node is CallExpr aliasCall
-            && analysis.AliasCall(aliasCall.Target, binders) is { } aliasPlan)
+        if (node is CallExpressionSyntax { Target: { } aliasTarget }
+            && AliasCallOf(aliasTarget, analysis, binders) is { } aliasPlan)
             return analysis.Relocate(aliasPlan.ResultType, node.Location);
 
-        if (node is CallExpr regularCall && analysis.CallReturnTypeRef(regularCall.Target) is { } result)
+        if (node is CallExpressionSyntax { Target: { } regularTarget }
+            && CallReturnTypeRefOf(regularTarget, analysis) is { } result)
             return analysis.BindType(result) is { } callResult
                 ? analysis.Relocate(callResult, node.Location)
                 : null;
 
-        if (node is CallExpr foreignCall && analysis.DeclaredCallReturnType(foreignCall.Target) is { } foreignResult)
+        if (node is CallExpressionSyntax { Target: { } foreignTarget }
+            && analysis.DeclaredCallReturnType(foreignTarget) is { } foreignResult)
             return analysis.Relocate(foreignResult, node.Location);
 
-        if (node is QualifiedIdentifierExpr { Parts.Count: > 0 } qualified
+        if (node is QualifiedNameExpressionSyntax { Parts.Count: > 0 } qualified
             && binders?.Contains(qualified.Parts[0]) == true
             && !scope.ContainsKey(qualified.Parts[0]))
             return null;
 
-        if (node is QualifiedIdentifierExpr { Parts.Count: >= 2 } valuePath
+        if (node is QualifiedNameExpressionSyntax { Parts.Count: >= 2 } valuePath
             && scope.ContainsKey(valuePath.Parts[0])
             && BoundValuePath(valuePath, types, boundTypes, analysis) is { } pathType)
             return analysis.Relocate(pathType, node.Location);
 
-        if (node is QualifiedIdentifierExpr variantValue
+        if (node is QualifiedNameExpressionSyntax { Parts.Count: > 0 } variantValue
             && !scope.ContainsKey(variantValue.Parts[0])
             && VariantValueBoundType(variantValue.Parts, analysis, node.Location) is { } variantType)
         {
             return variantType;
         }
 
-        if (node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } construction }
+        if (node is CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts.Count: >= 2 } construction }
             && (construction.Parts.Count >= 3
                 || analysis.BindTypeNamed(construction.Parts[0], node.Location) is { } head
                    && analysis.ResolveBaseType(head) is { AliasHops: > 0 })
@@ -380,16 +522,87 @@ internal sealed partial class HirReader
             && analysis.BindTypeNamed(declared, node.Location) is { } named
             && !OpenContainer(named))
             return named;
-        return node is QualifiedIdentifierExpr longer
+        return node is QualifiedNameExpressionSyntax longer
             ? SynthesizeLastSegmentAsMember(longer.Parts, longer.Location, scope, types, boundTypes, analysis, binders)
             : null;
+    }
+
+    private static BoundAliasCall? AliasCallOf(SyntaxView target, ModuleAnalysis analysis, ISet<string>? binders) =>
+        target switch
+        {
+            NameExpressionSyntax { Name: { } name } => analysis.AliasCall([name], target.Location, binders),
+            QualifiedNameExpressionSyntax { Parts.Count: >= 2 } q => analysis.AliasCall(q.Parts, target.Location, binders),
+            _ => null,
+        };
+
+    private static WrittenType? CallReturnTypeRefOf(SyntaxView target, ModuleAnalysis analysis) =>
+        target switch
+        {
+            NameExpressionSyntax { Name: { } name } => analysis.CallReturnTypeRef(name),
+            QualifiedNameExpressionSyntax { Parts.Count: >= 2 } q => analysis.CallReturnTypeRef(q.Parts),
+            _ => null,
+        };
+
+    private static string? CallReturnTypeNameOf(SyntaxView target, ModuleAnalysis analysis) =>
+        CallReturnTypeRefOf(target, analysis) is { Arguments.Count: 0 } type ? type.Head : null;
+
+    private BoundType? ReadMemberObject(
+        MemberPath member,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders) =>
+        member.ObjectView is { } obj
+            ? Read(obj, scope, types, boundTypes, analysis, binders)
+            : SynthesizePath(member.ObjectParts!, member.ObjectLocation, scope, types, boundTypes, analysis, binders);
+
+    private string? MemberObjectTypeName(
+        MemberPath member,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis analysis)
+    {
+        if (member.ObjectView is { } obj)
+            return TypeNameOf(obj, scope, analysis);
+        var parts = member.ObjectParts!;
+        var declared = DeclaredPathName(parts, parts.Count, member.ObjectLocation, scope, analysis);
+        if (declared is not null) return declared;
+        if (scope is TypedScope typed)
+        {
+            var bound = parts.Count == 1
+                ? SynthesizeIdentifier(parts[0], member.ObjectLocation, typed.Names, typed.Types, typed.BoundTypes, analysis)
+                : SynthesizePath(parts, member.ObjectLocation, typed.Names, typed.Types, typed.BoundTypes, analysis, typed.Binders);
+            if (bound is not null) return NameHereAt(bound, member.ObjectLocation, analysis);
+        }
+        return null;
+    }
+
+    private string? MemberObjectBaseType(
+        MemberPath member,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis analysis)
+    {
+        if (member.ObjectView is { } obj)
+            return BaseTypeOf(obj, scope, analysis);
+        var parts = member.ObjectParts!;
+        if (scope is TypedScope typed)
+        {
+            var bound = parts.Count == 1
+                ? SynthesizeIdentifier(parts[0], member.ObjectLocation, typed.Names, typed.Types, typed.BoundTypes, analysis)
+                : SynthesizePath(parts, member.ObjectLocation, typed.Names, typed.Types, typed.BoundTypes, analysis, typed.Binders);
+            if (bound is not null && analysis.ResolveBaseType(bound)?.Base is { } boundBase)
+                return NameHereAt(boundBase, member.ObjectLocation, analysis);
+        }
+        if (DeclaredPathName(parts, parts.Count, member.ObjectLocation, scope, analysis) is { } declared)
+            return analysis.BaseTypeName(declared);
+        return null;
     }
 
     internal static BoundType? SynthesizeIdentifier(
         string name,
         SourceLocation location,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
@@ -408,7 +621,7 @@ internal sealed partial class HirReader
         IReadOnlyList<string> parts,
         SourceLocation location,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders = null)
@@ -431,10 +644,10 @@ internal sealed partial class HirReader
 
         if (parts.Count > 2 || scope.ContainsKey(parts[0]))
         {
-            var memberName = parts[^1];
+            var memberName = parts[parts.Count - 1];
             BoundType? ReadPrefix() => parts.Count == 2
                 ? SynthesizeIdentifier(parts[0], location, scope, types, boundTypes, analysis)
-                : SynthesizePath([.. parts.Take(parts.Count - 1)], location, scope, types, boundTypes, analysis, binders);
+                : SynthesizePath(Slice(parts, parts.Count - 1), location, scope, types, boundTypes, analysis, binders);
 
             var signature = IntrinsicCallSignatures.Named(memberName)
                 .FirstOrDefault(candidate => candidate.Arity == 0 && candidate.AllowsProperty);
@@ -457,7 +670,7 @@ internal sealed partial class HirReader
             if (IntrinsicCallSignatures.CollectionOperation(memberName) is { AllowsProperty: true } contract
                 && IntrinsicCallSignatures.Accepts(contract, 0)
                 && CollectionIntrinsicBoundResult(
-                    null, location, ReadPrefix(), memberName, Array.Empty<AstNode>(), called: false,
+                    null, location, ReadPrefix(), memberName, Array.Empty<SyntaxView>(), called: false,
                     scope, types, boundTypes, analysis, binders) is { } collectionResult)
                 return collectionResult;
         }
@@ -486,7 +699,7 @@ internal sealed partial class HirReader
         string memberName,
         SourceLocation location,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders = null) =>
@@ -499,10 +712,10 @@ internal sealed partial class HirReader
     internal BoundType? SynthesizeMemberCall(
         BoundType receiver,
         string memberName,
-        IReadOnlyList<AstNode> arguments,
+        IReadOnlyList<SyntaxView> arguments,
         SourceLocation location,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders = null)
@@ -577,7 +790,7 @@ internal sealed partial class HirReader
         IReadOnlyList<string> parts,
         SourceLocation location,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders)
@@ -586,12 +799,12 @@ internal sealed partial class HirReader
             return null;
         var objectType = parts.Count == 2
             ? SynthesizeIdentifier(parts[0], location, scope, types, boundTypes, analysis)
-            : SynthesizePath([.. parts.Take(parts.Count - 1)], location, scope, types, boundTypes, analysis, binders);
+            : SynthesizePath(Slice(parts, parts.Count - 1), location, scope, types, boundTypes, analysis, binders);
         var declaredObject = DeclaredPathName(parts, parts.Count - 1, location, scope, analysis);
         var objectTypeName = declaredObject
             ?? (scope is TypedScope && objectType is not null ? NameHereAt(objectType, location, analysis) : null);
         return SynthesizeMemberCore(
-            objectType, declaredObject, objectTypeName, parts[^1], location,
+            objectType, declaredObject, objectTypeName, parts[parts.Count - 1], location,
             scope, types, boundTypes, analysis, binders);
     }
 
@@ -602,7 +815,7 @@ internal sealed partial class HirReader
         string memberName,
         SourceLocation location,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders)
@@ -644,7 +857,7 @@ internal sealed partial class HirReader
             return temporalComponent;
 
         if (CollectionIntrinsicBoundResult(
-                null, location, objectType, memberName, Array.Empty<AstNode>(), called: false,
+                null, location, objectType, memberName, Array.Empty<SyntaxView>(), called: false,
                 scope, types, boundTypes, analysis, binders) is { } collectionResult)
             return collectionResult;
 
@@ -671,17 +884,20 @@ internal sealed partial class HirReader
     /// <summary>The field path <paramref name="node"/> reads through <c>self</c> where <paramref name="scope"/> binds
     /// no <c>self</c>: there the host's fields are in scope by name, and the read is a read of the field by its name
     /// (<see cref="SelfFieldReads"/>). Null otherwise.</summary>
-    internal static IReadOnlyList<string>? SelfFieldPath(AstNode node, IReadOnlyDictionary<string, string> scope) =>
+    internal static IReadOnlyList<string>? SelfFieldPath(SyntaxView? node, IReadOnlyDictionary<string, string> scope) =>
         scope.ContainsKey("self") ? null : SelfFieldReads.PathOf(node);
+
+    internal static IReadOnlyList<string>? SelfFieldPath(SyntaxNode? node, IReadOnlyDictionary<string, string> scope) =>
+        SelfFieldPath(SyntaxView.Of(node), scope);
 
     /// <summary>The type of <paramref name="node"/>, the read of the field path <paramref name="path"/> by its name:
     /// the value a presence test narrows the read to, where one does, and otherwise the type the scope gives the
     /// field, and the members it reads off it.</summary>
     private BoundType? ReadSelfField(
         IReadOnlyList<string> path,
-        AstNode node,
+        SyntaxView node,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders)
@@ -696,7 +912,7 @@ internal sealed partial class HirReader
         IReadOnlyList<string> path,
         SourceLocation location,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders)
@@ -732,15 +948,15 @@ internal sealed partial class HirReader
     }
 
     private static BoundType? BoundValuePath(
-        QualifiedIdentifierExpr path,
-        IReadOnlyDictionary<string, TypeRef> types,
+        QualifiedNameExpressionSyntax path,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis) =>
         BoundValuePath(path.Parts, types, boundTypes, analysis);
 
     private static BoundType? BoundValuePath(
         IReadOnlyList<string> parts,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
@@ -776,26 +992,34 @@ internal sealed partial class HirReader
             : null;
 
     public static bool OwnsBoundResult(
-        AstNode node,
+        SyntaxView? node,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis? analysis = null)
     {
-        if (node is IfExpr or MatchExpr or TableExpr or WithExpr
-            or BinaryExpr or UnaryExpr or ListExpr) return true;
+        var unwrapped = UnwrapParens(node);
+        if (unwrapped is null) return false;
+        if (unwrapped is IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or WithExpressionSyntax
+            or BinaryExpressionSyntax or UnaryExpressionSyntax or ListExpressionSyntax) return true;
         if (analysis is not null
-            && node is CallExpr aliasCall
-            && analysis.AliasCall(aliasCall.Target, new HashSet<string>(scope.Keys, StringComparer.Ordinal)) is { } plan
+            && unwrapped is CallExpressionSyntax { Target: { } aliasTarget }
+            && AliasCallOf(aliasTarget, analysis, new HashSet<string>(scope.Keys, StringComparer.Ordinal)) is { } plan
             && ModuleAnalysis.SameType(plan.ResultType, plan.AliasType))
         {
             return true;
         }
-        var target = node is CallExpr call ? call.Target : node;
-        var member = BytesMembers.AsMemberPath(target, scope);
-        return member is not null
-               && (IntrinsicCallSignatures.Named(member.MemberName).Count > 0
-                   || IntrinsicCallSignatures.CollectionOperation(member.MemberName) is not null
-                   || node is CallExpr && IntrinsicCallSignatures.HasKeyedResult(member.MemberName));
+        var target = unwrapped is CallExpressionSyntax call ? call.Target : unwrapped;
+        var member = AsMemberPath(target, scope);
+        return member is { } found
+               && (IntrinsicCallSignatures.Named(found.MemberName).Count > 0
+                   || IntrinsicCallSignatures.CollectionOperation(found.MemberName) is not null
+                   || unwrapped is CallExpressionSyntax && IntrinsicCallSignatures.HasKeyedResult(found.MemberName));
     }
+
+    public static bool OwnsBoundResult(
+        SyntaxNode? node,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis? analysis = null) =>
+        OwnsBoundResult(SyntaxView.Of(node), scope, analysis);
 
     internal static bool IsAggregateBuiltIn(BoundType type, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
@@ -816,28 +1040,35 @@ internal sealed partial class HirReader
     }
 
     internal string? BaseOrAggregateName(
-        AstNode operand, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        SyntaxView operand, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
         BaseTypeOf(operand, scope, analysis)
         ?? (BoundTypeOf(operand, scope, analysis) is { } bound ? AggregateName(bound, analysis) : null);
 
-    internal string? ArithmeticOperand(AstNode operand, BoundSite site, ModuleAnalysis analysis) =>
+    internal string? BaseOrAggregateName(
+        SyntaxNode operand, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        SyntaxView.Of(operand) is { } view ? BaseOrAggregateName(view, scope, analysis) : null;
+
+    internal string? ArithmeticOperand(SyntaxView operand, BoundSite site, ModuleAnalysis analysis) =>
         AggregateOperand(operand, site, analysis) ?? BaseTypeOf(operand, site.Scope, analysis);
 
     internal (string? Left, string? Right) ArithmeticOperands(
-        BinaryExpr node, BoundSite site, ModuleAnalysis analysis)
+        BinaryExpressionSyntax node, BoundSite site, ModuleAnalysis analysis)
     {
         var (left, right) = OperandBaseTypes(node, site.Scope, analysis);
-        return (AggregateOperand(node.Left, site, analysis) ?? left,
-            AggregateOperand(node.Right, site, analysis) ?? right);
+        return (node.Left is not null ? AggregateOperand(node.Left, site, analysis) ?? left : left,
+            node.Right is not null ? AggregateOperand(node.Right, site, analysis) ?? right : right);
     }
 
-    internal string? BoundBuiltInBase(AstNode node, BoundSite site, ModuleAnalysis analysis) =>
+    internal string? BoundBuiltInBase(SyntaxView node, BoundSite site, ModuleAnalysis analysis) =>
         BoundBuiltInBase(node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
 
+    internal string? BoundBuiltInBase(SyntaxNode node, BoundSite site, ModuleAnalysis analysis) =>
+        SyntaxView.Of(node) is { } view ? BoundBuiltInBase(view, site, analysis) : null;
+
     internal string? BoundBuiltInBase(
-        AstNode node,
+        SyntaxView node,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders) =>
@@ -846,7 +1077,7 @@ internal sealed partial class HirReader
             ? name
             : null;
 
-    private string? AggregateOperand(AstNode operand, BoundSite site, ModuleAnalysis analysis) =>
+    private string? AggregateOperand(SyntaxView operand, BoundSite site, ModuleAnalysis analysis) =>
         Read(operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } bound
             ? AggregateName(bound, analysis)
             : null;
@@ -857,8 +1088,11 @@ internal sealed partial class HirReader
             ? string.Empty
             : type.Name.Head;
 
-    internal static string ScopeName(TypeRef type, ModuleAnalysis analysis) =>
-        analysis.BindType(type) is { } bound ? ScopeName(bound) : type.Name;
+    internal static string ScopeName(WrittenType type, ModuleAnalysis analysis) =>
+        analysis.BindType(type) is { } bound ? ScopeName(bound) : type.Head;
+
+    internal static string ScopeName(TypeReferenceSyntax type, ModuleAnalysis analysis) =>
+        analysis.BindType(type) is { } bound ? ScopeName(bound) : type.Name ?? "";
 
     internal static string ScopeName(ScopeType type, ModuleAnalysis analysis) =>
         type.Bind(analysis) is { } bound ? ScopeName(bound) : type.Head;
@@ -873,13 +1107,13 @@ internal sealed partial class HirReader
             : null;
 
     internal ListComposition ComposeList(
-        ListExpr list,
+        ListExpressionSyntax list,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders = null,
-        IReadOnlyDictionary<AstNode, BoundType?>? joinTypes = null)
+        IReadOnlyDictionary<SyntaxView, BoundType?>? joinTypes = null)
     {
         if (list.Elements.Count == 0)
             return new ListComposition(
@@ -918,36 +1152,14 @@ internal sealed partial class HirReader
     }
 
     private BoundType? CollectionIntrinsicBoundResult(
-        AstNode node,
-        MemberAccessExpr member,
-        IReadOnlyList<AstNode> arguments,
-        bool called,
-        IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
-        IReadOnlyDictionary<string, BoundType>? boundTypes,
-        ModuleAnalysis analysis,
-        ISet<string>? binders)
-    {
-        var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
-        if (contract is null
-            || !IntrinsicCallSignatures.Accepts(contract, arguments.Count)
-            || !called && !contract.AllowsProperty)
-            return null;
-        var receiver = Read(member.Object, scope, types, boundTypes, analysis, binders);
-        return CollectionIntrinsicBoundResult(
-            node, node.Location, receiver, member.MemberName, arguments, called,
-            scope, types, boundTypes, analysis, binders);
-    }
-
-    private BoundType? CollectionIntrinsicBoundResult(
-        AstNode? callNode,
+        SyntaxView? callNode,
         SourceLocation location,
         BoundType? receiver,
         string memberName,
-        IReadOnlyList<AstNode> arguments,
+        IReadOnlyList<SyntaxView> arguments,
         bool called,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders)
@@ -971,7 +1183,7 @@ internal sealed partial class HirReader
                 when resolved.Element is { } element
                      && contract.ResultArgumentIndex >= 0
                      && contract.ResultArgumentIndex < arguments.Count
-                     && arguments[contract.ResultArgumentIndex] is LambdaExpr lambda
+                     && arguments[contract.ResultArgumentIndex] is LambdaExpressionSyntax lambda
                      && LambdaBoundResult(lambda, element, scope, types, boundTypes, analysis, binders) is { } result =>
                 analysis.BuiltInType("List", [result], location),
             CollectionResultKind.StringList =>
@@ -999,7 +1211,7 @@ internal sealed partial class HirReader
                 when resolved.Element is { } element
                      && contract.ResultArgumentIndex >= 0
                      && contract.ResultArgumentIndex < arguments.Count
-                     && arguments[contract.ResultArgumentIndex] is LambdaExpr selector
+                     && arguments[contract.ResultArgumentIndex] is LambdaExpressionSyntax selector
                      && LambdaBoundResult(selector, element, scope, types, boundTypes, analysis, binders) is { } selected
                      && SumWidth(selected, analysis) is { } width =>
                 analysis.BuiltInType(width, location),
@@ -1016,36 +1228,38 @@ internal sealed partial class HirReader
             : null;
 
     private BoundType? LambdaBoundResult(
-        LambdaExpr lambda,
+        LambdaExpressionSyntax lambda,
         BoundType parameterType,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders)
     {
+        if (lambda.Parameter is not { } param || lambda.Body is not { } body)
+            return null;
         var lambdaScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        lambdaScope[lambda.Parameter] = ScopeName(parameterType);
+        lambdaScope[param] = ScopeName(parameterType);
         var lambdaTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        lambdaTypes.Remove(lambda.Parameter);
+        lambdaTypes.Remove(param);
         var lambdaBoundTypes = boundTypes?.ToDictionary(
             pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
             ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
-        lambdaBoundTypes[lambda.Parameter] = parameterType;
+        lambdaBoundTypes[param] = parameterType;
         var lambdaBinders = binders is null
             ? null
-            : new HashSet<string>(binders, StringComparer.Ordinal) { lambda.Parameter };
+            : new HashSet<string>(binders, StringComparer.Ordinal) { param };
         return Read(
-            lambda.Body, lambdaScope, lambdaTypes, lambdaBoundTypes, analysis, lambdaBinders);
+            body, lambdaScope, lambdaTypes, lambdaBoundTypes, analysis, lambdaBinders);
     }
 
     internal BoundType? FoldAccumulator(
-        IReadOnlyList<AstNode> arguments,
+        IReadOnlyList<SyntaxView> arguments,
         CollectionOperationContract contract,
         BoundType? element,
         BoundType? target,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders)
@@ -1065,55 +1279,55 @@ internal sealed partial class HirReader
     }
 
     internal BoundType? FoldCallbackResult(
-        IReadOnlyList<AstNode> arguments,
+        IReadOnlyList<SyntaxView> arguments,
         CollectionOperationContract contract,
         BoundType accumulator,
         BoundType? element,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders)
     {
         if (contract.CallbackArgumentIndex < 0 || contract.CallbackArgumentIndex >= arguments.Count
-            || arguments[contract.CallbackArgumentIndex] is not LambdaExpr { Body: LambdaExpr inner } outer)
+            || arguments[contract.CallbackArgumentIndex] is not LambdaExpressionSyntax { Parameter: { } outerParam, Body: LambdaExpressionSyntax inner })
             return null;
         var outerScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        outerScope[outer.Parameter] = ScopeName(accumulator);
+        outerScope[outerParam] = ScopeName(accumulator);
         var outerTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        outerTypes.Remove(outer.Parameter);
+        outerTypes.Remove(outerParam);
         var outerBound = boundTypes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
             ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
-        outerBound[outer.Parameter] = accumulator;
+        outerBound[outerParam] = accumulator;
         var outerBinders = binders is null
             ? null
-            : new HashSet<string>(binders, StringComparer.Ordinal) { outer.Parameter };
+            : new HashSet<string>(binders, StringComparer.Ordinal) { outerParam };
         return element is null
             ? null
             : LambdaBoundResult(inner, element, outerScope, outerTypes, outerBound, analysis, outerBinders);
     }
 
     internal (BoundType Accumulator, FoldCallbackBody Step)? FoldStep(
-        CallExpr call,
+        CallExpressionSyntax call,
         BoundType? target,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders)
     {
-        if (BytesMembers.AsMemberPath(call.Target, scope) is not { } member
+        if (AsMemberPath(call.Target, scope) is not { } member
             || IntrinsicCallSignatures.CollectionOperation(member.MemberName) is not
                 { ResultKind: CollectionResultKind.FoldSeed } contract
             || !IntrinsicCallSignatures.Accepts(contract, call.Arguments.Count)
             || contract.SeedArgumentIndex < 0 || contract.SeedArgumentIndex >= call.Arguments.Count
             || LiteralShapes.IsIntegerLiteralSeed(call.Arguments[contract.SeedArgumentIndex])
             || contract.CallbackArgumentIndex < 0 || contract.CallbackArgumentIndex >= call.Arguments.Count
-            || call.Arguments[contract.CallbackArgumentIndex] is not LambdaExpr { Body: LambdaExpr inner } outer
+            || call.Arguments[contract.CallbackArgumentIndex] is not LambdaExpressionSyntax { Parameter: not null, Body: LambdaExpressionSyntax { Parameter: not null, Body: not null } inner } outer
             || (target ?? analysis.FoldSlotOf(call) ?? Read(
                     call.Arguments[contract.SeedArgumentIndex], scope, types, boundTypes, analysis, binders))
                 is not { } accumulator
-            || Read(member.Object, scope, types, boundTypes, analysis, binders) is not { } receiver
+            || ReadMemberObject(member, scope, types, boundTypes, analysis, binders) is not { } receiver
             || IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis)?.Element is not { } element)
         {
             return null;
@@ -1122,20 +1336,22 @@ internal sealed partial class HirReader
     }
 
     private static FoldCallbackBody FoldCallbackIn(
-        LambdaExpr outer,
-        LambdaExpr inner,
+        LambdaExpressionSyntax outer,
+        LambdaExpressionSyntax inner,
         BoundType accumulator,
         BoundType element,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ISet<string>? binders)
     {
+        var outerParam = outer.Parameter!;
+        var innerParam = inner.Parameter!;
         var callbackScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         var callbackTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         var callbackBound = boundTypes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
             ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
-        foreach (var (name, type) in new[] { (outer.Parameter, accumulator), (inner.Parameter, element) })
+        foreach (var (name, type) in new[] { (outerParam, accumulator), (innerParam, element) })
         {
             callbackScope[name] = ScopeName(type);
             callbackTypes.Remove(name);
@@ -1143,27 +1359,28 @@ internal sealed partial class HirReader
         }
         var callbackBinders = binders is null
             ? null
-            : new HashSet<string>(binders, StringComparer.Ordinal) { outer.Parameter, inner.Parameter };
-        return new FoldCallbackBody(inner.Body, callbackScope, callbackTypes, callbackBound, callbackBinders);
+            : new HashSet<string>(binders, StringComparer.Ordinal) { outerParam, innerParam };
+        return new FoldCallbackBody(inner.Body!, callbackScope, callbackTypes, callbackBound, callbackBinders);
     }
 
     internal sealed record FoldCallbackBody(
-        AstNode Body,
+        SyntaxView Body,
         IReadOnlyDictionary<string, string> Scope,
-        IReadOnlyDictionary<string, TypeRef> Types,
+        IReadOnlyDictionary<string, WrittenType> Types,
         IReadOnlyDictionary<string, BoundType> BoundTypes,
         ISet<string>? Binders);
 
     public IReadOnlyList<BoundType?> CollectionLambdaParameterBoundTypes(
-        CallExpr call,
+        CallExpressionSyntax call,
         int argumentIndex,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
+        if (call.Target is null) return Array.Empty<BoundType?>();
         var member = ResolveMemberPath(call.Target, scope, types, boundTypes, analysis);
-        if (member is null) return Array.Empty<BoundType?>();
+        if (member is null || member.Object is null || member.MemberName is null) return Array.Empty<BoundType?>();
         var contract = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
         if (contract is null
             || !IntrinsicCallSignatures.Accepts(contract, call.Arguments.Count)
@@ -1190,7 +1407,7 @@ internal sealed partial class HirReader
     }
 
     internal BoundType? CollectionLambdaResult(
-        LambdaExpr lambda,
+        LambdaExpressionSyntax lambda,
         BoundType parameterType,
         BoundSite site,
         ModuleAnalysis analysis) =>
@@ -1198,24 +1415,61 @@ internal sealed partial class HirReader
             lambda, parameterType, site.Scope, site.Types, site.BoundTypes,
             analysis, site.Binders);
 
-    public MemberAccessExpr? ResolveMemberPath(
-        AstNode node,
+    public MemberAccessExpressionSyntax? ResolveMemberPath(
+        SyntaxView node,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
-        if (node is MemberAccessExpr member) return member;
-        if (node is not QualifiedIdentifierExpr { Parts.Count: >= 2 } path) return null;
-        AstNode receiver = path.Parts.Count == 2
-            ? new IdentifierExpr(path.Parts[0], path.Location)
-            : path.Prefix(path.Parts.Count - 1);
-        return Read(receiver, scope, types, boundTypes, analysis) is null
-            ? null
-            : new MemberAccessExpr(receiver, path.Parts[^1], path.Location)
+        var unwrapped = UnwrapParens(node);
+        if (unwrapped is MemberAccessExpressionSyntax member) return member;
+        if (unwrapped is not QualifiedNameExpressionSyntax { Parts.Count: >= 2 } path) return null;
+        var prefixParts = Slice(path.Parts, path.Parts.Count - 1);
+        var receiverType = prefixParts.Length == 1
+            ? SynthesizeIdentifier(prefixParts[0], path.Location, scope, types, boundTypes, analysis)
+            : SynthesizePath(prefixParts, path.Location, scope, types, boundTypes, analysis);
+        if (receiverType is null) return null;
+        return SyntheticMemberAccess(prefixParts, path.Parts[path.Parts.Count - 1]);
+    }
+
+    public MemberAccessExpressionSyntax? ResolveMemberPath(
+        SyntaxNode node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis) =>
+        SyntaxView.Of(node) is { } view
+            ? ResolveMemberPath(view, scope, types, boundTypes, analysis)
+            : null;
+
+    private static GreenToken MakeIdentToken(string name) =>
+        new(name.Length > 0 && char.IsUpper(name[0]) ? TokenKind.TypeIdentifier : TokenKind.Identifier, name, name, null, null);
+
+    private static MemberAccessExpressionSyntax SyntheticMemberAccess(string[] objectParts, string member)
+    {
+        GreenNode obj;
+        if (objectParts.Length == 1)
+        {
+            obj = new GreenNode(SyntaxKind.NameExpression, [MakeIdentToken(objectParts[0])]);
+        }
+        else
+        {
+            var elements = new GreenElement[objectParts.Length * 2 - 1];
+            for (var i = 0; i < objectParts.Length; i++)
             {
-                End = path.End, MemberSpan = path.PartSpan(path.Parts.Count - 1),
-            };
+                if (i > 0)
+                    elements[i * 2 - 1] = new GreenToken(TokenKind.Dot, ".", ".", null, null);
+                elements[i * 2] = MakeIdentToken(objectParts[i]);
+            }
+            obj = new GreenNode(SyntaxKind.QualifiedNameExpression, elements);
+        }
+        var dot = new GreenToken(TokenKind.Dot, ".", ".", null, null);
+        var green = new GreenNode(SyntaxKind.MemberAccessExpression, [obj, dot, MakeIdentToken(member)]);
+        var sb = new StringBuilder(green.FullWidth);
+        green.WriteTo(sb, leading: true, trailing: true);
+        var tree = new SyntaxTree(sb.ToString(), green, []);
+        return (MemberAccessExpressionSyntax)SyntaxView.Of(tree.Root)!;
     }
 
     private bool ReadsDeclaredText(
@@ -1251,7 +1505,7 @@ internal sealed partial class HirReader
             {
                 var bound = count == 2
                     ? SynthesizeIdentifier(parts[0], location, typed.Names, typed.Types, typed.BoundTypes, analysis)
-                    : SynthesizePath([.. parts.Take(count - 1)], location, typed.Names, typed.Types, typed.BoundTypes, analysis, typed.Binders);
+                    : SynthesizePath(Slice(parts, count - 1), location, typed.Names, typed.Types, typed.BoundTypes, analysis, typed.Binders);
                 if (bound is not null) prefixName = NameHereAt(bound, location, analysis);
             }
             if (BytesMembers.NamesAByteString(prefixName, analysis))
@@ -1261,7 +1515,7 @@ internal sealed partial class HirReader
             return Synthesised("String", analysis);
         if (!scope.TryGetValue(parts[0], out var cur))
         {
-            IReadOnlyList<string> slice = count == parts.Count ? parts : [.. parts.Take(count)];
+            IReadOnlyList<string> slice = count == parts.Count ? parts : Slice(parts, count);
             if (analysis.ExampleRoot(slice) is { } exampleRoot)
             {
                 if (exampleRoot.Type.Name.Arguments.Count > 0)
@@ -1291,91 +1545,118 @@ internal sealed partial class HirReader
     }
 
     private string? DeclaredName(
-        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+        SyntaxView node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
+        if (UnwrapParens(node) is not { } current)
+            return null;
+        node = current;
         if (!TypingOf(analysis) && SelfFieldPath(node, scope) is { } selfField)
             return DeclaredSelfField(selfField, scope, analysis);
         switch (node)
         {
-            case IdentifierExpr id:
-                return scope.TryGetValue(id.Name, out var t) && t.Length > 0 ? t : null;
-            case MemberAccessExpr { MemberName: "Text" } rendering
-                when DeclaredName(rendering.Object, scope, analysis) is not { } renderedType
+            case NameExpressionSyntax { Name: { } name }:
+                return scope.TryGetValue(name, out var t) && t.Length > 0 ? t : null;
+            case NamePatternSyntax { Name: { } patName }:
+                return scope.TryGetValue(patName, out var pt) && pt.Length > 0 ? pt : null;
+            case MemberAccessExpressionSyntax { Object: { } renderedObj, MemberName: "Text" }
+                when DeclaredName(renderedObj, scope, analysis) is not { } renderedType
                      || ResolveMember(renderedType, "Text", analysis) is null:
                 return Synthesised("String", analysis);
-            case MemberAccessExpr or QualifiedIdentifierExpr
-                when BytesMembers.AsMemberPath(node, scope) is { } bytesMember
+            case MemberAccessExpressionSyntax or QualifiedNameExpressionSyntax
+                when AsMemberPath(node, scope) is { } bytesMember
                      && BytesMembers.Of(bytesMember.MemberName) is { Arity: 0 }
                      && BytesMembers.ScalarResultOf(bytesMember.MemberName) is { } zeroResult
-                     && BytesMembers.NamesAByteString(TypeNameOf(bytesMember.Object, scope, analysis), analysis):
+                     && BytesMembers.NamesAByteString(MemberObjectTypeName(bytesMember, scope, analysis), analysis):
                 return Synthesised(zeroResult, analysis);
-            case MemberAccessExpr m:
+            case MemberAccessExpressionSyntax { Object: { } mObj, MemberName: { } mName }:
             {
-                var objType = DeclaredName(m.Object, scope, analysis);
-                return objType is null ? null : ResolveMember(objType, m.MemberName, analysis);
+                var objType = DeclaredName(mObj, scope, analysis);
+                return objType is null ? null : ResolveMember(objType, mName, analysis);
             }
-            case QualifiedIdentifierExpr q when q.Parts.Count >= 1:
+            case QualifiedNameExpressionSyntax q when q.Parts.Count >= 1:
                 return DeclaredPathName(q.Parts, q.Parts.Count, q.Location, scope, analysis);
-            case CallExpr { Target: QualifiedIdentifierExpr ctor } ctorCall
-                when !scope.ContainsKey(ctor.Parts[0])
+            case CallExpressionSyntax { Target: QualifiedNameExpressionSyntax ctor } ctorCall
+                when ctor.Parts.Count > 0
+                     && !scope.ContainsKey(ctor.Parts[0])
                      && IntrinsicConstructed(ctor.Parts, ctorCall.Arguments.Count, analysis)
                          is { } constructed:
                 return constructed;
-            case CallExpr { Target: QualifiedIdentifierExpr ct }
-                when !scope.ContainsKey(ct.Parts[0]) && !IsMemberCallOnAPath(ct, scope, analysis):
+            case CallExpressionSyntax { Target: QualifiedNameExpressionSyntax ct }
+                when ct.Parts.Count > 0 && !scope.ContainsKey(ct.Parts[0]) && !IsMemberCallOnAPath(ct, scope, analysis):
             {
                 var union = VariantValueUnion(ct.Parts, analysis);
-                var callee = analysis.CallReturnTypeName(ct);
+                var callee = CallReturnTypeNameOf(ct, analysis);
                 return union is null ? callee : callee is null ? union : null;
             }
-            case BinaryExpr { Operator: "+" or "-" or "*" } b:
+            case BinaryExpressionSyntax { Operator: "+" or "-" or "*" } b:
             {
                 var (leftBase, rightBase) = OperandBaseTypes(b, scope, analysis);
-                return Synthesised(SumResult(b.Operator, leftBase, rightBase), analysis);
+                return Synthesised(SumResult(b.Operator!, leftBase, rightBase), analysis);
             }
-            case RoundedExpr or BinaryExpr { Operator: "/" }:
-                return Synthesised(ArithmeticResult(node, leaf => BaseTypeOf(leaf, scope, analysis)), analysis);
-            case UnaryExpr { Operator: "-" } neg:
+            case BinaryPatternSyntax { Operator: "+" or "-" or "*" } bp:
             {
-                var operandBase = BaseTypeOf(neg.Operand, scope, analysis);
+                var leftBase = bp.Left is null ? null : BaseTypeOf(bp.Left, scope, analysis);
+                var rightBase = bp.Right is null ? null : BaseTypeOf(bp.Right, scope, analysis);
+                return Synthesised(SumResult(bp.Operator!, leftBase, rightBase), analysis);
+            }
+            case RoundedExpressionSyntax
+                or BinaryExpressionSyntax { Operator: "/" }
+                or BinaryPatternSyntax { Operator: "/" }:
+                return Synthesised(ArithmeticResult(node, leaf => BaseTypeOf(leaf, scope, analysis)), analysis);
+            case UnaryPatternSyntax { FoldedSignedLiteral: { } folded }:
+                return Synthesised(LiteralShapes.DefaultLiteralTypeName(folded.Kind), analysis);
+            case UnaryExpressionSyntax { Operator: "-", Operand: { } negOp }:
+            {
+                var operandBase = BaseTypeOf(negOp, scope, analysis);
                 return TemporalArithmetic.IsTemporalBase(operandBase) || IsGovernedNonNumeric(operandBase)
                     ? null
                     : Synthesised(NegatedBase(operandBase), analysis);
             }
-            case BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" }:
-            case UnaryExpr { Operator: "!" }:
+            case UnaryPatternSyntax { Operator: "-", Operand: { } negPatOp }:
+            {
+                var operandBase = BaseTypeOf(negPatOp, scope, analysis);
+                return TemporalArithmetic.IsTemporalBase(operandBase) || IsGovernedNonNumeric(operandBase)
+                    ? null
+                    : Synthesised(NegatedBase(operandBase), analysis);
+            }
+            case BinaryExpressionSyntax { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" }:
+            case BinaryPatternSyntax { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" }:
+            case UnaryExpressionSyntax { Operator: "!" }:
+            case UnaryPatternSyntax { Operator: "!" or "not" }:
                 return Synthesised("Boolean", analysis);
-            case CallExpr spelling when ScalarLiteralConstructors.Classify(spelling, analysis) is { } hit:
-                return Synthesised(hit.TypeName, analysis);
-            case CallExpr call
-                when BytesMembers.AsMemberPath(call.Target, scope) is { } projection
+            case CallExpressionSyntax spelling when ClassifyScalarLiteralConstructor(spelling, analysis) is { } hit:
+                return Synthesised(hit, analysis);
+            case CallExpressionSyntax call
+                when AsMemberPath(call.Target, scope) is { } projection
                      && TemporalMembers.Of(
-                         BaseTypeOf(projection.Object, scope, analysis),
+                         MemberObjectBaseType(projection, scope, analysis),
                          projection.MemberName) is { } member
                      && member.Arity == call.Arguments.Count:
                 return Synthesised(member.Result, analysis);
-            case CallExpr bytesMemberCall
-                when BytesMembers.AsMemberPath(bytesMemberCall.Target, scope) is { } bytesCall
+            case CallExpressionSyntax bytesMemberCall
+                when AsMemberPath(bytesMemberCall.Target, scope) is { } bytesCall
                      && BytesMembers.Of(bytesCall.MemberName) is { } bytesMember
                      && bytesMember.Arity == bytesMemberCall.Arguments.Count
                      && BytesMembers.ScalarResultOf(bytesCall.MemberName) is { } bytesResult
-                     && BytesMembers.NamesAByteString(TypeNameOf(bytesCall.Object, scope, analysis), analysis):
+                     && BytesMembers.NamesAByteString(MemberObjectTypeName(bytesCall, scope, analysis), analysis):
                 return Synthesised(bytesResult, analysis);
-            case CallExpr keyedCall
-                when BytesMembers.AsMemberPath(keyedCall.Target, scope) is { } keyedMember
+            case CallExpressionSyntax keyedCall
+                when AsMemberPath(keyedCall.Target, scope) is { } keyedMember
                      && KeyedResultName(keyedCall, keyedMember, scope, analysis) is { } keyedResult:
                 return keyedResult;
-            case CallExpr call:
-                return call.Target is QualifiedIdentifierExpr
+            case CallExpressionSyntax call:
+                return call.Target is null or QualifiedNameExpressionSyntax
                     ? null
-                    : analysis.CallReturnTypeName(call.Target);
-            case ConstructExpr ctor:
-                return analysis.AggregateEqualityFor(ctor.Type.Name) is not null
-                       && !analysis.IsAmbiguousAggregate(ctor.Type.Name)
-                    ? ctor.Type.Name
+                    : CallReturnTypeNameOf(call.Target, analysis);
+            case ConstructExpressionSyntax { Type.Name: { } ctorName }:
+                return analysis.AggregateEqualityFor(ctorName) is not null
+                       && !analysis.IsAmbiguousAggregate(ctorName)
+                    ? ctorName
                     : null;
-            case LiteralExpr lit:
-                return Synthesised(LiteralShapes.DefaultLiteralTypeName(lit.Kind), analysis);
+            case LiteralExpressionSyntax lit:
+                return Synthesised(LiteralShapes.DefaultLiteralTypeName(lit.LiteralKind), analysis);
+            case LiteralPatternSyntax litPat:
+                return Synthesised(LiteralShapes.DefaultLiteralTypeName(litPat.LiteralKind), analysis);
             default:
                 return null;
         }
@@ -1389,7 +1670,9 @@ internal sealed partial class HirReader
     internal static BoundType? BuiltInValueOf(
         string head, string member, SourceLocation location, ModuleAnalysis analysis)
     {
-        if (analysis.Module.Imports.Any(import => ImportBindings.QualifiersOf(import).Contains(head)))
+        if (analysis.Module.SyntaxTree is { } tree
+            && ModuleSyntax.Of(tree) is { } syntax
+            && syntax.Imports.Any(import => ImportBindings.QualifiersOf(import).Contains(head)))
             return null;
         string[] parts = [head, member];
         return (BuiltInConstructed(parts, analysis) ?? IntrinsicValueConstructed(parts, analysis)) is { } name
@@ -1429,10 +1712,8 @@ internal sealed partial class HirReader
         IReadOnlyList<string> parts, string denoted, ModuleAnalysis analysis) =>
         analysis.HasCallParameterSlots(parts) ? null : Synthesised(denoted, analysis);
 
-    private static string? VariantValueUnion(IReadOnlyList<string> parts, ModuleAnalysis analysis)
-    {
-        return VariantValueBoundType(parts, analysis, new SourceLocation(0, 0))?.Name.Head;
-    }
+    private static string? VariantValueUnion(IReadOnlyList<string> parts, ModuleAnalysis analysis) =>
+        VariantValueBoundType(parts, analysis, new SourceLocation(0, 0))?.Name.Head;
 
     internal static BoundType? VariantReferenceOf(
         string typeName, SourceLocation location, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
@@ -1449,32 +1730,37 @@ internal sealed partial class HirReader
             return null;
         IReadOnlyList<string> qualified = index == parts.Length - 2
             ? parts
-            : [.. parts.Take(index), parts[index], parts[^1]];
+            : [.. parts.Take(index), parts[index], parts[parts.Length - 1]];
         return VariantValueBoundType(qualified, analysis, location);
     }
 
     internal static BoundType? VariantReferenceOf(
-        AstNode value, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+        SyntaxView value, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
-        var head = value switch
+        var unwrapped = UnwrapParens(value);
+        if (unwrapped is null) return null;
+        var head = unwrapped switch
         {
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[0],
-            CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } target } => target.Parts[0],
-            ConstructExpr construct when construct.Type.Name.Contains('.') => construct.Type.Name.Split('.')[0],
+            QualifiedNameExpressionSyntax { Parts.Count: >= 2 } path => path.Parts[0],
+            CasePatternSyntax { Parts.Count: >= 2 } path => path.Parts[0],
+            CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts.Count: >= 2 } target } => target.Parts[0],
+            CasePayloadPatternSyntax { Target: CasePatternSyntax { Parts.Count: >= 2 } target } => target.Parts[0],
+            ConstructExpressionSyntax { Type.Name: { } typeName } when typeName.IndexOf('.') >= 0 => typeName.Split('.')[0],
+            RecordPatternSyntax { Type.Name: { } typeName } when typeName.IndexOf('.') >= 0 => typeName.Split('.')[0],
             _ => null,
         };
         if (head is null
             || scope.ContainsKey(head)
-            || MatchArmSubsumption.VariantName(value) is not { } variant
-            || WrittenOwners.PatternUnionOwner(value, analysis) is not { } owner
-            || value is CallExpr { Target: QualifiedIdentifierExpr callee } && analysis.CallReturnTypeName(callee) is not null)
+            || MatchArmSubsumption.VariantName(unwrapped) is not { } variant
+            || WrittenOwners.PatternUnionOwner(unwrapped, analysis) is not { } owner
+            || unwrapped is CallExpressionSyntax { Target: QualifiedNameExpressionSyntax callee } && CallReturnTypeNameOf(callee, analysis) is not null)
         {
             return null;
         }
         // A module prefix (`Right.Box.Full`) binds the owner in its module.
         return VariantValueBoundType(
-            WrittenOwners.PatternOwnerPrefix(value, analysis) is { } prefix ? [.. prefix.Split('.'), owner, variant] : [owner, variant],
-            analysis, value.Location);
+            WrittenOwners.PatternOwnerPrefix(unwrapped, analysis) is { } prefix ? [.. prefix.Split('.'), owner, variant] : [owner, variant],
+            analysis, unwrapped.Location);
     }
 
     private static BoundType? VariantValueBoundType(
@@ -1482,8 +1768,8 @@ internal sealed partial class HirReader
         ModuleAnalysis analysis,
         SourceLocation location) =>
         WrittenVariantValueBoundType(parts, analysis, location)
-        ?? (parts.Count >= 3 && parts[^2] == "Variants"
-            && WrittenVariantValueBoundType([.. parts.Take(parts.Count - 2), parts[^1]], analysis, location) is { } held
+        ?? (parts.Count >= 3 && parts[parts.Count - 2] == "Variants"
+            && WrittenVariantValueBoundType([.. parts.Take(parts.Count - 2), parts[parts.Count - 1]], analysis, location) is { } held
             && analysis.VariantDomainOf(held, analysis.VariantInjectionScope())?.IsEnum != true
             ? held
             : null);
@@ -1498,7 +1784,7 @@ internal sealed partial class HirReader
             return analysis.ConstructType(
                        string.Join(".", parts.Take(parts.Count - 1)), location) is { } qualified
                    && analysis.VariantDomainOf(qualified, analysis.VariantInjectionScope()) is { } qualifiedDomain
-                   && qualifiedDomain.EffectiveVariants.Any(variant => variant.Name == parts[^1])
+                   && qualifiedDomain.EffectiveVariants.Any(variant => variant.Name == parts[parts.Count - 1])
                    && analysis.ResolveBaseType(qualified) is { Base: var union }
                 ? analysis.Relocate(union, location)
                 : null;
@@ -1521,16 +1807,16 @@ internal sealed partial class HirReader
     }
 
     private bool IsMemberCallOnAPath(
-        QualifiedIdentifierExpr target, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        QualifiedNameExpressionSyntax target, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
         target.Parts.Count >= 3
         && DeclaredPathName(target.Parts, target.Parts.Count - 1, target.Location, scope, analysis) is not null;
 
     private string? KeyedResultName(
-        CallExpr call, MemberAccessExpr member, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+        CallExpressionSyntax call, MemberPath member, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         if (call.Arguments.Count == 0 && IntrinsicMemberCalls.ZeroArgument(member.MemberName))
-            return DeclaredName(member, scope, analysis);
-        if (BaseTypeOf(member.Object, scope, analysis) is not { } kind
+            return call.Target is null ? null : DeclaredName(call.Target, scope, analysis);
+        if (MemberObjectBaseType(member, scope, analysis) is not { } kind
             || analysis.BindTypeNamed(kind, call.Location) is not { } receiver)
             return null;
         return IntrinsicCallSignatures.KeyedResult(
@@ -1541,7 +1827,7 @@ internal sealed partial class HirReader
     }
 
     public string? BaseTypeOf(
-        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+        SyntaxView node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         if (Tabled(node, scope, analysis, out var tabled))
             return tabled is not null && analysis.ResolveBaseType(tabled)?.Base is { } tabledBase
@@ -1555,9 +1841,13 @@ internal sealed partial class HirReader
         return null;
     }
 
+    public string? BaseTypeOf(
+        SyntaxNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        SyntaxView.Of(node) is { } view ? BaseTypeOf(view, scope, analysis) : null;
+
     internal BoundType? SubjectUnionTheNameMisses(
-        AstNode subject, string? owner, IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types, IReadOnlyDictionary<string, BoundType>? boundTypes,
+        SyntaxView subject, string? owner, IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType> types, IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis, ISet<string>? binders)
     {
         if ((Read(subject, scope, types, boundTypes, analysis, binders) ?? VariantReferenceOf(subject, scope, analysis))
@@ -1569,35 +1859,42 @@ internal sealed partial class HirReader
         return union;
     }
 
-    private static IReadOnlyList<FieldDecl>? SubjectUnionPayload(
-        AstNode pattern, string? variant, BoundType? subjectUnion, ModuleAnalysis? analysis) =>
+    private static IReadOnlyList<VariantField>? SubjectUnionPayload(
+        SyntaxView pattern, string? variant, BoundType? subjectUnion, ModuleAnalysis? analysis) =>
         subjectUnion is null || variant is null || analysis is null || WrittenOwners.PatternOwnerSpelling(pattern, analysis) is not null
             ? null
             : analysis.VariantDomainOf(subjectUnion, analysis.VariantInjectionScope())?.PayloadOf(variant);
 
     internal string? TypeNameOf(
-        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        SyntaxView node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
         Tabled(node, scope, analysis, out var tabled)
             ? tabled is null ? DeclaredName(node, scope, analysis) : NameHere(tabled, node, analysis)
             : DeclaredName(node, scope, analysis)
               ?? (BoundTypeOf(node, scope, analysis) is { } bound ? NameHere(bound, node, analysis) : null);
 
+    internal string? TypeNameOf(
+        SyntaxNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        SyntaxView.Of(node) is { } view ? TypeNameOf(view, scope, analysis) : null;
+
     // A read of a field through `self` is read by the field's name, not from what typing recorded for it.
     private bool Tabled(
-        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, out BoundType? type)
+        SyntaxView node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, out BoundType? type)
     {
         type = null;
         return !TypingOf(analysis) && SelfFieldPath(node, scope) is null && analysis.Facts.TryGetType(node, out type);
     }
 
     internal BoundType? BoundTypeOf(
-        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        SyntaxView node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
         scope is TypedScope typed
             ? Read(node, typed.Names, typed.Types, typed.BoundTypes, analysis, typed.Binders)
             : null;
 
-    internal static string? NameHere(BoundType type, AstNode node, ModuleAnalysis analysis) =>
+    internal static string? NameHere(BoundType type, SyntaxView node, ModuleAnalysis analysis) =>
         NameHereAt(type, node.Location, analysis);
+
+    internal static string? NameHere(BoundType type, SyntaxNode node, ModuleAnalysis analysis) =>
+        NameHereAt(type, SyntaxView.Of(node)?.Location ?? node.Location, analysis);
 
     private static string? NameHereAt(BoundType type, SourceLocation location, ModuleAnalysis analysis) =>
         ScopeName(type) is { Length: > 0 } name
@@ -1620,11 +1917,11 @@ internal sealed partial class HirReader
     }
 
     public ScalarLiteralOperands.TargetTypedLiteral? TargetTypedLiteralOperand(
-        BinaryExpr node,
+        BinaryExpressionSyntax node,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis)
     {
-        if (node is null) return null;
+        if (node is null || node.Operator is null || node.Left is null || node.Right is null) return null;
         if (!ScalarLiteralOperands.IsTargetTypingOperator(node.Operator)) return null;
 
         if (AsStringLiteral(node.Left) is { } leftStr
@@ -1653,9 +1950,9 @@ internal sealed partial class HirReader
     }
 
     public ScalarLiteralOperands.TargetTypedLiteral? TargetTypedLiteralOperand(
-        BinaryExpr node,
+        BinaryExpressionSyntax node,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders = null)
@@ -1669,7 +1966,7 @@ internal sealed partial class HirReader
     }
 
     internal readonly record struct SiteTypes(
-        IReadOnlyDictionary<string, TypeRef> Types,
+        IReadOnlyDictionary<string, WrittenType> Types,
         IReadOnlyDictionary<string, BoundType>? BoundTypes,
         ISet<string>? Binders)
     {
@@ -1677,8 +1974,8 @@ internal sealed partial class HirReader
     }
 
     private readonly record struct OptionPayload(
-        LiteralExpr Literal,
-        AstNode Payload,
+        LiteralExpressionSyntax Literal,
+        SyntaxView Payload,
         int Depth,
         BoundType Compared,
         BoundType Element,
@@ -1687,38 +1984,39 @@ internal sealed partial class HirReader
         bool OnLeft);
 
     internal (BoundType Element, string ElementBase)? SpelledOptionPayloadElement(
-        BinaryExpr node,
+        BinaryExpressionSyntax node,
         IReadOnlyDictionary<string, string> scope,
         SiteTypes site,
         ModuleAnalysis analysis) =>
         OptionPayloadLiteral(node, scope, site.Types, site.BoundTypes, analysis, site.Binders)
             is { } payload
             && (payload.Spells
-                || string.Equals(OwnBase(payload.Literal), payload.ElementBase, System.StringComparison.Ordinal))
+                || string.Equals(OwnBase(payload.Literal), payload.ElementBase, StringComparison.Ordinal))
             ? (payload.Element, payload.ElementBase)
             : null;
 
-    internal (AstNode Payload, int Depth, string Compared, string Element, string ElementBase)?
+    internal (SyntaxView Payload, int Depth, string Compared, string Element, string ElementBase)?
         OptionPayloadConstant(
-            BinaryExpr node,
+            BinaryExpressionSyntax node,
             IReadOnlyDictionary<string, string> scope,
             SiteTypes site,
             ModuleAnalysis analysis) =>
         OptionPayloadLiteral(node, scope, site.Types, site.BoundTypes, analysis, site.Binders)
             is { } payload
-        && payload.Literal.Kind != LiteralKind.String
+        && payload.Literal.LiteralKind != LiteralKind.String
             ? (payload.Payload, payload.Depth, payload.Compared.Name.Format(),
                payload.Element.Name.Head, payload.ElementBase)
             : null;
 
     private OptionPayload? OptionPayloadLiteral(
-        BinaryExpr node,
+        BinaryExpressionSyntax node,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders)
     {
+        if (node.Operator is null || node.Left is null || node.Right is null) return null;
         if (!ScalarLiteralOperands.IsTargetTypingOperator(node.Operator)) return null;
         if (SomePayload(node.Left) is { } left && SomePayload(node.Right) is null)
             return Against(left, node.Right, onLeft: true);
@@ -1726,7 +2024,7 @@ internal sealed partial class HirReader
             return Against(right, node.Left, onLeft: false);
         return null;
 
-        OptionPayload? Against((LiteralExpr Literal, AstNode Payload, int Depth) some, AstNode other, bool onLeft)
+        OptionPayload? Against((LiteralExpressionSyntax Literal, SyntaxView Payload, int Depth) some, SyntaxView other, bool onLeft)
         {
             if (Read(other, scope, types, boundTypes, analysis, binders) is not { } bound)
                 return null;
@@ -1751,28 +2049,34 @@ internal sealed partial class HirReader
         }
     }
 
-    private static (LiteralExpr Literal, AstNode Payload, int Depth)? SomePayload(AstNode node)
+    private static (LiteralExpressionSyntax Literal, SyntaxView Payload, int Depth)? SomePayload(SyntaxView node)
     {
-        if (node is not SomeExpr some) return null;
-        if (some.Value is SomeExpr)
-            return SomePayload(some.Value) is { } inner
+        if (UnwrapParens(node) is not SomeExpressionSyntax { Value: { } value }) return null;
+        if (UnwrapParens(value) is SomeExpressionSyntax)
+            return SomePayload(value) is { } inner
                 ? (inner.Literal, inner.Payload, inner.Depth + 1)
                 : null;
-        var literal = LiteralShapes.AsNumericLiteral(some.Value)
-            ?? AsStringLiteral(some.Value)
-            ?? (some.Value switch
+        var literal = LiteralShapes.AsNumericLiteral(value)
+            ?? AsStringLiteral(value)
+            ?? (UnwrapParens(value) switch
             {
-                LiteralExpr { Kind: LiteralKind.HexByte } hex => hex,
-                UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.HexByte } hex } => hex,
+                LiteralExpressionSyntax { LiteralKind: LiteralKind.HexByte } hex => hex,
+                UnaryExpressionSyntax { Operator: "-", Operand: LiteralExpressionSyntax { LiteralKind: LiteralKind.HexByte } hex } => hex,
                 _ => null,
             });
-        return literal is null ? null : (literal, some.Value, 1);
+        return literal is null ? null : (literal, value, 1);
     }
 
-    private static string OwnBase(LiteralExpr literal) => LiteralShapes.DefaultLiteralTypeName(literal.Kind) ?? "";
+    private static string OwnBase(LiteralExpressionSyntax literal) => LiteralShapes.DefaultLiteralTypeName(literal.LiteralKind) ?? "";
 
-    public static bool LiteralSpellsBase(LiteralExpr literal, string slotBase) =>
-        literal.Kind switch
+    public static bool LiteralSpellsBase(LiteralExpressionSyntax literal, string slotBase) =>
+        LiteralSpellsBase(literal.LiteralKind, slotBase);
+
+    public static bool LiteralSpellsBase(LiteralPatternSyntax literal, string slotBase) =>
+        LiteralSpellsBase(literal.LiteralKind, slotBase);
+
+    public static bool LiteralSpellsBase(LiteralKind kind, string slotBase) =>
+        kind switch
         {
             LiteralKind.String => ScalarLiteralConstructors.Names.Contains(slotBase),
             LiteralKind.Integer or LiteralKind.HexByte => ConversionLattice.IsNumeric(slotBase),
@@ -1781,16 +2085,17 @@ internal sealed partial class HirReader
             _ => false,
         };
 
-    private static LiteralExpr? AsStringLiteral(AstNode node) =>
-        node is LiteralExpr { Kind: LiteralKind.String } lit ? lit : null;
+    private static LiteralExpressionSyntax? AsStringLiteral(SyntaxView node) =>
+        UnwrapParens(node) is LiteralExpressionSyntax { LiteralKind: LiteralKind.String } lit ? lit : null;
 
-    private static bool SideHostsLiteral(AstNode side, LiteralExpr literal) =>
-        ReferenceEquals(side, literal)
-        || (side is UnaryExpr { Operator: "-", Operand: var inner }
-            && ReferenceEquals(inner, literal));
+    private static bool SideHostsLiteral(SyntaxView side, LiteralExpressionSyntax literal) =>
+        UnwrapParens(side) is { } unwrapped
+        && (unwrapped.Equals(literal)
+            || (unwrapped is UnaryExpressionSyntax { Operator: "-", Operand: { } inner }
+                && UnwrapParens(inner)?.Equals(literal) == true));
 
     private ScalarLiteralOperands.TargetTypedLiteral? TargetTypedString(
-        LiteralExpr literal, AstNode other,
+        LiteralExpressionSyntax literal, SyntaxView other,
         IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         var baseType = BaseTypeOf(other, scope, analysis);
@@ -1800,7 +2105,7 @@ internal sealed partial class HirReader
     }
 
     private ScalarLiteralOperands.TargetTypedLiteral? TargetTypedNumeric(
-        LiteralExpr literal, AstNode other,
+        LiteralExpressionSyntax literal, SyntaxView other,
         IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         var baseType = BaseTypeOf(other, scope, analysis);
@@ -1811,11 +2116,11 @@ internal sealed partial class HirReader
     }
 
     public (string? Left, string? Right) OperandBaseTypes(
-        BinaryExpr node,
+        BinaryExpressionSyntax node,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis)
     {
-        if (node is null) return (null, null);
+        if (node is null || node.Left is null || node.Right is null) return (null, null);
         var left = BaseTypeOf(node.Left, scope, analysis);
         var right = BaseTypeOf(node.Right, scope, analysis);
         if (TargetTypedLiteralOperand(node, scope, analysis) is not { } hit)
@@ -1826,9 +2131,9 @@ internal sealed partial class HirReader
     }
 
     public (string? Left, string? Right) OperandBaseTypes(
-        BinaryExpr node,
+        BinaryExpressionSyntax node,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders = null)
@@ -1937,7 +2242,7 @@ internal sealed partial class HirReader
     public static string? ResolveMember(string objType, string member, ModuleAnalysis analysis)
     {
         var declared = ResolveMemberTypeRef(objType, member, analysis);
-        if (declared is not null) return analysis.IsTypeParameter(declared) ? null : declared.Name;
+        if (declared is not null) return analysis.IsTypeParameter(declared) ? null : declared.Head;
         if (analysis.BindTypeNamed(objType) is { } owner
             && (analysis.MemberTypeOf(owner, member) ?? AliasValue(owner, member, analysis)) is { } held)
             return NameHereAt(held, held.Location, analysis);
@@ -1945,7 +2250,7 @@ internal sealed partial class HirReader
         return component is null ? null : Synthesised(component.Value.Result, analysis);
     }
 
-    private static TypeRef? ResolveMemberTypeRef(
+    private static WrittenType? ResolveMemberTypeRef(
         string objType, string member, ModuleAnalysis analysis)
     {
         var parts = objType.Split('.');
@@ -1955,111 +2260,133 @@ internal sealed partial class HirReader
         return analysis.MemberDeclaredTypeRef(objType, member);
     }
 
-    public AstNode PeelValueAccess(
-        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    public SyntaxView PeelValueAccess(
+        SyntaxView node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
-        if (node is MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } selfField
+        if (UnwrapParens(node) is { } unwrapped)
+            node = unwrapped;
+        if (node is MemberAccessExpressionSyntax { Object: NameExpressionSyntax { Name: "self" } } selfField
             && !scope.ContainsKey("self"))
         {
-            node = new IdentifierExpr(selfField.MemberName, selfField.Location);
+            node = SelfFieldReads.ByName(selfField);
         }
-        while (node is MemberAccessExpr { MemberName: "Value" } m)
+        while (node is MemberAccessExpressionSyntax { Object: { } obj, MemberName: "Value" })
         {
-            var objType = DeclaredName(m.Object, scope, analysis);
+            var objType = DeclaredName(obj, scope, analysis);
             if (objType is not null && analysis.BaseTypeName(objType) != objType)
-                node = m.Object; // an alias's `.Value` reads its base value
+                node = obj; // an alias's `.Value` reads its base value
             else
                 break; // a real `.Value` field (or unresolvable) — keep it
         }
         return node;
     }
 
-    public static string DescribeInput(AstNode input) => input switch
+    public SyntaxView? PeelValueAccess(
+        SyntaxNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        SyntaxView.Of(node) is { } view ? PeelValueAccess(view, scope, analysis) : null;
+
+    public static string DescribeInput(SyntaxView? input) => UnwrapParens(input) switch
     {
-        IdentifierExpr id => id.Name,
-        LiteralExpr literal => Syntax.TrulicExpressionFormatter.Format(literal),
-        QualifiedIdentifierExpr q => string.Join(".", q.Parts),
-        MemberAccessExpr m => $"{DescribeInput(m.Object)}.{m.MemberName}",
-        IndexExpr i => $"{DescribeInput(i.Collection)}[{Syntax.TrulicExpressionFormatter.Format(i.Index)}]",
+        NameExpressionSyntax { Name: { } name } => name,
+        NamePatternSyntax { Name: { } name } => name,
+        WildcardPatternSyntax => "_",
+        LiteralExpressionSyntax literal => SyntaxSpelling.Spell(literal),
+        LiteralPatternSyntax literal => SyntaxSpelling.Spell(literal),
+        QualifiedNameExpressionSyntax q => string.Join(".", q.Parts),
+        CasePatternSyntax c => string.Join(".", c.Parts),
+        MemberAccessExpressionSyntax m => $"{DescribeInput(m.Object)}.{m.MemberName}",
+        MemberAccessPatternSyntax m => $"{DescribeInput(m.Object)}.{m.MemberName}",
+        IndexExpressionSyntax i => $"{DescribeInput(i.Collection)}[{SyntaxSpelling.Spell(i.Index)}]",
         // A call result as written, with its arguments elided (#1110).
-        CallExpr c => $"{DescribeInput(c.Target)}({(c.Arguments.Count == 0 ? "" : "…")})",
-        IfExpr => "if (…)",
-        MatchExpr => "match …",
-        TableExpr => "table (…)",
+        CallExpressionSyntax c => $"{DescribeInput(c.Target)}({(c.Arguments.Count == 0 ? "" : "…")})",
+        IfExpressionSyntax => "if (…)",
+        MatchExpressionSyntax => "match …",
+        TableExpressionSyntax => "table (…)",
         _ => "column",
     };
 
+    public static string DescribeInput(SyntaxNode? input) => DescribeInput(SyntaxView.Of(input));
+
     public string? InferLetType(
-        LetStatement let, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+        LetStatementSyntax let, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
-        if (let.TypeAnnotation is not null) return let.TypeAnnotation.Name;
-        if (HoldsDivisionOrRounding(let.Value))
+        if (let.TypeAnnotation is { Name: { } annotated }) return annotated;
+        if (let.Value is not { } value) return null;
+        if (HoldsDivisionOrRounding(value))
         {
             var sites = SitesUnder(
-                let.Value, scope, new Dictionary<string, TypeRef>(StringComparer.Ordinal), null, analysis);
-            return Synthesised(ArithmeticResult(let.Value, leaf => BaseTypeOf(
+                value, scope, new Dictionary<string, WrittenType>(StringComparer.Ordinal), null, analysis);
+            return Synthesised(ArithmeticResult(value, leaf => BaseTypeOf(
                 leaf, sites.TryGetValue(leaf, out var site) ? site.Scope : scope, analysis)), analysis);
         }
-        return DeclaredName(PeelValueAccess(let.Value, scope, analysis), scope, analysis);
+        return DeclaredName(PeelValueAccess(value, scope, analysis), scope, analysis);
     }
 
     /// <summary>The type <paramref name="let"/> gives its name: its annotation as written, or the type its value
     /// reads at.</summary>
     public ScopeType? InferLetScopeType(
-        LetStatement let,
+        LetStatementSyntax let,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
-        if (let.TypeAnnotation is not null) return ScopeType.Of(let.TypeAnnotation);
-        var inferred = HoldsDivisionOrRounding(let.Value)
-            ? ArithmeticResult(let.Value, BuiltInBaseOfParts(let.Value, scope, types, boundTypes, analysis, null))
+        if (let.TypeAnnotation is { } annotation) return ScopeType.Of(annotation);
+        if (let.Value is not { } value) return null;
+        var inferred = HoldsDivisionOrRounding(value)
+            ? ArithmeticResult(value, BuiltInBaseOfParts(value, scope, types, boundTypes, analysis, null))
                 is { } builtIn
-                ? analysis.BuiltInType(builtIn, let.Value.Location)
+                ? analysis.BuiltInType(builtIn, value.Location)
                 : null
-            : Read(PeelValueAccess(let.Value, scope, analysis), scope, types, boundTypes, analysis);
+            : Read(PeelValueAccess(value, scope, analysis), scope, types, boundTypes, analysis);
         return inferred is null ? null : ScopeType.Of(inferred);
     }
 
-    internal Func<AstNode, string?> BuiltInBaseOfParts(
-        AstNode value,
+    internal Func<SyntaxView, string?> BuiltInBaseOfParts(
+        SyntaxView value,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders)
     {
-        string? Outer(AstNode part) => BoundBuiltInBase(part, scope, types, boundTypes, analysis, binders);
+        string? Outer(SyntaxView part) => BoundBuiltInBase(part, scope, types, boundTypes, analysis, binders);
         if (!BindsInArms(value))
             return Outer;
         var sites = SitesUnder(value, scope, types, boundTypes, analysis);
         return part => sites.TryGetValue(part, out var site) ? BoundBuiltInBase(part, site, analysis) : Outer(part);
     }
 
-    private static bool BindsInArms(AstNode node) =>
-        node is MatchExpr or TableExpr || AstWalk.Children(node).Any(BindsInArms);
+    private static bool BindsInArms(SyntaxView node) =>
+        node is MatchExpressionSyntax or TableExpressionSyntax || SyntaxWalk.Children(node).Any(BindsInArms);
 
-    internal static bool HoldsDivisionOrRounding(AstNode value) =>
+    internal static bool HoldsDivisionOrRounding(SyntaxView value) =>
         ResultFlow.Leaves(value).Any(HasDivisionOrRounding);
 
-    private static bool HasDivisionOrRounding(AstNode node) => node switch
+    private static bool HasDivisionOrRounding(SyntaxView node) => UnwrapParens(node) switch
     {
-        ExprStatement statement => HasDivisionOrRounding(statement.Expression),
-        RoundedExpr or BinaryExpr { Operator: "/" } => true,
-        BinaryExpr { Operator: "+" or "-" or "*" } binary =>
-            HasDivisionOrRounding(binary.Left) || HasDivisionOrRounding(binary.Right),
-        UnaryExpr { Operator: "-" } negation => HasDivisionOrRounding(negation.Operand),
+        ExpressionStatementSyntax { Expression: { } expr } => HasDivisionOrRounding(expr),
+        RoundedExpressionSyntax
+            or BinaryExpressionSyntax { Operator: "/" }
+            or BinaryPatternSyntax { Operator: "/" } => true,
+        BinaryExpressionSyntax { Operator: "+" or "-" or "*", Left: { } l, Right: { } r } =>
+            HasDivisionOrRounding(l) || HasDivisionOrRounding(r),
+        BinaryPatternSyntax { Operator: "+" or "-" or "*", Left: { } l, Right: { } r } =>
+            HasDivisionOrRounding(l) || HasDivisionOrRounding(r),
+        UnaryExpressionSyntax { Operator: "-", Operand: { } op } => HasDivisionOrRounding(op),
+        UnaryPatternSyntax { Operator: "-", Operand: { } op } => HasDivisionOrRounding(op),
         _ => false,
     };
 
-    private static string? ArithmeticResult(AstNode node, Func<AstNode, string?> baseOf)
+    private static string? ArithmeticResult(SyntaxView node, Func<SyntaxView, string?> baseOf)
     {
-        switch (node)
+        switch (UnwrapParens(node))
         {
-            case ExprStatement statement:
-                return ArithmeticResult(statement.Expression, baseOf);
-            case IfExpr or MatchExpr or TableExpr or Block:
+            case null:
+                return null;
+            case ExpressionStatementSyntax { Expression: { } expr }:
+                return ArithmeticResult(expr, baseOf);
+            case IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax:
             {
                 var results = new List<string>();
                 foreach (var leaf in ResultFlow.Leaves(node))
@@ -2070,28 +2397,45 @@ internal sealed partial class HirReader
                 }
                 return HostJoin(results);
             }
-            case RoundedExpr rounded:
-                return IsNumber(ArithmeticResult(rounded.Operand, baseOf)) ? "Rational" : null;
-            case BinaryExpr { Operator: "/" } division:
-                return IsNumber(ArithmeticResult(division.Left, baseOf))
-                       && IsNumber(ArithmeticResult(division.Right, baseOf))
+            case RoundedExpressionSyntax { Operand: { } roundedOp }:
+                return IsNumber(ArithmeticResult(roundedOp, baseOf)) ? "Rational" : null;
+            case BinaryExpressionSyntax { Operator: "/", Left: { } divLeft, Right: { } divRight }:
+                return IsNumber(ArithmeticResult(divLeft, baseOf))
+                       && IsNumber(ArithmeticResult(divRight, baseOf))
                     ? "Rational"
                     : null;
-            case BinaryExpr { Operator: "+" or "-" or "*" } binary:
+            case BinaryPatternSyntax { Operator: "/", Left: { } divPatLeft, Right: { } divPatRight }:
+                return IsNumber(ArithmeticResult(divPatLeft, baseOf))
+                       && IsNumber(ArithmeticResult(divPatRight, baseOf))
+                    ? "Rational"
+                    : null;
+            case BinaryExpressionSyntax { Operator: ("+" or "-" or "*") and var op, Left: { } binLeft, Right: { } binRight }:
             {
-                var left = ArithmeticResult(binary.Left, baseOf);
-                var right = ArithmeticResult(binary.Right, baseOf);
-                return left is null || right is null ? null : SumResult(binary.Operator, left, right);
+                var left = ArithmeticResult(binLeft, baseOf);
+                var right = ArithmeticResult(binRight, baseOf);
+                return left is null || right is null ? null : SumResult(op, left, right);
             }
-            case UnaryExpr { Operator: "-" } negation:
-                return ArithmeticResult(negation.Operand, baseOf) is { } negated
+            case BinaryPatternSyntax { Operator: ("+" or "-" or "*") and var patOp, Left: { } binPatLeft, Right: { } binPatRight }:
+            {
+                var left = ArithmeticResult(binPatLeft, baseOf);
+                var right = ArithmeticResult(binPatRight, baseOf);
+                return left is null || right is null ? null : SumResult(patOp, left, right);
+            }
+            case UnaryPatternSyntax { FoldedSignedLiteral: not null }:
+                return baseOf(node);
+            case UnaryExpressionSyntax { Operator: "-", Operand: { } negOp }:
+                return ArithmeticResult(negOp, baseOf) is { } negated
                        && ConversionLattice.IsNumeric(negated)
                     ? NegatedBase(negated)
+                    : null;
+            case UnaryPatternSyntax { Operator: "-", Operand: { } negPatOp }:
+                return ArithmeticResult(negPatOp, baseOf) is { } patNegated
+                       && ConversionLattice.IsNumeric(patNegated)
+                    ? NegatedBase(patNegated)
                     : null;
             default:
                 return baseOf(node);
         }
-
     }
 
     private static bool IsNumber(string? type) =>
@@ -2111,13 +2455,14 @@ internal sealed partial class HirReader
     }
 
     public static Dictionary<string, string> ExtendWithArmBindings(
-        RejectionHandling? handled, MatchArm arm, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
+        RejectionHandling? handled, MatchArmSyntax arm, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
         string? subjectOwner, ScopeType? subjectType, BoundType? subjectUnion = null)
     {
+        if (arm.Pattern is null)
+            return CopyMap(scope);
         if (handled is not { } handling)
             return ExtendWithArmBindings(arm.Pattern, scope, analysis, subjectOwner, subjectType, subjectUnion);
-        var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
-        foreach (var kv in scope) armScope[kv.Key] = kv.Value;
+        var armScope = CopyMap(scope);
         if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
         {
             armScope[value.Name] = ScopeName(handling.SuccessScopeType, analysis);
@@ -2132,9 +2477,11 @@ internal sealed partial class HirReader
     }
 
     public static IEnumerable<(string Name, ScopeType Type)> ArmBindingTypes(
-        RejectionHandling? handled, MatchArm arm, ScopeType? subjectType, string? subjectOwner, ModuleAnalysis? analysis,
+        RejectionHandling? handled, MatchArmSyntax arm, ScopeType? subjectType, string? subjectOwner, ModuleAnalysis? analysis,
         BoundType? subjectUnion = null)
     {
+        if (arm.Pattern is null)
+            return [];
         if (handled is not { } handling)
             return ArmBindingTypes(arm.Pattern, subjectType, subjectOwner, analysis, subjectUnion);
         if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
@@ -2146,8 +2493,8 @@ internal sealed partial class HirReader
                 .Select(binding => (binding.Name, ScopeType.Of(binding.Type!)));
     }
 
-    internal static IEnumerable<(string Name, TypeRef? Type)> KindPayloadBindings(
-        AstNode pattern, RejectionHandling handling, ModuleAnalysis analysis)
+    internal static IEnumerable<(string Name, WrittenType? Type)> KindPayloadBindings(
+        SyntaxView pattern, RejectionHandling handling, ModuleAnalysis analysis)
     {
         var variant = MatchArmSubsumption.VariantName(pattern);
         var payload = variant is null ? null : analysis.ErrorDomainOf(handling)?.PayloadOf(variant);
@@ -2156,7 +2503,7 @@ internal sealed partial class HirReader
             if (position.Name == "_") continue;
             var field = payload is null ? null
                 : position.Field is not null
-                    ? payload.FirstOrDefault(f => string.Equals(f.Name, position.Field, System.StringComparison.Ordinal))
+                    ? payload.FirstOrDefault(f => string.Equals(f.Name, position.Field, StringComparison.Ordinal))
                     : position.Positional >= 0 && position.Positional < payload.Count
                         ? payload[position.Positional]
                         : null;
@@ -2164,20 +2511,19 @@ internal sealed partial class HirReader
         }
     }
 
-    public static IEnumerable<string> ArmBoundNames(MatchExpr match, MatchArm arm) =>
-        ArmBoundNames(arm.Pattern);
+    public static IEnumerable<string> ArmBoundNames(MatchExpressionSyntax match, MatchArmSyntax arm) =>
+        arm.Pattern is null ? [] : ArmBoundNames(arm.Pattern);
 
-    public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(MatchExpr match, MatchArm arm) =>
-        ArmBindingIdentifiers(arm.Pattern);
+    public static IEnumerable<PatternBinder> ArmBindingIdentifiers(MatchExpressionSyntax match, MatchArmSyntax arm) =>
+        arm.Pattern is null ? [] : ArmBindingIdentifiers(arm.Pattern);
 
     public static Dictionary<string, string> ExtendWithArmBindings(
-        AstNode pattern, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
+        SyntaxView pattern, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
         string? subjectOwner = null, ScopeType? subjectType = null, BoundType? subjectUnion = null)
     {
-        var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
-        foreach (var kv in scope) armScope[kv.Key] = kv.Value;
+        var armScope = CopyMap(scope);
         var variant = MatchArmSubsumption.VariantName(pattern);
-        var byType = new Dictionary<string, ScopeType>(System.StringComparer.Ordinal);
+        var byType = new Dictionary<string, ScopeType>(StringComparer.Ordinal);
         foreach (var (name, type) in ArmBindingTypes(
                      pattern, subjectType, subjectOwner, analysis, subjectUnion))
             byType[name] = type;
@@ -2215,28 +2561,59 @@ internal sealed partial class HirReader
     }
 
     public static IEnumerable<(string Name, ScopeType Type)> ArmBindingTypes(
-        AstNode pattern, ScopeType? subjectType,
+        SyntaxView pattern, ScopeType? subjectType,
         string? subjectOwner = null, ModuleAnalysis? analysis = null, BoundType? subjectUnion = null)
     {
+        var unwrapped = UnwrapParens(pattern);
+        if (unwrapped is null) yield break;
         if (subjectType is not null)
         {
-            switch (pattern)
+            switch (unwrapped)
             {
-                case IdentifierExpr id when IsBinder(id):
-                    yield return (id.Name, subjectType);
+                case NamePatternSyntax { Name: { } idName } id when IsBinder(id):
+                    yield return (idName, subjectType);
                     yield break;
-                case BindingPattern binding:
-                    foreach (var inner in ArmBindingTypes(binding.Case, subjectType, subjectOwner, analysis, subjectUnion))
+                case NameExpressionSyntax { Name: { } idName } id when IsBinder(id):
+                    yield return (idName, subjectType);
+                    yield break;
+                case BoundCasePatternSyntax binding when !binding.HasPayload:
+                    if (binding.Case is { } innerCase)
+                    {
+                        foreach (var inner in ArmBindingTypes(innerCase, subjectType, subjectOwner, analysis, subjectUnion))
+                            yield return inner;
+                        if (binding.Name is { } boundName
+                            && UnwrapParens(innerCase) is WildcardPatternSyntax or NameExpressionSyntax { Name: "_" }
+                                or SomePatternSyntax or SomeExpressionSyntax
+                                or NonePatternSyntax or NoneExpressionSyntax
+                                or RecordPatternSyntax { Bare: true } or ConstructExpressionSyntax { Bare: true })
+                            yield return (boundName, subjectType);
+                    }
+                    yield break;
+                case BoundCasePatternSyntax { Arguments: { Count: 1 } boundArgs } binding
+                    when SpelledArguments(subjectType, "Result", 2) is [var bOk, var bError]:
+                {
+                    var payload = MatchArmSubsumption.VariantName(binding) switch
+                    {
+                        "Ok" => bOk,
+                        "Error" => bError,
+                        _ => null,
+                    };
+                    if (payload is not null)
+                    {
+                        foreach (var inner in ArmBindingTypes(boundArgs[0], payload, payload.Head, analysis))
+                            yield return inner;
+                    }
+                    yield break;
+                }
+                case SomePatternSyntax { Value: { } someVal } when SpelledArguments(subjectType, "Option", 1) is [var held]:
+                    foreach (var inner in ArmBindingTypes(someVal, held, held.Head, analysis))
                         yield return inner;
-                    if (binding.Case is IdentifierExpr { Name: "_" } or SomeExpr or NoneExpr
-                        or ConstructExpr { Bare: true })
-                        yield return (binding.Name.Name, subjectType);
                     yield break;
-                case SomeExpr some when SpelledArguments(subjectType, "Option", 1) is [var held]:
-                    foreach (var inner in ArmBindingTypes(some.Value, held, held.Head, analysis))
+                case SomeExpressionSyntax { Value: { } someVal } when SpelledArguments(subjectType, "Option", 1) is [var held]:
+                    foreach (var inner in ArmBindingTypes(someVal, held, held.Head, analysis))
                         yield return inner;
                     yield break;
-                case CallExpr call when SpelledArguments(subjectType, "Result", 2) is [var ok, var error]:
+                case CasePayloadPatternSyntax { Arguments.Count: 1 } call when SpelledArguments(subjectType, "Result", 2) is [var ok, var error]:
                 {
                     var resultVariant = MatchArmSubsumption.VariantName(call);
                     var payload = resultVariant switch
@@ -2245,7 +2622,23 @@ internal sealed partial class HirReader
                         "Error" => error,
                         _ => null,
                     };
-                    if (payload is not null && call.Arguments.Count == 1)
+                    if (payload is not null)
+                    {
+                        foreach (var inner in ArmBindingTypes(call.Arguments[0], payload, payload.Head, analysis))
+                            yield return inner;
+                    }
+                    yield break;
+                }
+                case CallExpressionSyntax { Arguments.Count: 1 } call when SpelledArguments(subjectType, "Result", 2) is [var ok, var error]:
+                {
+                    var resultVariant = MatchArmSubsumption.VariantName(call);
+                    var payload = resultVariant switch
+                    {
+                        "Ok" => ok,
+                        "Error" => error,
+                        _ => null,
+                    };
+                    if (payload is not null)
                     {
                         foreach (var inner in ArmBindingTypes(call.Arguments[0], payload, payload.Head, analysis))
                             yield return inner;
@@ -2255,16 +2648,16 @@ internal sealed partial class HirReader
             }
         }
 
-        var variant = MatchArmSubsumption.VariantName(pattern);
-        var spelledOwner = WrittenOwners.PatternOwnerSpelling(pattern, analysis);
+        var variant = MatchArmSubsumption.VariantName(unwrapped);
+        var spelledOwner = WrittenOwners.PatternOwnerSpelling(unwrapped, analysis);
         if (spelledOwner is null && subjectUnion is not null)
         {
-            if (SubjectUnionPayload(pattern, variant, subjectUnion, analysis) is not { } payload) yield break;
-            foreach (var position in ArmBindingPositions(pattern))
+            if (SubjectUnionPayload(unwrapped, variant, subjectUnion, analysis) is not { } payload) yield break;
+            foreach (var position in ArmBindingPositions(unwrapped))
             {
                 if (position.Name == "_") continue;
                 var field = position.Field is not null
-                    ? payload.FirstOrDefault(f => string.Equals(f.Name, position.Field, System.StringComparison.Ordinal))
+                    ? payload.FirstOrDefault(f => string.Equals(f.Name, position.Field, StringComparison.Ordinal))
                     : position.Positional >= 0 && position.Positional < payload.Count ? payload[position.Positional] : null;
                 if (field is not null) yield return (position.Name, ScopeType.Of(field.Type));
             }
@@ -2272,7 +2665,7 @@ internal sealed partial class HirReader
         }
         var owner = spelledOwner ?? subjectOwner;
         if (variant is null || owner is null || analysis is null) yield break;
-        foreach (var position in ArmBindingPositions(pattern))
+        foreach (var position in ArmBindingPositions(unwrapped))
         {
             if (position.Name == "_") continue;
             var type = position.Field is not null
@@ -2289,8 +2682,8 @@ internal sealed partial class HirReader
     private static ScopeType[]? SpelledArguments(ScopeType type, string head, int arity) => type switch
     {
         ScopeType.Written { Type: var written }
-            when written.Name == head && written.TypeArgs.Count == arity =>
-            [.. written.TypeArgs.Select(ScopeType.Of)],
+            when written.Head == head && written.Arguments.Count == arity =>
+            [.. written.Arguments.Select(ScopeType.Of)],
         ScopeType.Bound { Type: var bound }
             when bound.Name.Head == head && bound.Name.Arguments.Count == arity && bound.TypeArguments.Count == arity =>
             [.. bound.TypeArguments.Select(ScopeType.Of)],
@@ -2299,69 +2692,142 @@ internal sealed partial class HirReader
 
     public readonly record struct ArmBindingPosition(string Name, int Positional, string? Field);
 
-    public static IEnumerable<ArmBindingPosition> ArmBindingPositions(AstNode pattern)
+    private static string? BinderName(SyntaxView? pattern) => UnwrapParens(pattern) switch
     {
-        switch (pattern)
+        NamePatternSyntax { Name: { } name and not "_" } when IsValueName(name) => name,
+        NameExpressionSyntax { Name: { } name and not "_" } when IsValueName(name) => name,
+        _ => null,
+    };
+
+    public static IEnumerable<ArmBindingPosition> ArmBindingPositions(SyntaxView? pattern)
+    {
+        switch (UnwrapParens(pattern))
         {
-            case BindingPattern binding:
-                foreach (var inner in ArmBindingPositions(binding.Case))
-                    yield return inner;
-                yield return new ArmBindingPosition(binding.Name.Name, -1, null);
+            case NamePatternSyntax { Name: { } bareName and not "_" } when IsValueName(bareName):
+                yield return new ArmBindingPosition(bareName, -1, null);
                 break;
-            case CallExpr call:
-                // Positional destructuring: `Bumped(amount, _)`.
-                for (var i = 0; i < call.Arguments.Count; i++)
+            case NameExpressionSyntax { Name: { } bareExprName and not "_" } when IsValueName(bareExprName):
+                yield return new ArmBindingPosition(bareExprName, -1, null);
+                break;
+            case BoundCasePatternSyntax binding:
+                if (binding.Arguments is { } boundArgs)
                 {
-                    if (call.Arguments[i] is IdentifierExpr id && IsBinder(id))
-                    {
-                        yield return new ArmBindingPosition(id.Name, i, null);
-                    }
-                    else
-                    {
-                        foreach (var nested in ArmBoundNames(call.Arguments[i]))
-                            yield return new ArmBindingPosition(nested, -1, null);
-                    }
+                    foreach (var pos in PositionalArgumentPositions(boundArgs))
+                        yield return pos;
                 }
-                break;
-            case SomeExpr some:
-                if (some.Value is IdentifierExpr someId && IsBinder(someId))
+                else if (binding.Fields is { } boundFields)
                 {
-                    yield return new ArmBindingPosition(someId.Name, 0, null);
+                    foreach (var pos in RecordFieldPositions(boundFields))
+                        yield return pos;
+                }
+                else if (binding.Case is { } innerCase)
+                {
+                    foreach (var inner in ArmBindingPositions(innerCase))
+                        yield return inner;
+                }
+                if (binding.Name is { } bindingName)
+                    yield return new ArmBindingPosition(bindingName, -1, null);
+                break;
+            case CasePayloadPatternSyntax payload:
+                foreach (var pos in PositionalArgumentPositions(payload.Arguments))
+                    yield return pos;
+                break;
+            case CallExpressionSyntax call:
+                foreach (var pos in PositionalArgumentPositions(call.Arguments))
+                    yield return pos;
+                break;
+            case SomePatternSyntax { Value: { } someVal }:
+                if (BinderName(someVal) is { } someName)
+                {
+                    yield return new ArmBindingPosition(someName, 0, null);
                 }
                 else
                 {
-                    foreach (var nested in ArmBoundNames(some.Value))
+                    foreach (var nested in ArmBoundNames(someVal))
                         yield return new ArmBindingPosition(nested, -1, null);
                 }
                 break;
-            case ConstructExpr ctor:
-                foreach (var asn in ctor.Assignments)
+            case SomeExpressionSyntax { Value: { } someExprVal }:
+                if (BinderName(someExprVal) is { } someExprName)
                 {
-                    if (asn is FieldAssignment { Path.Count: 1 } fa && fa.Value is IdentifierExpr id && IsBinder(id))
-                    {
-                        yield return new ArmBindingPosition(id.Name, -1, fa.Path[0]);
-                    }
-                    else if (asn is FieldAssignment nestedFa)
-                    {
-                        foreach (var nested in ArmBoundNames(nestedFa.Value))
-                            yield return new ArmBindingPosition(nested, -1, null);
-                    }
+                    yield return new ArmBindingPosition(someExprName, 0, null);
                 }
+                else
+                {
+                    foreach (var nested in ArmBoundNames(someExprVal))
+                        yield return new ArmBindingPosition(nested, -1, null);
+                }
+                break;
+            case RecordPatternSyntax record:
+                foreach (var pos in RecordFieldPositions(record.Fields))
+                    yield return pos;
+                break;
+            case ConstructExpressionSyntax ctor:
+                foreach (var pos in RecordFieldPositions(ctor.Assignments))
+                    yield return pos;
                 break;
         }
     }
 
-    public static IEnumerable<string> ArmBoundNames(AstNode pattern) =>
-        PatternSyntax.BoundNames(pattern);
+    public static IEnumerable<ArmBindingPosition> ArmBindingPositions(SyntaxNode? pattern) =>
+        ArmBindingPositions(SyntaxView.Of(pattern));
 
-    public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern) =>
-        PatternSyntax.BindingIdentifiers(pattern);
+    private static IEnumerable<ArmBindingPosition> PositionalArgumentPositions(IReadOnlyList<SyntaxView> arguments)
+    {
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            if (BinderName(arguments[i]) is { } name)
+            {
+                yield return new ArmBindingPosition(name, i, null);
+            }
+            else
+            {
+                foreach (var nested in ArmBoundNames(arguments[i]))
+                    yield return new ArmBindingPosition(nested, -1, null);
+            }
+        }
+    }
 
-    public static bool IsValueName(string name) => PatternSyntax.IsValueName(name);
+    private static IEnumerable<ArmBindingPosition> RecordFieldPositions(IReadOnlyList<FieldAssignmentSyntax> fields)
+    {
+        foreach (var fa in fields)
+        {
+            if (fa.Path.Count == 1 && BinderName(fa.Value) is { } name)
+            {
+                yield return new ArmBindingPosition(name, -1, fa.Path[0]);
+            }
+            else if (fa.Value is { } nestedVal)
+            {
+                foreach (var nested in ArmBoundNames(nestedVal))
+                    yield return new ArmBindingPosition(nested, -1, null);
+            }
+        }
+    }
 
-    public static bool IsBinder(AstNode pattern) => PatternSyntax.IsBinder(pattern);
+    public static IEnumerable<string> ArmBoundNames(SyntaxView? pattern) =>
+        SyntaxPatternHelpers.BoundNames(pattern);
 
-    public static AstNode CaseOf(AstNode pattern) => PatternSyntax.CaseOf(pattern);
+    public static IEnumerable<string> ArmBoundNames(SyntaxNode? pattern) =>
+        ArmBoundNames(SyntaxView.Of(pattern));
 
-    public static IdentifierExpr? TopBinder(AstNode pattern) => PatternSyntax.TopBinder(pattern);
+    public static IEnumerable<PatternBinder> ArmBindingIdentifiers(SyntaxView? pattern)
+    {
+        if (pattern is null) yield break;
+        foreach (var token in SyntaxPatternHelpers.BindingTokens(pattern))
+            yield return new PatternBinder(token.Value, token.Location, token.EndLocation, token.Parent ?? pattern.Node);
+    }
+
+    public static IEnumerable<PatternBinder> ArmBindingIdentifiers(SyntaxNode? pattern) =>
+        ArmBindingIdentifiers(SyntaxView.Of(pattern));
+
+    public static bool IsValueName(string name) => SyntaxPatternHelpers.IsValueName(name);
+
+    public static bool IsBinder(SyntaxView? pattern) => SyntaxPatternHelpers.IsBinder(pattern);
+
+    public static SyntaxView? CaseOf(SyntaxView? pattern) => SyntaxPatternHelpers.CaseOf(pattern);
+
+    public static PatternBinder? TopBinder(SyntaxView? pattern) =>
+        pattern is not null && SyntaxPatternHelpers.TopBinderToken(pattern) is { } tok
+            ? new PatternBinder(tok.Value, tok.Location, tok.EndLocation, tok.Parent ?? pattern.Node)
+            : null;
 }

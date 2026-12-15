@@ -92,7 +92,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         var outer = Array.FindIndex(lines, l => l.Contains("if (n < 0)", StringComparison.Ordinal)) + 1;
         var inner = Array.FindIndex(lines, l => l.Contains("if (n >= 0)", StringComparison.Ordinal)) + 1;
         var module = Assert.Single(run.Modules);
-        var function = Assert.Single(module.Declarations.OfType<Compiler.Ast.FunctionDecl>());
+        var function = Assert.Single(module.Declarations.OfType<Compiler.Syntax.Views.FunctionDeclarationSyntax>());
         var hir = Trulic.Verification.Smt.EngineModules.Bind(module, run.Modules);
         var sites = Trulic.Verification.Coverage.BoundDecisionSites.Of(hir.BindFunction(function));
         var innerNode = Assert.Single(sites.Ifs.Values.OfType<Compiler.Hir.BoundIf>(), n => n.Location.Line == inner);

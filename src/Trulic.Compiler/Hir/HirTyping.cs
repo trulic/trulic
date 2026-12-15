@@ -3,13 +3,15 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.MatchPatternPolicy;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Hir;
 
@@ -21,63 +23,65 @@ internal sealed partial class HirTyping
 {
     private static readonly SourceLocation NoLocation = new(0, 0);
     private static readonly Dictionary<string, string> EmptyScope = new();
-    private static readonly Dictionary<string, TypeRef> EmptyTypes = new();
+    private static readonly Dictionary<string, WrittenType> EmptyTypes = new();
 
     private readonly ModuleDecl _module;
+    private readonly ModuleSyntax? _syntax;
     private readonly ModuleAnalysis _analysis;
     private BoundFacts _typed;
-    private readonly Dictionary<AstNode, FunctionDecl> _bodies = new(ByReference.Instance);
-    private readonly Dictionary<AstNode, string> _declaringModules = new(ByReference.Instance);
-    private readonly Dictionary<AstNode, BoundType?> _rootSlots = new(ByReference.Instance);
+    private readonly Dictionary<SyntaxView, FunctionDeclarationSyntax> _bodies = new();
+    private readonly Dictionary<SyntaxNode, string> _declaringModules = new(SyntaxByReference.Instance);
+    private readonly Dictionary<SyntaxView, BoundType?> _rootSlots = new();
 
-    private readonly HashSet<AstNode> _pathValues = new(ByReference.Instance);
+    private readonly HashSet<SyntaxView> _pathValues = [];
 
-    private readonly HashSet<AstNode> _unpinnedRowValues = new(ByReference.Instance);
-    private readonly Dictionary<AstNode, FunctionDecl> _rowOwners = new(ByReference.Instance);
-    private readonly Dictionary<AstNode, TransitionHead> _transitionHeads = new(ByReference.Instance);
-    private readonly HashSet<AstNode> _opaqueRejections = new(ByReference.Instance);
-    private readonly HashSet<AstNode> _ownedRejectionLeaves = new(ByReference.Instance);
-    private readonly HashSet<AstNode> _functionCheckHeads = new(ByReference.Instance);
-    private readonly HashSet<AstNode> _clauseFreeCheckLeaves = new(ByReference.Instance);
-    private readonly HashSet<AstNode> _unclosedHeads = new(ByReference.Instance);
+    private readonly HashSet<SyntaxView> _unpinnedRowValues = [];
+    private readonly Dictionary<SyntaxView, FunctionDeclarationSyntax> _rowOwners = new();
+    private readonly Dictionary<SyntaxView, TransitionHead> _transitionHeads = new();
+    private readonly HashSet<SyntaxView> _opaqueRejections = [];
+    private readonly HashSet<SyntaxView> _ownedRejectionLeaves = [];
+    private readonly HashSet<SyntaxView> _functionCheckHeads = [];
+    private readonly HashSet<SyntaxView> _clauseFreeCheckLeaves = [];
+    private readonly HashSet<SyntaxView> _unclosedHeads = [];
 
-    private readonly Dictionary<AstNode, CallExpr> _targetCalls = new(ByReference.Instance);
+    private readonly Dictionary<SyntaxView, CallExpressionSyntax> _targetCalls = new();
 
     private HashSet<string>? _moduleQualifiers;
 
-    private readonly HashSet<AstNode> _rejectionTargets = new(ByReference.Instance);
+    private readonly HashSet<SyntaxView> _rejectionTargets = [];
 
-    private readonly HashSet<AstNode> _expectedRejections = new(ByReference.Instance);
-    private readonly Dictionary<AstNode, TransitionsBlock> _transitionExpectedBlocks = new(ByReference.Instance);
-    private readonly Dictionary<AstNode, HandlesGroup> _factExpectedGroups = new(ByReference.Instance);
+    private readonly HashSet<SyntaxView> _expectedRejections = [];
+    private readonly Dictionary<SyntaxView, TransitionsBlockSyntax> _transitionExpectedBlocks = new();
+    private readonly Dictionary<SyntaxView, FactGroupSyntax> _factExpectedGroups = new();
 
-    private readonly HashSet<AstNode> _variantTests = new(ByReference.Instance);
+    private readonly HashSet<SyntaxView> _variantTests = [];
 
-    private readonly Dictionary<AstNode, string> _conditions = new(ByReference.Instance);
+    private readonly Dictionary<SyntaxView, string> _conditions = new();
 
-    private readonly Dictionary<AstNode, Dictionary<string, BoundType?>> _rootNames = new(ByReference.Instance);
+    private readonly Dictionary<SyntaxView, Dictionary<string, BoundType?>> _rootNames = new();
 
-    private readonly Dictionary<AstNode, (FunctionDecl Function, ForallBlock Block)> _forallRoots = new(ByReference.Instance);
-    private readonly Dictionary<AstNode, List<(AstNode Site, BoundType Type)>> _bindingUses = new(ByReference.Instance);
-    private readonly Dictionary<AstNode, BoundType> _bindingTypes = new(ByReference.Instance);
+    private readonly Dictionary<SyntaxView, (FunctionDeclarationSyntax Function, ForallBlockSyntax Block)> _forallRoots = new();
+    private readonly Dictionary<ForallBindingSyntax, List<(SyntaxView Site, BoundType Type)>> _bindingUses = new();
+    private readonly Dictionary<ForallBindingSyntax, BoundType> _bindingTypes = new();
     private bool _bindingsPinned;
 
-    private AstNode? _root;
+    private SyntaxView? _root;
 
-    private (HashSet<AstNode> Named, HashSet<AstNode> Received, HashSet<AstNode> Nested) _reach = ([], [], []);
+    private (HashSet<SyntaxView> Named, HashSet<SyntaxView> Received, HashSet<SyntaxView> Nested) _reach = ([], [], []);
 
     private IReadOnlyDictionary<string, ScopeType>? _subjectMembers;
+    private BoundType? _predicateSubjectType;
 
-    private readonly Dictionary<AstNode, (string Name, BoundType Union, string Variant)> _eventBindings = new(ByReference.Instance);
-    private readonly Dictionary<AstNode, BoundType?> _returnSlots = new(ByReference.Instance);
+    private readonly Dictionary<SyntaxView, (string Name, BoundType Union, string Variant)> _eventBindings = new();
+    private readonly Dictionary<SyntaxView, BoundType?> _returnSlots = new();
     private VariantDomains.InjectionScope? _injectionScope;
 
     private sealed record TransitionHead(
-        BoundType? Owner, string Entry, Dictionary<AstNode, BoundType?> Slots, IReadOnlyList<string> Entries)
+        BoundType? Owner, string Entry, Dictionary<SyntaxView, BoundType?> Slots, IReadOnlyList<string> Entries)
     {
         public BoundType? Generic { get; init; }
 
-        public VerifyExpectation? Expected { get; init; }
+        public VerifyExpectationSyntax? Expected { get; init; }
     }
 
     /// <summary>How this pass reads its module: the reader it starts with, or, while it walks a root, one that reads
@@ -86,25 +90,35 @@ internal sealed partial class HirTyping
 
     internal HirReader Reader => _reader;
 
+    private static ModuleSyntax? SyntaxOf(ModuleDecl module) =>
+        module.SyntaxTree is { } tree ? ModuleSyntax.Of(tree) : null;
+
+    private static IReadOnlyList<DeclarationSyntax> DeclarationsOf(ModuleDecl module) =>
+        SyntaxOf(module)?.Declarations ?? [];
+
+    private static IReadOnlyList<ImportSyntax> ImportsOf(ModuleDecl module) =>
+        SyntaxOf(module)?.Imports ?? [];
+
     private HirTyping(ModuleDecl module, ModuleAnalysis analysis)
     {
         _module = module;
+        _syntax = SyntaxOf(module);
         _analysis = analysis;
         _typed = new BoundFacts(module);
         _reader = HirReader.Typing(analysis);
-        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+        foreach (var function in DeclarationsOf(module).OfType<FunctionDeclarationSyntax>())
             if (function.Body is not null)
                 _bodies[function.Body] = function;
         foreach (var visible in analysis.VisibleModules)
-            foreach (var declaration in visible.Declarations)
-                _declaringModules[declaration] = visible.Name;
+            foreach (var declaration in DeclarationsOf(visible))
+                _declaringModules[declaration.Node] = visible.Name;
         CollectRootSlots();
         CollectOpenForallBindings();
     }
 
     private void CollectOpenForallBindings()
     {
-        foreach (var function in _module.Declarations.OfType<FunctionDecl>())
+        foreach (var function in DeclarationsOf(_module).OfType<FunctionDeclarationSyntax>())
             foreach (var block in function.ForallBlocks)
             {
                 if (!block.Bindings.Any(binding => OpenBinding(function, binding))) continue;
@@ -112,37 +126,38 @@ internal sealed partial class HirTyping
                 foreach (var assertion in block.Assertions)
                 {
                     foreach (var input in assertion.Inputs) _forallRoots[input] = (function, block);
-                    var expected = assertion.Expected;
+                    if (assertion.Expected is not { } expected) continue;
                     if (expected.EqualityValue is not null) _forallRoots[expected.EqualityValue] = (function, block);
                     if (expected.RejectsValue is not null) _forallRoots[expected.RejectsValue] = (function, block);
                     foreach (var emitted in expected.EmitsValues ?? []) _forallRoots[emitted] = (function, block);
                     foreach (var item in expected.PatternItems ?? [])
                     {
-                        if (item.Field is not null) _forallRoots[item.Field] = (function, block);
-                        if (item.Predicate is not null) _forallRoots[item.Predicate] = (function, block);
+                        if (item.Value is not null) _forallRoots[item] = (function, block);
+                        else if (item.Predicate is not null) _forallRoots[item.Predicate] = (function, block);
                     }
                 }
             }
     }
 
-    private bool UntypedBindingUse(AstNode node) =>
-        node is IdentifierExpr id && _typed.SymbolOf(id) is Symbol.Parameter
+    private bool UntypedBindingUse(SyntaxView node) =>
+        node is NameExpressionSyntax { Name: { } idName } id && _typed.SymbolOf(id) is Symbol.Parameter
         && _root is not null && _forallRoots.TryGetValue(_root, out var forall)
-        && forall.Block.Bindings.Any(binding => string.Equals(binding.Name, id.Name, StringComparison.Ordinal)
+        && forall.Block.Bindings.Any(binding => string.Equals(binding.Name, idName, StringComparison.Ordinal)
             && OpenBinding(forall.Function, binding) && !_bindingTypes.ContainsKey(binding));
 
-    internal static bool OpenBinding(FunctionDecl function, ForallBinding binding) =>
+    internal static bool OpenBinding(FunctionDeclarationSyntax function, ForallBindingSyntax binding) =>
         binding.Type is null
-        && !function.Params.Any(parameter => string.Equals(parameter.Name, binding.Name, StringComparison.Ordinal));
+        && binding.Name is { } name
+        && !function.Params.Any(parameter => string.Equals(parameter.Name, name, StringComparison.Ordinal));
 
     private bool PinForallBindings()
     {
         _bindingsPinned = true;
         foreach (var pair in _bindingUses)
         {
-            var binding = (ForallBinding)pair.Key;
+            var binding = pair.Key;
             var uses = pair.Value;
-            var distinct = new List<(AstNode Site, BoundType Type)>();
+            var distinct = new List<(SyntaxView Site, BoundType Type)>();
             foreach (var use in uses)
                 if (!distinct.Any(seen => ModuleAnalysis.SameType(seen.Type, use.Type)))
                     distinct.Add(use);
@@ -166,22 +181,22 @@ internal sealed partial class HirTyping
         if (_bindingTypes.Count == 0) return false;
         foreach (var pair in _forallRoots)
             foreach (var binding in pair.Value.Block.Bindings)
-                if (_bindingTypes.TryGetValue(binding, out var type))
+                if (binding.Name is { } bindingName && _bindingTypes.TryGetValue(binding, out var type))
                 {
                     if (!_rootNames.TryGetValue(pair.Key, out var names))
                         _rootNames[pair.Key] = names = new Dictionary<string, BoundType?>(StringComparer.Ordinal);
-                    names[binding.Name] = type;
+                    names[bindingName] = type;
                 }
         return true;
     }
 
     private void CollectRootSlots()
     {
-        foreach (var declaration in _module.Declarations)
+        foreach (var declaration in DeclarationsOf(_module))
         {
             switch (declaration)
             {
-                case FunctionDecl function:
+                case FunctionDeclarationSyntax function:
                 {
                     // A row checks the value a call answers: the success value of an extern that answers `Result<T, E>`.
                     var result = _analysis.BindType(ExternContracts.GetSuccessType(function));
@@ -197,9 +212,9 @@ internal sealed partial class HirTyping
                     Checks(function.Checks, rejects ?? (checkChannel is null ? null : _analysis.BindType(checkChannel)), function);
                     break;
                 }
-                case TypeAliasDecl alias:
+                case TypeAliasDeclarationSyntax alias:
                 {
-                    var baseType = _analysis.BindType(alias.BaseType);
+                    var baseType = alias.BaseType is null ? null : _analysis.BindType(alias.BaseType);
                     BoundType? rejects = null;
                     Checks(alias.Checks, rejects, aliasMessages: true);
                     foreach (var block in alias.VerifyBlocks)
@@ -210,27 +225,28 @@ internal sealed partial class HirTyping
                                 RowSlot(slot.Input, slot.Type);
                                 Source(slot.Input, $"input of type alias '{alias.Name}'");
                             }
-                            Expectation(assertion.Expected, baseType, rejects,
-                                expectedSource: $"expected value of type alias '{alias.Name}'", comparedByEquality: true);
+                            if (assertion.Expected is { } expected)
+                                Expectation(expected, baseType, rejects,
+                                    expectedSource: $"expected value of type alias '{alias.Name}'", comparedByEquality: true);
                         }
                     break;
                 }
-                case ShapeDecl shape:
-                    Aggregate(shape, shape.Name, shape.Fields, shape.Checks, shape.Examples, shape.Transitions);
+                case ShapeDeclarationSyntax { Name: { } shapeName } shape:
+                    Aggregate(shape, shapeName, shape.Checks, shape.Examples, shape.Transitions);
                     break;
-                case EntityDecl entity:
-                    Aggregate(entity, entity.Name, entity.Fields, entity.Checks, entity.Examples, entity.Transitions);
+                case EntityDeclarationSyntax { Name: { } entityName } entity:
+                    Aggregate(entity, entityName, entity.Checks, entity.Examples, entity.Transitions);
                     break;
-                case UnionDecl { Transitions: { } unionTransitions } union:
+                case UnionDeclarationSyntax { Name: { } unionName, Transitions: { } unionTransitions } union:
                     // A union's own block (#744): the state is the union value.
-                    Aggregate(union, union.Name, [], [], [], unionTransitions, union.TypeParams);
+                    Aggregate(union, unionName, [], [], unionTransitions, union.TypeParams);
                     break;
             }
         }
     }
 
     private void FunctionRows(
-        IReadOnlyList<VerifyAssertion> assertions, FunctionDecl function, BoundType? result, BoundType? rejects)
+        IReadOnlyList<VerifyRowSyntax> assertions, FunctionDeclarationSyntax function, BoundType? result, BoundType? rejects)
     {
         foreach (var assertion in assertions)
         {
@@ -241,22 +257,23 @@ internal sealed partial class HirTyping
                 RowSlot(slot.Input, slot.Type);
                 Source(slot.Input, slot.SourceIn($"function '{function.Name}'"));
             }
-            Expectation(assertion.Expected, result, rejects, function, comparedByEquality: true);
+            if (assertion.Expected is { } expected)
+                Expectation(expected, result, rejects, function, comparedByEquality: true);
         }
     }
 
     private void Expectation(
-        VerifyExpectation expected, BoundType? result, BoundType? rejects, FunctionDecl? owner = null, bool transitionRow = false,
-        string? expectedSource = null, bool comparedByEquality = false, bool channelWhenTyped = false)
+        VerifyExpectationSyntax expected, BoundType? result, BoundType? rejects, FunctionDeclarationSyntax? owner = null,
+        bool transitionRow = false, string? expectedSource = null, bool comparedByEquality = false, bool channelWhenTyped = false)
     {
-        void Own(AstNode node)
+        void Own(SyntaxView node)
         {
             if (owner is not null) _rowOwners[node] = owner;
         }
         if (expectedSource is not null)
             foreach (var item in expected.PatternItems ?? [])
-                if (item.Field is { Path: [var name] } field)
-                    Source(field.Value, $"field '{name}' of {expectedSource}");
+                if (item.Value is { } itemValue && item.Path is [var name])
+                    Source(itemValue, $"field '{name}' of {expectedSource}");
         if (expected.EqualityValue is not null)
         {
             RowSlot(expected.EqualityValue, result);
@@ -265,8 +282,8 @@ internal sealed partial class HirTyping
             if (comparedByEquality && expected.ComparisonOp is "==" or "!=")
             {
                 _equalityComparisons.Add(expected.EqualityValue);
-                for (var operand = expected.EqualityValue; operand is SomeExpr some; operand = some.Value)
-                    _rowComparisons.Add(some.Value);
+                for (var operand = expected.EqualityValue; operand is SomeExpressionSyntax { Value: { } someVal }; operand = someVal)
+                    _rowComparisons.Add(someVal);
             }
             Own(expected.EqualityValue);
         }
@@ -287,49 +304,52 @@ internal sealed partial class HirTyping
         if (expected.PatternItems is null) return;
         foreach (var item in expected.PatternItems)
         {
-            if (item.Field is not null)
+            if (item.Value is { } itemValue)
             {
-                _typed.RecordFieldOwner(item.Field, result);
-                _variantTests.Add(item.Field.Value);
-                Own(item.Field);
+                _typed.RecordFieldOwner(item.Node, result);
+                _variantTests.Add(itemValue);
+                Own(item);
             }
-            if (item.Predicate is not null)
+            else if (item.Predicate is { } predicate)
             {
-                Slot(item.Predicate, Boolean(item.Predicate));
-                Own(item.Predicate);
+                Slot(predicate, Boolean(predicate));
+                Own(predicate);
             }
         }
     }
 
-    private void Checks(IReadOnlyList<CheckClause> checks, BoundType? rejects, FunctionDecl? function = null,
+    private void Checks(IReadOnlyList<CheckClauseSyntax> checks, BoundType? rejects, FunctionDeclarationSyntax? function = null,
         bool aliasMessages = false)
     {
         var channel = function is null ? null : ExternContracts.GetEffectiveRejects(function);
         var channelHasNoTypeSlot = channel is not null && rejects is null;
         foreach (var check in checks)
         {
-            Condition(check.Condition, "a `check` condition");
-            if (aliasMessages && RejectionForms.Resolve(check.RejectsExpr) is null)
+            if (check.Condition is { } condition)
+                Condition(condition, "a `check` condition");
+            if (check.RejectsExpr is not { } rejectsExpr)
+                continue;
+            if (aliasMessages && RejectionForms.Resolve(rejectsExpr) is null)
             {
-                Slot(check.RejectsExpr, _analysis.BuiltInType("String", check.RejectsExpr.Location));
+                Slot(rejectsExpr, _analysis.BuiltInType("String", rejectsExpr.Location));
                 continue;
             }
-            if (function is not null) _functionCheckHeads.Add(check.RejectsExpr);
-            if (function is not null && RejectionHeads.RefusesParameterCheckHead(check.RejectsExpr, function))
+            if (function is not null) _functionCheckHeads.Add(rejectsExpr);
+            if (function is not null && RejectionHeads.RefusesParameterCheckHead(rejectsExpr, function))
             {
                 if (channel is not null)
-                    Rejection(check.RejectsExpr, null);
+                    Rejection(rejectsExpr, null);
                 continue;
             }
             if (function is not null && channel is null)
             {
-                foreach (var leaf in ResultFlow.Leaves(check.RejectsExpr))
+                foreach (var leaf in ResultFlow.Leaves(rejectsExpr))
                 {
                     _functionCheckHeads.Add(leaf);
                     _clauseFreeCheckLeaves.Add(leaf);
                     if (RejectionForms.Resolve(leaf) is null
-                        || leaf is CallExpr call && (_analysis.CallCallee(call.Target) is not null
-                            || _analysis.AliasCall(call.Target) is not null || IsReceiverCall(call, function)))
+                        || leaf is CallExpressionSyntax { Target: { } leafTarget } call && (_analysis.CallCallee(leafTarget) is not null
+                            || _analysis.AliasCall(leafTarget) is not null || IsReceiverCall(call, function)))
                         continue;
                     var unclosed = UnclosedCase(leaf);
                     if (unclosed is not null) _unclosedHeads.Add(leaf);
@@ -337,38 +357,38 @@ internal sealed partial class HirTyping
                 }
                 continue;
             }
-            if (function is not null && channel is not null && ResultFlow.Branches(check.RejectsExpr))
+            if (function is not null && channel is not null && ResultFlow.Branches(rejectsExpr))
             {
-                BranchingRejection(check.RejectsExpr, function);
+                BranchingRejection(rejectsExpr, function);
                 continue;
             }
-            if (function is not null && check.RejectsExpr is CallExpr called
-                && (_analysis.CallCallee(called.Target) is not null
+            if (function is not null && rejectsExpr is CallExpressionSyntax { Target: { } calledTarget } called
+                && (_analysis.CallCallee(calledTarget) is not null
                     || IsReceiverCall(called, function, channelHasNoTypeSlot)))
             {
                 continue;
             }
-            if (function is not null && BareMember(check.RejectsExpr) is { } member)
-                Rejection(check.RejectsExpr, ChannelOf(function, check.RejectsExpr, member));
-            else if (!channelHasNoTypeSlot || RejectionForms.ResolveNamed(check.RejectsExpr) is not null)
-                Rejection(check.RejectsExpr, rejects);
+            if (function is not null && BareMember(rejectsExpr) is { } member)
+                Rejection(rejectsExpr, ChannelOf(function, rejectsExpr, member));
+            else if (!channelHasNoTypeSlot || RejectionForms.ResolveNamed(rejectsExpr) is not null)
+                Rejection(rejectsExpr, rejects);
         }
     }
 
-    private bool IsReceiverCall(CallExpr call, FunctionDecl function, bool channelHasNoTypeSlot = false) =>
-        call.Target is QualifiedIdentifierExpr { Parts.Count: >= 2 } path
+    private bool IsReceiverCall(CallExpressionSyntax call, FunctionDeclarationSyntax function, bool channelHasNoTypeSlot = false) =>
+        call.Target is QualifiedNameExpressionSyntax { Parts.Count: >= 2 } path
             && function.Params.Any(parameter => parameter.Name == path.Parts[0])
             && (channelHasNoTypeSlot || _analysis.TakesAReceiver(path.Parts[^1]))
-        || call.Target is MemberAccessExpr { Object: IdentifierExpr receiver } member
-            && function.Params.Any(parameter => parameter.Name == receiver.Name)
-            && (channelHasNoTypeSlot || _analysis.TakesAReceiver(member.MemberName));
+        || call.Target is MemberAccessExpressionSyntax { Object: NameExpressionSyntax { Name: { } receiverName }, MemberName: { } memberName }
+            && function.Params.Any(parameter => parameter.Name == receiverName)
+            && (channelHasNoTypeSlot || _analysis.TakesAReceiver(memberName));
 
-    private void BranchingRejection(AstNode head, FunctionDecl function)
+    private void BranchingRejection(SyntaxView head, FunctionDeclarationSyntax function)
     {
         var site = new RejectionHeadSite(Channels: RejectionChannels.Of(function, _analysis.RejectionDomains));
         foreach (var leaf in ResultFlow.Leaves(head))
         {
-            if ((leaf is not CallExpr call || _analysis.CallCallee(call.Target) is null)
+            if ((leaf is not CallExpressionSyntax { Target: { } callTarget } || _analysis.CallCallee(callTarget) is null)
                 && RejectionHeads.OwnedRejectionAt(leaf, site, _analysis.RejectionScope) is not null)
             {
                 Rejection(leaf, null);
@@ -379,23 +399,23 @@ internal sealed partial class HirTyping
         }
     }
 
-    private void Rejection(AstNode form, BoundType? channel)
+    private void Rejection(SyntaxView form, BoundType? channel)
     {
         Target(form);
         if (channel is not null) Slot(form, channel);
         else _opaqueRejections.Add(form);
     }
 
-    private RejectionForm? BareMember(AstNode form) =>
+    private RejectionForm? BareMember(SyntaxView form) =>
         TypeChecker.BareVariantSpelling(form) is not null
         && RejectionForms.Resolve(form) is { Owner: null } member
         && !NamesAliasRejection(form)
             ? member
             : null;
 
-    private BoundType? ChannelOf(FunctionDecl function, AstNode form, RejectionForm rejection)
+    private BoundType? ChannelOf(FunctionDeclarationSyntax function, SyntaxView form, RejectionForm rejection)
     {
-        if (form is CallExpr && _analysis.BareFunctionNames.Contains(rejection.Variant))
+        if (form is CallExpressionSyntax && _analysis.BareFunctionNames.Contains(rejection.Variant))
             return null;
         // The carrying channel's own type, bound where it is declared.
         var index = _analysis.RejectionDomains;
@@ -405,19 +425,19 @@ internal sealed partial class HirTyping
             : null;
     }
 
-    private BoundType? UnclosedCase(AstNode form) =>
+    private BoundType? UnclosedCase(SyntaxView form) =>
         RejectionHeads.UnclosedHead(form, _analysis.BareFunctionNames) is { } unclosed
         && RejectionHeads.JudgeUnclosed(unclosed, _analysis.RejectionScope)
             is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
             ? _analysis.BindTypeNamedIn(group.Name, group.DeclaringModule)
             : null;
 
-    private BoundType? RejectSlot(AstNode error)
+    private BoundType? RejectSlot(SyntaxView error)
     {
         if (_root is null
             || !_bodies.TryGetValue(_root, out var function)
             || ExternContracts.GetEffectiveRejects(function) is null
-            || error is CallExpr called && _analysis.CallCallee(called.Target) is not null
+            || error is CallExpressionSyntax { Target: { } calledTarget } && _analysis.CallCallee(calledTarget) is not null
             || BareMember(error) is not { } member)
             return null;
         if (ChannelOf(function, error, member) is { } slot)
@@ -426,45 +446,43 @@ internal sealed partial class HirTyping
         return null;
     }
 
-    private bool NamesAliasRejection(AstNode form) =>
+    private bool NamesAliasRejection(SyntaxView form) =>
         RejectionForms.Resolve(form) is { } written
         && RejectionHeads.NamesAliasRejection(written, _analysis.RejectionDomains);
 
-    private void Target(AstNode form)
+    private void Target(SyntaxView form)
     {
         _rejectionTargets.Add(form);
         _typed.RecordRejectionHead(form.Location);
         switch (form)
         {
-            case CallExpr call:
-                _rejectionTargets.Add(call.Target);
-                _typed.RecordRejectionHead(call.Target.Location);
+            case CallExpressionSyntax { Target: { } target }:
+                _rejectionTargets.Add(target);
+                _typed.RecordRejectionHead(target.Location);
                 break;
-            case ConstructExpr construct:
-                _rejectionTargets.Add(construct.Type);
+            case ConstructExpressionSyntax { Type: { } type }:
+                _rejectionTargets.Add(type);
                 break;
         }
     }
 
     private void Aggregate(
-        AstNode declaration, string name, IReadOnlyList<FieldDecl> fields, IReadOnlyList<CheckClause> checks,
-        IReadOnlyList<ExampleBlock> examples, TransitionsBlock? transitions,
+        DeclarationSyntax declaration, string name, IReadOnlyList<CheckClauseSyntax> checks,
+        IReadOnlyList<ExampleBlockSyntax> examples, TransitionsBlockSyntax? transitions,
         IReadOnlyList<string>? typeParams = null)
     {
         var owner = _analysis.BindTypeNamed(name);
-        foreach (var field in fields)
-            if (field.Default is not null)
-                Slot(field.Default, _analysis.BindType(field.Type));
         Checks(checks, null);
         foreach (var example in examples)
         {
             var exampleType = example.Type is null ? owner : _analysis.BindType(example.Type) ?? owner;
             foreach (var assignment in example.Assignments)
-                if (assignment.Path.Count > 0 && exampleType is not null)
-                    BuildSlot(assignment.Value, exampleType, assignment.Path);
+                if (assignment.Path.Count > 0 && assignment.Value is { } value && exampleType is not null)
+                    BuildSlot(value, exampleType, assignment.Path);
         }
         foreach (var check in checks)
-            Self(check.Condition, owner);
+            if (check.Condition is { } condition)
+                Self(condition, owner);
         if (transitions is null) return;
         var decoration = _analysis.TransitionFold.Of(declaration);
         if (decoration is { Refused: true }) return;
@@ -479,24 +497,31 @@ internal sealed partial class HirTyping
             : owner is null ? null : _analysis.MemberTypeOf(owner, targetField);
         if (decoration is not null)
         {
-            var seenDecorations = new HashSet<AstNode>(ByReference.Instance);
+            var seenDecorations = new HashSet<TransitionSyntax>();
             foreach (var lent in decoration.Transitions)
             {
                 if (lent.Decoration is not { Clauses: { } clauses } || !seenDecorations.Add(lent.Decoration))
                     continue;
                 foreach (var check in clauses.Checks)
                 {
-                    Condition(check.Condition, "a `check` condition");
-                    Self(check.Condition, owner);
-                    Self(check.RejectsExpr, owner);
-                    Target(check.RejectsExpr);
+                    if (check.Condition is { } cond)
+                    {
+                        Condition(cond, "a `check` condition");
+                        Self(cond, owner);
+                    }
+                    if (check.RejectsExpr is { } rej)
+                    {
+                        Self(rej, owner);
+                        Target(rej);
+                    }
                 }
                 foreach (var update in clauses.WithUpdates)
                 {
                     _typed.RecordFieldOwner(update, owner);
-                    Self(update.Value, owner);
+                    if (update.Value is not { } val) continue;
+                    Self(val, owner);
                     if (update.Path.Count > 0 && owner is not null)
-                        FieldSlot(update.Value, owner, update.Path);
+                        FieldSlot(val, owner, update.Path);
                 }
             }
         }
@@ -519,7 +544,7 @@ internal sealed partial class HirTyping
                         Condition(guard, "a `when` guard");
                         Self(guard, owner);
                     }
-                    if (!arrow.Inherited && arrow.TargetVariant is { } target)
+                    if (arrow.TargetVariant is { } target)
                     {
                         Slot(target, state);
                         TargetCall(target);
@@ -527,36 +552,45 @@ internal sealed partial class HirTyping
                     }
                     foreach (var check in arrow.Checks)
                     {
-                        Condition(check.Condition, "a `check` condition");
-                        Self(check.Condition, owner);
-                        Self(check.RejectsExpr, owner);
-                        Target(check.RejectsExpr);
+                        if (check.Condition is { } cond)
+                        {
+                            Condition(cond, "a `check` condition");
+                            Self(cond, owner);
+                        }
+                        if (check.RejectsExpr is { } rej)
+                        {
+                            Self(rej, owner);
+                            Target(rej);
+                        }
                     }
                     foreach (var update in arrow.WithUpdates)
                     {
                         _typed.RecordFieldOwner(update, owner);
-                        Self(update.Value, owner);
+                        if (update.Value is not { } val) continue;
+                        Self(val, owner);
                         if (update.Path.Count > 0 && owner is not null)
-                            FieldSlot(update.Value, owner, update.Path);
+                            FieldSlot(val, owner, update.Path);
                     }
                 }
             }
         }
         if (transitions.InitRecord is { } record && owner is not null)
             foreach (var assignment in record)
-                if (assignment.Path.Count > 0)
-                    BuildSlot(assignment.Value, owner, assignment.Path);
+                if (assignment.Path.Count > 0 && assignment.Value is { } val)
+                    BuildSlot(val, owner, assignment.Path);
         foreach (var group in transitions.Handles)
         {
-            var events = _analysis.BindType(group.Union);
+            var events = group.Union is null ? null : _analysis.BindType(group.Union);
             foreach (var fact in group.Facts)
             {
-                var held = events is null ? null : _analysis.CaseTypeOf(events, fact.Name, InjectionScope) is { } caseType
-                    && caseType.Identity is not BoundTypeIdentity.Case
+                var factName = fact.Name ?? "";
+                var held = events is null || factName.Length == 0 ? null
+                    : _analysis.CaseTypeOf(events, factName, InjectionScope) is { } caseType
+                      && caseType.Identity is not BoundTypeIdentity.Case
                         ? caseType
                         : null;
                 var wholeName = RetiredFactBindings.BindingOf(fact, _analysis);
-                void Root(AstNode root)
+                void Root(SyntaxView root)
                 {
                     Self(root, owner);
                     if (wholeName is { } binding && held is not null)
@@ -565,14 +599,14 @@ internal sealed partial class HirTyping
                     {
                         // The binding is the whole variant (D2 A).
                         _rootNames[root][wholeBinding] = events;
-                        _eventBindings[root] = (wholeBinding, events, fact.Name);
+                        _eventBindings[root] = (wholeBinding, events, factName);
                     }
                 }
                 ReservedHeadBinders(fact);
                 foreach (var arrow in fact.Arrows)
                 {
                     ArrowPatterns(fact, arrow, state, events);
-                    BinderCollisions(fact, fact, arrow, []);
+                    BinderCollisions(null, fact, arrow, []);
                     if (arrow.Guard is { } guard)
                     {
                         Condition(guard, "a `when` guard");
@@ -586,28 +620,35 @@ internal sealed partial class HirTyping
                     }
                     foreach (var check in arrow.Checks)
                     {
-                        Condition(check.Condition, "a `check` condition");
-                        Root(check.Condition);
-                        Root(check.RejectsExpr);
-                        Target(check.RejectsExpr);
+                        if (check.Condition is { } cond)
+                        {
+                            Condition(cond, "a `check` condition");
+                            Root(cond);
+                        }
+                        if (check.RejectsExpr is { } rej)
+                        {
+                            Root(rej);
+                            Target(rej);
+                        }
                     }
                     foreach (var update in arrow.WithUpdates)
                     {
                         _typed.RecordFieldOwner(update, owner);
-                        Root(update.Value);
+                        if (update.Value is not { } val) continue;
+                        Root(val);
                         if (update.Path.Count > 0 && owner is not null)
-                            FieldSlot(update.Value, owner, update.Path);
+                            FieldSlot(val, owner, update.Path);
                     }
                 }
             }
         }
         var rows = transitions.VerifyBlocks.SelectMany(block => block.Assertions)
             .Concat(transitions.ForallBlocks.SelectMany(block => block.Assertions));
-        var claimRows = new HashSet<VerifyAssertion>(
-            transitions.ForallBlocks.SelectMany(block => block.Assertions), ByReference.Instance);
+        var claimRows = new HashSet<VerifyRowSyntax>(
+            transitions.ForallBlocks.SelectMany(block => block.Assertions));
         foreach (var assertion in rows)
         {
-            if (assertion.TransitionHead() is { Target: IdentifierExpr target } head)
+            if (assertion.TransitionHead() is { Target: NameExpressionSyntax { Name: { } targetName } } head)
             {
                 var generic = transitions.TargetField is null && state is { TypeArguments.Count: > 0 }
                     && state.TypeArguments.All(a => a.Identity is BoundTypeIdentity.TypeParameter)
@@ -618,18 +659,18 @@ internal sealed partial class HirTyping
                     ? bound.Select(entry => entry.Slot).Where(slot => slot.Declared is not null).ToList()
                     : Row(assertion, bound);
                 foreach (var slot in rowSlots)
-                    Source(slot.Input, slot.SourceIn($"transition '{target.Name}'"));
-                var slots = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
+                    Source(slot.Input, slot.SourceIn($"transition '{targetName}'"));
+                var slots = new Dictionary<SyntaxView, BoundType?>();
                 foreach (var slot in rowSlots)
                     slots[slot.Input] = generic is null ? slot.Type
                         : slot.Kind == RowSlotKind.Receiver ? generic
-                        : generic.TypeArguments.FirstOrDefault(a => a.Name.Head == slot.Declared!.Name && slot.Declared.TypeArgs.Count == 0)
+                        : generic.TypeArguments.FirstOrDefault(a => a.Name.Head == slot.Declared!.Head && slot.Declared.Arguments.Count == 0)
                           ?? slot.Type;
                 ImmutableArray<string> transitionNames = decoration is not null
-                    ? [.. decoration.Transitions.Select(lent => lent.Declared.Name)]
-                    : [.. transitions.Entries.Select(entry => entry.Name)];
+                    ? [.. decoration.Transitions.Select(lent => lent.Declared.Name).OfType<string>()]
+                    : [.. transitions.Entries.Select(entry => entry.Name).OfType<string>()];
                 _transitionHeads[head] = new TransitionHead(
-                    owner, target.Name, slots, transitionNames)
+                    owner, targetName, slots, transitionNames)
                 {
                     Generic = generic,
                     Expected = assertion.Expected,
@@ -638,9 +679,9 @@ internal sealed partial class HirTyping
             else if (TransitionFacts.SequenceOf(assertion) is { } sequence)
             {
                 var group = TransitionFacts.GroupOf(transitions, sequence, _analysis, TransitionFacts.UnionsIn(_analysis));
-                var events = group is null ? null : _analysis.BindType(group.Union);
-                if (group is not null)
-                    Slot(sequence, _analysis.BindType("List", [group.Union], sequence.Location));
+                var events = group?.Union is null ? null : _analysis.BindType(group.Union);
+                if (group is { Union: { } groupUnion })
+                    Slot(sequence, _analysis.BindType("List", [groupUnion], sequence.Location));
                 foreach (var element in sequence.Elements)
                     Slot(element, events);
                 if (TransitionFacts.FromStateOf(assertion) is { } from && !transitions.WholeRecord)
@@ -649,75 +690,91 @@ internal sealed partial class HirTyping
                     Source(from, TransitionFacts.FromStatePosition(name));
                 }
                 var rejects = group is not null && TransitionRejections.FactPayloads(group).Any();
-                if (rejects && assertion.Expected.RejectsValue is { } rejected)
+                if (rejects && assertion.Expected?.RejectsValue is { } rejected)
                     _factExpectedGroups[rejected] = group!;
-                Expectation(assertion.Expected, state is not null && transitions.TargetField is null ? state : owner,
-                    null, channelWhenTyped: rejects, expectedSource: TransitionFacts.ExpectedValuePosition(name));
+                if (assertion.Expected is { } seqExpected)
+                    Expectation(seqExpected, state is not null && transitions.TargetField is null ? state : owner,
+                        null, channelWhenTyped: rejects, expectedSource: TransitionFacts.ExpectedValuePosition(name));
                 continue;
             }
-            if (assertion.Expected.RejectsValue is { } form)
-                _transitionExpectedBlocks[form] = transitions;
-            Expectation(assertion.Expected, owner, null, transitionRow: true,
-                expectedSource: TransitionFacts.ExpectedValuePosition(name));
+            if (assertion.Expected is { } rowExpected)
+            {
+                if (rowExpected.RejectsValue is { } form)
+                    _transitionExpectedBlocks[form] = transitions;
+                Expectation(rowExpected, owner, null, transitionRow: true,
+                    expectedSource: TransitionFacts.ExpectedValuePosition(name));
+            }
         }
         foreach (var block in transitions.ForallBlocks)
             if (block.Where is not null) Slot(block.Where, Boolean(block.Where));
     }
 
-    private void ArrowPatterns(TransitionEntry? fact, TransitionArrow arrow, BoundType? state, BoundType? events)
+    private static bool IsBareStateName(SyntaxView pattern) =>
+        pattern is NameExpressionSyntax or NamePatternSyntax or CasePatternSyntax { Parts.Count: 1, HeadTypeArguments.Count: 0 };
+
+    private void ArrowPatterns(FactSyntax? fact, TransitionArrowSyntax arrow, BoundType? state, BoundType? events)
     {
-        if (arrow.Inherited)
-            return;
         var roots = ExpressionRootEnumerator.ArrowNodes(arrow).ToList();
-        var patterns = new List<(AstNode Pattern, BoundType? Subject, bool Seeds)>();
+        var patterns = new List<(SyntaxView Pattern, BoundType? Subject, bool Seeds)>();
         // A fact's head is typed once, with its first arrow.
         // A retired head `Case(x)` binds the whole value, as `Case x` does, and seeds no root.
-        if (fact?.HeadPattern is { } head and not IdentifierExpr && ReferenceEquals(arrow, fact.Arrows[0]))
-            patterns.Add((head, events, head is not BindingPattern && RetiredFactBindings.WholeBinderOf(head, _analysis) is null));
+        if (fact?.HeadPattern is { } head && !IsBareStateName(head) && arrow.Equals(fact.Arrows[0]))
+            patterns.Add((head, events, head is not BoundCasePatternSyntax && RetiredFactBindings.WholeBinderOf(head, _analysis) is null));
         else if (fact?.HeadPattern is { } bound && TransitionPatterns.Binds(bound))
-            patterns.Add((bound, events, bound is not BindingPattern && RetiredFactBindings.WholeBinderOf(bound, _analysis) is null));
-        if (arrow.SourcePatterns is { } sources)
+            patterns.Add((bound, events, bound is not BoundCasePatternSyntax && RetiredFactBindings.WholeBinderOf(bound, _analysis) is null));
+        var sources = arrow.Sources.Any(p => !IsBareStateName(p)) ? arrow.Sources : null;
+        if (sources is not null)
             foreach (var source in sources)
-                if (source is not IdentifierExpr)
+                if (!IsBareStateName(source))
                     patterns.Add((source, state, true));
         foreach (var (pattern, subject, seeds) in patterns)
             _transitionPatterns.Add(new TransitionPattern(pattern, subject, seeds ? roots : []));
-        if (arrow.SourcePatterns is { Count: > 1 } list)
+        if (sources is { Count: > 1 } list)
             _sourceLists.Add(list);
     }
 
     private void BinderCollisions(
-        TransitionEntry entry, TransitionEntry? fact, TransitionArrow arrow, IReadOnlyList<string> capabilities)
+        TransitionSyntax? entry, FactSyntax? fact, TransitionArrowSyntax arrow, IReadOnlyList<string> capabilities)
     {
-        if (arrow.Inherited || arrow.SourcePatterns is not { } sources)
+        var sources = arrow.Sources.Any(p => !IsBareStateName(p)) ? arrow.Sources : null;
+        if (sources is null)
             return;
         var reserved = Reserved(fact is not null, capabilities);
         foreach (var source in sources)
             ReservedBinders(source, "source", reserved);
         var bound = new List<(string Name, string By)>();
-        foreach (var parameter in entry.Params)
-            bound.Add((parameter.Name, $"the parameter `{parameter.Name}` of `{entry.Name}`"));
+        if (entry is not null)
+            foreach (var parameter in entry.Params)
+                if (parameter.Name is { } paramName)
+                    bound.Add((paramName, $"the parameter `{paramName}` of `{entry.Name}`"));
         if (fact?.HeadPattern is { } head && TransitionPatterns.Binds(head))
         {
             var retired = RetiredFactBindings.WholeBinderOf(head, _analysis);
-            var spelled = retired is not null && head is CallExpr call
-                ? $"{TrulicExpressionFormatter.Format(call.Target)} {retired.Name}"
-                : TrulicExpressionFormatter.Format(head);
+            var retiredName = RetiredFactBindings.BinderName(retired);
+            var headTarget = head switch
+            {
+                CasePayloadPatternSyntax payload => payload.Target,
+                CallExpressionSyntax call => call.Target,
+                _ => null,
+            };
+            var spelled = retiredName is not null && headTarget is not null
+                ? $"{SyntaxSpelling.Spell(headTarget)} {retiredName}"
+                : SyntaxSpelling.Spell(head);
             if (RetiredFactBindings.BindingOf(fact, _analysis) is { } whole)
                 bound.Add((whole, $"the head `{spelled}`"));
             else
                 foreach (var binder in TransitionPatterns.Binders(head))
-                    bound.Add((binder.Name, $"the head `{spelled}`"));
+                    bound.Add((binder.Value, $"the head `{spelled}`"));
         }
         if (bound.Count == 0)
             return;
         foreach (var source in sources)
             foreach (var binder in TransitionPatterns.Binders(source))
-                if (bound.FirstOrDefault(b => string.Equals(b.Name, binder.Name, StringComparison.Ordinal)) is { By: { } by })
-                    _binderCollisions.Add((binder, new Diagnostic(
+                if (bound.FirstOrDefault(b => string.Equals(b.Name, binder.Value, StringComparison.Ordinal)) is { By: { } by })
+                    _binderCollisions.Add((binder.Parent!, new Diagnostic(
                         DiagnosticCodes.DuplicateDeclaration,
-                        $"`{binder.Name}` is bound twice on this arrow: by {by} and by the source "
-                            + $"`{TrulicExpressionFormatter.Format(source)}`; the guard, the target, the checks and the "
+                        $"`{binder.Value}` is bound twice on this arrow: by {by} and by the source "
+                            + $"`{SyntaxSpelling.Spell(source)}`; the guard, the target, the checks and the "
                             + "`with` values read each name as one value",
                         DiagnosticSeverity.Error,
                         binder.Location)
@@ -740,19 +797,19 @@ internal sealed partial class HirTyping
         return reserved;
     }
 
-    private void ReservedHeadBinders(TransitionEntry fact)
+    private void ReservedHeadBinders(FactSyntax fact)
     {
         if (fact.HeadPattern is { } head && TransitionPatterns.Binds(head))
             ReservedBinders(head, "head", Reserved(fact: true, []));
     }
 
-    private void ReservedBinders(AstNode pattern, string role, List<(string Name, string What)> reserved)
+    private void ReservedBinders(SyntaxView pattern, string role, List<(string Name, string What)> reserved)
     {
         foreach (var binder in TransitionPatterns.Binders(pattern))
-            if (reserved.FirstOrDefault(r => string.Equals(r.Name, binder.Name, StringComparison.Ordinal)) is { What: { } what })
-                _binderCollisions.Add((binder, new Diagnostic(
+            if (reserved.FirstOrDefault(r => string.Equals(r.Name, binder.Value, StringComparison.Ordinal)) is { What: { } what })
+                _binderCollisions.Add((binder.Parent!, new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
-                    $"`{binder.Name}` names {what}, so the {role} `{TrulicExpressionFormatter.Format(pattern)}` cannot bind it",
+                    $"`{binder.Value}` names {what}, so the {role} `{SyntaxSpelling.Spell(pattern)}` cannot bind it",
                     DiagnosticSeverity.Error,
                     binder.Location)
                 {
@@ -760,19 +817,19 @@ internal sealed partial class HirTyping
                 }));
     }
 
-    private readonly List<(AstNode Binder, Diagnostic Diagnostic)> _binderCollisions = [];
+    private readonly List<(SyntaxNode Binder, Diagnostic Diagnostic)> _binderCollisions = [];
 
-    private sealed record TransitionPattern(AstNode Pattern, BoundType? Subject, IReadOnlyList<AstNode> Roots);
+    private sealed record TransitionPattern(SyntaxView Pattern, BoundType? Subject, IReadOnlyList<SyntaxView> Roots);
 
     private readonly List<TransitionPattern> _transitionPatterns = [];
-    private readonly List<IReadOnlyList<AstNode>> _sourceLists = [];
+    private readonly List<IReadOnlyList<SyntaxView>> _sourceLists = [];
 
     private void TypeTransitionPatterns()
     {
         if (_transitionPatterns.Count == 0)
             return;
         var walker = new Walker(this, new SiteIndex(null, _analysis), null, null, null, null,
-            new Dictionary<LetStatement, BoundType>(ByReference.Instance));
+            new Dictionary<LetStatementSyntax, BoundType>());
         foreach (var (pattern, subject, roots) in _transitionPatterns)
         {
             walker.TransitionPattern(pattern, subject);
@@ -781,45 +838,45 @@ internal sealed partial class HirTyping
                 {
                     if (!_rootNames.TryGetValue(root, out var names))
                         _rootNames[root] = names = new Dictionary<string, BoundType?>(StringComparer.Ordinal);
-                    if (_seededBinders.Add((root, binder.Name)))
-                        names[binder.Name] = _typed.TypeOf(binder);
+                    if (_seededBinders.Add((root, binder.Value)))
+                        names[binder.Value] = _typed.TypeOf(binder.Parent!);
                 }
         }
-        foreach (var (node, message, code, branchJoin) in walker.Causes())
-            _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, node.Location), node, [node],
+        foreach (var (node, message, code, branchJoin, at) in walker.Causes())
+            _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, at ?? node.Location), node, [node],
                 branchJoin: branchJoin ? node : null);
         foreach (var (node, cascade) in walker.Holes())
-            _typed.RecordHole(node, new BoundFacts.Hole(cascade, [node]));
+            _typed.RecordHole(node, new BoundFacts.Hole(cascade, [node.Node]));
         foreach (var list in _sourceLists)
             SourceListBindings(list);
         foreach (var (binder, diagnostic) in _binderCollisions)
             _typed.ReportHole(diagnostic, binder, [binder]);
     }
 
-    private readonly HashSet<(AstNode, string)> _seededBinders = new(RootNameComparer.Instance);
+    private readonly HashSet<(SyntaxView, string)> _seededBinders = new(RootNameComparer.Instance);
 
-    private sealed class RootNameComparer : IEqualityComparer<(AstNode Root, string Name)>
+    private sealed class RootNameComparer : IEqualityComparer<(SyntaxView Root, string Name)>
     {
         public static readonly RootNameComparer Instance = new();
-        public bool Equals((AstNode Root, string Name) x, (AstNode Root, string Name) y) =>
-            ReferenceEquals(x.Root, y.Root) && string.Equals(x.Name, y.Name, StringComparison.Ordinal);
-        public int GetHashCode((AstNode Root, string Name) obj) =>
-            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Root) ^ StringComparer.Ordinal.GetHashCode(obj.Name);
+        public bool Equals((SyntaxView Root, string Name) x, (SyntaxView Root, string Name) y) =>
+            x.Root.Equals(y.Root) && string.Equals(x.Name, y.Name, StringComparison.Ordinal);
+        public int GetHashCode((SyntaxView Root, string Name) obj) =>
+            obj.Root.GetHashCode() ^ StringComparer.Ordinal.GetHashCode(obj.Name);
     }
 
-    private void SourceListBindings(IReadOnlyList<AstNode> sources)
+    private void SourceListBindings(IReadOnlyList<SyntaxView> sources)
     {
-        static string Spelled(AstNode pattern) => TrulicExpressionFormatter.Format(pattern);
-        string Names(AstNode pattern) => TransitionPatterns.Binders(pattern) is { Count: > 0 } binders
-            ? string.Join(", ", binders.Select(binder => $"`{binder.Name}`"))
+        static string Spelled(SyntaxView pattern) => SyntaxSpelling.Spell(pattern);
+        string Names(SyntaxView pattern) => TransitionPatterns.Binders(pattern) is { Count: > 0 } binders
+            ? string.Join(", ", binders.Select(binder => $"`{binder.Value}`"))
             : "nothing";
         var first = sources[0];
         var firstBinders = TransitionPatterns.Binders(first);
         foreach (var other in sources.Skip(1))
         {
             var binders = TransitionPatterns.Binders(other);
-            var sameNames = binders.Select(b => b.Name).OrderBy(n => n, StringComparer.Ordinal)
-                .SequenceEqual(firstBinders.Select(b => b.Name).OrderBy(n => n, StringComparer.Ordinal), StringComparer.Ordinal);
+            var sameNames = binders.Select(b => b.Value).OrderBy(n => n, StringComparer.Ordinal)
+                .SequenceEqual(firstBinders.Select(b => b.Value).OrderBy(n => n, StringComparer.Ordinal), StringComparer.Ordinal);
             string? message = null;
             if (!sameNames)
                 message = $"the sources of this arrow bind different names: `{Spelled(first)}` binds {Names(first)}, "
@@ -828,11 +885,11 @@ internal sealed partial class HirTyping
             else
                 foreach (var binder in binders)
                 {
-                    var mine = _typed.TypeOf(binder);
-                    var theirs = _typed.TypeOf(firstBinders.First(b => b.Name == binder.Name));
+                    var mine = _typed.TypeOf(binder.Parent!);
+                    var theirs = _typed.TypeOf(firstBinders.First(b => b.Value == binder.Value).Parent!);
                     if (mine is null || theirs is null || ModuleAnalysis.SameType(mine, theirs))
                         continue;
-                    message = $"the sources of this arrow bind `{binder.Name}` at two types: `{binder.Name}` is "
+                    message = $"the sources of this arrow bind `{binder.Value}` at two types: `{binder.Value}` is "
                         + $"`{theirs.Name.Format()}` in `{Spelled(first)}` and `{mine.Name.Format()}` in `{Spelled(other)}`; "
                         + "each pattern of a source list binds its names with the same types";
                     break;
@@ -847,14 +904,14 @@ internal sealed partial class HirTyping
         }
     }
 
-    private void Self(AstNode root, BoundType? owner)
+    private void Self(SyntaxView root, BoundType? owner)
     {
         if (!_rootNames.TryGetValue(root, out var names))
             _rootNames[root] = names = new Dictionary<string, BoundType?>(StringComparer.Ordinal);
         names["self"] = owner;
     }
 
-    private void Slot(AstNode node, BoundType? slot)
+    private void Slot(SyntaxView node, BoundType? slot)
     {
         if (slot is not null) _rootSlots[node] = slot;
     }
@@ -867,13 +924,13 @@ internal sealed partial class HirTyping
         return slot;
     }
 
-    private void FieldSlot(AstNode value, BoundType owner, IReadOnlyList<string> path)
+    private void FieldSlot(SyntaxView value, BoundType owner, IReadOnlyList<string> path)
     {
         Slot(value, PathSlot(owner, path));
         Source(value, FieldSource(owner, path));
     }
 
-    private void BuildSlot(AstNode value, BoundType owner, IReadOnlyList<string> path)
+    private void BuildSlot(SyntaxView value, BoundType owner, IReadOnlyList<string> path)
     {
         if (path.Count > 1) _pathValues.Add(value);
         FieldSlot(value, owner, path);
@@ -882,32 +939,32 @@ internal sealed partial class HirTyping
     private static string FieldSource(BoundType owner, IReadOnlyList<string> path) =>
         $"field '{string.Join(".", path)}' of '{owner.Name.Head}'";
 
-    private void TargetCall(AstNode target)
+    private void TargetCall(SyntaxView target)
     {
-        if (target is CallExpr { Target: IdentifierExpr head } call)
+        if (target is CallExpressionSyntax { Target: NameExpressionSyntax head } call)
             _targetCalls[head] = call;
     }
 
-    private void RowSlot(AstNode node, BoundType? slot)
+    private void RowSlot(SyntaxView node, BoundType? slot)
     {
         Slot(node, slot);
         _rowSlots.Add(node);
     }
 
-    private readonly HashSet<AstNode> _rowSlots = new(ByReference.Instance);
+    private readonly HashSet<SyntaxView> _rowSlots = [];
 
-    private readonly HashSet<AstNode> _undefinedSlots = new(ByReference.Instance);
-    private readonly HashSet<AstNode> _rowComparisons = new(ByReference.Instance);
-    private readonly HashSet<AstNode> _equalityComparisons = new(ByReference.Instance);
+    private readonly HashSet<SyntaxView> _undefinedSlots = [];
+    private readonly HashSet<SyntaxView> _rowComparisons = [];
+    private readonly HashSet<SyntaxView> _equalityComparisons = [];
 
-    private readonly Dictionary<AstNode, string> _slotSources = new(ByReference.Instance);
+    private readonly Dictionary<SyntaxView, string> _slotSources = new();
 
-    private void Source(AstNode node, string? source)
+    private void Source(SyntaxView node, string? source)
     {
         if (source is not null && !_slotSources.ContainsKey(node)) _slotSources[node] = source;
     }
 
-    private string? SourceOf(AstNode node)
+    private string? SourceOf(SyntaxView node)
     {
         if (_slotSources.TryGetValue(node, out var own))
             return own;
@@ -917,60 +974,63 @@ internal sealed partial class HirTyping
         return null;
     }
 
-    private static bool Holds(AstNode holder, AstNode node, int depth, int limit = 16) =>
-        depth < limit && HeldParts(holder).Any(part => ReferenceEquals(part, node) || Holds(part, node, depth + 1, limit));
+    private static bool Holds(SyntaxView holder, SyntaxView node, int depth, int limit = 16) =>
+        depth < limit && HeldParts(holder).Any(part => part.Equals(node) || Holds(part, node, depth + 1, limit));
 
-    private static IEnumerable<AstNode> HeldParts(AstNode holder) => holder switch
+    private static IEnumerable<SyntaxView> HeldParts(SyntaxView holder) => holder switch
     {
-        SomeExpr some => [some.Value],
-        ListExpr list => list.Elements,
-        CallExpr repeat when ListBuilders.IsRepeat(repeat) => [repeat.Arguments[0]],
-        CallExpr added when ListBuilders.AddedTo(added) is var (receiver, item) => [receiver, item],
+        SomeExpressionSyntax { Value: { } val } => [val],
+        ListExpressionSyntax list => list.Elements,
+        VerifyFactSequenceSyntax seq => seq.Elements,
+        CallExpressionSyntax repeat when ListBuilders.IsRepeat(repeat) => [repeat.Arguments[0]],
+        CallExpressionSyntax added when ListBuilders.AddedTo(added) is var (receiver, item) => [receiver, item],
         // A `map` callback's result is an element of the list it builds.
-        CallExpr { Target: MemberAccessExpr { MemberName: var member }, Arguments: [LambdaExpr mapper] }
+        CallExpressionSyntax { Target: MemberAccessExpressionSyntax { MemberName: { } member }, Arguments: [LambdaExpressionSyntax { Body: { } body }] }
             when IntrinsicCallSignatures.CollectionOperation(member) is { ResultKind: CollectionResultKind.LambdaList } =>
-            [mapper.Body],
-        _ => ResultFlow.Leaves(holder).Where(leaf => !ReferenceEquals(leaf, holder)),
+            [body],
+        _ => ResultFlow.Leaves(holder).Where(leaf => !leaf.Equals(holder)),
     };
 
     private static string CalleeSpelled(string name, string noun) => $"{noun} '{name}'";
 
-    private static string CalleeSpelled(AstNode target, string noun) => target switch
+    private static string CalleeSpelled(SyntaxView target, string noun) => target switch
     {
-        IdentifierExpr id => $"{noun} '{id.Name}'",
-        QualifiedIdentifierExpr path => $"{noun} '{string.Join(".", path.Parts)}'",
+        NameExpressionSyntax { Name: { } name } => $"{noun} '{name}'",
+        QualifiedNameExpressionSyntax path => $"{noun} '{string.Join(".", path.Parts)}'",
+        NamePatternSyntax { Name: { } name } => $"{noun} '{name}'",
+        CasePatternSyntax path => $"{noun} '{string.Join(".", path.Parts)}'",
         _ => "the callee",
     };
 
-    private ISet<AstNode> _present = new HashSet<AstNode>(ByReference.Instance);
+    private ISet<SyntaxNode> _present = new HashSet<SyntaxNode>(SyntaxByReference.Instance);
 
     private Dictionary<SourceLocation, (int PartCount, List<int> Segments)>? _guardedPaths;
 
-    private readonly Dictionary<AstNode, BoundType> _guardedPrefixes = new(ByReference.Instance);
+    private readonly Dictionary<SyntaxView, BoundType> _guardedPrefixes = new();
 
-    private readonly HashSet<AstNode> _keepsOption = new(ByReference.Instance);
+    private readonly HashSet<SyntaxView> _keepsOption = [];
 
-    private readonly HashSet<AstNode> _wantsPayload = new(ByReference.Instance);
+    private readonly HashSet<SyntaxView> _wantsPayload = [];
 
-    private readonly Dictionary<AstNode, BoundType> _narrowedFrom = new(ByReference.Instance);
+    private readonly Dictionary<SyntaxView, BoundType> _narrowedFrom = new();
 
-    private readonly HashSet<AstNode> _contextFreeMerges = new(ByReference.Instance);
+    private readonly HashSet<SyntaxView> _contextFreeMerges = [];
 
-    private readonly Dictionary<AstNode, BoundType?> _unpinnedTypes = new(ByReference.Instance);
+    private readonly Dictionary<SyntaxView, BoundType?> _unpinnedTypes = new();
 
-    private LetStatement? _unannotated;
+    private LetStatementSyntax? _unannotated;
 
-    private readonly HashSet<LetStatement> _readRefused = new(ByReference.Instance);
+    private readonly HashSet<LetStatementSyntax> _readRefused = [];
 
-    private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
+    private BoundType Boolean(SyntaxView at) => _analysis.BuiltInType("Boolean", at.Location);
 
-    private void Condition(AstNode node, string clause)
+    private void Condition(SyntaxView node, string clause)
     {
         Slot(node, Boolean(node));
         _conditions[node] = clause;
     }
 
-    public static BoundFacts Type(ModuleDecl module, ModuleAnalysis analysis, LetStatement? unannotated = null)
+    public static BoundFacts Type(ModuleDecl module, ModuleAnalysis analysis, LetStatementSyntax? unannotated = null)
     {
         var typer = new HirTyping(module, analysis)
         {
@@ -1034,7 +1094,7 @@ internal sealed partial class HirTyping
             if (!env.ContainsKey(field))
                 env = env.SetItem(field, new Symbol.Field(field));
         var returnSlot = _bodies.TryGetValue(root.Node, out var function)
-            ? _analysis.BindType(function.ReturnType)
+            ? function.ReturnType is null ? null : _analysis.BindType(function.ReturnType)
             : _returnSlots.TryGetValue(root.Node, out var handlerResult) ? handlerResult : null;
         var rowOwner = _rowOwners.TryGetValue(root.Node, out var owner) ? owner : null;
         var names = _rootNames.TryGetValue(root.Node, out var declared) ? declared : null;
@@ -1045,16 +1105,17 @@ internal sealed partial class HirTyping
         _root = root.Node;
         _reach = Walker.Reach(root.Node);
         _subjectMembers = root.PredicateSubject is null ? null : subjectFields;
-        var pins = new Dictionary<LetStatement, BoundType>(ByReference.Instance);
-        var written = new HashSet<LetStatement>(ByReference.Instance);
-        var settled = new HashSet<LetStatement>(ByReference.Instance);
+        _predicateSubjectType = root.PredicateSubject is null ? null : _analysis.BindType(root.PredicateSubject);
+        var pins = new Dictionary<LetStatementSyntax, BoundType>();
+        var written = new HashSet<LetStatementSyntax>();
+        var settled = new HashSet<LetStatementSyntax>();
         _unpinnedTypes.Clear();
         _readRefused.Clear();
         _readsKnown = false;
         var lets = LetsWithin(root.Node);
         Walker walker;
-        Dictionary<AstNode, List<AstNode>> refusedUnpinned = new(ByReference.Instance);
-        Dictionary<AstNode, List<AstNode>> uninferredUnpinned = new(ByReference.Instance);
+        Dictionary<SyntaxView, List<SyntaxView>> refusedUnpinned = new();
+        Dictionary<SyntaxView, List<SyntaxView>> uninferredUnpinned = new();
         var cycle = 0;
         for (var round = 0; ; round++)
         {
@@ -1098,19 +1159,19 @@ internal sealed partial class HirTyping
         foreach (var scoped in sites.Lets)
             _typed.RecordLetScope(scoped.Key.Item1, scoped.Key.Item2, scoped.Value);
         var parents = ParentsWithin(root.Node);
-        List<AstNode> Causes(AstNode node) =>
-            walker.IsItsOwnCause(node) ? [node]
-            : walker.RefusesAsAnotherDeclaration(node) ? [OutermostHolder(node, parents)]
+        List<SyntaxNode> Causes(SyntaxView node) =>
+            walker.IsItsOwnCause(node) ? [node.Node]
+            : walker.RefusesAsAnotherDeclaration(node) ? [OutermostHolder(node, parents).Node]
             : CausesOf(node, root.Node, parents);
-        foreach (var (node, message, code, branchJoin) in walker.Causes())
-            _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, node.Location), root.Node,
-                Causes(node), walker.IsSlotRefusal(node), branchJoin ? node : null);
+        foreach (var (node, message, code, branchJoin, at) in walker.Causes())
+            _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, at ?? node.Location), root.Node.Node,
+                Causes(node), walker.IsSlotRefusal(node), branchJoin ? node.Node : null);
         foreach (var (node, cascade) in walker.Holes())
             _typed.RecordHole(node, new BoundFacts.Hole(cascade, Causes(node)));
         if (!_bindingsPinned && _forallRoots.TryGetValue(root.Node, out var forall))
         {
             var open = forall.Block.Bindings.Where(binding => OpenBinding(forall.Function, binding)).ToList();
-            var openNames = new HashSet<string>(open.Select(binding => binding.Name), StringComparer.Ordinal);
+            var openNames = new HashSet<string>(open.Select(binding => binding.Name).OfType<string>(), StringComparer.Ordinal);
             foreach (var (name, site, type) in walker.ParameterUses(root.Node, openNames))
             {
                 var binding = open.Last(candidate => string.Equals(candidate.Name, name, StringComparison.Ordinal));
@@ -1123,28 +1184,28 @@ internal sealed partial class HirTyping
 
     private bool _readsKnown;
 
-    private void ForgetRoundsWithin(AstNode node)
+    private void ForgetRoundsWithin(SyntaxView node)
     {
-        var pending = new Stack<AstNode>();
+        var pending = new Stack<SyntaxView>();
         pending.Push(node);
         while (pending.Count > 0)
         {
             var current = pending.Pop();
             _typed.ForgetRound(current);
-            foreach (var child in AstWalk.Children(current))
+            foreach (var child in SyntaxWalk.Children(current))
                 pending.Push(child);
         }
     }
 
-    private static Dictionary<AstNode, AstNode> ParentsWithin(AstNode root)
+    private static Dictionary<SyntaxView, SyntaxView> ParentsWithin(SyntaxView root)
     {
-        var parents = new Dictionary<AstNode, AstNode>(ByReference.Instance);
-        var pending = new Stack<AstNode>();
+        var parents = new Dictionary<SyntaxView, SyntaxView>();
+        var pending = new Stack<SyntaxView>();
         pending.Push(root);
         while (pending.Count > 0)
         {
             var node = pending.Pop();
-            foreach (var child in AstWalk.Children(node))
+            foreach (var child in SyntaxWalk.Children(node))
             {
                 if (parents.ContainsKey(child)) continue;
                 parents[child] = node;
@@ -1154,7 +1215,7 @@ internal sealed partial class HirTyping
         return parents;
     }
 
-    private static AstNode OutermostHolder(AstNode node, Dictionary<AstNode, AstNode> parents)
+    private static SyntaxView OutermostHolder(SyntaxView node, Dictionary<SyntaxView, SyntaxView> parents)
     {
         var outermost = node;
         for (var at = node; parents.TryGetValue(at, out var parent); at = parent)
@@ -1163,12 +1224,12 @@ internal sealed partial class HirTyping
         return outermost;
     }
 
-    private List<AstNode> CausesOf(AstNode node, AstNode root, Dictionary<AstNode, AstNode> parents)
+    private List<SyntaxNode> CausesOf(SyntaxView node, SyntaxView root, Dictionary<SyntaxView, SyntaxView> parents)
     {
-        AstNode? statement = null;
+        SyntaxView? statement = null;
         for (var at = node; statement is null; )
         {
-            if (at is LetStatement or ReturnStatement or RejectStatement or EmitStatement or IfStatement or ExprStatement)
+            if (at is LetStatementSyntax or ReturnStatementSyntax or RejectStatementSyntax or EmitStatementSyntax or IfStatementSyntax or ExpressionStatementSyntax)
                 statement = at;
             else if (parents.TryGetValue(at, out var parent))
                 at = parent;
@@ -1176,8 +1237,8 @@ internal sealed partial class HirTyping
                 break;
         }
         // A node the walk reached in a rebuilt tree is judged by its root.
-        var causes = new List<AstNode> { statement ?? root };
-        var pending = new Stack<AstNode>();
+        var causes = new List<SyntaxNode> { (statement ?? root).Node };
+        var pending = new Stack<SyntaxView>();
         pending.Push(node);
         while (pending.Count > 0)
         {
@@ -1185,55 +1246,67 @@ internal sealed partial class HirTyping
             switch (_typed.SymbolOf(current))
             {
                 case Symbol.Let let:
-                    causes.Add(let.Statement);
+                    causes.Add(let.Statement.Node);
                     break;
                 case Symbol.ArmBinder binder:
                     causes.Add(binder.Binder);
                     break;
                 case Symbol.ForallBinder binding:
-                    causes.Add(binding.Binding);
+                    causes.Add(binding.Binding.Node);
                     break;
             }
-            foreach (var child in AstWalk.Children(current))
+            foreach (var child in SyntaxWalk.Children(current))
                 pending.Push(child);
         }
         return causes;
     }
 
-    private static int LetsWithin(AstNode node)
+    private static int LetsWithin(SyntaxView node)
     {
         var count = 0;
-        var pending = new Stack<AstNode>();
+        var pending = new Stack<SyntaxView>();
         pending.Push(node);
         while (pending.Count > 0)
         {
             var current = pending.Pop();
-            if (current is LetStatement) count++;
-            foreach (var child in AstWalk.Children(current))
+            if (current is LetStatementSyntax) count++;
+            foreach (var child in SyntaxWalk.Children(current))
                 pending.Push(child);
         }
         return count;
     }
 
-    private static Diagnostic TypeNotInferred(AstNode node, string message) =>
+    private static Diagnostic TypeNotInferred(SyntaxView node, string message) =>
         new Diagnostic(DiagnosticCodes.TypeNotInferred, message, DiagnosticSeverity.Error, node.Location);
 
     private void TypeForallBindings()
     {
-        foreach (var function in _module.Declarations.OfType<FunctionDecl>())
+        foreach (var function in DeclarationsOf(_module).OfType<FunctionDeclarationSyntax>())
             foreach (var block in function.ForallBlocks)
                 foreach (var binding in block.Bindings)
                     TypeForallBinding(binding, ForallBindingTypes.BeforeTyping(binding, function));
-        foreach (var (_, _, transitions, host) in TransitionClaims.Blocks(_module))
+        foreach (var (declaration, _, transitions, host) in TransitionClaims.Blocks(_module))
+        {
+            var decoration = _analysis.TransitionFold.Of(declaration);
             foreach (var block in transitions.ForallBlocks)
             {
-                var entry = TransitionClaims.EntryOf(block, transitions);
-                foreach (var binding in block.Bindings)
-                    TypeForallBinding(binding, TransitionClaims.BindingType(binding, entry, host));
+                if (decoration is { Refused: false })
+                {
+                    var lent = TransitionClaims.LentEntryOf(block, decoration);
+                    foreach (var binding in block.Bindings)
+                        TypeForallBinding(binding, TransitionClaims.BindingType(binding, lent?.Parameters, host));
+                }
+                else
+                {
+                    var entry = TransitionClaims.EntryOf(block, transitions);
+                    foreach (var binding in block.Bindings)
+                        TypeForallBinding(binding, TransitionClaims.BindingType(binding, entry, host));
+                }
             }
+        }
     }
 
-    private void TypeForallBinding(ForallBinding binding, TypeRef? declared)
+    private void TypeForallBinding(ForallBindingSyntax binding, WrittenType? declared)
     {
         var bound = declared is null
             ? _bindingTypes.TryGetValue(binding, out var inferred) ? inferred : null
@@ -1252,11 +1325,11 @@ internal sealed partial class HirTyping
         private readonly Dictionary<(SourceLocation, string), ScopeType?> _lets = new();
         private readonly Places _syntactic;
         private readonly Places _live;
-        private readonly Dictionary<AstNode, AstNode> _parents = new(ByReference.Instance);
+        private readonly Dictionary<SyntaxView, SyntaxView> _parents = new();
 
-        private readonly HashSet<(Type, SourceLocation, SourceLocation?)> _stale = [];
-        private readonly Dictionary<AstNode, HashSet<(Type, SourceLocation, SourceLocation?)>> _pending = new(ByReference.Instance);
-        private HashSet<(Type, SourceLocation, SourceLocation?)> _marking = [];
+        private readonly HashSet<(SyntaxKind, SourceLocation, SourceLocation)> _stale = [];
+        private readonly Dictionary<SyntaxView, HashSet<(SyntaxKind, SourceLocation, SourceLocation)>> _pending = new();
+        private HashSet<(SyntaxKind, SourceLocation, SourceLocation)> _marking = [];
 
         private bool _all;
 
@@ -1272,9 +1345,9 @@ internal sealed partial class HirTyping
             _all = !root.Value.Scope.ContainsKey("self") && FreeIdentifiers.ReferencesName(root.Value.Node, "self");
         }
 
-        private void Parent(AstNode node)
+        private void Parent(SyntaxView node)
         {
-            foreach (var child in AstWalk.Children(node))
+            foreach (var child in SyntaxWalk.Children(node))
             {
                 _parents[child] = node;
                 Parent(child);
@@ -1283,20 +1356,20 @@ internal sealed partial class HirTyping
 
         public Dictionary<(SourceLocation, string), ScopeType?> Lets => _lets;
 
-        public BoundSite? Find(AstNode node)
+        public BoundSite? Find(SyntaxView node)
         {
             if (_stale.Count > 0 && (_all || _stale.Contains(Place(node)))) Refresh(node);
             return _live.Find(node);
         }
 
-        public BoundSite? FindSyntactic(AstNode node) => _syntactic.Find(node);
+        public BoundSite? FindSyntactic(SyntaxView node) => _syntactic.Find(node);
 
         /// <summary>The site of each node of the root, with every <c>let</c> at its type: the sites a retyped
         /// <c>let</c> left stale and nothing looked up again are brought up to date, and a <c>let</c> the walk never
         /// retyped takes the type its value was given, read from <paramref name="known"/>. A root with a <c>match</c>
         /// that <paramref name="handlings"/> settles as handling a rejection is read again, so its arms bind as the
         /// handling says.</summary>
-        public IEnumerable<BoundSite> Settled(Func<AstNode, BoundType?> known, Func<MatchExpr, RejectionHandling?> handlings)
+        public IEnumerable<BoundSite> Settled(Func<SyntaxView, BoundType?> known, Func<MatchExpressionSyntax, RejectionHandling?> handlings)
         {
             _handlings = handlings;
             if (_root is { } root)
@@ -1312,52 +1385,54 @@ internal sealed partial class HirTyping
             return _live.Sites;
         }
 
-        private Func<MatchExpr, RejectionHandling?>? _handlings;
+        private Func<MatchExpressionSyntax, RejectionHandling?>? _handlings;
 
-        private HirReader Reader(Func<AstNode, BoundType?>? known) =>
+        private HirReader Reader(Func<SyntaxView, BoundType?>? known) =>
             HirReader.Typing(_analysis).With(known, _lets).WithHandlings(_handlings);
 
-        private static bool HandlesARejection(AstNode node, Func<MatchExpr, RejectionHandling?> handlings) =>
-            node is MatchExpr match && handlings(match) is not null
-            || AstWalk.Children(node).Any(child => HandlesARejection(child, handlings));
+        private static bool HandlesARejection(SyntaxView node, Func<MatchExpressionSyntax, RejectionHandling?> handlings) =>
+            node is MatchExpressionSyntax match && handlings(match) is not null
+            || SyntaxWalk.Children(node).Any(child => HandlesARejection(child, handlings));
 
-        private void SettleLets(AstNode node, HirReader reader)
+        private void SettleLets(SyntaxView node, HirReader reader)
         {
-            if (node is Block block)
+            if (node is BlockSyntax block)
             {
                 var statements = block.Statements.ToList();
                 if (block.TrailingExpr is { } trailing) statements.Add(trailing);
                 for (var i = 0; i + 1 < statements.Count; i++)
                 {
-                    if (statements[i] is not LetStatement let || _lets.ContainsKey((let.Location, let.Name))
-                        || _live.Find(let.Value) is not { } own || _live.Find(statements[i + 1]) is not { } next)
+                    if (statements[i] is not LetStatementSyntax { Name: { } letName, Value: { } letValue } let
+                        || _lets.ContainsKey((let.Location, letName))
+                        || _live.Find(letValue) is not { } own || _live.Find(statements[i + 1]) is not { } next)
                         continue;
                     var inferred = reader.InferLetScopeType(let, own.Scope, own.Types, own.BoundTypes, _analysis);
-                    if (SameScopeType(inferred, ScopeTypeOf(next, let.Name)))
+                    if (SameScopeType(inferred, ScopeTypeOf(next, letName)))
                         continue;
                     // Every node after the `let` has it in scope, not only those that read it: the root is walked
                     // again with the type.
-                    _lets[(let.Location, let.Name)] = inferred;
+                    _lets[(let.Location, letName)] = inferred;
                     _all = true;
                     _stale.Add(Place(_root!.Value.Node));
                 }
             }
-            foreach (var child in AstWalk.Children(node))
+            foreach (var child in SyntaxWalk.Children(node))
                 SettleLets(child, reader);
         }
 
-        public void Retype(LetStatement let, ScopeType? type)
+        public void Retype(LetStatementSyntax let, ScopeType? type)
         {
-            _lets[(let.Location, let.Name)] = type;
+            if (let.Name is not { } letName) return;
+            _lets[(let.Location, letName)] = type;
             if (_root is null) return;
-            if (_all || !_parents.TryGetValue(let, out var parent) || parent is not Block block)
+            if (_all || !_parents.TryGetValue(let, out var parent) || parent is not BlockSyntax block)
             {
                 _all = true;
                 _stale.Add(Place(_root.Value.Node));
                 return;
             }
             var (mentions, positions) = Mentions(block);
-            var names = new HashSet<string>(StringComparer.Ordinal) { let.Name };
+            var names = new HashSet<string>(StringComparer.Ordinal) { letName };
             var pending = new SortedSet<int>();
             void Readers(int after)
             {
@@ -1375,25 +1450,27 @@ internal sealed partial class HirTyping
             }
         }
 
-        private readonly Dictionary<Block, (Dictionary<string, List<int>>, Dictionary<AstNode, int>)> _mentions = new(ByReference.Instance);
+        private readonly Dictionary<BlockSyntax, (Dictionary<string, List<int>>, Dictionary<SyntaxView, int>)> _mentions = new();
 
-        private (Dictionary<string, List<int>> Mentions, Dictionary<AstNode, int> Positions) Mentions(Block block)
+        private (Dictionary<string, List<int>> Mentions, Dictionary<SyntaxView, int> Positions) Mentions(BlockSyntax block)
         {
             if (_mentions.TryGetValue(block, out var known)) return known;
             var mentions = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-            var positions = new Dictionary<AstNode, int>(ByReference.Instance);
-            void Mention(AstNode node, int at)
+            var positions = new Dictionary<SyntaxView, int>();
+            void Mention(SyntaxView node, int at)
             {
                 var name = node switch
                 {
-                    IdentifierExpr identifier => identifier.Name,
-                    QualifiedIdentifierExpr { Parts.Count: > 0 } path => path.Parts[0],
+                    NameExpressionSyntax identifier => identifier.Name,
+                    NamePatternSyntax identifier => identifier.Name,
+                    QualifiedNameExpressionSyntax { Parts.Count: > 0 } path => path.Parts[0],
+                    CasePatternSyntax { Parts.Count: > 0 } path => path.Parts[0],
                     _ => null,
                 };
                 if (name is null) { }
                 else if (!mentions.TryGetValue(name, out var list)) mentions[name] = [at];
                 else if (list[^1] != at) list.Add(at);
-                foreach (var child in AstWalk.Children(node)) Mention(child, at);
+                foreach (var child in SyntaxWalk.Children(node)) Mention(child, at);
             }
             var statements = block.Statements.ToList();
             if (block.TrailingExpr is { } trailing) statements.Add(trailing);
@@ -1405,7 +1482,7 @@ internal sealed partial class HirTyping
             return _mentions[block] = (mentions, positions);
         }
 
-        private void Mark(AstNode statement, HashSet<string> names)
+        private void Mark(SyntaxView statement, HashSet<string> names)
         {
             _marking = [];
             if (!Stale(statement, names)) return;
@@ -1414,20 +1491,22 @@ internal sealed partial class HirTyping
             _stale.UnionWith(_marking);
         }
 
-        private bool Stale(AstNode node, HashSet<string> names)
+        private bool Stale(SyntaxView node, HashSet<string> names)
         {
             var reads = node switch
             {
-                IdentifierExpr identifier => names.Contains(identifier.Name),
-                QualifiedIdentifierExpr { Parts.Count: > 0 } path => names.Contains(path.Parts[0]),
+                NameExpressionSyntax { Name: { } name } => names.Contains(name),
+                NamePatternSyntax { Name: { } name } => names.Contains(name),
+                QualifiedNameExpressionSyntax { Parts.Count: > 0 } path => names.Contains(path.Parts[0]),
+                CasePatternSyntax { Parts.Count: > 0 } path => names.Contains(path.Parts[0]),
                 _ => false,
             };
-            List<AstNode>? unread = null;
-            foreach (var child in AstWalk.Children(node))
+            List<SyntaxView>? unread = null;
+            foreach (var child in SyntaxWalk.Children(node))
                 if (Stale(child, names)) reads = true;
                 else (unread ??= []).Add(child);
             if (!reads) return false;
-            if (node is LetStatement read) names.Add(read.Name);
+            if (node is LetStatementSyntax { Name: { } readName }) names.Add(readName);
             if (Binds(node))
             {
                 StaleAll(node);
@@ -1440,24 +1519,24 @@ internal sealed partial class HirTyping
             return true;
         }
 
-        private static bool Binds(AstNode node) => node is LambdaExpr or MatchExpr or TableExpr;
+        private static bool Binds(SyntaxView node) => node is LambdaExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax;
 
-        private void StaleBinders(AstNode node)
+        private void StaleBinders(SyntaxView node)
         {
             if (Binds(node)) StaleAll(node);
             else
-                foreach (var child in AstWalk.Children(node))
+                foreach (var child in SyntaxWalk.Children(node))
                     StaleBinders(child);
         }
 
-        private void StaleAll(AstNode node)
+        private void StaleAll(SyntaxView node)
         {
             _marking.Add(Place(node));
-            foreach (var child in AstWalk.Children(node))
+            foreach (var child in SyntaxWalk.Children(node))
                 StaleAll(child);
         }
 
-        private void Refresh(AstNode? looked, Func<AstNode, BoundType?>? known = null)
+        private void Refresh(SyntaxView? looked, Func<SyntaxView, BoundType?>? known = null)
         {
             var reader = Reader(known);
             if (_all)
@@ -1466,11 +1545,11 @@ internal sealed partial class HirTyping
                 Take(reader.Collect(_root!.Value, _analysis, static _ => true));
                 return;
             }
-            AstNode? outer = null;
-            for (AstNode? at = looked; at is not null; at = _parents.TryGetValue(at, out var up) ? up : null)
+            SyntaxView? outer = null;
+            for (SyntaxView? at = looked; at is not null; at = _parents.TryGetValue(at, out var up) ? up : null)
                 if (_pending.ContainsKey(at)) outer = at;
-            var statements = _pending.Keys.Where(held => outer is null || ReferenceEquals(held, outer) || Within(held, outer)).ToList();
-            var stale = new HashSet<(Type, SourceLocation, SourceLocation?)>();
+            var statements = _pending.Keys.Where(held => outer is null || held.Equals(outer) || Within(held, outer)).ToList();
+            var stale = new HashSet<(SyntaxKind, SourceLocation, SourceLocation)>();
             foreach (var held in statements)
             {
                 stale.UnionWith(_pending[held]);
@@ -1480,7 +1559,7 @@ internal sealed partial class HirTyping
             foreach (var statement in statements)
             {
                 if (statements.Any(other => Within(statement, other))) continue;
-                var node = statement is LetStatement held ? held.Value : statement;
+                var node = statement is LetStatementSyntax { Value: { } heldValue } ? heldValue : statement;
                 if (_live.Find(node) is not { } seed) continue;
                 // The block's `let`s before the statement that it reads, at the types they hold.
                 var reads = new HashSet<string>(StringComparer.Ordinal);
@@ -1489,11 +1568,11 @@ internal sealed partial class HirTyping
                 foreach (var pair in seed.Scope) scope[pair.Key] = pair.Value;
                 var types = new ScopeTypes(seed.Types, seed.BoundTypes);
                 var retyped = new Dictionary<string, ScopeType?>(StringComparer.Ordinal);
-                foreach (var before in ((Block)_parents[statement]).Statements.TakeWhile(s => !ReferenceEquals(s, statement)))
-                    if (before is LetStatement let && reads.Contains(let.Name))
+                foreach (var before in ((BlockSyntax)_parents[statement]).Statements.TakeWhile(s => !s.Equals(statement)))
+                    if (before is LetStatementSyntax { Name: { } beforeName } let && reads.Contains(beforeName))
                     {
-                        if (_lets.TryGetValue((let.Location, let.Name), out var type)) retyped[let.Name] = type;
-                        else retyped.Remove(let.Name);
+                        if (_lets.TryGetValue((let.Location, beforeName), out var type)) retyped[beforeName] = type;
+                        else retyped.Remove(beforeName);
                     }
                 foreach (var pair in retyped)
                 {
@@ -1505,9 +1584,9 @@ internal sealed partial class HirTyping
             }
         }
 
-        public ScopeType? Reinferred(LetStatement let)
+        public ScopeType? Reinferred(LetStatementSyntax let)
         {
-            if (Find(let.Value) is not { } own) return null;
+            if (let.Value is not { } letValue || Find(letValue) is not { } own) return null;
             return HirReader.Typing(_analysis).With(known: null, _lets)
                 .InferLetScopeType(let, own.Scope, own.Types, own.BoundTypes, _analysis);
         }
@@ -1527,19 +1606,19 @@ internal sealed partial class HirTyping
         public static ScopeType? ScopeTypeOf(BoundSite site, string name) =>
             ScopeType.In(name, site.Types, site.BoundTypes);
 
-        private bool Within(AstNode node, AstNode holder)
+        private bool Within(SyntaxView node, SyntaxView holder)
         {
             for (var at = node; _parents.TryGetValue(at, out var parent); at = parent)
-                if (ReferenceEquals(parent, holder)) return true;
+                if (parent.Equals(holder)) return true;
             return false;
         }
 
-        private static (Type, SourceLocation, SourceLocation?) Place(AstNode node) => (node.GetType(), node.Location, node.End);
+        private static (SyntaxKind, SourceLocation, SourceLocation) Place(SyntaxView node) => (node.Kind, node.Location, node.End);
 
         private sealed class Places
         {
-            private readonly Dictionary<AstNode, BoundSite> _byNode = new(ByReference.Instance);
-            private readonly Dictionary<(Type, SourceLocation, SourceLocation?), BoundSite> _byPlace = new();
+            private readonly Dictionary<SyntaxView, BoundSite> _byNode = new();
+            private readonly Dictionary<(SyntaxKind, SourceLocation, SourceLocation), BoundSite> _byPlace = new();
 
             public Places(IReadOnlyList<BoundSite> sites) => Replace(sites);
 
@@ -1547,8 +1626,8 @@ internal sealed partial class HirTyping
 
             public void Replace(IReadOnlyList<BoundSite> sites)
             {
-                var nodes = new HashSet<AstNode>(ByReference.Instance);
-                var places = new HashSet<(Type, SourceLocation, SourceLocation?)>();
+                var nodes = new HashSet<SyntaxView>();
+                var places = new HashSet<(SyntaxKind, SourceLocation, SourceLocation)>();
                 foreach (var site in sites)
                 {
                     if (nodes.Add(site.Node)) _byNode[site.Node] = site;
@@ -1556,117 +1635,128 @@ internal sealed partial class HirTyping
                 }
             }
 
-            public BoundSite? Find(AstNode node) =>
+            public BoundSite? Find(SyntaxView node) =>
                 _byNode.TryGetValue(node, out var site)
                     ? site
                     : _byPlace.TryGetValue(Place(node), out site) ? site : null;
         }
     }
 
+
     private sealed class Walker(
-        HirTyping typer, SiteIndex sites, BoundType? returnSlot, FunctionDecl? rowOwner,
+        HirTyping typer, SiteIndex sites, BoundType? returnSlot, FunctionDeclarationSyntax? rowOwner,
         Dictionary<string, BoundType?>? rootNames,
         (string Name, BoundType Union, string Variant)? eventBinding,
-        IReadOnlyDictionary<LetStatement, BoundType> pins)
+        IReadOnlyDictionary<LetStatementSyntax, BoundType> pins)
     {
-        private readonly Dictionary<AstNode, BoundType> _expectedAt = new(ByReference.Instance);
+        private readonly Dictionary<SyntaxView, BoundType> _expectedAt = new();
 
-        private readonly HashSet<AstNode> _functionArguments = new(ByReference.Instance);
+        private readonly HashSet<SyntaxView> _functionArguments = [];
 
-        private readonly List<LetStatement> _unfinishedLets = [];
+        private readonly List<LetStatementSyntax> _unfinishedLets = [];
 
-        private readonly List<LetStatement> _readMerges = [];
+        private readonly List<LetStatementSyntax> _readMerges = [];
 
-        private readonly HashSet<AstNode> _inherited = new(ByReference.Instance);
+        private readonly HashSet<SyntaxView> _inherited = [];
 
-        private readonly HashSet<AstNode> _givenByPeers = new(ByReference.Instance);
+        private readonly HashSet<SyntaxView> _givenByPeers = [];
 
-        public Dictionary<AstNode, List<AstNode>> RefusedConstructions { get; } = new(ByReference.Instance);
+        public Dictionary<SyntaxView, List<SyntaxView>> RefusedConstructions { get; } = new();
 
-        public Dictionary<AstNode, List<AstNode>> UninferredConstructions { get; } = new(ByReference.Instance);
+        public Dictionary<SyntaxView, List<SyntaxView>> UninferredConstructions { get; } = new();
 
         private int _pinnedValues;
 
-        private readonly Dictionary<AstNode, BoundType?> _peerSlot = new(ByReference.Instance);
+        private readonly Dictionary<SyntaxView, BoundType?> _peerSlot = new();
 
-        private void Inherit(AstNode node)
+        private void Inherit(SyntaxView node)
         {
             if (!_inherited.Add(node)) return;
-            IEnumerable<AstNode> parts = node switch
+            IEnumerable<SyntaxView> parts = node switch
             {
-                IfExpr or MatchExpr or TableExpr or Block or ExprStatement => ResultFlow.Leaves(node).Where(leaf => !ReferenceEquals(leaf, node)),
-                ListExpr list => list.Elements,
-                ConstructExpr map when OpenMap(map) => map.Assignments.SelectMany(entry => new[] { entry.Key!, entry.Value }),
-                ConstructExpr open when OpenGeneric(open) is not null =>
-                    ParameterisedFields(open.Assignments, _analysis.ConstructFields(open.Type)),
-                ConstructExpr brace when GenericBraceVariant(brace, null) is { } variant =>
+                IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax or ExpressionStatementSyntax =>
+                    ResultFlow.Leaves(node).Where(leaf => !leaf.Equals(node)),
+                ListExpressionSyntax list => list.Elements,
+                VerifyFactSequenceSyntax seq => seq.Elements,
+                ConstructExpressionSyntax map when OpenMap(map) =>
+                    map.Assignments.SelectMany(entry => new[] { entry.Key, entry.Value }.OfType<SyntaxView>()),
+                ConstructExpressionSyntax { Type: { } openType } open when OpenGeneric(open) is not null =>
+                    ParameterisedFields(open.Assignments, _analysis.ConstructFields(openType)),
+                ConstructExpressionSyntax brace when GenericBraceVariant(brace, null) is { } variant =>
                     ParameterisedFields(brace.Assignments, GenericPayloadOf(variant)),
-                SomeExpr some => [some.Value],
-                CallExpr call when GenericVariant(call) is { } positional =>
+                SomeExpressionSyntax { Value: { } someVal } => [someVal],
+                CallExpressionSyntax call when GenericVariant(call) is { } positional =>
                     call.Arguments.Where((argument, i) => GenericPayloadOf(positional) is { } payload && i < payload.Count
                         && _analysis.BindType(payload[i].Type) is { } declared && MentionsTypeParameter(declared)),
-                CallExpr { Target: MemberAccessExpr { Object: var receiver } } builder
+                CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } receiver } } builder
                     when CalledMember(builder.Target) is "add" or "set" && OpenBuilder(receiver) =>
                     builder.Arguments.Prepend(receiver),
-                CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] }, Arguments: [var repeated, _] } => [repeated],
-                CallExpr { Arguments: [var seed, LambdaExpr { Body: LambdaExpr step }] } fold
-                    when CalledMember(fold.Target) == "fold" => [seed, step.Body],
-                CallExpr { Arguments: [LambdaExpr callback] } mapped when CalledMember(mapped.Target) == "map" => [callback.Body],
+                CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts: ["List", "Repeat"] }, Arguments: [var repeated, _] } =>
+                    [repeated],
+                CallExpressionSyntax { Arguments: [var seed, LambdaExpressionSyntax { Body: LambdaExpressionSyntax { Body: { } stepBody } }] } fold
+                    when CalledMember(fold.Target) == "fold" => [seed, stepBody],
+                CallExpressionSyntax { Arguments: [LambdaExpressionSyntax { Body: { } mappedBody }] } mapped
+                    when CalledMember(mapped.Target) == "map" => [mappedBody],
                 _ => [],
             };
             foreach (var part in parts) Inherit(part);
         }
 
-        private IEnumerable<AstNode> ParameterisedFields(IEnumerable<FieldAssignment> assignments, IReadOnlyList<FieldDecl>? fields) =>
-            assignments.Where(assignment => assignment.Path.Count == 1
+        private IEnumerable<SyntaxView> ParameterisedFields(
+            IEnumerable<FieldAssignmentSyntax> assignments, IReadOnlyList<VariantField>? fields) =>
+            assignments.Where(assignment => assignment.Path.Count == 1 && assignment.Value is not null
                 && fields?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
                 && _analysis.BindType(field.Type) is { } declared && MentionsTypeParameter(declared))
-                .Select(assignment => assignment.Value);
+                .Select(assignment => assignment.Value!);
 
-        private IReadOnlyList<FieldDecl>? GenericPayloadOf(Symbol.Variant variant) =>
+        private IReadOnlyList<VariantField>? GenericPayloadOf(Symbol.Variant variant) =>
             _analysis.VariantDomainOf(_analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner, typer.InjectionScope)
                 ?.PayloadOf(variant.Name);
 
-        private bool DeclaredReceiver(AstNode receiver, ImmutableDictionary<string, Symbol> env) => receiver switch
+        private bool DeclaredReceiver(SyntaxView receiver, ImmutableDictionary<string, Symbol> env) => receiver switch
         {
-            IdentifierExpr id => DeclaredName(_typed.SymbolOf(id) ?? env.GetValueOrDefault(id.Name), id, env),
-            QualifiedIdentifierExpr path => DeclaredPath(path.Parts, path, env),
-            MemberAccessExpr field => !ParameterisedMember(_typed.TypeOf(field.Object), field.MemberName)
-                || DeclaredReceiver(field.Object, env),
-            CallExpr call when CallsAFunction(call) => true,
-            CallExpr call when TakesFromReceiver(call) && DeclaredCallReceiver(call.Target, env) is { } inner => inner,
+            NameExpressionSyntax { Name: { } name } id => DeclaredName(_typed.SymbolOf(id) ?? env.GetValueOrDefault(name), id, env),
+            QualifiedNameExpressionSyntax path => DeclaredPath(path.Parts, path, env),
+            MemberAccessExpressionSyntax { Object: { } obj, MemberName: { } member } =>
+                !ParameterisedMember(_typed.TypeOf(obj), member)
+                || DeclaredReceiver(obj, env),
+            CallExpressionSyntax call when CallsAFunction(call) => true,
+            CallExpressionSyntax { Target: { } target } call when TakesFromReceiver(call) && DeclaredCallReceiver(target, env) is { } inner =>
+                inner,
             _ => false,
         };
 
-        private bool CallsAFunction(CallExpr call) =>
+        private bool CallsAFunction(CallExpressionSyntax call) =>
             CalledFunction(call) is not null
-            || call.Target is MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: > 1 }
+            || call.Target is MemberAccessExpressionSyntax or QualifiedNameExpressionSyntax { Parts.Count: > 1 }
                && CalledMember(call.Target) is { } name
                && IntrinsicCallSignatures.CollectionOperation(name) is null
                && _typed.SymbolOf(call.Target) is not Symbol.Variant and not Symbol.BuiltIn
                && typer.FunctionSymbol(name) is not null;
 
-        private bool TakesFromReceiver(CallExpr call) =>
-            CalledFunction(call) is null && IntrinsicMember(call.Target) is { Name: var name, Receiver: not null }
+        private bool TakesFromReceiver(CallExpressionSyntax call) =>
+            call.Target is not null
+            && CalledFunction(call) is null && IntrinsicMember(call.Target) is { Name: var name, Receiver: not null }
             && _typed.SymbolOf(call.Target) is not Symbol.BuiltIn
             && IntrinsicCallSignatures.CollectionOperation(name)?.ResultKind is null
                 or CollectionResultKind.Receiver or CollectionResultKind.Walk or CollectionResultKind.ReduceElement
                 or CollectionResultKind.ElementOption or CollectionResultKind.MapKeys or CollectionResultKind.MapValues;
 
-        private readonly Dictionary<AstNode, AstNode> _binderSubjects = new(ByReference.Instance);
+        private readonly Dictionary<SyntaxNode, SyntaxView> _binderSubjects = new(SyntaxByReference.Instance);
 
-        private bool DeclaredName(Symbol? symbol, AstNode node, ImmutableDictionary<string, Symbol> env) => symbol switch
+        private bool DeclaredName(Symbol? symbol, SyntaxView node, ImmutableDictionary<string, Symbol> env) => symbol switch
         {
-            Symbol.Let { Statement: { TypeAnnotation: null } let } =>
-                !ReferenceEquals(let.Value, node) && DeclaredReceiver(let.Value, env),
+            Symbol.Let { Statement: { TypeAnnotation: null, Value: { } letValue } } =>
+                !letValue.Equals(node) && DeclaredReceiver(letValue, env),
             Symbol.LambdaParam { Lambda: var lambda } => !_inferredParameters.Contains(lambda),
             Symbol.ArmBinder { Binder: var binder } =>
                 !_binderSubjects.TryGetValue(binder, out var subject) || DeclaredReceiver(subject, env),
             _ => true,
         };
 
-        private bool DeclaredPath(IReadOnlyList<string> parts, AstNode node, ImmutableDictionary<string, Symbol> env)
+        private bool DeclaredPath(IReadOnlyList<string> parts, SyntaxView node, ImmutableDictionary<string, Symbol> env)
         {
+            if (parts.Count == 0) return true;
             if (parts.Count == 1) return DeclaredName(env.GetValueOrDefault(parts[0]), node, env);
             if (!ValueHead(parts, env, _current) || !env.TryGetValue(parts[0], out var head)) return true;
             var owner = parts.Count == 2
@@ -1680,59 +1770,61 @@ internal sealed partial class HirTyping
             if (owner is null || _analysis.ResolveBaseType(owner)?.Base is not { } resolved) return true;
             var (fields, parameters) = _analysis.DeclarationOf(resolved)?.Declaration switch
             {
-                ShapeDecl shape => (shape.Fields, shape.TypeParams),
-                EntityDecl entity => (entity.Fields, entity.TypeParams),
+                RecordDeclarationSyntax record => (record.Fields, record.TypeParams),
                 _ => (null, null),
             };
             if (fields is null || parameters is null) return true;
             return parameters.Count > 0
-                && (fields.FirstOrDefault(field => field.Name == member) is not { } declared || NamesAny(declared.Type, parameters));
+                && (fields.FirstOrDefault(field => field.Name == member) is not { Type: { } declaredType } || NamesAny(declaredType, parameters));
         }
 
-        private static bool NamesAny(TypeRef type, IReadOnlyList<string> names) =>
-            names.Contains(type.Name, StringComparer.Ordinal) || type.TypeArgs.Any(argument => NamesAny(argument, names));
+        private static bool NamesAny(TypeReferenceSyntax type, IReadOnlyList<string> names) =>
+            type.Name is { } name && names.Contains(name, StringComparer.Ordinal)
+            || type.TypeArgs.Any(argument => NamesAny(argument, names));
 
-        private bool KeepsElement(CallExpr call) =>
-            CalledFunction(call) is null && IntrinsicMember(call.Target) is { Name: var name, Receiver: not null }
+        private bool KeepsElement(CallExpressionSyntax call) =>
+            call.Target is not null
+            && CalledFunction(call) is null && IntrinsicMember(call.Target) is { Name: var name, Receiver: not null }
             && IntrinsicCallSignatures.CollectionOperation(name) is
                 { ResultKind: CollectionResultKind.Receiver or CollectionResultKind.Walk };
 
-        private bool? DeclaredCallReceiver(AstNode target, ImmutableDictionary<string, Symbol> env) => target switch
+        private bool? DeclaredCallReceiver(SyntaxView target, ImmutableDictionary<string, Symbol> env) => target switch
         {
-            MemberAccessExpr member => DeclaredReceiver(member.Object, env),
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => DeclaredPath([.. path.Parts.Take(path.Parts.Count - 1)], path, env),
+            MemberAccessExpressionSyntax { Object: { } obj } => DeclaredReceiver(obj, env),
+            QualifiedNameExpressionSyntax { Parts.Count: >= 2 } path => DeclaredPath([.. path.Parts.Take(path.Parts.Count - 1)], path, env),
             _ => null,
         };
 
-        private readonly HashSet<LambdaExpr> _inferredParameters = new(ByReference.Instance);
+        private readonly HashSet<LambdaExpressionSyntax> _inferredParameters = [];
 
-        private void Parameterised(LambdaExpr callback, bool declared)
+        private void Parameterised(LambdaExpressionSyntax callback, bool declared)
         {
             if (declared) _inferredParameters.Remove(callback);
             else _inferredParameters.Add(callback);
         }
 
-        private static bool OpenBuilder(AstNode receiver) => receiver switch
+        private static bool OpenBuilder(SyntaxView receiver) => receiver switch
         {
-            ListExpr { Elements.Count: 0 } => true,
-            ConstructExpr map when OpenMap(map) && map.Assignments.Count == 0 => true,
-            CallExpr { Target: MemberAccessExpr { Object: var inner } } call
+            ListExpressionSyntax { Elements.Count: 0 } => true,
+            VerifyFactSequenceSyntax { Elements.Count: 0 } => true,
+            ConstructExpressionSyntax map when OpenMap(map) && map.Assignments.Count == 0 => true,
+            CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } inner } } call
                 when CalledMember(call.Target) is "add" or "set" => OpenBuilder(inner),
             _ => false,
         };
 
-        public bool PinUnfinishedLets(AstNode root, Dictionary<LetStatement, BoundType> pins, HashSet<LetStatement> written,
-            HashSet<LetStatement> settled)
+        public bool PinUnfinishedLets(SyntaxView root, Dictionary<LetStatementSyntax, BoundType> pins, HashSet<LetStatementSyntax> written,
+            HashSet<LetStatementSyntax> settled)
         {
             if (_unfinishedLets.Count == 0 && _readMerges.Count == 0) return false;
-            var uses = new Dictionary<LetStatement, List<(AstNode Site, BoundType Type)>>(ByReference.Instance);
-            var peers = new HashSet<AstNode>(ByReference.Instance);
-            var open = new HashSet<LetStatement>(ByReference.Instance);
-            var unfinished = new HashSet<LetStatement>(_unfinishedLets, ByReference.Instance);
-            var origins = new Dictionary<LetStatement, LetStatement>(ByReference.Instance);
-            LetStatement Origin(LetStatement let)
+            var uses = new Dictionary<LetStatementSyntax, List<(SyntaxView Site, BoundType Type)>>();
+            var peers = new HashSet<SyntaxView>();
+            var open = new HashSet<LetStatementSyntax>();
+            var unfinished = new HashSet<LetStatementSyntax>(_unfinishedLets);
+            var origins = new Dictionary<LetStatementSyntax, LetStatementSyntax>();
+            LetStatementSyntax Origin(LetStatementSyntax let)
             {
-                var path = new List<LetStatement>();
+                var path = new List<LetStatementSyntax>();
                 var at = let;
                 while (!origins.ContainsKey(at) && ChainedLet(at, unfinished) is { } source) { path.Add(at); at = source; }
                 var origin = origins.TryGetValue(at, out var known) ? known : at;
@@ -1741,31 +1833,32 @@ internal sealed partial class HirTyping
                 return origin;
             }
             // A use that waits stops a peer of any `let` of its chain.
-            var waiting = new Dictionary<LetStatement, List<AstNode>>(ByReference.Instance);
-            var frames = new List<(ConstructExpr Holder, AstNode Field)>();
-            var waits = new List<(LetStatement Let, LetStatement Other)>();
+            var waiting = new Dictionary<LetStatementSyntax, List<SyntaxView>>();
+            var frames = new List<(ConstructExpressionSyntax Holder, SyntaxView Field)>();
+            var waits = new List<(LetStatementSyntax Let, LetStatementSyntax Other)>();
             // The `let`s whose value holds a use that waits.
-            var enclosing = new List<LetStatement>();
-            var holding = new HashSet<LetStatement>(ByReference.Instance);
-            IEnumerable<LetStatement> Inside(AstNode value) => value is ConstructExpr inner
-                ? inner.Assignments.Where(assignment => _givenByPeers.Contains(assignment.Value)).SelectMany(assignment => Inside(assignment.Value))
+            var enclosing = new List<LetStatementSyntax>();
+            var holding = new HashSet<LetStatementSyntax>();
+            IEnumerable<LetStatementSyntax> Inside(SyntaxView value) => value is ConstructExpressionSyntax inner
+                ? inner.Assignments.Where(assignment => assignment.Value is not null && _givenByPeers.Contains(assignment.Value))
+                    .SelectMany(assignment => Inside(assignment.Value!))
                 : EvidenceLets(value);
-            var parametersAt = new Dictionary<AstNode, HashSet<string>>(ByReference.Instance);
-            var evidenceAt = new Dictionary<AstNode, List<LetStatement>>(ByReference.Instance);
-            HashSet<string> ParametersAt(ConstructExpr holder, AstNode value) => parametersAt.TryGetValue(value, out var known)
+            var parametersAt = new Dictionary<SyntaxView, HashSet<string>>();
+            var evidenceAt = new Dictionary<SyntaxView, List<LetStatementSyntax>>();
+            HashSet<string> ParametersAt(ConstructExpressionSyntax holder, SyntaxView value) => parametersAt.TryGetValue(value, out var known)
                 ? known : parametersAt[value] = new HashSet<string>(FieldParameters(holder, value), StringComparer.Ordinal);
-            IEnumerable<LetStatement> Waited(LetStatement let, AstNode beside) =>
+            IEnumerable<LetStatementSyntax> Waited(LetStatementSyntax let, SyntaxView beside) =>
                 (evidenceAt.TryGetValue(beside, out var known) ? known : evidenceAt[beside] = Inside(beside).Where(unfinished.Contains).ToList())
-                .Where(other => !ReferenceEquals(other, let));
-            void Visit(AstNode node, AstNode? parent, AstNode? grandparent, bool givenByPeers, ConstructExpr? construct)
+                .Where(other => !other.Equals(let));
+            void Visit(SyntaxView node, SyntaxView? parent, SyntaxView? grandparent, bool givenByPeers, ConstructExpressionSyntax? construct)
             {
                 var framed = _givenByPeers.Contains(node) && construct is not null;
                 if (framed) frames.Add((construct!, node));
-                if (node is LetStatement statement) enclosing.Add(statement);
+                if (node is LetStatementSyntax statement) enclosing.Add(statement);
                 givenByPeers |= _givenByPeers.Contains(node);
-                if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
-                    && (_unfinishedLets.Any(candidate => ReferenceEquals(candidate, let))
-                        || _readMerges.Any(candidate => ReferenceEquals(candidate, let))))
+                if (node is NameExpressionSyntax && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
+                    && (_unfinishedLets.Any(candidate => candidate.Equals(let))
+                        || _readMerges.Any(candidate => candidate.Equals(let))))
                 {
                     if (UseType(node, parent, grandparent) is { } type)
                     {
@@ -1779,36 +1872,37 @@ internal sealed partial class HirTyping
                     {
                         if (!givenByPeers) open.Add(let);
                         var waited = (givenByPeers ? frames : []).SelectMany(frame =>
-                                frame.Holder.Assignments.Where(other => !ReferenceEquals(other.Value, frame.Field)
+                                frame.Holder.Assignments.Where(other => other.Value is not null && !other.Value.Equals(frame.Field)
                                     && ParametersAt(frame.Holder, other.Value).Overlaps(ParametersAt(frame.Holder, frame.Field)))
-                                .SelectMany(other => Waited(let, other.Value)))
-                            .Concat(parent is BinaryExpr { Operator: "==" or "!=" } equality
-                                ? Waited(let, ReferenceEquals(equality.Left, node) ? equality.Right : equality.Left) : [])
-                            .Concat(parent is MemberAccessExpr { MemberName: "add" or "set" } && grandparent is CallExpr call
+                                .SelectMany(other => Waited(let, other.Value!)))
+                            .Concat(parent is BinaryExpressionSyntax { Operator: "==" or "!=", Left: { } eqL, Right: { } eqR }
+                                ? Waited(let, eqL.Equals(node) ? eqR : eqL) : [])
+                            .Concat(parent is MemberAccessExpressionSyntax { MemberName: "add" or "set" } && grandparent is CallExpressionSyntax call
                                 ? call.Arguments.SelectMany(argument => Waited(let, argument)) : [])
                             .ToList();
                         if (waited.Count > 0)
                         {
-                            (waiting.TryGetValue(Origin(let), out var sites) ? sites : waiting[Origin(let)] = []).Add(node);
+                            (waiting.TryGetValue(Origin(let), out var waitSites) ? waitSites : waiting[Origin(let)] = []).Add(node);
                             holding.UnionWith(enclosing);
                         }
                         waits.AddRange(waited.Select(other => (let, other)));
                     }
                 }
-                var inner = node as ConstructExpr ?? construct;
-                foreach (var child in AstWalk.Children(node)) Visit(child, node, parent, givenByPeers, inner);
+                var inner = node as ConstructExpressionSyntax ?? construct;
+                foreach (var child in SyntaxWalk.Children(node)) Visit(child, node, parent, givenByPeers, inner);
                 if (framed) frames.RemoveAt(frames.Count - 1);
-                if (node is LetStatement) enclosing.RemoveAt(enclosing.Count - 1);
+                if (node is LetStatementSyntax) enclosing.RemoveAt(enclosing.Count - 1);
             }
             Visit(root, null, null, false, null);
             foreach (var let in _readMerges.Where(uses.ContainsKey))
-                foreach (var merge in ReadMerges(let.Value))
-                    _typed.RecordReadMerge(merge);
-            var chainOf = new Dictionary<LetStatement, LetStatement>(ByReference.Instance);
-            var chains = new Dictionary<LetStatement, (List<LetStatement> Members, List<(AstNode Site, BoundType Type)> Uses)>(ByReference.Instance);
-            foreach (var chain in _unfinishedLets.GroupBy<LetStatement, LetStatement>(Origin, ByReference.Instance).Where(chain => chain.Skip(1).Any()))
+                if (let.Value is { } letVal)
+                    foreach (var merge in ReadMerges(letVal))
+                        _typed.RecordReadMerge(merge);
+            var chainOf = new Dictionary<LetStatementSyntax, LetStatementSyntax>();
+            var chains = new Dictionary<LetStatementSyntax, (List<LetStatementSyntax> Members, List<(SyntaxView Site, BoundType Type)> Uses)>();
+            foreach (var chain in _unfinishedLets.GroupBy(Origin).Where(chain => chain.Skip(1).Any()))
             {
-                var links = new HashSet<AstNode>(chain.Select(member => member.Value), ByReference.Instance);
+                var links = new HashSet<SyntaxView>(chain.Select(member => member.Value).OfType<SyntaxView>());
                 var shared = chain.SelectMany(member => uses.TryGetValue(member, out var list) ? list : [])
                     .Where(use => !links.Contains(use.Site))
                     .OrderBy(use => use.Site.Location.Line).ThenBy(use => use.Site.Location.Column).ToList();
@@ -1817,7 +1911,7 @@ internal sealed partial class HirTyping
                 foreach (var member in chain) chainOf[member] = chain.Key;
             }
             // Only a new pin is progress, so the rounds reach a fixed point.
-            bool Pin(LetStatement let, BoundType pin, bool atTwoTypes, bool settles)
+            bool Pin(LetStatementSyntax let, BoundType pin, bool atTwoTypes, bool settles)
             {
                 var progress = !pins.TryGetValue(let, out var pinned) || !ModuleAnalysis.SameType(pinned, pin);
                 pins[let] = pin;
@@ -1826,19 +1920,19 @@ internal sealed partial class HirTyping
                 return progress;
             }
             var found = false;
-            var deferred = new List<(LetStatement Let, BoundType Pin, bool AtTwoTypes, AstNode Site)>();
+            var deferred = new List<(LetStatementSyntax Let, BoundType Pin, bool AtTwoTypes, SyntaxView Site)>();
             foreach (var let in _unfinishedLets)
             {
                 var inChain = chainOf.TryGetValue(let, out var first);
-                if (inChain && !ReferenceEquals(first, let)) continue;
+                if (inChain && !first!.Equals(let)) continue;
                 var list = inChain ? chains[let].Uses : uses.TryGetValue(let, out var own) ? own : null;
                 if (list is null) continue;
                 var distinct = DistinctTypes(list);
-                if ((distinct.Count == 1 ? distinct[0].Type : WrittenType(list, peers)) is { } pin)
+                if ((distinct.Count == 1 ? distinct[0].Type : WrittenTypeOf(list, peers)) is { } pin)
                 {
                     var typing = Typing(list, peers);
-                    if (peers.Contains(typing.Site) && waiting.TryGetValue(Origin(let), out var sites)
-                        && sites.Any(site => (site.Location.Line, site.Location.Column).CompareTo((typing.Site.Location.Line, typing.Site.Location.Column)) < 0)
+                    if (peers.Contains(typing.Site) && waiting.TryGetValue(Origin(let), out var waitSites)
+                        && waitSites.Any(site => (site.Location.Line, site.Location.Column).CompareTo((typing.Site.Location.Line, typing.Site.Location.Column)) < 0)
                         || holding.Contains(let))
                     {
                         deferred.Add((let, pin, distinct.Count > 1, typing.Site));
@@ -1850,54 +1944,58 @@ internal sealed partial class HirTyping
                 var origin = Origin(let);
                 if (inChain)
                     foreach (var member in chains[let].Members)
-                        _typed.RecordUsedAtTwoTypes(member.Value);
+                    {
+                        if (member.Value is { } memberVal) _typed.RecordUsedAtTwoTypes(memberVal);
+                    }
                 else
                     for (var link = let; link is not null; link = ChainedLet(link, unfinished))
-                        _typed.RecordUsedAtTwoTypes(link.Value);
-                var at = _holes.FindIndex(hole => ReferenceEquals(hole.Node, origin.Value));
+                        if (link.Value is { } linkVal) _typed.RecordUsedAtTwoTypes(linkVal);
+                if (origin.Value is not { } originVal) continue;
+                var at = _holes.FindIndex(hole => hole.Node.Equals(originVal));
                 if (at >= 0) Retract(at, at + 1);
                 if (SiblingJoin(list.Select(use => (use.Site, use.Type)).ToList(), _analysis) is { } refusal)
                 {
-                    var previous = _holes.FindIndex(hole => ReferenceEquals(hole.Node, refusal.Other));
+                    var previous = _holes.FindIndex(hole => hole.Node.Equals(refusal.Other));
                     if (previous >= 0) Retract(previous, previous + 1);
                     Hole(refusal.Other, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing);
-                    Hole(origin.Value, null);
+                    Hole(originVal, null);
                     continue;
                 }
-                Hole(origin.Value, $"`{TrulicExpressionFormatter.Format(origin.Value)}` is used as "
+                Hole(originVal, $"`{SyntaxSpelling.Spell(originVal)}` is used as "
                     + string.Join(" and as ", distinct.Take(2).Select(use =>
                         $"`{use.Type.Name.Format()}` at {use.Site.Location.Line}:{use.Site.Location.Column}"))
                     + $", which are not one type. State it: `let {origin.Name}: … = …`");
             }
             if (found) return true;
             // A `let` whose value names another unfinished `let` waits with it.
-            void Named(LetStatement owner, AstNode node)
+            void Named(LetStatementSyntax owner, SyntaxView node)
             {
-                if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var other }
-                    && !ReferenceEquals(other, owner) && unfinished.Contains(other))
+                if (node is NameExpressionSyntax && _typed.SymbolOf(node) is Symbol.Let { Statement: var other }
+                    && !other.Equals(owner) && unfinished.Contains(other))
                     waits.Add((owner, other));
-                foreach (var child in AstWalk.Children(node)) Named(owner, child);
+                foreach (var child in SyntaxWalk.Children(node)) Named(owner, child);
             }
-            foreach (var let in _unfinishedLets) Named(let, let.Value);
-            var group = new Dictionary<LetStatement, LetStatement>(ByReference.Instance);
-            LetStatement Group(LetStatement let) => group.TryGetValue(let = Origin(let), out var up) && !ReferenceEquals(up, let) ? group[let] = Group(up) : let;
-            foreach (var (let, other) in waits) if (!ReferenceEquals(Group(let), Group(other))) group[Group(let)] = Group(other);
-            foreach (var connected in deferred.GroupBy(each => Group(each.Let), ByReference.Instance))
+            foreach (var let in _unfinishedLets)
+                if (let.Value is { } val) Named(let, val);
+            var group = new Dictionary<LetStatementSyntax, LetStatementSyntax>();
+            LetStatementSyntax Group(LetStatementSyntax let) => group.TryGetValue(let = Origin(let), out var up) && !up.Equals(let) ? group[let] = Group(up) : let;
+            foreach (var (let, other) in waits) if (!Group(let).Equals(Group(other))) group[Group(let)] = Group(other);
+            foreach (var connected in deferred.GroupBy(each => Group(each.Let)))
                 foreach (var (let, pin, atTwoTypes, _) in connected.OrderBy(each => holding.Contains(each.Let)).ThenBy(each => each.Site.Location.Line).ThenBy(each => each.Site.Location.Column))
                     if (Pin(let, pin, atTwoTypes, settles: false)) { found = true; break; }
             return found;
         }
 
-        private static List<(AstNode Site, BoundType Type)> DistinctTypes(List<(AstNode Site, BoundType Type)> uses)
+        private static List<(SyntaxView Site, BoundType Type)> DistinctTypes(List<(SyntaxView Site, BoundType Type)> uses)
         {
-            var distinct = new List<(AstNode Site, BoundType Type)>();
+            var distinct = new List<(SyntaxView Site, BoundType Type)>();
             foreach (var use in uses)
                 if (!distinct.Any(seen => ModuleAnalysis.SameType(seen.Type, use.Type)))
                     distinct.Add(use);
             return distinct;
         }
 
-        private BoundType? WrittenType(List<(AstNode Site, BoundType Type)> uses, HashSet<AstNode> peers)
+        private BoundType? WrittenTypeOf(List<(SyntaxView Site, BoundType Type)> uses, HashSet<SyntaxView> peers)
         {
             var typing = Typing(uses, peers);
             foreach (var use in uses)
@@ -1906,66 +2004,69 @@ internal sealed partial class HirTyping
             return typing.Type;
         }
 
-        private IEnumerable<string> FieldParameters(ConstructExpr construct, AstNode value)
+        private IEnumerable<string> FieldParameters(ConstructExpressionSyntax construct, SyntaxView value)
         {
             static IEnumerable<string> Parameters(BoundType type) =>
                 type.Identity is BoundTypeIdentity.TypeParameter parameter ? [parameter.Name] : type.TypeArguments.SelectMany(Parameters);
-            var fields = GenericBraceVariant(construct, null) is { } variant ? GenericPayloadOf(variant) : _analysis.ConstructFields(construct.Type);
-            return construct.Assignments.FirstOrDefault(assignment => assignment.Path.Count == 1 && ReferenceEquals(assignment.Value, value)) is { } at
+            var fields = GenericBraceVariant(construct, null) is { } variant
+                ? GenericPayloadOf(variant)
+                : construct.Type is { } t ? _analysis.ConstructFields(t) : null;
+            return construct.Assignments.FirstOrDefault(assignment => assignment.Path.Count == 1 && assignment.Value?.Equals(value) == true) is { } at
                 && fields?.FirstOrDefault(declared => declared.Name == at.Path[0]) is { } field && _analysis.BindType(field.Type) is { } type
                 ? Parameters(type)
                 : [];
         }
 
-        private static (AstNode Site, BoundType Type) Typing(List<(AstNode Site, BoundType Type)> uses, HashSet<AstNode> peers)
+        private static (SyntaxView Site, BoundType Type) Typing(List<(SyntaxView Site, BoundType Type)> uses, HashSet<SyntaxView> peers)
         {
             var typing = uses.FirstOrDefault(use => !peers.Contains(use.Site));
             return typing.Site is null ? uses[0] : typing;
         }
 
-        public IEnumerable<LetStatement> EvidenceLets(AstNode value) => value switch
+        public IEnumerable<LetStatementSyntax> EvidenceLets(SyntaxView value) => value switch
         {
-            IdentifierExpr when _typed.SymbolOf(value) is Symbol.Let { Statement: var let } => [let],
-            ListExpr list => list.Elements.SelectMany(EvidenceLets),
-            SomeExpr some => EvidenceLets(some.Value),
-            IfExpr or MatchExpr or TableExpr => ResultFlow.Leaves(value).SelectMany(EvidenceLets),
+            NameExpressionSyntax when _typed.SymbolOf(value) is Symbol.Let { Statement: var let } => [let],
+            ListExpressionSyntax list => list.Elements.SelectMany(EvidenceLets),
+            VerifyFactSequenceSyntax seq => seq.Elements.SelectMany(EvidenceLets),
+            SomeExpressionSyntax { Value: { } val } => EvidenceLets(val),
+            IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax => ResultFlow.Leaves(value).SelectMany(EvidenceLets),
             _ => [],
         };
 
-        private LetStatement? ChainedLet(LetStatement let, HashSet<LetStatement> unfinished) =>
-            let.Value is IdentifierExpr && _typed.SymbolOf(let.Value) is Symbol.Let { Statement: var source }
-            && !ReferenceEquals(source, let) && unfinished.Contains(source)
+        private LetStatementSyntax? ChainedLet(LetStatementSyntax let, HashSet<LetStatementSyntax> unfinished) =>
+            let.Value is NameExpressionSyntax && _typed.SymbolOf(let.Value) is Symbol.Let { Statement: var source }
+            && !source.Equals(let) && unfinished.Contains(source)
                 ? source
                 : null;
 
-        public List<(string Name, AstNode Site, BoundType Type)> ParameterUses(AstNode root, HashSet<string> names)
+        public List<(string Name, SyntaxView Site, BoundType Type)> ParameterUses(SyntaxView root, HashSet<string> names)
         {
-            var found = new List<(string, AstNode, BoundType)>();
-            void Visit(AstNode node, AstNode? parent, AstNode? grandparent)
+            var found = new List<(string, SyntaxView, BoundType)>();
+            void Visit(SyntaxView node, SyntaxView? parent, SyntaxView? grandparent)
             {
-                if (node is IdentifierExpr id && names.Contains(id.Name) && _typed.SymbolOf(node) is Symbol.Parameter
+                if (node is NameExpressionSyntax { Name: { } name } && names.Contains(name) && _typed.SymbolOf(node) is Symbol.Parameter
                     && UseType(node, parent, grandparent) is { } type)
-                    found.Add((id.Name, node, type));
-                foreach (var child in AstWalk.Children(node)) Visit(child, node, parent);
+                    found.Add((name, node, type));
+                foreach (var child in SyntaxWalk.Children(node)) Visit(child, node, parent);
             }
             Visit(root, null, null);
             return found;
         }
 
-        private BoundType? UseType(AstNode use, AstNode? parent, AstNode? grandparent)
+        private BoundType? UseType(SyntaxView use, SyntaxView? parent, SyntaxView? grandparent)
         {
             if (_expectedAt.TryGetValue(use, out var slot) && !Unfinished(slot)) return slot;
-            if (parent is MemberAccessExpr { MemberName: "add" } member && ReferenceEquals(member.Object, use)
-                && grandparent is CallExpr { Arguments: [var item] } call && ReferenceEquals(call.Target, member)
+            if (parent is MemberAccessExpressionSyntax { MemberName: "add", Object: { } addObj } member && addObj.Equals(use)
+                && grandparent is CallExpressionSyntax { Arguments: [var item], Target: { } addTarget } && addTarget.Equals(member)
                 && _typed.TypeOf(item) is { } element && !Unfinished(element))
                 return _analysis.BuiltInType("List", [element], use.Location);
-            if (parent is MemberAccessExpr { MemberName: "set" } setter && ReferenceEquals(setter.Object, use)
-                && grandparent is CallExpr { Arguments: [var key, var value] } setCall && ReferenceEquals(setCall.Target, setter)
+            if (parent is MemberAccessExpressionSyntax { MemberName: "set", Object: { } setObj } setter && setObj.Equals(use)
+                && grandparent is CallExpressionSyntax { Arguments: [var key, var value], Target: { } setTarget } && setTarget.Equals(setter)
                 && _typed.TypeOf(key) is { } keyType && !Unfinished(keyType)
                 && _typed.TypeOf(value) is { } valueType && !Unfinished(valueType))
                 return _analysis.BuiltInType("Map", [keyType, valueType], use.Location);
-            if (parent is BinaryExpr { Operator: "==" or "!=" } equality
-                && _typed.TypeOf(ReferenceEquals(equality.Left, use) ? equality.Right : equality.Left) is { } other
+            if (parent is BinaryExpressionSyntax { Operator: "==" or "!=", Left: { } eqL, Right: { } eqR }
+                && _typed.TypeOf(eqL.Equals(use) ? eqR : eqL) is { } other
                 && !Unfinished(other))
                 return other;
             return null;
@@ -1974,19 +2075,19 @@ internal sealed partial class HirTyping
         private readonly ModuleAnalysis _analysis = typer._analysis;
         private readonly BoundFacts _typed = typer._typed;
         private BoundSite? _current;
-        private readonly Dictionary<LambdaExpr, BoundType?> _lambdaHints = new(LambdaByReference.Instance);
-        private readonly Dictionary<AstNode, BoundType> _foldAccumulators = new(ByReference.Instance);
+        private readonly Dictionary<LambdaExpressionSyntax, BoundType?> _lambdaHints = new();
+        private readonly Dictionary<SyntaxView, BoundType> _foldAccumulators = new();
 
-        private readonly Dictionary<AstNode, BoundType> _mappedLists = new(ByReference.Instance);
+        private readonly Dictionary<SyntaxView, BoundType> _mappedLists = new();
 
-        private readonly Dictionary<AstNode, BoundType> _genericRowInstances = new(ByReference.Instance);
+        private readonly Dictionary<SyntaxView, BoundType> _genericRowInstances = new();
 
-        private readonly HashSet<AstNode> _callTargets = new(ByReference.Instance);
+        private readonly HashSet<SyntaxView> _callTargets = [];
 
-        private static bool SlotBuiltSeed(AstNode seed) =>
+        private static bool SlotBuiltSeed(SyntaxView seed) =>
             LiteralShapes.IsIntegerLiteralSeed(seed) || NumericNarrowingAnalyzer.SeedTakesTheSlot(seed);
 
-        private BoundType? FoldAccumulator(CallExpr fold, AstNode seed, BoundType? expected, BoundType? receiver)
+        private BoundType? FoldAccumulator(CallExpressionSyntax fold, SyntaxView seed, BoundType? expected, BoundType? receiver)
         {
             if (_analysis.FoldSlotOf(fold) is { } slot) return slot;
             if (expected is not null && SlotBuiltSeed(seed)
@@ -2004,91 +2105,92 @@ internal sealed partial class HirTyping
                 ? wider
                 : integer;
         }
-        private readonly Dictionary<LambdaExpr, BoundType> _lambdaResults = new(LambdaByReference.Instance);
+        private readonly Dictionary<LambdaExpressionSyntax, BoundType> _lambdaResults = new();
 
-        private readonly Dictionary<AstNode, string> _unpinnedVariants = new(ByReference.Instance);
+        private readonly Dictionary<SyntaxView, string> _unpinnedVariants = new();
 
-        private readonly HashSet<AstNode> _twoReadings = new(ByReference.Instance);
-        private readonly record struct ReportedHole(AstNode Node, string? Message, string Code, bool BranchJoin = false);
+        private readonly HashSet<SyntaxView> _twoReadings = [];
+        private readonly record struct ReportedHole(
+            SyntaxView Node, string? Message, string Code, bool BranchJoin = false, SourceLocation? At = null);
         private readonly List<ReportedHole> _holes = [];
-        private readonly HashSet<AstNode> _holeNodes = new(ByReference.Instance);
+        private readonly HashSet<SyntaxNode> _holeNodes = new(SyntaxByReference.Instance);
 
-        private bool ForeignBareVariant(AstNode node, BoundType? expected) =>
+        private bool ForeignBareVariant(SyntaxView node, BoundType? expected) =>
             expected is not null
             && (node switch
             {
-                IdentifierExpr id => typer._typed.SymbolOf(id) as Symbol.Variant,
-                CallExpr { Target: IdentifierExpr target } => typer._typed.SymbolOf(target) as Symbol.Variant,
-                ConstructExpr { Type.Name: var name } construct when !name.Contains('.')
-                    && _analysis.ConstructType(construct.Type) is null => typer.VariantOf(name, null) as Symbol.Variant,
+                NameExpressionSyntax id => typer._typed.SymbolOf(id) as Symbol.Variant,
+                CallExpressionSyntax { Target: NameExpressionSyntax target } => typer._typed.SymbolOf(target) as Symbol.Variant,
+                ConstructExpressionSyntax { Type: { Name: { } name } type } when name.IndexOf('.') < 0
+                    && _analysis.ConstructType(type) is null => typer.VariantOf(name, null) as Symbol.Variant,
                 _ => null,
             }) is { } variant
             && _analysis.VariantDomainOf(expected, typer.InjectionScope) is { } domain
             && !domain.Declares(variant.Name);
 
-        private IReadOnlyList<FieldDecl>? PayloadOf(Symbol.Variant variant) =>
+        private IReadOnlyList<VariantField>? PayloadOf(Symbol.Variant variant) =>
             _analysis.VariantDomainOf(variant.Owner, typer.InjectionScope)?.PayloadOf(variant.Name) is { Count: > 0 } payload
                 ? payload
                 : null;
 
-        private void PayloadHole(AstNode node, IReadOnlyList<FieldDecl> payload)
+        private void PayloadHole(SyntaxView node, IReadOnlyList<VariantField> payload)
         {
-            var spelled = TrulicExpressionFormatter.Format(node);
+            var spelled = SyntaxSpelling.Spell(node);
             var written = payload.Count == 1
                 ? $"{spelled}(…)"
                 : $"{spelled} {{ {string.Join(", ", payload.Select(f => $"{f.Name}: …"))} }}";
             Hole(node, $"`{spelled}` carries a payload, so it is no value on its own: write `{written}`");
         }
 
-        private bool ReadsAnUnimportedField(AstNode node)
+        private bool ReadsAnUnimportedField(SyntaxView node)
         {
             (BoundType? Owner, string? Name) read = node switch
             {
-                MemberAccessExpr access => (_typed.TypeOf(access.Object), access.MemberName),
+                MemberAccessExpressionSyntax { Object: { } obj } access => (_typed.TypeOf(obj), access.MemberName),
+                MemberAccessPatternSyntax { Object: { } obj } access => (_typed.TypeOf(obj), access.MemberName),
                 _ when _typed.SymbolOf(node) is Symbol.Member member => (member.Owner, member.Name),
                 _ => (null, null),
             };
             var (owner, name) = read;
             return owner?.Identity is BoundTypeIdentity.Declared declared
                 && string.Equals(declared.ModuleName, _analysis.Module.Name, StringComparison.Ordinal)
-                && _analysis.Module.Declarations.Any(declaration => declaration switch
-                {
-                    ShapeDecl shape => shape.Name == declared.Name && shape.Fields.Any(f => f.Name == name
-                        && ImportSuggestions.IsUnimported(f.Type.Name, _analysis)),
-                    EntityDecl entity => entity.Name == declared.Name && entity.Fields.Any(f => f.Name == name
-                        && ImportSuggestions.IsUnimported(f.Type.Name, _analysis)),
-                    _ => false,
-                });
+                && ModuleSyntax.Of(_analysis.Module.SyntaxTree) is { } moduleSyntax
+                && moduleSyntax.Declarations.Any(declaration => declaration is RecordDeclarationSyntax record
+                    && record.Name == declared.Name
+                    && record.Fields.Any(f => f.Name == name
+                        && f.Type?.Name is { } fieldTypeName
+                        && ImportSuggestions.IsUnimported(fieldTypeName, _analysis)));
         }
 
-        private void Hole(AstNode node, string? message, string code = DiagnosticCodes.TypeNotInferred, bool branchJoin = false)
+        private void Hole(SyntaxView node, string? message, string code = DiagnosticCodes.TypeNotInferred,
+            bool branchJoin = false, SourceLocation? at = null)
         {
-            if (_holeNodes.Add(node)) _holes.Add(new(node, message, code, branchJoin));
+            if (_holeNodes.Add(node.Node)) _holes.Add(new(node, message, code, branchJoin, at));
         }
 
-        private void SlotHole(AstNode node, (string Code, string Message) refusal)
+        private void SlotHole(SyntaxView node, (string Code, string Message) refusal)
         {
             Hole(node, refusal.Message, refusal.Code);
             if (refusal.Code is DiagnosticCodes.ScalarSlotTypeMismatch or DiagnosticCodes.DeclaredTypeMismatch) _slotRefusals.Add(node);
         }
 
-        private readonly HashSet<AstNode> _slotRefusals = new(ByReference.Instance);
+        private readonly HashSet<SyntaxView> _slotRefusals = [];
 
-        public bool IsSlotRefusal(AstNode node) => _slotRefusals.Contains(node);
+        public bool IsSlotRefusal(SyntaxView node) => _slotRefusals.Contains(node);
 
-        private readonly HashSet<AstNode> _mapJoins = new(ByReference.Instance);
+        private readonly HashSet<SyntaxView> _mapJoins = [];
 
-        private readonly Dictionary<AstNode, List<string>> _moreSiblingRefusals = new(ByReference.Instance);
+        private readonly Dictionary<SyntaxView, List<string>> _moreSiblingRefusals = new();
 
-        private void SiblingHole(AstNode node, string message)
+        private void SiblingHole(SyntaxView node, string message)
         {
-            if (_holeNodes.Add(node))
+            if (_holeNodes.Add(node.Node))
             {
                 _holes.Add(new(node, message, DiagnosticCodes.DistinctAliasMixing));
                 return;
             }
-            var held = _holes.FindIndex(hole => ReferenceEquals(hole.Node, node));
-            if (_holes[held].Code != DiagnosticCodes.DistinctAliasMixing || _holes[held].Message == message)
+            var held = _holes.FindIndex(hole => hole.Node.Equals(node));
+            if (held < 0 || _holes[held].Code != DiagnosticCodes.DistinctAliasMixing || _holes[held].Message == message)
                 return;
             if (!_moreSiblingRefusals.TryGetValue(node, out var more))
                 _moreSiblingRefusals[node] = more = [];
@@ -2096,12 +2198,12 @@ internal sealed partial class HirTyping
                 more.Add(message);
         }
 
-        private string? SubjectPathOf(AstNode operand, ImmutableDictionary<string, Symbol> env)
+        private string? SubjectPathOf(SyntaxView operand, ImmutableDictionary<string, Symbol> env)
         {
-            var parts = operand switch
+            IReadOnlyList<string>? parts = operand switch
             {
-                IdentifierExpr id => [id.Name],
-                QualifiedIdentifierExpr path => path.Parts,
+                NameExpressionSyntax { Name: { } name } => [name],
+                QualifiedNameExpressionSyntax path => path.Parts,
                 _ => null,
             };
             return parts is [var head, ..]
@@ -2111,7 +2213,7 @@ internal sealed partial class HirTyping
                     : null;
         }
 
-        private void BooleanCondition(AstNode node, BoundType? type, string clause)
+        private void BooleanCondition(SyntaxView node, BoundType? type, string clause)
         {
             if (type is null
                 || _analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Boolean" })
@@ -2119,8 +2221,8 @@ internal sealed partial class HirTyping
             var message = $"{char.ToUpperInvariant(clause[0])}{clause[1..]} must be a `Boolean`, but "
                 + (clause == "an `if` condition" && ResultFlow.Branches(node)
                     ? $"this expression has the type `{type.Name.Format()}`"
-                    : $"`{TrulicExpressionFormatter.Format(node)}` has the type `{type.Name.Format()}`");
-            var misfit = _holes.FindIndex(hole => ReferenceEquals(hole.Node, node)
+                    : $"`{SyntaxSpelling.Spell(node)}` has the type `{type.Name.Format()}`");
+            var misfit = _holes.FindIndex(hole => hole.Node.Equals(node)
                 && hole.Code == DiagnosticCodes.ScalarSlotTypeMismatch);
             if (misfit >= 0)
                 _holes[misfit] = new(node, message, DiagnosticCodes.TypeMismatch);
@@ -2128,16 +2230,16 @@ internal sealed partial class HirTyping
                 Hole(node, message, DiagnosticCodes.TypeMismatch);
         }
 
-        private void UnpinnedNotesWithin(IReadOnlyList<AstNode> elements)
+        private void UnpinnedNotesWithin(IReadOnlyList<SyntaxView> elements)
         {
             for (var i = 0; i < _holes.Count; i++)
                 if (_holes[i].Message is { } message && _unpinnedVariants.TryGetValue(_holes[i].Node, out var note) && message == note
                     && !_mapJoins.Contains(_holes[i].Node) && !_ownJoinRefusals.Contains(_holes[i].Node)
-                    && _holes[i].Node is not ConstructExpr { Assignments.Count: 0 }
-                    && elements.Any(element => ReferenceEquals(element, _holes[i].Node) || Holds(element, _holes[i].Node, 0, int.MaxValue)))
+                    && _holes[i].Node is not ConstructExpressionSyntax { Assignments.Count: 0 }
+                    && elements.Any(element => element.Equals(_holes[i].Node) || Holds(element, _holes[i].Node, 0, int.MaxValue)))
                 {
                     _holes[i] = _holes[i] with { Message = null };
-                    _followers.Add(_holes[i].Node);
+                    _followers.Add(_holes[i].Node.Node);
                 }
         }
 
@@ -2147,7 +2249,7 @@ internal sealed partial class HirTyping
                 if (_holes[i].Message is { } message && _unpinnedVariants.TryGetValue(_holes[i].Node, out var note) && message == note)
                 {
                     _holes[i] = _holes[i] with { Message = null };
-                    _followers.Add(_holes[i].Node);
+                    _followers.Add(_holes[i].Node.Node);
                 }
         }
 
@@ -2155,7 +2257,7 @@ internal sealed partial class HirTyping
         {
             for (var i = end - 1; i >= start; i--)
             {
-                _holeNodes.Remove(_holes[i].Node);
+                _holeNodes.Remove(_holes[i].Node.Node);
                 _declarationHoles.Remove(_holes[i].Node);
                 _moreSiblingRefusals.Remove(_holes[i].Node);
                 _evidenceRefusals.Remove(_holes[i].Node);
@@ -2163,17 +2265,17 @@ internal sealed partial class HirTyping
             }
         }
 
-        private readonly HashSet<AstNode> _followers = new(ByReference.Instance);
+        private readonly HashSet<SyntaxNode> _followers = new(SyntaxByReference.Instance);
 
-        private readonly Dictionary<AstNode, string> _payloadSlots = new(ByReference.Instance);
+        private readonly Dictionary<SyntaxView, string> _payloadSlots = new();
 
-        private HashSet<AstNode>? _writtenMapReceivers;
+        private HashSet<SyntaxView>? _writtenMapReceivers;
 
-        private bool Follows(AstNode node) => _typed.HasSiblingRefusalBelow(node, _analysis) || (_typed.SymbolOf(node) switch
+        private bool Follows(SyntaxView node) => _typed.HasSiblingRefusalBelow(node, _analysis) || (_typed.SymbolOf(node) switch
         {
-            Symbol.Let let => _holeNodes.Contains(let.Statement.Value) || _holeNodes.Contains(let.Statement),
+            Symbol.Let let => (let.Statement.Value is { } letVal && _holeNodes.Contains(letVal.Node)) || _holeNodes.Contains(let.Statement.Node),
             Symbol.ArmBinder binder => _holeNodes.Contains(binder.Binder) || _followers.Contains(binder.Binder),
-            Symbol.LambdaParam parameter => _holeNodes.Contains(parameter.Lambda),
+            Symbol.LambdaParam parameter => _holeNodes.Contains(parameter.Lambda.Node),
             Symbol.Parameter { Name: var name } => _current is { } site
                 && site.Types.TryGetValue(name, out var declared) && _analysis.BindType(declared) is null,
             // A transition's field (#744) the same way: its declared type.
@@ -2182,7 +2284,7 @@ internal sealed partial class HirTyping
             _ => false,
         });
 
-        private bool JoinRefusedAtItsInstance(AstNode node, bool beside = false)
+        private bool JoinRefusedAtItsInstance(SyntaxView node, bool beside = false)
         {
             if (!ResultFlow.Branches(node) || typer._reach.Nested.Contains(Unwrap(node))) return false;
             return JoinTypes(BranchResults(node), _typed.TypeOf, _typed, _analysis) is { } joined
@@ -2190,80 +2292,81 @@ internal sealed partial class HirTyping
                 && Unread(node);
         }
 
-        private bool HoldsAnOwnJoinRefusal(AstNode node) => _ownJoinRefusals.Contains(Unwrap(node)) || Unwrap(node) switch
+        private bool HoldsAnOwnJoinRefusal(SyntaxView node) => _ownJoinRefusals.Contains(Unwrap(node)) || Unwrap(node) switch
         {
-            SomeExpr some => HoldsAnOwnJoinRefusal(some.Value),
-            ListExpr list => list.Elements.Any(HoldsAnOwnJoinRefusal),
-            ConstructExpr map when OpenMap(map) => map.Assignments.Any(entry => HoldsAnOwnJoinRefusal(entry.Value)),
+            SomeExpressionSyntax { Value: { } val } => HoldsAnOwnJoinRefusal(val),
+            ListExpressionSyntax list => list.Elements.Any(HoldsAnOwnJoinRefusal),
+            VerifyFactSequenceSyntax seq => seq.Elements.Any(HoldsAnOwnJoinRefusal),
+            ConstructExpressionSyntax map when OpenMap(map) => map.Assignments.Any(entry => entry.Value is not null && HoldsAnOwnJoinRefusal(entry.Value)),
             _ => false,
         };
 
-        private bool JoinsAsItsControl(ConstructExpr construct, int start, Func<FieldAssignment, BoundType?>? declared = null)
+        private bool JoinsAsItsControl(ConstructExpressionSyntax construct, int start, Func<FieldAssignmentSyntax, BoundType?>? declared = null)
         {
-            var recorded = new List<AstNode>();
+            var recorded = new List<SyntaxView>();
             foreach (var assignment in construct.Assignments)
-                if (JoinRefusedAtItsInstance(assignment.Value, beside: true))
+                if (assignment.Value is { } val && JoinRefusedAtItsInstance(val, beside: true))
                 {
-                    _ownJoinRefusals.Add(Unwrap(assignment.Value));
-                    recorded.Add(Unwrap(assignment.Value));
+                    _ownJoinRefusals.Add(Unwrap(val));
+                    recorded.Add(Unwrap(val));
                 }
-            if (!construct.Assignments.Any(assignment => HoldsAnOwnJoinRefusal(assignment.Value))) return false;
-            if (!construct.Assignments.Any(assignment => Typeless(assignment.Value)
-                    || declared?.Invoke(assignment) is { } type && recorded.Contains(Unwrap(assignment.Value)) && !Fits(assignment.Value, type)))
+            if (!construct.Assignments.Any(assignment => assignment.Value is not null && HoldsAnOwnJoinRefusal(assignment.Value))) return false;
+            if (!construct.Assignments.Any(assignment => assignment.Value is { } val && (Typeless(val)
+                    || declared?.Invoke(assignment) is { } type && recorded.Contains(Unwrap(val)) && !Fits(val, type))))
                 return true;
             _ownJoinRefusals.ExceptWith(recorded);
             for (var i = start; i < _holes.Count; i++)
                 if (_holes[i].Message is not null && Follows(_holes[i].Node) && JoinRefusedAtItsInstance(_holes[i].Node))
-                    _followers.Add((_holes[i] = _holes[i] with { Message = null }).Node);
+                    _followers.Add((_holes[i] = _holes[i] with { Message = null }).Node.Node);
             return false;
         }
 
-        private bool Typeless(AstNode value) => !HoldsAnOwnJoinRefusal(value) && _typed.RefusedInstance(value) is null
+        private bool Typeless(SyntaxView value) => !HoldsAnOwnJoinRefusal(value) && _typed.RefusedInstance(value) is null
             && ((_typed.TypeOf(value) is not { } type || MentionsAParameter(type)) && _typed.HasSiblingRefusalBelow(value, _analysis)
-                || AstWalk.Children(value).Any(Typeless));
+                || SyntaxWalk.Children(value).Any(Typeless));
 
-        private bool Fits(AstNode value, BoundType declared)
+        private bool Fits(SyntaxView value, BoundType declared)
         {
             var container = _analysis.ResolveBaseType(declared)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var name } } && name is "List" or "Option" or "Map" ? name : null;
-            bool Each(AstNode result) => ResultFlow.Branches(Unwrap(result)) ? BranchResults(result).All(Each)
+            bool Each(SyntaxView result) => ResultFlow.Branches(Unwrap(result)) ? BranchResults(result).All(Each)
                 : container is null || _typed.TypeOf(result) is { } type
                     && _analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var held } } && held == container;
             return Each(value);
         }
 
-        private BoundType? FieldEvidence(AstNode value, BoundType declared, bool asControl, bool shape = false) =>
+        private BoundType? FieldEvidence(SyntaxView value, BoundType declared, bool asControl, bool shape = false) =>
             !asControl ? _typed.TypeOf(value) ?? (_instancesAsBefore.TryGetValue(Unwrap(value), out var before) ? before : null)
                 : HoldsAnOwnJoinRefusal(value) ? (shape && ResultFlow.Branches(Unwrap(value)) && Fits(value, declared) ? declared : null)
                 : _typed.TypeOf(value) ?? (_typed.RefusedInstance(value) is var (_, first) && !MentionsAParameter(first) ? first : null);
 
-        private readonly Dictionary<AstNode, BoundType> _instancesAsBefore = new(ByReference.Instance);
+        private readonly Dictionary<SyntaxView, BoundType> _instancesAsBefore = new();
 
-        private BoundType? InstanceAsBefore(ConstructExpr construct, IReadOnlyList<FieldDecl>? fields,
+        private BoundType? InstanceAsBefore(ConstructExpressionSyntax construct, IReadOnlyList<VariantField>? fields,
             (string Module, string Name, IReadOnlyList<string> Parameters, BoundType Owner) generic)
         {
             var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
             foreach (var assignment in construct.Assignments)
-                if (assignment.Path.Count == 1
+                if (assignment.Path.Count == 1 && assignment.Value is { } val
                     && fields?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
                     && _analysis.BindType(field.Type) is { } fieldType
-                    && (_typed.TypeOf(assignment.Value) ?? (_instancesAsBefore.TryGetValue(Unwrap(assignment.Value), out var held) ? held : null)) is { } value)
+                    && (_typed.TypeOf(val) ?? (_instancesAsBefore.TryGetValue(Unwrap(val), out var held) ? held : null)) is { } value)
                     ModuleAnalysis.BindTypeParameters(fieldType, value, generic.Module, generic.Name, bindings);
             return generic.Parameters.All(parameter => bindings.TryGetValue(parameter, out var types) && types is [var type] && !MentionsAParameter(type))
                 ? _analysis.Relocate(generic.Owner with { TypeArguments = [.. generic.Parameters.Select(parameter => bindings[parameter][0])] }, construct.Location)
                 : null;
         }
 
-        private void UnpinnedAsItsControl(ConstructExpr construct, int start, bool asControl, Func<string> note)
+        private void UnpinnedAsItsControl(ConstructExpressionSyntax construct, int start, bool asControl, Func<string> note)
         {
             if (!asControl) return;
             _unpinnedVariants[construct] = note();
             _ownJoinRefusals.Add(construct);
             for (var i = start; i < _holes.Count; i++)
                 if (_holes[i].Code != DiagnosticCodes.DistinctAliasMixing && !_slotRefusals.Contains(_holes[i].Node))
-                    _followers.Add((_holes[i] = _holes[i] with { Message = null }).Node);
+                    _followers.Add((_holes[i] = _holes[i] with { Message = null }).Node.Node);
         }
 
-        private bool Unread(AstNode merge)
+        private bool Unread(SyntaxView merge)
         {
             if (typer._reach.Received.Contains(Unwrap(merge))) return false;
             if (typer._readsKnown) return !_typed.IsReadMerge(merge);
@@ -2272,49 +2375,51 @@ internal sealed partial class HirTyping
             return false;
         }
 
-        internal static (HashSet<AstNode> Named, HashSet<AstNode> Received, HashSet<AstNode> Nested) Reach(AstNode root)
+        internal static (HashSet<SyntaxView> Named, HashSet<SyntaxView> Received, HashSet<SyntaxView> Nested) Reach(SyntaxView root)
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
-            var lets = new List<LetStatement>();
-            var received = new HashSet<AstNode>(ByReference.Instance);
-            var nested = new HashSet<AstNode>(ByReference.Instance);
-            var methods = new HashSet<AstNode>(ByReference.Instance);
-            var results = new HashSet<AstNode>(ByReference.Instance);
-            var fields = new HashSet<AstNode>(ByReference.Instance);
-            void Visit(AstNode node, bool off, bool held, bool inField, bool inResult)
+            var lets = new List<LetStatementSyntax>();
+            var received = new HashSet<SyntaxView>();
+            var nested = new HashSet<SyntaxView>();
+            var methods = new HashSet<SyntaxView>();
+            var results = new HashSet<SyntaxView>();
+            var fields = new HashSet<SyntaxView>();
+            void Visit(SyntaxView node, bool off, bool held, bool inField, bool inResult)
             {
-                if (node is IdentifierExpr name) names.Add(name.Name);
-                if (node is LetStatement let) lets.Add(let);
-                if (node is CallExpr call) methods.Add(call.Target);
-                if (node is ConstructExpr construct && !OpenMap(construct)) fields.UnionWith(construct.Assignments.Select(field => field.Value));
+                if (node is NameExpressionSyntax { Name: { } name }) names.Add(name);
+                if (node is LetStatementSyntax let) lets.Add(let);
+                if (node is CallExpressionSyntax { Target: { } target }) methods.Add(target);
+                if (node is ConstructExpressionSyntax construct && !OpenMap(construct))
+                    fields.UnionWith(construct.Assignments.Select(field => field.Value).OfType<SyntaxView>());
                 inField |= fields.Contains(node);
                 inResult |= results.Contains(node);
                 held |= results.Contains(node) && received.Contains(node);
                 if (off || held) received.Add(node);
                 if (inField && inResult) nested.Add(node);
-                if (node is IfExpr or MatchExpr or TableExpr)
-                    foreach (var result in BranchResults(node).Select(result => result is Block block ? block.TrailingExpr : result).OfType<AstNode>().Select(Unwrap))
+                if (node is IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax)
+                    foreach (var result in BranchResults(node).Select(result => result is BlockSyntax block ? block.TrailingExpr : result).OfType<SyntaxView>().Select(Unwrap))
                     {
                         results.Add(result);
                         if (off || held) received.Add(result);
                     }
-                foreach (var child in AstWalk.Children(node))
-                    Visit(child, node is MemberAccessExpr access && ReferenceEquals(child, access.Object) && !methods.Contains(access), node switch
+                foreach (var child in SyntaxWalk.Children(node))
+                    Visit(child, node is MemberAccessExpressionSyntax { Object: { } obj } access && child.Equals(obj) && !methods.Contains(access), node switch
                     {
-                        ConstructExpr => off || held,
-                        FieldAssignment field => held && ReferenceEquals(child, field.Value),
-                        ListExpr or SomeExpr => held,
+                        ConstructExpressionSyntax => off || held,
+                        FieldAssignmentSyntax field => held && field.Value?.Equals(child) == true,
+                        ListExpressionSyntax or VerifyFactSequenceSyntax or SomeExpressionSyntax => held,
                         _ => false,
                     }, inField, inResult);
             }
             Visit(root, false, false, false, false);
-            return (new(lets.Where(let => names.Contains(let.Name)).SelectMany(let => ReadMerges(let.Value)), ByReference.Instance), received, nested);
+            return (new(lets.Where(let => let.Name is not null && names.Contains(let.Name) && let.Value is not null)
+                .SelectMany(let => ReadMerges(let.Value!))), received, nested);
         }
 
         public bool DeferredUnread { get; private set; }
 
-        private bool NamesAType(AstNode node) =>
-            node is IdentifierExpr { Name: var name }
+        private bool NamesAType(SyntaxView node) =>
+            node is NameExpressionSyntax { Name: { } name }
             && _typed.SymbolOf(node) switch
             {
                 Symbol.BuiltIn => true,
@@ -2323,97 +2428,102 @@ internal sealed partial class HirTyping
             }
             && _analysis.BindTypeNamed(name, node.Location) is not null;
 
-        private static bool ReadsAnOldSpelling(AstNode node) => node switch
+        private static bool ReadsAnOldSpelling(SyntaxView node) => node switch
         {
-            QualifiedIdentifierExpr path => path.Parts.Skip(1).Any(part => MemberSpellings.CurrentOf(part) is not null),
-            MemberAccessExpr member => MemberSpellings.CurrentOf(member.MemberName) is not null,
+            QualifiedNameExpressionSyntax path => path.Parts.Skip(1).Any(part => MemberSpellings.CurrentOf(part) is not null),
+            MemberAccessExpressionSyntax { MemberName: { } member } => MemberSpellings.CurrentOf(member) is not null,
             _ => false,
         };
 
-        public IEnumerable<(AstNode Node, bool Cascade)> Holes() =>
+        public IEnumerable<(SyntaxView Node, bool Cascade)> Holes() =>
             _holes.Select(hole => (hole.Node, hole.Message is null || CausedBeneath(hole.Node)));
 
-        public IEnumerable<(AstNode Node, string Message, string Code, bool BranchJoin)> Causes()
+        public IEnumerable<(SyntaxView Node, string Message, string Code, bool BranchJoin, SourceLocation? At)> Causes()
         {
-            foreach (var (node, message, code, branchJoin) in _holes)
+            foreach (var (node, message, code, branchJoin, at) in _holes)
             {
                 // A map a read gives its type has no join (§3.3.1).
                 if (message is null || CausedBeneath(node) || _mapJoins.Contains(node) && _typed.IsReadMerge(node)) continue;
-                yield return (node, message, code, branchJoin);
+                yield return (node, message, code, branchJoin, at);
                 if (code == DiagnosticCodes.DistinctAliasMixing && _moreSiblingRefusals.TryGetValue(node, out var more))
                     foreach (var other in more)
-                        yield return (node, other, code, false);
+                        yield return (node, other, code, false, at);
             }
         }
 
-        public bool RefusesAsAnotherDeclaration(AstNode node) => _declarationHoles.Contains(node);
+        public bool RefusesAsAnotherDeclaration(SyntaxView node) => _declarationHoles.Contains(node);
 
-        public bool IsItsOwnCause(AstNode node) => _ownCauses.Contains(node) || _evidenceRefusals.Contains(node);
+        public bool IsItsOwnCause(SyntaxView node) => _ownCauses.Contains(node) || _evidenceRefusals.Contains(node);
 
-        private readonly HashSet<AstNode> _evidenceRefusals = new(ByReference.Instance);
+        private readonly HashSet<SyntaxView> _evidenceRefusals = [];
 
-        private readonly HashSet<AstNode> _ownCauses = new(ByReference.Instance);
+        private readonly HashSet<SyntaxView> _ownCauses = [];
 
-        private readonly HashSet<AstNode> _declarationHoles = new(ByReference.Instance);
+        private readonly HashSet<SyntaxView> _declarationHoles = [];
 
-        private void DeclarationHole(AstNode node, (string Code, string Message) refusal)
+        private void DeclarationHole(SyntaxView node, (string Code, string Message) refusal)
         {
-            if (_holeNodes.Contains(node)) return;
+            if (_holeNodes.Contains(node.Node)) return;
             Hole(node, refusal.Message, refusal.Code);
             _declarationHoles.Add(node);
         }
 
-        private void RetractDeclarationHolesHeldBy(AstNode holder)
+        private void RetractDeclarationHolesHeldBy(SyntaxView holder)
         {
             foreach (var node in _declarationHoles.Where(node => Holds(holder, node, 0)).ToList())
             {
-                _holes.RemoveAll(hole => ReferenceEquals(hole.Node, node));
-                _holeNodes.Remove(node);
+                _holes.RemoveAll(hole => hole.Node.Equals(node));
+                _holeNodes.Remove(node.Node);
                 _declarationHoles.Remove(node);
             }
         }
 
-        private bool UnpinnedBeneath(AstNode node) =>
-            _unpinnedVariants.ContainsKey(node) || AstWalk.Children(node).Any(UnpinnedBeneath);
+        private bool UnpinnedBeneath(SyntaxView node) =>
+            _unpinnedVariants.ContainsKey(node) || SyntaxWalk.Children(node).Any(UnpinnedBeneath);
 
-        private bool HoleBeneath(AstNode node) =>
-            _holeNodes.Contains(node) || AstWalk.Children(node).Any(HoleBeneath);
+        private bool HoleBeneath(SyntaxView node) =>
+            _holeNodes.Contains(node.Node) || SyntaxWalk.Children(node).Any(HoleBeneath);
 
-        private bool CausedBeneath(AstNode node) =>
-            AstWalk.Children(node).Any(_mapJoins.Contains(node) || _ownJoinRefusals.Contains(node) ? JoinCauseBeneath : HoleBeneath);
+        private bool CausedBeneath(SyntaxView node) =>
+            SyntaxWalk.Children(node).Any(_mapJoins.Contains(node) || _ownJoinRefusals.Contains(node) ? JoinCauseBeneath : HoleBeneath);
 
-        private readonly HashSet<AstNode> _letValues = new(ByReference.Instance);
+        private readonly HashSet<SyntaxView> _letValues = [];
 
-        private readonly HashSet<AstNode> _ownJoinRefusals = new(ByReference.Instance);
+        private readonly HashSet<SyntaxView> _ownJoinRefusals = [];
 
-        private bool JoinFailsBelow(AstNode node) =>
-            node is ListExpr { Elements.Count: > 1 } list && _typed.TypeOf(list) is null
+        private bool JoinFailsBelow(SyntaxView node) =>
+            node is ListExpressionSyntax { Elements.Count: > 1 } list && _typed.TypeOf(list) is null
                 && list.Elements.All(element => _typed.TypeOf(element) is not null)
-            || node is IfExpr or MatchExpr or TableExpr && _typed.JoinAt(node) is { Agrees: false, Unknown: false }
+            || node is VerifyFactSequenceSyntax { Elements.Count: > 1 } seq && _typed.TypeOf(seq) is null
+                && seq.Elements.All(element => _typed.TypeOf(element) is not null)
+            || node is IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax && _typed.JoinAt(node) is { Agrees: false, Unknown: false }
             || _mapJoins.Contains(node)
-            || AstWalk.Children(node).Any(JoinFailsBelow);
+            || SyntaxWalk.Children(node).Any(JoinFailsBelow);
 
-        private bool JoinCauseBeneath(AstNode node) =>
-            _holes.Exists(hole => ReferenceEquals(hole.Node, node) && hole.Message is not null
+        private bool JoinCauseBeneath(SyntaxView node) =>
+            _holes.Exists(hole => hole.Node.Equals(node) && hole.Message is not null
                 && !_slotRefusals.Contains(node) && hole.Code != DiagnosticCodes.DistinctAliasMixing)
-            || AstWalk.Children(node).Any(JoinCauseBeneath);
+            || SyntaxWalk.Children(node).Any(JoinCauseBeneath);
 
-        public void Root(AstNode node, ImmutableDictionary<string, Symbol> env)
+        public void Root(SyntaxView node, ImmutableDictionary<string, Symbol> env)
         {
             switch (node)
             {
-                case Block:
+                case BlockSyntax:
                     Statement(node, ref env, returnSlot);
                     return;
-                case LetStatement or ReturnStatement or RejectStatement or EmitStatement
-                    or IfStatement or ExprStatement:
+                case LetStatementSyntax or ReturnStatementSyntax or RejectStatementSyntax or EmitStatementSyntax
+                    or IfStatementSyntax or ExpressionStatementSyntax:
                     Statement(node, ref env, null);
                     return;
-                case FieldAssignment field when typer._typed.TryGetFieldOwner(field, out var owner):
+                case FieldAssignmentSyntax field when typer._typed.TryGetFieldOwner(field, out var owner):
                     Assignment(field, env, owner);
                     return;
-                case FieldAssignment or IndexedFieldAssignment:
-                    foreach (var child in AstWalk.Children(node))
+                case FieldExpectationSyntax expectation when typer._typed.TryGetFieldOwner(expectation.Node, out var owner):
+                    ExpectationAssignment(expectation, env, owner);
+                    return;
+                case FieldAssignmentSyntax or IndexedFieldAssignmentSyntax or FieldExpectationSyntax:
+                    foreach (var child in SyntaxWalk.Children(node))
                         Value(child, env, null);
                     return;
                 default:
@@ -2422,41 +2532,42 @@ internal sealed partial class HirTyping
             }
         }
 
-        private void ScopeLet(LetStatement let, AstNode? next)
+        private void ScopeLet(LetStatementSyntax let, SyntaxView? next)
         {
             // A `let` has no site of its own; its value stands in the scope after the one before.
-            if (next is LetStatement following) next = following.Value;
-            if (next is null || let.TypeAnnotation is not null && !ReferenceEquals(let, typer._unannotated)
+            if (next is LetStatementSyntax following) next = following.Value;
+            if (next is null || let.Name is not { } letName || let.Value is not { } letValue
+                || let.TypeAnnotation is not null && !let.Equals(typer._unannotated)
                 || sites.FindSyntactic(next) is not { } before)
                 return;
-            var syntactic = SiteIndex.ScopeTypeOf(before, let.Name);
+            var syntactic = SiteIndex.ScopeTypeOf(before, letName);
             // A value that reads a retyped `let` reads it at its type.
-            var reread = ReadsARetypedLet(let.Value);
+            var reread = ReadsARetypedLet(letValue);
             if (reread && sites.Reinferred(let) is { } again) syntactic = again;
             var recorded = _typed.TypeOf(let);
-            var refused = HoldsARefusedConstruction(let.Value, throughMaps: false);
-            var inAMap = !refused && HoldsARefusedConstruction(let.Value);
+            var refused = HoldsARefusedConstruction(letValue, throughMaps: false);
+            var inAMap = !refused && HoldsARefusedConstruction(letValue);
             if (syntactic is null
-                    ? pins.ContainsKey(let) || !(ResultFlow.Branches(let.Value) || let.Value is ListExpr)
+                    ? pins.ContainsKey(let) || !(ResultFlow.Branches(letValue) || letValue is ListExpressionSyntax)
                       || !refused && (recorded is not { TypeArguments.Count: > 0 } || UnfinishedWithin(recorded))
                     : syntactic.Bind(_analysis) is not { } bound || !UnfinishedWithin(bound))
             {
-                if (reread && !(sites.Lets.TryGetValue((let.Location, let.Name), out var earlier) && sites.SameScopeType(earlier, syntactic)))
+                if (reread && !(sites.Lets.TryGetValue((let.Location, letName), out var earlier) && sites.SameScopeType(earlier, syntactic)))
                     sites.Retype(let, syntactic);
                 return;
             }
             // A value the pass leaves without a type for a name it reads has none either.
-            var type = _untyped.Contains(let.Value) ? null
+            var type = _untyped.Contains(letValue.Node) ? null
                 // A `let` a use types keeps the scope its syntax reads (§3.3.1).
                 : pins.ContainsKey(let) ? syntactic
                 : refused ? (recorded is null ? syntactic
                     : typer._readRefused.Contains(let) && !UnfinishedWithin(recorded) ? ScopeType.Of(recorded) : null)
                 : inAMap ? syntactic
                 : recorded is not null && !UnfinishedWithin(recorded) ? ScopeType.Of(recorded)
-                : UnpinnedBeneath(let.Value) ? (IsBuiltInContainer(syntactic is not null ? syntactic.Bind(_analysis) : recorded)
-                    && !ResultFlow.Leaves(let.Value).Any(_unpinnedVariants.ContainsKey) ? Holder(let) : null)
+                : UnpinnedBeneath(letValue) ? (IsBuiltInContainer(syntactic is not null ? syntactic.Bind(_analysis) : recorded)
+                    && !ResultFlow.Leaves(letValue).Any(_unpinnedVariants.ContainsKey) ? Holder(let) : null)
                 : syntactic;
-            ScopeType? Holder(LetStatement holder)
+            ScopeType? Holder(LetStatementSyntax holder)
             {
                 _unpinnedHolders.Add(holder);
                 return syntactic;
@@ -2468,7 +2579,7 @@ internal sealed partial class HirTyping
                 _typed.RecordRefusedPatternBinder(let);
                 type = syntactic;
             }
-            var current = sites.Lets.TryGetValue((let.Location, let.Name), out var scoped) ? scoped : syntactic;
+            var current = sites.Lets.TryGetValue((let.Location, letName), out var scoped) ? scoped : syntactic;
             if (!sites.SameScopeType(current, type))
                 sites.Retype(let, type);
         }
@@ -2477,67 +2588,68 @@ internal sealed partial class HirTyping
             type is not null
             && HirReader.BuiltInBaseName(type, _analysis) is "List" or "Option" or "Map" or "Set" or "Result";
 
-        private readonly HashSet<LetStatement> _typeless = new(ByReference.Instance);
+        private readonly HashSet<LetStatementSyntax> _typeless = [];
 
-        private readonly HashSet<LetStatement> _unpinnedHolders = new(ByReference.Instance);
+        private readonly HashSet<LetStatementSyntax> _unpinnedHolders = [];
 
-        private readonly HashSet<AstNode> _untyped = new(ByReference.Instance);
+        private readonly HashSet<SyntaxNode> _untyped = new(SyntaxByReference.Instance);
 
-        private bool Untyped(AstNode node, BoundType? type) => _typeless.Count > 0 && _typed.SymbolOf(node) switch
+        private bool Untyped(SyntaxView node, BoundType? type) => _typeless.Count > 0 && _typed.SymbolOf(node) switch
         {
-            Symbol.Let { Statement: var let } when node is IdentifierExpr => _typeless.Contains(let),
-            Symbol.LambdaParam { Lambda: var lambda } when node is IdentifierExpr => _untyped.Contains(lambda),
-            Symbol.ArmBinder { Binder: var binder } when node is IdentifierExpr => _untyped.Contains(binder),
+            Symbol.Let { Statement: var let } when node is NameExpressionSyntax => _typeless.Contains(let),
+            Symbol.LambdaParam { Lambda: var lambda } when node is NameExpressionSyntax => _untyped.Contains(lambda.Node),
+            Symbol.ArmBinder { Binder: var binder } when node is NameExpressionSyntax => _untyped.Contains(binder),
             _ => (type is null || UnfinishedWithin(type))
-                && (AstWalk.Children(node).Any(_untyped.Contains)
-                    || node is CallExpr { Target: MemberAccessExpr { Object: var receiver } } && _untyped.Contains(receiver)),
+                && (SyntaxWalk.Children(node).Any(child => _untyped.Contains(child.Node))
+                    || node is CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } receiver } }
+                       && _untyped.Contains(receiver.Node)),
         };
 
-        public bool ReadRefusedLets(AstNode root)
+        public bool ReadRefusedLets(SyntaxView root)
         {
             if (_typeless.Count == 0) return false;
             var found = false;
             // A `let` over the name (`let c = q`) reads the holder too.
-            LetStatement? Holder(AstNode name) => _typed.SymbolOf(name) is Symbol.Let { Statement: var let }
-                ? _typeless.Contains(let) && HoldsARefusedConstruction(let.Value) ? let
-                : let.Value is IdentifierExpr inner ? Holder(inner) : null
+            LetStatementSyntax? Holder(SyntaxView name) => _typed.SymbolOf(name) is Symbol.Let { Statement: var let }
+                ? let.Value is { } letVal && _typeless.Contains(let) && HoldsARefusedConstruction(letVal) ? let
+                : let.Value is NameExpressionSyntax inner ? Holder(inner) : null
                 : null;
-            void Visit(AstNode node)
+            void Visit(SyntaxView node)
             {
-                if (node is IdentifierExpr && Holder(node) is { } let
+                if (node is NameExpressionSyntax && Holder(node) is { } let
                     && _expectedAt.TryGetValue(node, out var slot) && !Unfinished(slot))
                     found |= typer._readRefused.Add(let);
-                foreach (var child in AstWalk.Children(node)) Visit(child);
+                foreach (var child in SyntaxWalk.Children(node)) Visit(child);
             }
             Visit(root);
             return found;
         }
 
-        private bool ReadsARetypedLet(AstNode node) =>
-            node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
-                && sites.Lets.ContainsKey((let.Location, let.Name))
-            || AstWalk.Children(node).Any(ReadsARetypedLet);
+        private bool ReadsARetypedLet(SyntaxView node) =>
+            node is NameExpressionSyntax && _typed.SymbolOf(node) is Symbol.Let { Statement: { Name: { } letName } let }
+                && sites.Lets.ContainsKey((let.Location, letName))
+            || SyntaxWalk.Children(node).Any(ReadsARetypedLet);
 
-        private void Statement(AstNode node, ref ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        private void Statement(SyntaxView node, ref ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
             switch (node)
             {
-                case Block block:
+                case BlockSyntax block:
                 {
                     var inner = env;
                     for (var i = 0; i < block.Statements.Count; i++)
                     {
                         Statement(block.Statements[i], ref inner, null);
-                        if (block.Statements[i] is LetStatement let)
+                        if (block.Statements[i] is LetStatementSyntax let)
                             ScopeLet(let, i + 1 < block.Statements.Count ? block.Statements[i + 1] : block.TrailingExpr);
                     }
                     if (block.TrailingExpr is not null)
                         Value(block.TrailingExpr, inner, expected);
                     return;
                 }
-                case LetStatement let:
+                case LetStatementSyntax let:
                 {
-                    var written = ReferenceEquals(let, typer._unannotated) ? null : let.TypeAnnotation;
+                    var written = let.Equals(typer._unannotated) ? null : let.TypeAnnotation;
                     var annotation = written is null ? null : _analysis.BindType(written);
                     if (written is not null)
                     {
@@ -2547,64 +2659,81 @@ internal sealed partial class HirTyping
                     }
                     var pin = annotation is null && pins.TryGetValue(let, out var pinned) ? pinned : null;
                     if (pin is not null) _typed.RecordPin(let, pin);
-                    if (pin is not null) { Inherit(let.Value); _pinnedValues++; }
-                    if (pin is not null && HoldsARefusedConstruction(let.Value)) _peerSlot[let.Value] = null;
-                    _letValues.Add(Unwrap(let.Value));
-                    BoundType? value;
-                    try { value = Value(let.Value, env, annotation ?? pin); }
-                    finally { if (pin is not null) _pinnedValues--; }
+                    BoundType? value = null;
+                    if (let.Value is { } letValue)
+                    {
+                        if (pin is not null) { Inherit(letValue); _pinnedValues++; }
+                        if (pin is not null && HoldsARefusedConstruction(letValue)) _peerSlot[letValue] = null;
+                        _letValues.Add(Unwrap(letValue));
+                        try { value = Value(letValue, env, annotation ?? pin); }
+                        finally { if (pin is not null) _pinnedValues--; }
+                    }
                     _typed.RecordType(let, annotation ?? value ?? pin);
-                    if (annotation is null && pin is null
+                    if (annotation is null && pin is null && let.Value is { } unannotatedValue
                         && (value is null || Unfinished(value)
-                            || let.Value is ConstructExpr refusedMap && _ownJoinRefusals.Contains(refusedMap) && UnfinishedWithin(value))
-                        && let.Value is not ConstructExpr { Bare: true } && !_untyped.Contains(let.Value))
+                            || unannotatedValue is ConstructExpressionSyntax refusedMap && _ownJoinRefusals.Contains(refusedMap) && UnfinishedWithin(value))
+                        && unannotatedValue is not ConstructExpressionSyntax { Bare: true } && !_untyped.Contains(unannotatedValue.Node))
                         _unfinishedLets.Add(let);
-                    else if (annotation is null && pin is null && value is not null
-                        && ReadMerges(let.Value).Any(merge => merge is not ListExpr
-                            || merge is ListExpr { Elements.Count: > 1 } && UnfinishedWithin(value))
-                        && HoldsARefusedConstruction(let.Value))
+                    else if (annotation is null && pin is null && value is not null && let.Value is { } readValue
+                        && ReadMerges(readValue).Any(merge => merge is not ListExpressionSyntax
+                            || merge is ListExpressionSyntax { Elements.Count: > 1 } && UnfinishedWithin(value))
+                        && HoldsARefusedConstruction(readValue))
                         _readMerges.Add(let);
-                    env = env.SetItem(let.Name, new Symbol.Let(let.Name, let));
+                    if (let.Name is { } letName)
+                        env = env.SetItem(letName, new Symbol.Let(letName, let));
                     return;
                 }
-                case ReturnStatement ret:
-                    Value(ret.Value, env, returnSlot);
+                case ReturnStatementSyntax ret:
+                    if (ret.Value is { } retVal)
+                        Value(retVal, env, returnSlot);
                     return;
-                case RejectStatement reject:
+                case RejectStatementSyntax reject:
                 {
-                    if (ResultFlow.Branches(reject.Error) && typer._root is { } root
+                    if (reject.Error is not { } error) return;
+                    if (ResultFlow.Branches(error) && typer._root is { } root
                         && typer._bodies.TryGetValue(root, out var function)
                         && ExternContracts.GetEffectiveRejects(function) is not null)
-                        typer.BranchingRejection(reject.Error, function);
-                    var namesAliasRejection = typer.NamesAliasRejection(reject.Error);
+                        typer.BranchingRejection(error, function);
+                    var namesAliasRejection = typer.NamesAliasRejection(error);
                     if (namesAliasRejection)
-                        typer.Target(reject.Error);
-                    if (RejectionForms.ResolveNamed(reject.Error) is not null)
-                        for (AstNode? head = reject.Error; head is not null; head = (head as CallExpr)?.Target)
+                        typer.Target(error);
+                    if (RejectionForms.ResolveNamed(error) is not null)
+                        for (SyntaxView? head = error; head is not null; head = (head as CallExpressionSyntax)?.Target)
                             _typed.RecordRejectionHead(head.Location);
-                    var readsValue = reject.Error is IdentifierExpr valueName
-                        && TransitionRejections.IsValue(env.GetValueOrDefault(valueName.Name), valueName.Name)
-                        || ReadsAField(reject.Error, env);
-                    Value(reject.Error, env, readsValue ? null : typer.RejectSlot(reject.Error));
-                    if (namesAliasRejection && _typed.TypeOf(reject.Error) is null)
-                        OpaqueRejectionHead(reject.Error);
+                    var readsValue = error is NameExpressionSyntax { Name: { } valueName }
+                        && TransitionRejections.IsValue(env.GetValueOrDefault(valueName), valueName)
+                        || ReadsAField(error, env);
+                    Value(error, env, readsValue ? null : typer.RejectSlot(error));
+                    if (namesAliasRejection && _typed.TypeOf(error) is null)
+                        OpaqueRejectionHead(error);
                     return;
                 }
-                case EmitStatement emit:
-                    Value(emit.Event, env, null);
+                case EmitStatementSyntax emit:
+                    if (emit.Event is { } ev)
+                        Value(ev, env, null);
                     return;
-                case ExprStatement statement:
-                    Value(statement.Expression, env, expected);
+                case ExpressionStatementSyntax statement:
+                    if (statement.Expression is { } expr)
+                        Value(expr, env, expected);
                     return;
-                case IfStatement conditional:
+                case IfStatementSyntax conditional:
                 {
-                    Value(conditional.Condition, env, Condition(conditional.Condition, "an `if` condition"));
-                    var then = env;
-                    Statement(conditional.ThenBlock, ref then, null);
-                    if (conditional.ElseBlock is not null)
+                    if (conditional.Condition is { } cond)
+                        Value(cond, env, Condition(cond, "an `if` condition"));
+                    if (conditional.ThenBlock is { } thenBlock)
+                    {
+                        var then = env;
+                        Statement(thenBlock, ref then, null);
+                    }
+                    if (conditional.ElseBlock is { } elseBlock)
                     {
                         var otherwise = env;
-                        Statement(conditional.ElseBlock, ref otherwise, null);
+                        Statement(elseBlock, ref otherwise, null);
+                    }
+                    else if (conditional.ElseIf is { } elseIf)
+                    {
+                        var otherwise = env;
+                        Statement(elseIf, ref otherwise, null);
                     }
                     return;
                 }
@@ -2614,17 +2743,21 @@ internal sealed partial class HirTyping
             }
         }
 
-        private BoundType? Value(AstNode node, ImmutableDictionary<string, Symbol> env, BoundType? expected,
+        private BoundType? Value(SyntaxView node, ImmutableDictionary<string, Symbol> env, BoundType? expected,
             BoundType? constructedAlias = null, bool receiver = false)
         {
-            if (node is Block or LetStatement or ReturnStatement or RejectStatement or EmitStatement
-                or IfStatement or ExprStatement)
+            if (node is ParenthesizedExpressionSyntax { Expression: { } innerExpr })
+                return Value(innerExpr, env, expected, constructedAlias, receiver);
+            if (node is ParenthesizedPatternSyntax { Pattern: { } innerPat })
+                return Value(innerPat, env, expected, constructedAlias, receiver);
+            if (node is BlockSyntax or LetStatementSyntax or ReturnStatementSyntax or RejectStatementSyntax
+                or EmitStatementSyntax or IfStatementSyntax or ExpressionStatementSyntax)
             {
                 var inner = env;
                 Statement(node, ref inner, expected);
-                return node is Block { TrailingExpr: { } trailing } ? _typed.TypeOf(trailing) : null;
+                return node is BlockSyntax { TrailingExpr: { } trailing } ? _typed.TypeOf(trailing) : null;
             }
-            if (node is BinaryExpr { Left: BinaryExpr, Operator: not ("==" or "!=") } binaryChain
+            if (node is BinaryExpressionSyntax { Left: BinaryExpressionSyntax, Operator: not ("==" or "!=") } binaryChain
                 && !typer._opaqueRejections.Contains(binaryChain)
                 && !typer._expectedRejections.Contains(binaryChain))
                 return WalkLeftBinaryChain(binaryChain, env, expected, constructedAlias, receiver);
@@ -2647,14 +2780,15 @@ internal sealed partial class HirTyping
                 _typed.ForgetMisfit(node);
             }
             // A branch walked again at a slot no longer joins its results.
-            if (node is IfExpr or MatchExpr or TableExpr)
+            if (node is IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax)
                 _typed.ForgetJoin(node);
             if (typer._rowSlots.Contains(node))
                 foreach (var part in node switch
                          {
-                             SomeExpr some => [some.Value],
-                             ListExpr list => list.Elements,
-                             _ => (IEnumerable<AstNode>)[],
+                             SomeExpressionSyntax { Value: { } val } => [val],
+                             ListExpressionSyntax list => list.Elements,
+                             VerifyFactSequenceSyntax seq => seq.Elements,
+                             _ => (IEnumerable<SyntaxView>)[],
                          })
                     typer._rowSlots.Add(part);
             if (typer._opaqueRejections.Contains(node) && !ReadsAField(node, env)
@@ -2669,31 +2803,31 @@ internal sealed partial class HirTyping
             var outer = _current;
             _current = sites.Find(node) ?? _current;
             if (expected is not null) _expectedAt[node] = expected;
-            if (node is ListExpr) _typed.RecordListSlot(node, expected is not null);
+            if (node is ListExpressionSyntax or ListPatternSyntax or VerifyFactSequenceSyntax) _typed.RecordListSlot(node, expected is not null);
             try
             {
                 var named = true;
                 Symbol.Variant? caseOverMember = null;
-                if (node is ItExpr && SubjectApplications.AppliedFunction(node, rowOwner) is { } applied)
-                    _typed.RecordSymbol(node, new Symbol.Declaration(typer._module.Name, applied.Name));
-                if (node is IdentifierExpr or QualifiedIdentifierExpr)
+                if (node is ItExpressionSyntax && SubjectApplications.AppliedFunction(node, rowOwner) is { Name: { } appliedName })
+                    _typed.RecordSymbol(node, new Symbol.Declaration(typer._module.Name, appliedName));
+                if (node is NameExpressionSyntax or QualifiedNameExpressionSyntax or NamePatternSyntax or CasePatternSyntax)
                 {
                     if (typer.Resolve(node, env, _current, expected) is { } symbol)
                     {
                         _typed.RecordSymbol(node, symbol);
-                        if (node is IdentifierExpr { Name: var read } && symbol is Symbol.Variant readCase
+                        if (node is NameExpressionSyntax { Name: { } read } && symbol is Symbol.Variant readCase
                             && env.TryGetValue(read, out var member) && member is Symbol.Field)
                             caseOverMember = readCase;
-                        if (node is IdentifierExpr { Name: var spelled }
+                        if (node is NameExpressionSyntax { Name: { } spelled }
                             && typer.SubjectMemberReading(spelled, symbol, expected) is { Variant: { } both, Fits: true })
                             Hole(node,
                                 $"`{spelled}` has two readings here: the member `{spelled}` of the result, and the case "
                                 + $"`{both.Owner.Name.Head}.{spelled}`; write `{both.Owner.Name.Head}.{spelled}` for the case",
                                 DiagnosticCodes.SubjectMemberOrVariant);
-                        if (node is QualifiedIdentifierExpr path && symbol is Symbol.Member)
+                        if (node is QualifiedNameExpressionSyntax path && symbol is Symbol.Member)
                         {
                             PathPrefixes(path, env);
-                            if (env.TryGetValue(path.Parts[0], out var head))
+                            if (path.Parts.Count > 0 && env.TryGetValue(path.Parts[0], out var head))
                                 _typed.RecordPathHead(path, head);
                         }
                     }
@@ -2701,9 +2835,9 @@ internal sealed partial class HirTyping
                         named = false;
                 }
                 BoundType? type;
-                if (node is ConstructExpr { Bare: true, Type.Name.Length: 0 } bare)
+                if (node is ConstructExpressionSyntax { Bare: true } bare)
                     type = BareConstruct(bare, env, expected);
-                else if (node is ConstructExpr open && OpenGeneric(open) is { } generic)
+                else if (node is ConstructExpressionSyntax open && OpenGeneric(open) is { } generic)
                 {
                     if (expected is not null && SameDeclaration(generic.Owner, expected)
                         && expected.TypeArguments.Count == generic.Parameters.Count)
@@ -2714,15 +2848,15 @@ internal sealed partial class HirTyping
                     else
                         type = InstantiatedConstruct(open, generic, env, expected);
                 }
-                else if (node is ConstructExpr brace && GenericBraceVariant(brace, expected) is { } braceVariant)
+                else if (node is ConstructExpressionSyntax brace && GenericBraceVariant(brace, expected) is { } braceVariant)
                     type = InstantiatedBraceVariant(brace, braceVariant, env, expected);
-                else if (node is ConstructExpr map && OpenMap(map))
+                else if (node is ConstructExpressionSyntax map && OpenMap(map))
                     type = InferredMap(map, env, expected);
                 else
                 {
                     if (_inherited.Contains(node) && _typed.RecordedTypeOf(node) is { } earlier && MentionsAParameter(earlier))
                         _typed.ForgetTransient(node);
-                    type = node is ConstructExpr ? Synthesize(node, expected) : null;
+                    type = node is ConstructExpressionSyntax ? Synthesize(node, expected) : null;
                     Children(node, env, type, expected);
                     if (branching
                         && (conditionSlot ?? (receiver ? expected : null)) is { } resultSlot
@@ -2735,11 +2869,11 @@ internal sealed partial class HirTyping
                     // A member spelled like a case the slot takes reads as that case, not as the member.
                     if (caseOverMember is not null)
                         type = _analysis.Relocate(caseOverMember.Owner, node.Location);
-                    if (type is null && node is QualifiedIdentifierExpr guardedPath
+                    if (type is null && node is QualifiedNameExpressionSyntax guardedPath
                         && typer.ReadsThroughAGuard(guardedPath)
                         && _typed.SymbolOf(guardedPath) is Symbol.Member guardedMember)
                         type = SymbolType(guardedMember, node);
-                    if (node is CallExpr call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
+                    if (node is CallExpressionSyntax call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
                         RecheckPayload(call, inferred, type, env);
                 }
                 return FinishValue(node, env, expected, constructedAlias, receiver, conditionSlot, type, named, branching);
@@ -2752,19 +2886,19 @@ internal sealed partial class HirTyping
 
         // Flatten left-associative binary spines iteratively so deep sums do not exhaust the Windows Debug stack (#1619).
         private BoundType? WalkLeftBinaryChain(
-            BinaryExpr root, ImmutableDictionary<string, Symbol> env, BoundType? expected,
+            BinaryExpressionSyntax root, ImmutableDictionary<string, Symbol> env, BoundType? expected,
             BoundType? constructedAlias, bool receiver)
         {
             var savedRootOuter = _current;
-            var frames = new Stack<(BinaryExpr Node, BoundType? Expected, BoundType? ConstructedAlias, bool Receiver,
+            var frames = new Stack<(BinaryExpressionSyntax Node, BoundType? Expected, BoundType? ConstructedAlias, bool Receiver,
                 BoundType? ConditionSlot, BoundSite? Outer, bool Logical, bool Comparison, bool RightTakes)>();
             try
             {
-                AstNode current = root;
+                SyntaxView current = root;
                 var curExpected = expected;
                 var curConstructedAlias = constructedAlias;
                 var curReceiver = receiver;
-                while (current is BinaryExpr bin && bin.Left is BinaryExpr
+                while (current is BinaryExpressionSyntax { Left: BinaryExpressionSyntax leftBin, Right: { } rightExpr } bin
                        && bin.Operator is not ("==" or "!=")
                        && !typer._opaqueRejections.Contains(bin)
                        && !typer._expectedRejections.Contains(bin))
@@ -2787,24 +2921,24 @@ internal sealed partial class HirTyping
                     if (_inherited.Contains(bin) && _typed.RecordedTypeOf(bin) is { } earlier && MentionsAParameter(earlier))
                         _typed.ForgetTransient(bin);
 
-                    typer._rowSlots.Add(bin.Left);
-                    typer._rowSlots.Add(bin.Right);
-                    typer._wantsPayload.Add(bin.Left);
-                    typer._wantsPayload.Add(bin.Right);
-                    _typed.RecordOperand(bin.Left);
-                    _typed.RecordOperand(bin.Right);
+                    typer._rowSlots.Add(leftBin);
+                    typer._rowSlots.Add(rightExpr);
+                    typer._wantsPayload.Add(leftBin);
+                    typer._wantsPayload.Add(rightExpr);
+                    _typed.RecordOperand(leftBin);
+                    _typed.RecordOperand(rightExpr);
 
                     var logical = bin.Operator is "&&" or "||";
                     var comparison = !logical && bin.Operator is "<" or "<=" or ">" or ">=";
                     if (comparison)
-                        KeepsOptionBeside(bin.Left, bin.Right);
-                    var rightTakes = !logical && (HoleShaped(bin.Right)
-                        || comparison && LiteralShaped(bin.Right) && LiteralShapes.AsNumericLiteral(bin.Right) is null
-                            && !WholeNumberConstants.TryLiteral(bin.Right, out _));
+                        KeepsOptionBeside(leftBin, rightExpr);
+                    var rightTakes = !logical && (HoleShaped(rightExpr)
+                        || comparison && LiteralShaped(rightExpr) && NumericLiteralKind(rightExpr) is null
+                            && !WholeNumberConstants.TryLiteral(rightExpr, out _));
 
                     frames.Push((bin, curExpected, curConstructedAlias, curReceiver, conditionSlot, outer, logical, comparison, rightTakes));
-                    current = bin.Left;
-                    curExpected = logical ? Condition(bin.Left, $"an operand of `{bin.Operator}`") : null;
+                    current = leftBin;
+                    curExpected = logical ? Condition(leftBin, $"an operand of `{bin.Operator}`") : null;
                     curConstructedAlias = null;
                     curReceiver = false;
                 }
@@ -2813,12 +2947,13 @@ internal sealed partial class HirTyping
                 while (frames.Count > 0)
                 {
                     var (bin, bExpected, bConstructedAlias, bReceiver, bConditionSlot, bOuter, logical, comparison, rightTakes) = frames.Pop();
+                    var rightExpr = bin.Right!;
                     var rightExpected = logical
-                        ? Condition(bin.Right, $"an operand of `{bin.Operator}`")
+                        ? Condition(rightExpr, $"an operand of `{bin.Operator}`")
                         : rightTakes ? left : null;
-                    Value(bin.Right, env, rightExpected);
-                    if (comparison && SubjectPathOf(bin.Left, env) is { } path
-                        && string.Equals(path, SubjectPathOf(bin.Right, env), StringComparison.Ordinal))
+                    Value(rightExpr, env, rightExpected);
+                    if (comparison && bin.Left is { } leftExpr && SubjectPathOf(leftExpr, env) is { } path
+                        && string.Equals(path, SubjectPathOf(rightExpr, env), StringComparison.Ordinal))
                         Hole(bin,
                             $"`{bin.Operator}` compares the member `{path}` of the result with itself, so the row "
                             + "holds or fails whatever the result is; compare it with a value",
@@ -2836,7 +2971,7 @@ internal sealed partial class HirTyping
         }
 
         private BoundType? FinishValue(
-            AstNode node, ImmutableDictionary<string, Symbol> env, BoundType? expected,
+            SyntaxView node, ImmutableDictionary<string, Symbol> env, BoundType? expected,
             BoundType? constructedAlias, bool receiver, BoundType? conditionSlot,
             BoundType? type, bool named, bool branching)
         {
@@ -2861,19 +2996,22 @@ internal sealed partial class HirTyping
                      && (_inherited.Contains(node) || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
                      && RefuseInheritedEvidence(node))
                 type = null;
-            if (type is not null && expected is null && node is SomeExpr or ListExpr && HoldsAnOwnJoinRefusal(node))
+            if (type is not null && expected is null && node is SomeExpressionSyntax or ListExpressionSyntax or VerifyFactSequenceSyntax && HoldsAnOwnJoinRefusal(node))
                 type = null;
             if (node switch
                 {
-                    ListExpr list => list.Elements,
-                    ConstructExpr entries when OpenMap(entries) => entries.Assignments.Select(entry => entry.Value).ToList(),
+                    ListExpressionSyntax list => list.Elements,
+                    VerifyFactSequenceSyntax seq => seq.Elements,
+                    ConstructExpressionSyntax entries when OpenMap(entries) =>
+                        entries.Assignments.Select(entry => entry.Value).OfType<SyntaxView>().ToList(),
                     _ => null,
                 } is { } elements && elements.Any(element => _typed.HasSiblingRefusalBelow(element, _analysis)))
                 UnpinnedNotesWithin(elements);
-            if (expected is not null && _typed.LetReadBy(node) is { } pinnedMap && _ownJoinRefusals.Contains(pinnedMap.Value))
+            if (expected is not null && _typed.LetReadBy(node) is { Value: { } pinnedMapVal } pinnedMap
+                && _ownJoinRefusals.Contains(pinnedMapVal))
                 type = _typed.TypeOf(pinnedMap);
-            if (_typed.LetReadBy(node) is { } binding && _typed.TypeOf(binding) is null
-                && _typed.HasSiblingRefusalBelow(binding.Value, _analysis))
+            if (_typed.LetReadBy(node) is { Value: { } bindingVal } binding && _typed.TypeOf(binding) is null
+                && _typed.HasSiblingRefusalBelow(bindingVal, _analysis))
                 type = null;
             type = OptionSource(node, type);
             var payload = Narrowed(node, type, expected);
@@ -2885,7 +3023,7 @@ internal sealed partial class HirTyping
             }
             var foreign = type is not null && ForeignBareVariant(node, expected);
             if (foreign) type = null;
-            if (node is QualifiedIdentifierExpr casePath && _typed.SymbolOf(casePath) is Symbol.Member
+            if (node is QualifiedNameExpressionSyntax casePath && _typed.SymbolOf(casePath) is Symbol.Member
                 && !ValueHead(casePath.Parts, env, _current)
                 && !typer._rejectionTargets.Contains(node) && !typer._expectedRejections.Contains(node)
                 && !typer._opaqueRejections.Contains(node)
@@ -2898,7 +3036,7 @@ internal sealed partial class HirTyping
             }
             if (Untyped(node, type))
             {
-                _untyped.Add(node);
+                _untyped.Add(node.Node);
                 type = null;
             }
             if (receiver && type is not null && expected is not null)
@@ -2914,7 +3052,7 @@ internal sealed partial class HirTyping
                     }
                 }
                 else if (_typed.ResultsAt(node, expected, _analysis, expandListBuilders: true).Any(result =>
-                             !ReferenceEquals(result.Node, node) && !FitsSlot(result.Type, result.Slot)))
+                             !result.Node.Equals(node) && !FitsSlot(result.Type, result.Slot)))
                     type = null;
             }
             _typed.RecordType(node, type);
@@ -2925,13 +3063,13 @@ internal sealed partial class HirTyping
             if (!named)
                 Hole(node, typer._rejectionTargets.Contains(node) || typer.UnboundHeadArgument(node)
                     ? null
-                    : $"`{TrulicExpressionFormatter.Format(node)}` names nothing here");
+                    : $"`{SyntaxSpelling.Spell(node)}` names nothing here");
             else if ((type is null || _mapJoins.Contains(node)) && _unpinnedVariants.TryGetValue(node, out var unpinned))
             {
                 if (!typer._unpinnedRowValues.Contains(node))
                     Hole(node, typer._rejectionTargets.Contains(node) && !typer._unclosedHeads.Contains(node)
-                        || typer._unpinnedRowValues.Contains(typer._root!) || _followers.Contains(node)
-                        || _untyped.Contains(node) ? null : unpinned);
+                        || typer._unpinnedRowValues.Contains(typer._root!) || _followers.Contains(node.Node)
+                        || _untyped.Contains(node.Node) ? null : unpinned);
             }
             // A refused path's value has its slot as context only (BuildSlot).
             else if (typer._pathValues.Contains(node) && type is not null)
@@ -2959,22 +3097,22 @@ internal sealed partial class HirTyping
                 SlotHole(node, (DiagnosticCodes.ScalarSlotTypeMismatch, containerMisfit));
             else if (type is null)
             {
-                if (foreign || _twoReadings.Contains(node) || _untyped.Contains(node) || Follows(node) && !_ownJoinRefusals.Contains(node) || typer._rejectionTargets.Contains(node)
+                if (foreign || _twoReadings.Contains(node) || _untyped.Contains(node.Node) || Follows(node) && !_ownJoinRefusals.Contains(node) || typer._rejectionTargets.Contains(node)
                     || typer._undefinedSlots.Contains(node) || ReadsAnUnimportedField(node)
                     || typer.UntypedBindingUse(node) || ReadsAnOldSpelling(node))
                     Hole(node, null);
                 else if (NamesAType(node))
-                    Hole(node, $"`{TrulicExpressionFormatter.Format(node)}` names a type, not a value");
-                else if (node is IfExpr)
+                    Hole(node, $"`{SyntaxSpelling.Spell(node)}` names a type, not a value");
+                else if (node is IfExpressionSyntax)
                     Hole(node, "the branches of this `if` share no type", branchJoin: true);
-                else if (node is MatchExpr)
+                else if (node is MatchExpressionSyntax)
                     Hole(node, "the arms of this `match` share no type", branchJoin: true);
-                else if (node is TableExpr)
+                else if (node is TableExpressionSyntax)
                     Hole(node, "the rows of this `table` share no type", branchJoin: true);
                 else
-                    Hole(node, $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here"
-                        + (expected is null && node is ConstructExpr { Type.TypeArgs.Count: 0 } brace
-                            && !brace.Type.Name.Contains('.') ? HiddenCaseOwnerHint(brace) : null));
+                    Hole(node, $"the type of `{SyntaxSpelling.Spell(node)}` cannot be inferred here"
+                        + (expected is null && node is ConstructExpressionSyntax { Type: { TypeArgs.Count: 0, Name: { } braceName } } brace
+                            && braceName.IndexOf('.') < 0 ? HiddenCaseOwnerHint(brace) : null));
             }
             if (expected is not null && type is not null
                 && ConversionLattice.Between(type, expected, _analysis) is { } conversion)
@@ -2986,16 +3124,20 @@ internal sealed partial class HirTyping
                     _typed.RecordMisfit(node, expected);
             }
             if (typer._conditions.TryGetValue(node, out var clause)) BooleanCondition(node, type, clause);
-            if (node is BinaryExpr binary)
-                OperandReads(binary);
+            if (node is BinaryExpressionSyntax { Operator: { } binOp, Left: { } binLeft, Right: { } binRight })
+                OperandReads(binOp, binLeft, binRight);
+            else if (node is BinaryPatternSyntax { Operator: { } patOp, Left: { } patLeft, Right: { } patRight })
+                OperandReads(patOp, patLeft, patRight);
+            else if (node is FieldComparisonExpectationSyntax { Operator: { } cmpOp, Right: { } cmpRight } cmp)
+                OperandRead(cmpOp, cmpRight, EnclosingFieldType(cmp));
             if (typer._equalityComparisons.Contains(node) && Results([node], node) is not null)
                 RetractDeclarationHolesHeldBy(node);
             return type;
         }
 
-        private HashSet<AstNode>? _conditionResults;
+        private HashSet<SyntaxView>? _conditionResults;
 
-        private BoundType? ConditionResultSlot(AstNode node, bool branching, BoundType? expected)
+        private BoundType? ConditionResultSlot(SyntaxView node, bool branching, BoundType? expected)
         {
             if (expected?.Identity is not BoundTypeIdentity.BuiltIn { Name: "Boolean" })
                 return null;
@@ -3009,16 +3151,16 @@ internal sealed partial class HirTyping
             return null;
         }
 
-        private void MarkConditionResults(AstNode node)
+        private void MarkConditionResults(SyntaxView node)
         {
-            if (!(_conditionResults ??= new(ByReference.Instance)).Add(node)
+            if (!(_conditionResults ??= []).Add(node)
                 || ResultFlow.ResultChildren(node) is not { } results)
                 return;
             foreach (var result in results)
                 MarkConditionResults(result);
         }
 
-        private bool ResultsFitSlot(AstNode branch, BoundType slot, bool receiver)
+        private bool ResultsFitSlot(SyntaxView branch, BoundType slot, bool receiver)
         {
             foreach (var leaf in ResultFlow.Leaves(branch))
                 if (!FitsSlot(_typed.TypeOf(leaf), slot) && !(receiver && ReceiverListFitsSlot(leaf, slot)))
@@ -3026,7 +3168,7 @@ internal sealed partial class HirTyping
             return true;
         }
 
-        private bool ReceiverListFitsSlot(AstNode node, BoundType slot) =>
+        private bool ReceiverListFitsSlot(SyntaxView node, BoundType slot) =>
             slot.Identity is BoundTypeIdentity.BuiltIn { Name: "List" }
             && ListBuilders.Leaves(node).Any()
             && _typed.ResultsAt(node, slot, _analysis, expandListBuilders: true)
@@ -3034,31 +3176,35 @@ internal sealed partial class HirTyping
 
         private bool FitsSlot(BoundType? type, BoundType slot) =>
             type is not null && ConversionLattice.Between(type, slot, _analysis) is not null;
-        private void KeepsOptionBeside(AstNode left, AstNode right)
+
+        private void KeepsOptionBeside(SyntaxView left, SyntaxView right)
         {
             foreach (var (read, other) in new[] { (left, right), (right, left) })
             {
-                if (!typer._present.Contains(read)) continue;
-                if (other is NoneExpr or LiteralExpr { Kind: LiteralKind.None } or SomeExpr
-                    || !typer._present.Contains(other)
+                if (!typer._present.Contains(read.Node)) continue;
+                if (other is NoneExpressionSyntax or NonePatternSyntax
+                        or LiteralExpressionSyntax { LiteralKind: LiteralKind.None }
+                        or LiteralPatternSyntax { LiteralKind: LiteralKind.None }
+                        or SomeExpressionSyntax or SomePatternSyntax
+                    || !typer._present.Contains(other.Node)
                        && Peek(other) is { } otherType && OwnOptionPayload(otherType) is not null)
                     typer._keepsOption.Add(read);
             }
         }
 
-        private static IEnumerable<AstNode> WithinReceiver(AstNode node) =>
-            AstWalk.Children(node).SelectMany(WithinReceiver).Prepend(node);
+        private static IEnumerable<SyntaxView> WithinReceiver(SyntaxView node) =>
+            SyntaxWalk.Children(node).SelectMany(WithinReceiver).Prepend(node);
 
-        private BoundType? Peek(AstNode node) =>
+        private BoundType? Peek(SyntaxView node) =>
             _current is { } site
                 ? typer.Reader.Synthesize(node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
                 : null;
 
-        private BoundType? Narrowed(AstNode node, BoundType? type, BoundType? expected)
+        private BoundType? Narrowed(SyntaxView node, BoundType? type, BoundType? expected)
         {
-            if (node is not (IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr)
+            if (node is not (NameExpressionSyntax or QualifiedNameExpressionSyntax or MemberAccessExpressionSyntax)
                 || type is null
-                || !typer._present.Contains(node)
+                || !typer._present.Contains(node.Node)
                 || typer._keepsOption.Contains(node)
                 || OwnOptionPayload(type) is not { } payload)
                 return null;
@@ -3068,7 +3214,7 @@ internal sealed partial class HirTyping
             return wanted ? _analysis.Relocate(payload, node.Location) : null;
         }
 
-        private BoundType? OptionSource(AstNode node, BoundType? type) =>
+        private BoundType? OptionSource(SyntaxView node, BoundType? type) =>
             type is not null && OwnOptionPayload(type) is null
                 && typer._narrowedFrom.TryGetValue(node, out var source) ? source : type;
 
@@ -3078,45 +3224,48 @@ internal sealed partial class HirTyping
                 ? payload
                 : null;
 
-        private void OperandReads(BinaryExpr binary)
+        private void OperandReads(string op, SyntaxView left, SyntaxView right)
         {
-            if (binary.Operator is "==" or "!=" or "&&" or "||") return;
-            var ordering = binary.Operator is "<" or "<=" or ">" or ">=";
-            foreach (var (operand, other) in new[] { (binary.Left, binary.Right), (binary.Right, binary.Left) })
-            {
-                if (_typed.TypeOf(operand) is not { } type
-                    || _typed.SlotAt(operand) is not null
-                    || _analysis.ResolveBaseType(type) is not
-                        { AliasHops: > 0, Base: { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 } scalar })
-                    continue;
-                if (ordering && _typed.TypeOf(other) is { } otherType && ModuleAnalysis.SameType(type, otherType))
-                    continue;
-                if (ConversionLattice.Between(type, scalar, _analysis) is { } read)
-                    _typed.RecordConversion(operand, read, scalar);
-            }
+            if (op is "==" or "!=" or "&&" or "||") return;
+            OperandRead(op, left, _typed.TypeOf(right));
+            OperandRead(op, right, _typed.TypeOf(left));
+        }
+
+        private void OperandRead(string op, SyntaxView operand, BoundType? otherType)
+        {
+            if (op is "==" or "!=" or "&&" or "||") return;
+            var ordering = op is "<" or "<=" or ">" or ">=";
+            if (_typed.TypeOf(operand) is not { } type
+                || _typed.SlotAt(operand) is not null
+                || _analysis.ResolveBaseType(type) is not
+                    { AliasHops: > 0, Base: { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 } scalar })
+                return;
+            if (ordering && otherType is not null && ModuleAnalysis.SameType(type, otherType))
+                return;
+            if (ConversionLattice.Between(type, scalar, _analysis) is { } read)
+                _typed.RecordConversion(operand, read, scalar);
         }
 
         private (string Module, string Name, IReadOnlyList<string> Parameters, BoundType Owner)? OpenGeneric(
-            ConstructExpr construct)
+            ConstructExpressionSyntax construct)
         {
-            if (construct.Type.TypeArgs.Count > 0
+            if (construct.Type is not { TypeArgs.Count: 0 } type
                 || construct.Assignments.Count > 0 && construct.Assignments[0].IsMapEntry
-                || _analysis.ConstructType(construct.Type) is not { } owner
+                || _analysis.ConstructType(type) is not { } owner
                 || _analysis.DeclarationOf(owner) is not { Arity: > 0 } declaration)
             {
                 return null;
             }
             return declaration.Declaration switch
             {
-                ShapeDecl shape => (declaration.Module.Name, shape.Name, shape.TypeParams, owner),
-                EntityDecl entity => (declaration.Module.Name, entity.Name, entity.TypeParams, owner),
+                RecordDeclarationSyntax { Name: { } name } record => (declaration.Module.Name, name, record.TypeParams, owner),
                 _ => null,
             };
         }
 
-        private BoundType? BareConstruct(ConstructExpr construct, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        private BoundType? BareConstruct(ConstructExpressionSyntax construct, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
-            if (expected is not null && _analysis.DeclarationOf(expected) is { Declaration: ShapeDecl or EntityDecl })
+            if (expected is not null && _analysis.DeclarationOf(expected) is { Declaration: RecordDeclarationSyntax })
             {
                 var built = _analysis.Relocate(expected, construct.Location);
                 Children(construct, env, built, expected);
@@ -3125,14 +3274,14 @@ internal sealed partial class HirTyping
             Children(construct, env, null, expected);
             var written = construct.Assignments.Where(assignment => assignment.Path.Count > 0)
                 .Select(assignment => assignment.Path[0]).Distinct(StringComparer.Ordinal).ToList();
-            if (expected is not null && _analysis.DeclarationOf(expected) is { Declaration: UnionDecl union }
+            if (expected is not null && _analysis.DeclarationOf(expected) is { Declaration: UnionDeclarationSyntax { Name: { } unionName } }
                 && _analysis.VariantDomainOf(expected, typer.InjectionScope) is { } domain)
             {
                 var cases = domain.EffectiveVariants
                     .Where(variant => written.All(field => variant.Fields.Any(declared => declared.Name == field)))
                     .Select(variant => variant.Name).ToList();
                 _unpinnedVariants[construct] =
-                    $"`{{ … }}` at a slot of the union `{union.Name}` must name its case: write "
+                    $"`{{ … }}` at a slot of the union `{unionName}` must name its case: write "
                     + (cases.Count == 1 ? $"`{cases[0]} {{ … }}`" : "the case before the brace, `Case { … }`");
                 return null;
             }
@@ -3147,13 +3296,13 @@ internal sealed partial class HirTyping
         }
 
         private BoundType? InstantiatedConstruct(
-            ConstructExpr construct,
+            ConstructExpressionSyntax construct,
             (string Module, string Name, IReadOnlyList<string> Parameters, BoundType Owner) generic,
             ImmutableDictionary<string, Symbol> env,
             BoundType? expected)
         {
             var start = _holes.Count;
-            var fields = _analysis.ConstructFields(construct.Type);
+            var fields = construct.Type is { } constructType ? _analysis.ConstructFields(constructType) : null;
             foreach (var value in ParameterisedFields(construct.Assignments, fields)) { Inherit(value); _givenByPeers.Add(value); }
             Children(construct, env, null, expected);
             var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
@@ -3162,11 +3311,11 @@ internal sealed partial class HirTyping
                 && fields?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field ? _analysis.BindType(field.Type) : null);
             foreach (var assignment in construct.Assignments)
             {
-                if (assignment.Path.Count == 1
+                if (assignment.Path.Count == 1 && assignment.Value is { } val
                     && fields?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
                     && _analysis.BindType(field.Type) is { } fieldType
-                    && FieldEvidence(assignment.Value, fieldType, asControl, shape: true) is { } value
-                    && !BindEvidence(fieldType, value, generic.Module, generic.Name, bindings, assignment.Value))
+                    && FieldEvidence(val, fieldType, asControl, shape: true) is { } value
+                    && !BindEvidence(fieldType, value, generic.Module, generic.Name, bindings, val))
                     refused = true;
             }
             if (refused)
@@ -3175,29 +3324,28 @@ internal sealed partial class HirTyping
                 var partial = AgreeingInstance(generic.Owner, generic.Module, generic.Name, generic.Parameters, bindings);
                 _typed.RecordRefusedInstance(construct, partial,
                     _analysis.Relocate(FirstEvidenceInstance(partial, generic.Parameters, bindings), construct.Location));
-                bool Agrees(FieldAssignment assignment) => assignment.Path.Count == 1
+                bool Agrees(FieldAssignmentSyntax assignment) => assignment.Path.Count == 1
                     && fields?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
                     && _analysis.BindType(field.Type) is { } declared && MentionsTypeParameter(declared)
                     && _analysis.MemberTypeOf(partial, assignment.Path[0]) is { } slot && !MentionsTypeParameter(slot);
                 RefusedConstructions[construct] = [.. ParameterisedFields(construct.Assignments.Where(assignment => !Agrees(assignment)), fields)];
-                RetractHolesWithin(start, construct.Assignments.Where(Agrees).Select(assignment => assignment.Value).ToList());
+                RetractHolesWithin(start, construct.Assignments.Where(Agrees).Select(assignment => assignment.Value).OfType<SyntaxView>().ToList());
                 Construct(construct, env, partial, Agrees);
                 return null;
             }
-            var siblingRefusal = construct.Assignments.Any(assignment => _typed.HasSiblingRefusalBelow(assignment.Value, _analysis));
+            var siblingRefusal = construct.Assignments.Any(assignment => assignment.Value is not null
+                && _typed.HasSiblingRefusalBelow(assignment.Value, _analysis));
             foreach (var parameter in bindings.Where(binding => siblingRefusal ? MentionsAParameter(binding.Value[0]) : UnfinishedWithin(binding.Value[0]))
                          .Select(binding => binding.Key).ToList())
                 bindings.Remove(parameter);
-            var declaredFields = _analysis.DeclarationOf(generic.Owner)?.Declaration switch
-            {
-                ShapeDecl shape => shape.Fields,
-                EntityDecl entity => entity.Fields,
-                _ => null,
-            };
+            var declaredFields = _analysis.DeclarationOf(generic.Owner)?.Declaration is RecordDeclarationSyntax record
+                ? record.Fields
+                : null;
+            var typeName = construct.Type?.Name ?? generic.Name;
             string Unpinned() =>
                 $"cannot infer {string.Join(" and ", Unfollowed(construct, declaredFields, [.. generic.Parameters.Where(parameter => !bindings.ContainsKey(parameter))]).Select(parameter => $"`{parameter}`"))} of `{generic.Name}` "
-                + $"for `{construct.Type.Name} {{ … }}`: nothing here pins it. "
-                + $"Write `{construct.Type.Name}<{string.Join(", ", generic.Parameters.Select(_ => "…"))}> {{ … }}`, "
+                + $"for `{typeName} {{ … }}`: nothing here pins it. "
+                + $"Write `{typeName}<{string.Join(", ", generic.Parameters.Select(_ => "…"))}> {{ … }}`, "
                 + "or use the value where a slot states its type";
             if (!generic.Parameters.All(bindings.ContainsKey) && siblingRefusal)
             {
@@ -3207,11 +3355,11 @@ internal sealed partial class HirTyping
                 return null;
             }
             var besideJoins = !generic.Parameters.All(bindings.ContainsKey)
-                && construct.Assignments.Any(assignment => JoinFailsBelow(assignment.Value));
+                && construct.Assignments.Any(assignment => assignment.Value is not null && JoinFailsBelow(assignment.Value));
             for (var i = _holes.Count - 1; i >= start; i--)
             {
                 if (besideJoins && _slotRefusals.Contains(_holes[i].Node)) continue;
-                _followers.Add(_holes[i].Node);
+                _followers.Add(_holes[i].Node.Node);
                 Retract(i, i + 1);
             }
             if (generic.Parameters.All(bindings.ContainsKey))
@@ -3227,11 +3375,11 @@ internal sealed partial class HirTyping
             return null;
         }
 
-        internal static bool OpenMap(ConstructExpr construct) =>
+        internal static bool OpenMap(ConstructExpressionSyntax construct) =>
             construct.Type is { Name: "Map", TypeArgs.Count: 0 }
             && construct.Assignments.All(assignment => assignment.IsMapEntry);
 
-        private BoundType? InferredMap(ConstructExpr map, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        private BoundType? InferredMap(ConstructExpressionSyntax map, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
             if (expected is not null
                 && _analysis.ResolveBaseType(expected)?.Base is
@@ -3250,8 +3398,8 @@ internal sealed partial class HirTyping
                     + "Write `Map<…, …> { }`, " + Remedy;
                 return null;
             }
-            var keys = map.Assignments.Select(assignment => (AstNode)assignment.Key!).ToList();
-            var values = map.Assignments.Select(assignment => assignment.Value).ToList();
+            var keys = map.Assignments.Select(assignment => assignment.Key).OfType<SyntaxView>().ToList();
+            var values = map.Assignments.Select(assignment => assignment.Value).OfType<SyntaxView>().ToList();
             var typeOf = JoinTypeOf(keys.Concat(values));
             BoundType? OwnType() =>
                 keys.Concat(values).All(part => _typed.TypeOf(part) is not null)
@@ -3286,41 +3434,62 @@ internal sealed partial class HirTyping
             return instance;
         }
 
-        private List<string> Unfollowed(ConstructExpr construct, IReadOnlyList<FieldDecl>? declared, List<string> missing)
+        private List<string> Unfollowed(ConstructExpressionSyntax construct, IReadOnlyList<FieldDeclarationSyntax>? declared, List<string> missing)
         {
             var rest = missing.Where(parameter => !construct.Assignments.Any(assignment => assignment.Path.Count == 1
-                && (_untyped.Contains(assignment.Value)
-                    || assignment.Value is IdentifierExpr && _typed.SymbolOf(assignment.Value) is Symbol.Let { Statement: var holder }
+                && assignment.Value is { } val
+                && (_untyped.Contains(val.Node)
+                    || val is NameExpressionSyntax && _typed.SymbolOf(val) is Symbol.Let { Statement: var holder }
+                       && _unpinnedHolders.Contains(holder))
+                && declared?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { Type: { } fieldType }
+                && Names(fieldType, parameter))).ToList();
+            if (rest.Count > 0) return rest;
+            _untyped.Add(construct.Node);
+            return missing;
+        }
+
+        private List<string> Unfollowed(ConstructExpressionSyntax construct, IReadOnlyList<VariantField>? declared, List<string> missing)
+        {
+            var rest = missing.Where(parameter => !construct.Assignments.Any(assignment => assignment.Path.Count == 1
+                && assignment.Value is { } val
+                && (_untyped.Contains(val.Node)
+                    || val is NameExpressionSyntax && _typed.SymbolOf(val) is Symbol.Let { Statement: var holder }
                        && _unpinnedHolders.Contains(holder))
                 && declared?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
                 && Names(field.Type, parameter))).ToList();
             if (rest.Count > 0) return rest;
-            _untyped.Add(construct);
+            _untyped.Add(construct.Node);
             return missing;
         }
 
-        private static bool Names(TypeRef type, string parameter) =>
+        private static bool Names(TypeReferenceSyntax type, string parameter) =>
             type.Name == parameter || type.TypeArgs.Any(argument => Names(argument, parameter));
+
+        private static bool Names(WrittenType type, string parameter) =>
+            type.Head == parameter || type.Name.Arguments.Any(argument => NamesTypeName(argument, parameter));
+
+        private static bool NamesTypeName(TypeName type, string parameter) =>
+            type.Head == parameter || type.Arguments.Any(argument => NamesTypeName(argument, parameter));
 
         internal static bool MentionsAParameter(BoundType type) =>
             type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(MentionsAParameter);
 
-        private Symbol.Variant? GenericBraceVariant(ConstructExpr construct, BoundType? expected)
+        private Symbol.Variant? GenericBraceVariant(ConstructExpressionSyntax construct, BoundType? expected)
         {
-            if (construct.Type.TypeArgs.Count > 0
+            if (construct.Type is not { TypeArgs.Count: 0, Name: { } name } type
                 || construct.Assignments.Any(assignment => assignment.IsMapEntry)
-                || _analysis.ConstructType(construct.Type) is not null)
+                || _analysis.ConstructType(type) is not null)
                 return null;
-            var variant = construct.Type.Name.Contains('.')
+            var variant = name.IndexOf('.') >= 0
                 ? ConstructedVariant(construct, expected) is { } owner
-                    ? new Symbol.Variant(owner, construct.Type.Name.Split('.')[^1])
+                    ? new Symbol.Variant(owner, name.Split('.')[^1])
                     : null
-                : typer.VariantOf(construct.Type.Name, expected) as Symbol.Variant;
+                : typer.VariantOf(name, expected) as Symbol.Variant;
             return variant is not null && _analysis.GenericUnionOf(variant.Owner) is not null ? variant : null;
         }
 
         private BoundType? InstantiatedBraceVariant(
-            ConstructExpr construct, Symbol.Variant variant, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+            ConstructExpressionSyntax construct, Symbol.Variant variant, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
             var (module, union, parameters) = _analysis.GenericUnionOf(variant.Owner)!.Value;
             var owner = _analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner;
@@ -3339,11 +3508,11 @@ internal sealed partial class HirTyping
                 var refused = false;
                 var asControl = JoinsAsItsControl(construct, start);
                 foreach (var assignment in construct.Assignments)
-                    if (assignment.Path.Count == 1
+                    if (assignment.Path.Count == 1 && assignment.Value is { } val
                         && payload?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
                         && _analysis.BindType(field.Type) is { } fieldType
-                        && FieldEvidence(assignment.Value, fieldType, asControl) is { } value
-                        && !BindEvidence(fieldType, value, module, union, bindings, assignment.Value))
+                        && FieldEvidence(val, fieldType, asControl) is { } value
+                        && !BindEvidence(fieldType, value, module, union, bindings, val))
                         refused = true;
                 if (refused)
                 {
@@ -3351,12 +3520,12 @@ internal sealed partial class HirTyping
                     var partial = AgreeingInstance(owner, module, union, parameters, bindings);
                     _typed.RecordRefusedInstance(construct, partial,
                         _analysis.Relocate(FirstEvidenceInstance(partial, parameters, bindings), construct.Location));
-                    bool Agrees(FieldAssignment assignment) => assignment.Path.Count == 1
+                    bool Agrees(FieldAssignmentSyntax assignment) => assignment.Path.Count == 1
                         && payload?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
                         && _analysis.BindType(field.Type) is { } declared && MentionsTypeParameter(declared)
                         && !MentionsTypeParameter(_analysis.Instantiated(declared, partial));
                     RefusedConstructions[construct] = [.. ParameterisedFields(construct.Assignments.Where(assignment => !Agrees(assignment)), payload)];
-                    RetractHolesWithin(start, construct.Assignments.Where(Agrees).Select(assignment => assignment.Value).ToList());
+                    RetractHolesWithin(start, construct.Assignments.Where(Agrees).Select(assignment => assignment.Value).OfType<SyntaxView>().ToList());
                     BraceVariantFields(construct, variant, env, payload, partial, Agrees);
                     return null;
                 }
@@ -3364,26 +3533,26 @@ internal sealed partial class HirTyping
                     bindings.Remove(parameter);
                 // As for a construction: a field's sibling refusal stands alone.
                 if (!parameters.All(bindings.ContainsKey)
-                    && construct.Assignments.Any(assignment => _typed.HasSiblingRefusalBelow(assignment.Value, _analysis)))
+                    && construct.Assignments.Any(assignment => assignment.Value is not null && _typed.HasSiblingRefusalBelow(assignment.Value, _analysis)))
                 {
                     UnpinnedNotesFollow(start);
                     UnpinnedAsItsControl(construct, start, asControl, Unpinned);
-                    _typed.RecordType(construct.Type, null);
+                    if (construct.Type is { } ct) _typed.RecordType(ct, null);
                     return null;
                 }
                 for (var i = start; i < _holes.Count; i++)
-                    _followers.Add(_holes[i].Node);
+                    _followers.Add(_holes[i].Node.Node);
                 Retract(start, _holes.Count);
                 if (!parameters.All(bindings.ContainsKey))
                 {
                     UninferredConstructions[construct] = [.. ParameterisedFields(construct.Assignments, payload)];
                     _unpinnedVariants[construct] = Unpinned();
-                    _typed.RecordType(construct.Type, null);
+                    if (construct.Type is { } ct) _typed.RecordType(ct, null);
                     return null;
                 }
                 string Unpinned() =>
                     $"cannot infer {string.Join(" and ", Unfollowed(construct, payload, [.. parameters.Where(parameter => !bindings.ContainsKey(parameter))]).Select(parameter => $"`{parameter}`"))} of `{union}` "
-                    + $"for `{construct.Type.Name} {{ … }}`: nothing here pins it. "
+                    + $"for `{construct.Type?.Name} {{ … }}`: nothing here pins it. "
                     + "Use the value where a slot states its type, "
                     + $"such as a `let` written `: {union}<{string.Join(", ", parameters.Select(_ => "…"))}>`";
                 instance = owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter][0])] };
@@ -3394,26 +3563,27 @@ internal sealed partial class HirTyping
         }
 
         private void BraceVariantFields(
-            ConstructExpr construct, Symbol.Variant variant, ImmutableDictionary<string, Symbol> env,
-            IReadOnlyList<FieldDecl>? payload, BoundType? instance,
-            Func<FieldAssignment, bool>? only = null)
+            ConstructExpressionSyntax construct, Symbol.Variant variant, ImmutableDictionary<string, Symbol> env,
+            IReadOnlyList<VariantField>? payload, BoundType? instance,
+            Func<FieldAssignmentSyntax, bool>? only = null)
         {
-            if (only is null) _typed.RecordType(construct.Type, instance);
+            if (only is null && construct.Type is { } ct) _typed.RecordType(ct, instance);
             var variantName = $"{(instance ?? variant.Owner).Name.Head}.{variant.Name}";
             foreach (var assignment in construct.Assignments.Where(only ?? (_ => true)))
             {
+                if (assignment.Value is not { } val) continue;
                 var field = assignment.Path.Count == 1
                     ? payload?.FirstOrDefault(declared => declared.Name == assignment.Path[0])
                     : null;
                 var declared = field is null ? null : _analysis.BindType(field.Type);
                 var slot = instance is null || declared is null ? declared : _analysis.Instantiated(declared, instance);
                 if (slot is not null && MentionsTypeParameter(slot)) slot = null;
-                if (slot is not null) _payloadSlots[assignment.Value] = $"payload field '{field!.Name}' of variant '{variantName}'";
-                Value(assignment.Value, env, slot);
+                if (slot is not null) _payloadSlots[val] = $"payload field '{field!.Name}' of variant '{variantName}'";
+                Value(val, env, slot);
             }
         }
 
-        private void RecheckPayload(CallExpr call, Symbol.Variant variant, BoundType instance, ImmutableDictionary<string, Symbol> env)
+        private void RecheckPayload(CallExpressionSyntax call, Symbol.Variant variant, BoundType instance, ImmutableDictionary<string, Symbol> env)
         {
             if (instance.TypeArguments.Count == 0
                 || _analysis.VariantDomainOf(instance, typer.InjectionScope)?.PayloadOf(variant.Name) is not { } payload)
@@ -3446,17 +3616,17 @@ internal sealed partial class HirTyping
             }
         }
 
-        private Symbol.Variant? GenericVariant(AstNode node) =>
+        private Symbol.Variant? GenericVariant(SyntaxView node) =>
             (node switch
             {
-                IdentifierExpr or QualifiedIdentifierExpr => _typed.SymbolOf(node),
-                CallExpr { Target: (IdentifierExpr or QualifiedIdentifierExpr) and var target } => _typed.SymbolOf(target),
+                NameExpressionSyntax or QualifiedNameExpressionSyntax => _typed.SymbolOf(node),
+                CallExpressionSyntax { Target: (NameExpressionSyntax or QualifiedNameExpressionSyntax) and var target } => _typed.SymbolOf(target),
                 _ => null,
             }) is Symbol.Variant variant && _analysis.GenericUnionOf(variant.Owner) is not null
                 ? variant
                 : null;
 
-        private BoundType? InstantiatedVariant(AstNode node, Symbol.Variant variant, BoundType? expected)
+        private BoundType? InstantiatedVariant(SyntaxView node, Symbol.Variant variant, BoundType? expected)
         {
             var (module, union, parameters) = _analysis.GenericUnionOf(variant.Owner)!.Value;
             var owner = _analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner;
@@ -3466,7 +3636,7 @@ internal sealed partial class HirTyping
                 && slot.Identity == owner.Identity && slot.TypeArguments.Count == parameters.Count)
                 return _analysis.Relocate(slot, node.Location);
             var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
-            if (node is CallExpr call
+            if (node is CallExpressionSyntax call
                 && _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant.Name) is { } fields)
             {
                 var refused = false;
@@ -3483,10 +3653,10 @@ internal sealed partial class HirTyping
             if (parameters.All(bindings.ContainsKey))
                 return _analysis.Relocate(
                     owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter][0])] }, node.Location);
-            if (node is CallExpr { Arguments: var given } && given.Any(argument => _typed.HasSiblingRefusalBelow(argument, _analysis)))
+            if (node is CallExpressionSyntax { Arguments: var given } && given.Any(argument => _typed.HasSiblingRefusalBelow(argument, _analysis)))
                 return null;
             var missing = parameters.Where(parameter => !bindings.ContainsKey(parameter)).ToList();
-            var written = TrulicExpressionFormatter.Format(node is CallExpr { Target: var target } ? target : node);
+            var written = SyntaxSpelling.Spell(node is CallExpressionSyntax { Target: { } target } ? target : node);
             _unpinnedVariants[node] =
                 $"cannot infer {string.Join(" and ", missing.Select(parameter => $"`{parameter}`"))} of `{union}` for `{written}`: "
                 + $"nothing here pins it. Write `{union}<{string.Join(", ", parameters.Select(_ => "…"))}>.{variant.Name}`, "
@@ -3494,57 +3664,113 @@ internal sealed partial class HirTyping
             return null;
         }
 
-        private BoundType? Synthesize(AstNode node, BoundType? expected)
+
+        private static LiteralKind? NumericLiteralKind(SyntaxView node) => Unwrap(node) switch
         {
-            if (node is CallExpr pinned && _genericRowInstances.TryGetValue(pinned, out var rowInstance))
+            LiteralExpressionSyntax { LiteralKind: (LiteralKind.Integer or LiteralKind.Decimal) and var kind } => kind,
+            UnaryExpressionSyntax { Operator: "-", Operand: LiteralExpressionSyntax { LiteralKind: (LiteralKind.Integer or LiteralKind.Decimal) and var kind } } => kind,
+            LiteralPatternSyntax { LiteralKind: (LiteralKind.Integer or LiteralKind.Decimal) and var kind } => kind,
+            UnaryPatternSyntax { FoldedSignedLiteral: { Kind: (LiteralKind.Integer or LiteralKind.Decimal) and var kind } } => kind,
+            UnaryPatternSyntax { Operator: "-", Operand: LiteralPatternSyntax { LiteralKind: (LiteralKind.Integer or LiteralKind.Decimal) and var kind } } => kind,
+            _ => null,
+        };
+
+        private static List<string>? EnclosingFieldPath(SyntaxView node)
+        {
+            var segments = new List<IReadOnlyList<string>>();
+            for (var current = node is FieldExpectationSyntax ? node.Node : node.Node.Parent;
+                 current is not null;
+                 current = current.Parent)
+            {
+                if (current.Kind == SyntaxKind.FieldExpectation
+                    && SyntaxView.Of(current) is FieldExpectationSyntax { Path: { Count: > 0 } path })
+                {
+                    segments.Add(path);
+                }
+                else if (current.Kind is not (SyntaxKind.BinaryPattern or SyntaxKind.NestedFieldExpectation
+                    or SyntaxKind.ParenthesizedExpression or SyntaxKind.ParenthesizedPattern))
+                {
+                    break;
+                }
+            }
+            if (segments.Count == 0)
+                return null;
+            var full = new List<string>();
+            for (var i = segments.Count - 1; i >= 0; i--)
+                full.AddRange(segments[i]);
+            return full;
+        }
+
+        private BoundType? EnclosingFieldType(SyntaxView node)
+        {
+            if (EnclosingFieldPath(node) is not { } full || typer._predicateSubjectType is not { } fieldType)
+                return null;
+            for (var i = 0; i < full.Count && fieldType is not null; i++)
+            {
+                fieldType = _analysis.MemberTypeOf(fieldType, full[i])
+                    ?? HirReader.AliasValue(fieldType, full[i], _analysis)
+                    ?? (i == 0 ? ScalarMemberPatterns.MemberTypeOf(fieldType, full[i], node.Location, _analysis) : null);
+            }
+            return fieldType;
+        }
+
+        private BoundType? Synthesize(SyntaxView node, BoundType? expected)
+        {
+            if (node is CallExpressionSyntax pinned && _genericRowInstances.TryGetValue(pinned, out var rowInstance))
                 return _analysis.Relocate(rowInstance, pinned.Location);
-            if (node is CallExpr head && typer._transitionHeads.TryGetValue(head, out var transition))
+            if (node is CallExpressionSyntax head && typer._transitionHeads.TryGetValue(head, out var transition))
                 // A generic host is the instantiation its subject spells.
                 return head.Arguments.Count > 0 && _typed.TypeOf(head.Arguments[0]) is { TypeArguments.Count: > 0 } instance
                        && transition.Owner is { } host && SameDeclaration(instance, host)
                     ? _analysis.Relocate(instance, head.Location)
                     : transition.Owner;
-            if (node is CallExpr fold && _foldAccumulators.TryGetValue(fold, out var accumulator))
+            if (node is CallExpressionSyntax fold && _foldAccumulators.TryGetValue(fold, out var accumulator))
                 return accumulator;
-            if (node is CallExpr map && _mappedLists.TryGetValue(map, out var mapped))
+            if (node is CallExpressionSyntax map && _mappedLists.TryGetValue(map, out var mapped))
             {
-                if (map.Arguments.OfType<LambdaExpr>().FirstOrDefault() is not { } mapper
-                    || _typed.TypeOf(mapper.Body) is not { } produced
+                if (map.Arguments.OfType<LambdaExpressionSyntax>().FirstOrDefault() is not { Body: { } mapperBody }
+                    || _typed.TypeOf(mapperBody) is not { } produced
                     || mapped.TypeArguments is not [var element]
                     || _analysis.ValueFitsSlot(produced, element)
-                    || LiteralShaped(mapper.Body))
+                    || LiteralShaped(mapperBody))
                     return mapped;
-                RecordMappedResults(mapper.Body);
+                RecordMappedResults(mapperBody);
                 return _analysis.BuiltInType("List", [produced], map.Location);
             }
-            if (SubjectApplications.AppliedFunction(node, rowOwner) is { } subject
-                && !(node is CallExpr { Target: var applied } && _typed.SubjectReadByName(applied) is not null))
-                return _analysis.BindType(subject.ReturnType);
-            if (node is LambdaExpr lambda)
+            if (SubjectApplications.AppliedFunction(node, rowOwner) is { ReturnType: { } subjectReturn }
+                && !(node is CallExpressionSyntax { Target: { } applied } && _typed.SubjectReadByName(applied) is not null))
+                return _analysis.BindType(subjectReturn);
+            if (node is LambdaExpressionSyntax { Body: { } lambdaBody } lambda)
                 return _typed.TryGetLambdaParameter(lambda, out var parameter) && parameter is not null
-                       && _typed.TypeOf(lambda.Body) is { } body
+                       && _typed.TypeOf(lambdaBody) is { } body
                     ? _analysis.BuiltInType("Func", [parameter, body], lambda.Location)
                     : null;
-            if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.LambdaParam { Lambda: var lambdaOf }
+            if (node is NameExpressionSyntax && _typed.SymbolOf(node) is Symbol.LambdaParam { Lambda: var lambdaOf }
                 && _typed.TryGetLambdaParameter(lambdaOf, out var parameterType) && parameterType is not null)
                 return parameterType;
-            if (LiteralShapes.AsNumericLiteral(node) is { } number && expected is not null
+            if (NumericLiteralKind(node) is { } numberKind && expected is not null
                 && _analysis.ResolveBaseType(expected)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var numeric } } numericType
-                && HirReader.LiteralSpellsBase(number, numeric))
+                && HirReader.LiteralSpellsBase(numberKind, numeric))
                 return _analysis.Relocate(numericType, node.Location);
             // A text literal at a slot whose base is a scalar it spells is that scalar; an alias of the scalar is
             // entered by the conversion at the slot.
-            if (node is LiteralExpr { Kind: LiteralKind.String } text && expected is not null
+            var textRaw = node switch
+            {
+                LiteralExpressionSyntax { LiteralKind: LiteralKind.String, RawValue: { } raw } => raw,
+                LiteralPatternSyntax { LiteralKind: LiteralKind.String, RawValue: { } raw } => raw,
+                _ => null,
+            };
+            if (textRaw is not null && expected is not null
                 && _analysis.ResolveBaseType(expected) is { Base: { Identity: BoundTypeIdentity.BuiltIn { Name: var scalar } } scalarType } resolvedText
-                && HirReader.LiteralSpellsBase(text, scalar)
-                && ScalarLiteralTextRules.Check(scalar, text.RawValue, "", text.Location) is null)
+                && HirReader.LiteralSpellsBase(LiteralKind.String, scalar)
+                && ScalarLiteralTextRules.Check(scalar, textRaw, "", node.Location) is null)
                 return resolvedText.AliasHops == 0 ? expected : _analysis.Relocate(scalarType, node.Location);
             // A list literal at a `Bytes` slot is the byte string it builds.
-            if (node is ListExpr && expected is not null && IsBuiltIn(expected, "Bytes"))
+            if (node is ListExpressionSyntax or ListPatternSyntax && expected is not null && IsBuiltIn(expected, "Bytes"))
                 return expected;
             if (GenericVariant(node) is { } generic)
                 return InstantiatedVariant(node, generic, expected);
-            if (node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } colorColor }
+            if (node is CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts.Count: 2 } colorColor }
                 && _current is { } callSite && SiteIndex.ScopeTypeOf(callSite, colorColor.Parts[0]) is { } headType
                 && ColorColorCalls.TwoReadings(colorColor, headType, _analysis) != ColorColorCalls.StaticMember.None)
             {
@@ -3553,13 +3779,13 @@ internal sealed partial class HirTyping
             }
             if (InstantiatedBinding(node) is { } instantiated)
                 return instantiated;
-            if (node is CallExpr { Target: IdentifierExpr built } && typer._targetCalls.ContainsKey(built)
+            if (node is CallExpressionSyntax { Target: NameExpressionSyntax built } && typer._targetCalls.ContainsKey(built)
                 && _typed.SymbolOf(built) is Symbol.Variant state)
                 return _analysis.Relocate(state.Owner, node.Location);
-            if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.ArmBinder { Binder: var armBinder }
+            if (node is NameExpressionSyntax && _typed.SymbolOf(node) is Symbol.ArmBinder { Binder: var armBinder }
                 && _typed.TypeOf(armBinder) is { } armType)
                 return armType;
-            if ((node is TableExpr || node is MatchExpr or IfExpr && !Statements(node)) && expected is null
+            if ((node is TableExpressionSyntax || node is MatchExpressionSyntax or IfExpressionSyntax && !Statements(node)) && expected is null
                 && JoinTypeOf(ResultFlow.Leaves(node)) is not null)
                 return ResultJoin(node);
             if (_current is { } site
@@ -3568,63 +3794,109 @@ internal sealed partial class HirTyping
                 return bound;
             if (_current is null
                 && typer.Reader.Synthesize(
-                    node, new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis) is { } rootless)
+                    node, EmptyScope, EmptyTypes, null, _analysis) is { } rootless)
                 return rootless;
             return node switch
             {
-                NoneExpr when expected is not null && IsBuiltIn(expected, "Option") => expected,
-                ListExpr { Elements.Count: 0 } when expected is not null && IsBuiltIn(expected, "List") => expected,
-                SomeExpr some when _typed.TypeOf(some.Value) is { } payload =>
+                FieldComparisonExpectationSyntax or NestedFieldExpectationSyntax => _analysis.BuiltInType("Boolean", node.Location),
+                FieldExpectationSyntax { Value: { } feVal } => _typed.TypeOf(feVal),
+                FieldExpectationSyntax => _analysis.BuiltInType("Boolean", node.Location),
+                BinaryPatternSyntax { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" } =>
+                    _analysis.BuiltInType("Boolean", node.Location),
+                BinaryPatternSyntax { Operator: "+" or "-" or "*" or "/", Left: { } bpLeft, Right: { } bpRight } bp =>
+                    SynthesizeBinaryPatternArithmetic(bp.Operator!, bpLeft, bpRight, bp.Location),
+                UnaryPatternSyntax { Operator: "not" or "!" } => _analysis.BuiltInType("Boolean", node.Location),
+                UnaryPatternSyntax { Operator: "-", Operand: { } upOp } up =>
+                    _typed.TypeOf(upOp) is { } upType && HirReader.BuiltInBaseName(upType, _analysis) is { } upBase
+                    && ConversionLattice.IsNumeric(upBase)
+                        ? _analysis.BuiltInType(upBase, up.Location)
+                        : null,
+                NoneExpressionSyntax or NonePatternSyntax when expected is not null && IsBuiltIn(expected, "Option") => expected,
+                ListExpressionSyntax { Elements.Count: 0 } when expected is not null && IsBuiltIn(expected, "List") => expected,
+                ListPatternSyntax { Elements.Count: 0 } when expected is not null && IsBuiltIn(expected, "List") => expected,
+                VerifyFactSequenceSyntax { Elements.Count: 0 } when expected is not null && IsBuiltIn(expected, "List") => expected,
+                SomeExpressionSyntax { Value: { } someVal } some when _typed.TypeOf(someVal) is { } payload =>
                     _analysis.BuiltInType("Option", [payload], some.Location),
-                SomeExpr when expected is not null && IsBuiltIn(expected, "Option") => expected,
-                ListExpr list when ElementJoin(list) is { } element =>
+                SomePatternSyntax { Value: { } somePatVal } somePat when _typed.TypeOf(somePatVal) is { } patPayload =>
+                    _analysis.BuiltInType("Option", [patPayload], somePat.Location),
+                SomeExpressionSyntax or SomePatternSyntax when expected is not null && IsBuiltIn(expected, "Option") => expected,
+                ListExpressionSyntax list when ElementJoin(list.Elements, list) is { } element =>
                     _analysis.BuiltInType("List", [element], list.Location),
-                ListExpr when expected is not null && IsBuiltIn(expected, "List") => expected,
-                ConstructExpr construct when expected is not null
-                    && SameDeclaration(_analysis.ConstructType(construct.Type), expected) => expected,
-                ConstructExpr { Type.Name: "_Init" } when expected is not null => expected,
-                ConstructExpr construct => _analysis.ConstructType(construct.Type) ?? ConstructedVariant(construct, expected),
-                IdentifierExpr id when rootNames is not null && rootNames.TryGetValue(id.Name, out var named)
+                ListPatternSyntax listPat when ElementJoin(listPat.Elements, listPat) is { } patElement =>
+                    _analysis.BuiltInType("List", [patElement], listPat.Location),
+                VerifyFactSequenceSyntax seq when ElementJoin(seq.Elements, seq) is { } seqElement =>
+                    _analysis.BuiltInType("List", [seqElement], seq.Location),
+                ListExpressionSyntax or ListPatternSyntax or VerifyFactSequenceSyntax when expected is not null && IsBuiltIn(expected, "List") => expected,
+                ConstructExpressionSyntax { Type: { } ctorType } when expected is not null
+                    && SameDeclaration(_analysis.ConstructType(ctorType), expected) => expected,
+                ConstructExpressionSyntax { Type.Name: "_Init" } when expected is not null => expected,
+                ConstructExpressionSyntax { Type: { } ctorType } construct => _analysis.ConstructType(ctorType) ?? ConstructedVariant(construct, expected),
+                NameExpressionSyntax { Name: { } idName } id when rootNames is not null && rootNames.TryGetValue(idName, out var named)
                     && _typed.SymbolOf(id) is Symbol.Parameter => named,
-                QualifiedIdentifierExpr or CallExpr { Target: QualifiedIdentifierExpr }
-                    when _typed.SymbolOf(node is CallExpr { Target: var target } ? target : node) is Symbol.BuiltIn { Name: var builtIn }
-                    && builtIn.Contains('.') =>
-                    typer.Reader.Synthesize(
-                        node, new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis),
-                IdentifierExpr or QualifiedIdentifierExpr when _typed.SymbolOf(node) is { } symbol => SymbolType(symbol, node),
-                CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call
-                    when _typed.SymbolOf(call.Target) is Symbol.Variant variant => _analysis.Relocate(variant.Owner, call.Location),
-                CallExpr { Target: QualifiedIdentifierExpr { Parts: var path } } call
-                    when _typed.SymbolOf(call.Target) is Symbol.Member { Owner: { } receiver } => MemberCall(call, receiver, path[^1]),
-                CallExpr { Target: MemberAccessExpr member } call when ReceiverCallResult(call, member) is { } result => result,
-                CallExpr { Target: MemberAccessExpr member } call
-                    when _typed.TypeOf(member.Object) is { } receiver
-                    && RejectingReceiverCall(call, receiver, member.MemberName) is { } success => success,
-                CallExpr call when CalledFunction(call) is { } callee =>
-                    _analysis.BindType(ExternContracts.GetEffectiveRejects(callee) is not null
-                        ? ExternContracts.GetSuccessType(callee)
-                        : callee.ReturnType),
-                MatchExpr or IfExpr when Statements(node) => _analysis.BuiltInType("Unit", node.Location),
-                FieldAssignment { Path.Count: 1 } named => _typed.TypeOf(named.Value),
-                MemberAccessExpr { Object: IdentifierExpr binding } access when eventBinding is { } handled
-                    && string.Equals(binding.Name, handled.Name, StringComparison.Ordinal)
+                NamePatternSyntax { Name: { } idName } id when rootNames is not null && rootNames.TryGetValue(idName, out var named)
+                    && _typed.SymbolOf(id) is Symbol.Parameter => named,
+                QualifiedNameExpressionSyntax or CallExpressionSyntax { Target: QualifiedNameExpressionSyntax }
+                    when _typed.SymbolOf(node is CallExpressionSyntax { Target: { } target } ? target : node) is Symbol.BuiltIn { Name: var builtIn }
+                    && builtIn.IndexOf('.') >= 0 =>
+                    typer.Reader.Synthesize(node, EmptyScope, EmptyTypes, null, _analysis),
+                NameExpressionSyntax or QualifiedNameExpressionSyntax or NamePatternSyntax or CasePatternSyntax
+                    when _typed.SymbolOf(node) is { } symbol => SymbolType(symbol, node),
+                CallExpressionSyntax { Target: (NameExpressionSyntax or QualifiedNameExpressionSyntax) and var callTarget } call
+                    when _typed.SymbolOf(callTarget) is Symbol.Variant variant => _analysis.Relocate(variant.Owner, call.Location),
+                CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts: { Count: > 0 } path } callTarget } call
+                    when _typed.SymbolOf(callTarget) is Symbol.Member { Owner: { } receiver } => MemberCall(call, receiver, path[^1]),
+                CallExpressionSyntax { Target: MemberAccessExpressionSyntax member } call when ReceiverCallResult(call, member) is { } result => result,
+                CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } memberObj, MemberName: { } memberName } } call
+                    when _typed.TypeOf(memberObj) is { } receiver
+                    && RejectingReceiverCall(call, receiver, memberName) is { } success => success,
+                CallExpressionSyntax call when CalledFunction(call) is { } callee =>
+                    ExternContracts.GetEffectiveRejects(callee) is not null
+                        ? _analysis.BindType(ExternContracts.GetSuccessType(callee))
+                        : callee.ReturnType is { } returnType ? _analysis.BindType(returnType) : null,
+                MatchExpressionSyntax or IfExpressionSyntax when Statements(node) => _analysis.BuiltInType("Unit", node.Location),
+                FieldAssignmentSyntax { Path.Count: 1, Value: { } namedVal } => _typed.TypeOf(namedVal),
+                MemberAccessExpressionSyntax { Object: NameExpressionSyntax { Name: { } bindingName } binding, MemberName: { } accessName }
+                    when eventBinding is { } handled
+                    && string.Equals(bindingName, handled.Name, StringComparison.Ordinal)
                     && _typed.SymbolOf(binding) is Symbol.Parameter =>
-                    EventPayloadField(handled.Union, handled.Variant, access.MemberName),
-                MemberAccessExpr access when _typed.TypeOf(access.Object) is { } objectType
-                    && (_analysis.MemberTypeOf(objectType, access.MemberName) ?? HirReader.AliasValue(objectType, access.MemberName, _analysis)) is { } read =>
+                    EventPayloadField(handled.Union, handled.Variant, accessName),
+                MemberAccessExpressionSyntax { Object: { } accessObj, MemberName: { } accessName }
+                    when _typed.TypeOf(accessObj) is { } objectType
+                    && (_analysis.MemberTypeOf(objectType, accessName) ?? HirReader.AliasValue(objectType, accessName, _analysis)) is { } read =>
                     read,
-                MemberAccessExpr or QualifiedIdentifierExpr when _current is { } declaredSite
+                MemberAccessPatternSyntax { Object: { } accessObj, MemberName: { } accessName }
+                    when _typed.TypeOf(accessObj) is { } objectType
+                    && (_analysis.MemberTypeOf(objectType, accessName) ?? HirReader.AliasValue(objectType, accessName, _analysis)) is { } read =>
+                    read,
+                MemberAccessExpressionSyntax or QualifiedNameExpressionSyntax when _current is { } declaredSite
                     && typer.Reader.TypeNameOf(node, declaredSite.Scope, _analysis) is { } declared
                     && _analysis.BindTypeNamed(declared, node.Location) is { } named
                     && !HirReader.OpenContainer(named) => named,
-                MatchExpr or TableExpr or IfExpr when OwnedResultType(node) is { } owned => owned,
-                MatchExpr or TableExpr or IfExpr when expected is not null => expected,
-                MatchExpr or TableExpr or IfExpr => ResultJoin(node),
+                MatchExpressionSyntax or TableExpressionSyntax or IfExpressionSyntax when OwnedResultType(node) is { } owned => owned,
+                MatchExpressionSyntax or TableExpressionSyntax or IfExpressionSyntax when expected is not null => expected,
+                MatchExpressionSyntax or TableExpressionSyntax or IfExpressionSyntax => ResultJoin(node),
                 _ => null,
             };
         }
 
-        private BoundType? OwnedResultType(AstNode branch)
+        private BoundType? SynthesizeBinaryPatternArithmetic(string op, SyntaxView left, SyntaxView right, SourceLocation location)
+        {
+            var leftBase = HirReader.BuiltInBaseName(_typed.TypeOf(left), _analysis);
+            var rightBase = HirReader.BuiltInBaseName(_typed.TypeOf(right), _analysis);
+            if (op == "/")
+            {
+                return leftBase is not null && ConversionLattice.IsNumeric(leftBase)
+                       && rightBase is not null && ConversionLattice.IsNumeric(rightBase)
+                    ? _analysis.BuiltInType("Rational", location)
+                    : null;
+            }
+            return leftBase is not null && rightBase is not null
+                   && ConversionLattice.NumericJoin(leftBase, rightBase) is { } joined
+                ? _analysis.BuiltInType(joined, location)
+                : null;
+        }
+
+        private BoundType? OwnedResultType(SyntaxView branch)
         {
             if (typer._ownedRejectionLeaves.Count == 0)
                 return null;
@@ -3635,15 +3907,16 @@ internal sealed partial class HirTyping
             return null;
         }
 
-        private BoundType? ReceiverCallResult(CallExpr call, MemberAccessExpr member)
+        private BoundType? ReceiverCallResult(CallExpressionSyntax call, MemberAccessExpressionSyntax member)
         {
-            if (_analysis.ReceiverCallParameterSlots(member) is not { } slots
+            if (member.Object is not { } obj || member.MemberName is not { } memberName
+                || _analysis.ReceiverCallParameterSlots(member) is not { } slots
                 || slots.Count != call.Arguments.Count + 1
                 || slots[0] is not { } receiverSlot
-                || _typed.TypeOf(member.Object) is not { } receiver
+                || _typed.TypeOf(obj) is not { } receiver
                 || _analysis.BindType(receiverSlot.Type) is not { } declared
                 || ConversionLattice.Between(receiver, declared, _analysis) is null
-                || _analysis.CallReturnTypeRef(member.MemberName) is not { } result)
+                || _analysis.CallReturnTypeRef(memberName) is not { } result)
                 return null;
             return _analysis.BindType(result);
         }
@@ -3655,7 +3928,7 @@ internal sealed partial class HirTyping
                 _current?.Types ?? EmptyTypes,
                 _current?.BoundTypes, _analysis, _current?.Binders);
 
-        private BoundType? MemberCall(CallExpr call, BoundType receiverType, string member) =>
+        private BoundType? MemberCall(CallExpressionSyntax call, BoundType receiverType, string member) =>
             (_current is { } site
                 ? typer.Reader.SynthesizeMemberCall(
                     receiverType, member, call.Arguments, call.Location,
@@ -3666,27 +3939,28 @@ internal sealed partial class HirTyping
 
         /// <summary>A dotted value's receiver call whose function takes a type the value converts to, as
         /// <c>Hue.Red.Describe()</c> applies a <c>Describe(c: Color)</c>: the function's result.</summary>
-        private BoundType? ConvertedReceiverCall(CallExpr call, BoundType receiverType, string member)
+        private BoundType? ConvertedReceiverCall(CallExpressionSyntax call, BoundType receiverType, string member)
         {
             if (typer.ReceiverFunction(call, member) is not { } declaration
-                || typer.FunctionNamed(declaration.Module, declaration.Name) is not { } callee
-                || _analysis.BindType(callee.Params[0].Type) is not { } slot
+                || typer.FunctionNamed(declaration.Module, declaration.Name) is not { Params: [{ Type: { } firstType }, ..] } callee
+                || _analysis.BindType(firstType) is not { } slot
                 || ConversionLattice.Between(receiverType, slot, _analysis) is null)
                 return null;
-            return _analysis.BindType(ExternContracts.GetEffectiveRejects(callee) is not null
-                    ? ExternContracts.GetSuccessType(callee)
-                    : callee.ReturnType) is { } result
+            var bound = ExternContracts.GetEffectiveRejects(callee) is not null
+                ? _analysis.BindType(ExternContracts.GetSuccessType(callee))
+                : callee.ReturnType is { } returnType ? _analysis.BindType(returnType) : null;
+            return bound is { } result
                 ? _analysis.Relocate(result, call.Location)
                 : null;
         }
 
-        private BoundType? RejectingReceiverCall(CallExpr call, BoundType receiverType, string member)
+        private BoundType? RejectingReceiverCall(CallExpressionSyntax call, BoundType receiverType, string member)
         {
             if (typer.FunctionSymbol(member) is not { } declaration
-                || typer.FunctionNamed(declaration.Module, member) is not { } callee
+                || typer.FunctionNamed(declaration.Module, member) is not { Params: [{ Type: { } firstType }, ..] } callee
                 || !ExternContracts.ReturnsResult(callee)
                 || callee.Params.Count != call.Arguments.Count + 1
-                || _analysis.BindType(callee.Params[0].Type) is not { } slot
+                || _analysis.BindType(firstType) is not { } slot
                 || ConversionLattice.Between(receiverType, slot, _analysis) is null)
                 return null;
             return _analysis.BindType(ExternContracts.GetSuccessType(callee)) is { } success
@@ -3694,7 +3968,7 @@ internal sealed partial class HirTyping
                 : null;
         }
 
-        private BoundType? ResultJoin(AstNode branch)
+        private BoundType? ResultJoin(SyntaxView branch)
         {
             var join = Join(branch, _typed.TypeOf, _analysis);
             var judgedOf = JoinTypeOf(ResultFlow.Leaves(branch).Concat(ResultFlow.Results(branch).Select(result => result.Node)), branch);
@@ -3711,24 +3985,24 @@ internal sealed partial class HirTyping
                 : HostJoin(branch);
         }
 
-        private BoundType? HostJoin(AstNode branch) => Results(branch switch
+        private BoundType? HostJoin(SyntaxView branch) => Results(branch switch
         {
-            IfExpr conditional => [conditional.ThenBranch, conditional.ElseBranch],
-            MatchExpr match => match.Arms.Select(arm => arm.Body),
-            TableExpr table => table.Rows.Select(row => row.Result),
+            IfExpressionSyntax conditional => IfBranchResults(conditional),
+            MatchExpressionSyntax match => match.Arms.Select(arm => arm.Body).OfType<SyntaxView>(),
+            TableExpressionSyntax table => table.Rows.Select(row => row.Result).OfType<SyntaxView>(),
             _ => [],
         }, branch);
 
-        private Func<AstNode, BoundType?>? JoinTypeOf(IEnumerable<AstNode> results, AstNode? nested = null)
+        private Func<SyntaxView, BoundType?>? JoinTypeOf(IEnumerable<SyntaxView> results, SyntaxView? nested = null)
         {
             if (JoinTypes(results, _typed.TypeOf, _typed, _analysis) is not { } joined) return null;
-            void Land(AstNode branch)
+            void Land(SyntaxView branch)
             {
                 foreach (var inner in BranchResults(branch).Where(ResultFlow.Branches))
                 {
                     if (BranchResults(inner).Any(part => Empty(part) && joined.TryGetValue(part, out var flat) && flat is null))
                     {
-                                    foreach (var part in JoinTypes(BranchResults(inner), _typed.TypeOf, _typed, _analysis) ?? [])
+                        foreach (var part in JoinTypes(BranchResults(inner), _typed.TypeOf, _typed, _analysis) ?? [])
                             if (part.Value is not null && Empty(part.Key) && joined.TryGetValue(part.Key, out var flat) && flat is null)
                                 joined[part.Key] = part.Value;
                     }
@@ -3739,12 +4013,12 @@ internal sealed partial class HirTyping
             return node => joined.TryGetValue(Unwrap(node), out var type) ? type : _typed.TypeOf(node);
         }
 
-        private BoundType? Results(IEnumerable<AstNode> results, AstNode branch, Func<AstNode, BoundType?>? typeOf = null)
+        private BoundType? Results(IEnumerable<SyntaxView> results, SyntaxView branch, Func<SyntaxView, BoundType?>? typeOf = null)
         {
             var types = new List<BoundType>();
             foreach (var result in results.SelectMany(ResultFlow.Results))
             {
-                if (result.Node is ReturnStatement or RejectStatement) continue;
+                if (result.Node is ReturnStatementSyntax or RejectStatementSyntax) continue;
                 if ((typeOf ?? _typed.TypeOf)(result.Node) is not { } type)
                     return null;
                 types.Add(result.Whole(type, _analysis));
@@ -3752,7 +4026,7 @@ internal sealed partial class HirTyping
             return TypesJoin(types, branch);
         }
 
-        private BoundType? TypesJoin(List<BoundType> types, AstNode branch)
+        private BoundType? TypesJoin(List<BoundType> types, SyntaxView branch)
         {
             if (SiblingJoin(types.Select(type => (branch, type)).ToList(), _analysis) is not null)
                 return null;
@@ -3796,27 +4070,32 @@ internal sealed partial class HirTyping
             return field is null ? null : _analysis.BindType(field.Type);
         }
 
-        private BoundType? ConstructedVariant(ConstructExpr construct, BoundType? expected)
+        private BoundType? ConstructedVariant(ConstructExpressionSyntax construct, BoundType? expected)
         {
-            if (construct.Type.Name.Contains('.'))
+            if (construct.Type?.Name is not { } name)
+                return null;
+            if (name.IndexOf('.') >= 0)
                 return HirReader.VariantReferenceOf(
-                    construct, _current?.Scope ?? new Dictionary<string, string>(), _analysis);
-            return typer.VariantOf(construct.Type.Name, expected) is Symbol.Variant variant ? variant.Owner : null;
+                    construct, _current?.Scope ?? EmptyScope, _analysis);
+            return typer.VariantOf(name, expected) is Symbol.Variant variant ? variant.Owner : null;
         }
 
-        private string? HiddenCaseOwnerHint(ConstructExpr construct)
+        private string? HiddenCaseOwnerHint(ConstructExpressionSyntax construct)
         {
-            var name = construct.Type.Name;
+            if (construct.Type?.Name is not { } name)
+                return null;
             if (typer.VisibleVariantOwners(name).Count > 0)
                 return null;
             // The binder's injection scope decides the cases, so an extern's `Unexpected` counts.
+            var imports = ImportsOf(typer._module);
             var owners = (
                     from module in _analysis.VisibleModules
-                    from declaration in module.Declarations
-                    where declaration is UnionDecl or ErrorDecl && VisibilityRules.IsImportable(declaration)
-                    let owner = VariantDomains.DeclaredTypeName(declaration)!
-                    where typer._module.Imports.Any(import =>
-                            import.ModulePath == module.Name && import.TypeList.Count > 0 && !import.TypeList.Contains(owner))
+                    from declaration in DeclarationsOf(module)
+                    where declaration is UnionDeclarationSyntax or ErrorDeclarationSyntax && VisibilityRules.IsImportable(declaration)
+                    let owner = VariantDomains.DeclaredTypeName(declaration)
+                    where owner is not null
+                        && imports.Any(import =>
+                            import.ModulePath == module.Name && import.TypeList.Count > 0 && !import.TypeList.Contains(owner, StringComparer.Ordinal))
                         && _analysis.BindTypeIn(owner, module.Name, construct.Location) is { } type
                         && _analysis.VariantDomainOf(type, typer.InjectionScope) is { } domain
                         && domain.TypeCaseOf(name) is null && domain.PayloadOf(name) is { Count: > 0 }
@@ -3827,7 +4106,7 @@ internal sealed partial class HirTyping
             if (owners.Count == 0)
                 return null;
 
-            List<string?> spellings = [.. owners.Select(owner => typer._module.Imports
+            List<string?> spellings = [.. owners.Select(owner => imports
                 .Where(import => import.ModulePath == owner.ModuleName).SelectMany(ImportBindings.QualifiersOf)
                 .Select(qualifier => $"{qualifier}.{owner.Name}.{name}")
                 .FirstOrDefault(path =>
@@ -3846,7 +4125,7 @@ internal sealed partial class HirTyping
             }
         }
 
-        private bool ExpectedRejection(AstNode form, ImmutableDictionary<string, Symbol> env, BoundType? channel)
+        private bool ExpectedRejection(SyntaxView form, ImmutableDictionary<string, Symbol> env, BoundType? channel)
         {
             if (!typer._expectedRejections.Contains(form)) return false;
             var target = rowOwner is not null
@@ -3872,13 +4151,13 @@ internal sealed partial class HirTyping
                 || _analysis.BindTypeIn(domain.Name, module, form.Location) is not { } owner)
                 return false;
             var symbol = new Symbol.Variant(owner, member.Name);
-            var head = form switch { CallExpr call => call.Target, ConstructExpr construct => construct.Type, _ => form };
+            var head = form switch { CallExpressionSyntax { Target: { } callTarget } => callTarget, ConstructExpressionSyntax { Type: { } ctorType } => ctorType, _ => form };
             _typed.RecordSymbol(head, symbol);
             _typed.RecordSymbol(form, symbol);
             _typed.RecordType(head, owner);
             switch (form)
             {
-                case CallExpr call:
+                case CallExpressionSyntax call:
                     for (var i = 0; i < call.Arguments.Count; i++)
                     {
                         var field = i < member.Fields.Count ? member.Fields[i] : null;
@@ -3886,12 +4165,13 @@ internal sealed partial class HirTyping
                         Value(call.Arguments[i], env, field is null ? null : _analysis.BindTypeIn(field.Type, module));
                     }
                     break;
-                case ConstructExpr construct:
+                case ConstructExpressionSyntax construct:
                     foreach (var assignment in construct.Assignments)
                     {
+                        if (assignment.Value is not { } val) continue;
                         var field = assignment.Path.Count == 1 ? member.Fields.FirstOrDefault(f => f.Name == assignment.Path[0]) : null;
-                        if (field is not null) typer.Source(assignment.Value, $"field '{field.Name}' of '{domain.Name}'");
-                        Value(assignment.Value, env, field is null ? null : _analysis.BindTypeIn(field.Type, module));
+                        if (field is not null) typer.Source(val, $"field '{field.Name}' of '{domain.Name}'");
+                        Value(val, env, field is null ? null : _analysis.BindTypeIn(field.Type, module));
                     }
                     break;
             }
@@ -3900,7 +4180,7 @@ internal sealed partial class HirTyping
             return true;
         }
 
-        private bool ReadsAField(AstNode form, ImmutableDictionary<string, Symbol> env)
+        private bool ReadsAField(SyntaxView form, ImmutableDictionary<string, Symbol> env)
         {
             var site = sites.Find(form) ?? _current;
             return RejectionForms.FieldHeaded(
@@ -3910,127 +4190,128 @@ internal sealed partial class HirTyping
                 _analysis);
         }
 
-        private bool ReadsFunctionCheckValue(AstNode form, ImmutableDictionary<string, Symbol> env) =>
+        private bool ReadsFunctionCheckValue(SyntaxView form, ImmutableDictionary<string, Symbol> env) =>
             typer._functionCheckHeads.Contains(form)
             && (Analysis.ObligationPolicy.ObligationPolicyFunctions.FunctionCheckReadsMemberValue(
-                form is MemberAccessExpr,
-                form is QualifiedIdentifierExpr path
+                form is MemberAccessExpressionSyntax,
+                form is QualifiedNameExpressionSyntax { Parts.Count: > 0 } path
                     && TransitionRejections.IsValue(env.GetValueOrDefault(path.Parts[0]), path.Parts[0]))
-                || form is QualifiedIdentifierExpr example
+                || form is QualifiedNameExpressionSyntax example
                     && typer.ResolvePath(example.Parts, env, sites.Find(form) ?? _current)
                         is Symbol.Example or Symbol.Member { ExampleOwner: not null }
-                || form is IdentifierExpr name && typer._clauseFreeCheckLeaves.Contains(form)
-                    && TransitionRejections.IsValue(env.GetValueOrDefault(name.Name), name.Name));
+                || form is NameExpressionSyntax { Name: { } name } && typer._clauseFreeCheckLeaves.Contains(form)
+                    && TransitionRejections.IsValue(env.GetValueOrDefault(name), name));
 
-        private static bool ReadsLocalRejectionHead(AstNode node, ImmutableDictionary<string, Symbol> env)
+        private static bool ReadsLocalRejectionHead(SyntaxView node, ImmutableDictionary<string, Symbol> env)
         {
-            var head = node is CallExpr call ? call.Target : node;
-            return head is IdentifierExpr id && TransitionRejections.IsValue(env.GetValueOrDefault(id.Name), id.Name)
-                || head is QualifiedIdentifierExpr path
+            var head = node is CallExpressionSyntax { Target: { } callTarget } ? callTarget : node;
+            return head is NameExpressionSyntax { Name: { } idName } && TransitionRejections.IsValue(env.GetValueOrDefault(idName), idName)
+                || head is QualifiedNameExpressionSyntax { Parts.Count: > 0 } path
                     && TransitionRejections.IsValue(env.GetValueOrDefault(path.Parts[0]), path.Parts[0]);
         }
 
-        private void OpaqueRejection(AstNode form, ImmutableDictionary<string, Symbol> env)
+        private void OpaqueRejection(SyntaxView form, ImmutableDictionary<string, Symbol> env)
         {
             switch (form)
             {
-                case CallExpr call:
+                case CallExpressionSyntax call:
                     foreach (var argument in call.Arguments) Value(argument, env, null);
                     break;
-                case ConstructExpr construct:
-                    foreach (var assignment in construct.Assignments) Value(assignment.Value, env, null);
+                case ConstructExpressionSyntax construct:
+                    foreach (var assignment in construct.Assignments)
+                        if (assignment.Value is { } val) Value(val, env, null);
                     break;
             }
             OpaqueRejectionHead(form);
         }
 
-        private void OpaqueRejectionHead(AstNode form)
+        private void OpaqueRejectionHead(SyntaxView form)
         {
             var validation = _analysis.BuiltInType("ValidationError", form.Location);
             var head = form switch
             {
-                CallExpr call => call.Target,
-                ConstructExpr construct => construct.Type,
+                CallExpressionSyntax { Target: { } callTarget } => callTarget,
+                ConstructExpressionSyntax { Type: { } ctorType } => ctorType,
                 _ => form,
             };
-            if (head is IdentifierExpr or QualifiedIdentifierExpr)
-            {
-                var kind = head is IdentifierExpr id ? id.Name : ((QualifiedIdentifierExpr)head).Parts[^1];
-                _typed.RecordSymbol(head, new Symbol.Variant(validation, kind));
-            }
-            if (form is ConstructExpr { Type: var type })
+            if (head is NameExpressionSyntax { Name: { } idName })
+                _typed.RecordSymbol(head, new Symbol.Variant(validation, idName));
+            else if (head is QualifiedNameExpressionSyntax { Parts.Count: > 0 } qHead)
+                _typed.RecordSymbol(head, new Symbol.Variant(validation, qHead.Parts[^1]));
+            if (form is ConstructExpressionSyntax { Type: { } type })
                 _typed.RecordType(type, validation);
             _typed.RecordType(form, validation);
             _typed.RecordConversion(form, Conversion.None.Instance);
-            if (head == form && !typer._expectedRejections.Contains(form)
+            if (head.Equals(form) && !typer._expectedRejections.Contains(form)
                 && RejectionForms.Resolve(form) is { Owner: not null } written
                 && RejectionHeads.Judge(written, ChannelSet.Empty, _analysis.RejectionScope)
                     .WrittenOwner?.PayloadOf(written.Variant) is { Count: > 0 } fields)
                 PayloadHole(form, fields);
         }
 
-        private static IEnumerable<AstNode> ReadMerges(AstNode value)
+        private static IEnumerable<SyntaxView> ReadMerges(SyntaxView value)
         {
-            switch (value)
+            switch (Unwrap(value))
             {
-                case ExprStatement statement:
-                    foreach (var merge in ReadMerges(statement.Expression)) yield return merge;
-                    break;
-                case ListExpr list:
+                case ListExpressionSyntax list:
                     yield return list;
                     foreach (var merge in list.Elements.SelectMany(ReadMerges)) yield return merge;
                     break;
-                case SomeExpr some:
-                    foreach (var merge in ReadMerges(some.Value)) yield return merge;
+                case VerifyFactSequenceSyntax seq:
+                    yield return seq;
+                    foreach (var merge in seq.Elements.SelectMany(ReadMerges)) yield return merge;
                     break;
-                case Block { TrailingExpr: { } trailing }:
+                case SomeExpressionSyntax { Value: { } someVal }:
+                    foreach (var merge in ReadMerges(someVal)) yield return merge;
+                    break;
+                case BlockSyntax { TrailingExpr: { } trailing }:
                     foreach (var merge in ReadMerges(trailing)) yield return merge;
                     break;
-                case IfExpr conditional when !Statements(conditional):
+                case IfExpressionSyntax conditional when !Statements(conditional):
                     yield return conditional;
-                    foreach (var merge in ReadMerges(conditional.ThenBranch).Concat(ReadMerges(conditional.ElseBranch))) yield return merge;
+                    foreach (var merge in IfBranchResults(conditional).SelectMany(ReadMerges)) yield return merge;
                     break;
-                case MatchExpr match when !Statements(match):
+                case MatchExpressionSyntax match when !Statements(match):
                     yield return match;
-                    foreach (var merge in match.Arms.SelectMany(arm => ReadMerges(arm.Body))) yield return merge;
+                    foreach (var merge in match.Arms.Select(arm => arm.Body).OfType<SyntaxView>().SelectMany(ReadMerges)) yield return merge;
                     break;
-                case TableExpr table:
+                case TableExpressionSyntax table:
                     yield return table;
-                    foreach (var merge in table.Rows.SelectMany(row => ReadMerges(row.Result))) yield return merge;
+                    foreach (var merge in table.Rows.Select(row => row.Result).OfType<SyntaxView>().SelectMany(ReadMerges)) yield return merge;
                     break;
-                case ConstructExpr map when OpenMap(map):
+                case ConstructExpressionSyntax map when OpenMap(map):
                     yield return map;
                     break;
             }
         }
 
-        private static bool Statements(AstNode node)
+        private static bool Statements(SyntaxView node)
         {
-            IEnumerable<AstNode> branches = node switch
+            IEnumerable<SyntaxView> branches = node switch
             {
-                MatchExpr match => match.Arms.Select(arm => arm.Body),
-                IfExpr conditional => [conditional.ThenBranch, conditional.ElseBranch],
+                MatchExpressionSyntax match => match.Arms.Select(arm => arm.Body).OfType<SyntaxView>(),
+                IfExpressionSyntax conditional => IfBranchResults(conditional),
                 _ => [],
             };
             return branches.All(StatementBranch);
         }
 
-        private static bool StatementBranch(AstNode branch) =>
-            (branch is ExprStatement { Expression: var inner } ? inner : branch) switch
+        private static bool StatementBranch(SyntaxView branch) =>
+            Unwrap(branch) switch
             {
-                Block { TrailingExpr: null } => true,
-                Block { TrailingExpr: MatchExpr or IfExpr } block => Statements(block.TrailingExpr!),
-                MatchExpr nested => Statements(nested),
-                ReturnStatement or RejectStatement or EmitStatement or LetStatement or IfStatement => true,
+                BlockSyntax { TrailingExpr: null } => true,
+                BlockSyntax { TrailingExpr: MatchExpressionSyntax or IfExpressionSyntax } block => Statements(block.TrailingExpr!),
+                MatchExpressionSyntax nested => Statements(nested),
+                ReturnStatementSyntax or RejectStatementSyntax or EmitStatementSyntax or LetStatementSyntax or IfStatementSyntax => true,
                 _ => false,
             };
 
-        private FunctionDecl? CalledFunction(CallExpr call) =>
-            _typed.SymbolOf(call.Target) is Symbol.Declaration declaration && !typer.NamesAHiddenFunction(declaration)
+        private FunctionDeclarationSyntax? CalledFunction(CallExpressionSyntax call) =>
+            call.Target is { } target && _typed.SymbolOf(target) is Symbol.Declaration declaration && !typer.NamesAHiddenFunction(declaration)
                 ? typer.FunctionNamed(declaration.Module, declaration.Name)
                 : null;
 
-        private void PathPrefixes(QualifiedIdentifierExpr path, ImmutableDictionary<string, Symbol> env)
+        private void PathPrefixes(QualifiedNameExpressionSyntax path, ImmutableDictionary<string, Symbol> env)
         {
             for (var count = path.Parts.Count - 1; count >= 2; count--)
             {
@@ -4080,7 +4361,7 @@ internal sealed partial class HirTyping
                     ? _analysis.InlineRejectionValueMemberTypeOf(pathParts)
                     : null;
 
-        private BoundType? SymbolType(Symbol symbol, AstNode node) => symbol switch
+        private BoundType? SymbolType(Symbol symbol, SyntaxView node) => symbol switch
         {
             Symbol.ArmBinder binder => _typed.TypeOf(binder.Binder),
             Symbol.Variant variant => _analysis.Relocate(variant.Owner, node.Location),
@@ -4088,28 +4369,38 @@ internal sealed partial class HirTyping
             Symbol.LambdaParam parameter => _typed.TryGetLambdaParameter(parameter.Lambda, out var type) ? type : null,
             Symbol.Example example => _analysis.Relocate(example.Owner, node.Location),
             Symbol.Member member => MemberSymbolType(
-                member, node is QualifiedIdentifierExpr path ? path.Parts : null, node.Location),
+                member,
+                node switch
+                {
+                    QualifiedNameExpressionSyntax path => path.Parts,
+                    CasePatternSyntax casePath => casePath.Parts,
+                    _ => null,
+                },
+                node.Location),
             Symbol.Capability capability when Capabilities.DeclaredType(capability.Name) is { } slot =>
                 _analysis.BindType(slot),
             _ => null,
         };
 
-        private bool TakesItsSlot(AstNode node, ImmutableDictionary<string, Symbol> env) => node switch
+        private bool TakesItsSlot(SyntaxView node, ImmutableDictionary<string, Symbol> env) => node switch
         {
-            IdentifierExpr id => BareVariantName(id.Name, env) || typer.SubjectMemberSpelledLikeAVariant(id.Name, env),
-            CallExpr { Target: IdentifierExpr target } => BareVariantName(target.Name, env) && typer.FunctionSymbol(target.Name) is null,
-            ConstructExpr { Type.Name: var name } construct => !name.Contains('.')
-                && _analysis.ConstructType(construct.Type) is null && BareVariantName(name, env),
-            CallExpr { Arguments: [var seed, LambdaExpr] } call when CalledMember(call.Target) == "fold" =>
+            NameExpressionSyntax { Name: { } idName } => BareVariantName(idName, env) || typer.SubjectMemberSpelledLikeAVariant(idName, env),
+            NamePatternSyntax { Name: { } idName } => BareVariantName(idName, env) || typer.SubjectMemberSpelledLikeAVariant(idName, env),
+            CasePatternSyntax { Parts: [var single], HeadTypeArguments.Count: 0 } => BareVariantName(single, env) || typer.SubjectMemberSpelledLikeAVariant(single, env),
+            CallExpressionSyntax { Target: NameExpressionSyntax { Name: { } targetName } } => BareVariantName(targetName, env) && typer.FunctionSymbol(targetName) is null,
+            ConstructExpressionSyntax { Type: { Name: { } name } ctorType } => name.IndexOf('.') < 0
+                && _analysis.ConstructType(ctorType) is null && BareVariantName(name, env),
+            CallExpressionSyntax { Target: { } foldTarget, Arguments: [var seed, LambdaExpressionSyntax] } when CalledMember(foldTarget) == "fold" =>
                 HoleShaped(seed) || TakesItsSlot(seed, env),
-            QualifiedIdentifierExpr path => UnspelledGenericVariant(path, env),
-            CallExpr { Target: QualifiedIdentifierExpr path } => UnspelledGenericVariant(path, env),
+            QualifiedNameExpressionSyntax path => UnspelledGenericVariant(path, env),
+            CasePatternSyntax { Parts.Count: >= 2 } path => UnspelledGenericVariant(path.Parts, path.HeadTypeArguments.Count, path.Location, env),
+            CallExpressionSyntax { Target: QualifiedNameExpressionSyntax path } => UnspelledGenericVariant(path, env),
             _ => false,
         };
 
-        private BoundType? InstantiatedBinding(AstNode node)
+        private BoundType? InstantiatedBinding(SyntaxView node)
         {
-            if (node is not IdentifierExpr
+            if (node is not NameExpressionSyntax
                 || _typed.SymbolOf(node) is not { } local || local is not (Symbol.Let or Symbol.ArmBinder)
                 || typer.BindingType(local) is not { } recorded
                 || Unfinished(recorded))
@@ -4128,32 +4419,37 @@ internal sealed partial class HirTyping
             || type.TypeArguments.Count == 0
                && (_analysis.GenericUnionOf(type) is not null
                    || _analysis.ResolveBaseType(type)?.Base is { TypeArguments.Count: 0 } resolved
-                      && _analysis.DeclarationOf(resolved) is { Arity: > 0, Declaration: ShapeDecl or EntityDecl });
+                      && _analysis.DeclarationOf(resolved) is { Arity: > 0, Declaration: RecordDeclarationSyntax });
 
         private bool UnfinishedWithin(BoundType type) => Unfinished(type) || type.TypeArguments.Any(UnfinishedWithin);
 
         private static bool MentionsTypeParameter(BoundType type) =>
             type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(MentionsTypeParameter);
 
-        private bool UnspelledGenericVariant(QualifiedIdentifierExpr path, ImmutableDictionary<string, Symbol> env) =>
-            path is { Parts.Count: 2, HeadTypeArguments.Count: 0 } && !ValueHead(path.Parts, env, _current)
-            && _analysis.ConstructType(path.Parts[0], path.Location) is { } owner
+        private bool UnspelledGenericVariant(QualifiedNameExpressionSyntax path, ImmutableDictionary<string, Symbol> env) =>
+            UnspelledGenericVariant(path.Parts, path.HeadTypeArguments.Count, path.Location, env);
+
+        private bool UnspelledGenericVariant(IReadOnlyList<string> parts, int headTypeArgumentCount, SourceLocation location, ImmutableDictionary<string, Symbol> env) =>
+            parts.Count == 2 && headTypeArgumentCount == 0 && !ValueHead(parts, env, _current)
+            && _analysis.ConstructType(parts[0], location) is { } owner
             && _analysis.GenericUnionOf(owner) is not null
-            && _analysis.VariantDomainOf(owner, typer.InjectionScope)?.Declares(path.Parts[1]) == true;
+            && _analysis.VariantDomainOf(owner, typer.InjectionScope)?.Declares(parts[1]) == true;
 
         private bool BareVariantName(string name, ImmutableDictionary<string, Symbol> env) =>
             !env.ContainsKey(name) && _current?.Binders.Contains(name) != true && typer.VisibleVariantOwners(name).Count > 0;
 
-        private static string? CalledMember(AstNode target) => target switch
+        private static string? CalledMember(SyntaxView? target) => target switch
         {
-            MemberAccessExpr member => member.MemberName,
-            QualifiedIdentifierExpr { Parts.Count: > 1 } path => path.Parts[^1],
+            MemberAccessExpressionSyntax member => member.MemberName,
+            MemberAccessPatternSyntax member => member.MemberName,
+            QualifiedNameExpressionSyntax { Parts.Count: > 1 } path => path.Parts[^1],
+            CasePatternSyntax { Parts.Count: > 1 } path => path.Parts[^1],
             _ => null,
         };
 
-        private void RecordMappedResults(AstNode value)
+        private void RecordMappedResults(SyntaxView value)
         {
-            var node = value is ExprStatement { Expression: var expression } ? expression : value;
+            var node = Unwrap(value);
             _typed.RecordMappedResult(node);
             if (ResultFlow.Branches(node))
             {
@@ -4163,14 +4459,18 @@ internal sealed partial class HirTyping
             }
             switch (node)
             {
-                case SomeExpr some:
-                    RecordMappedResults(some.Value);
+                case SomeExpressionSyntax { Value: { } someVal }:
+                    RecordMappedResults(someVal);
                     return;
-                case ListExpr literal:
+                case ListExpressionSyntax literal:
                     foreach (var element in literal.Elements)
                         RecordMappedResults(element);
                     return;
-                case CallExpr { Arguments: [var repeated, _] } when ListBuilders.IsRepeat(node):
+                case VerifyFactSequenceSyntax seq:
+                    foreach (var element in seq.Elements)
+                        RecordMappedResults(element);
+                    return;
+                case CallExpressionSyntax { Arguments: [var repeated, _] } when ListBuilders.IsRepeat(node):
                     RecordMappedResults(repeated);
                     return;
             }
@@ -4183,40 +4483,47 @@ internal sealed partial class HirTyping
                 RecordMappedResults(body);
         }
 
-        private static bool LiteralShaped(AstNode node) => node switch
+        private static bool LiteralShaped(SyntaxView node) => Unwrap(node) switch
         {
-            LiteralExpr => true,
-            UnaryExpr { Operator: "-", Operand: LiteralExpr } => true,
-            SomeExpr some => LiteralShaped(some.Value),
+            LiteralExpressionSyntax or LiteralPatternSyntax => true,
+            UnaryExpressionSyntax { Operator: "-", Operand: LiteralExpressionSyntax } => true,
+            UnaryPatternSyntax { FoldedSignedLiteral: not null } => true,
+            UnaryPatternSyntax { Operator: "-", Operand: LiteralPatternSyntax } => true,
+            SomeExpressionSyntax { Value: { } someVal } => LiteralShaped(someVal),
+            SomePatternSyntax { Value: { } somePatVal } => LiteralShaped(somePatVal),
             // A list of constants: `[Some(4), None]` beside a declared list.
-            ListExpr list => list.Elements.Count > 0 && list.Elements.All(item => LiteralShaped(item) || HoleShaped(item)),
+            ListExpressionSyntax list => list.Elements.Count > 0 && list.Elements.All(item => LiteralShaped(item) || HoleShaped(item)),
+            ListPatternSyntax listPat => listPat.Elements.Count > 0 && listPat.Elements.All(item => LiteralShaped(item) || HoleShaped(item)),
+            VerifyFactSequenceSyntax seq => seq.Elements.Count > 0 && seq.Elements.All(item => LiteralShaped(item) || HoleShaped(item)),
             _ => false,
         };
 
-        private static bool HoleShaped(AstNode node) => node switch
+        private static bool HoleShaped(SyntaxView? node) => node is not null && Unwrap(node) switch
         {
-            NoneExpr => true,
-            ListExpr list => list.Elements.All(HoleShaped),
-            SomeExpr some => HoleShaped(some.Value),
-            IfExpr conditional => HoleShaped(conditional.ThenBranch) && HoleShaped(conditional.ElseBranch),
-            MatchExpr match => match.Arms.All(arm => HoleShaped(arm.Body)),
-            CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] }, Arguments: [var repeated, _] } =>
+            NoneExpressionSyntax or NonePatternSyntax => true,
+            ListExpressionSyntax list => list.Elements.All(HoleShaped),
+            ListPatternSyntax listPat => listPat.Elements.All(HoleShaped),
+            VerifyFactSequenceSyntax seq => seq.Elements.All(HoleShaped),
+            SomeExpressionSyntax { Value: { } someVal } => HoleShaped(someVal),
+            SomePatternSyntax { Value: { } somePatVal } => HoleShaped(somePatVal),
+            IfExpressionSyntax conditional => HoleShaped(conditional.ThenBranch) && HoleShaped(conditional.ElseBranch),
+            MatchExpressionSyntax match => match.Arms.All(arm => HoleShaped(arm.Body)),
+            CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts: ["List", "Repeat"] }, Arguments: [var repeated, _] } =>
                 HoleShaped(repeated),
-            Block { TrailingExpr: { } trailing } => HoleShaped(trailing),
-            ExprStatement statement => HoleShaped(statement.Expression),
+            BlockSyntax { TrailingExpr: { } trailing } => HoleShaped(trailing),
             _ => false,
         };
 
-        private BoundType? ElementJoin(ListExpr list) => Results(list.Elements, list);
+        private BoundType? ElementJoin(IReadOnlyList<SyntaxView> elements, SyntaxView list) => Results(elements, list);
 
-        private BoundType? JoinedParts(IReadOnlyList<AstNode> parts, AstNode at, Func<AstNode, BoundType?>? judged) =>
+        private BoundType? JoinedParts(IReadOnlyList<SyntaxView> parts, SyntaxView at, Func<SyntaxView, BoundType?>? judged) =>
             judged is null ? Results(parts, at)
             : parts.Select(judged).ToList() is var types && types.All(type => type is not null)
                 ? TypesJoin([.. types.OfType<BoundType>()], at)
                 : null;
 
         private bool BindEvidence(BoundType pattern, BoundType actual, string module, string declaration,
-            Dictionary<string, List<BoundType>> bindings, AstNode at)
+            Dictionary<string, List<BoundType>> bindings, SyntaxView at)
         {
             var agrees = true;
             var found = _evidencePairs.GetOrCreateValue(bindings);
@@ -4225,7 +4532,7 @@ internal sealed partial class HirTyping
                 WithdrawSlotRefusals(at, pairs);
                 foreach (var pair in pairs)
                     SiblingHole(at, SiblingJoinMessage(pair));
-                if (_holes.Exists(hole => ReferenceEquals(hole.Node, at) && hole.Code == DiagnosticCodes.DistinctAliasMixing))
+                if (_holes.Exists(hole => hole.Node.Equals(at) && hole.Code == DiagnosticCodes.DistinctAliasMixing))
                     _evidenceRefusals.Add(at);
                 if (agrees)
                     _typed.RecordJoin(at, new BranchJoin(false, null, false, [(at, earlier), (at, other)]) { RefusedSiblings = true }, null);
@@ -4255,9 +4562,9 @@ internal sealed partial class HirTyping
         private readonly ConditionalWeakTable<Dictionary<string, List<BoundType>>,
             List<(BoundType First, BoundType Second, IReadOnlyList<ConversionLattice.SiblingPair> Pairs)>> _evidencePairs = new();
 
-        private void WithdrawSlotRefusals(AstNode at, IReadOnlyList<ConversionLattice.SiblingPair> pairs)
+        private void WithdrawSlotRefusals(SyntaxView at, IReadOnlyList<ConversionLattice.SiblingPair> pairs)
         {
-            var index = _holes.FindIndex(hole => ReferenceEquals(hole.Node, at));
+            var index = _holes.FindIndex(hole => hole.Node.Equals(at));
             if (index >= 0
                 && _holes[index].Code is DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.DistinctAliasMixing
                 && _expectedAt.TryGetValue(at, out var slot)
@@ -4289,14 +4596,14 @@ internal sealed partial class HirTyping
                         : argument)],
             };
 
-        private void RetractHolesWithin(int start, IReadOnlyList<AstNode> values)
+        private void RetractHolesWithin(int start, IReadOnlyList<SyntaxView> values)
         {
             for (var index = _holes.Count - 1; index >= start; index--)
             {
                 var node = _holes[index].Node;
-                if (!values.Any(value => ReferenceEquals(value, node) || Holds(value, node, 0, int.MaxValue)))
+                if (!values.Any(value => value.Equals(node) || Holds(value, node, 0, int.MaxValue)))
                     continue;
-                _followers.Add(node);
+                _followers.Add(node.Node);
                 Retract(index, index + 1);
             }
         }
@@ -4305,7 +4612,7 @@ internal sealed partial class HirTyping
             ModuleAnalysis.SameType(left.Value, right.Value) && ModuleAnalysis.SameType(left.Slot, right.Slot)
             || ModuleAnalysis.SameType(left.Value, right.Slot) && ModuleAnalysis.SameType(left.Slot, right.Value);
 
-        private bool RefuseInheritedEvidence(AstNode node)
+        private bool RefuseInheritedEvidence(SyntaxView node)
         {
             if (GenericFields(node) is not (var module, var declaration, _, _, _, var fields))
                 return false;
@@ -4315,7 +4622,7 @@ internal sealed partial class HirTyping
             {
                 var hole = _holes[index];
                 if (hole.Code == DiagnosticCodes.DeclaredTypeMismatch
-                    && fields.Any(part => ReferenceEquals(part.Value, hole.Node) || Holds(part.Value, hole.Node, 0, int.MaxValue)))
+                    && fields.Any(part => part.Value.Equals(hole.Node) || Holds(part.Value, hole.Node, 0, int.MaxValue)))
                 {
                     withdrawn.Add((hole, _declarationHoles.Contains(hole.Node)));
                     Retract(index, index + 1);
@@ -4333,7 +4640,7 @@ internal sealed partial class HirTyping
             {
                 var (hole, declarationHole) = withdrawn[i];
                 if (refused && (readersSlot || !fields.Any(part => Agrees(part.Pattern)
-                        && (ReferenceEquals(part.Value, hole.Node) || Holds(part.Value, hole.Node, 0, int.MaxValue)))))
+                        && (part.Value.Equals(hole.Node) || Holds(part.Value, hole.Node, 0, int.MaxValue)))))
                     continue;
                 Hole(hole.Node, hole.Message, hole.Code);
                 if (declarationHole) _declarationHoles.Add(hole.Node);
@@ -4345,17 +4652,17 @@ internal sealed partial class HirTyping
         }
 
         private (string Module, string Declaration, BoundType Owner, IReadOnlyList<string> Parameters, bool Shape,
-            List<(BoundType Pattern, AstNode Value, string Name)> Fields)? GenericFields(AstNode node)
+            List<(BoundType Pattern, SyntaxView Value, string Name)> Fields)? GenericFields(SyntaxView node)
         {
-            IEnumerable<FieldAssignment> assignments;
-            IReadOnlyList<FieldDecl>? declared;
+            IEnumerable<FieldAssignmentSyntax> assignments;
+            IReadOnlyList<VariantField>? declared;
             string module, declaration;
             IReadOnlyList<string> parameters;
             BoundType owner;
-            if (node is ConstructExpr open && OpenGeneric(open) is { } generic)
+            if (node is ConstructExpressionSyntax { Type: { } openType } open && OpenGeneric(open) is { } generic)
                 (assignments, declared, module, declaration, parameters, owner) =
-                    (open.Assignments, _analysis.ConstructFields(open.Type), generic.Module, generic.Name, generic.Parameters, generic.Owner);
-            else if (node is ConstructExpr brace && GenericBraceVariant(brace, null) is { } variant)
+                    (open.Assignments, _analysis.ConstructFields(openType), generic.Module, generic.Name, generic.Parameters, generic.Owner);
+            else if (node is ConstructExpressionSyntax brace && GenericBraceVariant(brace, null) is { } variant)
             {
                 (module, declaration, parameters) = _analysis.GenericUnionOf(variant.Owner)!.Value;
                 owner = _analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner;
@@ -4363,15 +4670,16 @@ internal sealed partial class HirTyping
             }
             else
                 return null;
-            var fields = new List<(BoundType Pattern, AstNode Value, string Name)>();
+            var fields = new List<(BoundType Pattern, SyntaxView Value, string Name)>();
             foreach (var assignment in assignments)
-                if (assignment.Path.Count == 1 && declared?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
+                if (assignment.Path.Count == 1 && assignment.Value is { } val
+                    && declared?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
                     && _analysis.BindType(field.Type) is { } pattern)
-                    fields.Add((pattern, assignment.Value, field.Name));
-            return (module, declaration, owner, parameters, node is ConstructExpr shape && OpenGeneric(shape) is not null, fields);
+                    fields.Add((pattern, val, field.Name));
+            return (module, declaration, owner, parameters, node is ConstructExpressionSyntax shape && OpenGeneric(shape) is not null, fields);
         }
 
-        private void GivePeerSlots(AstNode node, BoundType? given)
+        private void GivePeerSlots(SyntaxView node, BoundType? given)
         {
             if (GenericFields(node) is (var module, var declaration, var owner, var parameters, var shape, var fields))
             {
@@ -4402,19 +4710,20 @@ internal sealed partial class HirTyping
                 }
                 return;
             }
-            IReadOnlyList<AstNode> parts = node switch
+            IReadOnlyList<SyntaxView> parts = node switch
             {
-                ListExpr list => list.Elements,
-                ConstructExpr map when OpenMap(map) => map.Assignments.Select(entry => entry.Value).ToList(),
-                IfExpr or MatchExpr or TableExpr => ResultFlow.Leaves(node).ToList(),
+                ListExpressionSyntax list => list.Elements,
+                VerifyFactSequenceSyntax seq => seq.Elements,
+                ConstructExpressionSyntax map when OpenMap(map) => map.Assignments.Select(entry => entry.Value).OfType<SyntaxView>().ToList(),
+                IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax => ResultFlow.Leaves(node).ToList(),
                 _ => [],
             };
             if (given is not null)
             {
                 var part = node switch
                 {
-                    ListExpr => _analysis.ResolveBaseType(given)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var element] } ? element : null,
-                    ConstructExpr => _analysis.ResolveBaseType(given)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [_, var entry] } ? entry : null,
+                    ListExpressionSyntax or VerifyFactSequenceSyntax => _analysis.ResolveBaseType(given)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var element] } ? element : null,
+                    ConstructExpressionSyntax => _analysis.ResolveBaseType(given)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [_, var entry] } ? entry : null,
                     _ => given,
                 };
                 foreach (var each in parts) _peerSlot[each] = part;
@@ -4437,36 +4746,38 @@ internal sealed partial class HirTyping
             }
         }
 
-        private BoundType? OwnType(AstNode part) =>
+        private BoundType? OwnType(SyntaxView part) =>
             typer._unpinnedTypes.TryGetValue(part, out var type) ? type : null;
 
         public void KeepUnpinnedTypes()
         {
             if (typer._contextFreeMerges.Count == 0) return;
-            void Keep(AstNode node)
+            void Keep(SyntaxView node)
             {
                 typer._unpinnedTypes[node] = _typed.TypeOf(node);
-                foreach (var child in AstWalk.Children(node)) Keep(child);
+                foreach (var child in SyntaxWalk.Children(node)) Keep(child);
             }
-            foreach (var let in _unfinishedLets) Keep(let.Value);
+            foreach (var let in _unfinishedLets)
+                if (let.Value is { } val) Keep(val);
         }
 
-        private bool HoldsARefusedConstruction(AstNode value, bool throughMaps = true) =>
+        private bool HoldsARefusedConstruction(SyntaxView value, bool throughMaps = true) =>
             typer._contextFreeMerges.Count > 0
             && (typer._contextFreeMerges.Contains(value) && GenericFields(value) is not null
-                || (throughMaps || value is not ConstructExpr map || !OpenMap(map))
-                && AstWalk.Children(value).Any(child => HoldsARefusedConstruction(child, throughMaps)));
+                || (throughMaps || value is not ConstructExpressionSyntax map || !OpenMap(map))
+                && SyntaxWalk.Children(value).Any(child => HoldsARefusedConstruction(child, throughMaps)));
 
-        private bool RefuseSiblingMerge(AstNode node)
+        private bool RefuseSiblingMerge(SyntaxView node)
         {
-            IEnumerable<IEnumerable<AstNode>> groups = node switch
+            IEnumerable<IEnumerable<SyntaxView>> groups = node switch
             {
-                IfExpr or MatchExpr or TableExpr => [ResultFlow.Leaves(node)],
-                ListExpr list => [list.Elements],
-                ConstructExpr map when OpenMap(map) =>
-                    [map.Assignments.Select(entry => entry.Key!), map.Assignments.Select(entry => entry.Value)],
-                CallExpr { Arguments: [var seed, LambdaExpr { Body: LambdaExpr step }] } call
-                    when CalledMember(call.Target) == "fold" => [[seed, step.Body]],
+                IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax => [ResultFlow.Leaves(node)],
+                ListExpressionSyntax list => [list.Elements],
+                VerifyFactSequenceSyntax seq => [seq.Elements],
+                ConstructExpressionSyntax map when OpenMap(map) =>
+                    [map.Assignments.Select(entry => entry.Key).OfType<SyntaxView>(), map.Assignments.Select(entry => entry.Value).OfType<SyntaxView>()],
+                CallExpressionSyntax { Target: { } foldTarget, Arguments: [var seed, LambdaExpressionSyntax { Body: LambdaExpressionSyntax { Body: { } stepBody } }] }
+                    when CalledMember(foldTarget) == "fold" => [[seed, stepBody]],
                 _ => [],
             };
             var refused = false;
@@ -4481,7 +4792,7 @@ internal sealed partial class HirTyping
                 {
                     var hole = _holes[index];
                     if (hole.Code is not (DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.DistinctAliasMixing)
-                        || !new[] { refusal.Earlier, refusal.Other }.Any(part => ReferenceEquals(part, hole.Node)
+                        || !new[] { refusal.Earlier, refusal.Other }.Any(part => part.Equals(hole.Node)
                             || Holds(part, hole.Node, 0, int.MaxValue))
                         || !_expectedAt.TryGetValue(hole.Node, out var slot)
                         || _typed.TypeOf(hole.Node) is not { } source
@@ -4501,23 +4812,31 @@ internal sealed partial class HirTyping
             return refused;
         }
 
-        private void Children(AstNode node, ImmutableDictionary<string, Symbol> env, BoundType? type, BoundType? expected)
+
+        private void Children(SyntaxView node, ImmutableDictionary<string, Symbol> env, BoundType? type, BoundType? expected)
         {
             switch (node)
             {
-                case IdentifierExpr or QualifiedIdentifierExpr or LiteralExpr or NoneExpr or ItExpr:
+                case NameExpressionSyntax or QualifiedNameExpressionSyntax or LiteralExpressionSyntax or NoneExpressionSyntax
+                    or ItExpressionSyntax or NamePatternSyntax or CasePatternSyntax or LiteralPatternSyntax
+                    or NonePatternSyntax or WildcardPatternSyntax:
                     return;
-                case CallExpr call:
+                case CallExpressionSyntax call:
                 {
-                    _callTargets.Add(call.Target);
+                    if (call.Target is not { } callTarget)
+                    {
+                        foreach (var arg in call.Arguments) Value(arg, env, null);
+                        return;
+                    }
+                    _callTargets.Add(callTarget);
                     if (typer._transitionHeads.TryGetValue(call, out var genericRow)
-                        && genericRow.Generic is { } generic && call.Target is IdentifierExpr genericEntry)
+                        && genericRow.Generic is { } generic && callTarget is NameExpressionSyntax genericEntry)
                     {
                         _typed.RecordSymbol(genericEntry, new Symbol.Transition(genericRow.Owner, genericRow.Entry));
                         GenericRow(call, genericRow, generic, env);
                         return;
                     }
-                    if (typer._transitionHeads.TryGetValue(call, out var transition) && call.Target is IdentifierExpr entry)
+                    if (typer._transitionHeads.TryGetValue(call, out var transition) && callTarget is NameExpressionSyntax entry)
                     {
                         // A row's head names an entry of its block (#743, D15).
                         if (transition.Entries.Contains(transition.Entry, StringComparer.Ordinal))
@@ -4531,7 +4850,7 @@ internal sealed partial class HirTyping
                     }
                     else
                         Callee(call, env, expected);
-                    if (_typed.SymbolOf(call.Target) is Symbol.Declaration called)
+                    if (_typed.SymbolOf(callTarget) is Symbol.Declaration called)
                         _typed.RecordSymbol(call, called);
                     var slots = CallSlots(call, expected);
                     if (_inherited.Contains(call) && GenericVariant(call) is { } inheritedVariant
@@ -4539,27 +4858,27 @@ internal sealed partial class HirTyping
                         for (var i = 0; i < call.Arguments.Count && i < inheritedPayload.Count; i++)
                             if (_analysis.BindType(inheritedPayload[i].Type) is { } declaredPayload && MentionsTypeParameter(declaredPayload))
                                 Inherit(call.Arguments[i]);
-                    if (CalledMember(call.Target) is "add" or "set" && KeepsElement(call)
-                        && DeclaredCallReceiver(call.Target, env) == false
+                    if (CalledMember(callTarget) is "add" or "set" && KeepsElement(call)
+                        && DeclaredCallReceiver(callTarget, env) == false
                         && !(expected is not null && !_inherited.Contains(call)
-                             && IntrinsicMember(call.Target)?.Receiver is { } receiverType
+                             && IntrinsicMember(callTarget)?.Receiver is { } receiverType
                              && ModuleAnalysis.SameType(receiverType, expected)))
                         foreach (var item in call.Arguments) Inherit(item);
-                    var alias = _analysis.AliasCall(call.Target, _current?.Binders);
+                    var alias = _analysis.AliasCall(callTarget, _current?.Binders);
                     if (CalledFunction(call) is not null)
                         foreach (var argument in call.Arguments) _functionArguments.Add(argument);
-                    var intrinsic = IntrinsicMember(call.Target);
-                    if (call.Target is MemberAccessExpr { Object: var dependency } && HoleBeneath(dependency)
+                    var intrinsic = IntrinsicMember(callTarget);
+                    if (callTarget is MemberAccessExpressionSyntax { Object: { } dependency } && HoleBeneath(dependency)
                         && _typed.HasSiblingRefusalBelow(dependency, _analysis))
                     {
-                        foreach (var lambda in call.Arguments.OfType<LambdaExpr>()) _followers.Add(lambda);
-                        if (CalledMember(call.Target) is "add" or "set")
-                            foreach (var item in call.Arguments) _followers.Add(item);
+                        foreach (var lambda in call.Arguments.OfType<LambdaExpressionSyntax>()) _followers.Add(lambda.Node);
+                        if (CalledMember(callTarget) is "add" or "set")
+                            foreach (var item in call.Arguments) _followers.Add(item.Node);
                     }
-                    if (call.Target is MemberAccessExpr { Object: var untyped } && _untyped.Contains(untyped))
-                        foreach (var lambda in call.Arguments.OfType<LambdaExpr>())
-                            for (AstNode at = lambda; at is LambdaExpr follower; at = follower.Body)
-                                _untyped.Add(follower);
+                    if (callTarget is MemberAccessExpressionSyntax { Object: { } untyped } && _untyped.Contains(untyped.Node))
+                        foreach (var lambda in call.Arguments.OfType<LambdaExpressionSyntax>())
+                            for (SyntaxView? at = lambda; at is LambdaExpressionSyntax follower; at = follower.Body)
+                                _untyped.Add(follower.Node);
                     if (intrinsic is { Receiver: { } receiver })
                     {
                         _typed.RecordReceiver(call, receiver);
@@ -4572,34 +4891,37 @@ internal sealed partial class HirTyping
                     var seedIndex = intrinsic is { Name: "fold" } && call.Arguments.Count == 2 ? 0 : -1;
                     for (var i = 0; i < call.Arguments.Count; i++)
                     {
-                        if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpr seeded
+                        if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpressionSyntax seeded
                             && _typed.TypeOf(call.Arguments[seedIndex]) is null
                             && _typed.HasSiblingRefusalBelow(call.Arguments[seedIndex], _analysis))
                         {
-                            _followers.Add(seeded);
-                            if (seeded.Body is LambdaExpr inner) _followers.Add(inner);
+                            _followers.Add(seeded.Node);
+                            if (seeded.Body is LambdaExpressionSyntax inner) _followers.Add(inner.Node);
                         }
-                        if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpr step)
+                        if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpressionSyntax step)
                         {
                             if (FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver) is { } accumulator)
                             {
                                 _lambdaHints[step] = accumulator;
                                 _foldAccumulators[call] = accumulator;
-                                if (step.Body is LambdaExpr next && !_lambdaResults.ContainsKey(next))
+                                if (step.Body is LambdaExpressionSyntax next && !_lambdaResults.ContainsKey(next))
                                 {
                                     _lambdaResults[next] = accumulator;
-                                    typer.Source(next.Body, "the seed of 'fold'");
-                                    if (expected is null || _inherited.Contains(call)) Inherit(next.Body);
+                                    if (next.Body is { } nextBody)
+                                    {
+                                        typer.Source(nextBody, "the seed of 'fold'");
+                                        if (expected is null || _inherited.Contains(call)) Inherit(nextBody);
+                                    }
                                 }
                             }
-                            if (step.Body is LambdaExpr foldedElement && !_lambdaHints.ContainsKey(foldedElement)
+                            if (step.Body is LambdaExpressionSyntax foldedElement && !_lambdaHints.ContainsKey(foldedElement)
                                 && intrinsic is { Receiver: { } foldReceiver }
                                 && IntrinsicCallSignatures.CollectionOperation("fold") is { } foldContract
                                 && IntrinsicCallSignatures.ResolveCollectionReceiver(foldContract, foldReceiver, _analysis)?.Element is { } foldElement)
                                 _lambdaHints[foldedElement] = foldElement;
                         }
                         // A `map` callback's result is an element of the slot.
-                        if (intrinsic is { Name: var mapped } && call.Arguments[i] is LambdaExpr mapper
+                        if (intrinsic is { Name: var mapped } && call.Arguments[i] is LambdaExpressionSyntax mapper
                             && IntrinsicCallSignatures.CollectionOperation(mapped) is { ResultKind: CollectionResultKind.LambdaList }
                             && Argument(expected, "List", 0, 1) is { } produced)
                         {
@@ -4607,7 +4929,7 @@ internal sealed partial class HirTyping
                             _mappedLists[call] = _analysis.BuiltInType("List", [produced], call.Location);
                         }
                         if (intrinsic is { Name: var walked, Receiver: { } walkedReceiver }
-                            && call.Arguments[i] is LambdaExpr walker && !_lambdaHints.ContainsKey(walker)
+                            && call.Arguments[i] is LambdaExpressionSyntax walker && !_lambdaHints.ContainsKey(walker)
                             && IntrinsicCallSignatures.CollectionOperation(walked) is
                                 { CallbackKind: CollectionCallbackKind.Element, CallbackArgumentIndex: var callbackAt } walkContract
                             && callbackAt == i
@@ -4615,19 +4937,22 @@ internal sealed partial class HirTyping
                             _lambdaHints[walker] = walkedElement;
                         // `reduce`'s accumulator and elements share the receiver's element type.
                         if (intrinsic is { Name: "reduce" } reduce
-                            && call.Arguments is [LambdaExpr combine]
+                            && call.Arguments is [LambdaExpressionSyntax combine]
                             && ReducedElement(reduce.Receiver, combine) is { } element)
                         {
                             _lambdaHints[combine] = element;
-                            if (combine.Body is LambdaExpr next)
+                            if (combine.Body is LambdaExpressionSyntax next)
                             {
                                 if (!_lambdaHints.ContainsKey(next))
                                     _lambdaHints[next] = element;
                                 if (!_lambdaResults.ContainsKey(next))
                                 {
                                     _lambdaResults[next] = element;
-                                    typer.Source(next.Body, "the element type of 'reduce'");
-                                    if (expected is null || _inherited.Contains(call)) Inherit(next.Body);
+                                    if (next.Body is { } nextBody)
+                                    {
+                                        typer.Source(nextBody, "the element type of 'reduce'");
+                                        if (expected is null || _inherited.Contains(call)) Inherit(nextBody);
+                                    }
                                 }
                             }
                         }
@@ -4641,9 +4966,9 @@ internal sealed partial class HirTyping
                         }
                         if (i == seedIndex && !NumericNarrowingAnalyzer.SeedTakesTheSlot(call.Arguments[i]))
                             _typed.RecordOwnTypeSeed(call.Arguments[i]);
-                        if (call.Arguments[i] is LambdaExpr callback && intrinsic is { Name: var operation }
+                        if (call.Arguments[i] is LambdaExpressionSyntax callback && intrinsic is { Name: var operation }
                             && IntrinsicCallSignatures.CollectionOperation(operation) is { } contract
-                            && DeclaredCallReceiver(call.Target, env) is { } sourceDeclared)
+                            && DeclaredCallReceiver(callTarget, env) is { } sourceDeclared)
                         {
                             if (contract.CallbackKind == CollectionCallbackKind.Element && contract.CallbackArgumentIndex == i)
                                 Parameterised(callback, sourceDeclared);
@@ -4651,190 +4976,272 @@ internal sealed partial class HirTyping
                             {
                                 Parameterised(callback, DeclaredReceiver(call.Arguments[seedIndex], env)
                                     || expected is not null && !_inherited.Contains(call));
-                                if (callback.Body is LambdaExpr folded) Parameterised(folded, sourceDeclared);
+                                if (callback.Body is LambdaExpressionSyntax folded) Parameterised(folded, sourceDeclared);
                             }
                             else if (contract.CallbackKind == CollectionCallbackKind.Reduce)
                             {
                                 Parameterised(callback, sourceDeclared);
-                                if (callback.Body is LambdaExpr combined) Parameterised(combined, sourceDeclared);
+                                if (callback.Body is LambdaExpressionSyntax combined) Parameterised(combined, sourceDeclared);
                             }
                         }
                         Value(call.Arguments[i], env, slot, i == 0 ? alias?.AliasType : null);
                     }
                     return;
                 }
-                case MemberAccessExpr member:
-                    if (member.MemberName is not ("Value" or "Text")) typer._wantsPayload.Add(member.Object);
-                    Value(member.Object, env, null);
+                case MemberAccessExpressionSyntax { Object: { } memberObj } member:
+                    if (member.MemberName is not ("Value" or "Text")) typer._wantsPayload.Add(memberObj);
+                    Value(memberObj, env, null);
                     return;
-                case FieldAssignment { Path: [var name] } named:
-                    Value(named.Value, env,
+                case MemberAccessPatternSyntax { Object: { } memberObj } member:
+                    if (member.MemberName is not ("Value" or "Text")) typer._wantsPayload.Add(memberObj);
+                    Value(memberObj, env, null);
+                    return;
+                case FieldAssignmentSyntax { Path: [var name], Value: { } fieldVal }:
+                    Value(fieldVal, env,
                         expected ?? (Capabilities.DeclaredType(name) is { } capability ? _analysis.BindType(capability) : null));
                     return;
-                case BinaryExpr binary:
+                case BinaryExpressionSyntax { Operator: { } binOp, Left: { } binLeft, Right: { } binRight } binary:
+                    BinaryChildren(binary, binOp, binLeft, binRight, env);
+                    return;
+                case BinaryPatternSyntax { Operator: { } patOp, Left: { } patLeft, Right: { } patRight } binaryPat:
+                    BinaryChildren(binaryPat, patOp, patLeft, patRight, env);
+                    return;
+                case FieldComparisonExpectationSyntax { Operator: { } cmpOp, Right: { } cmpRight } cmp:
                 {
-                    typer._rowSlots.Add(binary.Left);
-                    typer._rowSlots.Add(binary.Right);
-                    typer._wantsPayload.Add(binary.Left);
-                    typer._wantsPayload.Add(binary.Right);
-                    _typed.RecordOperand(binary.Left);
-                    _typed.RecordOperand(binary.Right);
-                    if (binary.Operator is "&&" or "||")
-                    {
-                        var operand = $"an operand of `{binary.Operator}`";
-                        Value(binary.Left, env, Condition(binary.Left, operand));
-                        Value(binary.Right, env, Condition(binary.Right, operand));
-                        return;
-                    }
-                    if (binary.Operator is "==" or "!=" && (HoleShaped(binary.Left) || HoleShaped(binary.Right))
-                        && ConstantListJoin.Join(binary.Left, binary.Right, ConstantType, _analysis) is { } joined)
-                    {
-                        Value(binary.Left, env, joined);
-                        Value(binary.Right, env, joined);
-                        return;
-                    }
-                    var equality = binary.Operator is "==" or "!=";
-                    var comparison = equality || binary.Operator is "<" or "<=" or ">" or ">=";
-                    if (comparison)
-                        KeepsOptionBeside(binary.Left, binary.Right);
-                    bool Takes(AstNode operand) => HoleShaped(operand)
-                        || equality && TakesItsSlot(operand, env)
-                        || comparison && LiteralShaped(operand) && LiteralShapes.AsNumericLiteral(operand) is null
-                            && !WholeNumberConstants.TryLiteral(operand, out _);
-                    // A hole takes before a literal: `None < Some(2)`.
-                    if (Takes(binary.Left)
-                        && (!Takes(binary.Right) || HoleShaped(binary.Left) && !HoleShaped(binary.Right)))
-                    {
-                        var right = Value(binary.Right, env, null);
-                        Value(binary.Left, env, right);
-                    }
-                    else
-                    {
-                        var left = Value(binary.Left, env, null);
-                        Value(binary.Right, env,
-                            Takes(binary.Right) && (!Takes(binary.Left) || HoleShaped(binary.Right)) ? left : null);
-                    }
-                    if (comparison && SubjectPathOf(binary.Left, env) is { } path
-                        && string.Equals(path, SubjectPathOf(binary.Right, env), StringComparison.Ordinal))
-                        Hole(binary,
-                            $"`{binary.Operator}` compares the member `{path}` of the result with itself, so the row "
+                    typer._rowSlots.Add(cmpRight);
+                    typer._wantsPayload.Add(cmpRight);
+                    _typed.RecordOperand(cmpRight);
+                    var fieldType = EnclosingFieldType(cmp);
+                    var equality = cmpOp is "==" or "!=";
+                    var takes = HoleShaped(cmpRight)
+                        || equality && TakesItsSlot(cmpRight, env)
+                        || LiteralShaped(cmpRight) && NumericLiteralKind(cmpRight) is null
+                            && !WholeNumberConstants.TryLiteral(cmpRight, out _);
+                    Value(cmpRight, env, takes ? fieldType : null);
+                    if (EnclosingFieldPath(cmp) is { Count: > 0 } fieldPath
+                        && string.Join(".", fieldPath) is var path
+                        && string.Equals(path, SubjectPathOf(cmpRight, env), StringComparison.Ordinal))
+                        Hole(cmp,
+                            $"`{cmpOp}` compares the member `{path}` of the result with itself, so the row "
                             + "holds or fails whatever the result is; compare it with a value",
                             DiagnosticCodes.SelfComparison);
                     return;
                 }
-                case UnaryExpr unary:
-                    typer._wantsPayload.Add(unary.Operand);
-                    Value(unary.Operand, env,
-                        unary.Operator is "not" or "!" ? Condition(unary.Operand, $"the operand of `{unary.Operator}`") : null);
-                    return;
-                case IfExpr conditional:
+                case NestedFieldExpectationSyntax nested:
                 {
-                    Value(conditional.Condition, env, Condition(conditional.Condition, "an `if` condition"));
+                    foreach (var item in nested.Items)
+                    {
+                        if (item.Nested is { } subNested)
+                            Value(subNested, env, Boolean(subNested));
+                        else if (item.Predicate is { } pred)
+                            Value(pred, env, Boolean(pred));
+                        else if (item.Value is { } itemVal)
+                        {
+                            typer._rowSlots.Add(itemVal);
+                            typer._wantsPayload.Add(itemVal);
+                            _typed.RecordOperand(itemVal);
+                            var fieldType = EnclosingFieldType(item);
+                            var takes = HoleShaped(itemVal)
+                                || TakesItsSlot(itemVal, env)
+                                || LiteralShaped(itemVal) && NumericLiteralKind(itemVal) is null
+                                    && !WholeNumberConstants.TryLiteral(itemVal, out _);
+                            Value(itemVal, env, takes ? fieldType : null);
+                            _typed.RecordType(item, Boolean(item));
+                        }
+                    }
+                    return;
+                }
+                case UnaryExpressionSyntax { Operand: { } unaryOp } unary:
+                    typer._wantsPayload.Add(unaryOp);
+                    Value(unaryOp, env,
+                        unary.Operator is "not" or "!" ? Condition(unaryOp, $"the operand of `{unary.Operator}`") : null);
+                    return;
+                case UnaryPatternSyntax { FoldedSignedLiteral: not null }:
+                    return;
+                case UnaryPatternSyntax { Operand: { } unaryPatOp } unaryPat:
+                    typer._wantsPayload.Add(unaryPatOp);
+                    Value(unaryPatOp, env,
+                        unaryPat.Operator is "not" or "!" ? Condition(unaryPatOp, $"the operand of `{unaryPat.Operator}`") : null);
+                    return;
+                case IfExpressionSyntax conditional:
+                {
+                    if (conditional.Condition is { } cond)
+                        Value(cond, env, Condition(cond, "an `if` condition"));
+                    if (conditional.ThenBranch is not { } thenBranch || conditional.ElseBranch is not { } elseBranch)
+                    {
+                        if (conditional.ThenBranch is { } onlyThen) Value(onlyThen, env, expected);
+                        if (conditional.ElseBranch is { } onlyElse) Value(onlyElse, env, expected);
+                        return;
+                    }
                     var mark = _holes.Count;
                     BoundType? then, otherwise;
                     int middle;
-                    var elseFirst = expected is null && HoleShaped(conditional.ThenBranch) && !HoleShaped(conditional.ElseBranch);
+                    var elseFirst = expected is null && HoleShaped(thenBranch) && !HoleShaped(elseBranch);
                     if (elseFirst)
                     {
-                        otherwise = Value(conditional.ElseBranch, env, null);
+                        otherwise = Value(elseBranch, env, null);
                         middle = _holes.Count;
-                        then = EmptyResult(conditional.ThenBranch, conditional, env, otherwise);
+                        then = EmptyResult(thenBranch, conditional, env, otherwise);
                     }
                     else
                     {
-                        then = Value(conditional.ThenBranch, env, expected);
+                        then = Value(thenBranch, env, expected);
                         middle = _holes.Count;
-                        otherwise = expected is null && HoleShaped(conditional.ElseBranch)
-                            ? EmptyResult(conditional.ElseBranch, conditional, env, then)
-                            : Value(conditional.ElseBranch, env, expected);
+                        otherwise = expected is null && HoleShaped(elseBranch)
+                            ? EmptyResult(elseBranch, conditional, env, then)
+                            : Value(elseBranch, env, expected);
                     }
                     if (then is null || otherwise is null)
-                        RetryAtJoin([(conditional.ThenBranch, env, mark, _holes.Count), (conditional.ElseBranch, env, mark, mark)],
-                            [conditional.ThenBranch, conditional.ElseBranch], conditional, expected);
+                        RetryAtJoin([(thenBranch, env, mark, _holes.Count), (elseBranch, env, mark, mark)],
+                            [thenBranch, elseBranch], conditional, expected);
                     else
                         MapsAtJoin(elseFirst
-                                ? [(conditional.ElseBranch, env, mark, middle), (conditional.ThenBranch, env, middle, _holes.Count)]
-                                : [(conditional.ThenBranch, env, mark, middle), (conditional.ElseBranch, env, middle, _holes.Count)],
+                                ? [(elseBranch, env, mark, middle), (thenBranch, env, middle, _holes.Count)]
+                                : [(thenBranch, env, mark, middle), (elseBranch, env, middle, _holes.Count)],
                             conditional, expected);
                     return;
                 }
-                case IndexExpr index:
-                    Value(index.Collection, env, null);
-                    Value(index.Index, env, null);
+                case IndexExpressionSyntax index:
+                    if (index.Collection is { } collection) Value(collection, env, null);
+                    if (index.Index is { } indexExpr) Value(indexExpr, env, null);
                     return;
-                case ListExpr list:
+                case ListExpressionSyntax list:
+                    ListChildren(list, list.Elements, env, expected);
+                    return;
+                case ListPatternSyntax listPat:
+                    ListChildren(listPat, listPat.Elements, env, expected);
+                    return;
+                case VerifyFactSequenceSyntax seq:
+                    ListChildren(seq, seq.Elements, env, expected);
+                    return;
+                case SomeExpressionSyntax { Value: { } someVal }:
+                    Value(someVal, env, Argument(expected, "Option", 0, 1));
+                    return;
+                case SomePatternSyntax { Value: { } somePatVal }:
+                    Value(somePatVal, env, Argument(expected, "Option", 0, 1));
+                    return;
+                case RoundedExpressionSyntax rounded:
+                    if (rounded.Operand is { } roundedOp) Value(roundedOp, env, null);
+                    if (rounded.Increment is { } increment) Value(increment, env, null);
+                    return;
+                case WithExpressionSyntax with:
                 {
-                    var element = Argument(expected, "List", 0, 1)
-                        ?? (expected is not null && IsBuiltIn(expected, "Bytes") ? _analysis.BuiltInType("Integer", list.Location) : null);
-                    foreach (var item in list.Elements.Where(item => element is not null || !HoleShaped(item)))
-                        Value(item, env, element);
-                    if (element is not null || !list.Elements.Any(HoleShaped)) return;
-                    var typed = list.Elements.Where(item => !HoleShaped(item)).ToList();
-                    var judged = JoinTypeOf(list.Elements);
-                    var known = judged is not null && Results(typed, list, judged) is null
-                        ? null
-                        : Results(typed, list);
-                    foreach (var item in list.Elements.Where(HoleShaped))
-                    {
-                        if (known is null && LandsAtJoin(judged, item)) Hole(item, null);
-                        else Value(item, env, known);
-                    }
-                    return;
-                }
-                case SomeExpr some:
-                    Value(some.Value, env,
-                        Argument(expected, "Option", 0, 1));
-                    return;
-                case RoundedExpr rounded:
-                    Value(rounded.Operand, env, null);
-                    if (rounded.Increment is not null) Value(rounded.Increment, env, null);
-                    return;
-                case WithExpr with:
-                {
-                    var baseType = Value(with.Base, env, expected);
+                    var baseType = with.Base is { } withBase ? Value(withBase, env, expected) : null;
                     foreach (var assignment in with.Assignments)
                         Assignment(assignment, env, baseType);
                     return;
                 }
-                case ConstructExpr construct:
+                case ConstructExpressionSyntax construct:
                     Construct(construct, env, type);
                     return;
-                case LambdaExpr lambda:
+                case LambdaExpressionSyntax lambda:
                     Lambda(lambda, env);
                     return;
-                case MatchExpr match:
+                case MatchExpressionSyntax match:
                     Match(match, env, expected);
                     return;
-                case TableExpr table:
+                case TableExpressionSyntax table:
                     Table(table, env, expected);
                     return;
                 default:
-                    foreach (var child in AstWalk.Children(node))
+                    foreach (var child in SyntaxWalk.Children(node))
                         Value(child, env, null);
                     return;
             }
         }
 
-        private BoundType? EmptyListAtItsContract(MemberAccessExpr member) =>
-            ListBuilders.AlwaysEmpty(member.Object)
-            && IntrinsicCallSignatures.Named(member.MemberName)
+        private void BinaryChildren(SyntaxView binary, string op, SyntaxView leftNode, SyntaxView rightNode, ImmutableDictionary<string, Symbol> env)
+        {
+            typer._rowSlots.Add(leftNode);
+            typer._rowSlots.Add(rightNode);
+            typer._wantsPayload.Add(leftNode);
+            typer._wantsPayload.Add(rightNode);
+            _typed.RecordOperand(leftNode);
+            _typed.RecordOperand(rightNode);
+            if (op is "&&" or "||")
+            {
+                var operand = $"an operand of `{op}`";
+                Value(leftNode, env, Condition(leftNode, operand));
+                Value(rightNode, env, Condition(rightNode, operand));
+                return;
+            }
+            if (op is "==" or "!=" && (HoleShaped(leftNode) || HoleShaped(rightNode))
+                && ConstantListJoin.Join(leftNode, rightNode, ConstantType, _analysis) is { } joined)
+            {
+                Value(leftNode, env, joined);
+                Value(rightNode, env, joined);
+                return;
+            }
+            var equality = op is "==" or "!=";
+            var comparison = equality || op is "<" or "<=" or ">" or ">=";
+            if (comparison)
+                KeepsOptionBeside(leftNode, rightNode);
+            bool Takes(SyntaxView operand) => HoleShaped(operand)
+                || equality && TakesItsSlot(operand, env)
+                || comparison && LiteralShaped(operand) && NumericLiteralKind(operand) is null
+                    && !WholeNumberConstants.TryLiteral(operand, out _);
+            // A hole takes before a literal: `None < Some(2)`.
+            if (Takes(leftNode)
+                && (!Takes(rightNode) || HoleShaped(leftNode) && !HoleShaped(rightNode)))
+            {
+                var right = Value(rightNode, env, null);
+                Value(leftNode, env, right);
+            }
+            else
+            {
+                var left = Value(leftNode, env, null);
+                Value(rightNode, env,
+                    Takes(rightNode) && (!Takes(leftNode) || HoleShaped(rightNode)) ? left : null);
+            }
+            if (comparison && SubjectPathOf(leftNode, env) is { } path
+                && string.Equals(path, SubjectPathOf(rightNode, env), StringComparison.Ordinal))
+                Hole(binary,
+                    $"`{op}` compares the member `{path}` of the result with itself, so the row "
+                    + "holds or fails whatever the result is; compare it with a value",
+                    DiagnosticCodes.SelfComparison);
+        }
+
+        private void ListChildren(SyntaxView list, IReadOnlyList<SyntaxView> elements, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            var element = Argument(expected, "List", 0, 1)
+                ?? (expected is not null && IsBuiltIn(expected, "Bytes") ? _analysis.BuiltInType("Integer", list.Location) : null);
+            foreach (var item in elements.Where(item => element is not null || !HoleShaped(item)))
+                Value(item, env, element);
+            if (element is not null || !elements.Any(HoleShaped)) return;
+            var typed = elements.Where(item => !HoleShaped(item)).ToList();
+            var judged = JoinTypeOf(elements);
+            var known = judged is not null && Results(typed, list, judged) is null
+                ? null
+                : Results(typed, list);
+            foreach (var item in elements.Where(HoleShaped))
+            {
+                if (known is null && LandsAtJoin(judged, item)) Hole(item, null);
+                else Value(item, env, known);
+            }
+        }
+
+        private BoundType? EmptyListAtItsContract(MemberAccessExpressionSyntax member) =>
+            member.Object is { } obj && member.MemberName is { } memberName
+            && ListBuilders.AlwaysEmpty(obj)
+            && IntrinsicCallSignatures.Named(memberName)
                 .Any(signature => signature.ReceiverKind == IntrinsicReceiverKind.StringList)
                 ? typer._analysis.BuiltInType(
                     "List", [typer._analysis.BuiltInType("String", member.Location)], member.Location)
                 : null;
 
-        private void Callee(CallExpr call, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        private void Callee(CallExpressionSyntax call, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
-            var target = call.Target;
+            if (call.Target is not { } target)
+                return;
             switch (target)
             {
-                case ItExpr when rowOwner is not null:
-                    var applied = new Symbol.Declaration(typer._module.Name, rowOwner.Name);
+                case ItExpressionSyntax when rowOwner is { Name: { } ownerName }:
+                    var applied = new Symbol.Declaration(typer._module.Name, ownerName);
                     // The engine's typing reads `it(…)` as the call `F(…)` it once rewrote it to, where a member,
                     // binder or parameter named `F` shadows the function, to keep the verdicts of those claims on
                     // purpose: the call then names what the shadowing name names, and takes no slots, type or handling
                     // of the function's.
-                    if (typer._analysis.ReadsShadowedSubjectsByName && env.TryGetValue(rowOwner.Name, out var shadowing))
+                    if (typer._analysis.ReadsShadowedSubjectsByName && env.TryGetValue(ownerName, out var shadowing))
                     {
                         _typed.RecordSymbol(target, shadowing);
                         _typed.RecordSubjectReadByName(target, applied);
@@ -4842,7 +5249,7 @@ internal sealed partial class HirTyping
                     }
                     _typed.RecordSymbol(target, applied);
                     return;
-                case IdentifierExpr or QualifiedIdentifierExpr:
+                case NameExpressionSyntax or QualifiedNameExpressionSyntax:
                 {
                     var outer = _current;
                     _current = sites.Find(target) ?? _current;
@@ -4850,41 +5257,42 @@ internal sealed partial class HirTyping
                     {
                         _typed.RecordSymbol(target, symbol);
                         // The receiver of a dotted call stays the option it is written as; its read takes the value.
-                        if (target is QualifiedIdentifierExpr guarded && typer._guardedPrefixes.TryGetValue(guarded, out var written))
+                        if (target is QualifiedNameExpressionSyntax guarded && typer._guardedPrefixes.TryGetValue(guarded, out var written))
                             _typed.RecordPathPrefix(guarded.Location, guarded.Parts.Count - 1, written);
-                        if (target is QualifiedIdentifierExpr path && symbol is Symbol.Member)
+                        if (target is QualifiedNameExpressionSyntax path && symbol is Symbol.Member)
                         {
                             PathPrefixes(path, env);
-                            if (env.TryGetValue(path.Parts[0], out var head))
+                            if (path.Parts.Count > 0 && env.TryGetValue(path.Parts[0], out var head))
                                 _typed.RecordPathHead(path, head);
                         }
                     }
                     else
                         Hole(target, typer._rejectionTargets.Contains(target)
                             ? null
-                            : $"`{TrulicExpressionFormatter.Format(target)}` names nothing callable here");
+                            : $"`{SyntaxSpelling.Spell(target)}` names nothing callable here");
                     _current = outer;
                     return;
                 }
-                case MemberAccessExpr member:
-                    if (!_analysis.TakesAReceiver(member.MemberName)) typer._wantsPayload.Add(member.Object);
+                case MemberAccessExpressionSyntax { Object: { } memberObj, MemberName: { } memberName } member:
+                    if (!_analysis.TakesAReceiver(memberName)) typer._wantsPayload.Add(memberObj);
                     var receiverExpected = expected is not null
                         && (IsBuiltIn(expected, "Map")
-                            || IsBuiltIn(expected, "List") && member.MemberName == "add"
-                               && ListBuilders.Leaves(member.Object).Any())
-                        && IntrinsicCallSignatures.CollectionOperation(member.MemberName) is
+                            || IsBuiltIn(expected, "List") && memberName == "add"
+                               && ListBuilders.Leaves(memberObj).Any())
+                        && IntrinsicCallSignatures.CollectionOperation(memberName) is
                             { ResultKind: CollectionResultKind.Receiver }
                             ? _analysis.ResolveBaseType(expected)?.Base
                             : EmptyListAtItsContract(member);
-                    if (receiverExpected is null && !IntrinsicMemberCalls.IsReserved(member.MemberName)
-                        && typer.FunctionSymbol(member.MemberName) is { } declared
-                        && typer.FunctionNamed(declared.Module, declared.Name) is { Kind: not FunctionKind.Extern } function
+                    if (receiverExpected is null && !IntrinsicMemberCalls.IsReserved(memberName)
+                        && typer.FunctionSymbol(memberName) is { } declared
+                        && typer.FunctionNamed(declared.Module, declared.Name) is { FunctionKind: not FunctionKind.Extern } function
                         && function.Params.Count == call.Arguments.Count + 1
-                        && _analysis.BindTypeIn(function.Params[0].Type, declared.Module) is { } declaredReceiver)
+                        && function.Params[0].Type is { } firstParamType
+                        && _analysis.BindTypeIn(firstParamType, declared.Module) is { } declaredReceiver)
                     {
-                        typer.Source(member.Object, $"parameter '{function.Params[0].Name}' of "
-                            + CalleeSpelled(member.MemberName, "function"));
-                        Value(member.Object, env, declaredReceiver, receiver: true);
+                        typer.Source(memberObj, $"parameter '{function.Params[0].Name}' of "
+                            + CalleeSpelled(memberName, "function"));
+                        Value(memberObj, env, declaredReceiver, receiver: true);
                         return;
                     }
                     if (receiverExpected is not null
@@ -4895,22 +5303,22 @@ internal sealed partial class HirTyping
                         return;
                     }
                     var start = _holes.Count;
-                    var merges = new HashSet<AstNode>(typer._contextFreeMerges, ByReference.Instance);
-                    var inherited = new HashSet<AstNode>(_inherited, ByReference.Instance);
-                    var followers = new HashSet<AstNode>(_followers, ByReference.Instance);
-                    Value(member.Object, env, null);
-                    if (_typed.TypeOf(member.Object) is not { } own
-                            ? _typed.HasSiblingRefusalBelow(member.Object, _analysis)
+                    var merges = new HashSet<SyntaxView>(typer._contextFreeMerges);
+                    var inherited = new HashSet<SyntaxView>(_inherited);
+                    var followers = new HashSet<SyntaxNode>(_followers, SyntaxByReference.Instance);
+                    Value(memberObj, env, null);
+                    if (_typed.TypeOf(memberObj) is not { } own
+                            ? _typed.HasSiblingRefusalBelow(memberObj, _analysis)
                             : UnfinishedWithin(own) || ConversionLattice.Between(own, receiverSlot, _analysis) is not null)
                     {
                         Retract(start, _holes.Count);
                         typer._contextFreeMerges.RemoveWhere(node => !merges.Contains(node));
                         _inherited.RemoveWhere(node => !inherited.Contains(node));
                         _followers.RemoveWhere(node => !followers.Contains(node));
-                        foreach (var node in WithinReceiver(member.Object)) _typed.ForgetJoin(node);
-                        typer.Source(member.Object, $"parameter '{receiverParameter.Name}' of "
-                            + CalleeSpelled(member.MemberName, "function"));
-                        Value(member.Object, env, receiverSlot);
+                        foreach (var node in WithinReceiver(memberObj)) _typed.ForgetJoin(node);
+                        typer.Source(memberObj, $"parameter '{receiverParameter.Name}' of "
+                            + CalleeSpelled(memberName, "function"));
+                        Value(memberObj, env, receiverSlot);
                     }
                     return;
                 default:
@@ -4920,25 +5328,28 @@ internal sealed partial class HirTyping
         }
 
         // A completed-call context is not a destination for a written receiver's stored conversion.
-        private void ReceiverValue(MemberAccessExpr member, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        private void ReceiverValue(MemberAccessExpressionSyntax member, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
+            if (member.Object is not { } memberObj)
+                return;
             var outer = _writtenMapReceivers;
-            HashSet<AstNode>? projected = null;
+            HashSet<SyntaxView>? projected = null;
             if (expected is not null && IsBuiltIn(expected, "Map")
-                && IntrinsicMemberCalls.IsReserved(member.MemberName)
-                && IntrinsicCallSignatures.CollectionOperation(member.MemberName) is { ResultKind: CollectionResultKind.Receiver } contract)
-                _writtenMapReceivers = projected = new HashSet<AstNode>(ResultFlow.Leaves(member.Object).Where(leaf =>
-                    leaf is ConstructExpr { Type: { Name: "Map", TypeArgs.Count: > 0 } } written
-                    && _analysis.ConstructType(written.Type) is { } source && IsBuiltIn(source, "Map")
+                && member.MemberName is { } memberName
+                && IntrinsicMemberCalls.IsReserved(memberName)
+                && IntrinsicCallSignatures.CollectionOperation(memberName) is { ResultKind: CollectionResultKind.Receiver } contract)
+                _writtenMapReceivers = projected = new HashSet<SyntaxView>(ResultFlow.Leaves(memberObj).Where(leaf =>
+                    leaf is ConstructExpressionSyntax { Type: { Name: "Map", TypeArgs.Count: > 0 } writtenType }
+                    && _analysis.ConstructType(writtenType) is { } source && IsBuiltIn(source, "Map")
                     && ConversionLattice.Between(source, expected, _analysis) is null
                     && ConversionLattice.StoredLands(source, expected, _analysis)
-                    && IntrinsicCallSignatures.ResolveCollectionReceiver(contract, source, _analysis) is not null), ByReference.Instance);
+                    && IntrinsicCallSignatures.ResolveCollectionReceiver(contract, source, _analysis) is not null));
             try
             {
-                Value(member.Object, env, expected);
+                Value(memberObj, env, expected);
                 // A mixed branch can join at a different entry type; that receiver join is a real destination.
                 if (projected is { Count: > 0 }
-                    && _typed.TypeOf(member.Object) is { } joined)
+                    && _typed.TypeOf(memberObj) is { } joined)
                     foreach (var leaf in projected)
                         if (_typed.TypeOf(leaf) is { } source && !ModuleAnalysis.SameType(source, joined)
                             && ConversionLattice.StoredLands(source, joined, _analysis))
@@ -4954,7 +5365,7 @@ internal sealed partial class HirTyping
         }
 
         private void GenericRow(
-            CallExpr call, TransitionHead head, BoundType generic, ImmutableDictionary<string, Symbol> env)
+            CallExpressionSyntax call, TransitionHead head, BoundType generic, ImmutableDictionary<string, Symbol> env)
         {
             var parameters = generic.TypeArguments
                 .Select(a => (BoundTypeIdentity.TypeParameter)a.Identity)
@@ -4965,7 +5376,7 @@ internal sealed partial class HirTyping
                 ? generic with { TypeArguments = [.. parameters.Select(p => bindings[p.Name][0])] }
                 : null;
 
-            AstNode? receiver = null;
+            SyntaxView? receiver = null;
             var refused = false;
             foreach (var argument in call.Arguments)
             {
@@ -4982,7 +5393,7 @@ internal sealed partial class HirTyping
                 }
                 var known = Instance();
                 if (Value(argument, env, known is null ? null : _analysis.Instantiated(slot, known)) is { } actual
-                    && (known is null || !LandsPartByPart(argument) && !(argument is ConstructExpr map && OpenMap(map)))
+                    && (known is null || !LandsPartByPart(argument) && !(argument is ConstructExpressionSyntax map && OpenMap(map)))
                     && !BindEvidence(slot, actual, module, declaration, bindings, argument))
                     refused = true;
             }
@@ -5005,8 +5416,8 @@ internal sealed partial class HirTyping
                 if (head.Expected?.EqualityValue is { } value)
                     typer._rootSlots[value] = instance;
                 foreach (var item in head.Expected?.PatternItems ?? [])
-                    if (item.Field is not null)
-                        typer._typed.RecordFieldOwner(item.Field, instance);
+                    if (item.Value is not null)
+                        typer._typed.RecordFieldOwner(item.Node, instance);
                 return;
             }
             // A sibling refusal is that pair's one diagnostic.
@@ -5017,17 +5428,19 @@ internal sealed partial class HirTyping
             var written = string.Join(" and ", missing);
             Hole(call,
                 $"A verify row of union '{declaration}<{string.Join(", ", parameters.Select(p => p.Name))}>' cannot name "
-                    + $"the instantiation it runs: nothing in `{TrulicExpressionFormatter.Format(call)}` pins {written}; "
+                    + $"the instantiation it runs: nothing in `{SyntaxSpelling.Spell(call)}` pins {written}; "
                     + $"pass a value of {written} to a parameter typed by it"
                     + (receiver is null ? "" : ", or start from a state whose payload holds one"),
                 DiagnosticCodes.GenericTypeArgumentsNotSpelled);
         }
 
-        private List<BoundType?>? CallSlots(CallExpr call, BoundType? expected)
+        private List<BoundType?>? CallSlots(CallExpressionSyntax call, BoundType? expected)
         {
             if (typer._transitionHeads.TryGetValue(call, out var transition))
                 return call.Arguments.Select(a => transition.Slots.TryGetValue(a, out var slot) ? slot : null).ToList();
-            if (call.Target is ItExpr && rowOwner is not null && _typed.SubjectReadByName(call.Target) is null)
+            if (call.Target is not { } callTarget)
+                return null;
+            if (callTarget is ItExpressionSyntax && rowOwner is not null && _typed.SubjectReadByName(callTarget) is null)
             {
                 var subjectSlots = call.Arguments.Select((_, i) => PositionalRowSlot(rowOwner, i)).ToList();
                 Sources(call, i => subjectSlots[i] is var (_, name, kind)
@@ -5035,7 +5448,7 @@ internal sealed partial class HirTyping
                     : null);
                 return subjectSlots.Select(slot => slot?.Type is { } type ? _analysis.BindType(type) : null).ToList();
             }
-            if (call.Target is QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } && call.Arguments.Count == 2)
+            if (callTarget is QualifiedNameExpressionSyntax { Parts: ["List", "Repeat"] } && call.Arguments.Count == 2)
                 return [Argument(expected, "List", 0, 1), _analysis.BuiltInType("Integer", call.Location)];
             if (ListBuilders.AddedTo(call) is { Receiver: var addedReceiver }
                 && Argument(expected, "List", 0, 1) is { } addedElement
@@ -5043,17 +5456,17 @@ internal sealed partial class HirTyping
                 && _analysis.ResolveBaseType(expected!) is { } expectedBase
                 && ConversionLattice.StoredLands(receiverType, expectedBase.Base, _analysis))
                 return [addedElement];
-            if (IntrinsicMember(call.Target) is var (member, receiver) && IntrinsicSlots(member, receiver, call) is { } intrinsic)
+            if (IntrinsicMember(callTarget) is var (member, receiver) && IntrinsicSlots(member, receiver, call) is { } intrinsic)
                 return intrinsic;
-            if (_typed.SymbolOf(call.Target) is Symbol.Variant { Owner: var caseOwner, Name: var caseName }
+            if (_typed.SymbolOf(callTarget) is Symbol.Variant { Owner: var caseOwner, Name: var caseName }
                 && _analysis.VariantDomainOf(caseOwner, typer.InjectionScope)?.TypeCaseOf(caseName) is not null)
             {
-                Sources(call, i => $"payload {i + 1} of {CalleeSpelled(call.Target, "variant")}");
+                Sources(call, i => $"payload {i + 1} of {CalleeSpelled(callTarget, "variant")}");
                 return [.. call.Arguments.Select(_ => _analysis.CaseTypeOf(caseOwner, caseName, typer.InjectionScope) is { } caseType
                     && !MentionsTypeParameter(caseType) ? caseType : null)];
             }
             // A variant's payload fields are the slots of its construction.
-            if (_typed.SymbolOf(call.Target) is Symbol.Variant { Owner: var owner, Name: var variant }
+            if (_typed.SymbolOf(callTarget) is Symbol.Variant { Owner: var owner, Name: var variant }
                 && (owner.TypeArguments.Count == 0 || _analysis.GenericUnionOf(owner) is not null)
                 && _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant) is { } payload)
             {
@@ -5066,61 +5479,63 @@ internal sealed partial class HirTyping
                     for (var i = 0; i < call.Arguments.Count && i < slots.Count; i++)
                         if (slots[i] is not null)
                             _payloadSlots[call.Arguments[i]] = $"payload field '{payload[i].Name}' of variant '{owner.Name.Head}.{variant}'";
-                Sources(call, i => $"payload {i + 1} of {CalleeSpelled(call.Target, "variant")}");
+                Sources(call, i => $"payload {i + 1} of {CalleeSpelled(callTarget, "variant")}");
                 return slots;
             }
-            if (_typed.SymbolOf(call.Target) is Symbol.Declaration declaration
+            if (_typed.SymbolOf(callTarget) is Symbol.Declaration declaration
                 && typer.FunctionNamed(declaration.Module, declaration.Name) is { } callee)
             {
-                Sources(call, i => i < callee.Params.Count ? $"parameter '{callee.Params[i].Name}' of {CalleeSpelled(call.Target, "function")}" : null);
-                return callee.Params.Select(p => _analysis.BindTypeIn(p.Type, declaration.Module)).ToList();
+                Sources(call, i => i < callee.Params.Count ? $"parameter '{callee.Params[i].Name}' of {CalleeSpelled(callTarget, "function")}" : null);
+                return callee.Params.Select(p => p.Type is { } pType ? _analysis.BindTypeIn(pType, declaration.Module) : null).ToList();
             }
-            var parameters = call.Target switch
+            var parameters = callTarget switch
             {
-                MemberAccessExpr access => _analysis.ReceiverCallParameterSlots(access) is { Count: > 0 } withReceiver
+                MemberAccessExpressionSyntax access => _analysis.ReceiverCallParameterSlots(access) is { Count: > 0 } withReceiver
                     ? withReceiver.Skip(1).ToList()
                     : null,
-                _ => _analysis.CallParameterSlots(call.Target, _current?.Binders),
+                _ => _analysis.CallParameterSlots(callTarget, _current?.Binders),
             };
             if (parameters is not null)
-                Sources(call, i => i < parameters.Count && parameters[i] is { } p ? $"parameter '{p.Name}' of {CalleeSpelled(call.Target, "function")}" : null);
-            return call.Target is MemberAccessExpr
+                Sources(call, i => i < parameters.Count && parameters[i] is { } p ? $"parameter '{p.Name}' of {CalleeSpelled(callTarget, "function")}" : null);
+            return callTarget is MemberAccessExpressionSyntax
                 ? parameters?.Select(p => p is null ? null : _analysis.BindType(p.Type)).ToList()
-                : _analysis.CallParameterTypes(call.Target, _current?.Binders)?.Select(type => type?.Bind(_analysis)).ToList();
+                : _analysis.CallParameterTypes(callTarget, _current?.Binders)?.Select(type => type?.Bind(_analysis)).ToList();
         }
 
-        private void Sources(CallExpr call, Func<int, string?> source)
+        private void Sources(CallExpressionSyntax call, Func<int, string?> source)
         {
             for (var i = 0; i < call.Arguments.Count; i++)
                 typer.Source(call.Arguments[i], source(i));
         }
 
-        private void Assignment(AstNode assignment, ImmutableDictionary<string, Symbol> env, BoundType? owner)
+        private void Assignment(SyntaxView assignment, ImmutableDictionary<string, Symbol> env, BoundType? owner)
         {
             switch (assignment)
             {
-                case FieldAssignment field:
+                case FieldAssignmentSyntax field:
                 {
-                    if (field.Key is not null) Value(field.Key, env, null);
+                    if (field.Key is { } key) Value(key, env, null);
+                    if (field.Value is not { } val) return;
                     if (field.Path.Count > 0 && owner is not null)
-                        typer.Source(field.Value, FieldSource(owner, field.Path));
-                    Value(field.Value, env, field.Path.Count == 0 ? null : typer.PathSlot(owner, field.Path));
+                        typer.Source(val, FieldSource(owner, field.Path));
+                    Value(val, env, field.Path.Count == 0 ? null : typer.PathSlot(owner, field.Path));
                     return;
                 }
-                case IndexedFieldAssignment indexed:
+                case IndexedFieldAssignmentSyntax indexed:
                 {
                     var slot = owner;
                     foreach (var segment in indexed.Segments)
                     {
-                        slot = slot is null ? null : _analysis.MemberTypeOf(slot, segment.FieldName);
-                        if (segment.Index is null) continue;
+                        slot = slot is null || segment.FieldName is not { } segName ? null : _analysis.MemberTypeOf(slot, segName);
+                        if (segment.Index is not { } segIndex) continue;
                         // A map's key is a slot of the map's key type.
-                        Value(segment.Index, env, Argument(slot, "Map", 0, 2));
+                        Value(segIndex, env, Argument(slot, "Map", 0, 2));
                         slot = Argument(slot, "List", 0, 1) ?? Argument(slot, "Map", 1, 2);
                     }
+                    if (indexed.Value is not { } indexedVal) return;
                     if (owner is not null)
-                        typer.Source(indexed.Value, $"field '{string.Join(".", indexed.Segments.Select(s => s.Index is null ? s.FieldName : s.FieldName + "[…]"))}' of '{owner.Name.Head}'");
-                    Value(indexed.Value, env, slot);
+                        typer.Source(indexedVal, $"field '{string.Join(".", indexed.Segments.Select(s => s.Index is null ? s.FieldName : s.FieldName + "[…]"))}' of '{owner.Name.Head}'");
+                    Value(indexedVal, env, slot);
                     return;
                 }
                 default:
@@ -5129,22 +5544,38 @@ internal sealed partial class HirTyping
             }
         }
 
-        private void Construct(ConstructExpr construct, ImmutableDictionary<string, Symbol> env, BoundType? type,
-            Func<FieldAssignment, bool>? only = null)
+        private void ExpectationAssignment(FieldExpectationSyntax expectation, ImmutableDictionary<string, Symbol> env, BoundType? owner)
         {
-            var record = type ?? _analysis.ConstructType(construct.Type);
-            if (only is null) _typed.RecordType(construct.Type, record);
+            if (expectation.Value is not { } val)
+                return;
+            if (expectation.Path is { Count: > 0 } path)
+            {
+                if (owner is not null)
+                    typer.Source(val, FieldSource(owner, path));
+                Value(val, env, typer.PathSlot(owner, path));
+            }
+            else
+                Value(val, env, null);
+        }
+
+        private void Construct(ConstructExpressionSyntax construct, ImmutableDictionary<string, Symbol> env, BoundType? type,
+            Func<FieldAssignmentSyntax, bool>? only = null)
+        {
+            var ctorType = construct.Type;
+            var record = type ?? (ctorType is null ? null : _analysis.ConstructType(ctorType));
+            if (only is null && ctorType is not null) _typed.RecordType(ctorType, record);
             var builds = _analysis.IsRecord(record);
-            var constructSlots = _analysis.ConstructFieldSlots(construct.Type);
+            var constructSlots = ctorType is null ? null : _analysis.ConstructFieldSlots(ctorType);
+            var ctorName = ctorType?.Name;
             var fields = constructSlots?.Select(slot => slot.Field).ToList()
-                ?? (!construct.Type.Name.Contains('.') && construct.Type.TypeArgs.Count == 0
-                    && typer.VariantOf(construct.Type.Name, type) is Symbol.Variant { Owner: var owner, Name: var variant }
+                ?? (ctorName is not null && ctorName.IndexOf('.') < 0 && ctorType!.TypeArgs.Count == 0
+                    && typer.VariantOf(ctorName, type) is Symbol.Variant { Owner: var owner, Name: var variant }
                     && owner.TypeArguments.Count == 0
                         ? _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant)
                         : null)
-                ?? (construct.Type.Name.Contains('.') && type is { TypeArguments.Count: 0 } built
-                    && _analysis.DeclarationOf(built)?.Declaration is UnionDecl or ErrorDecl
-                        ? _analysis.VariantDomainOf(built, typer.InjectionScope)?.PayloadOf(construct.Type.Name.Split('.')[^1])
+                ?? (ctorName is not null && ctorName.IndexOf('.') >= 0 && type is { TypeArguments.Count: 0 } built
+                    && _analysis.DeclarationOf(built)?.Declaration is UnionDeclarationSyntax or ErrorDeclarationSyntax
+                        ? _analysis.VariantDomainOf(built, typer.InjectionScope)?.PayloadOf(ctorName.Split('.')[^1])
                         : null);
             BoundType? key = null, entry = null;
             if (Argument(type, "Map", 0, 2) is { } mapKey)
@@ -5154,12 +5585,13 @@ internal sealed partial class HirTyping
             }
             foreach (var assignment in construct.Assignments.Where(only ?? (_ => true)))
             {
-                if (assignment.Key is not null)
+                if (assignment.Key is { } mapEntryKey)
                 {
-                    Value(assignment.Key, env, key);
-                    Value(assignment.Value, env, entry);
+                    Value(mapEntryKey, env, key);
+                    if (assignment.Value is { } mapEntryVal) Value(mapEntryVal, env, entry);
                     continue;
                 }
+                if (assignment.Value is not { } val) continue;
                 var name = assignment.Path.Count > 0 ? assignment.Path[0] : null;
                 var slot = name is null || type is null ? null : _analysis.MemberTypeOf(type, name);
                 if (slot is null && name is not null)
@@ -5168,39 +5600,39 @@ internal sealed partial class HirTyping
                         : fields?.FirstOrDefault(f => f.Name == name) is { } declared ? _analysis.BindType(declared.Type) : null;
                 if (assignment.Path.Count > 1 && (builds ? record : PayloadCase(construct, type)) is { } holder)
                 {
-                    typer._pathValues.Add(assignment.Value);
+                    typer._pathValues.Add(val);
                     slot = typer.PathSlot(holder, assignment.Path);
-                    typer.Source(assignment.Value, FieldSource(holder, assignment.Path));
+                    typer.Source(val, FieldSource(holder, assignment.Path));
                 }
                 else if (name is not null && type is not null)
-                    typer.Source(assignment.Value, $"field '{name}' of '{type.Name.Head}'");
-                Value(assignment.Value, env, slot);
+                    typer.Source(val, $"field '{name}' of '{type.Name.Head}'");
+                Value(val, env, slot);
             }
         }
 
-        private BoundType? PayloadCase(ConstructExpr construct, BoundType? owner) =>
-            owner is not null
-            && _analysis.CaseTypeOf(owner, construct.Type.Name.Split('.')[^1], typer.InjectionScope)
+        private BoundType? PayloadCase(ConstructExpressionSyntax construct, BoundType? owner) =>
+            owner is not null && construct.Type?.Name is { } name
+            && _analysis.CaseTypeOf(owner, name.Split('.')[^1], typer.InjectionScope)
                 is { Identity: BoundTypeIdentity.Case } @case
                 ? @case
                 : null;
 
-        private (string Name, BoundType? Receiver)? IntrinsicMember(AstNode target) => target switch
+        private (string Name, BoundType? Receiver)? IntrinsicMember(SyntaxView target) => target switch
         {
-            MemberAccessExpr member => (member.MemberName, _typed.TypeOf(member.Object)),
-            QualifiedIdentifierExpr { Parts.Count: > 1 } path when _typed.SymbolOf(path) is Symbol.Member { Owner: { } owner } =>
+            MemberAccessExpressionSyntax { Object: { } obj, MemberName: { } memberName } => (memberName, _typed.TypeOf(obj)),
+            QualifiedNameExpressionSyntax { Parts.Count: > 1 } path when _typed.SymbolOf(path) is Symbol.Member { Owner: { } owner } =>
                 (path.Parts[^1], owner),
             // The receiver of a member read off a case or a built-in value, such as `Color.Red.Text.contains("R")`.
-            QualifiedIdentifierExpr { Parts.Count: > 2 } path when _typed.SymbolOf(path) is Symbol.BuiltIn
+            QualifiedNameExpressionSyntax { Parts.Count: > 2 } path when _typed.SymbolOf(path) is Symbol.BuiltIn
                 || _typed.SymbolOf(path) is Symbol.Member && _typed.PathPrefixCaseOf(path.Location) is not null =>
                 (path.Parts[^1], typer.Reader.SynthesizePath(
                     [.. path.Parts.Take(path.Parts.Count - 1)], path.Location, EmptyScope, EmptyTypes, null, _analysis)),
-            QualifiedIdentifierExpr { Parts.Count: > 1 } path when _typed.SymbolOf(path) is Symbol.Member =>
+            QualifiedNameExpressionSyntax { Parts.Count: > 1 } path when _typed.SymbolOf(path) is Symbol.Member =>
                 (path.Parts[^1], null),
             _ => null,
         };
 
-        private List<BoundType?>? IntrinsicSlots(string member, BoundType? receiver, CallExpr call)
+        private List<BoundType?>? IntrinsicSlots(string member, BoundType? receiver, CallExpressionSyntax call)
         {
             // A byte string's members count bytes (§10.1).
             if (receiver is not null
@@ -5220,86 +5652,96 @@ internal sealed partial class HirTyping
                 .ToList();
         }
 
-        private BoundType? ReducedElement(BoundType? receiver, LambdaExpr combine)
+        private BoundType? ReducedElement(BoundType? receiver, LambdaExpressionSyntax combine)
         {
             if (receiver is not null
                 && IntrinsicCallSignatures.CollectionOperation("reduce") is { } contract
                 && IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, _analysis)?.Element is { } element)
                 return element;
-            return combine.Body is LambdaExpr next ? LambdaSiteType(next) : null;
+            return combine.Body is LambdaExpressionSyntax next ? LambdaSiteType(next) : null;
         }
 
-        private BoundType? LambdaSiteType(LambdaExpr lambda)
+        private BoundType? LambdaSiteType(LambdaExpressionSyntax lambda)
         {
-            if (sites.Find(lambda.Body) is not { } site) return null;
-            if (site.BoundTypes.TryGetValue(lambda.Parameter, out var bound)) return bound;
-            return site.Types.TryGetValue(lambda.Parameter, out var declared) ? _analysis.BindType(declared) : null;
+            if (lambda.Body is not { } body || lambda.Parameter is not { } paramName || sites.Find(body) is not { } site) return null;
+            if (site.BoundTypes.TryGetValue(paramName, out var bound)) return bound;
+            return site.Types.TryGetValue(paramName, out var declared) ? _analysis.BindType(declared) : null;
         }
 
-        private void Lambda(LambdaExpr lambda, ImmutableDictionary<string, Symbol> env)
+        private void Lambda(LambdaExpressionSyntax lambda, ImmutableDictionary<string, Symbol> env)
         {
             var parameter = _lambdaHints.TryGetValue(lambda, out var hint) && hint is not null ? hint : LambdaSiteType(lambda);
             // A callback over a value that has no type keeps a parameter that is not open.
-            if (_untyped.Contains(lambda) && parameter is not null && !UnfinishedWithin(parameter))
-                _untyped.Remove(lambda);
-            else if (_untyped.Contains(lambda))
+            if (_untyped.Contains(lambda.Node) && parameter is not null && !UnfinishedWithin(parameter))
+                _untyped.Remove(lambda.Node);
+            else if (_untyped.Contains(lambda.Node))
             {
                 parameter = null;
-                _followers.Add(lambda);
+                _followers.Add(lambda.Node);
                 _typed.RecordRefusedPatternBinder(lambda);
             }
             _typed.RecordLambdaParameter(lambda, parameter);
             if (parameter is null)
-                Hole(lambda, _followers.Contains(lambda) ? null : $"the type of the lambda parameter `{lambda.Parameter}` cannot be inferred here");
-            Value(lambda.Body, env.SetItem(lambda.Parameter, new Symbol.LambdaParam(lambda.Parameter, lambda)),
-                _lambdaResults.TryGetValue(lambda, out var result) ? result : null);
+                Hole(lambda, _followers.Contains(lambda.Node) ? null : $"the type of the lambda parameter `{lambda.Parameter}` cannot be inferred here");
+            if (lambda.Body is { } body)
+            {
+                var bodyEnv = lambda.Parameter is { } paramName
+                    ? env.SetItem(paramName, new Symbol.LambdaParam(paramName, lambda))
+                    : env;
+                Value(body, bodyEnv, _lambdaResults.TryGetValue(lambda, out var result) ? result : null);
+            }
         }
 
-        private void Match(MatchExpr match, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        private void Match(MatchExpressionSyntax match, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
             // A match inside a dead arm is dead as a whole; restore that state on the way out.
             var outerDead = _deadArm;
-            typer._keepsOption.Add(match.Subject);
-            var subject = Value(match.Subject, env, null);
+            BoundType? subject = null;
+            if (match.Subject is { } matchSubject)
+            {
+                typer._keepsOption.Add(matchSubject);
+                subject = Value(matchSubject, env, null);
+            }
             var form = HandlingOf(match);
             var errors = form is not null ? _analysis.BindTypeIn(form.Errors, form.ErrorsModule) : null;
             if (form is not null)
             {
                 _typed.RecordHandling(match, form);
-                if (subject is not null && errors is not null)
-                    _typed.RecordType(match.Subject, _analysis.BuiltInType("Result", [subject, errors], match.Subject.Location));
+                if (match.Subject is { } subj && subject is not null && errors is not null)
+                    _typed.RecordType(subj, _analysis.BuiltInType("Result", [subject, errors], subj.Location));
             }
             var holeSlot = expected;
-            var untyped = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
-            var typedBodies = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
-            var contexts = new List<(MatchArm Arm, HashSet<AstNode> Binders,
+            var untyped = new List<(SyntaxView, ImmutableDictionary<string, Symbol>, int, int)>();
+            var typedBodies = new List<(SyntaxView, ImmutableDictionary<string, Symbol>, int, int)>();
+            var contexts = new List<(MatchArmSyntax Arm, HashSet<SyntaxNode> Binders,
                 ImmutableDictionary<string, Symbol> Env, BoundSite? Site, BoundType? Subject, int Start, int End)>();
             foreach (var arm in match.Arms.OrderBy(arm => HoleShaped(arm.Body)))
             {
-                var binders = new HashSet<AstNode>(
-                    HirReader.ArmBindingIdentifiers(arm.Pattern), ByReference.Instance);
+                var armBinders = HirReader.ArmBindingIdentifiers(arm.Pattern).ToList();
+                var binders = new HashSet<SyntaxNode>(armBinders.Select(b => b.Syntax), SyntaxByReference.Instance);
                 var armEnv = env;
-                foreach (var binder in binders.OfType<IdentifierExpr>())
+                foreach (var binder in armBinders)
                 {
-                    armEnv = armEnv.SetItem(binder.Name, new Symbol.ArmBinder(binder.Name, binder));
-                    _binderSubjects[binder] = match.Subject;
+                    armEnv = armEnv.SetItem(binder.Name, new Symbol.ArmBinder(binder.Name, binder.Syntax));
+                    if (match.Subject is not null)
+                        _binderSubjects[binder.Syntax] = match.Subject;
                 }
-                var bodySite = sites.Find(arm.Body) ?? (arm.Guard is null ? null : sites.Find(arm.Guard));
+                var bodySite = (arm.Body is null ? null : sites.Find(arm.Body)) ?? (arm.Guard is null ? null : sites.Find(arm.Guard));
                 _patternEnv = env;
-                var armSubject = form is not null && errors is not null
-                    && arm.Pattern is not IdentifierExpr { Name: "_" }
+                var armSubject = form is not null && errors is not null && arm.Pattern is not null
+                    && arm.Pattern is not (WildcardPatternSyntax or NameExpressionSyntax { Name: "_" } or NamePatternSyntax { Name: "_" })
                     && !RejectionSites.IsValueArm(form, arm.Pattern, _analysis)
                         ? errors
                         : subject;
                 var start = _holes.Count;
-                Pattern(arm.Pattern, armSubject, binders, bodySite);
+                if (arm.Pattern is not null)
+                    Pattern(arm.Pattern, armSubject, binders, bodySite);
                 contexts.Add((arm, binders, armEnv, bodySite, armSubject, start, _holes.Count));
             }
-            var live = new HashSet<AstNode>(
+            var live = new HashSet<MatchArmSyntax>(
                 MatchArmSubsumption.LiveArmsDuringTyping(
                     match, MatchArmSubsumption.Decide(form, subject, _analysis), _typed)
-                    .Select(entry => (AstNode)entry.Arm),
-                ByReference.Instance);
+                    .Select(entry => entry.Arm));
             for (var i = contexts.Count - 1; i >= 0; i--)
             {
                 var context = contexts[i];
@@ -5307,35 +5749,37 @@ internal sealed partial class HirTyping
                 Retract(context.Start, context.End);
                 _deadArm = true;
                 _patternEnv = env;
-                Pattern(context.Arm.Pattern, context.Subject, context.Binders, context.Site);
+                if (context.Arm.Pattern is not null)
+                    Pattern(context.Arm.Pattern, context.Subject, context.Binders, context.Site);
             }
             _deadArm = outerDead;
             foreach (var context in contexts)
             {
                 var arm = context.Arm;
                 if (expected is null && HoleShaped(arm.Body))
-                    holeSlot ??= Results(match.Arms.Select(a => a.Body).Where(body => !HoleShaped(body)), match);
+                    holeSlot ??= Results(match.Arms.Select(a => a.Body).OfType<SyntaxView>().Where(body => !HoleShaped(body)), match);
                 if (arm.Guard is not null)
                     BooleanCondition(arm.Guard, Value(arm.Guard, context.Env, Boolean(arm.Guard)), "a `when` guard");
+                if (arm.Body is not { } armBody) continue;
                 var start = _holes.Count;
-                if ((expected is null && HoleShaped(arm.Body)
-                        ? EmptyResult(arm.Body, match, context.Env, holeSlot)
-                        : Value(arm.Body, context.Env, expected)) is null)
-                    untyped.Add((arm.Body, context.Env, start, _holes.Count));
+                if ((expected is null && HoleShaped(armBody)
+                        ? EmptyResult(armBody, match, context.Env, holeSlot)
+                        : Value(armBody, context.Env, expected)) is null)
+                    untyped.Add((armBody, context.Env, start, _holes.Count));
                 else
-                    typedBodies.Add((arm.Body, context.Env, start, _holes.Count));
+                    typedBodies.Add((armBody, context.Env, start, _holes.Count));
             }
-            RetryAtJoin(untyped, match.Arms.Select(arm => arm.Body), match, expected);
+            RetryAtJoin(untyped, match.Arms.Select(arm => arm.Body).OfType<SyntaxView>(), match, expected);
             if (untyped.Count == 0)
                 MapsAtJoin(typedBodies, match, expected);
         }
 
-        private RejectionHandling? HandlingOf(MatchExpr match)
+        private RejectionHandling? HandlingOf(MatchExpressionSyntax match)
         {
-            if (match.Subject is not (CallExpr or ItExpr))
+            if (match.Subject is not (CallExpressionSyntax or ItExpressionSyntax))
                 return null;
-            var calleeDecl = match.Subject is CallExpr subjectCall
-                ? _typed.SymbolOf(subjectCall.Target) as Symbol.Declaration
+            var calleeDecl = match.Subject is CallExpressionSyntax subjectCall
+                ? (subjectCall.Target is not null ? _typed.SymbolOf(subjectCall.Target) as Symbol.Declaration : null)
                     ?? (_typed.ReceiverFunctionOf(subjectCall) is { } receiverFn
                         ? new Symbol.Declaration(receiverFn.Module, receiverFn.Name)
                         : null)
@@ -5347,7 +5791,7 @@ internal sealed partial class HirTyping
                 return RejectionSites.HandlingFormOf(
                     callee, _analysis.FunctionEmits(calleeDecl.Module, calleeDecl.Name), calleeScope, out _);
 
-            if (match.Subject is not CallExpr call)
+            if (match.Subject is not CallExpressionSyntax call)
                 return null;
             if (RejectionSites.HandlingFormOfAlias(call, _analysis, out _) is { } aliasForm)
                 return aliasForm;
@@ -5371,8 +5815,8 @@ internal sealed partial class HirTyping
         }
 
         private void MapsAtJoin(
-            List<(AstNode Result, ImmutableDictionary<string, Symbol> Env, int Start, int End)> results,
-            AstNode branch, BoundType? expected)
+            List<(SyntaxView Result, ImmutableDictionary<string, Symbol> Env, int Start, int End)> results,
+            SyntaxView branch, BoundType? expected)
         {
             if (expected is not null || !results.Any(result => HoldsOpenMap(result.Result))
                 || JoinTypeOf(results.Select(result => result.Result)) is not null
@@ -5388,13 +5832,13 @@ internal sealed partial class HirTyping
                 Value(result, resultEnv, joined);
         }
 
-        private static bool HoldsOpenMap(AstNode result) =>
+        private static bool HoldsOpenMap(SyntaxView result) =>
             ResultFlow.Leaves(result).Any(leaf =>
-                leaf is ConstructExpr construct && OpenMap(construct));
+                leaf is ConstructExpressionSyntax construct && OpenMap(construct));
 
         private void RetryAtJoin(
-            List<(AstNode Result, ImmutableDictionary<string, Symbol> Env, int Start, int End)> untyped,
-            IEnumerable<AstNode> results, AstNode branch, BoundType? expected)
+            List<(SyntaxView Result, ImmutableDictionary<string, Symbol> Env, int Start, int End)> untyped,
+            IEnumerable<SyntaxView> results, SyntaxView branch, BoundType? expected)
         {
             if (expected is not null || untyped.Count == 0 || Results(results, branch) is not { } joined)
                 return;
@@ -5404,7 +5848,7 @@ internal sealed partial class HirTyping
                 Value(result, resultEnv, joined);
         }
 
-        private BoundType? EmptyResult(AstNode result, AstNode branch, ImmutableDictionary<string, Symbol> env, BoundType? known)
+        private BoundType? EmptyResult(SyntaxView result, SyntaxView branch, ImmutableDictionary<string, Symbol> env, BoundType? known)
         {
             var judged = JoinTypeOf(ResultFlow.Leaves(branch));
             if (judged is not null && known is not null
@@ -5423,34 +5867,34 @@ internal sealed partial class HirTyping
             return Value(result, env, known);
         }
 
-        private static bool LandsAtJoin(Func<AstNode, BoundType?>? judged, AstNode part) =>
+        private static bool LandsAtJoin(Func<SyntaxView, BoundType?>? judged, SyntaxView part) =>
             judged is not null && ResultFlow.Leaves(part).All(leaf => judged(leaf) is not null);
 
-        private void Table(TableExpr table, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        private void Table(TableExpressionSyntax table, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
             var outerDead = _deadArm;
             var columns = table.InputVars.Select(input => Value(input, env, null)).ToList();
             var holeSlot = expected;
-            var untyped = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
-            var typedResults = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
-            var rows = new Dictionary<TableRow, (HashSet<AstNode> Binders, ImmutableDictionary<string, Symbol> Env, BoundSite? Site, int Start, int End)>(ByReference.Instance);
+            var untyped = new List<(SyntaxView, ImmutableDictionary<string, Symbol>, int, int)>();
+            var typedResults = new List<(SyntaxView, ImmutableDictionary<string, Symbol>, int, int)>();
+            var rows = new Dictionary<TableRowSyntax, (HashSet<SyntaxNode> Binders, ImmutableDictionary<string, Symbol> Env, BoundSite? Site, int Start, int End)>();
             foreach (var row in table.Rows)
             {
-                var binders = new HashSet<AstNode>(ByReference.Instance);
+                var binders = new HashSet<SyntaxNode>(SyntaxByReference.Instance);
+                var rowEnv = env;
                 foreach (var pattern in row.Patterns)
                     foreach (var binder in HirReader.ArmBindingIdentifiers(pattern))
-                        binders.Add(binder);
-                var rowEnv = env;
-                foreach (var binder in binders.OfType<IdentifierExpr>())
-                    rowEnv = rowEnv.SetItem(binder.Name, new Symbol.ArmBinder(binder.Name, binder));
-                var resultSite = sites.Find(row.Result);
+                    {
+                        binders.Add(binder.Syntax);
+                        rowEnv = rowEnv.SetItem(binder.Name, new Symbol.ArmBinder(binder.Name, binder.Syntax));
+                    }
+                var resultSite = row.Result is null ? null : sites.Find(row.Result);
                 var patternsStart = _holes.Count;
                 CellPatterns(row, binders, resultSite);
                 rows[row] = (binders, rowEnv, resultSite, patternsStart, _holes.Count);
             }
-            var live = new HashSet<AstNode>(
-                MatchArmSubsumption.LiveRowsDuringTyping(table, columns, _analysis, _typed).Select(entry => (AstNode)entry.Row),
-                ByReference.Instance);
+            var live = new HashSet<TableRowSyntax>(
+                MatchArmSubsumption.LiveRowsDuringTyping(table, columns, _analysis, _typed).Select(entry => entry.Row));
             for (var i = table.Rows.Count - 1; i >= 0; i--)
             {
                 var row = table.Rows[i];
@@ -5464,21 +5908,22 @@ internal sealed partial class HirTyping
             foreach (var row in table.Rows.OrderBy(row => HoleShaped(row.Result)))
             {
                 if (expected is null && HoleShaped(row.Result))
-                    holeSlot ??= Results(table.Rows.Select(r => r.Result).Where(result => !HoleShaped(result)), table);
+                    holeSlot ??= Results(table.Rows.Select(r => r.Result).OfType<SyntaxView>().Where(result => !HoleShaped(result)), table);
+                if (row.Result is not { } rowResult) continue;
                 var rowEnv = rows[row].Env;
                 var start = _holes.Count;
-                if ((expected is null && HoleShaped(row.Result)
-                        ? EmptyResult(row.Result, table, rowEnv, holeSlot)
-                        : Value(row.Result, rowEnv, expected)) is null)
-                    untyped.Add((row.Result, rowEnv, start, _holes.Count));
+                if ((expected is null && HoleShaped(rowResult)
+                        ? EmptyResult(rowResult, table, rowEnv, holeSlot)
+                        : Value(rowResult, rowEnv, expected)) is null)
+                    untyped.Add((rowResult, rowEnv, start, _holes.Count));
                 else
-                    typedResults.Add((row.Result, rowEnv, start, _holes.Count));
+                    typedResults.Add((rowResult, rowEnv, start, _holes.Count));
             }
-            RetryAtJoin(untyped, table.Rows.Select(row => row.Result), table, expected);
+            RetryAtJoin(untyped, table.Rows.Select(row => row.Result).OfType<SyntaxView>(), table, expected);
             if (untyped.Count == 0)
                 MapsAtJoin(typedResults, table, expected);
 
-            void CellPatterns(TableRow row, HashSet<AstNode> binders, BoundSite? resultSite)
+            void CellPatterns(TableRowSyntax row, HashSet<SyntaxNode> binders, BoundSite? resultSite)
             {
                 for (var i = 0; i < row.Patterns.Count; i++)
                 {
@@ -5488,24 +5933,24 @@ internal sealed partial class HirTyping
             }
         }
 
+
         private ImmutableDictionary<string, Symbol> _patternEnv = ImmutableDictionary<string, Symbol>.Empty;
 
-        public void TransitionPattern(AstNode pattern, BoundType? subject)
+        public void TransitionPattern(SyntaxView pattern, BoundType? subject)
         {
-            var binders = new HashSet<AstNode>(HirReader.ArmBindingIdentifiers(pattern), ByReference.Instance);
+            var binders = new HashSet<SyntaxNode>(
+                HirReader.ArmBindingIdentifiers(pattern).Select(b => b.Syntax), SyntaxByReference.Instance);
             _patternEnv = ImmutableDictionary.Create<string, Symbol>(StringComparer.Ordinal);
             Pattern(pattern, subject, binders, null);
         }
 
         private bool _deadArm;
 
-        private (CallExpr Call, IdentifierExpr Name)? _caseName;
-
-        private (Symbol.Variant Case, BoundType? CaseType)? GenericTypeCaseHead(TypeRef written, BoundType? subject)
+        private (Symbol.Variant Case, BoundType? CaseType)? GenericTypeCaseHead(TypeReferenceSyntax written, BoundType? subject)
         {
-            var parts = written.Name.Split('.');
-            if (written.TypeArgs.Count == 0)
+            if (written.Name is not { } writtenName || written.TypeArgs.Count == 0)
                 return null;
+            var parts = writtenName.Split('.');
             if (parts.Length > 1
                 && (subject is null || _analysis.ResolveBaseType(subject) is not { } resolved
                     || !resolved.AliasPath.Append(resolved.Base).Any(step => NamesUnion(step, [.. parts.Take(parts.Length - 1)]))))
@@ -5514,13 +5959,13 @@ internal sealed partial class HirTyping
 
             bool NamesUnion(BoundType step, string[] qualifier) =>
                 qualifier.Length == 1 && string.Equals(step.Name.Head, qualifier[0], StringComparison.Ordinal)
-                || _analysis.BindPatternQualifier(written.Name, written.Location) is { } named
+                || _analysis.BindPatternQualifier(writtenName, written.Location) is { } named
                    && (ModuleAnalysis.SameType(named, step)
                        || _analysis.ResolveBaseType(named)?.Base is { } namedBase && ModuleAnalysis.SameType(namedBase, step));
         }
 
         private (Symbol.Variant Case, BoundType? CaseType)? TypeCaseHead(
-            TypeRef written, BoundType? subject, string? unqualifiedHead = null)
+            TypeReferenceSyntax written, BoundType? subject, string? unqualifiedHead = null)
         {
             var spelled = UnionCases.NameOf(written);
             var union = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
@@ -5553,118 +5998,160 @@ internal sealed partial class HirTyping
             };
         }
 
-        private void Pattern(AstNode pattern, BoundType? subject, ISet<AstNode> binders, BoundSite? bodySite)
+        private void MatchComparisonPattern(SyntaxView comparison, string? op, SyntaxView? right, BoundType? subject)
+        {
+            var unsupported = ComparisonIsUnsupported(subject);
+            if (right is not null)
+                Operand(right, unsupported ? null : subject);
+            _typed.RecordType(comparison, subject);
+            if (!_deadArm && unsupported)
+            {
+                var guardOperator = HirReader.Orders(subject!, _analysis)
+                    ? op ?? "=="
+                    : "==";
+                Hole(comparison, $"a comparison pattern orders numbers, and the subject is `{subject!.Name.Format()}`: "
+                    + $"use a guard (`_ when … {guardOperator} …`) or a wildcard (`_`)",
+                    DiagnosticCodes.LiteralPatternTypeMismatch);
+            }
+        }
+
+        private void Pattern(SyntaxView pattern, BoundType? subject, ISet<SyntaxNode> binders, BoundSite? bodySite)
         {
             _typed.RecordPatternSlot(pattern, subject);
             switch (pattern)
             {
-                case BinaryExpr comparison when ComparisonPatterns.AsLeadingOperatorPattern(comparison) is { } leading:
-                    var unsupported = ComparisonIsUnsupported(subject);
-                    Operand(leading.Operand, unsupported ? null : subject);
-                    _typed.RecordType(comparison, subject);
-                    if (!_deadArm && unsupported)
-                    {
-                        var guardOperator = HirReader.Orders(subject!, _analysis)
-                            ? comparison.Operator
-                            : "==";
-                        Hole(comparison, $"a comparison pattern orders numbers, and the subject is `{subject!.Name.Format()}`: "
-                            + $"use a guard (`_ when … {guardOperator} …`) or a wildcard (`_`)",
-                            DiagnosticCodes.LiteralPatternTypeMismatch);
-                    }
+                case ParenthesizedPatternSyntax { Pattern: { } innerPat }:
+                    Pattern(innerPat, subject, binders, bodySite);
+                    _typed.RecordType(pattern, _typed.TypeOf(innerPat));
                     return;
-                case BinaryExpr or UnaryExpr:
+                case ParenthesizedExpressionSyntax { Expression: { } innerExpr }:
+                    Pattern(innerExpr, subject, binders, bodySite);
+                    _typed.RecordType(pattern, _typed.TypeOf(innerExpr));
+                    return;
+                case ComparisonPatternSyntax comparison:
+                    MatchComparisonPattern(comparison, comparison.Operator, comparison.Right, subject);
+                    return;
+                case BinaryPatternSyntax
+                {
+                    Left: WildcardPatternSyntax or NamePatternSyntax { Name: "_" } or NameExpressionSyntax { Name: "_" },
+                    Operator: ("<" or "<=" or ">" or ">=") and var bpOp,
+                    Right: var bpRight,
+                } binaryComparison:
+                    MatchComparisonPattern(binaryComparison, bpOp, bpRight, subject);
+                    return;
+                case BinaryExpressionSyntax
+                {
+                    Left: WildcardPatternSyntax or NameExpressionSyntax { Name: "_" },
+                    Operator: ("<" or "<=" or ">" or ">=") and var beOp,
+                    Right: var beRight,
+                } exprComparison:
+                    MatchComparisonPattern(exprComparison, beOp, beRight, subject);
+                    return;
+                case UnaryPatternSyntax { FoldedSignedLiteral: { Kind: var foldedKind } }:
+                    MatchLiteralPattern(pattern, foldedKind, subject);
+                    return;
+                case BinaryExpressionSyntax or UnaryExpressionSyntax or BinaryPatternSyntax or UnaryPatternSyntax:
                     Operand(pattern, subject);
                     return;
-                case IdentifierExpr { Name: "_" }:
+                case WildcardPatternSyntax or NameExpressionSyntax { Name: "_" } or NamePatternSyntax { Name: "_" }:
                     return;
                 // A retired fact head `Case(x)` reads as `Case x`: the case, and `x` bound to its whole value.
-                case CallExpr retired when RetiredFactBindings.WholeBinderOf(retired, _analysis) is { } name:
+                case CasePayloadPatternSyntax retired when RetiredFactBindings.WholeBinderOf(retired, _analysis) is { } name:
                 {
-                    Pattern(retired.Target, subject, binders, bodySite);
-                    var held = CaseValueType(retired.Target, subject);
-                    _typed.RecordSymbol(name, new Symbol.ArmBinder(name.Name, name));
+                    if (retired.Target is { } retiredTarget)
+                        Pattern(retiredTarget, subject, binders, bodySite);
+                    var held = retired.Target is { } t ? CaseValueType(t, subject) : subject;
+                    var binderName = name switch { NamePatternSyntax p => p.Name, NameExpressionSyntax e => e.Name, _ => null } ?? "";
+                    _typed.RecordSymbol(name, new Symbol.ArmBinder(binderName, name.Node));
                     _typed.RecordType(name, held);
                     _typed.RecordType(retired, subject);
                     if (held is null)
-                        Hole(name, $"the type of `{name.Name}` cannot be inferred here");
+                        Hole(name, $"the type of `{binderName}` cannot be inferred here");
                     return;
                 }
-                case BindingPattern binding:
+                case CallExpressionSyntax retired when RetiredFactBindings.WholeBinderOf(retired, _analysis) is { } name:
                 {
-                    var outerName = _caseName;
-                    _caseName = binding.Case is CallExpr named ? (named, binding.Name) : null;
-                    Pattern(binding.Case, subject, binders, bodySite);
-                    _caseName = outerName;
-                    var held = CaseValueType(binding.Case, subject);
-                    _typed.RecordSymbol(binding.Name, new Symbol.ArmBinder(binding.Name.Name, binding.Name));
-                    _typed.RecordType(binding.Name, held);
-                    _typed.RecordType(binding, subject);
+                    if (retired.Target is { } retiredTarget)
+                        Pattern(retiredTarget, subject, binders, bodySite);
+                    var held = retired.Target is { } t ? CaseValueType(t, subject) : subject;
+                    var binderName = name switch { NamePatternSyntax p => p.Name, NameExpressionSyntax e => e.Name, _ => null } ?? "";
+                    _typed.RecordSymbol(name, new Symbol.ArmBinder(binderName, name.Node));
+                    _typed.RecordType(name, held);
+                    _typed.RecordType(retired, subject);
                     if (held is null)
-                        Hole(binding.Name, $"the type of `{binding.Name.Name}` cannot be inferred here");
+                        Hole(name, $"the type of `{binderName}` cannot be inferred here");
                     return;
                 }
-                case IdentifierExpr binder when binders.Contains(binder):
-                    _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
-                    var binderType = BinderType(binder.Name, bodySite) ?? subject;
-                    // A binder over a subject that has no type has none where it is open.
-                    var follows = (binderType is null || UnfinishedWithin(binderType))
-                        && _binderSubjects.TryGetValue(binder, out var source) && _untyped.Contains(source);
-                    if (follows)
+                case BoundCasePatternSyntax binding:
+                {
+                    if (binding.Arguments is { } boundArgs)
                     {
-                        binderType = null;
-                        _untyped.Add(binder);
-                        _typed.RecordRefusedPatternBinder(binder);
+                        MatchCasePayload(binding, binding.Case, boundArgs, subject, binders, bodySite, boundName: binding.Name);
                     }
-                    _typed.RecordType(binder, binderType);
-                    if (binderType is null)
-                        Hole(binder, follows ? null : $"the type of `{binder.Name}` cannot be inferred here");
+                    else if (binding.Fields is { } boundFields)
+                    {
+                        var headType = binding.Case is TypeCasePatternSyntax tc ? tc.Type : null;
+                        var bare = binding.Case is null or WildcardPatternSyntax;
+                        MatchRecordPattern(binding, headType, binding.Case, bare, boundFields, subject, binders, bodySite);
+                    }
+                    else if (binding.Case is { } innerCase)
+                    {
+                        Pattern(innerCase, subject, binders, bodySite);
+                    }
+                    var held = binding.Case is { } c ? CaseValueType(c, subject) : subject;
+                    if (binding.Name is { } bindingName)
+                    {
+                        _typed.RecordSymbol(binding, new Symbol.ArmBinder(bindingName, binding.Node));
+                        _typed.RecordType(binding, held);
+                        if (held is null)
+                            Hole(binding, $"the type of `{bindingName}` cannot be inferred here", at: binding.NameLocation);
+                    }
+                    else
+                    {
+                        _typed.RecordType(binding, subject);
+                    }
                     return;
-                case IdentifierExpr or QualifiedIdentifierExpr:
+                }
+                case NamePatternSyntax { Name: { } binderName } binder when binders.Contains(binder.Node):
+                    MatchBinderPattern(binder, binderName, subject, bodySite);
+                    return;
+                case NameExpressionSyntax { Name: { } binderName } binder when binders.Contains(binder.Node):
+                    MatchBinderPattern(binder, binderName, subject, bodySite);
+                    return;
+                case NamePatternSyntax or NameExpressionSyntax or CasePatternSyntax or QualifiedNameExpressionSyntax:
+                {
                     if (typer.ResolvePattern(pattern, subject) is { } symbol)
                     {
                         _typed.RecordSymbol(pattern, symbol);
                         _typed.RecordType(pattern, symbol is Symbol.Variant variant ? variant.Owner : subject);
                     }
-                    else if (pattern is QualifiedIdentifierExpr unimported
-                             && ImportSuggestions.UnimportedPatternHead(unimported, subjectKnown: subject is not null,
-                                 namesAValue: binders.Any(b => b is IdentifierExpr { } id && id.Name == unimported.Parts[0])
-                                     || _current is { } typedAt && (typedAt.Types.ContainsKey(unimported.Parts[0])
-                                         || typedAt.BoundTypes.ContainsKey(unimported.Parts[0])),
+                    else if (PatternQualifiedParts(pattern) is { Count: >= 2 } parts
+                             && ImportSuggestions.UnimportedPatternHead(parts, pattern.Location, subjectKnown: subject is not null,
+                                 namesAValue: binders.Any(b => BinderNodeName(b) == parts[0])
+                                     || _current is { } typedAt && (typedAt.Types.ContainsKey(parts[0])
+                                         || typedAt.BoundTypes.ContainsKey(parts[0])),
                                  _analysis) is { } refusal)
                         Hole(pattern, refusal, DiagnosticCodes.UndefinedSymbol);
-                    else if (pattern is not QualifiedIdentifierExpr holder
-                             || _analysis.EnumReadThroughAHolder(holder.Parts, subject) is null
-                                && _analysis.CaseMemberReadOf(holder.Parts)?.Lacks is null)
-                        Hole(pattern, $"`{TrulicExpressionFormatter.Format(pattern)}` names nothing here");
-                    return;
-                case LiteralExpr literal:
-                {
-                    var literalType = LiteralType(literal, subject);
-                    _typed.RecordType(literal, literalType);
-                    if (literalType is null)
-                        Hole(literal, $"the type of `{TrulicExpressionFormatter.Format(literal)}` cannot be inferred here");
-                    else if (!_deadArm && ScalarMisfit(literalType, subject, literal))
-                        Hole(literal, $"the pattern `{TrulicExpressionFormatter.Format(literal)}` is `{literalType.Name.Format()}`, "
-                            + $"and the position it matches is `{subject!.Name.Format()}`, so it can never match",
-                            DiagnosticCodes.LiteralPatternTypeMismatch);
-                    else if (!_deadArm && NoLiteralSpells(subject) is { } remedy)
-                        Hole(literal, $"the pattern `{TrulicExpressionFormatter.Format(literal)}` is `{literalType.Name.Format()}`, "
-                            + $"and the position it matches is `{subject!.Name.Format()}`, "
-                            + (IsAUnionOfTypes(subject)
-                                ? "a union of types: a pattern matches one of its cases, not a value inside a case"
-                                : "which no literal spells")
-                            + $", so it can never match; {remedy}",
-                            DiagnosticCodes.LiteralPatternTypeMismatch);
+                    else if (PatternQualifiedParts(pattern) is not { Count: >= 2 } holderParts
+                             || _analysis.EnumReadThroughAHolder(holderParts, subject) is null
+                                && _analysis.CaseMemberReadOf(holderParts)?.Lacks is null)
+                        Hole(pattern, $"`{SyntaxSpelling.Spell(pattern)}` names nothing here");
                     return;
                 }
-                case ListExpr:
+                case LiteralPatternSyntax literalPat:
+                    MatchLiteralPattern(literalPat, literalPat.LiteralKind, subject);
+                    return;
+                case LiteralExpressionSyntax literal:
+                    MatchLiteralPattern(literal, literal.LiteralKind, subject);
+                    return;
+                case ListExpressionSyntax or ListPatternSyntax:
                     Operand(pattern, subject);
                     return;
-                case ItExpr or CallExpr { Target: ItExpr }:
+                case ItExpressionSyntax or CallExpressionSyntax { Target: ItExpressionSyntax }:
                     NotAConstant(pattern);
                     return;
-                case CallExpr { Target: IdentifierExpr callee } called
-                    when _analysis.FunctionsByName.ContainsKey(callee.Name)
+                case CasePayloadPatternSyntax { Target: CasePatternSyntax { Parts: [var calleeName], HeadTypeArguments.Count: 0 } callee } called
+                    when _analysis.FunctionsByName.ContainsKey(calleeName)
                          && typer.ResolvePattern(callee, subject) is Symbol.Declaration
                          || typer.ResolvePattern(callee, subject) is Symbol.BuiltIn { Name: not "Some" } builtIn
                          && SymbolTable.IsBuiltInTypeName(builtIn.Name, includeErrorTypes: false):
@@ -5672,235 +6159,388 @@ internal sealed partial class HirTyping
                     var start = _holes.Count;
                     Value(called, _patternEnv, subject);
                     for (var i = start; i < _holes.Count; i++)
-                        _followers.Add(_holes[i].Node);
+                        _followers.Add(_holes[i].Node.Node);
                     Retract(start, _holes.Count);
                     NotAConstant(called);
                     return;
                 }
-                case NoneExpr:
+                case CallExpressionSyntax { Target: NameExpressionSyntax { Name: { } calleeName } callee } called
+                    when _analysis.FunctionsByName.ContainsKey(calleeName)
+                         && typer.ResolvePattern(callee, subject) is Symbol.Declaration
+                         || typer.ResolvePattern(callee, subject) is Symbol.BuiltIn { Name: not "Some" } builtIn
+                         && SymbolTable.IsBuiltInTypeName(builtIn.Name, includeErrorTypes: false):
+                {
+                    var start = _holes.Count;
+                    Value(called, _patternEnv, subject);
+                    for (var i = start; i < _holes.Count; i++)
+                        _followers.Add(_holes[i].Node.Node);
+                    Retract(start, _holes.Count);
+                    NotAConstant(called);
+                    return;
+                }
+                case NonePatternSyntax or NoneExpressionSyntax:
                     _typed.RecordType(pattern, subject);
                     return;
-                case CallExpr call:
-                {
-                    var head = call.Target is TypeCasePattern generic
-                        ? TypeCaseHead(generic.Type, subject)?.Case
-                        : typer.ResolvePattern(call.Target, subject);
-                    if (head is not null) _typed.RecordSymbol(call.Target, head);
-                    else Hole(call.Target, typer.UnboundHeadArgument(call.Target) ? null
-                        : $"`{TrulicExpressionFormatter.Format(call.Target)}` names nothing here");
-                    if (head is Symbol.Variant variant && typer.IsTypeCase(variant))
-                    {
-                        void Follow(AstNode node)
-                        {
-                            if (node is IdentifierExpr binder && binders.Contains(binder))
-                            {
-                                _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
-                                _typed.RecordRefusedPatternBinder(binder);
-                            }
-                            _followers.Add(node);
-                            foreach (var child in AstWalk.Children(node))
-                                Follow(child);
-                        }
-                        if (call.Arguments is [IdentifierExpr named] && binders.Contains(named)
-                            && _analysis.CaseTypeOf(variant.Owner, variant.Name, typer.InjectionScope) is { } held)
-                        {
-                            _typed.RecordPatternSlot(named, held);
-                            _typed.RecordSymbol(named, new Symbol.ArmBinder(named.Name, named));
-                            _typed.RecordType(named, held);
-                        }
-                        else
-                            foreach (var argument in call.Arguments)
-                                Follow(argument);
-                        Hole(call, PositionalTypeCaseMessage(call, variant), DiagnosticCodes.PositionalVariantArity);
-                        _ownCauses.Add(call);
-                        _typed.RecordType(call, subject);
-                        return;
-                    }
-                    var payload = PayloadTypes(call, head, subject);
-                    var argumentsStart = _holes.Count;
-                    for (var i = 0; i < call.Arguments.Count; i++)
-                    {
-                        var field = payload is not null && i < payload.Count ? payload[i] : null;
-                        if (field is not null && call.Arguments[i] is IdentifierExpr binder && binders.Contains(binder))
-                        {
-                            _typed.RecordPatternSlot(binder, field);
-                            _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
-                            _typed.RecordType(binder, field);
-                        }
-                        else Pattern(call.Arguments[i], field, binders, bodySite);
-                    }
-                    if (head is null)
-                        for (var i = argumentsStart; i < _holes.Count; i++)
-                        {
-                            if (_holes[i].Node is IdentifierExpr refused && binders.Contains(refused))
-                                _typed.RecordRefusedPatternBinder(refused);
-                            _followers.Add(_holes[i].Node);
-                            _holes[i] = _holes[i] with { Message = null };
-                        }
-                    _typed.RecordType(call, subject);
+                case CasePayloadPatternSyntax payloadCall:
+                    MatchCasePayload(payloadCall, payloadCall.Target, payloadCall.Arguments, subject, binders, bodySite, boundName: null);
                     return;
-                }
-                case SomeExpr some:
-                    Pattern(some.Value, OptionPayload(subject), binders, bodySite);
+                case CallExpressionSyntax call:
+                    MatchCasePayload(call, call.Target, call.Arguments, subject, binders, bodySite, boundName: null);
+                    return;
+                case SomePatternSyntax somePat:
+                    if (somePat.Value is { } somePatVal)
+                        Pattern(somePatVal, OptionPayload(subject), binders, bodySite);
+                    _typed.RecordType(somePat, subject);
+                    return;
+                case SomeExpressionSyntax some:
+                    if (some.Value is { } someVal)
+                        Pattern(someVal, OptionPayload(subject), binders, bodySite);
                     _typed.RecordType(some, subject);
                     return;
-                case ConstructExpr construct:
-                {
-                    var genericCase = construct.Type.TypeArgs.Count > 0
-                        ? GenericTypeCaseHead(construct.Type, subject)?.Case
-                        : null;
-                    var asVariant = genericCase is not null
-                        || construct.Type.TypeArgs.Count > 0 && construct.Type.Name.IndexOf('.') < 0
-                        ? genericCase
-                        : typer.ResolvePatternName(construct.Type.Name, subject) as Symbol.Variant;
-                    var variantHead = _analysis.ConstructType(construct.Type) is null
-                        || asVariant is not null && subject is not null
-                           && _analysis.VariantDomainOf(subject, typer.InjectionScope)?.Declares(asVariant.Name) == true
-                           && ModuleAnalysis.SameType(asVariant.Owner, _analysis.ResolveBaseType(subject)?.Base ?? subject)
-                        ? asVariant
-                        : null;
-                    var typeCase = variantHead is not null && typer.IsTypeCase(variantHead)
-                        ? _analysis.CaseTypeOf(variantHead.Owner, variantHead.Name, typer.InjectionScope)
-                        : null;
-                    var writtenOwner = _analysis.ConstructType(construct.Type);
-                    var subjectBase = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
-                    var writtenBase = writtenOwner is null ? null : _analysis.ResolveBaseType(writtenOwner)?.Base;
-                    var closedAggregate = typeCase is null && variantHead is null
-                        && subject is not null
-                        && writtenOwner is not null
-                        && construct.Type.TypeArgs.Count == 0
-                        && subjectBase is not null
-                        && writtenBase is not null
-                        && subjectBase.Identity == writtenBase.Identity
-                        && _analysis.DeclarationOf(subjectBase)?.Declaration is ShapeDecl or EntityDecl
-                        && (_analysis.DeclarationOf(writtenOwner)?.Declaration is ShapeDecl or EntityDecl
-                            || ModuleAnalysis.SameType(writtenBase, subjectBase))
-                            ? subject
-                            : null;
-                    var owner = typeCase ?? variantHead?.Owner ?? closedAggregate ?? writtenOwner ?? subject;
-                    var headMisfit = !_deadArm && variantHead is null
-                        && HeadMisfit(
-                            owner, subject, ScalarMemberPatterns.IsScalar(construct.Type.Name));
-                    var fieldsStart = _holes.Count;
-                    var fields = typeCase is not null
-                        ? _analysis.ResolvedDeclarationOf(typeCase)?.Declaration switch
-                        {
-                            ShapeDecl shape => shape.Fields,
-                            EntityDecl entity => entity.Fields,
-                            _ => [],
-                        }
-                        : variantHead is not null
-                        ? _analysis.VariantDomainOf(variantHead.Owner, typer.InjectionScope)?.PayloadOf(variantHead.Name)
-                        : _analysis.ConstructFields(construct.Type);
-                    var scalar = typeCase is null && variantHead is null
-                        ? ScalarMemberPatterns.ScalarOf(owner, _analysis)
-                        : null;
-                    var scalarResolution = scalar is not null && subject is not null
-                        ? _analysis.ResolveBaseType(subject)
-                        : null;
-                    // A destructure with no head is typed as its position.
-                    var scalarHeadFits = scalarResolution is not null
-                        && (construct is { Bare: true, Type.Name.Length: 0 }
-                            || writtenOwner is not null
-                            && scalarResolution.AliasPath.Any(step =>
-                                ModuleAnalysis.SameType(step, writtenOwner)));
-                    foreach (var assignment in construct.Assignments)
-                    {
-                        var name = assignment.Path.Count > 0 ? assignment.Path[0] : null;
-                        var slot = name is null ? null
-                            : scalar is not null
-                                ? ScalarMemberPatterns.Reads(scalar, name)
-                                    ? ScalarMemberPatterns.MemberTypeOf(owner!, name, assignment.Location, _analysis)
-                                    : null
-                            : typeCase is null && variantHead is null && owner is not null
-                                && _analysis.DeclarationOf(
-                                    _analysis.ResolveBaseType(owner)?.Base ?? owner)?.Declaration
-                                    is ShapeDecl or EntityDecl
-                                ? _analysis.MemberTypeOf(owner, name)
-                            : typeCase is not null
-                                ? _analysis.MemberTypeOf(_analysis.ResolveBaseType(typeCase)?.Base ?? typeCase, name)
-                            : fields?.FirstOrDefault(f => f.Name == name) is { } field
-                                ? _analysis.BindType(field.Type) is { } fieldType && owner is not null
-                                    ? _analysis.Instantiated(fieldType, owner)
-                                    : _analysis.BindType(field.Type)
-                            : owner is null ? null : _analysis.MemberTypeOf(owner, name);
-                        var undeclared = slot is null && name is not null && owner is not null;
-                        var start = _holes.Count;
-                        if (slot is not null && owner is not null && _analysis.GenericUnionOf(owner) is not null
-                            && assignment.Value is IdentifierExpr binder && binders.Contains(binder))
-                        {
-                            _typed.RecordPatternSlot(binder, slot);
-                            _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
-                            _typed.RecordType(binder, slot);
-                        }
-                        else
-                            Pattern(assignment.Value, slot, binders, bodySite);
-                        if (undeclared)
-                        {
-                            for (var i = start; i < _holes.Count; i++)
-                                _followers.Add(_holes[i].Node);
-                            Retract(start, _holes.Count);
-                            if (scalar is not null)
-                                Hole(assignment, ScalarMemberPatterns.Refusal(scalar, name!),
-                                    ScalarMemberPatterns.TakesArguments(scalar, name!)
-                                        ? DiagnosticCodes.IntrinsicCallTypeMismatch
-                                        : DiagnosticCodes.UndeclaredMember);
-                            else
-                                Hole(assignment, CasesFieldRefusal(owner!, name!)
-                                    ?? $"`{owner!.Name.Head}` declares no field `{name}` to match",
-                                    DiagnosticCodes.UndeclaredMember);
-                        }
-                    }
-                    if (headMisfit)
-                    {
-                        for (var i = fieldsStart; i < _holes.Count; i++)
-                            _followers.Add(_holes[i].Node);
-                        Retract(fieldsStart, _holes.Count);
-                        Hole(construct.Type, HeadMisfitMessage(construct.Type, owner!, subject!),
-                            DiagnosticCodes.DeclaredTypeMismatch);
-                    }
-                    else if (scalar is not null && !scalarHeadFits && subject is not null)
-                    {
-                        if (!_deadArm)
-                            Hole(construct.Type, $"the arm head `{construct.Type.Format()}` is not the subject's type "
-                                + $"`{subject.Name.Format()}`, so it can never match",
-                                DiagnosticCodes.DeclaredTypeMismatch);
-                    }
-                    else if (scalar is not null && scalarResolution is not null)
-                    {
-                        _typed.RecordScalarPattern(construct,
-                            new BoundFacts.ScalarPatternMeaning(
-                                scalarResolution.Base, subject!, scalarResolution.AliasPath));
-                    }
-                    if (typeCase is not null)
-                        _typed.RecordSymbol(construct.Type, variantHead!);
-                    _typed.RecordType(construct.Type, owner);
-                    _typed.RecordType(construct, typeCase is not null ? variantHead!.Owner : owner);
+                case RecordPatternSyntax record:
+                    MatchRecordPattern(record, record.Type, record.Type, record.Bare, record.Fields, subject, binders, bodySite);
                     return;
-                }
-                case TypeCasePattern typeCasePattern:
+                case ConstructExpressionSyntax construct:
+                    MatchRecordPattern(construct, construct.Type, construct.Type, construct.Bare, construct.Assignments, subject, binders, bodySite);
+                    return;
+                case TypeCasePatternSyntax typeCasePattern:
                 {
-                    if (TypeCaseHead(typeCasePattern.Type, subject) is { } named)
+                    if (typeCasePattern.Type is { } tcType && TypeCaseHead(tcType, subject) is { } named)
                     {
                         _typed.RecordSymbol(typeCasePattern, named.Case);
                         _typed.RecordType(typeCasePattern, named.Case.Owner);
-                        _typed.RecordType(typeCasePattern.Type, named.CaseType);
+                        _typed.RecordType(tcType, named.CaseType);
                     }
-                    else
+                    else if (typeCasePattern.Type is { } unknownType)
                         Hole(typeCasePattern, subject is null ? null
-                            : $"`{UnionCases.NameOf(typeCasePattern.Type)}` is no case of `{subject.Name.Format()}`, so the arm can never match",
+                            : $"`{UnionCases.NameOf(unknownType)}` is no case of `{subject.Name.Format()}`, so the arm can never match",
                             DiagnosticCodes.UnknownVariantPattern);
                     return;
                 }
                 default:
-                    foreach (var child in AstWalk.Children(pattern))
+                    foreach (var child in SyntaxWalk.Children(pattern))
                         Pattern(child, subject, binders, bodySite);
                     _typed.RecordType(pattern, subject);
                     return;
             }
         }
 
-        private (string Code, string Message)? SiblingSlotMisfit(BoundType type, BoundType slot, AstNode node,
+        private static IReadOnlyList<string>? PatternQualifiedParts(SyntaxView pattern) => pattern switch
+        {
+            CasePatternSyntax c => c.Parts,
+            QualifiedNameExpressionSyntax q => q.Parts,
+            _ => null,
+        };
+
+        private static string? BinderNodeName(SyntaxNode node) => SyntaxView.Of(node) switch
+        {
+            NamePatternSyntax p => p.Name,
+            NameExpressionSyntax e => e.Name,
+            BoundCasePatternSyntax bc => bc.Name,
+            _ => null,
+        };
+
+        private void MatchBinderPattern(SyntaxView binder, string binderName, BoundType? subject, BoundSite? bodySite)
+        {
+            _typed.RecordSymbol(binder, new Symbol.ArmBinder(binderName, binder.Node));
+            var binderType = BinderType(binderName, bodySite) ?? subject;
+            // A binder over a subject that has no type has none where it is open.
+            var follows = (binderType is null || UnfinishedWithin(binderType))
+                && _binderSubjects.TryGetValue(binder.Node, out var source) && _untyped.Contains(source.Node);
+            if (follows)
+            {
+                binderType = null;
+                _untyped.Add(binder.Node);
+                _typed.RecordRefusedPatternBinder(binder);
+            }
+            _typed.RecordType(binder, binderType);
+            if (binderType is null)
+                Hole(binder, follows ? null : $"the type of `{binderName}` cannot be inferred here");
+        }
+
+        private void MatchLiteralPattern(SyntaxView literal, LiteralKind kind, BoundType? subject)
+        {
+            var literalType = LiteralType(literal, kind, subject);
+            _typed.RecordType(literal, literalType);
+            if (literalType is null)
+                Hole(literal, $"the type of `{SyntaxSpelling.Spell(literal)}` cannot be inferred here");
+            else if (!_deadArm && ScalarMisfit(literalType, subject, literal))
+                Hole(literal, $"the pattern `{SyntaxSpelling.Spell(literal)}` is `{literalType.Name.Format()}`, "
+                    + $"and the position it matches is `{subject!.Name.Format()}`, so it can never match",
+                    DiagnosticCodes.LiteralPatternTypeMismatch);
+            else if (!_deadArm && NoLiteralSpells(subject) is { } remedy)
+                Hole(literal, $"the pattern `{SyntaxSpelling.Spell(literal)}` is `{literalType.Name.Format()}`, "
+                    + $"and the position it matches is `{subject!.Name.Format()}`, "
+                    + (IsAUnionOfTypes(subject)
+                        ? "a union of types: a pattern matches one of its cases, not a value inside a case"
+                        : "which no literal spells")
+                    + $", so it can never match; {remedy}",
+                    DiagnosticCodes.LiteralPatternTypeMismatch);
+        }
+
+        private void MatchCasePayload(
+            SyntaxView call, SyntaxView? target, IReadOnlyList<SyntaxView> arguments,
+            BoundType? subject, ISet<SyntaxNode> binders, BoundSite? bodySite, string? boundName)
+        {
+            var head = target is null
+                ? null
+                : target is TypeCasePatternSyntax { Type: { } genericType }
+                    ? TypeCaseHead(genericType, subject)?.Case
+                    : typer.ResolvePattern(target, subject);
+            if (target is not null)
+            {
+                if (head is not null) _typed.RecordSymbol(target, head);
+                else Hole(target, typer.UnboundHeadArgument(target) ? null
+                    : $"`{SyntaxSpelling.Spell(target)}` names nothing here");
+            }
+            if (head is Symbol.Variant variant && typer.IsTypeCase(variant))
+            {
+                void Follow(SyntaxView node)
+                {
+                    if ((node is NamePatternSyntax or NameExpressionSyntax) && binders.Contains(node.Node))
+                    {
+                        var name = node is NamePatternSyntax p ? p.Name : ((NameExpressionSyntax)node).Name;
+                        if (name is not null) _typed.RecordSymbol(node, new Symbol.ArmBinder(name, node.Node));
+                        _typed.RecordRefusedPatternBinder(node);
+                    }
+                    _followers.Add(node.Node);
+                    foreach (var child in SyntaxWalk.Children(node))
+                        Follow(child);
+                }
+                if (arguments is [var singleArg] && singleArg is NamePatternSyntax or NameExpressionSyntax && binders.Contains(singleArg.Node)
+                    && _analysis.CaseTypeOf(variant.Owner, variant.Name, typer.InjectionScope) is { } held)
+                {
+                    var singleName = singleArg is NamePatternSyntax p ? p.Name : ((NameExpressionSyntax)singleArg).Name;
+                    _typed.RecordPatternSlot(singleArg, held);
+                    if (singleName is not null) _typed.RecordSymbol(singleArg, new Symbol.ArmBinder(singleName, singleArg.Node));
+                    _typed.RecordType(singleArg, held);
+                }
+                else
+                    foreach (var argument in arguments)
+                        Follow(argument);
+                Hole(call, PositionalTypeCaseMessage(target, arguments, variant, boundName), DiagnosticCodes.PositionalVariantArity);
+                _ownCauses.Add(call);
+                _typed.RecordType(call, subject);
+                return;
+            }
+            var payload = PayloadTypes(head, subject);
+            var argumentsStart = _holes.Count;
+            for (var i = 0; i < arguments.Count; i++)
+            {
+                var field = payload is not null && i < payload.Count ? payload[i] : null;
+                if (field is not null && arguments[i] is NamePatternSyntax { Name: { } pName } pBinder && binders.Contains(pBinder.Node))
+                {
+                    _typed.RecordPatternSlot(pBinder, field);
+                    _typed.RecordSymbol(pBinder, new Symbol.ArmBinder(pName, pBinder.Node));
+                    _typed.RecordType(pBinder, field);
+                }
+                else if (field is not null && arguments[i] is NameExpressionSyntax { Name: { } eName } eBinder && binders.Contains(eBinder.Node))
+                {
+                    _typed.RecordPatternSlot(eBinder, field);
+                    _typed.RecordSymbol(eBinder, new Symbol.ArmBinder(eName, eBinder.Node));
+                    _typed.RecordType(eBinder, field);
+                }
+                else Pattern(arguments[i], field, binders, bodySite);
+            }
+            if (head is null)
+                for (var i = argumentsStart; i < _holes.Count; i++)
+                {
+                    if ((_holes[i].Node is NamePatternSyntax or NameExpressionSyntax) && binders.Contains(_holes[i].Node.Node))
+                        _typed.RecordRefusedPatternBinder(_holes[i].Node);
+                    _followers.Add(_holes[i].Node.Node);
+                    _holes[i] = _holes[i] with { Message = null };
+                }
+            _typed.RecordType(call, subject);
+        }
+
+        private void MatchRecordPattern(
+            SyntaxView pattern, TypeReferenceSyntax? headType, SyntaxView? headView, bool bare,
+            IReadOnlyList<FieldAssignmentSyntax> assignments, BoundType? subject, ISet<SyntaxNode> binders, BoundSite? bodySite)
+        {
+            var headName = headType?.Name ?? (headView switch
+            {
+                CasePatternSyntax c => c.Name,
+                NamePatternSyntax p => p.Name,
+                NameExpressionSyntax e => e.Name,
+                QualifiedNameExpressionSyntax q => string.Join(".", q.Parts),
+                _ => null,
+            });
+            var headTypeArgCount = headType?.TypeArgs.Count ?? (headView switch
+            {
+                CasePatternSyntax c => c.HeadTypeArguments.Count,
+                QualifiedNameExpressionSyntax q => q.HeadTypeArguments.Count,
+                _ => 0,
+            });
+            var headLocation = headType?.Location ?? headView?.Location ?? pattern.Location;
+            var genericCase = headType is { TypeArgs.Count: > 0 }
+                ? GenericTypeCaseHead(headType, subject)?.Case
+                : null;
+            var asVariant = genericCase is not null
+                || headTypeArgCount > 0 && headName is not null && headName.IndexOf('.') < 0
+                ? genericCase
+                : headName is null ? null : typer.ResolvePatternName(headName, subject) as Symbol.Variant;
+            var writtenOwner = headType is not null
+                ? _analysis.ConstructType(headType)
+                : !bare && headName is not null
+                    ? _analysis.ConstructType(headName, headLocation)
+                    : null;
+            var variantHead = writtenOwner is null
+                || asVariant is not null && subject is not null
+                   && _analysis.VariantDomainOf(subject, typer.InjectionScope)?.Declares(asVariant.Name) == true
+                   && ModuleAnalysis.SameType(asVariant.Owner, _analysis.ResolveBaseType(subject)?.Base ?? subject)
+                ? asVariant
+                : null;
+            var typeCase = variantHead is not null && typer.IsTypeCase(variantHead)
+                ? _analysis.CaseTypeOf(variantHead.Owner, variantHead.Name, typer.InjectionScope)
+                : null;
+            var subjectBase = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
+            var writtenBase = writtenOwner is null ? null : _analysis.ResolveBaseType(writtenOwner)?.Base;
+            var closedAggregate = typeCase is null && variantHead is null
+                && subject is not null
+                && writtenOwner is not null
+                && headTypeArgCount == 0
+                && subjectBase is not null
+                && writtenBase is not null
+                && subjectBase.Identity == writtenBase.Identity
+                && _analysis.DeclarationOf(subjectBase)?.Declaration is RecordDeclarationSyntax
+                && (_analysis.DeclarationOf(writtenOwner)?.Declaration is RecordDeclarationSyntax
+                    || ModuleAnalysis.SameType(writtenBase, subjectBase))
+                    ? subject
+                    : null;
+            var owner = typeCase ?? variantHead?.Owner ?? closedAggregate ?? writtenOwner ?? subject;
+            var headMisfit = !_deadArm && variantHead is null
+                && HeadMisfit(owner, subject, ScalarMemberPatterns.IsScalar(headName));
+            var fieldsStart = _holes.Count;
+            IReadOnlyList<VariantField>? fields = typeCase is not null
+                ? _analysis.ResolvedDeclarationOf(typeCase)?.Declaration is RecordDeclarationSyntax recordDecl
+                    ? [.. recordDecl.Fields.Select(VariantField.Of)]
+                    : []
+                : variantHead is not null
+                ? _analysis.VariantDomainOf(variantHead.Owner, typer.InjectionScope)?.PayloadOf(variantHead.Name)
+                : headType is not null ? _analysis.ConstructFields(headType)
+                : !bare && headName is not null ? _analysis.ConstructFields(WrittenType.Simple(headName, headLocation))
+                : null;
+            var scalar = typeCase is null && variantHead is null
+                ? ScalarMemberPatterns.ScalarOf(owner, _analysis)
+                : null;
+            var scalarResolution = scalar is not null && subject is not null
+                ? _analysis.ResolveBaseType(subject)
+                : null;
+            // A destructure with no head is typed as its position.
+            var scalarHeadFits = scalarResolution is not null
+                && (bare
+                    || writtenOwner is not null
+                    && scalarResolution.AliasPath.Any(step =>
+                        ModuleAnalysis.SameType(step, writtenOwner)));
+            foreach (var assignment in assignments)
+            {
+                var name = assignment.Path.Count > 0 ? assignment.Path[0] : null;
+                var segOwner = owner;
+                var segName = name;
+                var segScalar = scalar;
+                var slot = name is null ? null
+                    : scalar is not null
+                        ? ScalarMemberPatterns.Reads(scalar, name)
+                            ? ScalarMemberPatterns.MemberTypeOf(owner!, name, assignment.Location, _analysis)
+                            : null
+                    : typeCase is null && variantHead is null && owner is not null
+                        && _analysis.DeclarationOf(
+                            _analysis.ResolveBaseType(owner)?.Base ?? owner)?.Declaration
+                            is RecordDeclarationSyntax
+                        ? _analysis.MemberTypeOf(owner, name)
+                    : typeCase is not null
+                        ? _analysis.MemberTypeOf(_analysis.ResolveBaseType(typeCase)?.Base ?? typeCase, name)
+                    : fields?.FirstOrDefault(f => f.Name == name) is { } field
+                        ? _analysis.BindType(field.Type) is { } fieldType && owner is not null
+                            ? _analysis.Instantiated(fieldType, owner)
+                            : _analysis.BindType(field.Type)
+                    : owner is null ? null : _analysis.MemberTypeOf(owner, name);
+                for (var segIndex = 1; segIndex < assignment.Path.Count && slot is not null; segIndex++)
+                {
+                    segOwner = slot;
+                    segName = assignment.Path[segIndex];
+                    segScalar = ScalarMemberPatterns.ScalarOf(segOwner, _analysis);
+                    slot = segScalar is not null
+                        ? ScalarMemberPatterns.Reads(segScalar, segName)
+                            ? ScalarMemberPatterns.MemberTypeOf(segOwner, segName, assignment.Location, _analysis)
+                            : null
+                        : _analysis.MemberTypeOf(segOwner, segName);
+                }
+                var undeclared = slot is null && segName is not null && segOwner is not null;
+                var start = _holes.Count;
+                if (assignment.Value is { } fieldVal)
+                {
+                    if (slot is not null && owner is not null && _analysis.GenericUnionOf(owner) is not null
+                        && fieldVal is NamePatternSyntax { Name: { } pName } pBinder && binders.Contains(pBinder.Node))
+                    {
+                        _typed.RecordPatternSlot(pBinder, slot);
+                        _typed.RecordSymbol(pBinder, new Symbol.ArmBinder(pName, pBinder.Node));
+                        _typed.RecordType(pBinder, slot);
+                    }
+                    else if (slot is not null && owner is not null && _analysis.GenericUnionOf(owner) is not null
+                        && fieldVal is NameExpressionSyntax { Name: { } eName } eBinder && binders.Contains(eBinder.Node))
+                    {
+                        _typed.RecordPatternSlot(eBinder, slot);
+                        _typed.RecordSymbol(eBinder, new Symbol.ArmBinder(eName, eBinder.Node));
+                        _typed.RecordType(eBinder, slot);
+                    }
+                    else
+                        Pattern(fieldVal, slot, binders, bodySite);
+                }
+                if (undeclared)
+                {
+                    for (var i = start; i < _holes.Count; i++)
+                        _followers.Add(_holes[i].Node.Node);
+                    Retract(start, _holes.Count);
+                    if (segScalar is not null)
+                        Hole(assignment, ScalarMemberPatterns.Refusal(segScalar, segName!),
+                            ScalarMemberPatterns.TakesArguments(segScalar, segName!)
+                                ? DiagnosticCodes.IntrinsicCallTypeMismatch
+                                : DiagnosticCodes.UndeclaredMember);
+                    else
+                        Hole(assignment, CasesFieldRefusal(segOwner!, segName!)
+                            ?? $"`{segOwner!.Name.Head}` declares no field `{segName}` to match",
+                            DiagnosticCodes.UndeclaredMember);
+                }
+            }
+            var headNode = (SyntaxView?)headType ?? headView ?? pattern;
+            var headSpelled = headType?.Format() ?? (headView is not null ? SyntaxSpelling.Spell(headView) : "");
+            if (headMisfit)
+            {
+                for (var i = fieldsStart; i < _holes.Count; i++)
+                    _followers.Add(_holes[i].Node.Node);
+                Retract(fieldsStart, _holes.Count);
+                Hole(headNode, HeadMisfitMessage(headSpelled, owner!, subject!),
+                    DiagnosticCodes.DeclaredTypeMismatch);
+            }
+            else if (scalar is not null && !scalarHeadFits && subject is not null)
+            {
+                if (!_deadArm)
+                    Hole(headNode, $"the arm head `{headSpelled}` is not the subject's type "
+                        + $"`{subject.Name.Format()}`, so it can never match",
+                        DiagnosticCodes.DeclaredTypeMismatch);
+            }
+            else if (scalar is not null && scalarResolution is not null)
+            {
+                _typed.RecordScalarPattern(pattern,
+                    new BoundFacts.ScalarPatternMeaning(
+                        scalarResolution.Base, subject!, scalarResolution.AliasPath));
+            }
+            if (typeCase is not null)
+            {
+                if (headType is not null) _typed.RecordSymbol(headType, variantHead!);
+                if (headView is not null && !headView.Equals(headType)) _typed.RecordSymbol(headView, variantHead!);
+            }
+            else if (variantHead is not null && headView is not null && !headView.Equals(headType))
+            {
+                _typed.RecordSymbol(headView, variantHead);
+            }
+            if (headType is not null) _typed.RecordType(headType, owner);
+            if (headView is not null && !headView.Equals(headType)) _typed.RecordType(headView, owner);
+            _typed.RecordType(pattern, typeCase is not null ? variantHead!.Owner : owner);
+        }
+
+        private (string Code, string Message)? SiblingSlotMisfit(BoundType type, BoundType slot, SyntaxView node,
             bool aliasConstructor = false)
         {
             if (_typed.IsOperand(node) || typer._equalityComparisons.Contains(node) || LandsPartByPart(node)
@@ -5915,14 +6555,16 @@ internal sealed partial class HirTyping
             var (_, targetName) = TypeProse.Spellings(type, slot);
             var (sourceAlias, targetAlias) = TypeProse.Spellings(pair.Value, pair.Slot);
             return (_functionArguments.Contains(node) ? DiagnosticCodes.DistinctAliasMixing : DiagnosticCodes.DeclaredTypeMismatch,
-                $"`{TrulicExpressionFormatter.Format(node)}` cannot land at `{targetName}`: sibling aliases "
+                $"`{SyntaxSpelling.Spell(node)}` cannot land at `{targetName}`: sibling aliases "
                 + $"`{sourceAlias}` and `{targetAlias}` never coerce to each other");
         }
 
-        private static bool LandsPartByPart(AstNode node) =>
-            node is SomeExpr or IfExpr or MatchExpr or TableExpr or Block || ListBuilders.Builds(node);
+        private static bool LandsPartByPart(SyntaxView node) =>
+            node is SomeExpressionSyntax or IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax
+                or VerifyFactSequenceSyntax
+            || ListBuilders.Builds(node);
 
-        private string? ContainerSlotMisfit(BoundType type, BoundType slot, AstNode node)
+        private string? ContainerSlotMisfit(BoundType type, BoundType slot, SyntaxView node)
         {
             if (_typed.IsOperand(node) || typer._rowComparisons.Contains(node)
                 || typer._rejectionTargets.Contains(node) || ResultFlow.Branches(node)
@@ -5934,7 +6576,7 @@ internal sealed partial class HirTyping
                 + $"Pass a value of type `{slot.Name.Format()}`.";
         }
 
-        private (string Code, string Message)? ScalarSlotMisfit(BoundType type, BoundType slot, AstNode node)
+        private (string Code, string Message)? ScalarSlotMisfit(BoundType type, BoundType slot, SyntaxView node)
         {
             if (type.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0
                 || _analysis.ResolveBaseType(type)?.Base is not { Identity: BoundTypeIdentity.BuiltIn value, TypeArguments.Count: 0 } valueBase
@@ -5947,17 +6589,17 @@ internal sealed partial class HirTyping
                     && ConversionLattice.Governs(value.Name, held.Name)))
                 return null;
             if (typer._rowComparisons.Contains(node)
-                && (ReferenceEquals(node, typer._root)
+                && (node.Equals(typer._root)
                     ? !rowChecksScalarPair || numeric && numericSlot
                     : numeric && !rowChecksScalarPair))
                 return null;
             if (rowChecksScalarPair && typer._rowSlots.Contains(node) && !(numeric && numericSlot))
                 return null;
-            var spelled = TrulicExpressionFormatter.Format(node);
+            var spelled = SyntaxSpelling.Spell(node);
             if (ConversionLattice.Between(valueBase, slotBase, _analysis) is not null)
             {
-                return _analysis.DeclarationOf(type) is { Declaration: TypeAliasDecl }
-                    && _analysis.DeclarationOf(slot) is { Declaration: TypeAliasDecl }
+                return _analysis.DeclarationOf(type) is { Declaration: TypeAliasDeclarationSyntax }
+                    && _analysis.DeclarationOf(slot) is { Declaration: TypeAliasDeclarationSyntax }
                     && ConversionLattice.Between(type, slot, _analysis) is null
                     ? (DiagnosticCodes.DeclaredTypeMismatch,
                         $"`{spelled}` is `{type.Name.Format()}`, and this slot is `{slot.Name.Format()}`: "
@@ -5974,7 +6616,7 @@ internal sealed partial class HirTyping
                         ? ": " + TypeProse.Remedy(value.Name, held.Name) : ""));
         }
 
-        private (string Code, string Message)? PayloadSlotMisfit(BoundType type, BoundType slot, AstNode node)
+        private (string Code, string Message)? PayloadSlotMisfit(BoundType type, BoundType slot, SyntaxView node)
         {
             if (!_payloadSlots.TryGetValue(node, out var source)
                 || ConversionLattice.Between(type, slot, _analysis) is not null
@@ -6000,10 +6642,12 @@ internal sealed partial class HirTyping
             return null;
         }
 
-        private (string Code, string Message)? DeclaredSlotMisfit(BoundType type, BoundType slot, AstNode node)
+        private (string Code, string Message)? DeclaredSlotMisfit(BoundType type, BoundType slot, SyntaxView node)
         {
             if (_typed.IsOperand(node) || typer._equalityComparisons.Contains(node) || typer._rejectionTargets.Contains(node)
-                || node is SomeExpr or IfExpr or MatchExpr or TableExpr or Block || ListBuilders.Builds(node)
+                || node is SomeExpressionSyntax or IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax
+                    or VerifyFactSequenceSyntax
+                || ListBuilders.Builds(node)
                 || ConversionLattice.Between(type, slot, _analysis) is not null
                 || ConversionLattice.Judge(type, slot, _analysis) is not { } mismatch)
                 return null;
@@ -6038,7 +6682,7 @@ internal sealed partial class HirTyping
         private static bool IsScalar(string name) =>
             name is "Integer" or "Decimal" or "Rational" or "String" or "Boolean";
 
-        private bool ScalarMisfit(BoundType literal, BoundType? subject, AstNode node) =>
+        private bool ScalarMisfit(BoundType literal, BoundType? subject, SyntaxView node) =>
             subject is not null && !ReferenceEquals(literal, subject)
             && _analysis.ResolveBaseType(subject)?.Base is { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 }
             && literal.Identity is BoundTypeIdentity.BuiltIn
@@ -6051,7 +6695,7 @@ internal sealed partial class HirTyping
             if (subject is null || _analysis.ResolveBaseType(subject)?.Base is not { } position)
                 return null;
             var cases = position.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" }
-                || _analysis.DeclarationOf(position)?.Declaration is UnionDecl or EnumDecl or ErrorDecl;
+                || _analysis.DeclarationOf(position)?.Declaration is UnionDeclarationSyntax or EnumDeclarationSyntax or ErrorDeclarationSyntax;
             if (cases)
                 return $"match a case of `{subject.Name.Format()}`, or {Wildcard}";
             return position.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" } ? Wildcard : null;
@@ -6070,9 +6714,9 @@ internal sealed partial class HirTyping
             var resolved = _analysis.ResolveBaseType(owner)?.Base ?? owner;
             var kind = _analysis.DeclarationOf(resolved)?.Declaration switch
             {
-                UnionDecl => "a union",
-                ErrorDecl => "an error",
-                EnumDecl => "an enum",
+                UnionDeclarationSyntax => "a union",
+                ErrorDeclarationSyntax => "an error",
+                EnumDeclarationSyntax => "an enum",
                 _ => null,
             };
             if (kind is null)
@@ -6090,33 +6734,32 @@ internal sealed partial class HirTyping
                 : $"`{spelled}` is {kind}, and no case of it holds a field `{name}` to match";
         }
 
-        private string HeadMisfitMessage(TypeRef written, BoundType head, BoundType position)
+        private string HeadMisfitMessage(string spelled, BoundType head, BoundType position)
         {
-            var spelled = written.Format();
             var at = position.Name.Format();
             if (string.Equals(spelled, at, StringComparison.Ordinal))
                 (spelled, at) = TypeProse.Spellings(head, position);
             if (_analysis.ResolveBaseType(head)?.Base is not { } headBase
-                || _analysis.DeclarationOf(headBase) is not { Declaration: ShapeDecl or EntityDecl })
+                || _analysis.DeclarationOf(headBase) is not { Declaration: RecordDeclarationSyntax })
                 return $"the arm head `{spelled}` is not the subject's type `{at}`, so it can never match";
-            if (_analysis.DeclarationOf(_analysis.ResolveBaseType(position)?.Base ?? position) is { Declaration: ShapeDecl or EntityDecl })
+            if (_analysis.DeclarationOf(_analysis.ResolveBaseType(position)?.Base ?? position) is { Declaration: RecordDeclarationSyntax })
                 return $"the arm head `{spelled}` is not the type of the position it matches, `{at}`, so it can never match; {Wildcard}";
             return $"the arm head `{spelled}` names a record, and the position it matches is `{at}`, "
                 + $"which is not a record, so it can never match; {Wildcard}";
         }
 
-        private string PositionalTypeCaseMessage(CallExpr call, Symbol.Variant variant)
+        private string PositionalTypeCaseMessage(SyntaxView? target, IReadOnlyList<SyntaxView> arguments, Symbol.Variant variant, string? boundName)
         {
-            var head = call.Target is TypeCasePattern generic
-                ? UnionCases.NameOf(generic.Type)
-                : TrulicExpressionFormatter.Format(call.Target);
-            var name = (_caseName is { } written && ReferenceEquals(written.Call, call) ? written.Name.Name : null)
-                ?? (call.Arguments is [IdentifierExpr { Name: [>= 'a' and <= 'z', ..] } binder]
-                    ? binder.Name
+            var head = target is TypeCasePatternSyntax { Type: { } genericType }
+                ? UnionCases.NameOf(genericType)
+                : SyntaxSpelling.Spell(target);
+            var name = boundName
+                ?? (arguments is [NamePatternSyntax { Name: [>= 'a' and <= 'z', ..] } pBinder] ? pBinder.Name
+                    : arguments is [NameExpressionSyntax { Name: [>= 'a' and <= 'z', ..] } eBinder] ? eBinder.Name
                     : char.ToLowerInvariant(variant.Name[0]).ToString());
             var record = _analysis.CaseTypeOf(variant.Owner, variant.Name, typer.InjectionScope) is { } caseType
                 && _analysis.DeclarationOf(_analysis.ResolveBaseType(caseType)?.Base ?? caseType)
-                    is { Declaration: ShapeDecl or EntityDecl };
+                    is { Declaration: RecordDeclarationSyntax };
             return $"`{head}` is a type case of `{variant.Owner.Name.Format()}`, and a type case has no positional pattern; "
                 + $"write `{head} {name}` to bind its value, "
                 + (record ? $"`{head} {{ … }}` to match its fields, " : "")
@@ -6133,68 +6776,95 @@ internal sealed partial class HirTyping
             var subjectScalar = ScalarMemberPatterns.ScalarOf(subjectBase, _analysis);
             if (compareScalars && headScalar is not null && subjectScalar is not null)
                 return !string.Equals(headScalar, subjectScalar, StringComparison.Ordinal);
-            if (_analysis.DeclarationOf(headBase) is not { Declaration: ShapeDecl or EntityDecl })
+            if (_analysis.DeclarationOf(headBase) is not { Declaration: RecordDeclarationSyntax })
                 return false;
-            return _analysis.DeclarationOf(subjectBase) is { Declaration: ShapeDecl or EntityDecl }
+            return _analysis.DeclarationOf(subjectBase) is { Declaration: RecordDeclarationSyntax }
                 ? !ModuleAnalysis.SameType(headBase, subjectBase)
                 : subjectBase.Identity is BoundTypeIdentity.BuiltIn;
         }
 
-        private void Operand(AstNode operand, BoundType? subject)
+        private void Operand(SyntaxView operand, BoundType? subject)
         {
             var start = _holes.Count;
             Value(operand, _patternEnv, subject);
             if (NotConstant(operand) is not { } part)
                 return;
-            if (part is ItExpr or CallExpr { Target: ItExpr })
+            if (part is ItExpressionSyntax or CallExpressionSyntax { Target: ItExpressionSyntax })
                 for (var i = _holes.Count - 1; i >= start; i--)
-                    if (ReferenceEquals(_holes[i].Node, part) || Beneath(part, _holes[i].Node))
+                    if (_holes[i].Node.Equals(part) || Beneath(part, _holes[i].Node))
                     {
-                        _followers.Add(_holes[i].Node);
+                        _followers.Add(_holes[i].Node.Node);
                         Retract(i, i + 1);
                     }
             NotAConstant(part);
 
-            static bool Beneath(AstNode holder, AstNode node) =>
-                AstWalk.Children(holder).Any(child => ReferenceEquals(child, node) || Beneath(child, node));
+            static bool Beneath(SyntaxView holder, SyntaxView node) =>
+                SyntaxWalk.Children(holder).Any(child => child.Equals(node) || Beneath(child, node));
         }
 
-        private void NotAConstant(AstNode part)
+        private void NotAConstant(SyntaxView part)
         {
             if (!_deadArm)
-                Hole(part, $"a pattern compares with a constant, and `{TrulicExpressionFormatter.Format(part)}` is not one",
+                Hole(part, $"a pattern compares with a constant, and `{SyntaxSpelling.Spell(part)}` is not one",
                     DiagnosticCodes.PatternOperandNotConstant);
         }
 
-        private AstNode? NotConstant(AstNode node) => node switch
+        private SyntaxView? NotConstant(SyntaxView node)
         {
-            LiteralExpr => null,
-            UnaryExpr unary => NotConstant(unary.Operand),
-            BinaryExpr binary => NotConstant(binary.Left) ?? NotConstant(binary.Right),
-            IdentifierExpr or QualifiedIdentifierExpr when _typed.SymbolOf(node) is Symbol.Variant => null,
-            // A list is no constant; name the element that is not one either.
-            ListExpr list => list.Elements.Select(NotConstant).FirstOrDefault(part => part is not null) ?? list,
-            _ => node,
-        };
-
-        private BoundType? CaseValueType(AstNode matched, BoundType? subject)
-        {
-            switch (matched)
+            var current = Unwrap(node);
+            return current switch
             {
-                case IdentifierExpr { Name: "_" } or SomeExpr or NoneExpr or ConstructExpr { Bare: true }:
+                LiteralExpressionSyntax or LiteralPatternSyntax => null,
+                UnaryPatternSyntax { FoldedSignedLiteral: not null } => null,
+                UnaryExpressionSyntax { Operand: { } op } => NotConstant(op),
+                UnaryPatternSyntax { Operand: { } op } => NotConstant(op),
+                BinaryExpressionSyntax { Left: { } l, Right: { } r } => NotConstant(l) ?? NotConstant(r),
+                BinaryPatternSyntax { Left: { } l, Right: { } r } => NotConstant(l) ?? NotConstant(r),
+                NameExpressionSyntax or QualifiedNameExpressionSyntax or NamePatternSyntax or CasePatternSyntax
+                    when _typed.SymbolOf(current) is Symbol.Variant => null,
+                // A list is no constant; name the element that is not one either.
+                ListExpressionSyntax list => list.Elements.Select(NotConstant).FirstOrDefault(part => part is not null) ?? list,
+                ListPatternSyntax listPat => listPat.Elements.Select(NotConstant).FirstOrDefault(part => part is not null) ?? listPat,
+                VerifyFactSequenceSyntax seq => seq.Elements.Select(NotConstant).FirstOrDefault(part => part is not null) ?? seq,
+                _ => current,
+            };
+        }
+
+        private BoundType? CaseValueType(SyntaxView matched, BoundType? subject)
+        {
+            switch (Unwrap(matched))
+            {
+                case WildcardPatternSyntax or NameExpressionSyntax { Name: "_" } or NamePatternSyntax { Name: "_" }
+                    or SomeExpressionSyntax or SomePatternSyntax or NoneExpressionSyntax or NonePatternSyntax
+                    or ConstructExpressionSyntax { Bare: true } or RecordPatternSyntax { Bare: true }:
                     return subject;
-                case ConstructExpr { Type: { TypeArgs.Count: > 0 } generic }
+                case ConstructExpressionSyntax { Type: { TypeArgs.Count: > 0 } generic }
                     when GenericTypeCaseHead(generic, subject) is { } named:
+                    return named.CaseType ?? named.Case.Owner;
+                case RecordPatternSyntax { Type: { TypeArgs.Count: > 0 } generic }
+                    when GenericTypeCaseHead(generic, subject) is { } named:
+                    return named.CaseType ?? named.Case.Owner;
+                case TypeCasePatternSyntax { Type: { TypeArgs.Count: > 0 } generic }
+                    when TypeCaseHead(generic, subject) is { } named:
                     return named.CaseType ?? named.Case.Owner;
             }
             Symbol? symbol;
-            if (matched is ConstructExpr construct)
+            if (matched is ConstructExpressionSyntax { Type.Name: { } ctorName })
             {
-                symbol = typer.ResolvePatternName(construct.Type.Name, subject);
+                symbol = typer.ResolvePatternName(ctorName, subject);
+            }
+            else if (matched is RecordPatternSyntax { Type.Name: { } recName })
+            {
+                symbol = typer.ResolvePatternName(recName, subject);
             }
             else
             {
-                var head = matched is CallExpr call ? call.Target : matched;
+                var head = matched switch
+                {
+                    CallExpressionSyntax { Target: { } t } => t,
+                    CasePayloadPatternSyntax { Target: { } t } => t,
+                    _ => matched,
+                };
                 symbol = _typed.SymbolOf(head) ?? typer.ResolvePattern(head, subject);
             }
             return symbol is Symbol.Variant variant
@@ -6209,7 +6879,7 @@ internal sealed partial class HirTyping
             return bound.Types.TryGetValue(name, out var declared) ? _analysis.BindType(declared) : null;
         }
 
-        private List<BoundType?>? PayloadTypes(CallExpr call, Symbol? head, BoundType? subject)
+        private List<BoundType?>? PayloadTypes(Symbol? head, BoundType? subject)
         {
             if (head is Symbol.BuiltIn { Name: "Some" })
                 return [OptionPayload(subject)];
@@ -6227,22 +6897,26 @@ internal sealed partial class HirTyping
                 ? option.TypeArguments[0]
                 : null;
 
-        private BoundType? LiteralType(LiteralExpr literal, BoundType? subject)
+        private BoundType? LiteralType(SyntaxView literal, LiteralKind kind, BoundType? subject)
         {
             if (subject is not null
                 && _analysis.ResolveBaseType(subject)?.Base.Name.Head is { } baseName
-                && HirReader.LiteralSpellsBase(literal, baseName))
+                && HirReader.LiteralSpellsBase(kind, baseName))
                 return subject;
-            return typer.Reader.Synthesize(
-                literal, new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis);
+            return typer.Reader.Synthesize(literal, EmptyScope, EmptyTypes, null, _analysis);
         }
 
-        private BoundType? ConstantType(AstNode node) =>
-            node is LiteralExpr { Kind: not LiteralKind.None } literal ? LiteralType(literal, null) : null;
+        private BoundType? ConstantType(SyntaxView node) => Unwrap(node) switch
+        {
+            LiteralExpressionSyntax { LiteralKind: not LiteralKind.None and var kind } lit => LiteralType(lit, kind, null),
+            LiteralPatternSyntax { LiteralKind: not LiteralKind.None and var kind } litPat => LiteralType(litPat, kind, null),
+            UnaryPatternSyntax { FoldedSignedLiteral: { Kind: not LiteralKind.None and var kind } } folded => LiteralType(folded, kind, null),
+            _ => null,
+        };
 
-        private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
+        private BoundType Boolean(SyntaxView at) => _analysis.BuiltInType("Boolean", at.Location);
 
-        private BoundType Condition(AstNode node, string clause)
+        private BoundType Condition(SyntaxView node, string clause)
         {
             typer._conditions[node] = clause;
             return Boolean(node);
@@ -6264,43 +6938,54 @@ internal sealed partial class HirTyping
             && constructed.Identity == expected.Identity;
     }
 
+
     private Symbol? Resolve(
-        AstNode name, ImmutableDictionary<string, Symbol> env, BoundSite? site, BoundType? expected)
+        SyntaxView name, ImmutableDictionary<string, Symbol> env, BoundSite? site, BoundType? expected)
     {
-        switch (name)
+        Symbol? ResolveUnqualified(string idName)
         {
-            case IdentifierExpr id:
-                if (env.TryGetValue(id.Name, out var bound))
-                    return SubjectMemberReading(id.Name, bound, expected) is { Variant: { } slotCase, Fits: false }
-                        ? slotCase
-                        : bound;
-                if (site is { } here && here.Binders.Contains(id.Name)) return new Symbol.Parameter(id.Name);
-                if (VariantOf(id.Name, expected) is { } variant) return variant;
-                return DeclarationNamed(id.Name);
-            case QualifiedIdentifierExpr path:
-                return Spelled(path, OwnerQualifiedVariant(path.Parts, expected)
-                    ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
-                    ?? ColorColorStatic(path.Parts, site) ?? GuardedRead(path, ResolvePath(path.Parts, env, site), env, site));
-            default:
-                return null;
+            if (env.TryGetValue(idName, out var bound))
+                return SubjectMemberReading(idName, bound, expected) is { Variant: { } slotCase, Fits: false }
+                    ? slotCase
+                    : bound;
+            if (site is { } here && here.Binders.Contains(idName)) return new Symbol.Parameter(idName);
+            if (VariantOf(idName, expected) is { } variant) return variant;
+            return DeclarationNamed(idName);
         }
+
+        return name switch
+        {
+            NameExpressionSyntax { Name: { } idName } => ResolveUnqualified(idName),
+            NamePatternSyntax { Name: { } idName } => ResolveUnqualified(idName),
+            CasePatternSyntax { Parts: [var idName], HeadTypeArguments.Count: 0 } => ResolveUnqualified(idName),
+            QualifiedNameExpressionSyntax path =>
+                Spelled(path.Parts, path.HeadTypeArguments, path.Location, OwnerQualifiedVariant(path.Parts, expected)
+                    ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
+                    ?? ColorColorStatic(path.Parts, site) ?? GuardedRead(path, ResolvePath(path.Parts, env, site), env, site)),
+            CasePatternSyntax { Parts.Count: >= 2 } casePath =>
+                Spelled(casePath.Parts, casePath.HeadTypeArguments, casePath.Location, OwnerQualifiedVariant(casePath.Parts, expected)
+                    ?? SlotVariant(casePath.Parts, ValueHead(casePath.Parts, env, site) ? null : expected)
+                    ?? ColorColorStatic(casePath.Parts, site) ?? ResolvePath(casePath.Parts, env, site)),
+            _ => null,
+        };
     }
 
     private Symbol? ResolveCallee(
-        AstNode target, ImmutableDictionary<string, Symbol> env, BoundSite? site, BoundType? expected) =>
+        SyntaxView target, ImmutableDictionary<string, Symbol> env, BoundSite? site, BoundType? expected) =>
         target switch
         {
-            IdentifierExpr { Name: "Some" } => new Symbol.BuiltIn("Some"),
-            IdentifierExpr id when env.TryGetValue(id.Name, out var bound) => bound,
-            IdentifierExpr id when expected is not null && _targetCalls.TryGetValue(id, out var targetCall)
+            NameExpressionSyntax { Name: "Some" } => new Symbol.BuiltIn("Some"),
+            NameExpressionSyntax { Name: { } idName } when env.TryGetValue(idName, out var bound) => bound,
+            NameExpressionSyntax { Name: { } idName } id when expected is not null && _targetCalls.TryGetValue(id, out var targetCall)
                 && TransitionTargets.ConstructsState(
                     targetCall, name => SlotState(name, expected) is not null,
                     _moduleQualifiers ??= ImportBindings.ModuleQualifiers(_module)) =>
-                SlotState(id.Name, expected),
-            IdentifierExpr id when expected is not null && FunctionSymbol(id.Name) is null
-                && VariantOf(id.Name, expected) is Symbol.Variant slotted && !IsTypeCase(slotted) => slotted,
-            IdentifierExpr id => FunctionSymbol(id.Name) ?? DeclarationNamed(id.Name) ?? VariantOf(id.Name, null),
-            QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path.Parts, expected)
+                SlotState(idName, expected),
+            NameExpressionSyntax { Name: { } idName } when expected is not null && FunctionSymbol(idName) is null
+                && VariantOf(idName, expected) is Symbol.Variant slotted && !IsTypeCase(slotted) => slotted,
+            NameExpressionSyntax { Name: { } idName } => FunctionSymbol(idName) ?? DeclarationNamed(idName) ?? VariantOf(idName, null),
+            QualifiedNameExpressionSyntax path => AtSubjectInstance(Spelled(path.Parts, path.HeadTypeArguments, path.Location,
+                OwnerQualifiedVariant(path.Parts, expected)
                 ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
                 ?? ColorColorStatic(path.Parts, site)
                 ?? CaseReceiver(path, GuardedRead(path, ResolvePath(path.Parts, env, site), env, site), env, site)),
@@ -6309,14 +6994,15 @@ internal sealed partial class HirTyping
             _ => null,
         };
 
-    private Symbol? Spelled(QualifiedIdentifierExpr path, Symbol? symbol)
+    private Symbol? Spelled(
+        IReadOnlyList<string> parts, IReadOnlyList<TypeReferenceSyntax> headTypeArguments, SourceLocation location, Symbol? symbol)
     {
-        if (path.HeadTypeArguments.Count == 0) return symbol;
+        if (headTypeArguments.Count == 0) return symbol;
         if (symbol is not Symbol.Variant variant
             || _analysis.GenericUnionOf(variant.Owner) is not { } generic
-            || generic.Parameters.Count != path.HeadTypeArguments.Count
+            || generic.Parameters.Count != headTypeArguments.Count
             || _analysis.BindType(
-                    string.Join(".", path.Parts.Take(path.Parts.Count - 1)), path.HeadTypeArguments, path.Location)
+                    string.Join(".", parts.Take(parts.Count - 1)), headTypeArguments, location)
                 is not { } spelled
             || _analysis.ResolveBaseType(spelled)?.Base is not { } instance
             || instance.Identity != (_analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner).Identity)
@@ -6324,19 +7010,31 @@ internal sealed partial class HirTyping
         return new Symbol.Variant(instance, variant.Name);
     }
 
-    private bool UnboundHeadArgument(AstNode node) =>
-        node is QualifiedIdentifierExpr path && path.HeadTypeArguments.Any(argument => _analysis.BindType(argument) is null);
+    private bool UnboundHeadArgument(SyntaxView node) => node switch
+    {
+        QualifiedNameExpressionSyntax path => path.HeadTypeArguments.Any(argument => _analysis.BindType(argument) is null),
+        CasePatternSyntax path => path.HeadTypeArguments.Any(argument => _analysis.BindType(argument) is null),
+        _ => false,
+    };
 
     private static bool ValueHead(IReadOnlyList<string> parts, ImmutableDictionary<string, Symbol> env, BoundSite? site) =>
-        env.ContainsKey(parts[0]) || site is { } here
-            && (here.Types.ContainsKey(parts[0]) || here.BoundTypes.ContainsKey(parts[0]) || here.Binders.Contains(parts[0]));
+        parts.Count > 0 && (env.ContainsKey(parts[0]) || site is { } here
+            && (here.Types.ContainsKey(parts[0]) || here.BoundTypes.ContainsKey(parts[0]) || here.Binders.Contains(parts[0])));
 
-    private Symbol? ResolvePattern(AstNode pattern, BoundType? subject) =>
+    private Symbol? ResolvePattern(SyntaxView pattern, BoundType? subject) =>
         pattern switch
         {
-            IdentifierExpr { Name: "Some" } => new Symbol.BuiltIn("Some"),
-            IdentifierExpr id => VariantOf(id.Name, subject) ?? DeclarationNamed(id.Name),
-            QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path.Parts, subject)
+            NameExpressionSyntax { Name: "Some" } or NamePatternSyntax { Name: "Some" }
+                or CasePatternSyntax { Parts: ["Some"], HeadTypeArguments.Count: 0 } => new Symbol.BuiltIn("Some"),
+            NameExpressionSyntax { Name: { } name } => VariantOf(name, subject) ?? DeclarationNamed(name),
+            NamePatternSyntax { Name: { } name } => VariantOf(name, subject) ?? DeclarationNamed(name),
+            CasePatternSyntax { Parts: [var name], HeadTypeArguments.Count: 0 } => VariantOf(name, subject) ?? DeclarationNamed(name),
+            QualifiedNameExpressionSyntax path => AtSubjectInstance(Spelled(path.Parts, path.HeadTypeArguments, path.Location,
+                OwnerQualifiedVariant(path.Parts, subject)
+                ?? SlotVariant(path.Parts, subject) ?? RejectionHolderInAPattern(path.Parts)
+                ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)), subject),
+            CasePatternSyntax { Parts.Count: >= 2 } path => AtSubjectInstance(Spelled(path.Parts, path.HeadTypeArguments, path.Location,
+                OwnerQualifiedVariant(path.Parts, subject)
                 ?? SlotVariant(path.Parts, subject) ?? RejectionHolderInAPattern(path.Parts)
                 ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)), subject),
             _ => null,
@@ -6431,7 +7129,7 @@ internal sealed partial class HirTyping
         _ => null,
     };
 
-    private (string? Message, int? Lacks)? CaseMemberRefusal(QualifiedIdentifierExpr path)
+    private (string? Message, int? Lacks)? CaseMemberRefusal(QualifiedNameExpressionSyntax path)
     {
         if (_typed.PathPrefixCaseOf(path.Location) is not { } binderCase)
             return InlineRejectionMemberRefusal(path);
@@ -6451,7 +7149,7 @@ internal sealed partial class HirTyping
         return null;
     }
 
-    private (string? Message, int? Lacks)? InlineRejectionMemberRefusal(QualifiedIdentifierExpr path)
+    private (string? Message, int? Lacks)? InlineRejectionMemberRefusal(QualifiedNameExpressionSyntax path)
     {
         for (var index = 1; index + 1 < path.Parts.Count; index++)
         {
@@ -6472,7 +7170,7 @@ internal sealed partial class HirTyping
     /// <summary>The function a call such as <c>Color.Red.Describe()</c> applies to the case its dotted name names
     /// before the last part, read as a member of that case's owner; <paramref name="read"/> otherwise.</summary>
     private Symbol? CaseReceiver(
-        QualifiedIdentifierExpr path, Symbol? read, ImmutableDictionary<string, Symbol> env, BoundSite? site)
+        QualifiedNameExpressionSyntax path, Symbol? read, ImmutableDictionary<string, Symbol> env, BoundSite? site)
     {
         if (read is not Symbol.Member { Owner: null, ExampleOwner: null } member
             || path.Parts.Count < 3
@@ -6480,15 +7178,15 @@ internal sealed partial class HirTyping
             || _analysis.ResolveBaseType(owner)?.Base is not { } taken
             || FunctionSymbol(path.Parts[^1]) is not { } declaration
             || NamesAHiddenFunction(declaration)
-            || FunctionNamed(declaration.Module, declaration.Name) is not { Params.Count: > 0 } function
-            || _analysis.BindTypeIn(function.Params[0].Type, declaration.Module) is not { } first
+            || FunctionNamed(declaration.Module, declaration.Name) is not { Params: [{ Type: { } firstType }, ..] }
+            || _analysis.BindTypeIn(firstType, declaration.Module) is not { } first
             || _analysis.ResolveBaseType(first)?.Base is not { } slot
             || !ModuleAnalysis.SameType(slot, taken))
             return read;
         return member with { Owner = owner };
     }
 
-    private bool ReadsThroughAGuard(QualifiedIdentifierExpr path) =>
+    private bool ReadsThroughAGuard(QualifiedNameExpressionSyntax path) =>
         _guardedPaths is not null
         && _guardedPaths.TryGetValue(path.Location, out var guarded)
         && guarded.PartCount == path.Parts.Count;
@@ -6496,7 +7194,7 @@ internal sealed partial class HirTyping
     /// <summary>The member <paramref name="read"/> a dotted value path reads, through the value an option prefix holds
     /// where a presence test proves that prefix holds one, as in <c>N == None || N.Length &gt; 0</c>.</summary>
     private Symbol? GuardedRead(
-        QualifiedIdentifierExpr path, Symbol? read, ImmutableDictionary<string, Symbol> env, BoundSite? site)
+        QualifiedNameExpressionSyntax path, Symbol? read, ImmutableDictionary<string, Symbol> env, BoundSite? site)
     {
         if (read is not Symbol.Member { Owner: not null, ExampleOwner: null } member
             || _guardedPaths is null
@@ -6601,19 +7299,20 @@ internal sealed partial class HirTyping
         return null;
     }
 
-    private Dictionary<string, List<(string Module, FunctionDecl Function)>>? _functions;
+    private Dictionary<string, List<(string Module, FunctionDeclarationSyntax Function)>>? _functions;
 
-    private Dictionary<string, List<(string Module, FunctionDecl Function)>> Functions
+    private Dictionary<string, List<(string Module, FunctionDeclarationSyntax Function)>> Functions
     {
         get
         {
             if (_functions is not null) return _functions;
-            _functions = new Dictionary<string, List<(string, FunctionDecl)>>(StringComparer.Ordinal);
+            _functions = new Dictionary<string, List<(string, FunctionDeclarationSyntax)>>(StringComparer.Ordinal);
             foreach (var visible in _analysis.VisibleModules)
-                foreach (var function in visible.Declarations.OfType<FunctionDecl>())
+                foreach (var function in DeclarationsOf(visible).OfType<FunctionDeclarationSyntax>())
                 {
-                    if (!_functions.TryGetValue(function.Name, out var list))
-                        _functions[function.Name] = list = [];
+                    if (function.Name is not { } fnName) continue;
+                    if (!_functions.TryGetValue(fnName, out var list))
+                        _functions[fnName] = list = [];
                     list.Add((visible.Name, function));
                 }
             return _functions;
@@ -6625,7 +7324,8 @@ internal sealed partial class HirTyping
         if (!Functions.TryGetValue(name, out var candidates)) return null;
         var own = candidates.FirstOrDefault(c => string.Equals(c.Module, _module.Name, StringComparison.Ordinal));
         if (own.Function is not null) return new Symbol.Declaration(own.Module, name);
-        var imported = candidates.Where(c => _module.Imports.Any(import =>
+        var imports = ImportsOf(_module);
+        var imported = candidates.Where(c => imports.Any(import =>
             string.Equals(import.ModulePath, c.Module, StringComparison.Ordinal)
             && ImportBindings.Brings(import, c.Function))).ToList();
         return imported.Count == 1 ? new Symbol.Declaration(imported[0].Module, name) : null;
@@ -6633,7 +7333,7 @@ internal sealed partial class HirTyping
 
     /// <summary>The function a receiver call <c>x.F(y)</c> applies as <c>F(x, y)</c>: the one function of that name
     /// the module sees, taking the receiver and the written arguments. Null for a reserved intrinsic member.</summary>
-    private Symbol.Declaration? ReceiverFunction(CallExpr call, string member) =>
+    private Symbol.Declaration? ReceiverFunction(CallExpressionSyntax call, string member) =>
         !IntrinsicMemberCalls.IsReserved(member)
         && FunctionSymbol(member) is { } declaration && !NamesAHiddenFunction(declaration)
         && FunctionNamed(declaration.Module, declaration.Name) is { } function
@@ -6666,24 +7366,30 @@ internal sealed partial class HirTyping
                 index[key] = module;
             }
             var hidden = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var function in _module.Declarations.OfType<FunctionDecl>())
-                Offer(_module.Name + "." + function.Name, _module.Name);
-            foreach (var import in _module.Imports)
+            foreach (var function in DeclarationsOf(_module).OfType<FunctionDeclarationSyntax>())
+                if (function.Name is { } fnName)
+                    Offer(_module.Name + "." + fnName, _module.Name);
+            foreach (var import in ImportsOf(_module))
             {
-                if (_analysis.ModuleNamed(import.ModulePath) is not { } source || ReferenceEquals(source, _module))
+                if (import.ModulePath is not { } modulePath
+                    || _analysis.ModuleNamed(modulePath) is not { } source
+                    || ReferenceEquals(source, _module))
                     continue;
+                var sourceDeclarations = DeclarationsOf(source);
                 var types = new HashSet<string>(
-                    source.Declarations.Select(VariantDomains.DeclaredTypeName).OfType<string>(), StringComparer.Ordinal);
-                foreach (var function in source.Declarations.OfType<FunctionDecl>())
+                    sourceDeclarations.Select(VariantDomains.DeclaredTypeName).OfType<string>(), StringComparer.Ordinal);
+                foreach (var function in sourceDeclarations.OfType<FunctionDeclarationSyntax>())
                 {
-                    if (import.TypeList.Count > 0 && types.Contains(function.Name))
+                    if (function.Name is not { } fnName)
+                        continue;
+                    if (import.TypeList.Count > 0 && types.Contains(fnName))
                         continue;
                     foreach (var qualifier in ImportBindings.QualifiersOf(import))
                     {
                         if (ImportBindings.Brings(import, function))
-                            Offer(qualifier + "." + function.Name, source.Name);
-                        else if (ImportBindings.Hides(import, function) && !hidden.ContainsKey(qualifier + "." + function.Name))
-                            hidden[qualifier + "." + function.Name] = source.Name;
+                            Offer(qualifier + "." + fnName, source.Name);
+                        else if (ImportBindings.Hides(import, function) && !hidden.ContainsKey(qualifier + "." + fnName))
+                            hidden[qualifier + "." + fnName] = source.Name;
                     }
                 }
             }
@@ -6702,7 +7408,7 @@ internal sealed partial class HirTyping
             : null;
     }
 
-    internal FunctionDecl? FunctionNamed(string module, string name) =>
+    internal FunctionDeclarationSyntax? FunctionNamed(string module, string name) =>
         Functions.TryGetValue(name, out var candidates)
             ? candidates.FirstOrDefault(c => string.Equals(c.Module, module, StringComparison.Ordinal)).Function
             : null;
@@ -6711,7 +7417,7 @@ internal sealed partial class HirTyping
     {
         if (_analysis.FunctionsByName.TryGetValue(name, out var function))
             return new Symbol.Declaration(
-                _declaringModules.TryGetValue(function, out var module) ? module : _module.Name, name);
+                _declaringModules.TryGetValue(function.Node, out var module) ? module : _module.Name, name);
         if (_analysis.BindTypeNamed(name) is { } type)
             return TypeSymbol(type, name);
         if (Capabilities.Resolve(name) is { } capability)
@@ -6779,13 +7485,13 @@ internal sealed partial class HirTyping
             _variantOwners = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
             var seen = new HashSet<BoundTypeIdentity>();
             foreach (var visible in _analysis.VisibleModules)
-                foreach (var declaration in visible.Declarations)
+                foreach (var declaration in DeclarationsOf(visible))
                 {
                     var owner = declaration switch
                     {
-                        UnionDecl union => union.Name,
-                        EnumDecl e => e.Name,
-                        ErrorDecl error => error.Name,
+                        UnionDeclarationSyntax union => union.Name,
+                        EnumDeclarationSyntax e => e.Name,
+                        ErrorDeclarationSyntax error => error.Name,
                         _ => null,
                     };
                     var foreignPrivate = !string.Equals(visible.Name, _module.Name, StringComparison.Ordinal)
@@ -6797,7 +7503,7 @@ internal sealed partial class HirTyping
                         || _analysis.VariantDomainOf(type, InjectionScope) is not { } domain)
                         continue;
                     foreach (var name in domain.EffectiveVariants
-                                 .Where(v => UnionCases.TypeOf(v) is null).Select(v => v.Name)
+                                 .Where(v => v.TypeCase is null).Select(v => v.Name)
                                  .Where(name => !foreignPrivate || _analysis.RejectionDomains.CaseCandidates(name).Domains
                                      .Any(candidate => candidate.DeclaringModule == visible.Name && candidate.Name == owner)))
                     {
@@ -6813,24 +7519,15 @@ internal sealed partial class HirTyping
     private List<BoundType> BuiltInVariantOwners(string variant) =>
         VariantDomains.BuiltInErrorDomains
             .Where(domain => domain.Declares(variant))
-            .Select(domain => _analysis.BuiltInType(domain.Name, _module.Location))
+            .Select(domain => _analysis.BuiltInType(domain.Name, _syntax?.Location ?? NoLocation))
             .ToList();
 
-    private sealed class LambdaByReference : IEqualityComparer<LambdaExpr>
+    private sealed class SyntaxByReference : IEqualityComparer<SyntaxNode>
     {
-        public static readonly LambdaByReference Instance = new();
+        public static readonly SyntaxByReference Instance = new();
 
-        public bool Equals(LambdaExpr? x, LambdaExpr? y) => ReferenceEquals(x, y);
+        public bool Equals(SyntaxNode? x, SyntaxNode? y) => ReferenceEquals(x, y);
 
-        public int GetHashCode(LambdaExpr obj) => RuntimeHelpers.GetHashCode(obj);
-    }
-
-    private sealed class ByReference : IEqualityComparer<AstNode>
-    {
-        public static readonly ByReference Instance = new();
-
-        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
-
-        public int GetHashCode(AstNode obj) => RuntimeHelpers.GetHashCode(obj);
+        public int GetHashCode(SyntaxNode obj) => RuntimeHelpers.GetHashCode(obj);
     }
 }

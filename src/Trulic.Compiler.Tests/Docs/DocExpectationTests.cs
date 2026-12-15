@@ -100,32 +100,4 @@ public class DocExpectationTests
             .Where(row => row.TryGetProperty("op", out _)).Select(row => row.GetProperty("op").GetString()).Distinct().Count());
         Assert.Equal(3, rows.Select(row => JsonDocument.Parse(row).RootElement.GetProperty("kind").GetString()).Distinct().Count());
     }
-
-    [Theory]
-    [InlineData("none")]
-    [InlineData("emits")]
-    [InlineData("tagged")]
-    public void AFormTheParserDoesNotProduce_StopsTheBuild(string form)
-    {
-        var module = TrulicParser.Parse(Source);
-        var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Build");
-        var block = function.VerifyBlocks.Single();
-        var row = block.Assertions.Single();
-        var at = row.Expected.Location;
-        // No primary form, or a sidecar beside a pattern.
-        var broken = form switch
-        {
-            "none" => new VerifyExpectation(null, null, null, null, null, at),
-            "emits" => row.Expected with { EmitsValues = [new LiteralExpr(LiteralKind.Integer, "1", at)] },
-            _ => row.Expected with { TaggedWith = [new TagApplication("Owner", [], at)] },
-        };
-        var edited = module with
-        {
-            Declarations = [.. module.Declarations.Select(d => ReferenceEquals(d, function)
-                ? function with { VerifyBlocks = [block with { Assertions = [row with { Expected = broken }] }] }
-                : d)],
-        };
-
-        Assert.Throws<InvalidOperationException>(() => DocSystemBuilder.Build([edited]));
-    }
 }

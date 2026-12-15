@@ -3,12 +3,13 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Naming.TypeMappingPolicy;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -48,13 +49,13 @@ internal static class Orderability
             return new(false, $"`{resolved.Name.Format()}` cannot be resolved");
         var result = declaration.Declaration switch
         {
-            ShapeDecl shape => Fields(shape.Fields, shape.TypeParams, "field", resolved, analysis, injectionScope, visiting, classifyArguments),
-            UnionDecl or ErrorDecl => analysis.VariantDomainOf(resolved, injectionScope) is { } domain
+            ShapeDeclarationSyntax shape => Fields(shape.Fields, shape.TypeParams, "field", resolved, analysis, injectionScope, visiting, classifyArguments),
+            UnionDeclarationSyntax or ErrorDeclarationSyntax => analysis.VariantDomainOf(resolved, injectionScope) is { } domain
                 ? Variants(domain.EffectiveVariants, domain.TypeParameters, resolved, analysis, injectionScope, visiting, classifyArguments)
                 : new(false, $"`{resolved.Name.Format()}` has no variant domain"),
-            EnumDecl => new(false, $"enum `{resolved.Name.Format()}` is not orderable"),
-            EntityDecl => new(false, $"entity `{resolved.Name.Format()}` is not orderable"),
-            TraitDecl => new(false, $"trait `{resolved.Name.Format()}` is not orderable"),
+            EnumDeclarationSyntax => new(false, $"enum `{resolved.Name.Format()}` is not orderable"),
+            EntityDeclarationSyntax => new(false, $"entity `{resolved.Name.Format()}` is not orderable"),
+            TraitDeclarationSyntax => new(false, $"trait `{resolved.Name.Format()}` is not orderable"),
             _ => new(false, $"`{resolved.Name.Format()}` is not orderable"),
         };
         visiting.Remove(visitKey);
@@ -73,7 +74,7 @@ internal static class Orderability
     }
 
     private static OrderabilityResult Variants(
-        IReadOnlyList<UnionVariant> variants, IReadOnlyList<string> typeParameters, BoundType owner,
+        IReadOnlyList<VariantCase> variants, IReadOnlyList<string> typeParameters, BoundType owner,
         ModuleAnalysis analysis, VariantDomains.InjectionScope injectionScope, HashSet<string> visiting, bool classifyArguments)
     {
         foreach (var variant in variants)
@@ -86,7 +87,30 @@ internal static class Orderability
     }
 
     private static OrderabilityResult Fields(
-        IReadOnlyList<FieldDecl> fields, IReadOnlyList<string> typeParameters, string label, BoundType owner,
+        IReadOnlyList<FieldDeclarationSyntax> fields, IReadOnlyList<string> typeParameters, string label, BoundType owner,
+        ModuleAnalysis analysis, VariantDomains.InjectionScope injectionScope, HashSet<string> visiting, bool classifyArguments)
+    {
+        var substitutions = typeParameters
+            .Select((name, index) => (name, type: index < owner.TypeArguments.Count ? owner.TypeArguments[index] : null))
+            .ToDictionary(pair => pair.name, pair => pair.type, StringComparer.Ordinal);
+        foreach (var field in fields)
+        {
+            var fieldName = field.Name ?? "";
+            if (field.Type is not { } written)
+                return new(false, $"{label} `{fieldName}` has unresolved type ``");
+            var bound = analysis.BindType(written);
+            if (bound is null)
+                return new(false, $"{label} `{fieldName}` has unresolved type `{written.Format()}`");
+            bound = Substitute(bound, substitutions);
+            var result = Of(bound, analysis, injectionScope, visiting, classifyArguments);
+            if (!result.IsOrderable)
+                return new(false, $"{label} `{fieldName}` has type `{bound.Name.Format()}`, and {result.Reason}");
+        }
+        return OrderabilityResult.Orderable;
+    }
+
+    private static OrderabilityResult Fields(
+        IReadOnlyList<VariantField> fields, IReadOnlyList<string> typeParameters, string label, BoundType owner,
         ModuleAnalysis analysis, VariantDomains.InjectionScope injectionScope, HashSet<string> visiting, bool classifyArguments)
     {
         var substitutions = typeParameters
@@ -261,7 +285,7 @@ internal static class OperatorAnalyzer
             {
                 case BoundFunctionDecl func:
                     if (hir.SuccessTypeOf(func) is { } successType
-                        && analysis.DeclarationOf(successType)?.Declaration is TraitDecl)
+                        && analysis.DeclarationOf(successType)?.Kind == TypeDeclarationKind.Trait)
                     {
                         var success = func.SuccessType.Head;
                         foreach (var block in func.Verify) CheckTraitAssertions(success, block.Rows, diagnostics);
@@ -270,7 +294,7 @@ internal static class OperatorAnalyzer
                     break;
                 case BoundTypeAliasDecl alias:
                     if (alias.Base.Type is { } baseType
-                        && analysis.DeclarationOf(baseType)?.Declaration is TraitDecl)
+                        && analysis.DeclarationOf(baseType)?.Kind == TypeDeclarationKind.Trait)
                     {
                         foreach (var block in alias.Verify) CheckTraitAssertions(alias.Base.Head, block.Rows, diagnostics);
                     }
@@ -298,7 +322,7 @@ internal static class OperatorAnalyzer
 
     private static string? TypedTrait(BoundExpr operand, ModuleAnalysis analysis) =>
         UnwrapExpr(operand).Type is { } type
-        && analysis.ResolvedDeclarationOf(type)?.Declaration is TraitDecl trait ? trait.Name : null;
+        && analysis.ResolvedDeclarationOf(type)?.Declaration is TraitDeclarationSyntax trait ? trait.Name : null;
 
     // Scalar arithmetic
     private static void CheckScalarPair(string op, string? left, string? right, SourceLocation location, List<Diagnostic> diagnostics)
@@ -882,7 +906,7 @@ internal static class OperatorAnalyzer
 
     private static string? NameHere(BoundType type, SourceLocation location, ModuleAnalysis analysis) =>
         HirReader.ScopeName(type) is { Length: > 0 } name
-        && analysis.BindType(TypeRef.Simple(name, location)) is { } here
+        && analysis.BindType(WrittenType.Simple(name, location)) is { } here
         && here.Identity == type.Identity
             ? name
             : null;

@@ -1,11 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -412,9 +412,13 @@ public static class CodeGenPipeline
             for (var i = 0; i < n; i++) importers[i] = new List<int>();
             for (var i = 0; i < n; i++)
             {
-                foreach (var import in _orderedModules[i].Imports)
+                if (_orderedModules[i].SyntaxTree is not { } importTree
+                    || ModuleSyntax.Of(importTree) is not { } importSyntax)
+                    continue;
+                foreach (var import in importSyntax.Imports)
                 {
-                    if (indexByName.TryGetValue(import.ModulePath, out var targetIdx) && targetIdx != i)
+                    if (import.ModulePath is { } importPath
+                        && indexByName.TryGetValue(importPath, out var targetIdx) && targetIdx != i)
                     {
                         if (!importers[targetIdx].Contains(i))
                             importers[targetIdx].Add(i);

@@ -1,6 +1,6 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Policy = Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
 namespace Trulic.Compiler.Analysis;
@@ -216,25 +216,25 @@ internal static class IntrinsicCallSignatures
             argument, receiver?.Element, receiver?.MapKey, receiver?.MapValue,
             analysis, new SourceLocation(0, 0))).ToList();
 
-    public static bool ConstantSpellsSlot(AstNode argument, BoundType slot, ModuleAnalysis analysis) =>
+    public static bool ConstantSpellsSlot(SyntaxView argument, BoundType slot, ModuleAnalysis analysis) =>
         SpelledScalar(argument, slot, analysis) is not null
         && LiteralTextRefusal(argument, slot, analysis, "the slot") is null;
 
-    private static string? SpelledScalar(AstNode argument, BoundType slot, ModuleAnalysis analysis) =>
+    private static string? SpelledScalar(SyntaxView argument, BoundType slot, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(slot)?.Base is { Identity: BoundTypeIdentity.BuiltIn slotBase }
         && NumericNarrowingAnalyzer.ConstantSpellsSlot(argument, slotBase.Name)
             ? slotBase.Name
             : null;
 
     public static Diagnostic? LiteralTextRefusal(
-        AstNode argument, BoundType slot, ModuleAnalysis analysis, string position) =>
-        argument is LiteralExpr { Kind: LiteralKind.String } literal
+        SyntaxView argument, BoundType slot, ModuleAnalysis analysis, string position) =>
+        argument is LiteralExpressionSyntax { LiteralKind: LiteralKind.String, RawValue: { } raw } literal
         && SpelledScalar(argument, slot, analysis) is { } scalar
-            ? ScalarLiteralTextRules.Check(scalar, literal.RawValue, position, literal.Location)
+            ? ScalarLiteralTextRules.Check(scalar, raw, position, literal.Location)
             : null;
 
-    public static string? StringLiteralScalarAt(AstNode argument, BoundType slot, ModuleAnalysis analysis) =>
-        argument is LiteralExpr { Kind: LiteralKind.String }
+    public static string? StringLiteralScalarAt(SyntaxView argument, BoundType slot, ModuleAnalysis analysis) =>
+        argument is LiteralExpressionSyntax { LiteralKind: LiteralKind.String }
         && ConstantSpellsSlot(argument, slot, analysis)
         && SpelledScalar(argument, slot, analysis) is { } scalar
         && !string.Equals(scalar, "String", StringComparison.Ordinal)

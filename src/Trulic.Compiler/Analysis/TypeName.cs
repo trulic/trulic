@@ -1,4 +1,8 @@
-using Trulic.Compiler.Ast;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -9,21 +13,10 @@ internal sealed record TypeName(string Head, IReadOnlyList<TypeName> Arguments)
     public static TypeName Simple(string head) => new(head, []);
 
     /// <summary>The spelling of a written type.</summary>
-    public static TypeName Of(TypeRef written) =>
-        new(written.Name, written.TypeArgs.Count == 0 ? [] : [.. written.TypeArgs.Select(Of)]);
-
-    /// <summary>The spelling of a written type, as <see cref="Of(TypeRef)"/> gives it for the Ast record.</summary>
-    public static TypeName Of(Syntax.Views.TypeReferenceSyntax written) =>
+    public static TypeName Of(TypeReferenceSyntax written) =>
         new(written.Name ?? "", written.TypeArgs.Count == 0 ? [] : [.. written.TypeArgs.Select(Of)]);
 
-    /// <summary>Temporary (#1651): a type node spelled as this name, placed at <paramref name="location"/>, for the
-    /// readers that still take a <see cref="TypeRef"/> and read only its spelling. Binding the node resolves the
-    /// spelling where it is read, not where the type was bound, so a reader that binds it should take the bound type
-    /// instead.</summary>
-    public TypeRef SpelledAt(Syntax.SourceLocation location) =>
-        new(Head, Arguments.Count == 0 ? [] : [.. Arguments.Select(argument => argument.SpelledAt(location))], location);
-
-    /// <summary>Writes the type as <see cref="TypeRef.Format"/> writes the type it was spelled from.</summary>
+    /// <summary>Writes the type in canonical Trulic form.</summary>
     public string Format() =>
         Arguments.Count == 0 ? Head : $"{Head}<{string.Join(", ", Arguments.Select(argument => argument.Format()))}>";
 
@@ -49,6 +42,51 @@ internal sealed record TypeName(string Head, IReadOnlyList<TypeName> Arguments)
             return hash;
         }
     }
+
+    public override string ToString() => Format();
+}
+
+/// <summary>A type reference at a source location: either backed by a written <see cref="TypeReferenceSyntax"/> in a
+/// <see cref="Syntax.Tree.SyntaxTree"/> (so <see cref="ModuleAnalysis"/> can read its declaring-module scope), or a
+/// synthesized <see cref="TypeName"/> (such as a capability or transition receiver type).</summary>
+internal sealed record WrittenType(TypeName Name, SourceLocation Location, TypeReferenceSyntax? Syntax = null)
+{
+    private IReadOnlyList<WrittenType>? _arguments;
+
+    public string Head => Name.Head;
+
+    public SourceLocation? End => Syntax?.End;
+
+    public IReadOnlyList<WrittenType> Arguments => _arguments ??= Syntax is { TypeArgs.Count: > 0 } syntax
+        ? [.. syntax.TypeArgs.Select(Of)]
+        : Name.Arguments.Count == 0
+            ? []
+            : [.. Name.Arguments.Select(arg => new WrittenType(arg, Location))];
+
+    public string Format() => Name.Format();
+
+    public static WrittenType Of(TypeReferenceSyntax syntax) =>
+        new(TypeName.Of(syntax), syntax.Location, syntax);
+
+    public static WrittenType Of(TypeName name, SourceLocation? location = null) =>
+        new(name, location ?? new SourceLocation(0, 0));
+
+    public static WrittenType Simple(string head, SourceLocation? location = null) =>
+        new(TypeName.Simple(head), location ?? new SourceLocation(0, 0));
+
+    public static implicit operator WrittenType(TypeReferenceSyntax syntax) => Of(syntax);
+
+    public bool Equals(WrittenType? other) =>
+        ReferenceEquals(this, other)
+        || (other is not null
+            && (Syntax is not null || other.Syntax is not null
+                ? ReferenceEquals(Syntax?.Node, other.Syntax?.Node)
+                : Name.Equals(other.Name) && Location.Equals(other.Location)));
+
+    public override int GetHashCode() =>
+        Syntax is not null
+            ? Syntax.Node.GetHashCode()
+            : unchecked((Name.GetHashCode() * 397) ^ Location.GetHashCode());
 
     public override string ToString() => Format();
 }

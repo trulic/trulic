@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Tree;
@@ -77,18 +76,18 @@ internal sealed class DocTaggedFields
 
     public bool IsEmpty => _names.Count == 0;
 
-    public HashSet<AstNode>? CollectRedacted(BoundVerifyRow row, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
+    public HashSet<SyntaxNode>? CollectRedacted(BoundVerifyRow row, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
     {
         if (IsEmpty && protectedArguments is null) return null;
-        HashSet<AstNode>? redacted = null;
+        HashSet<SyntaxNode>? redacted = null;
         Collect(row, protectedArguments, ref redacted);
         return redacted;
     }
 
-    public HashSet<AstNode>? CollectRedacted(BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
+    public HashSet<SyntaxNode>? CollectRedacted(BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
     {
         if (IsEmpty && protectedArguments is null) return null;
-        HashSet<AstNode>? redacted = null;
+        HashSet<SyntaxNode>? redacted = null;
         Collect(node, protectedArguments, ref redacted);
         return redacted;
     }
@@ -96,7 +95,7 @@ internal sealed class DocTaggedFields
     public bool Redacts(BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null) =>
         CollectRedacted(node, protectedArguments) is { Count: > 0 };
 
-    private void Collect(BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments, ref HashSet<AstNode>? redacted)
+    private void Collect(BoundNode node, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments, ref HashSet<SyntaxNode>? redacted)
     {
         switch (node)
         {
@@ -169,25 +168,25 @@ internal sealed class DocTaggedFields
         }
     }
 
-    private static void AddRedacted(ref HashSet<AstNode>? redacted, AstNode node) =>
-        (redacted ??= new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance)).Add(node);
+    private static void AddRedacted(ref HashSet<SyntaxNode>? redacted, SyntaxNode node) =>
+        (redacted ??= new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance)).Add(node);
 
     /// <summary><paramref name="value"/> as the formatter spells it with each value a page hides replaced, or null when
     /// the page hides the whole value.</summary>
     public string? Disclosed(
-        BoundExpr value, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null, AstSyntaxMap? syntaxMap = null)
+        BoundExpr value, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments = null)
     {
         var redacted = CollectRedacted((BoundNode)value, protectedArguments);
         return redacted is not null && (redacted.Contains(value.Syntax) || redacted.Contains(HirBinder.Unwrap(value).Syntax))
             ? null
-            : DocBoundSpelling.Format(value, redacted, syntaxMap);
+            : DocBoundSpelling.Format(value, redacted);
     }
 
     /// <summary><paramref name="tag"/> as the formatter spells it, with each argument a page hides replaced.</summary>
-    public string Spelled(BoundTag tag, AstSyntaxMap? syntaxMap = null)
+    public string Spelled(BoundTag tag)
     {
         var redacted = CollectRedacted((BoundNode)tag);
-        return DocBoundSpelling.FormatTag(tag, redacted, syntaxMap);
+        return DocBoundSpelling.FormatTag(tag, redacted);
     }
 
     private HashSet<int>? Hidden(BoundCall call, Func<BoundCall, IReadOnlyCollection<int>?>? protectedArguments)

@@ -1,4 +1,4 @@
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax.Views;
 using Policy = Trulic.Compiler.Analysis.VisibilityPolicy;
 
 namespace Trulic.Compiler.Syntax;
@@ -16,7 +16,7 @@ public static class VisibilityRules
 {
     public static bool IsImportable(this Visibility visibility) => Policy.VisibilityPolicyFunctions.IsImportable(ToPolicy(visibility));
 
-    public static bool IsImportable(AstNode declaration) =>
+    public static bool IsImportable(DeclarationSyntax declaration) =>
         Of(declaration)?.IsImportable() ?? true;
 
     public static bool EmitsPublic(this Visibility visibility) => Policy.VisibilityPolicyFunctions.EmitsPublic(ToPolicy(visibility));
@@ -35,16 +35,16 @@ public static class VisibilityRules
         _ => throw new System.ArgumentOutOfRangeException(nameof(visibility), visibility, null),
     };
 
-    public static Visibility? Of(AstNode declaration) => declaration switch
+    public static Visibility? Of(DeclarationSyntax declaration) => declaration switch
     {
-        FunctionDecl f => f.Visibility,
-        TypeAliasDecl t => t.Visibility,
-        ShapeDecl s => s.Visibility,
-        EntityDecl e => e.Visibility,
-        UnionDecl u => u.Visibility,
-        EnumDecl en => en.Visibility,
-        ErrorDecl er => er.Visibility,
-        TraitDecl tr => tr.Visibility,
+        FunctionDeclarationSyntax f => f.Visibility,
+        TypeAliasDeclarationSyntax t => t.Visibility,
+        ShapeDeclarationSyntax s => s.Visibility,
+        EntityDeclarationSyntax e => e.Visibility,
+        UnionDeclarationSyntax u => u.Visibility,
+        EnumDeclarationSyntax en => en.Visibility,
+        ErrorDeclarationSyntax er => er.Visibility,
+        TraitDeclarationSyntax tr => tr.Visibility,
         _ => null,
     };
 }

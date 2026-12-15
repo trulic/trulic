@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -13,10 +15,11 @@ internal static class BuiltInHeadedQualifiedNames
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             var bound = HirReader.After.Collect(root, analysis, static node =>
-                node is QualifiedIdentifierExpr or CallExpr or MatchExpr);
+                node is QualifiedNameExpressionSyntax or CallExpressionSyntax or MatchExpressionSyntax
+                    or TableExpressionSyntax or CasePatternSyntax or CasePayloadPatternSyntax);
             if (bound.Count == 0) continue;
 
-            var byNode = new Dictionary<AstNode, BoundSite>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+            var byNode = new Dictionary<SyntaxView, BoundSite>();
             foreach (var site in bound) byNode[site.Node] = site;
             Walk(bound[0].Root, bound[0], byNode, analysis, sites);
         }
@@ -24,24 +27,30 @@ internal static class BuiltInHeadedQualifiedNames
     }
 
     private static void Walk(
-        AstNode node,
+        SyntaxView node,
         BoundSite enclosing,
-        IReadOnlyDictionary<AstNode, BoundSite> byNode,
+        IReadOnlyDictionary<SyntaxView, BoundSite> byNode,
         ModuleAnalysis analysis,
         HashSet<ValueHeadedQualifiedNames.Site> sites)
     {
         if (byNode.TryGetValue(node, out var here)) enclosing = here;
 
-        if (node is QualifiedIdentifierExpr { Parts.Count: 2 } path
+        if (node is QualifiedNameExpressionSyntax { Parts.Count: 2 } path
             && SymbolTable.IsBuiltInTypeName(path.Parts[0])
             && HeadIsTheBuiltIn(path, enclosing, analysis))
         {
             sites.Add(new ValueHeadedQualifiedNames.Site(path.Location, path.End, path.Parts[0]));
         }
-
-        foreach (var child in AstWalk.Children(node))
+        else if (node is CasePatternSyntax { Parts.Count: 2 } casePath
+            && SymbolTable.IsBuiltInTypeName(casePath.Parts[0])
+            && HeadIsTheBuiltIn(casePath.Parts, enclosing, analysis))
         {
-            if (node is CallExpr { Target: QualifiedIdentifierExpr target } && ReferenceEquals(child, target)
+            sites.Add(new ValueHeadedQualifiedNames.Site(casePath.Location, casePath.End, casePath.Parts[0]));
+        }
+
+        foreach (var child in SyntaxWalk.Children(node))
+        {
+            if (node is CallExpressionSyntax { Target: QualifiedNameExpressionSyntax target } && child.Equals(target)
                 && ColorColorCalls.TwoReadings(
                     target,
                     ScopeType.In(target.Parts[0], enclosing.Types, enclosing.BoundTypes),
@@ -52,7 +61,7 @@ internal static class BuiltInHeadedQualifiedNames
     }
 
     private static bool HeadIsTheBuiltIn(
-        QualifiedIdentifierExpr path, BoundSite site, ModuleAnalysis analysis)
+        QualifiedNameExpressionSyntax path, BoundSite site, ModuleAnalysis analysis)
     {
         var head = path.Parts[0];
         if (site.Binders.Contains(head)
@@ -63,6 +72,18 @@ internal static class BuiltInHeadedQualifiedNames
         return !ClaimedByFunction(path, analysis);
     }
 
-    internal static bool ClaimedByFunction(QualifiedIdentifierExpr path, ModuleAnalysis analysis) =>
+    private static bool HeadIsTheBuiltIn(
+        IReadOnlyList<string> parts, BoundSite site, ModuleAnalysis analysis)
+    {
+        var head = parts[0];
+        if (site.Binders.Contains(head)
+            && !(site.Scope.TryGetValue(head, out var type) && type == head))
+        {
+            return false;
+        }
+        return !analysis.HasCallParameterSlots(parts);
+    }
+
+    internal static bool ClaimedByFunction(QualifiedNameExpressionSyntax path, ModuleAnalysis analysis) =>
         analysis.CallParameterSlots(path) is not null;
 }

@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Naming;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -38,7 +38,7 @@ internal static class XmlDocMarkdown
             if (imported is null) continue;
             var listed = import.Types.Length == 0 ? null : new HashSet<string>(import.Types, StringComparer.Ordinal);
             var names = Analysis.ModuleVisibility.DeclaredNamesIn(imported);
-            foreach (var (name, cref) in DeclaredCrefs(imported.Name, names, Qualifier(imported.Name, imported.IsExtern, config)))
+            foreach (var (name, cref) in DeclaredCrefs(imported.Name, names, "global::" + EmitNamespaceResolver.Resolve(imported, config) + "."))
             {
                 if (listed is not null && !listed.Contains(name)) continue;
                 Add(name, cref);

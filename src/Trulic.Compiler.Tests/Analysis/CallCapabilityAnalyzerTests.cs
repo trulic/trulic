@@ -1034,13 +1034,13 @@ public class CallCapabilityAnalyzerTests
 
     /// <summary>
     /// A pattern head is a BINDER, not a call site, whatever construct carries
-    /// it. `Ready(v) =&gt;` parses as a <see cref="CallExpr"/> identical to a
-    /// call, so a rule that reasons about EVALUATED code rides
-    /// <see cref="AstWalk.EvaluatedChildren"/>; asking about the pattern head
+    /// it. `Ready(v) =&gt;` parses as a pattern node, not a <see cref="Trulic.Compiler.Syntax.Views.CallExpressionSyntax"/>,
+    /// and a rule that reasons about EVALUATED code rides
+    /// <see cref="Trulic.Compiler.Syntax.Views.SyntaxWalk.EvaluatedChildren"/>; asking about the pattern head
     /// resolves it against whatever function shares the variant's name.
     /// <para>
     /// The payload matters. A payload-LESS variant never parses as a
-    /// <see cref="CallExpr"/> at all, so a silence cell written with one cannot
+    /// payload pattern at all, so a silence cell written with one cannot
     /// see this and cannot go red.
     /// </para>
     /// </summary>

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -44,7 +44,7 @@ public static class CyclomaticComplexity
                     + ComputeNodeComplexity(ifExpr.Else, analysis);
 
             case BoundMatch matchExpr:
-                IReadOnlyList<BoundMatchArm> liveArms = matchExpr.Syntax is MatchExpr writtenMatch && !matchExpr.Synthesized
+                IReadOnlyList<BoundMatchArm> liveArms = !matchExpr.Synthesized && SyntaxView.Of(matchExpr.Syntax) is MatchExpressionSyntax writtenMatch
                     ? MatchArmSubsumption.LiveArms(writtenMatch, analysis).Select(entry => matchExpr.Arms[entry.Index]).ToList()
                     : matchExpr.Arms;
                 int mc = liveArms.Count > 0 ? liveArms.Count - 1 : 0;
@@ -58,7 +58,7 @@ public static class CyclomaticComplexity
                 return mc;
 
             case BoundTable table:
-                IReadOnlyList<BoundTableRow> liveRows = table.Syntax is TableExpr writtenTable && !table.Synthesized
+                IReadOnlyList<BoundTableRow> liveRows = !table.Synthesized && SyntaxView.Of(table.Syntax) is TableExpressionSyntax writtenTable
                     ? MatchArmSubsumption.LiveRows(writtenTable, analysis).Select(entry => table.Rows[entry.Index]).ToList()
                     : table.Rows;
                 int tc = liveRows.Count > 0 ? liveRows.Count - 1 : 0;
@@ -88,29 +88,33 @@ public static class CyclomaticComplexity
         return ComputeNodeComplexity(unwrapped, analysis);
     }
 
-    internal static int OfCheck(CheckClause check, ModuleAnalysis analysis) =>
-        OfCondition(check.Condition, analysis) + ComputeNodeComplexity(check.RejectsExpr, analysis);
+    internal static int OfCheck(CheckClauseSyntax check, ModuleAnalysis analysis) =>
+        (check.Condition is null ? 1 : OfCondition(check.Condition, analysis))
+        + (check.RejectsExpr is null ? 0 : ComputeNodeComplexity(check.RejectsExpr, analysis));
 
-    internal static int OfCondition(AstNode condition, ModuleAnalysis analysis) =>
+    internal static int OfCondition(SyntaxView condition, ModuleAnalysis analysis) =>
         1 + CountBranchingInCondition(condition, analysis);
 
-    internal static int ComputeNodeComplexity(AstNode node, ModuleAnalysis analysis)
+    internal static int ComputeNodeComplexity(SyntaxView? node, ModuleAnalysis analysis)
     {
+        if (node is null) return 0;
         switch (node)
         {
-            case IfStatement ifStmt:
+            case IfStatementSyntax ifStmt:
                 return 1
-                    + CountBranchingInCondition(ifStmt.Condition, analysis)
+                    + (ifStmt.Condition is null ? 0 : CountBranchingInCondition(ifStmt.Condition, analysis))
                     + ComputeNodeComplexity(ifStmt.ThenBlock, analysis)
-                    + (ifStmt.ElseBlock is null ? 0 : ComputeNodeComplexity(ifStmt.ElseBlock, analysis));
+                    + (ifStmt.ElseBlock is not null
+                        ? ComputeNodeComplexity(ifStmt.ElseBlock, analysis)
+                        : ComputeNodeComplexity(ifStmt.ElseIf, analysis));
 
-            case IfExpr ifExpr:
+            case IfExpressionSyntax ifExpr:
                 return 1
-                    + CountBranchingInCondition(ifExpr.Condition, analysis)
+                    + (ifExpr.Condition is null ? 0 : CountBranchingInCondition(ifExpr.Condition, analysis))
                     + ComputeNodeComplexity(ifExpr.ThenBranch, analysis)
                     + ComputeNodeComplexity(ifExpr.ElseBranch, analysis);
 
-            case MatchExpr matchExpr:
+            case MatchExpressionSyntax matchExpr:
                 var liveArms = MatchArmSubsumption.LiveArms(matchExpr, analysis);
                 int mc = liveArms.Count > 0 ? liveArms.Count - 1 : 0;
                 mc += ComputeNodeComplexity(matchExpr.Subject, analysis);
@@ -122,7 +126,7 @@ public static class CyclomaticComplexity
                 }
                 return mc;
 
-            case TableExpr table:
+            case TableExpressionSyntax table:
                 var liveRows = MatchArmSubsumption.LiveRows(table, analysis);
                 int tc = liveRows.Count > 0 ? liveRows.Count - 1 : 0;
                 foreach (var input in table.InputVars)
@@ -133,15 +137,16 @@ public static class CyclomaticComplexity
 
             default:
                 int c = 0;
-                foreach (var child in AstWalk.EvaluatedChildren(node))
+                foreach (var child in SyntaxWalk.EvaluatedChildren(node))
                     c += ComputeNodeComplexity(child, analysis);
                 return c;
         }
     }
 
-    private static int CountBranchingInCondition(AstNode condition, ModuleAnalysis analysis)
+    private static int CountBranchingInCondition(SyntaxView? condition, ModuleAnalysis analysis)
     {
-        if (condition is BinaryExpr bin
+        if (condition is null) return 0;
+        if (condition is BinaryExpressionSyntax bin
             && (bin.Operator == "&&" || bin.Operator == "||"))
         {
             return 1

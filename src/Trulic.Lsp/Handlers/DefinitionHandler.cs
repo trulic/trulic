@@ -13,10 +13,8 @@ public static class DefinitionResolver
         if (result is null)
             return ResolveViaSymbolGraph(workspace, uri, line, column);
 
-        var decl = result.Symbol.Declaration;
-
         // Built-in types have no meaningful source location
-        if (decl is BuiltInMarker)
+        if (result.Symbol.IsBuiltIn || result.Symbol.Syntax is not { } decl)
             return null;
 
         // Find which URI contains this symbol's declaration

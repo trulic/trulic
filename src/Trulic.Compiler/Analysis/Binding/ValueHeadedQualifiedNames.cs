@@ -1,6 +1,9 @@
+using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -17,9 +20,9 @@ internal static class ValueHeadedQualifiedNames
         foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
         {
             foreach (var site in HirReader.After.Collect(
-                         root, analysis, static node => node is QualifiedIdentifierExpr))
+                         root, analysis, static node => node is QualifiedNameExpressionSyntax))
             {
-                var qualified = (QualifiedIdentifierExpr)site.Node;
+                var qualified = (QualifiedNameExpressionSyntax)site.Node;
                 if (qualified.Parts.Count > 0 && site.Binders.Contains(qualified.Parts[0])
                     && !KeepsTheStaticReading(qualified, site, analysis))
                 {
@@ -32,12 +35,12 @@ internal static class ValueHeadedQualifiedNames
     }
 
     private static bool KeepsTheStaticReading(
-        QualifiedIdentifierExpr qualified, BoundSite site, ModuleAnalysis analysis) =>
+        QualifiedNameExpressionSyntax qualified, BoundSite site, ModuleAnalysis analysis) =>
         KeepsTheStaticReading(qualified.Parts, HeadType(site, qualified.Parts[0]), analysis);
 
     internal static ScopeType? HeadType(BoundSite site, string head) =>
         ScopeType.In(head, site.Types, site.BoundTypes)
-        ?? (site.Scope.TryGetValue(head, out var name) ? ScopeType.Of(TypeRef.Simple(name)) : null);
+        ?? (site.Scope.TryGetValue(head, out var name) ? ScopeType.Of(WrittenType.Simple(name)) : null);
 
     internal static bool KeepsTheStaticReading(
         IReadOnlyList<string> parts, ScopeType? headType, ModuleAnalysis analysis) =>
@@ -65,7 +68,7 @@ internal static class ValueHeadedQualifiedNames
         if (headType.Head == parts[0])
             return Wrapping.Same;
         return headType.Bind(analysis) is { } bound
-               && analysis.BindType(TypeRef.Simple(parts[0], headType.Location)) is { } union
+               && analysis.BindType(WrittenType.Simple(parts[0], headType.Location)) is { } union
                && ReachesInArguments(bound, union, analysis, depth: 0)
             ? Wrapping.Wrapper
             : null;

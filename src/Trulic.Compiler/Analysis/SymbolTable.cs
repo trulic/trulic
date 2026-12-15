@@ -1,112 +1,83 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
-public record SymbolEntry(string Name, AstNode Declaration, string ModuleName)
+public sealed record SymbolEntry(string Name, DeclarationSyntax? Syntax, string ModuleName, bool IsBuiltIn = false)
 {
-    /// <summary>The lossless syntax view of the declaration, when registered from a syntax tree or parsed module.</summary>
-    public DeclarationSyntax? Syntax { get; init; }
-
-    /// <summary>Whether the name is a built-in type, which no module declares.</summary>
-    public bool IsBuiltIn => Declaration is BuiltInMarker;
+    /// <summary>The canonical syntax node of the declaration, or null for a built-in type.</summary>
+    public SyntaxNode? Declaration => Syntax?.Node;
 
     /// <summary>Where the declaration starts.</summary>
-    public SourceLocation Location => Syntax?.Location ?? Declaration.Location;
+    public SourceLocation Location => Syntax?.Location ?? new SourceLocation(0, 0);
 
     /// <summary>Whether the declaration is an enum.</summary>
-    public bool IsEnum => Syntax is not null ? Syntax is EnumDeclarationSyntax : Declaration is EnumDecl;
+    public bool IsEnum => Syntax is EnumDeclarationSyntax;
 
     /// <summary>The members of an enum, or the variants of a union or an error; empty for any other declaration.</summary>
-    public IEnumerable<string> CaseNames => Syntax is not null
-        ? Syntax switch
-        {
-            EnumDeclarationSyntax en => en.Members.Select(member => member.Name).OfType<string>(),
-            UnionDeclarationSyntax union => union.Variants.Select(variant => variant.Name).OfType<string>(),
-            ErrorDeclarationSyntax error => error.Variants.Select(variant => variant.Name).OfType<string>(),
-            _ => [],
-        }
-        : Declaration switch
-        {
-            EnumDecl en => en.Members.Select(member => member.Name),
-            UnionDecl union => union.Variants.Select(variant => variant.Name),
-            ErrorDecl error => error.Variants.Select(variant => variant.Name),
-            _ => [],
-        };
+    public IEnumerable<string> CaseNames => Syntax switch
+    {
+        EnumDeclarationSyntax en => en.Members.Select(member => member.Name).OfType<string>(),
+        UnionDeclarationSyntax union => union.Variants.Select(variant => variant.Name).OfType<string>(),
+        ErrorDeclarationSyntax error => error.Variants.Select(variant => variant.Name).OfType<string>(),
+        _ => [],
+    };
 
     /// <summary>Whether <c>Type.member</c> names a case of this declaration: any member of an enum or an error,
     /// a variant of a union, or a rejection that a check of an alias, a shape or an entity names without an owner.</summary>
-    public bool ReadsAsCase(string member) => Syntax is not null
-        ? Syntax switch
-        {
-            EnumDeclarationSyntax or ErrorDeclarationSyntax => true,
-            UnionDeclarationSyntax union => union.Variants.Any(v => v.Name == member),
-            TypeAliasDeclarationSyntax alias => NamesRejection(alias.Checks, member),
-            ShapeDeclarationSyntax shape => NamesRejection(shape.Checks, member),
-            EntityDeclarationSyntax entity => NamesRejection(entity.Checks, member),
-            _ => false,
-        }
-        : Declaration switch
-        {
-            EnumDecl or ErrorDecl => true,
-            UnionDecl union => union.Variants.Any(v => v.Name == member),
-            TypeAliasDecl alias => NamesRejection(alias.Checks, member),
-            ShapeDecl shape => NamesRejection(shape.Checks, member),
-            EntityDecl entity => NamesRejection(entity.Checks, member),
-            _ => false,
-        };
+    public bool ReadsAsCase(string member) => Syntax switch
+    {
+        EnumDeclarationSyntax or ErrorDeclarationSyntax => true,
+        UnionDeclarationSyntax union => union.Variants.Any(v => v.Name == member),
+        TypeAliasDeclarationSyntax alias => NamesRejection(alias.Checks, member),
+        ShapeDeclarationSyntax shape => NamesRejection(shape.Checks, member),
+        EntityDeclarationSyntax entity => NamesRejection(entity.Checks, member),
+        _ => false,
+    };
 
     /// <summary>Whether <paramref name="source"/> holds the declaration.</summary>
     public bool IsDeclaredIn(SourceModule source) =>
-        (Syntax is not null
-            && source.HasTree
-            && ModuleSyntax.Of(source.Tree) is { } mod
-            && mod.Declarations.Any(declaration => declaration.Equals(Syntax)))
-        || source.Module.Declarations.Any(declaration => ReferenceEquals(declaration, Declaration));
+        Syntax is not null
+        && source.HasTree
+        && ModuleSyntax.Of(source.Tree) is { } mod
+        && mod.Declarations.Any(declaration => declaration.Equals(Syntax));
 
     /// <summary>The name that mutation results and logic hashes key the declaration by; null for a declaration that has
     /// none, such as a tag or a built-in type.</summary>
-    public string? MeasuredName => Syntax is not null
-        ? Syntax switch
-        {
-            FunctionDeclarationSyntax or ShapeDeclarationSyntax or EntityDeclarationSyntax
-                or UnionDeclarationSyntax or EnumDeclarationSyntax or ErrorDeclarationSyntax
-                or TraitDeclarationSyntax or TypeAliasDeclarationSyntax => Syntax.Name,
-            _ => null,
-        }
-        : LogicHasher.DeclName(Declaration);
+    public string? MeasuredName => Syntax switch
+    {
+        FunctionDeclarationSyntax or ShapeDeclarationSyntax or EntityDeclarationSyntax
+            or UnionDeclarationSyntax or EnumDeclarationSyntax or ErrorDeclarationSyntax
+            or TraitDeclarationSyntax or TypeAliasDeclarationSyntax => Syntax.Name,
+        _ => null,
+    };
 
     /// <summary>Whether the declaration is a union.</summary>
-    public bool IsUnion => Syntax is not null ? Syntax is UnionDeclarationSyntax : Declaration is UnionDecl;
+    public bool IsUnion => Syntax is UnionDeclarationSyntax;
 
     /// <summary>Whether the declaration is a type alias.</summary>
-    public bool IsTypeAlias => Syntax is not null ? Syntax is TypeAliasDeclarationSyntax : Declaration is TypeAliasDecl;
+    public bool IsTypeAlias => Syntax is TypeAliasDeclarationSyntax;
 
     /// <summary>The cases of a union, its type cases first and then its variants; null for any other declaration.</summary>
     public IReadOnlyList<string>? UnionCaseNames => Syntax is UnionDeclarationSyntax unionSyntax
         ? UnionCases.NamesOf(unionSyntax)
-        : Declaration is UnionDecl union ? TransitionFacts.StatesOf(union) : null;
+        : null;
 
     /// <summary>Each rejection that a check of an alias, a shape or an entity names without an owner, in written order,
     /// with the message of its check; null for any other declaration.</summary>
-    public IReadOnlyList<(string Variant, string? Message)>? OwnRejections => Syntax is not null
-        ? Syntax switch
-        {
-            TypeAliasDeclarationSyntax alias => OwnRejectionsOf(alias.Checks),
-            ShapeDeclarationSyntax shape => OwnRejectionsOf(shape.Checks),
-            EntityDeclarationSyntax entity => OwnRejectionsOf(entity.Checks),
-            _ => null,
-        }
-        : Declaration switch
-        {
-            TypeAliasDecl alias => OwnRejectionsOf(alias.Checks),
-            ShapeDecl shape => OwnRejectionsOf(shape.Checks),
-            EntityDecl entity => OwnRejectionsOf(entity.Checks),
-            _ => null,
-        };
+    public IReadOnlyList<(string Variant, string? Message)>? OwnRejections => Syntax switch
+    {
+        TypeAliasDeclarationSyntax alias => OwnRejectionsOf(alias.Checks),
+        ShapeDeclarationSyntax shape => OwnRejectionsOf(shape.Checks),
+        EntityDeclarationSyntax entity => OwnRejectionsOf(entity.Checks),
+        _ => null,
+    };
 
     private static List<(string Variant, string? Message)> OwnRejectionsOf(IReadOnlyList<CheckClauseSyntax> checks)
     {
@@ -117,21 +88,8 @@ public record SymbolEntry(string Name, AstNode Declaration, string ModuleName)
         return rejections;
     }
 
-    private static List<(string Variant, string? Message)> OwnRejectionsOf(IReadOnlyList<CheckClause> checks)
-    {
-        var rejections = new List<(string Variant, string? Message)>();
-        foreach (var check in checks)
-            if (RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form)
-                rejections.Add((form.Variant, AliasRejectionKinds.MessageOf(check)));
-        return rejections;
-    }
-
     private static bool NamesRejection(IReadOnlyList<CheckClauseSyntax> checks, string name) =>
         checks.Any(check => RejectionForms.ResolveWritten(check.RejectsExpr) is { Owner: null } form
-            && string.Equals(form.Variant, name, StringComparison.Ordinal));
-
-    private static bool NamesRejection(IReadOnlyList<CheckClause> checks, string name) =>
-        checks.Any(check => RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
             && string.Equals(form.Variant, name, StringComparison.Ordinal));
 }
 
@@ -158,7 +116,7 @@ public sealed class SymbolTable
     };
 
     internal static readonly IReadOnlyDictionary<string, int> BuiltInGenericArities =
-        new Dictionary<string, int>(System.StringComparer.Ordinal)
+        new Dictionary<string, int>(StringComparer.Ordinal)
         {
             ["List"] = 1,
             ["Option"] = 1,
@@ -170,7 +128,7 @@ public sealed class SymbolTable
         BuiltInGenericArities.TryGetValue(name, out var arity) ? arity : 0;
 
     private static readonly HashSet<string> BuiltInGenericNames =
-        new(BuiltInGenericArities.Keys, System.StringComparer.Ordinal);
+        new(BuiltInGenericArities.Keys, StringComparer.Ordinal);
 
     private readonly Dictionary<string, SymbolEntry> _types = new();
 
@@ -181,12 +139,12 @@ public sealed class SymbolTable
 
     private readonly Dictionary<string, SymbolEntry> _privateSpellings = new(StringComparer.Ordinal);
     private readonly List<Diagnostic> _diagnostics = new();
-    private readonly HashSet<string> _contestedTypeNames = new(System.StringComparer.Ordinal);
-    private readonly HashSet<string> _contestedFunctionNames = new(System.StringComparer.Ordinal);
+    private readonly HashSet<string> _contestedTypeNames = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _contestedFunctionNames = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ModuleDecl> _registeredModules =
-        new(System.StringComparer.Ordinal);
+        new(StringComparer.Ordinal);
     private readonly Dictionary<string, ModuleSyntax> _registeredSyntaxModules =
-        new(System.StringComparer.Ordinal);
+        new(StringComparer.Ordinal);
 
     public string ModuleName { get; }
     public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics;
@@ -257,20 +215,18 @@ public sealed class SymbolTable
         var functions = new Dictionary<string, SymbolEntry>(_functions.Count, StringComparer.Ordinal);
         foreach (var kv in _functions)
             functions[kv.Key] = kv.Value;
-        var syntaxModule = TryMatchingSyntax(skelModule);
-        var syntaxDecls = syntaxModule?.Declarations;
-        for (var i = 0; i < skelModule.Declarations.Count; i++)
+        var syntaxModule = VariantDomains.TryModuleSyntax(skelModule);
+        if (syntaxModule is not null)
         {
-            if (skelModule.Declarations[i] is FunctionDecl fn
-                && functions.TryGetValue(fn.Name, out var existing)
-                && string.Equals(existing.ModuleName, skelModule.Name, StringComparison.Ordinal))
+            var syntaxDecls = syntaxModule.Declarations;
+            for (var i = 0; i < syntaxDecls.Count; i++)
             {
-                var syntax = syntaxDecls is not null
-                    && i < syntaxDecls.Count
-                    && SameDeclaration(fn, syntaxDecls[i])
-                    ? syntaxDecls[i]
-                    : null;
-                functions[fn.Name] = new SymbolEntry(fn.Name, fn, skelModule.Name) { Syntax = syntax };
+                if (syntaxDecls[i] is FunctionDeclarationSyntax { Name: { Length: > 0 } name } fn
+                    && functions.TryGetValue(name, out var existing)
+                    && string.Equals(existing.ModuleName, skelModule.Name, StringComparison.Ordinal))
+                {
+                    functions[name] = new SymbolEntry(name, fn, skelModule.Name);
+                }
             }
         }
         var registered = new Dictionary<string, ModuleDecl>(_registeredModules.Count, StringComparer.Ordinal);
@@ -330,12 +286,13 @@ public sealed class SymbolTable
     {
         var table = new SymbolTable(module.Name);
         table.Register(module);
-        if (lookup is not null)
+        if (lookup is not null && VariantDomains.TryModuleSyntax(module) is { } syntax)
         {
-            foreach (var import in module.Imports)
+            foreach (var import in syntax.Imports)
             {
-                if (string.Equals(import.ModulePath, module.Name, StringComparison.Ordinal)
-                    || !lookup.TryGetValue(import.ModulePath, out var imported))
+                if (import.ModulePath is not { } path
+                    || string.Equals(path, module.Name, StringComparison.Ordinal)
+                    || !lookup.TryGetValue(path, out var imported))
                 {
                     continue;
                 }
@@ -366,10 +323,10 @@ public sealed class SymbolTable
                 case TraitDeclarationSyntax:
                 case TypeAliasDeclarationSyntax:
                 case TagDeclarationSyntax:
-                    RegisterType(name, Trulic.Compiler.Hir.Synthesis.NoSyntax, moduleName, decl);
+                    RegisterType(name, decl, moduleName);
                     break;
                 case FunctionDeclarationSyntax:
-                    RegisterFunction(name, Trulic.Compiler.Hir.Synthesis.NoSyntax, moduleName, decl);
+                    RegisterFunction(name, decl, moduleName);
                     break;
             }
         }
@@ -378,50 +335,9 @@ public sealed class SymbolTable
     public void Register(ModuleDecl module)
     {
         _registeredModules[module.Name] = module;
-        var syntaxModule = TryMatchingSyntax(module);
-        if (syntaxModule is not null)
-            _registeredSyntaxModules[module.Name] = syntaxModule;
-        var syntaxDecls = syntaxModule?.Declarations;
         ForgetInjectedErrors();
-        for (var i = 0; i < module.Declarations.Count; i++)
-        {
-            var decl = module.Declarations[i];
-            var syntax = syntaxDecls is not null
-                && i < syntaxDecls.Count
-                && SameDeclaration(decl, syntaxDecls[i])
-                ? syntaxDecls[i]
-                : null;
-            switch (decl)
-            {
-                case ShapeDecl s:
-                    RegisterType(s.Name, s, module.Name, syntax);
-                    break;
-                case EntityDecl en:
-                    RegisterType(en.Name, en, module.Name, syntax);
-                    break;
-                case UnionDecl u:
-                    RegisterType(u.Name, u, module.Name, syntax);
-                    break;
-                case EnumDecl en:
-                    RegisterType(en.Name, en, module.Name, syntax);
-                    break;
-                case ErrorDecl e:
-                    RegisterType(e.Name, e, module.Name, syntax);
-                    break;
-                case TraitDecl t:
-                    RegisterType(t.Name, t, module.Name, syntax);
-                    break;
-                case TypeAliasDecl a:
-                    RegisterType(a.Name, a, module.Name, syntax);
-                    break;
-                case TagDecl tag:
-                    RegisterType(tag.Name, tag, module.Name, syntax);
-                    break;
-                case FunctionDecl f:
-                    RegisterFunction(f.Name, f, module.Name, syntax);
-                    break;
-            }
-        }
+        if (VariantDomains.TryModuleSyntax(module) is { } syntaxModule)
+            Register(syntaxModule, module.Name);
     }
 
     public void RegisterImported(ModuleSyntax module, ImportSyntax import, string? resolvedName = null)
@@ -433,13 +349,6 @@ public sealed class SymbolTable
     }
 
     public void ImportFrom(SymbolTable sourceModule, ImportSyntax import) =>
-        ImportFromCore(
-            sourceModule,
-            QualifiersOf(import, import.ModulePath ?? ""),
-            import.TypeList,
-            import.Location);
-
-    public void ImportFrom(SymbolTable sourceModule, ImportDecl import) =>
         ImportFromCore(
             sourceModule,
             ImportBindings.QualifiersOf(import),
@@ -533,20 +442,12 @@ public sealed class SymbolTable
             _privateSpellings[spelling] = entry;
     }
 
-    private static IEnumerable<string> CaseNamesOf(SymbolEntry entry) =>
-        entry.Syntax is not null
-            ? entry.Syntax switch
-            {
-                UnionDeclarationSyntax union => union.Variants.Select(v => v.Name).OfType<string>(),
-                ErrorDeclarationSyntax error => error.Variants.Select(v => v.Name).OfType<string>(),
-                _ => [],
-            }
-            : entry.Declaration switch
-            {
-                UnionDecl union => union.Variants.Select(v => v.Name),
-                ErrorDecl error => error.Variants.Select(v => v.Name),
-                _ => [],
-            };
+    private static IEnumerable<string> CaseNamesOf(SymbolEntry entry) => entry.Syntax switch
+    {
+        UnionDeclarationSyntax union => union.Variants.Select(v => v.Name).OfType<string>(),
+        ErrorDeclarationSyntax error => error.Variants.Select(v => v.Name).OfType<string>(),
+        _ => [],
+    };
 
     internal SymbolEntry? PrivateDeclarationSpelled(string? spelling) =>
         spelling is not null && _privateSpellings.TryGetValue(spelling, out var entry) ? entry : null;
@@ -564,9 +465,7 @@ public sealed class SymbolTable
         };
 
     internal static bool IsImportable(SymbolEntry entry) =>
-        entry.Syntax is { } syntax
-            ? syntax.Visibility.IsImportable()
-            : VisibilityRules.IsImportable(entry.Declaration);
+        entry.Syntax is not { } syntax || syntax.Visibility.IsImportable();
 
     private static Diagnostic PrivateImport(SymbolEntry entry, SourceLocation location) =>
         new(DiagnosticCodes.PrivateDeclarationImported,
@@ -730,7 +629,7 @@ public sealed class SymbolTable
             return qualifiedOnly;
 
         if (IsBuiltInTypeName(name, includeErrorTypes))
-            return new SymbolEntry(name, new BuiltInMarker(name), "builtin");
+            return new SymbolEntry(name, null, "builtin", IsBuiltIn: true);
 
         return null;
     }
@@ -746,7 +645,7 @@ public sealed class SymbolTable
         (includeErrorTypes
             ? BuiltInTypeNames.Concat(BuiltInGenericNames).Concat(BuiltInErrorNames)
             : BuiltInTypeNames.Concat(BuiltInGenericNames))
-        .Distinct(System.StringComparer.Ordinal);
+        .Distinct(StringComparer.Ordinal);
 
     public SymbolEntry? ResolveFunction(string name)
     {
@@ -755,13 +654,13 @@ public sealed class SymbolTable
 
     public SymbolEntry? ResolveOwnType(string name) =>
         _types.TryGetValue(name, out var entry)
-            && string.Equals(entry.ModuleName, ModuleName, System.StringComparison.Ordinal)
+            && string.Equals(entry.ModuleName, ModuleName, StringComparison.Ordinal)
             ? entry
             : null;
 
     public SymbolEntry? ResolveOwnFunction(string name) =>
         _functions.TryGetValue(name, out var entry)
-            && string.Equals(entry.ModuleName, ModuleName, System.StringComparison.Ordinal)
+            && string.Equals(entry.ModuleName, ModuleName, StringComparison.Ordinal)
             ? entry
             : null;
 
@@ -781,10 +680,10 @@ public sealed class SymbolTable
     private Diagnostic CollisionDiagnostic(
         string kind, string name, string existingModule, string incomingModule, SourceLocation location)
     {
-        var existingIsForeign = !string.Equals(existingModule, ModuleName, System.StringComparison.Ordinal);
-        var incomingIsForeign = !string.Equals(incomingModule, ModuleName, System.StringComparison.Ordinal);
+        var existingIsForeign = !string.Equals(existingModule, ModuleName, StringComparison.Ordinal);
+        var incomingIsForeign = !string.Equals(incomingModule, ModuleName, StringComparison.Ordinal);
         if (existingIsForeign && incomingIsForeign
-            && !string.Equals(existingModule, incomingModule, System.StringComparison.Ordinal))
+            && !string.Equals(existingModule, incomingModule, StringComparison.Ordinal))
         {
             return new Diagnostic(
                 DiagnosticCodes.CrossImportCollision,
@@ -803,9 +702,9 @@ public sealed class SymbolTable
             location);
     }
 
-    private void RegisterType(string name, AstNode decl, string moduleName, DeclarationSyntax? syntax)
+    private void RegisterType(string name, DeclarationSyntax syntax, string moduleName)
     {
-        var location = syntax?.Location ?? decl.Location;
+        var location = syntax.Location;
         if (IsBuiltInTypeName(name, includeErrorTypes: true))
         {
             _diagnostics.Add(new Diagnostic(
@@ -827,12 +726,12 @@ public sealed class SymbolTable
             return;
         }
 
-        _types[name] = new SymbolEntry(name, decl, moduleName) { Syntax = syntax };
+        _types[name] = new SymbolEntry(name, syntax, moduleName);
     }
 
-    private void RegisterFunction(string name, AstNode decl, string moduleName, DeclarationSyntax? syntax)
+    private void RegisterFunction(string name, DeclarationSyntax syntax, string moduleName)
     {
-        var location = syntax?.Location ?? decl.Location;
+        var location = syntax.Location;
         if (_functions.ContainsKey(name))
         {
             _contestedFunctionNames.Add(name);
@@ -844,44 +743,7 @@ public sealed class SymbolTable
             return;
         }
 
-        _functions[name] = new SymbolEntry(name, decl, moduleName) { Syntax = syntax };
-    }
-
-    private static ModuleSyntax? TryMatchingSyntax(ModuleDecl module) =>
-        module.SyntaxTree is { } tree
-        && (tree.Module is null
-            || (ReferenceEquals(module.Declarations, tree.Module.Declarations)
-                && ReferenceEquals(module.Imports, tree.Module.Imports)))
-            ? ModuleSyntax.Of(tree)
-            : null;
-
-    private static bool SameDeclaration(AstNode ast, DeclarationSyntax syntax) => (ast, syntax) switch
-    {
-        (ShapeDecl a, ShapeDeclarationSyntax s) => string.Equals(a.Name, s.Name, StringComparison.Ordinal),
-        (EntityDecl a, EntityDeclarationSyntax s) => string.Equals(a.Name, s.Name, StringComparison.Ordinal),
-        (UnionDecl a, UnionDeclarationSyntax s) => string.Equals(a.Name, s.Name, StringComparison.Ordinal),
-        (EnumDecl a, EnumDeclarationSyntax s) => string.Equals(a.Name, s.Name, StringComparison.Ordinal),
-        (ErrorDecl a, ErrorDeclarationSyntax s) => string.Equals(a.Name, s.Name, StringComparison.Ordinal),
-        (TraitDecl a, TraitDeclarationSyntax s) => string.Equals(a.Name, s.Name, StringComparison.Ordinal),
-        (TypeAliasDecl a, TypeAliasDeclarationSyntax s) => string.Equals(a.Name, s.Name, StringComparison.Ordinal),
-        (TagDecl a, TagDeclarationSyntax s) => string.Equals(a.Name, s.Name, StringComparison.Ordinal),
-        (FunctionDecl a, FunctionDeclarationSyntax s) => string.Equals(a.Name, s.Name, StringComparison.Ordinal),
-        _ => false,
-    };
-
-    private static List<string> QualifiersOf(ImportSyntax import, string modulePath)
-    {
-        var qualifiers = new List<string>(3);
-        void Add(string? spelling)
-        {
-            if (!string.IsNullOrEmpty(spelling) && !qualifiers.Contains(spelling!, StringComparer.Ordinal))
-                qualifiers.Add(spelling!);
-        }
-        Add(import.Alias);
-        var dot = modulePath.LastIndexOf('.');
-        Add(dot < 0 ? modulePath : modulePath.Substring(dot + 1));
-        Add(modulePath);
-        return qualifiers;
+        _functions[name] = new SymbolEntry(name, syntax, moduleName);
     }
 
     private static HashSet<(string Module, string Name)> ComputeInjectedErrors(
@@ -919,7 +781,7 @@ public sealed class SymbolTable
                         continue;
                     if (qualifier is null
                         ? import.TypeList.Count > 0 && !import.TypeList.Contains(name, StringComparer.Ordinal)
-                        : !QualifiersOf(import, path).Contains(qualifier, StringComparer.Ordinal))
+                        : !ImportBindings.QualifiersOf(import).Contains(qualifier, StringComparer.Ordinal))
                     {
                         continue;
                     }
@@ -934,5 +796,3 @@ public sealed class SymbolTable
         return injected;
     }
 }
-
-public record BuiltInMarker(string TypeName) : AstNode(new SourceLocation(0, 0));

@@ -215,6 +215,7 @@ internal static class FailedBuildDocs
             var entry = remaining[name];
             var blockedBy = entry.Module.Imports
                 .Select(i => i.ModulePath)
+                .OfType<string>()
                 .Where(dep => !string.Equals(dep, name, StringComparison.Ordinal) && unavailableNames.Contains(dep))
                 .Distinct(StringComparer.Ordinal)
                 .OrderBy(dep => dep, StringComparer.Ordinal)
@@ -258,7 +259,7 @@ internal static class FailedBuildDocs
             .GroupBy(p => p.Module.Name, StringComparer.Ordinal)
             .ToDictionary(
                 g => g.Key,
-                g => (IReadOnlyList<string>)[.. g.First().Module.Imports.Select(i => i.ModulePath).Distinct(StringComparer.Ordinal)],
+                g => (IReadOnlyList<string>)[.. g.First().Module.Imports.Select(i => i.ModulePath).OfType<string>().Distinct(StringComparer.Ordinal)],
                 StringComparer.Ordinal);
 
         DocBuild docBuild;
@@ -371,7 +372,7 @@ internal static class FailedBuildDocs
             {
                 if (!run.ReferenceModules.Contains(module.Name) || failed.Contains(module.Name))
                     continue;
-                if (module.Imports.Any(i => failed.Contains(i.ModulePath)))
+                if (module.Imports.Any(i => i.ModulePath is { } path && failed.Contains(path)))
                 {
                     failed.Add(module.Name);
                     changed = true;
@@ -414,7 +415,7 @@ internal static class FailedBuildDocs
             }
             state[name] = 1;
             var entry = modules[name];
-            foreach (var dep in entry.Module.Imports.Select(i => i.ModulePath).OrderBy(d => d, StringComparer.Ordinal))
+            foreach (var dep in entry.Module.Imports.Select(i => i.ModulePath).OfType<string>().OrderBy(d => d, StringComparer.Ordinal))
             {
                 if (modules.ContainsKey(dep))
                     Visit(dep);

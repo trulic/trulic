@@ -1,7 +1,7 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Syntax;
 
@@ -41,8 +41,8 @@ public class TransitionHandlesSyntaxTests
         }
         """;
 
-    private static TransitionsBlock Block(string source) =>
-        TrulicParser.Parse(source).Declarations.OfType<ShapeDecl>().Single().Transitions!;
+    private static TransitionsBlockSyntax Block(string source) =>
+        TrulicParser.Parse(source).Declarations.OfType<ShapeDeclarationSyntax>().Single().Transitions!;
 
     private static Diagnostic ParseError(string source)
     {
@@ -80,9 +80,9 @@ public class TransitionHandlesSyntaxTests
     {
         var group = Assert.Single(Block(Profile).Handles);
 
-        Assert.Equal("ProfileEvent", group.Union.Name);
+        Assert.Equal("ProfileEvent", group.Union!.Name);
         Assert.Equal(["Visited", "Ignored"], group.Facts.Select(f => f.Name));
-        Assert.All(group.Facts, f => Assert.Empty(f.Params));
+        Assert.All(group.Facts, f => Assert.Null(f.Binding));
 
         var visited = Assert.Single(group.Facts[0].Arrows);
         Assert.True(visited.FromAny);
@@ -181,7 +181,7 @@ public class TransitionHandlesSyntaxTests
             }
             """;
 
-        var facts = TrulicParser.Parse(source).Declarations.OfType<UnionDecl>().Single(u => u.Name == "Booking")
+        var facts = TrulicParser.Parse(source).Declarations.OfType<UnionDeclarationSyntax>().Single(u => u.Name == "Booking")
             .Transitions!.Handles.Single().Facts;
         Assert.Equal(["lock", "relock"], facts.Select(f => f.Binding));
         Assert.All(facts, f => Assert.Equal("Locked", f.Name));

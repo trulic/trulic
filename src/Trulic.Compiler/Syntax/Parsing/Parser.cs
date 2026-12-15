@@ -1,6 +1,6 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Syntax.Parsing;
 
@@ -19,6 +19,7 @@ internal sealed class ParseFailureException : Exception
 public sealed partial class Parser
 {
     private readonly IReadOnlyList<Token> _tokens;
+    private readonly string _source;
     private readonly List<Diagnostic> _diagnostics = [];
     private int _pos;
     private int _speculationDepth;
@@ -31,61 +32,48 @@ public sealed partial class Parser
 
     private int _lastErrorPos = -1;
 
-    /// <summary>Records the lossless tree while the parser builds the AST; null when the parser has no
-    /// source text to take trivia from.</summary>
-    private readonly SyntaxTreeBuilder? _cst;
+    private readonly SyntaxTreeBuilder _cst;
 
     /// <summary>False for the text of a mutation variant: the parser then skips the rules it applies to how code is
     /// written rather than to its grammar, such as <see cref="DiagnosticCodes.RoundedDivisionByOne"/>. A variant is
     /// code no author wrote, and it is measured as the module the edit makes.</summary>
-    private readonly bool _authoringRules = true;
+    private readonly bool _authoringRules;
 
-    private Parser(IReadOnlyList<Token> tokens, bool buildTree = false, bool authoringRules = true)
+    private Parser(IReadOnlyList<Token> tokens, string source, bool authoringRules = true)
     {
         _authoringRules = authoringRules;
+        _source = source ?? string.Empty;
         _tokens = tokens.Count > 0
             ? tokens
             : [new Token(TokenKind.Eof, string.Empty, 0, 0, 0, 0)];
-        if (buildTree)
-            _cst = new SyntaxTreeBuilder(_tokens.Count);
+        _cst = new SyntaxTreeBuilder(_tokens.Count);
     }
 
-    public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics) ParseModule(
-        IReadOnlyList<Token> tokens)
-    {
-        if (tokens == null) throw new ArgumentNullException(nameof(tokens));
-        var parser = new Parser(tokens);
-        return (parser.ParseModuleOrNull(), parser._diagnostics);
-    }
-
-    /// <summary>The module of <paramref name="tokens"/>, as <see cref="ParseModule(IReadOnlyList{Token})"/>, but
-    /// without the authoring rules (<see cref="_authoringRules"/>): only the grammar can fail it.</summary>
-    internal static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics) ParseModuleByGrammar(
-        IReadOnlyList<Token> tokens)
-    {
-        var parser = new Parser(tokens, authoringRules: false);
-        return (parser.ParseModuleOrNull(), parser._diagnostics);
-    }
-
-    /// <summary>The module of <paramref name="tokens"/>, lexed from <paramref name="source"/>, with the
-    /// lossless tree of the same parse.</summary>
-    internal static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, GreenNode Tree) ParseModuleWithTree(
+    /// <summary>Parses <paramref name="tokens"/>, lexed from <paramref name="source"/>, into its lossless
+    /// concrete syntax tree and diagnostics.</summary>
+    internal static (IReadOnlyList<Diagnostic> Diagnostics, GreenNode Tree) ParseModuleWithTree(
         IReadOnlyList<Token> tokens, string source) =>
         ParseModuleWithTree(tokens, source, authoringRules: true);
 
-    /// <summary>The module of <paramref name="tokens"/>, as <see cref="ParseModuleWithTree(IReadOnlyList{Token}, string)"/>,
+    /// <summary>Parses <paramref name="tokens"/>, as <see cref="ParseModuleWithTree(IReadOnlyList{Token}, string)"/>,
     /// without the authoring rules (<see cref="_authoringRules"/>): only the grammar can fail it.</summary>
-    internal static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, GreenNode Tree) ParseModuleByGrammarWithTree(
+    internal static (IReadOnlyList<Diagnostic> Diagnostics, GreenNode Tree) ParseModuleByGrammarWithTree(
         IReadOnlyList<Token> tokens, string source) =>
         ParseModuleWithTree(tokens, source, authoringRules: false);
 
-    private static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, GreenNode Tree) ParseModuleWithTree(
+    private static (IReadOnlyList<Diagnostic> Diagnostics, GreenNode Tree) ParseModuleWithTree(
         IReadOnlyList<Token> tokens, string source, bool authoringRules)
     {
-        var parser = new Parser(tokens, buildTree: true, authoringRules: authoringRules);
-        var cst = parser._cst!;
+        var parser = new Parser(tokens, source, authoringRules: authoringRules);
+        var cst = parser._cst;
         cst.Open(SyntaxKind.SourceFile);
-        var module = parser.ParseModuleOrNull();
+        try
+        {
+            parser.ParseModuleRoot();
+        }
+        catch (ParseFailureException)
+        {
+        }
         cst.CloseTo(1);
         if (parser._pos < parser._tokens.Count - 1)
         {
@@ -106,60 +94,20 @@ public sealed partial class Parser
             // A recording defect must not fail the parse; the flat tree still spells the source.
             tree = new SyntaxTreeBuilder().Build(parser._tokens, source);
         }
-        return (module, parser._diagnostics, tree);
+        return (parser._diagnostics, tree);
     }
 
-    private ModuleDecl? ParseModuleOrNull()
-    {
-        try
-        {
-            return ParseModuleRoot();
-        }
-        catch (ParseFailureException)
-        {
-            return null;
-        }
-    }
-
-    public static AstNode ParseExpression(IReadOnlyList<Token> tokens) =>
-        RunIsolated(tokens, p => p.ParseExpr());
-
-    public static AstNode ParseStatement(IReadOnlyList<Token> tokens) =>
-        RunIsolated(tokens, p => p.ParseStandaloneStatement());
-
-    public static AstNode ParsePattern(IReadOnlyList<Token> tokens) =>
-        RunIsolated(tokens, p => p.InArmPattern(p.ParseExpr));
-
-    public static Block ParseBlock(IReadOnlyList<Token> tokens) =>
-        RunIsolated(tokens, p => p.ParseBlockInternal());
-
-    public static TypeRef ParseTypeRef(IReadOnlyList<Token> tokens) =>
-        RunIsolated(tokens, p => p.ParseTypeRefInternal());
-
-    public static IReadOnlyList<string> ParseQualifiedName(IReadOnlyList<Token> tokens) =>
-        RunIsolated(tokens, p => p.ParseQualifiedNameParts());
-
-    public static FieldDecl ParseFieldDecl(IReadOnlyList<Token> tokens) =>
-        RunIsolated(tokens, p => p.ParseFieldDeclInternal());
-
-    public static ParamDecl ParseParamDecl(IReadOnlyList<Token> tokens) =>
-        RunIsolated(tokens, p => p.ParseParamDeclInternal());
-
-    public static IReadOnlyList<ParamDecl> ParseParamList(IReadOnlyList<Token> tokens) =>
-        RunIsolated(tokens, p => p.ParseParamListOrEmpty());
-
-    public static FieldAssignment ParseFieldAssignment(IReadOnlyList<Token> tokens) =>
-        RunIsolated(tokens, p => p.ParseFieldAssignmentInternal());
-
-    private static T RunIsolated<T>(IReadOnlyList<Token> tokens, Func<Parser, T> production)
+    internal static SyntaxTree ParseFragment(
+        IReadOnlyList<Token> tokens, string source, Action<Parser> production)
     {
         if (tokens == null) throw new ArgumentNullException(nameof(tokens));
-        var parser = new Parser(tokens);
+        var parser = new Parser(tokens, source);
+        var cst = parser._cst;
+        cst.Open(SyntaxKind.SourceFile);
         try
         {
-            var result = production(parser);
+            production(parser);
             ThrowIfErrors(parser);
-            return result;
         }
         catch (ParseFailureException)
         {
@@ -167,7 +115,90 @@ public sealed partial class Parser
             // Defensive: a failure without a recorded diagnostic.
             throw new ParseException("Parse error.", parser.Current.Line, parser.Current.Column);
         }
+        cst.CloseTo(1);
+        if (parser._pos < parser._tokens.Count - 1)
+        {
+            cst.Open(SyntaxKind.Error);
+            while (parser._pos < parser._tokens.Count - 1)
+                parser.Advance();
+            cst.Close();
+        }
+        cst.Token(parser._tokens.Count - 1);
+        cst.Close();
+        var green = cst.Build(parser._tokens, source);
+        return new SyntaxTree(source, green, parser._diagnostics);
     }
+
+    internal void ParseStandalonePattern() => InArmPattern(() => _ = ParseExpr());
+
+    private SyntaxView? ParseSliceView(
+        int startPos,
+        int endPos,
+        Action<Parser> parse,
+        int armPatternDepth = 0,
+        int patternContextDepth = 0,
+        string? bindingPatternRole = null)
+    {
+        var count = endPos - startPos;
+        if (count <= 0)
+            return null;
+
+        var baseOffset = _tokens[startPos].Start;
+        var endOffset = _tokens[endPos - 1].End;
+        var sliceSource = endOffset >= baseOffset && endOffset <= _source.Length
+            ? _source.Substring(baseOffset, endOffset - baseOffset)
+            : string.Empty;
+        var sliceTokens = new Token[count + 1];
+        for (var i = 0; i < count; i++)
+        {
+            var token = _tokens[startPos + i];
+            sliceTokens[i] = token with { Start = token.Start - baseOffset, End = token.End - baseOffset };
+        }
+        var last = _tokens[endPos - 1];
+        var eofOffset = Math.Max(0, endOffset - baseOffset);
+        sliceTokens[count] = new Token(
+            TokenKind.Eof, string.Empty, last.EndLine, last.EndColumn, eofOffset, eofOffset);
+
+        var sub = new Parser(sliceTokens, sliceSource, authoringRules: false)
+        {
+            _armPatternDepth = armPatternDepth,
+            _patternContextDepth = patternContextDepth,
+            _bindingPatternRole = bindingPatternRole,
+        };
+        sub._cst.Open(SyntaxKind.SourceFile);
+        try
+        {
+            parse(sub);
+        }
+        catch (ParseFailureException)
+        {
+        }
+        sub._cst.CloseTo(1);
+        if (sub._pos < sliceTokens.Length - 1)
+        {
+            sub._cst.Open(SyntaxKind.Error);
+            while (sub._pos < sliceTokens.Length - 1)
+                sub.Advance();
+            sub._cst.Close();
+        }
+        sub._cst.Token(sliceTokens.Length - 1);
+        sub._cst.Close();
+        var green = sub._cst.Build(sliceTokens, sliceSource);
+        var tree = new SyntaxTree(sliceSource, green, sub._diagnostics);
+        foreach (var child in tree.Root.ChildNodes())
+        {
+            if (SyntaxView.Of(child) is { } view)
+                return view;
+        }
+        return null;
+    }
+
+    private string SpellExprSlice(int startPos, int endPos) =>
+        SyntaxSpelling.Spell(ParseSliceView(
+            startPos, endPos, static p => _ = p.ParseExpr(), _armPatternDepth, _patternContextDepth));
+
+    private string SpellTypeRefSlice(int startPos, int endPos) =>
+        SyntaxSpelling.Spell(ParseSliceView(startPos, endPos, static p => _ = p.ParseTypeRefInternal()));
 
     private static void ThrowIfErrors(Parser parser)
     {
@@ -182,10 +213,6 @@ public sealed partial class Parser
 
     private SourceLocation Loc => new(Current.Line, Current.Column);
 
-    private SourceLocation PrevEnd => new(Previous.EndLine, Previous.EndColumn);
-
-    private T Spanned<T>(T node) where T : AstNode => node with { End = PrevEnd };
-
     private Token Previous => _tokens[Math.Max(0, _pos - 1)];
 
     private Token Peek(int offset = 1)
@@ -199,7 +226,7 @@ public sealed partial class Parser
         var token = _tokens[_pos];
         if (_pos < _tokens.Count - 1)
         {
-            _cst?.Token(_pos);
+            _cst.Token(_pos);
             _pos++;
         }
         return token;
@@ -209,7 +236,7 @@ public sealed partial class Parser
     /// inside it, so a parse failure unwinding through a production still leaves the tree balanced.</summary>
     private NodeScope Node(SyntaxKind kind)
     {
-        _cst?.Open(kind);
+        _cst.Open(kind);
         return new NodeScope(_cst);
     }
 
@@ -235,44 +262,44 @@ public sealed partial class Parser
             _ => expression,
         };
 
-    private int Checkpoint() => _cst?.Checkpoint() ?? 0;
+    private int Checkpoint() => _cst.Checkpoint();
 
-    private void OpenAt(int checkpoint, SyntaxKind kind) => _cst?.OpenAt(checkpoint, kind);
+    private void OpenAt(int checkpoint, SyntaxKind kind) => _cst.OpenAt(checkpoint, kind);
 
-    private void CloseNode() => _cst?.Close();
+    private void CloseNode() => _cst.Close();
 
-    private int TreeDepth => _cst?.Depth ?? 0;
+    private int TreeDepth => _cst.Depth;
 
-    private (int Pos, SyntaxTreeBuilder.State Tree) Mark() => (_pos, _cst?.Save() ?? default);
+    private (int Pos, SyntaxTreeBuilder.State Tree) Mark() => (_pos, _cst.Save());
 
     private void Reset((int Pos, SyntaxTreeBuilder.State Tree) mark)
     {
         _pos = mark.Pos;
-        _cst?.Restore(mark.Tree);
+        _cst.Restore(mark.Tree);
     }
 
     /// <summary>Runs a recovery loop's resynchronization inside an <see cref="SyntaxKind.Error"/> node, after
     /// closing the nodes the failed production left open.</summary>
     private void Recover(int depth, int before, Action synchronize)
     {
-        _cst?.CloseTo(depth);
+        _cst.CloseTo(depth);
         using var error = Node(SyntaxKind.Error);
         synchronize();
         if (_pos == before)
             Advance(); // guarantee progress
     }
 
-    private readonly ref struct NodeScope(SyntaxTreeBuilder? builder)
+    private readonly ref struct NodeScope(SyntaxTreeBuilder builder)
     {
-        private readonly int _depth = builder?.Depth ?? 0;
+        private readonly int _depth = builder.Depth;
 
         public void Retag(SyntaxKind kind)
         {
-            if (builder is not null && builder.Depth == _depth)
+            if (builder.Depth == _depth)
                 builder.Retag(kind);
         }
 
-        public void Dispose() => builder?.CloseTo(_depth - 1);
+        public void Dispose() => builder.CloseTo(_depth - 1);
     }
 
     private bool Match(TokenKind kind)
@@ -386,18 +413,19 @@ public sealed partial class Parser
             length: 1);
     }
 
-    private T? Speculate<T>(Func<T> production) where T : class
+    private bool Speculate(Action production)
     {
         var mark = Mark();
         _speculationDepth++;
         try
         {
-            return production();
+            production();
+            return true;
         }
         catch (ParseFailureException)
         {
             Reset(mark);
-            return null;
+            return false;
         }
         finally
         {
@@ -405,12 +433,12 @@ public sealed partial class Parser
         }
     }
 
-    private T InArmPattern<T>(Func<T> production)
+    private void InArmPattern(Action production)
     {
         _armPatternDepth++;
         try
         {
-            return InPatternContext(production);
+            InPatternContext(production);
         }
         finally
         {
@@ -431,6 +459,19 @@ public sealed partial class Parser
         {
             _armPatternDepth--;
             _bindingPatternRole = outer;
+        }
+    }
+
+    private void InPatternContext(Action production)
+    {
+        _patternContextDepth++;
+        try
+        {
+            production();
+        }
+        finally
+        {
+            _patternContextDepth--;
         }
     }
 

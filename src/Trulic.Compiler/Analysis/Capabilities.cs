@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -20,9 +19,9 @@ internal static class Capabilities
             ? TypeName.Simple(name)
             : null;
 
-    public static TypeRef? DeclaredType(string? spelling) =>
+    public static WrittenType? DeclaredType(string? spelling) =>
         DeclaredTypeName(spelling) is { } type
-            ? TypeRef.Simple(type.Head)
+            ? WrittenType.Of(type)
             : null;
 
     public static bool IsCapabilityOnlyType(string name) =>

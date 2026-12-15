@@ -1,6 +1,6 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -86,26 +86,20 @@ public sealed class CallGraph
 
     public static CallGraph Build(IReadOnlyList<ModuleDecl> modules)
     {
-        var syntaxes = new ModuleSyntax[modules.Count];
-        var resolvedNames = new string[modules.Count];
+        var syntaxes = new List<ModuleSyntax>(modules.Count);
+        var resolvedNames = new List<string>(modules.Count);
         for (var i = 0; i < modules.Count; i++)
         {
             var module = modules[i];
-            if (module.SyntaxTree is not { } tree
-                || (tree.Module is not null
-                    && (!ReferenceEquals(module.Declarations, tree.Module.Declarations)
-                        || !ReferenceEquals(module.Imports, tree.Module.Imports)))
-                || ModuleSyntax.Of(tree) is not { } syntax)
-            {
-                return BuildFromAst(modules);
-            }
-            syntaxes[i] = syntax;
-            resolvedNames[i] = module.Name;
+            if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
+                continue;
+            syntaxes.Add(syntax);
+            resolvedNames.Add(module.Name);
         }
         return BuildSyntax(syntaxes, resolvedNames);
     }
 
-    private static CallGraph BuildSyntax(IReadOnlyList<ModuleSyntax> modules, string[]? resolvedNames)
+    private static CallGraph BuildSyntax(IReadOnlyList<ModuleSyntax> modules, List<string>? resolvedNames)
     {
         var graph = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var bodyGraph = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
@@ -248,131 +242,6 @@ public sealed class CallGraph
         return new CallGraph(graph, bodyGraph, locations, displayNames, nodeModules, externNodes, externJustifications, byShortName, importsByModule, typeByShortName);
     }
 
-    private static CallGraph BuildFromAst(IReadOnlyList<ModuleDecl> modules)
-    {
-        var graph = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        var bodyGraph = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        var locations = new Dictionary<string, SourceLocation>(StringComparer.Ordinal);
-        var displayNames = new Dictionary<string, string>(StringComparer.Ordinal);
-        var nodeModules = new Dictionary<string, string>(StringComparer.Ordinal);
-        var externNodes = new HashSet<string>(StringComparer.Ordinal);
-        var externJustifications = new Dictionary<string, string>(StringComparer.Ordinal);
-
-        var byShortName = new Dictionary<string, List<FunctionOwner>>(StringComparer.Ordinal);
-        var constrainedTypes = new List<(string Module, string TypeName, string Key, IReadOnlyList<CheckClause> Checks)>();
-        var typeByShortName = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var module in modules)
-        {
-            foreach (var func in module.Declarations.OfType<FunctionDecl>())
-            {
-                var qualified = module.Name + "." + func.Name;
-                graph[qualified] = new HashSet<string>(StringComparer.Ordinal);
-                bodyGraph[qualified] = new HashSet<string>(StringComparer.Ordinal);
-                locations[qualified] = func.Location;
-                displayNames[qualified] = func.Name;
-                nodeModules[qualified] = module.Name;
-                if (func.Kind == FunctionKind.Extern)
-                {
-                    externNodes.Add(qualified);
-                    if (func.Because is { } because)
-                        externJustifications[qualified] = because;
-                }
-
-                if (!byShortName.TryGetValue(func.Name, out var owners))
-                {
-                    owners = [];
-                    byShortName[func.Name] = owners;
-                }
-                owners.Add(new FunctionOwner(module.Name, func.Name, func.Visibility.IsImportable()));
-            }
-
-            foreach (var decl in module.Declarations)
-            {
-                var typeName = TypeDeclName(decl);
-                var checks = ChecksOf(decl);
-                if (typeName is null || checks is null || checks.Count == 0) continue;
-
-                var key = CheckNodeKey(module.Name, typeName);
-                graph[key] = new HashSet<string>(StringComparer.Ordinal);
-                locations[key] = decl.Location;
-                displayNames[key] = typeName + " (check)";
-                nodeModules[key] = module.Name;
-                constrainedTypes.Add((module.Name, typeName, key, checks));
-
-                if (!typeByShortName.TryGetValue(typeName, out var towners))
-                {
-                    towners = [];
-                    typeByShortName[typeName] = towners;
-                }
-                towners.Add(module.Name);
-            }
-        }
-
-        var importsByModule = new Dictionary<string, ModuleImports>(StringComparer.Ordinal);
-        foreach (var module in modules)
-        {
-            var importedModules = new HashSet<string>(
-                module.Imports.Select(i => i.ModulePath),
-                StringComparer.Ordinal);
-
-            var importAliases = new Dictionary<string, List<Claimant>>(StringComparer.Ordinal);
-            foreach (var imp in module.Imports)
-                foreach (var qualifier in ImportBindings.QualifiersOf(imp))
-                {
-                    if (!importAliases.TryGetValue(qualifier, out var claimed))
-                    {
-                        claimed = new List<Claimant>(1);
-                        importAliases[qualifier] = claimed;
-                    }
-                    var seen = claimed.FindIndex(c => string.Equals(
-                        c.Module, imp.ModulePath, StringComparison.Ordinal));
-                    if (seen < 0)
-                        claimed.Add(Claimant.Of(imp.ModulePath, imp.TypeList));
-                    else
-                        claimed[seen] = claimed[seen].Merge(imp.TypeList);
-                }
-
-            var typeQualifiers = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var imp in module.Imports)
-            {
-                var alias = string.IsNullOrEmpty(imp.Alias)
-                    ? LastSegment(imp.ModulePath)
-                    : imp.Alias!;
-                typeQualifiers[alias] = imp.ModulePath;
-            }
-            importsByModule[module.Name] = new ModuleImports(importedModules, importAliases, typeQualifiers);
-
-            foreach (var func in module.Declarations.OfType<FunctionDecl>())
-            {
-                if (func.Kind == FunctionKind.Extern || func.Body is null) continue;
-
-                var qualified = module.Name + "." + func.Name;
-                CollectFromFunction(func, qualified, module.Name, importedModules, importAliases, byShortName, graph, bodyGraph);
-
-                CollectConstructionEdges(func.Body, qualified, module.Name, importedModules, typeQualifiers, typeByShortName, graph);
-                foreach (var check in func.Checks)
-                {
-                    CollectConstructionEdges(check.Condition, qualified, module.Name, importedModules, typeQualifiers, typeByShortName, graph);
-                    CollectConstructionEdges(check.RejectsExpr, qualified, module.Name, importedModules, typeQualifiers, typeByShortName, graph);
-                }
-            }
-        }
-
-        foreach (var (typeModule, _, key, checks) in constrainedTypes)
-        {
-            var imports = importsByModule[typeModule];
-            foreach (var check in checks)
-            {
-                CollectCallEdges(check.Condition, key, typeModule, imports.Modules, imports.Aliases, byShortName, graph, alsoInto: null);
-                CollectCallEdges(check.RejectsExpr, key, typeModule, imports.Modules, imports.Aliases, byShortName, graph, alsoInto: null);
-                CollectConstructionEdges(check.Condition, key, typeModule, imports.Modules, imports.TypeQualifiers, typeByShortName, graph);
-                CollectConstructionEdges(check.RejectsExpr, key, typeModule, imports.Modules, imports.TypeQualifiers, typeByShortName, graph);
-            }
-        }
-
-        return new CallGraph(graph, bodyGraph, locations, displayNames, nodeModules, externNodes, externJustifications, byShortName, importsByModule, typeByShortName);
-    }
-
     internal bool IntroducesCycle(string moduleName, FunctionDeclarationSyntax func)
     {
         if (func.FunctionKind == FunctionKind.Extern || func.Body is null)
@@ -397,33 +266,6 @@ public sealed class CallGraph
                 CollectConstructionEdges(check.Condition, qualified, moduleName, imports.Modules, imports.TypeQualifiers, _typeByShortName, tempGraph);
             if (check.RejectsExpr is not null)
                 CollectConstructionEdges(check.RejectsExpr, qualified, moduleName, imports.Modules, imports.TypeQualifiers, _typeByShortName, tempGraph);
-        }
-
-        return IntroducesCycleEdges(qualified, tempGraph[qualified]);
-    }
-
-    internal bool IntroducesCycle(string moduleName, FunctionDecl func)
-    {
-        if (func.Kind == FunctionKind.Extern || func.Body is null)
-            return false;
-        if (!_importsByModule.TryGetValue(moduleName, out var imports))
-            return false;
-
-        var qualified = moduleName + "." + func.Name;
-        var tempGraph = new Dictionary<string, HashSet<string>>(1, StringComparer.Ordinal)
-        {
-            [qualified] = new HashSet<string>(StringComparer.Ordinal),
-        };
-        var tempBody = new Dictionary<string, HashSet<string>>(1, StringComparer.Ordinal)
-        {
-            [qualified] = new HashSet<string>(StringComparer.Ordinal),
-        };
-        CollectFromFunction(func, qualified, moduleName, imports.Modules, imports.Aliases, _byShortName, tempGraph, tempBody);
-        CollectConstructionEdges(func.Body, qualified, moduleName, imports.Modules, imports.TypeQualifiers, _typeByShortName, tempGraph);
-        foreach (var check in func.Checks)
-        {
-            CollectConstructionEdges(check.Condition, qualified, moduleName, imports.Modules, imports.TypeQualifiers, _typeByShortName, tempGraph);
-            CollectConstructionEdges(check.RejectsExpr, qualified, moduleName, imports.Modules, imports.TypeQualifiers, _typeByShortName, tempGraph);
         }
 
         return IntroducesCycleEdges(qualified, tempGraph[qualified]);
@@ -512,47 +354,8 @@ public sealed class CallGraph
         }
     }
 
-    private static void CollectFromFunction(
-        FunctionDecl func,
-        string callerQualified,
-        string callerModule,
-        HashSet<string> importedModules,
-        Dictionary<string, List<Claimant>> importAliases,
-        Dictionary<string, List<FunctionOwner>> byShortName,
-        Dictionary<string, HashSet<string>> graph,
-        Dictionary<string, HashSet<string>> bodyGraph)
-    {
-        void WalkSemantic(AstNode node) =>
-            CollectCallEdges(node, callerQualified, callerModule, importedModules, importAliases, byShortName, graph, bodyGraph);
-
-        if (func.Body is not null)
-            WalkSemantic(func.Body);
-
-        foreach (var check in func.Checks)
-        {
-            WalkSemantic(check.Condition);
-            WalkSemantic(check.RejectsExpr);
-        }
-    }
-
     internal static string CheckNodeKey(string module, string typeName) =>
         "check:" + module + "." + typeName;
-
-    private static string? TypeDeclName(AstNode decl) => decl switch
-    {
-        TypeAliasDecl a => a.Name,
-        ShapeDecl s => s.Name,
-        EntityDecl e => e.Name,
-        _ => null,
-    };
-
-    private static IReadOnlyList<CheckClause>? ChecksOf(AstNode decl) => decl switch
-    {
-        TypeAliasDecl a => a.Checks,
-        ShapeDecl s => s.Checks,
-        EntityDecl e => e.Checks,
-        _ => null,
-    };
 
     private static void CollectConstructionEdges(
         SyntaxView node,
@@ -563,27 +366,6 @@ public sealed class CallGraph
         Dictionary<string, List<string>> typeByShortName,
         Dictionary<string, HashSet<string>> graph)
     {
-        foreach (var (qualifier, typeName) in CollectConstructedTypeRefs(node))
-        {
-            var owner = ResolveConstrainedType(
-                qualifier, typeName, callerModule, importedModules, typeQualifiers, typeByShortName);
-            if (owner is null) continue;
-            var key = CheckNodeKey(owner, typeName);
-            if (graph.ContainsKey(key))
-                graph[callerQualified].Add(key);
-        }
-    }
-
-    private static void CollectConstructionEdges(
-        AstNode? node,
-        string callerQualified,
-        string callerModule,
-        HashSet<string> importedModules,
-        Dictionary<string, string> typeQualifiers,
-        Dictionary<string, List<string>> typeByShortName,
-        Dictionary<string, HashSet<string>> graph)
-    {
-        if (node is null) return;
         foreach (var (qualifier, typeName) in CollectConstructedTypeRefs(node))
         {
             var owner = ResolveConstrainedType(
@@ -651,61 +433,8 @@ public sealed class CallGraph
         }
     }
 
-    private static IEnumerable<(string? Qualifier, string TypeName)> CollectConstructedTypeRefs(AstNode node)
-    {
-        switch (node)
-        {
-            case ConstructExpr ctor:
-                {
-                    var name = ctor.Type.Name;
-                    var dot = name.LastIndexOf('.');
-                    yield return dot < 0
-                        ? (null, name)
-                        : (name.Substring(0, dot), name.Substring(dot + 1));
-                }
-                goto default;
-            case CallExpr call:
-                if (call.Target is QualifiedIdentifierExpr qid && qid.Parts.Count >= 2
-                    && qid.Parts[qid.Parts.Count - 1] is "Create" or "Parse")
-                {
-                    var typeName = qid.Parts[qid.Parts.Count - 2];
-                    var qualifier = qid.Parts.Count >= 3
-                        ? string.Join(".", qid.Parts.Take(qid.Parts.Count - 2))
-                        : null;
-                    yield return (qualifier, typeName);
-                }
-                goto default;
-            default:
-                foreach (var child in AstWalk.EvaluatedChildren(node))
-                    foreach (var r in CollectConstructedTypeRefs(child))
-                        yield return r;
-                break;
-        }
-    }
-
     private static void CollectCallEdges(
         SyntaxView node,
-        string callerQualified,
-        string callerModule,
-        HashSet<string> importedModules,
-        Dictionary<string, List<Claimant>> importAliases,
-        Dictionary<string, List<FunctionOwner>> byShortName,
-        Dictionary<string, HashSet<string>> graph,
-        Dictionary<string, HashSet<string>>? alsoInto)
-    {
-        foreach (var (qualifier, calleeName) in CollectCalleeRefs(node))
-        {
-            var calleeQualified = ResolveCallee(qualifier, calleeName, callerModule, importedModules, importAliases, byShortName);
-            if (calleeQualified is not null && graph.ContainsKey(calleeQualified))
-            {
-                graph[callerQualified].Add(calleeQualified);
-                alsoInto?[callerQualified].Add(calleeQualified);
-            }
-        }
-    }
-
-    private static void CollectCallEdges(
-        AstNode node,
         string callerQualified,
         string callerModule,
         HashSet<string> importedModules,
@@ -800,34 +529,6 @@ public sealed class CallGraph
         }
 
         foreach (var child in SyntaxWalk.EvaluatedChildren(view))
-            foreach (var r in CollectCalleeRefs(child))
-                yield return r;
-    }
-
-    private static IEnumerable<(string? Qualifier, string Name)> CollectCalleeRefs(AstNode node)
-    {
-        if (node is CallExpr call)
-        {
-            switch (call.Target)
-            {
-                case IdentifierExpr id:
-                    yield return (null, id.Name);
-                    break;
-                case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                    var qual = string.Join(".", qid.Parts.Take(qid.Parts.Count - 1));
-                    yield return (qual, qid.Parts[qid.Parts.Count - 1]);
-                    break;
-                case QualifiedIdentifierExpr qid:
-                    yield return (null, qid.Parts[0]);
-                    break;
-                case MemberAccessExpr ma:
-                    // UFCS: `obj.fn(args)` ≡ `fn(obj, args)`.
-                    yield return (null, ma.MemberName);
-                    break;
-            }
-        }
-
-        foreach (var child in AstWalk.EvaluatedChildren(node))
             foreach (var r in CollectCalleeRefs(child))
                 yield return r;
     }

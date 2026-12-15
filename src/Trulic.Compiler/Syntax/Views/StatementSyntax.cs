@@ -1,9 +1,8 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Syntax.Views;
 
-/// <summary><c>let name: Type = value;</c>. The Ast record is <see cref="Ast.LetStatement"/>.</summary>
+/// <summary><c>let name: Type = value;</c>.</summary>
 public sealed class LetStatementSyntax : StatementSyntax
 {
     internal LetStatementSyntax(SyntaxNode node) : base(node) { }
@@ -19,7 +18,7 @@ public sealed class LetStatementSyntax : StatementSyntax
     public SyntaxView? Value => ValueAt(0);
 }
 
-/// <summary><c>return value;</c>. The Ast record is <see cref="Ast.ReturnStatement"/>.</summary>
+/// <summary><c>return value;</c>.</summary>
 public sealed class ReturnStatementSyntax : StatementSyntax
 {
     internal ReturnStatementSyntax(SyntaxNode node) : base(node) { }
@@ -27,7 +26,7 @@ public sealed class ReturnStatementSyntax : StatementSyntax
     public SyntaxView? Value => ValueAt(0);
 }
 
-/// <summary><c>reject error;</c>. The Ast record is <see cref="Ast.RejectStatement"/>.</summary>
+/// <summary><c>reject error;</c>.</summary>
 public sealed class RejectStatementSyntax : StatementSyntax
 {
     internal RejectStatementSyntax(SyntaxNode node) : base(node) { }
@@ -35,7 +34,7 @@ public sealed class RejectStatementSyntax : StatementSyntax
     public SyntaxView? Error => ValueAt(0);
 }
 
-/// <summary><c>emit event;</c>. The Ast record is <see cref="Ast.EmitStatement"/>.</summary>
+/// <summary><c>emit event;</c>.</summary>
 public sealed class EmitStatementSyntax : StatementSyntax
 {
     internal EmitStatementSyntax(SyntaxNode node) : base(node) { }
@@ -43,9 +42,8 @@ public sealed class EmitStatementSyntax : StatementSyntax
     public SyntaxView? Event => ValueAt(0);
 }
 
-/// <summary>An expression as a statement, or as the body of a match arm. The Ast record is
-/// <see cref="ExprStatement"/>; as the last statement of a block, the Ast keeps only its expression, as
-/// <see cref="Block.TrailingExpr"/>.</summary>
+/// <summary>An expression as a statement, or as the body of a match arm; as the last statement of a block,
+/// its expression is <see cref="BlockSyntax.TrailingExpr"/>.</summary>
 public sealed class ExpressionStatementSyntax : StatementSyntax
 {
     internal ExpressionStatementSyntax(SyntaxNode node) : base(node) { }
@@ -53,8 +51,7 @@ public sealed class ExpressionStatementSyntax : StatementSyntax
     public SyntaxView? Expression => ValueAt(0);
 }
 
-/// <summary><c>if (c) { … } else { … }</c> as a statement. The Ast record is
-/// <see cref="Ast.IfStatement"/>.</summary>
+/// <summary><c>if (c) { … } else { … }</c> as a statement.</summary>
 public sealed class IfStatementSyntax : StatementSyntax
 {
     internal IfStatementSyntax(SyntaxNode node) : base(node) { }
@@ -66,8 +63,7 @@ public sealed class IfStatementSyntax : StatementSyntax
     /// <summary>The block after <c>else</c>, or null; null also for <c>else if</c>.</summary>
     public BlockSyntax? ElseBlock => ElseClause?.ChildNode(SyntaxKind.Block) is { } block ? (BlockSyntax?)Of(block) : null;
 
-    /// <summary>The <c>if</c> after <c>else</c>, or null. The Ast wraps it in a made-up
-    /// <see cref="Block"/> with <see cref="Block.IsElseIf"/>.</summary>
+    /// <summary>The <c>if</c> after <c>else</c>, or null.</summary>
     public IfStatementSyntax? ElseIf => ElseClause?.ChildNode(SyntaxKind.IfStatement) is { } inner ? (IfStatementSyntax?)Of(inner) : null;
 
     public bool IsElseIf => ElseIf is not null;
@@ -75,7 +71,7 @@ public sealed class IfStatementSyntax : StatementSyntax
     private SyntaxNode? ElseClause => Child(SyntaxKind.ElseClause);
 }
 
-/// <summary><c>{ statements }</c>. The Ast record is <see cref="Ast.Block"/>.</summary>
+/// <summary><c>{ statements }</c>.</summary>
 public sealed class BlockSyntax : SyntaxView
 {
     private IReadOnlyList<SyntaxView>? _writtenStatements;

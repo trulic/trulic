@@ -1,5 +1,7 @@
-using Trulic.Compiler.Ast;
+using System;
+using System.Linq;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -8,36 +10,40 @@ public static class Rounding
     public static bool IsWholeNumberBase(string? baseType) =>
         baseType is "Integer";
 
-    public static Trulic.Runtime.Rational? IncrementOf(RoundedExpr rounded) =>
-        rounded.Increment is LiteralExpr literal ? Trulic.Runtime.Rational.ParseExact(literal.RawValue) : null;
+    public static Trulic.Runtime.Rational? IncrementOf(RoundedExpressionSyntax rounded) =>
+        rounded.Increment is LiteralExpressionSyntax { RawValue: { } raw }
+            ? Trulic.Runtime.Rational.ParseExact(raw)
+            : null;
 
-    public static bool YieldsWholeNumber(RoundedExpr rounded, bool wholeOperand) =>
+    public static bool YieldsWholeNumber(RoundedExpressionSyntax rounded, bool wholeOperand) =>
         rounded.Increment is null
             ? rounded.DecimalPlaces == 0
             : wholeOperand && IncrementOf(rounded) is { } increment && increment.Denominator.IsOne;
 
-    public static bool? ResultIsWhole(RoundedExpr rounded, Func<AstNode, string?> baseOf)
+    public static bool? ResultIsWhole(RoundedExpressionSyntax rounded, Func<SyntaxView, string?> baseOf)
     {
         if (rounded.Increment is null)
             return rounded.DecimalPlaces == 0;
         if (!YieldsWholeNumber(rounded, wholeOperand: true))
             return false;
-        return IsWholeNumber(rounded.Operand, baseOf);
+        return rounded.Operand is { } operand ? IsWholeNumber(operand, baseOf) : null;
     }
 
-    public static bool? IsWholeNumber(AstNode node, Func<AstNode, string?> baseOf) => node switch
+    public static bool? IsWholeNumber(SyntaxView node, Func<SyntaxView, string?> baseOf) => node switch
     {
-        ExprStatement statement => IsWholeNumber(statement.Expression, baseOf),
-        IfExpr or MatchExpr or TableExpr or Block => Binding.ResultFlow.Leaves(node)
-            .Select(leaf => IsWholeNumber(leaf, baseOf))
-            .Aggregate((bool?)true, Both),
-        LiteralExpr { Kind: LiteralKind.Integer } => true,
-        LiteralExpr { Kind: LiteralKind.Decimal } => false,
-        BinaryExpr { Operator: "/" } => false,
-        BinaryExpr { Operator: "+" or "-" or "*" } binary =>
-            Both(IsWholeNumber(binary.Left, baseOf), IsWholeNumber(binary.Right, baseOf)),
-        UnaryExpr { Operator: "-" } negation => IsWholeNumber(negation.Operand, baseOf),
-        RoundedExpr rounded => ResultIsWhole(rounded, baseOf),
+        ParenthesizedExpressionSyntax { Expression: { } inner } => IsWholeNumber(inner, baseOf),
+        ExpressionStatementSyntax { Expression: { } expr } => IsWholeNumber(expr, baseOf),
+        IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax =>
+            Binding.ResultFlow.Leaves(node)
+                .Select(leaf => IsWholeNumber(leaf, baseOf))
+                .Aggregate((bool?)true, Both),
+        LiteralExpressionSyntax { LiteralKind: LiteralKind.Integer } => true,
+        LiteralExpressionSyntax { LiteralKind: LiteralKind.Decimal } => false,
+        BinaryExpressionSyntax { Operator: "/" } => false,
+        BinaryExpressionSyntax { Operator: "+" or "-" or "*", Left: { } left, Right: { } right } =>
+            Both(IsWholeNumber(left, baseOf), IsWholeNumber(right, baseOf)),
+        UnaryExpressionSyntax { Operator: "-", Operand: { } operand } => IsWholeNumber(operand, baseOf),
+        RoundedExpressionSyntax rounded => ResultIsWhole(rounded, baseOf),
         _ => baseOf(node) is { } baseType ? IsWholeNumberBase(baseType) : null,
     };
 
@@ -46,8 +52,8 @@ public static class Rounding
         : left is null || right is null ? null
         : true;
 
-    public static string Suffix(RoundedExpr rounded) =>
-        rounded.Increment is LiteralExpr literal
-            ? $"rounded {rounded.RoundingMode} by {literal.RawValue}"
+    public static string Suffix(RoundedExpressionSyntax rounded) =>
+        rounded.Increment is LiteralExpressionSyntax { RawValue: { } raw }
+            ? $"rounded {rounded.RoundingMode} by {raw}"
             : $"rounded {rounded.RoundingMode} to {rounded.DecimalPlaces}";
 }

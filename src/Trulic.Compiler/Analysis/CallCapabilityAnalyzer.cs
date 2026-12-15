@@ -2,10 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -287,7 +288,7 @@ public static class CallCapabilityAnalyzer
     }
 
     private static CalleeCapabilities? CalleeOf(BoundCall call, ModuleAnalysis analysis) =>
-        call.Syntax is CallExpr written ? analysis.CalleeOf(written) : null;
+        !call.Synthesized && SyntaxView.Of(call.Syntax) is CallExpressionSyntax written ? analysis.CalleeOf(written) : null;
 
     private static bool IsFunctionCall(BoundCall call, ModuleAnalysis analysis) =>
         CalleeOf(call, analysis) is not null;

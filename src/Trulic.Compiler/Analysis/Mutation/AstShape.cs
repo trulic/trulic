@@ -5,10 +5,12 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis.Mutation;
 
@@ -20,12 +22,33 @@ internal static class AstShape
     /// <summary>Null when <paramref name="expected"/> and <paramref name="actual"/> have one structure, else where they
     /// first differ. Places (<see cref="SourceLocation"/>, <see cref="NameSpan"/>) compare as no difference, also
     /// where one side has none. A list compares by its items, as two parses can build one list as two collection
-    /// types. Whether a block reads as <c>else if</c> is how it is written, so it is not compared: a guard deletion
-    /// writes the emptied block of an <c>else if</c> as <c>else { }</c>.</summary>
+    /// types.</summary>
     public static string? Difference(object? expected, object? actual, string path = "node")
     {
         if (expected is BoundNode expectedBound && actual is BoundNode actualBound)
             return BoundDifference(expectedBound, actualBound, path);
+        if (expected is ModuleDecl expectedMod && actual is ModuleDecl actualMod)
+        {
+            if (!string.Equals(expectedMod.Name, actualMod.Name, StringComparison.Ordinal))
+                return $"{path}.Name: {actualMod.Name}, expected {expectedMod.Name}";
+            if (expectedMod.IsExtern != actualMod.IsExtern)
+                return $"{path}.IsExtern: {actualMod.IsExtern}, expected {expectedMod.IsExtern}";
+            if (StringListDifference(expectedMod.ImplPaths, actualMod.ImplPaths, $"{path}.ImplPaths") is { } implDiff)
+                return implDiff;
+            return SyntaxDifference(expectedMod.SyntaxTree?.Root, actualMod.SyntaxTree?.Root, path);
+        }
+        if (expected is SyntaxView expectedView && actual is SyntaxView actualView)
+            return SyntaxDifference(expectedView.Node, actualView.Node, path);
+        if (expected is SyntaxNode expectedNode && actual is SyntaxNode actualNode)
+            return SyntaxDifference(expectedNode, actualNode, path);
+        if (expected is SyntaxToken expectedToken && actual is SyntaxToken actualToken)
+        {
+            if (expectedToken.Kind != actualToken.Kind)
+                return $"{path}: {actualToken.Kind}, expected {expectedToken.Kind}";
+            return string.Equals(expectedToken.Value, actualToken.Value, StringComparison.Ordinal)
+                ? null
+                : $"{path}: {actualToken.Value}, expected {expectedToken.Value}";
+        }
         if (expected is SourceLocation or NameSpan || actual is SourceLocation or NameSpan)
             return null;
         if (expected is null || actual is null)
@@ -48,9 +71,7 @@ internal static class AstShape
             return Equals(expected, actual) ? null : $"{path}: {actual}, expected {expected}";
         foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
         {
-            if (property.GetIndexParameters().Length > 0 || property.Name == "EqualityContract"
-                || expected is Block && property.Name == nameof(Block.IsElseIf)
-                || expected is ModuleDecl && property.Name == nameof(ModuleDecl.SyntaxTree))
+            if (property.GetIndexParameters().Length > 0 || property.Name == "EqualityContract")
                 continue;
             if (Difference(property.GetValue(expected), property.GetValue(actual), $"{path}.{property.Name}") is { } difference)
                 return difference;
@@ -58,10 +79,102 @@ internal static class AstShape
         return null;
     }
 
+    /// <summary>Null when <paramref name="expected"/> and <paramref name="actual"/> have one CST structure, ignoring
+    /// trivia, layout, parentheses around a value or pattern, and trailing commas.</summary>
+    public static string? SyntaxDifference(SyntaxNode? expected, SyntaxNode? actual, string path = "node")
+    {
+        expected = UnwrapParens(expected);
+        actual = UnwrapParens(actual);
+        if (expected is null || actual is null)
+            return expected is null && actual is null ? null : $"{path}: {Describe(actual)}, expected {Describe(expected)}";
+        if (expected.Kind != actual.Kind)
+            return $"{path}: {Describe(actual)}, expected {Describe(expected)}";
+
+        var left = SignificantChildren(expected);
+        var right = SignificantChildren(actual);
+        if (left.Count != right.Count)
+            return $"{path}: {right.Count} children, expected {left.Count}";
+        for (var i = 0; i < left.Count; i++)
+        {
+            switch (left[i], right[i])
+            {
+                case (SyntaxNode ln, SyntaxNode rn):
+                    if (SyntaxDifference(ln, rn, $"{path}.{ln.Kind}[{i}]") is { } nodeDiff)
+                        return nodeDiff;
+                    break;
+                case (SyntaxToken lt, SyntaxToken rt):
+                    if (lt.Kind != rt.Kind)
+                        return $"{path}[{i}]: {rt.Kind}, expected {lt.Kind}";
+                    if (!string.Equals(lt.Value, rt.Value, StringComparison.Ordinal))
+                        return $"{path}[{i}]: {rt.Value}, expected {lt.Value}";
+                    break;
+                default:
+                    return $"{path}[{i}]: {Describe(right[i])}, expected {Describe(left[i])}";
+            }
+        }
+        return null;
+    }
+
+    private static SyntaxNode? UnwrapParens(SyntaxNode? node)
+    {
+        while (node is { Kind: SyntaxKind.ParenthesizedExpression or SyntaxKind.ParenthesizedPattern })
+        {
+            SyntaxNode? inner = null;
+            var count = 0;
+            var children = node.ChildrenArray;
+            for (var i = 0; i < children.Length; i++)
+            {
+                if (children[i] is SyntaxNode child)
+                {
+                    inner = child;
+                    count++;
+                }
+            }
+            if (count != 1 || inner is null)
+                break;
+            node = inner;
+        }
+        return node;
+    }
+
+    private static List<SyntaxElement> SignificantChildren(SyntaxNode node)
+    {
+        var children = node.ChildrenArray;
+        var result = new List<SyntaxElement>(children.Length);
+        for (var i = 0; i < children.Length; i++)
+        {
+            if (children[i] is SyntaxToken token)
+            {
+                if (token.Kind is TokenKind.Newline or TokenKind.Eof)
+                    continue;
+                if (token.Kind == TokenKind.Comma && IsTrailingComma(children, i))
+                    continue;
+            }
+            result.Add(children[i]);
+        }
+        return result;
+    }
+
+    private static bool IsTrailingComma(SyntaxElement[] children, int commaIndex)
+    {
+        for (var j = commaIndex + 1; j < children.Length; j++)
+        {
+            if (children[j] is SyntaxNode)
+                return false;
+            if (children[j] is SyntaxToken next)
+            {
+                if (next.Kind is TokenKind.Newline or TokenKind.DocComment)
+                    continue;
+                return next.Kind is TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace;
+            }
+        }
+        return false;
+    }
+
     /// <summary>Null when <paramref name="expected"/> and <paramref name="actual"/> have one HIR structure, else where
     /// they first differ. Semantic wrappers (<see cref="BoundConversion"/>, <see cref="BoundLanding"/>,
     /// <see cref="BoundPresentRead"/>), types, symbols and places are ignored so a typed <see cref="BoundNode"/>
-    /// compares cleanly against an untyped <see cref="UnboundHir"/> binding of the edited source.</summary>
+    /// compares cleanly against an untyped HIR binding of the edited source.</summary>
     public static string? BoundDifference(BoundNode? expected, BoundNode? actual, string path = "node")
     {
         if (expected is BoundExpr expectedExpr) expected = HirBinder.Unwrap(expectedExpr);
@@ -71,7 +184,7 @@ internal static class AstShape
             return expected is null && actual is null ? null : $"{path}: {Describe(actual)}, expected {Describe(expected)}";
 
         // Normalize a dotted receiver call that HirBinder split into BoundMemberAccess back to its written path so it
-        // matches UnboundHir's BoundPath; a synthesized BoundMemberAccess keeps its member-access shape.
+        // matches an untyped BoundPath; a synthesized BoundMemberAccess keeps its member-access shape.
         var expectedPath = DottedPathOf(expected);
         var actualPath = DottedPathOf(actual);
         if (expectedPath is not null || actualPath is not null)
@@ -93,7 +206,7 @@ internal static class AstShape
                 : $"{path}.Name: {actualRef.Name}, expected {expectedRef.Name}";
         }
 
-        // Normalize enum patterns (BoundEnumPattern in typed HIR vs BoundVariantPattern in UnboundHir).
+        // Normalize enum patterns (BoundEnumPattern in typed HIR vs BoundVariantPattern in untyped HIR).
         if (IsCasePattern(expected) && IsCasePattern(actual))
             return CasePatternDifference(expected, actual, path);
 
@@ -269,6 +382,9 @@ internal static class AstShape
 
             case (BoundTypeRef l, BoundTypeRef r):
                 return string.Equals(l.Spelling, r.Spelling, StringComparison.Ordinal)
+                    || (l.Synthesized && r.Synthesized
+                        && (l.Spelling.EndsWith("." + r.Spelling, StringComparison.Ordinal)
+                            || r.Spelling.EndsWith("." + l.Spelling, StringComparison.Ordinal)))
                     ? null
                     : $"{path}.Spelling: {r.Spelling}, expected {l.Spelling}";
 
@@ -377,14 +493,14 @@ internal static class AstShape
         return null;
     }
 
-    /// <summary>Formats a <see cref="BoundNode"/> as the expression formatter spells it, handling both written nodes
-    /// and synthesized replacements built by mutation operators without constructing Ast nodes.</summary>
+    /// <summary>Formats a <see cref="BoundNode"/> as the canonical CST printer spells it, handling both written nodes
+    /// and synthesized replacements built by mutation operators.</summary>
     public static string Format(BoundNode node)
     {
         if (node is BoundExpr expr)
             node = HirBinder.Unwrap(expr);
         if (!node.Synthesized)
-            return TrulicExpressionFormatter.Format(node.Syntax);
+            return SyntaxSpelling.Spell(node.Syntax);
         return node switch
         {
             BoundLiteral literal => literal.Kind switch
@@ -520,7 +636,9 @@ internal static class AstShape
     {
         null => "none",
         BoundNode node => $"{node.FormName} `{TryFormat(node)}`",
-        AstNode node => $"{node.GetType().Name} `{TryFormat(node)}`",
+        SyntaxNode node => $"{node.Kind} `{TryFormat(node)}`",
+        SyntaxView view => $"{view.Kind} `{TryFormat(view.Node)}`",
+        SyntaxToken token => $"{token.Kind} `{token.Value}`",
         _ => value.GetType().Name,
     };
 
@@ -538,13 +656,13 @@ internal static class AstShape
         }
     }
 
-    private static string TryFormat(AstNode node)
+    private static string TryFormat(SyntaxNode node)
     {
         try
         {
-            return TrulicExpressionFormatter.Format(node);
+            return SyntaxSpelling.Spell(node);
         }
-#pragma warning disable CA1031 // A node the expression formatter does not spell is described by its kind alone.
+#pragma warning disable CA1031 // A node the printer does not spell is described by its kind alone.
         catch (Exception)
 #pragma warning restore CA1031
         {

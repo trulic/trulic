@@ -243,11 +243,7 @@ public class ConvertToPreconditionCodeActionTests
         var uniqueState = workspace.PreconditionsOf(uniqueUri)!.Value;
         Assert.Equal(unique, uniqueState.Source);
         var rewrite = Assert.Single(uniqueState.Rewrites);
-        var condition = Assert.IsType<Trulic.Compiler.Ast.BinaryExpr>(rewrite.NewCheck.Condition);
-        Assert.Equal("n", Assert.IsType<Trulic.Compiler.Ast.IdentifierExpr>(condition.Left).Name);
-        Assert.Equal("!=", condition.Operator);
-        Assert.Equal("2", Assert.IsType<Trulic.Compiler.Ast.LiteralExpr>(condition.Right).RawValue);
-        Assert.Equal(["E", "Bad"], Assert.IsType<Trulic.Compiler.Ast.QualifiedIdentifierExpr>(rewrite.NewCheck.RejectsExpr).Parts);
+        Assert.Equal("n != 2 rejects E.Bad", rewrite.CheckText);
     }
 
     [Fact]

@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification.Internal;
 
 namespace Trulic.Verification.Mutation;
@@ -135,9 +136,10 @@ internal sealed record MutationScope(
         var byName = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = 0; i < modules.Count; i++)
             byName.TryAdd(modules[i].Name, i);
-        IEnumerable<int> ImportsOf(int index) => modules[index].Imports
-            .Select(import => byName.TryGetValue(import.ModulePath, out var target) ? target : -1)
-            .Where(target => target >= 0);
+        IEnumerable<int> ImportsOf(int index) =>
+            (modules[index].SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax ? syntax.Imports : [])
+                .Select(import => import.ModulePath is { } path && byName.TryGetValue(path, out var target) ? target : -1)
+                .Where(target => target >= 0);
 
         var affected = new HashSet<int> { moduleIndex };
         bool added;

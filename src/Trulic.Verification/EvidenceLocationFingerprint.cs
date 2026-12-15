@@ -1,8 +1,9 @@
 using System.Text;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Verification;
 
@@ -18,7 +19,8 @@ internal static class EvidenceLocationFingerprint
         {
             text.Append(module.Name).Append('{');
             var spans = new SortedSet<(int Line, int Column, int EndLine, int EndColumn)>();
-            Add(module.Syntax.Location, null, spans);
+            if (module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
+                Add(syntax.Location, null, spans);
             foreach (var import in module.Imports)
                 Collect(import, spans);
             foreach (var declaration in module.Declarations)

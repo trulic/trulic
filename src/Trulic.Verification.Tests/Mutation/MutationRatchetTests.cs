@@ -30,10 +30,7 @@ public sealed class MutationRatchetTests
     public void VisibilityToggle_InvalidatesMeasurementsWithoutChangingExecutableHash(bool baseline)
     {
         var publicModule = TrulicParser.Parse("module Probe.Visibility pure Same(n: Integer): Integer verify \"one\" { (1) == 1 } { return n; }");
-        var privateModule = publicModule with
-        {
-            Declarations = [((FunctionDecl)publicModule.Declarations.Single()) with { Visibility = Visibility.Private }],
-        };
+        var privateModule = TrulicParser.Parse("module Probe.Visibility private pure Same(n: Integer): Integer verify \"one\" { (1) == 1 } { return n; }");
         Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([publicModule]).Diagnostics);
         Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([privateModule]).Diagnostics);
         const string target = "Probe.Visibility.Same";

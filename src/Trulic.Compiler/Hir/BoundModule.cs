@@ -4,9 +4,11 @@ using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Hir;
 
@@ -14,8 +16,8 @@ namespace Trulic.Compiler.Hir;
 /// analysed with.</summary>
 internal sealed partial class BoundModule
 {
-    private readonly Dictionary<AstNode, BoundNode> _bySyntax;
-    private readonly Dictionary<AstNode, BoundExpr> _slotted;
+    private readonly Dictionary<SyntaxNode, BoundNode> _bySyntax;
+    private readonly Dictionary<SyntaxNode, BoundExpr> _slotted;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ModuleDecl, BoundModule> _foreign =
         new(ModuleIdentity.Instance);
     private readonly IReadOnlyDictionary<SourceLocation, BoundExpr> _rootValues;
@@ -31,8 +33,8 @@ internal sealed partial class BoundModule
         Func<ImmutableArray<Diagnostic>> diagnostics,
         ImmutableArray<BoundType> referencedTypes,
         ModuleAnalysis analysis,
-        Dictionary<AstNode, BoundNode> bySyntax,
-        Dictionary<AstNode, BoundExpr> slotted,
+        Dictionary<SyntaxNode, BoundNode> bySyntax,
+        Dictionary<SyntaxNode, BoundExpr> slotted,
         IReadOnlyDictionary<SourceLocation, BoundExpr> rootValues)
     {
         Syntax = syntax;
@@ -51,6 +53,8 @@ internal sealed partial class BoundModule
     }
 
     public ModuleDecl Syntax { get; }
+
+    public SyntaxTree? SyntaxTree => Syntax.SyntaxTree;
 
     /// <summary>What the binder's typing pass decided at each node of this module.</summary>
     internal BoundFacts Facts { get; }
@@ -79,10 +83,14 @@ internal sealed partial class BoundModule
     public ModuleAnalysis Analysis { get; }
 
     /// <summary>The spelled error type of a value rejection payload, such as a field holding an error value.</summary>
-    public string? ValueErrorSpelling(AstNode payload) => TransitionRejections.ValueErrorSpelling(payload, Analysis);
+    public string? ValueErrorSpelling(SyntaxNode payload) =>
+        Expression(payload) is { } bound ? ValueErrorSpelling(bound) : null;
 
-    /// <summary>As <see cref="ValueErrorSpelling(AstNode)"/>, for a bound payload.</summary>
-    public string? ValueErrorSpelling(BoundExpr payload) => ValueErrorSpelling(payload.Syntax);
+    /// <summary>As <see cref="ValueErrorSpelling(SyntaxNode)"/>, for a syntax view.</summary>
+    public string? ValueErrorSpelling(SyntaxView payload) => ValueErrorSpelling(payload.Node);
+
+    /// <summary>As <see cref="ValueErrorSpelling(SyntaxNode)"/>, for a bound payload.</summary>
+    public string? ValueErrorSpelling(BoundExpr payload) => TransitionRejections.ValueErrorSpelling(payload, Analysis);
 
     public IEnumerable<T> DeclarationsOf<T>() where T : BoundDecl => Declarations.OfType<T>();
 
@@ -96,15 +104,32 @@ internal sealed partial class BoundModule
         if (!ExternContracts.HasUnexpectedVariant(Name, error.Name, _injectedErrors)
             || error.Variants.Any(variant => string.Equals(variant.Name, "Unexpected", StringComparison.Ordinal)))
             return error.Variants;
-        var unexpected = ExternContracts.BuildUnexpectedVariant();
+        var zero = new SourceLocation(0, 0);
+        var stringType = Analysis.BindTypeNamed("String")
+            ?? BoundType.Made("String", new BoundTypeIdentity.BuiltIn("String"), [], zero);
+        BoundField Field(string fieldName) => new(
+            Synthesis.NoSyntax,
+            fieldName,
+            new BoundTypeRef(Synthesis.NoSyntax, stringType) { Synthesized = true, SynthesizedAt = zero },
+            [],
+            null,
+            null)
+        {
+            Synthesized = true,
+            SynthesizedAt = zero,
+        };
         return
         [
             .. error.Variants,
             new BoundVariant(
-                unexpected, unexpected.Name,
-                [.. unexpected.Fields.Select(field => new BoundField(
-                    field, field.Name, new BoundTypeRef(field.Type, Analysis.BindType(field.Type)), [], null, null))],
-                null),
+                Synthesis.NoSyntax,
+                "Unexpected",
+                [Field("Extern"), Field("ExceptionType"), Field("Detail")],
+                null)
+            {
+                Synthesized = true,
+                SynthesizedAt = zero,
+            },
         ];
     }
 
@@ -114,13 +139,13 @@ internal sealed partial class BoundModule
 
     /// <summary>The type declaration <paramref name="declaration"/> of this module, as the analysis summarizes it.</summary>
     public BoundTypeDeclaration TypeDeclarationOf(BoundUnionDecl declaration) =>
-        new(Syntax, declaration.Syntax, declaration.TypeParameters.Length);
+        new(Syntax, (DeclarationSyntax)SyntaxView.Of(declaration.Syntax)!, declaration.TypeParameters.Length);
 
     /// <summary>What a row of <paramref name="function"/> checks: what it answers on success, so an extern that answers
     /// <c>Result&lt;T, E&gt;</c> is checked as a <c>T</c>.</summary>
     public BoundType? SuccessTypeOf(BoundFunctionDecl function) =>
         function.WritesResult
-            ? Analysis.BindTypeIn(ExternContracts.GetSuccessType(function.Written), Name)
+            ? function.SuccessType.BindIn(Analysis, Name)
             : function.ReturnType.Type;
 
     /// <summary>The union and the case a construction whose type is written as <c>Union.Case { … }</c> names, or null
@@ -130,14 +155,14 @@ internal sealed partial class BoundModule
     /// fills.</remarks>
     public (BoundType Owner, string Case)? WrittenCase(BoundTypeRef type, BoundType? slot)
     {
-        if (type.Syntax is not TypeRef written)
+        if (type.WrittenSyntax is not { Name: { } writtenName } written)
             return null;
-        var dot = written.Name.LastIndexOf('.');
-        var caseName = dot < 0 ? written.Name : written.Name.Substring(dot + 1);
+        var dot = writtenName.LastIndexOf('.');
+        var caseName = dot < 0 ? writtenName : writtenName.Substring(dot + 1);
         BoundType? union = null;
         if (dot > 0)
         {
-            var owner = written.Name.Substring(0, dot);
+            var owner = writtenName.Substring(0, dot);
             if (owner.EndsWith(".Variants", StringComparison.Ordinal))
                 owner = owner.Substring(0, owner.Length - ".Variants".Length);
             union = Analysis.BindType(owner, written.TypeArgs, written.Location);
@@ -155,26 +180,40 @@ internal sealed partial class BoundModule
     /// <summary>The arms of <paramref name="match"/> a value can reach, by their written index; null for a match the
     /// binder made up.</summary>
     public ISet<int>? LiveArmIndices(BoundMatch match) =>
-        match.Syntax is MatchExpr written ? new HashSet<int>(LiveArms(written).Select(arm => arm.Index)) : null;
+        !match.Synthesized && SyntaxView.Of(match.Syntax) is MatchExpressionSyntax written
+            ? new HashSet<int>(LiveArms(written).Select(arm => arm.Index))
+            : null;
 
     /// <summary>The rows of <paramref name="table"/> a value can reach, by their written index; null for a table the
     /// binder made up.</summary>
     public ISet<int>? LiveRowIndices(BoundTable table) =>
-        table.Syntax is TableExpr written ? new HashSet<int>(MatchArmSubsumption.LiveRows(written, Analysis).Select(row => row.Index)) : null;
+        !table.Synthesized && SyntaxView.Of(table.Syntax) is TableExpressionSyntax written
+            ? new HashSet<int>(MatchArmSubsumption.LiveRows(written, Analysis).Select(row => row.Index))
+            : null;
 
     /// <summary>The node bound for <paramref name="syntax"/>, before any conversion to its slot.</summary>
-    public BoundNode? Node(AstNode syntax) => _bySyntax.TryGetValue(syntax, out var node) ? node : null;
+    public BoundNode? Node(SyntaxNode syntax) => _bySyntax.TryGetValue(syntax, out var node) ? node : null;
 
-    public BoundExpr? Expression(AstNode syntax) => Node(syntax) as BoundExpr;
+    public BoundNode? Node(SyntaxView syntax) => Node(syntax.Node);
+
+    public BoundExpr? Expression(SyntaxNode syntax) => Node(syntax) as BoundExpr;
+
+    public BoundExpr? Expression(SyntaxView syntax) => Expression(syntax.Node);
 
     /// <summary>The value bound for <paramref name="syntax"/> as it fills its slot: under the read of an option a
     /// presence test narrows, the conversion and the landings the slot gives it.</summary>
-    public BoundExpr? Slotted(AstNode syntax) =>
+    public BoundExpr? Slotted(SyntaxNode syntax) =>
         _slotted.TryGetValue(syntax, out var wrapped) ? wrapped : Expression(syntax);
+
+    public BoundExpr? Slotted(SyntaxView syntax) => Slotted(syntax.Node);
+
+    public BoundExpr? SlottedExpr(SyntaxNode syntax) => Slotted(syntax);
+
+    public BoundExpr? SlottedExpr(SyntaxView syntax) => Slotted(syntax.Node);
 
     /// <summary>Whether <paramref name="syntax"/> reads the value an option holds, because a presence test narrows the
     /// option there (a <see cref="BoundPresentRead"/>).</summary>
-    public bool ReadsPresentValue(AstNode syntax)
+    public bool ReadsPresentValue(SyntaxNode syntax)
     {
         for (var at = Slotted(syntax); at is not null;)
         {
@@ -195,8 +234,10 @@ internal sealed partial class BoundModule
         return false;
     }
 
+    public bool ReadsPresentValue(SyntaxView syntax) => ReadsPresentValue(syntax.Node);
+
     /// <summary>The implicit conversion <paramref name="syntax"/> takes to fill its slot, or null when it takes none.</summary>
-    public BoundConversionKind? ConversionAt(AstNode syntax)
+    public BoundConversionKind? ConversionAt(SyntaxNode syntax)
     {
         for (var at = Slotted(syntax); at is not null;)
         {
@@ -214,49 +255,51 @@ internal sealed partial class BoundModule
         return null;
     }
 
+    public BoundConversionKind? ConversionAt(SyntaxView syntax) => ConversionAt(syntax.Node);
+
     /// <summary>The name of the function the row's subject <c>it</c> calls at <paramref name="subject"/> when the typing
     /// reads that call by the function's name (see <see cref="ModuleAnalysis.ReadsShadowedSubjectsByName"/>) and a
     /// member, binder or parameter in scope shadows the name; null otherwise.</summary>
-    public string? SubjectReadByName(ItExpr subject) => Analysis.Facts.SubjectReadByName(subject)?.Name;
+    public string? SubjectReadByName(ItExpressionSyntax subject) => Analysis.Facts.SubjectReadByName(subject)?.Name;
 
     /// <summary>The rejection handling of a <c>match</c> over a call that rejects, or null when its arms take values.</summary>
-    public RejectionHandling? HandlingOf(MatchExpr match) => (Node(match) as BoundMatch)?.Handled;
+    public RejectionHandling? HandlingOf(MatchExpressionSyntax match) => (Node(match) as BoundMatch)?.Handled;
 
     /// <summary>The function a receiver call such as <c>n.Double()</c> names, with the arguments it passes in the
     /// function's parameter order, the receiver first; null when <paramref name="call"/> is not a receiver call of a
     /// declared function.</summary>
-    public (BoundDeclarationSymbol Function, IReadOnlyList<AstNode> Arguments)? ReceiverFunctionCall(CallExpr call) =>
+    public (BoundDeclarationSymbol Function, IReadOnlyList<SyntaxNode> Arguments)? ReceiverFunctionCall(CallExpressionSyntax call) =>
         Node(call) is BoundCall { Receiver: { } receiver, Target: BoundDeclarationSymbol function } bound
             ? (function, [receiver.Syntax, .. bound.Arguments.Select(argument => argument.Syntax)])
             : null;
 
     /// <summary>The arms of <paramref name="match"/> a value can reach, each with its written index.</summary>
-    public IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
+    public IReadOnlyList<(MatchArmSyntax Arm, int Index)> LiveArms(MatchExpressionSyntax match) =>
         MatchArmSubsumption.LiveArms(match, Analysis);
 
     /// <summary>Whether the unguarded arms of <paramref name="match"/> take every value of its subject, given the cases
     /// of the union it meets.</summary>
     public bool ClosedByUnguardedArms(
-        MatchExpr match, IReadOnlyCollection<string>? subjectVariants, CoverageDomain? subjectDomain = null)
-    {
-        return MatchArmSubsumption.ClosedByUnguardedArms(
+        MatchExpressionSyntax match, IReadOnlyCollection<string>? subjectVariants, CoverageDomain? subjectDomain = null) =>
+        MatchArmSubsumption.ClosedByUnguardedArms(
             match, subjectVariants, subjectIsBoolean: false,
             subjectDomain: subjectDomain ?? MatchArmSubsumption.DecisionOf(match, Analysis).Coverage, analysis: Analysis);
-    }
 
     /// <summary>Whether the guards of <paramref name="match"/> decide which arm its subject takes.</summary>
-    public bool GuardCoverOwns(MatchExpr match, GuardCoverSubject subject) =>
+    public bool GuardCoverOwns(MatchExpressionSyntax match, GuardCoverSubject subject) =>
         MatchArmSubsumption.GuardCoverOwns(match, subject, Analysis);
 
     /// <summary>The names other than the subject the guards of <paramref name="match"/> read at <paramref name="site"/>.</summary>
     public IReadOnlyList<string> GuardCoverOtherNames(
-        MatchExpr match, GuardCoverSubject subject, BoundSite site) =>
+        MatchExpressionSyntax match, GuardCoverSubject subject, BoundSite site) =>
         MatchArmSubsumption.GuardCoverOtherNames(match, subject, site, Analysis);
 
     /// <summary>The typed IR of the module that declares <paramref name="syntax"/>: this module, or the module of
     /// another type whose check a value of this module enters.</summary>
-    public BoundModule Owning(AstNode syntax) =>
+    public BoundModule Owning(SyntaxNode syntax) =>
         Analysis.ForeignCheckOwner(syntax) is { } owner ? Declaring(owner) : this;
+
+    public BoundModule Owning(SyntaxView syntax) => Owning(syntax.Node);
 
     /// <summary>The typed IR of <paramref name="module"/>, one of the modules this one was analysed with, read as
     /// <paramref name="module"/> stands.</summary>
@@ -268,49 +311,61 @@ internal sealed partial class BoundModule
     /// <summary>The nodes of <paramref name="root"/> that <paramref name="select"/> picks, each with what the walk to
     /// it establishes: the names in scope with their types, the conditions that hold on the path, and the values of
     /// the <c>let</c>s and binders above it.</summary>
-    public IReadOnlyList<BoundSite> SitesIn(CodeRoot root, Func<AstNode, bool> select) =>
+    public IReadOnlyList<BoundSite> SitesIn(CodeRoot root, Func<SyntaxView, bool> select) =>
         HirReader.After.Collect(root, Analysis, select);
 
     /// <summary>The names <paramref name="root"/> binds below itself: its <c>let</c>s, lambda parameters and pattern
     /// binders.</summary>
-    public ISet<string> BindersUnder(AstNode root, IReadOnlyDictionary<string, string> scope) =>
+    public ISet<string> BindersUnder(SyntaxView root, IReadOnlyDictionary<string, string> scope) =>
         HirReader.After.BindersUnder(root, scope, Analysis);
+
+    public ISet<string> BindersUnder(SyntaxNode root, IReadOnlyDictionary<string, string> scope) =>
+        SyntaxView.Of(root) is { } view ? BindersUnder(view, scope) : new HashSet<string>(StringComparer.Ordinal);
 
     /// <summary>A decision-table column <paramref name="input"/> read at a site with <paramref name="scope"/>: the type
     /// name it is declared with, and the column as written for a label. A <c>self.</c> field read names the field.</summary>
-    public (string? TypeName, string Label) TableColumn(AstNode input, IReadOnlyDictionary<string, string> scope)
+    public (string? TypeName, string Label) TableColumn(SyntaxView input, IReadOnlyDictionary<string, string> scope)
     {
         var node = HirReader.After.PeelValueAccess(input, scope, Analysis);
         return (HirReader.After.TypeNameOf(node, scope, Analysis), HirReader.DescribeInput(node));
     }
 
-    public BoundPattern? Pattern(AstNode syntax) => Node(syntax) as BoundPattern;
+    public (string? TypeName, string Label) TableColumn(SyntaxNode input, IReadOnlyDictionary<string, string> scope) =>
+        SyntaxView.Of(input) is { } view ? TableColumn(view, scope) : (null, "");
 
-    public BoundVerifyRow? Row(VerifyAssertion syntax) => Node(syntax) as BoundVerifyRow;
+    public BoundPattern? Pattern(SyntaxNode syntax) => Node(syntax) as BoundPattern;
 
-    public BoundType? TypeOf(AstNode syntax) => TypeOf(Node(syntax));
+    public BoundPattern? Pattern(SyntaxView syntax) => Pattern(syntax.Node);
+
+    public BoundVerifyRow? Row(VerifyRowSyntax syntax) => Node(syntax) as BoundVerifyRow;
+
+    public BoundType? TypeOf(SyntaxNode syntax) => TypeOf(Node(syntax));
+
+    public BoundType? TypeOf(SyntaxView syntax) => TypeOf(syntax.Node);
 
     /// <summary>The type of the value the first <paramref name="parts"/> parts of the dotted name
     /// <paramref name="path"/> name, such as the record <c>order</c> names in <c>order.Total</c>. The head is the name
     /// in scope at the path, so two names at one place keep their own types.</summary>
-    public BoundType? PathPrefixTypeOf(QualifiedIdentifierExpr path, int parts) =>
+    public BoundType? PathPrefixTypeOf(QualifiedNameExpressionSyntax path, int parts) =>
         (parts == 1 && ScopeAt(path) is { } scope ? NamedType(scope, path.Parts[0]) : null)
         ?? Facts.PathPrefixTypeOf(path.Location, parts);
 
     /// <summary>The type of the value the first <paramref name="parts"/> parts of <paramref name="path"/> name, as
-    /// <see cref="PathPrefixTypeOf(QualifiedIdentifierExpr, int)"/> reads its dotted name.</summary>
+    /// <see cref="PathPrefixTypeOf(QualifiedNameExpressionSyntax, int)"/> reads its dotted name.</summary>
     public BoundType? PathPrefixTypeOf(BoundPath path, int parts) =>
-        path.Syntax is QualifiedIdentifierExpr written ? PathPrefixTypeOf(written, parts) : null;
+        !path.Synthesized && SyntaxView.Of(path.Syntax) is QualifiedNameExpressionSyntax written
+            ? PathPrefixTypeOf(written, parts)
+            : null;
 
     /// <summary>The value the first parts of <paramref name="path"/> name when its head names no value, as
-    /// <see cref="PathValueRootOf(QualifiedIdentifierExpr)"/> reads its dotted name.</summary>
+    /// <see cref="PathValueRootOf(QualifiedNameExpressionSyntax)"/> reads its dotted name.</summary>
     public (int Parts, BoundSymbol Symbol, BoundType Type)? PathValueRootOf(BoundPath path) =>
         HirBinder.ValueRootOf(path.Parts, path.Location, Facts, Analysis);
 
     /// <summary>The value the first parts of <paramref name="path"/> name when its head names no value, such as the
     /// case <c>Code.Low</c> in <c>Code.Low.Message</c> or the built-in value <c>Zone.Utc</c> in
     /// <c>Zone.Utc.Text.Length</c>; null when no prefix names one.</summary>
-    public (int Parts, BoundSymbol Symbol, BoundType Type)? PathValueRootOf(QualifiedIdentifierExpr path) =>
+    public (int Parts, BoundSymbol Symbol, BoundType Type)? PathValueRootOf(QualifiedNameExpressionSyntax path) =>
         HirBinder.ValueRootOf(path, Facts, Analysis);
 
     private BoundType? NamedType(BoundScope scope, string name) =>
@@ -328,10 +383,12 @@ internal sealed partial class BoundModule
         _ => null,
     };
 
-    public BoundSymbol? SymbolOf(AstNode syntax) => SymbolOf(Node(syntax));
+    public BoundSymbol? SymbolOf(SyntaxNode syntax) => SymbolOf(Node(syntax));
+
+    public BoundSymbol? SymbolOf(SyntaxView syntax) => SymbolOf(syntax.Node);
 
     /// <summary>The type a <c>forall</c> binder ranges over: the type written for it, or the one its uses give it.</summary>
-    public ScopeType? RangeOf(ForallBinding binding) =>
+    public ScopeType? RangeOf(ForallBindingSyntax binding) =>
         binding.Type is { } written ? ScopeType.Of(written)
         : TypeOf(binding) is { } used ? ScopeType.Of(used)
         : null;
@@ -350,7 +407,7 @@ internal sealed partial class BoundModule
     };
 
     /// <summary>What the head of a dotted name resolves to.</summary>
-    public BoundSymbol? PathHeadOf(QualifiedIdentifierExpr syntax) => PathHeadOf(Node(syntax));
+    public BoundSymbol? PathHeadOf(QualifiedNameExpressionSyntax syntax) => PathHeadOf(Node(syntax));
 
     private static BoundSymbol? PathHeadOf(BoundNode? node) => node switch
     {
@@ -363,8 +420,16 @@ internal sealed partial class BoundModule
 
     /// <summary>The case a bare name such as <c>Active</c>, <c>Rejected(reason)</c> or <c>Rect { … }</c> spells at
     /// <paramref name="value"/>, with the union that declares it, or null when the name spells no case there.</summary>
-    public BareVariantValue? BareVariantOf(AstNode value) =>
-        _bareVariants.Value.TryGetValue(TypeChecker.BareVariantNameLocation(value), out var bare) ? bare : null;
+    public BareVariantValue? BareVariantOf(SyntaxNode value) =>
+        _bareVariants.Value.TryGetValue(
+            SyntaxView.Of(value) is CallExpressionSyntax { Target: { } target }
+                ? target.Location
+                : SyntaxView.Of(value)?.Location ?? value.Location,
+            out var bare)
+            ? bare
+            : null;
+
+    public BareVariantValue? BareVariantOf(SyntaxView value) => BareVariantOf(value.Node);
 
     /// <summary>The value a top-level root of the module holds at <paramref name="location"/>: a verify row input, an
     /// example value, a tag argument, or another root that <see cref="Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator"/> enumerates.</summary>
@@ -387,7 +452,9 @@ internal sealed partial class BoundModule
 
     /// <summary>The names in scope at <paramref name="syntax"/>, with their written and bound types, or null when the
     /// node is in no code root.</summary>
-    public BoundScope? ScopeAt(AstNode syntax) => _scopes.Value.At(syntax);
+    public BoundScope? ScopeAt(SyntaxNode syntax) => _scopes.Value.At(syntax);
+
+    public BoundScope? ScopeAt(SyntaxView syntax) => _scopes.Value.At(syntax);
 
     /// <summary>The temporal member call named <paramref name="name"/> whose name ends at <paramref name="end"/>, with
     /// what its rejection rule says about it; null when there is none.</summary>
@@ -396,14 +463,14 @@ internal sealed partial class BoundModule
         foreach (var pair in TemporalRejectionSites.Collect(Syntax, Analysis).Decisions)
         {
             var member = pair.Value.Member;
-            if (member.Name == name && pair.Key.Target.End is { } at && at.Line == end.Line && at.Column == end.Column)
+            if (member.Name == name && pair.Key.Target?.End is { } at && at.Line == end.Line && at.Column == end.Column)
                 return (member, TemporalRejectionSites.Explain(pair.Key, member, Analysis));
         }
         return null;
     }
 
-    /// <summary>The type <see cref="ModuleAnalysis.BindType(TypeRef)"/> binds the written type <paramref name="type"/> to.</summary>
-    public BoundType? BindWritten(BoundTypeRef type) => Analysis.BindType(type.Written);
+    /// <summary>The type <see cref="BoundTypeRef.Bind(ModuleAnalysis)"/> binds the written type <paramref name="type"/> to.</summary>
+    public BoundType? BindWritten(BoundTypeRef type) => type.Bind(Analysis);
 
     /// <summary>The scope at <paramref name="node"/>, as the typing walk last saw it.</summary>
     public BoundScope? ScopeAt(BoundNode node) => ScopeAt(node.Syntax);
@@ -424,11 +491,11 @@ internal sealed partial class BoundModule
 /// <summary>The names in scope at a node: <see cref="Types"/> as written, <see cref="BoundTypes"/> as bound, and the
 /// <see cref="Binders"/> a parameter, <c>let</c>, lambda or pattern introduces.</summary>
 internal sealed record BoundScope(
-    IReadOnlyDictionary<string, TypeRef> Types,
+    IReadOnlyDictionary<string, WrittenType> Types,
     IReadOnlyDictionary<string, BoundType> BoundTypes,
     ISet<string> Binders)
 {
-    /// <summary>Each name of <see cref="Types"/> with its type as the formatter spells it, in the same order.</summary>
+    /// <summary>Each name of <see cref="Types"/> with its type as the canonical printer spells it, in the same order.</summary>
     public IEnumerable<KeyValuePair<string, string>> TypeSpellings =>
         Types.Select(pair => new KeyValuePair<string, string>(pair.Key, pair.Value.Format()));
 }

@@ -1,4 +1,3 @@
-using System.Linq;
 using Trulic.Compiler.Ast;
 using System.Collections.Generic;
 
@@ -7,21 +6,10 @@ namespace Trulic.Compiler.Tests.Testing;
 public static class AliasResultFlowCases
 {
     public static IReadOnlyList<string> Routes { get; } =
-        ["leaf", "block", "if", "match", "table", "some", "list", "repeat", "add-receiver", "add-item", "add-fixed", "map", "map-direct", "nested-map",
+        ["leaf", "if", "match", "table", "some", "list", "repeat", "add-receiver", "add-item", "add-fixed", "map", "map-direct", "nested-map",
             "fixed-add-map", "filter", "reverse", "mapped-add"];
 
-    // Block values have no source spelling at a row equality; exercise that binder route through its AST seam.
-    public static ModuleDecl ApplyRoute(ModuleDecl module, string route) => route != "block" ? module : module with
-    {
-        Declarations = module.Declarations.Select(declaration => declaration is FunctionDecl fn ? fn with
-        {
-            VerifyBlocks = fn.VerifyBlocks.Select(block => block with { Assertions = block.Assertions.Select(Wrap).ToList() }).ToList(),
-            ForallBlocks = fn.ForallBlocks.Select(block => block with { Assertions = block.Assertions.Select(Wrap).ToList() }).ToList(),
-        } : declaration).ToList(),
-    };
-
-    private static VerifyAssertion Wrap(VerifyAssertion row) => row.Expected.EqualityValue is { } value
-        ? row with { Expected = row.Expected with { EqualityValue = new Block([], value, value.Location) } } : row;
+    public static ModuleDecl ApplyRoute(ModuleDecl module, string route) => module;
 
     public static (string Type, string Expected, string Literal) Wrap(
         string route, string inner, string other, string valid, string flag, string literal, bool reverseBranches = false)

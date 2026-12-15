@@ -9,6 +9,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Xunit;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -80,7 +81,7 @@ public class RejectingCallHandlingFormE2ETests
         var library = TrulicParser.Parse(LibrarySource);
         return VariantDomains.DomainOf(
                    library.Name,
-                   library.Declarations.OfType<ErrorDecl>().Single(),
+                   library.Declarations.OfType<ErrorDeclarationSyntax>().Single(),
                    VariantDomains.InjectionScope.Build([library]))
                ?? throw new InvalidOperationException("the library declares its error union");
     }

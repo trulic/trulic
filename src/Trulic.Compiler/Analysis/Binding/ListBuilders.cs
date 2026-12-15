@@ -1,30 +1,30 @@
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
 internal static class ListBuilders
 {
-    public static bool IsRepeat(AstNode node) =>
-        node is CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] }, Arguments.Count: 2 };
+    public static bool IsRepeat(SyntaxView node) =>
+        node is CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts: ["List", "Repeat"] }, Arguments.Count: 2 };
 
-    public static (AstNode Receiver, AstNode Item)? AddedTo(AstNode node) =>
-        node is CallExpr
+    public static (SyntaxView Receiver, SyntaxView Item)? AddedTo(SyntaxView node) =>
+        node is CallExpressionSyntax
         {
-            Target: MemberAccessExpr { Object: var receiver, MemberName: "add" },
+            Target: MemberAccessExpressionSyntax { Object: { } receiver, MemberName: "add" },
             Arguments: [var item],
         }
         && Leaves(receiver).Any()
             ? (receiver, item)
             : null;
 
-    public static bool Builds(AstNode node) => node is ListExpr || IsRepeat(node) || AddedTo(node) is not null;
+    public static bool Builds(SyntaxView node) => node is ListExpressionSyntax || IsRepeat(node) || AddedTo(node) is not null;
 
-    public static IEnumerable<AstNode> Leaves(AstNode value) =>
+    public static IEnumerable<SyntaxView> Leaves(SyntaxView value) =>
         ResultFlow.Leaves(value).Where(Builds);
 
-    public static bool AlwaysEmpty(AstNode value) =>
+    public static bool AlwaysEmpty(SyntaxView value) =>
         ResultFlow.Leaves(value).ToList() is { Count: > 0 } leaves
-        && leaves.All(leaf => leaf is ListExpr { Elements.Count: 0 });
+        && leaves.All(leaf => leaf is ListExpressionSyntax { Elements.Count: 0 });
 }

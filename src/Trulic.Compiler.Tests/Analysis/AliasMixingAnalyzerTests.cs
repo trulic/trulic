@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -97,10 +98,10 @@ public class AliasMixingAnalyzerTests
         var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([c, b, a]).Diagnostics);
         Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
-        var function = Assert.Single(a.Declarations.OfType<FunctionDecl>());
+        var function = Assert.Single(a.Declarations.OfType<FunctionDeclarationSyntax>());
         var location = body
             ? Assert.Single(HirReader.After.Collect(Assert.Single(CodeRootEnumerator.Enumerate(a, [c, b, a])),
-                ModuleAnalysis.Build(a, [c, b, a]), n => n is BinaryExpr)).Node.Location
+                ModuleAnalysis.Build(a, [c, b, a]), n => n is BinaryExpressionSyntax)).Node.Location
             : function.VerifyBlocks[0].Assertions[0].Location;
         Assert.Equal(location, diagnostic.Location);
         Assert.Equal($"operator `==` mixes distinct constrained aliases `Mine` and `{(direct ? "OrderId" : "C.OrderId")}` \u2014 sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create", diagnostic.Message);
@@ -170,7 +171,7 @@ public class AliasMixingAnalyzerTests
         Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal("operator `==` mixes distinct constrained aliases `UserId` and `OrderId` \u2014 sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create", diagnostic.Message);
-        var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Same");
+        var function = module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "Same");
         Assert.Equal(function.VerifyBlocks[0].Assertions[0].Location, diagnostic.Location);
     }
 
@@ -262,13 +263,13 @@ public class AliasMixingAnalyzerTests
         var analysis = ModuleAnalysis.Build(a, modules);
         var root = Assert.Single(CodeRootEnumerator.Enumerate(a, modules));
         var sites = HirReader.After.Collect(root, analysis,
-            n => n is MemberAccessExpr);
+            n => n is MemberAccessExpressionSyntax);
         foreach (var site in sites)
         {
             var bound = analysis.Facts.TypeOf(site.Node);
             Assert.NotNull(bound);
             while (bound.TypeArguments.Count > 0) bound = bound.TypeArguments[carrier == "MapKey" ? 0 : bound.TypeArguments.Count - 1];
-            var member = (MemberAccessExpr)site.Node;
+            var member = (MemberAccessExpressionSyntax)site.Node;
             Assert.Equal(new BoundTypeIdentity.Declared("C", member.MemberName == "Order" ? other : "UserId"), bound.Identity);
         }
         Assert.Equal(carrier == "call" ? 1 : 2, sites.Count);
@@ -282,7 +283,7 @@ public class AliasMixingAnalyzerTests
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         var siteNode = carrier == "call" ? sites[0].Node
             : Assert.Single(HirReader.After.Collect(root, analysis,
-                n => n is BinaryExpr)).Node;
+                n => n is BinaryExpressionSyntax)).Node;
         Assert.Equal(siteNode.Location, diagnostic.Location);
         var userName = direct ? "UserId" : "C.UserId";
         var orderName = direct ? "OrderId" : "C.OrderId";
@@ -829,8 +830,8 @@ public class AliasMixingAnalyzerTests
         var result = SemanticAnalyzer.Analyze(new[] { modB, modA, consumer });
 
         var analysis = ModuleAnalysis.Build(consumer, [modB, modA, consumer]);
-        var function = Assert.Single(consumer.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>());
-        var parameter = analysis.BindType(function.Params[0].Type)!;
+        var function = Assert.Single(consumer.Declarations.OfType<FunctionDeclarationSyntax>());
+        var parameter = analysis.BindType(function.Params[0].Type!)!;
         Assert.Equal("Integer", analysis.ResolveBaseType(parameter)!.Base.Name.Head);
         var nominal = Assert.Single(result.Diagnostics, d => d.Code == DiagnosticCodes.AliasBaseComparison);
         Assert.Equal(DiagnosticSeverity.Error, nominal.Severity);

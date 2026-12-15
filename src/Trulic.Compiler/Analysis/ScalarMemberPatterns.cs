@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -50,21 +51,97 @@ public static class ScalarMemberPatterns
     internal static BoundType? MemberTypeOf(
         BoundType scalar, string member, SourceLocation location, ModuleAnalysis analysis)
     {
-        const string receiver = "__scalar";
-        var access = new MemberAccessExpr(new IdentifierExpr(receiver, location), member, location);
-        return HirReader.After.Read(
-            access,
-            new Dictionary<string, string>(StringComparer.Ordinal) { [receiver] = scalar.Name.Head },
-            new Dictionary<string, TypeRef>(StringComparer.Ordinal),
-            new Dictionary<string, BoundType>(StringComparer.Ordinal) { [receiver] = scalar },
-            analysis);
+        var resolvedBase = analysis.ResolveBaseType(scalar);
+        var baseType = resolvedBase?.Base;
+        if (string.Equals(member, "Length", StringComparison.Ordinal)
+            && baseType is { Identity: BoundTypeIdentity.BuiltIn { Name: "String" or "Bytes" or "List" or "Map" } })
+        {
+            return analysis.BuiltInType("Integer", location);
+        }
+
+        if (analysis.MemberTypeOf(scalar, member) is { } ownedField)
+            return analysis.Relocate(ownedField, location);
+
+        if (string.Equals(member, "Value", StringComparison.Ordinal)
+            && resolvedBase is { AliasHops: > 0 }
+            && resolvedBase.AliasPath.Count >= 2)
+        {
+            return analysis.Relocate(resolvedBase.AliasPath[1], location);
+        }
+
+        var signature = IntrinsicCallSignatures.Named(member)
+            .FirstOrDefault(candidate => candidate.Arity == 0 && candidate.AllowsProperty);
+        if (signature is not null
+            && IntrinsicCallSignatures.ResultOf(
+                signature,
+                IntrinsicCallSignatures.ResolveReceiver(signature, scalar, analysis),
+                location,
+                analysis) is { } intrinsicResult)
+        {
+            return intrinsicResult;
+        }
+
+        if (baseType is { Identity: BoundTypeIdentity.BuiltIn { Name: var baseName } } builtIn
+            && analysis.DeclarationOf(builtIn) is null)
+        {
+            if (TemporalMembers.Of(baseName, member) is { Arity: 0 } temporal)
+                return analysis.BuiltInType(temporal.Result, location);
+
+            if (string.Equals(baseName, IntrinsicReceivers.Bytes, StringComparison.Ordinal)
+                && BytesMembers.Of(member) is { Arity: 0 }
+                && BytesMembers.ResultTypeOf(member, location, analysis) is { } bytesResult)
+            {
+                return bytesResult;
+            }
+        }
+
+        if (IntrinsicCallSignatures.CollectionOperation(member) is { AllowsProperty: true } contract
+            && IntrinsicCallSignatures.Accepts(contract, 0)
+            && IntrinsicCallSignatures.ResolveCollectionReceiver(contract, scalar, analysis) is { } collection)
+        {
+            var collectionResult = contract.ResultKind switch
+            {
+                CollectionResultKind.Receiver => analysis.Relocate(collection.Base, location),
+                CollectionResultKind.Walk => IntrinsicCallSignatures.WalkResult(collection, location, analysis),
+                CollectionResultKind.StringList => analysis.BuiltInType("List", [analysis.BuiltInType("String", location)], location),
+                CollectionResultKind.MapKeys when collection.MapKey is { } key => analysis.BuiltInType("List", [key], location),
+                CollectionResultKind.MapValues when collection.MapValue is { } value => analysis.BuiltInType("List", [value], location),
+                CollectionResultKind.ReduceElement when collection.Element is { } element => analysis.Relocate(element, location),
+                CollectionResultKind.Boolean => analysis.BuiltInType("Boolean", location),
+                CollectionResultKind.Integer => analysis.BuiltInType("Integer", location),
+                CollectionResultKind.ElementOption when collection.Element is { } element => analysis.BuiltInType("Option", [element], location),
+                _ => null,
+            };
+            if (collectionResult is not null)
+                return collectionResult;
+        }
+
+        if (string.Equals(member, "Text", StringComparison.Ordinal))
+            return analysis.BuiltInType("String", location);
+
+        return null;
     }
 
-    internal static bool MatchesEveryValue(AstNode pattern, BoundFacts typed) =>
-        typed.ScalarPatternOf(pattern) is not null
-        && ((ConstructExpr)pattern).Assignments.All(assignment =>
-            assignment is FieldAssignment { Value: IdentifierExpr id }
-            && (id.Name == "_" || HirReader.IsValueName(id.Name)));
+    internal static bool MatchesEveryValue(SyntaxView pattern, BoundFacts typed)
+    {
+        if (typed.ScalarPatternOf(pattern) is null)
+            return false;
+        var fields = pattern switch
+        {
+            RecordPatternSyntax rec => rec.Fields,
+            ConstructExpressionSyntax ctor => ctor.Assignments,
+            BoundCasePatternSyntax { Fields: { } boundFields } => boundFields,
+            _ => null,
+        };
+        return fields is not null
+            && fields.All(assignment =>
+                !assignment.IsMapEntry
+                && (SyntaxPatternHelpers.IsWildcard(assignment.Value)
+                    || SyntaxPatternHelpers.IsBinder(assignment.Value)));
+    }
+
+    internal static bool MatchesEveryValue(SyntaxNode pattern, BoundFacts typed) =>
+        SyntaxView.Of(pattern) is { } view && MatchesEveryValue(view, typed);
 
     internal static string Refusal(string scalar, string member) =>
         TakesArguments(scalar, member)

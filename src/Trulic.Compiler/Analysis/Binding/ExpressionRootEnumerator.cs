@@ -3,14 +3,16 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
 internal readonly record struct ExpressionRoot(
-    AstNode Node,
+    SyntaxView Node,
     IReadOnlyDictionary<string, string> Scope,
-    IReadOnlyDictionary<string, TypeRef>? Types = null,
-    TypeRef? PredicateSubject = null)
+    IReadOnlyDictionary<string, WrittenType>? Types = null,
+    WrittenType? PredicateSubject = null)
 {
     public bool Expectation { get; init; }
 
@@ -23,7 +25,7 @@ internal readonly record struct ExpressionRoot(
     public bool SecondaryOverload { get; init; }
 }
 
-[System.Flags]
+[Flags]
 internal enum RootFilter
 {
     None = 0,
@@ -42,11 +44,13 @@ internal static class ExpressionRootEnumerator
         ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null, TransitionFold? fold = null) =>
         Roots(module, RootFilter.None, modules, fold);
 
-    internal static IEnumerable<AstNode> WrittenNodes(ModuleDecl module)
+    internal static IEnumerable<SyntaxView> WrittenNodes(ModuleDecl module)
     {
         foreach (var root in Enumerate(module))
             yield return root.Node;
-        foreach (var declaration in module.Declarations)
+        if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+            yield break;
+        foreach (var declaration in syntax.Declarations)
             if (TransitionOwnership.BlockOf(declaration) is { } block)
                 foreach (var entry in block.Entries)
                     if (entry.Clauses is { } clauses)
@@ -54,27 +58,28 @@ internal static class ExpressionRootEnumerator
                             yield return node;
     }
 
-    internal static IEnumerable<AstNode> ArrowNodes(TransitionArrow arrow)
+    internal static IEnumerable<SyntaxView> ArrowNodes(TransitionArrowSyntax arrow)
     {
         if (arrow.Guard is { } guard) yield return guard;
         if (arrow.TargetVariant is { } target) yield return target;
         foreach (var check in arrow.Checks)
         {
-            yield return check.Condition;
-            yield return check.RejectsExpr;
+            if (check.Condition is { } condition) yield return condition;
+            if (check.RejectsExpr is { } rejectsExpr) yield return rejectsExpr;
         }
         foreach (var update in arrow.WithUpdates)
-            yield return update.Value;
+            if (update.Value is { } value)
+                yield return value;
     }
 
     public static IEnumerable<ExpressionRoot> EmittedRoots(
         ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null, TransitionFold? fold = null) =>
         Roots(module, RootFilter.Emitted, modules, fold);
 
-    internal static IEnumerable<ExpressionRoot> EmittedSpecificationRoots(AstNode decl) =>
+    internal static IEnumerable<ExpressionRoot> EmittedSpecificationRoots(DeclarationSyntax decl) =>
         SpecificationRoots(decl, RootFilter.Emitted);
 
-    internal static IEnumerable<ExpressionRoot> ExampleValueRoots(AstNode decl) => ExampleRoots(decl);
+    internal static IEnumerable<ExpressionRoot> ExampleValueRoots(DeclarationSyntax decl) => ExampleRoots(decl);
 
     private const int PerModule = 8;
 
@@ -154,22 +159,26 @@ internal static class ExpressionRootEnumerator
 
     public static IEnumerable<ExpressionRoot> ClaimValueRoots(ModuleDecl module)
     {
-        foreach (var decl in module.Declarations)
+        if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+            yield break;
+        foreach (var decl in syntax.Declarations)
             foreach (var root in ClaimRootsOf(decl, RootFilter.ValueReferencesOnly))
                 yield return root;
     }
 
     public static IEnumerable<ExpressionRoot> ClaimRoots(ModuleDecl module)
     {
-        foreach (var decl in module.Declarations)
+        if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+            yield break;
+        foreach (var decl in syntax.Declarations)
             foreach (var root in ClaimRootsOf(decl, RootFilter.None))
                 yield return root;
     }
 
     private static IEnumerable<ExpressionRoot> ClaimRootsOf(
-        AstNode decl, RootFilter filter, TransitionFold.Decoration? decoration = null)
+        DeclarationSyntax decl, RootFilter filter, TransitionFold.Decoration? decoration = null)
     {
-        if (decl is FunctionDecl fn)
+        if (decl is FunctionDeclarationSyntax fn)
         {
             foreach (var block in fn.ForallBlocks)
                 foreach (var root in QuantifiedRoots(block.Bindings, block.Where, block.Assertions, fn, filter))
@@ -179,9 +188,8 @@ internal static class ExpressionRootEnumerator
         if (decoration is { Refused: true }) yield break;
         var (transitions, host) = decl switch
         {
-            ShapeDecl s => (s.Transitions, TypeRef.Simple(s.Name, s.Location)),
-            EntityDecl e => (e.Transitions, TypeRef.Simple(e.Name, e.Location)),
-            UnionDecl u => (u.Transitions, TypeRef.Simple(u.Name, u.Location)),
+            RecordDeclarationSyntax r => (r.Transitions, r.Name is { } name ? WrittenType.Simple(name, r.Location) : null),
+            UnionDeclarationSyntax u => (u.Transitions, u.Name is { } name ? WrittenType.Simple(name, u.Location) : null),
             _ => (null, null),
         };
         if (transitions is null || host is null) yield break;
@@ -199,7 +207,9 @@ internal static class ExpressionRootEnumerator
     private static IEnumerable<ExpressionRoot> NonExecutableRoots(
         ModuleDecl module, RootFilter filter, TransitionFold? fold = null)
     {
-        foreach (var decl in module.Declarations)
+        if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+            yield break;
+        foreach (var decl in syntax.Declarations)
         {
             var decoration = fold?.Of(decl);
             foreach (var root in SpecificationRoots(decl, filter, decoration))
@@ -211,106 +221,100 @@ internal static class ExpressionRootEnumerator
         }
     }
 
-    public static IEnumerable<ExpressionRoot> RootsOf(VerifyAssertion assertion) => RootsOf(assertion, transitionRows: false);
+    public static IEnumerable<ExpressionRoot> RootsOf(VerifyRowSyntax assertion) => RootsOf(assertion, transitionRows: false);
 
-    public static IEnumerable<ExpressionRoot> RootsOf(VerifyAssertion assertion, bool transitionRows) =>
+    public static IEnumerable<ExpressionRoot> RootsOf(VerifyRowSyntax assertion, bool transitionRows) =>
         AssertionRoots(new[] { assertion }, EmptyScope, RootFilter.None, transitionRows);
 
     private static IEnumerable<ExpressionRoot> SpecificationRoots(
-        AstNode decl, RootFilter filter, TransitionFold.Decoration? decoration = null)
+        DeclarationSyntax decl, RootFilter filter, TransitionFold.Decoration? decoration = null)
     {
         switch (decl)
         {
-            case TypeAliasDecl alias:
+            case TypeAliasDeclarationSyntax alias:
+            {
+                var subject = alias.Name is { } aliasName ? WrittenType.Simple(aliasName, alias.Location) : null;
                 foreach (var block in alias.VerifyBlocks)
                     foreach (var root in AssertionRoots(
                         block.Assertions, EmptyScope, filter, transitionRows: false,
-                        predicateSubject: TypeRef.Simple(alias.Name, alias.Location)))
+                        predicateSubject: subject))
                         yield return root;
                 break;
+            }
 
-            case FunctionDecl fn:
+            case FunctionDeclarationSyntax fn:
+            {
+                var subject = SuccessTypeOf(fn);
                 foreach (var block in fn.VerifyBlocks)
                     foreach (var root in AssertionRoots(
                         block.Assertions, EmptyScope, filter, transitionRows: false,
-                        predicateSubject: ExternContracts.GetSuccessType(fn)))
+                        predicateSubject: subject))
                         yield return root;
                 if (!filter.HasFlag(RootFilter.Emitted))
                     foreach (var root in ClaimRootsOf(fn, filter))
                         yield return root;
                 break;
+            }
 
-            case ShapeDecl shape:
+            case RecordDeclarationSyntax record:
                 if (decoration is not { Refused: true })
                 {
-                    foreach (var root in TransitionVerifyRoots(
-                                 shape.Transitions, filter, TypeRef.Simple(shape.Name, shape.Location)))
+                    var subject = record.Name is { } recordName ? WrittenType.Simple(recordName, record.Location) : null;
+                    foreach (var root in TransitionVerifyRoots(record.Transitions, filter, subject))
                         yield return root;
                     if (!filter.HasFlag(RootFilter.Emitted))
-                        foreach (var root in ClaimRootsOf(shape, filter, decoration))
+                        foreach (var root in ClaimRootsOf(record, filter, decoration))
                             yield return root;
                 }
                 break;
 
-            case EntityDecl entity:
-                if (decoration is not { Refused: true })
-                {
-                    foreach (var root in TransitionVerifyRoots(
-                                 entity.Transitions, filter, TypeRef.Simple(entity.Name, entity.Location)))
-                        yield return root;
-                    if (!filter.HasFlag(RootFilter.Emitted))
-                        foreach (var root in ClaimRootsOf(entity, filter, decoration))
-                            yield return root;
-                }
-                break;
-
-            case UnionDecl union:
-                foreach (var root in TransitionVerifyRoots(
-                             union.Transitions, filter, TypeRef.Simple(union.Name, union.Location)))
+            case UnionDeclarationSyntax union:
+            {
+                var subject = union.Name is { } unionName ? WrittenType.Simple(unionName, union.Location) : null;
+                foreach (var root in TransitionVerifyRoots(union.Transitions, filter, subject))
                     yield return root;
                 if (!filter.HasFlag(RootFilter.Emitted))
                     foreach (var root in ClaimRootsOf(union, filter))
                         yield return root;
                 break;
+            }
         }
     }
 
-    private static IEnumerable<ExpressionRoot> ExampleRoots(AstNode decl)
+    private static WrittenType? SuccessTypeOf(FunctionDeclarationSyntax fn)
     {
-        var examples = decl switch
-        {
-            ShapeDecl shape => shape.Examples,
-            EntityDecl entity => entity.Examples,
-            _ => null,
-        };
-        if (examples is null) yield break;
-
-        foreach (var example in examples)
-            foreach (var assignment in example.Assignments)
-                yield return new ExpressionRoot(assignment.Value, EmptyScope);
+        if (fn.FunctionKind == FunctionKind.Extern
+            && fn.ReturnType is { Name: "Result", TypeArgs: { Count: 2 } args })
+            return WrittenType.Of(args[0]);
+        return fn.ReturnType is { } returnType ? WrittenType.Of(returnType) : null;
     }
 
-    private static IEnumerable<ExpressionRoot> TagArgumentRoots(AstNode decl, TransitionFold.Decoration? decoration = null)
+    private static IEnumerable<ExpressionRoot> ExampleRoots(DeclarationSyntax decl)
+    {
+        if (decl is not RecordDeclarationSyntax record)
+            yield break;
+
+        foreach (var example in record.Examples)
+            foreach (var assignment in example.Assignments)
+                if (assignment.Value is { } value)
+                    yield return new ExpressionRoot(value, EmptyScope);
+    }
+
+    private static IEnumerable<ExpressionRoot> TagArgumentRoots(DeclarationSyntax decl, TransitionFold.Decoration? decoration = null)
     {
         switch (decl)
         {
-            case ShapeDecl shape:
-                foreach (var root in FieldTagRoots(shape.Fields)) yield return root;
+            case RecordDeclarationSyntax record:
+                foreach (var root in FieldTagRoots(record.Fields)) yield return root;
                 if (decoration is not { Refused: true })
-                    foreach (var root in TransitionParamTagRoots(shape.Transitions)) yield return root;
+                    foreach (var root in TransitionParamTagRoots(record.Transitions)) yield return root;
                 break;
 
-            case EntityDecl entity:
-                foreach (var root in FieldTagRoots(entity.Fields)) yield return root;
-                if (decoration is not { Refused: true })
-                    foreach (var root in TransitionParamTagRoots(entity.Transitions)) yield return root;
-                break;
-
-            case UnionDecl union:
+            case UnionDeclarationSyntax union:
                 foreach (var root in TransitionParamTagRoots(union.Transitions)) yield return root;
                 break;
 
-            case FunctionDecl fn:
+            case FunctionDeclarationSyntax fn:
                 foreach (var param in fn.Params)
                     foreach (var root in TagRoots(param.Tags))
                         yield return root;
@@ -318,14 +322,14 @@ internal static class ExpressionRootEnumerator
         }
     }
 
-    private static IEnumerable<ExpressionRoot> FieldTagRoots(IReadOnlyList<FieldDecl> fields)
+    private static IEnumerable<ExpressionRoot> FieldTagRoots(IReadOnlyList<FieldDeclarationSyntax> fields)
     {
         foreach (var field in fields)
             foreach (var root in TagRoots(field.Tags))
                 yield return root;
     }
 
-    private static IEnumerable<ExpressionRoot> TransitionParamTagRoots(TransitionsBlock? transitions)
+    private static IEnumerable<ExpressionRoot> TransitionParamTagRoots(TransitionsBlockSyntax? transitions)
     {
         if (transitions is null) yield break;
         foreach (var entry in transitions.Entries)
@@ -335,21 +339,22 @@ internal static class ExpressionRootEnumerator
     }
 
     private static IEnumerable<ExpressionRoot> TagRoots(
-        IReadOnlyList<TagApplication> tags,
+        IReadOnlyList<TagApplicationSyntax> tags,
         IReadOnlyDictionary<string, string>? scope = null,
-        IReadOnlyDictionary<string, TypeRef>? types = null)
+        IReadOnlyDictionary<string, WrittenType>? types = null)
     {
         foreach (var tag in tags)
             foreach (var arg in tag.Args)
-                yield return new ExpressionRoot(arg.Value, scope ?? EmptyScope, types);
+                if (arg.Value is { } value)
+                    yield return new ExpressionRoot(value, scope ?? EmptyScope, types);
     }
 
     private static IEnumerable<ExpressionRoot> TransitionVerifyRoots(
-        TransitionsBlock? transitions, RootFilter filter, TypeRef predicateSubject)
+        TransitionsBlockSyntax? transitions, RootFilter filter, WrittenType? predicateSubject)
     {
         if (transitions is null) yield break;
-        Func<VerifyAssertion, AstNode, bool>? withheld = transitions.WholeRecord
-            ? (assertion, input) => ReferenceEquals(input, TransitionFacts.FromStateOf(assertion))
+        Func<VerifyRowSyntax, SyntaxView, bool>? withheld = transitions.WholeRecord
+            ? (assertion, input) => input.Equals(TransitionFacts.FromStateOf(assertion))
             : null;
         foreach (var block in transitions.VerifyBlocks)
             foreach (var root in AssertionRoots(
@@ -359,8 +364,8 @@ internal static class ExpressionRootEnumerator
     }
 
     private static IEnumerable<ExpressionRoot> QuantifiedRoots(
-        IReadOnlyList<ForallBinding> bindings, AstNode? where, IReadOnlyList<VerifyAssertion> assertions,
-        FunctionDecl owner, RootFilter filter)
+        IReadOnlyList<ForallBindingSyntax> bindings, SyntaxView? where, IReadOnlyList<VerifyRowSyntax> assertions,
+        FunctionDeclarationSyntax owner, RootFilter filter)
     {
         var (scope, types) = ClaimScope(bindings, owner);
 
@@ -368,57 +373,59 @@ internal static class ExpressionRootEnumerator
             yield return new ExpressionRoot(where, scope, types);
         foreach (var root in AssertionRoots(
                      assertions, scope, filter, transitionRows: false, types,
-                     predicateSubject: ExternContracts.GetSuccessType(owner)))
+                     predicateSubject: SuccessTypeOf(owner)))
             yield return root;
     }
 
-    internal static (Dictionary<string, string> Scope, Dictionary<string, TypeRef> Types) ClaimScope(
-        IReadOnlyList<ForallBinding> bindings, FunctionDecl owner)
+    internal static (Dictionary<string, string> Scope, Dictionary<string, WrittenType> Types) ClaimScope(
+        IReadOnlyList<ForallBindingSyntax> bindings, FunctionDeclarationSyntax owner)
     {
         var scope = new Dictionary<string, string>(StringComparer.Ordinal);
-        var types = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        var types = new Dictionary<string, WrittenType>(StringComparer.Ordinal);
         foreach (var binding in bindings)
         {
+            if (binding.Name is not { } bindingName) continue;
             var declaredType = ForallBindingTypes.BeforeTyping(binding, owner);
-            var declared = declaredType?.Name;
-            scope[binding.Name] = declared ?? "";
-            if (declaredType is not null) types[binding.Name] = declaredType;
-            else types.Remove(binding.Name);
+            var declared = declaredType?.Head;
+            scope[bindingName] = declared ?? "";
+            if (declaredType is not null) types[bindingName] = declaredType;
+            else types.Remove(bindingName);
         }
         return (scope, types);
     }
 
     internal static IEnumerable<ExpressionRoot> FunctionClaimValueRoots(
-        ForallBlock block, FunctionDecl owner) =>
+        ForallBlockSyntax block, FunctionDeclarationSyntax owner) =>
         QuantifiedRoots(block.Bindings, block.Where, block.Assertions, owner, RootFilter.ValueReferencesOnly);
 
     internal static IEnumerable<ExpressionRoot> TransitionClaimValueRoots(ModuleDecl module)
     {
-        foreach (var decl in module.Declarations)
+        if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+            yield break;
+        foreach (var decl in syntax.Declarations)
         {
-            if (decl is FunctionDecl) continue;
+            if (decl is FunctionDeclarationSyntax) continue;
             foreach (var root in ClaimRootsOf(decl, RootFilter.ValueReferencesOnly))
                 yield return root;
         }
     }
 
     private static IEnumerable<ExpressionRoot> AssertionRoots(
-        IReadOnlyList<VerifyAssertion> assertions, IReadOnlyDictionary<string, string> scope,
+        IReadOnlyList<VerifyRowSyntax> assertions, IReadOnlyDictionary<string, string> scope,
         RootFilter filter, bool transitionRows,
-        IReadOnlyDictionary<string, TypeRef>? types = null,
-        TypeRef? predicateSubject = null,
-        Func<VerifyAssertion, AstNode, bool>? withheld = null)
+        IReadOnlyDictionary<string, WrittenType>? types = null,
+        WrittenType? predicateSubject = null,
+        Func<VerifyRowSyntax, SyntaxView, bool>? withheld = null)
     {
         var valueReferencesOnly = filter.HasFlag(RootFilter.ValueReferencesOnly);
         foreach (var assertion in assertions)
         {
-            var synthesizedHead = transitionRows && valueReferencesOnly
-                ? assertion.TransitionHead()
-                : null;
-            var rejectsRow = assertion.Expected.RejectsValue is not null;
+            var head = transitionRows ? assertion.TransitionHead() : null;
+            var synthesizedHead = valueReferencesOnly ? head : null;
+            var rejectsRow = assertion.Expected?.RejectsValue is not null;
             foreach (var input in assertion.Inputs)
             {
-                if (synthesizedHead is not null && ReferenceEquals(input, synthesizedHead))
+                if (synthesizedHead is not null && input.Equals(synthesizedHead))
                 {
                     foreach (var argument in synthesizedHead.Arguments)
                         yield return new ExpressionRoot(argument, scope, types) { RejectsRowInput = rejectsRow };
@@ -429,11 +436,12 @@ internal static class ExpressionRootEnumerator
                 yield return new ExpressionRoot(input, scope, types)
                 {
                     RejectsRowInput = rejectsRow,
-                    PayloadOnly = transitionRows && ReferenceEquals(input, assertion.TransitionHead()),
+                    PayloadOnly = transitionRows && head is not null && input.Equals(head),
                 };
             }
 
-            var expected = assertion.Expected;
+            if (assertion.Expected is not { } expected)
+                continue;
             if (expected.EqualityValue is not null)
                 yield return new ExpressionRoot(expected.EqualityValue, scope, types) { Expectation = true };
             if (expected.RejectsValue is not null && !valueReferencesOnly)
@@ -445,9 +453,9 @@ internal static class ExpressionRootEnumerator
             {
                 foreach (var item in expected.PatternItems)
                 {
-                    if (item.Field is not null)
-                        yield return new ExpressionRoot(item.Field, scope, types) { Expectation = true };
-                    if (item.Predicate is not null)
+                    if (item.Value is not null)
+                        yield return new ExpressionRoot(item, scope, types) { Expectation = true };
+                    else if (item.Predicate is not null)
                         yield return new ExpressionRoot(item.Predicate, scope, types, predicateSubject) { Expectation = true };
                 }
             }

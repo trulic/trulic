@@ -1,6 +1,10 @@
-using Trulic.Compiler.Ast;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -17,13 +21,17 @@ internal static class ImportSuggestions
         ModuleDecl module, IEnumerable<ModuleDecl> system, string name, NameKind kind)
     {
         var modules = system.ToList();
+        var syntax = VariantDomains.TryModuleSyntax(module);
         var wholesale = new HashSet<string>(
-            module.Imports.Where(import => import.TypeList.Count == 0).Select(import => import.ModulePath),
+            (syntax?.Imports ?? [])
+                .Where(import => import.TypeList.Count == 0 && import.ModulePath is not null)
+                .Select(import => import.ModulePath!),
             StringComparer.Ordinal);
         var declaring = modules
             .Where(other => !string.Equals(other.Name, module.Name, StringComparison.Ordinal)
                 && !wholesale.Contains(other.Name)
-                && other.Declarations.Any(declaration => Declares(declaration, name, kind)))
+                && VariantDomains.TryModuleSyntax(other) is { } otherSyntax
+                && otherSyntax.Declarations.Any(declaration => Declares(declaration, name, kind)))
             .GroupBy(other => other.Name, StringComparer.Ordinal)
             .OrderBy(group => group.Key, StringComparer.Ordinal)
             .Select(group => (Name: group.Key, Cyclic: group.Any(other => Reaches(other, module.Name, modules))))
@@ -38,14 +46,20 @@ internal static class ImportSuggestions
         var seen = new HashSet<string>(StringComparer.Ordinal) { from.Name };
         var pending = new Stack<ModuleDecl>([from]);
         while (pending.Count > 0)
-            foreach (var import in pending.Pop().Imports)
+        {
+            if (VariantDomains.TryModuleSyntax(pending.Pop()) is not { } syntax)
+                continue;
+            foreach (var import in syntax.Imports)
             {
-                if (string.Equals(import.ModulePath, target, StringComparison.Ordinal))
+                if (import.ModulePath is not { } path)
+                    continue;
+                if (string.Equals(path, target, StringComparison.Ordinal))
                     return true;
-                if (seen.Add(import.ModulePath))
-                    foreach (var next in system.Where(m => string.Equals(m.Name, import.ModulePath, StringComparison.Ordinal)))
+                if (seen.Add(path))
+                    foreach (var next in system.Where(m => string.Equals(m.Name, path, StringComparison.Ordinal)))
                         pending.Push(next);
             }
+        }
         return false;
     }
 
@@ -89,53 +103,67 @@ internal static class ImportSuggestions
     }
 
     internal static string? UnimportedPatternHead(
-        QualifiedIdentifierExpr pattern, bool subjectKnown, bool namesAValue, ModuleAnalysis analysis)
+        QualifiedNameExpressionSyntax pattern, bool subjectKnown, bool namesAValue, ModuleAnalysis analysis) =>
+        UnimportedPatternHead(pattern.Parts, pattern.Location, subjectKnown, namesAValue, analysis);
+
+    internal static string? UnimportedPatternHead(
+        CasePatternSyntax pattern, bool subjectKnown, bool namesAValue, ModuleAnalysis analysis) =>
+        UnimportedPatternHead(pattern.Parts, pattern.Location, subjectKnown, namesAValue, analysis);
+
+    internal static string? UnimportedPatternHead(
+        IReadOnlyList<string> parts, SourceLocation location, bool subjectKnown, bool namesAValue, ModuleAnalysis analysis)
     {
-        var head = pattern.Parts[0];
+        if (parts.Count == 0)
+            return null;
+        var head = parts[0];
         var module = analysis.Module;
         if (subjectKnown || namesAValue || analysis.BindTypeName(head) is not null)
             return null;
-        var paths = module.Imports.Select(import => import.ModulePath).Append(module.Name).ToList();
-        if (module.Imports.Any(import => ImportBindings.QualifiersOf(import).Contains(head))
+        var imports = VariantDomains.TryModuleSyntax(module)?.Imports ?? [];
+        var paths = imports.Select(import => import.ModulePath).OfType<string>().Append(module.Name).ToList();
+        if (imports.Any(import => ImportBindings.QualifiersOf(import).Contains(head))
             || paths.Any(path => path == head || path.StartsWith(head + ".", StringComparison.Ordinal)))
             return null;
         if (analysis.BuiltOver.Where(other => paths.Contains(other.Name))
-            .SelectMany(other => other.Declarations).Any(declaration => declaration switch
+            .Select(VariantDomains.TryModuleSyntax)
+            .OfType<ModuleSyntax>()
+            .SelectMany(other => other.Declarations)
+            .Any(declaration => declaration switch
             {
-                FunctionDecl function => function.Name == head,
-                UnionDecl union => union.Variants.Any(variant => variant.Name == head),
-                EnumDecl en => en.Members.Any(member => member.Name == head),
-                ErrorDecl error => error.Variants.Any(variant => variant.Name == head),
+                FunctionDeclarationSyntax function => function.Name == head,
+                UnionDeclarationSyntax union => union.Variants.Any(variant => variant.Name == head),
+                EnumDeclarationSyntax en => en.Members.Any(member => member.Name == head),
+                ErrorDeclarationSyntax error => error.Variants.Any(variant => variant.Name == head),
                 _ => false,
             }))
             return null;
-        return Undefined(DiagnosticCodes.UndefinedSymbol, $"Qualified name '{string.Join(".", pattern.Parts)}'", head,
-            NameKind.Type, module, analysis.BuiltOver, pattern.Location)?.Message;
+        return Undefined(DiagnosticCodes.UndefinedSymbol, $"Qualified name '{string.Join(".", parts)}'", head,
+            NameKind.Type, module, analysis.BuiltOver, location)?.Message;
     }
 
     private static string AddHelp(ModuleDecl module, string declaring, string name)
     {
-        var listed = module.Imports.FirstOrDefault(import =>
+        var imports = VariantDomains.TryModuleSyntax(module)?.Imports ?? [];
+        var listed = imports.FirstOrDefault(import =>
             string.Equals(import.ModulePath, declaring, StringComparison.Ordinal) && import.TypeList.Count > 0);
         return listed is null
             ? $"add `import {declaring} {{ {name} }}`"
             : $"add `{name}` to `import {declaring}{(listed.Alias is { } alias ? $" as {alias}" : "")} {{ {string.Join(", ", listed.TypeList)} }}`";
     }
 
-    private static bool Declares(AstNode declaration, string name, NameKind kind) =>
-        VisibilityRules.IsImportable(declaration)
+    private static bool Declares(DeclarationSyntax declaration, string name, NameKind kind) =>
+        declaration.Visibility.IsImportable()
         && kind switch
         {
-            NameKind.Function => declaration is FunctionDecl function && function.Name == name,
+            NameKind.Function => declaration is FunctionDeclarationSyntax function && function.Name == name,
             _ => declaration switch
             {
-                ShapeDecl s => s.Name == name,
-                EntityDecl e => e.Name == name,
-                UnionDecl u => u.Name == name,
-                EnumDecl en => en.Name == name,
-                ErrorDecl er => er.Name == name,
-                TraitDecl t => t.Name == name,
-                TypeAliasDecl a => a.Name == name,
+                RecordDeclarationSyntax r => r.Name == name,
+                UnionDeclarationSyntax u => u.Name == name,
+                EnumDeclarationSyntax en => en.Name == name,
+                ErrorDeclarationSyntax er => er.Name == name,
+                TraitDeclarationSyntax t => t.Name == name,
+                TypeAliasDeclarationSyntax a => a.Name == name,
                 _ => false,
             },
         };

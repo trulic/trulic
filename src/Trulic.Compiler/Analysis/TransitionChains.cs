@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -12,16 +13,6 @@ internal static class TransitionChains
     internal const string Init = "init";
 
     internal const string Any = "_";
-
-    internal static IReadOnlyList<string> Sources(TransitionEntry entry)
-    {
-        var sources = new List<string>();
-        foreach (var arrow in entry.Arrows)
-            foreach (var source in SourcesOf(arrow))
-                if (!sources.Contains(source))
-                    sources.Add(source);
-        return sources;
-    }
 
     internal static IReadOnlyList<string> Sources(BoundTransitionEntry entry)
     {
@@ -33,7 +24,7 @@ internal static class TransitionChains
         return sources;
     }
 
-    internal static IReadOnlyList<string> Sources(Syntax.Views.TransitionSyntax entry)
+    internal static IReadOnlyList<string> Sources(TransitionSyntax entry)
     {
         var sources = new List<string>();
         foreach (var arrow in entry.Arrows)
@@ -43,9 +34,6 @@ internal static class TransitionChains
         return sources;
     }
 
-    internal static IEnumerable<string> SourcesOf(TransitionArrow arrow) =>
-        arrow.FromInit ? [Init] : arrow.FromAny ? [Any] : arrow.SourceVariants;
-
     internal static IEnumerable<string> SourcesOf(BoundTransitionArrow arrow)
     {
         if (arrow.FromInit) return [Init];
@@ -53,41 +41,28 @@ internal static class TransitionChains
         return arrow.Sources;
     }
 
-    internal static IEnumerable<string> SourcesOf(Syntax.Views.TransitionArrowSyntax arrow)
+    internal static IEnumerable<string> SourcesOf(TransitionArrowSyntax arrow)
     {
         if (arrow.FromInit) return [Init];
         if (arrow.FromAny) return [Any];
         return TransitionPatterns.SourceStates(arrow);
     }
 
-    internal static IReadOnlyList<TransitionArrow> Chain(TransitionEntry entry, string source) =>
-        entry.Arrows.Where(arrow => SourcesOf(arrow).Contains(source)).ToList();
-
     internal static IReadOnlyList<BoundTransitionArrow> Chain(BoundTransitionEntry entry, string source) =>
         entry.Arrows.Where(arrow => SourcesOf(arrow).Contains(source)).ToList();
 
-    internal static IReadOnlyList<Syntax.Views.TransitionArrowSyntax> Chain(Syntax.Views.TransitionSyntax entry, string source) =>
+    internal static IReadOnlyList<TransitionArrowSyntax> Chain(TransitionSyntax entry, string source) =>
         entry.Arrows.Where(arrow => SourcesOf(arrow).Contains(source)).ToList();
-
-    internal static IReadOnlyList<string> OpenSources(TransitionEntry entry) =>
-        Sources(entry)
-            .Where(source => Chain(entry, source).All(arrow => arrow.Guard is not null))
-            .ToList();
 
     internal static IReadOnlyList<string> OpenSources(BoundTransitionEntry entry) =>
         Sources(entry)
             .Where(source => Chain(entry, source).All(arrow => arrow.Guard is not null))
             .ToList();
 
-    internal static IReadOnlyList<string> OpenSources(Syntax.Views.TransitionSyntax entry) =>
+    internal static IReadOnlyList<string> OpenSources(TransitionSyntax entry) =>
         Sources(entry)
             .Where(source => Chain(entry, source).All(arrow => arrow.Guard is not null))
             .ToList();
-
-    internal static string OverloadName(TransitionsBlock block, TransitionEntry entry) =>
-        block.Entries.Count(e => e.Name == entry.Name) > 1
-            ? $"{entry.Name}_{block.Entries.ToList().IndexOf(entry)}"
-            : entry.Name;
 
     internal static string OverloadName(BoundTransitions block, BoundTransitionEntry entry)
     {
@@ -105,7 +80,7 @@ internal static class TransitionChains
         return $"{entry.Name}_{index}";
     }
 
-    internal static string OverloadName(Syntax.Views.TransitionsBlockSyntax block, Syntax.Views.TransitionSyntax entry)
+    internal static string OverloadName(TransitionsBlockSyntax block, TransitionSyntax entry)
     {
         var name = entry.Name ?? "";
         if (block.Entries.Count(e => e.Name == entry.Name) <= 1)
@@ -122,29 +97,23 @@ internal static class TransitionChains
         return $"{name}_{index}";
     }
 
-    internal static string ChainOwner(string owner, TransitionsBlock block, TransitionEntry entry) =>
-        owner + "." + OverloadName(block, entry);
-
     internal static string ChainOwner(string owner, BoundTransitions block, BoundTransitionEntry entry) =>
         owner + "." + OverloadName(block, entry);
 
-    internal static string ChainOwner(string owner, Syntax.Views.TransitionsBlockSyntax block, Syntax.Views.TransitionSyntax entry) =>
+    internal static string ChainOwner(string owner, TransitionsBlockSyntax block, TransitionSyntax entry) =>
         owner + "." + OverloadName(block, entry);
-
-    internal static string FactChainOwner(string owner, HandlesGroup group, string variant) =>
-        $"{owner}.{group.Union.Name}.{variant}";
 
     internal static string FactChainOwner(string owner, BoundHandlesGroup group, string variant) =>
         $"{owner}.{group.Union.Head}.{variant}";
 
-    internal static string FactChainOwner(string owner, Syntax.Views.FactGroupSyntax group, string variant) =>
+    internal static string FactChainOwner(string owner, FactGroupSyntax group, string variant) =>
         $"{owner}.{group.Union?.Name}.{variant}";
 
     internal static bool IsPlain(
-        TransitionArrow arrow, Func<AstNode, string?>? entered = null, TransitionTargets.EnteredCases? cases = null) =>
+        TransitionArrowSyntax arrow, Func<SyntaxNode, string?>? entered = null, TransitionTargets.EnteredCases? cases = null) =>
         arrow.Guard is null && arrow.WithUpdates.Count == 0 && arrow.Checks.Count == 0
-        && arrow.TargetVariant is not (CallExpr or ConstructExpr or IfExpr or MatchExpr)
-        && (arrow.TargetVariant is not { } target || (cases?.Of(arrow) ?? entered?.Invoke(target)) is null);
+        && arrow.TargetVariant is not (CallExpressionSyntax or ConstructExpressionSyntax or IfExpressionSyntax or MatchExpressionSyntax)
+        && (arrow.TargetVariant is not { } target || (cases?.Of(arrow) ?? entered?.Invoke(target.Node)) is null);
 
     internal static bool IsPlain(
         BoundTransitionArrow arrow, Func<BoundExpr, string?>? entered = null, TransitionTargets.EnteredCases? cases = null) =>
@@ -154,25 +123,24 @@ internal static class TransitionChains
                 && (cases?.Of(arrow) ?? entered?.Invoke(target)) is null));
 
     internal static IEnumerable<Diagnostic> Diagnose(
-        string declKind, string declName, TransitionsBlock transitions)
+        string declKind, string declName, TransitionsBlockSyntax transitions)
     {
         foreach (var entry in transitions.Entries)
         {
-            if (entry.Arrows.Any(arrow => arrow.Inherited))
-                continue;
             var open = OpenSources(entry);
             if (entry.OtherwiseRejects is null)
             {
                 foreach (var source in open)
                 {
                     var from = Named(source);
+                    var chain = Chain(entry, source);
                     yield return new Diagnostic(
                         DiagnosticCodes.GuardedArmCannotCloseMatch,
                         $"Transition '{entry.Name}' in {declKind} '{declName}' does not close its chain from {from}: " +
                             "every arrow from it carries a `when` guard, so when the guards are false no arrow " +
                             "is taken, and `NotAllowed` is only for a state the transition does not list",
                         DiagnosticSeverity.Error,
-                        Chain(entry, source)[^1].Location)
+                        chain[chain.Count - 1].Location)
                     {
                         Help = "end the chain with an unguarded arrow, or end the transition's block with " +
                             "`otherwise rejects E.Member`",
@@ -194,7 +162,6 @@ internal static class TransitionChains
 
             foreach (var arrow in entry.Arrows)
             {
-                // A creation chain closed before its last arrow is TRULIC2163's.
                 var dead = SourcesOf(arrow)
                     .Where(source => source != Init && ArmShadowed(entry, arrow, source))
                     .ToList();
@@ -285,18 +252,6 @@ internal static class TransitionChains
         _ => $"'{source}'",
     };
 
-    internal static bool ArmShadowed(TransitionEntry entry, TransitionArrow arrow, string source)
-    {
-        foreach (var earlier in entry.Arrows)
-        {
-            if (ReferenceEquals(earlier, arrow))
-                return false;
-            if (earlier.Guard is null && SourcesOf(earlier).Contains(source))
-                return true;
-        }
-        return false;
-    }
-
     internal static bool ArmShadowed(BoundTransitionEntry entry, BoundTransitionArrow arrow, string source)
     {
         foreach (var earlier in entry.Arrows)
@@ -309,7 +264,7 @@ internal static class TransitionChains
         return false;
     }
 
-    internal static bool ArmShadowed(Syntax.Views.TransitionSyntax entry, Syntax.Views.TransitionArrowSyntax arrow, string source)
+    internal static bool ArmShadowed(TransitionSyntax entry, TransitionArrowSyntax arrow, string source)
     {
         foreach (var earlier in entry.Arrows)
         {
@@ -321,26 +276,11 @@ internal static class TransitionChains
         return false;
     }
 
-    internal static bool Shadowed(TransitionEntry entry, TransitionArrow arrow) =>
-        SourcesOf(arrow).All(source => ArmShadowed(entry, arrow, source));
-
     internal static bool Shadowed(BoundTransitionEntry entry, BoundTransitionArrow arrow) =>
         SourcesOf(arrow).All(source => ArmShadowed(entry, arrow, source));
 
-    internal static bool Shadowed(Syntax.Views.TransitionSyntax entry, Syntax.Views.TransitionArrowSyntax arrow) =>
+    internal static bool Shadowed(TransitionSyntax entry, TransitionArrowSyntax arrow) =>
         SourcesOf(arrow).All(source => ArmShadowed(entry, arrow, source));
-
-    internal static bool FactArmShadowed(HandlesGroup group, string variant, TransitionArrow arrow, string? state)
-    {
-        foreach (var (_, earlier) in TransitionFacts.ArrowsOf(group, variant))
-        {
-            if (ReferenceEquals(earlier, arrow))
-                return false;
-            if (earlier.Guard is null && TransitionFacts.Leaves(earlier, state))
-                return true;
-        }
-        return false;
-    }
 
     internal static bool FactArmShadowed(BoundHandlesGroup group, string variant, BoundTransitionArrow arrow, string? state)
     {
@@ -355,7 +295,7 @@ internal static class TransitionChains
     }
 
     internal static bool FactArmShadowed(
-        Syntax.Views.FactGroupSyntax group, string variant, Syntax.Views.TransitionArrowSyntax arrow, string? state)
+        FactGroupSyntax group, string variant, TransitionArrowSyntax arrow, string? state)
     {
         foreach (var (_, earlier) in TransitionFacts.ArrowsOf(group, variant))
         {
@@ -368,15 +308,6 @@ internal static class TransitionChains
     }
 
     internal static IReadOnlyList<string> FactArmSources(
-        HandlesGroup group, string variant, TransitionArrow arrow, IReadOnlyList<string>? states)
-    {
-        if (arrow.FromAny && states is null)
-            return FactArmShadowed(group, variant, arrow, null) ? [] : [Any];
-        var sources = arrow.FromAny ? states! : arrow.SourceVariants;
-        return [.. sources.Where(source => !FactArmShadowed(group, variant, arrow, source))];
-    }
-
-    internal static IReadOnlyList<string> FactArmSources(
         BoundHandlesGroup group, string variant, BoundTransitionArrow arrow, IReadOnlyList<string>? states)
     {
         if (arrow.FromAny && states is null)
@@ -386,7 +317,7 @@ internal static class TransitionChains
     }
 
     internal static IReadOnlyList<string> FactArmSources(
-        Syntax.Views.FactGroupSyntax group, string variant, Syntax.Views.TransitionArrowSyntax arrow, IReadOnlyList<string>? states)
+        FactGroupSyntax group, string variant, TransitionArrowSyntax arrow, IReadOnlyList<string>? states)
     {
         if (arrow.FromAny && states is null)
             return FactArmShadowed(group, variant, arrow, null) ? [] : [Any];

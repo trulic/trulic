@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Lsp.Refactoring;
 
@@ -901,18 +903,89 @@ internal sealed class DocumentSymbolWalker
             foreach (var item in patternItems)
                 if (item.Predicate is not null)
                 {
-                    _boundName = item.BoundPath is { Length: 1 } bp ? (bp[0], item.Location) : null;
-                    _predicateSubjectBindings = SubjectMemberBindings.Collect(
-                        item.Predicate.Syntax, PredicateMembers(subjectTypeName, expected.Location), _analysis,
-                        node => _hir.SymbolOf(node) is BoundVariantSymbol);
-                    WalkExpr(item.Predicate);
+                    var subjectBound = SubjectBoundType(subjectTypeName, item.Location);
+                    var hasWrittenPath = false;
+                    if (item.BoundPath is { Length: > 0 } boundPath)
+                    {
+                        hasWrittenPath = true;
+                        WalkExpectationPath(boundPath, subjectTypeName, subjectBound, item.Location);
+                    }
+                    else if (SyntaxView.Of(item.Syntax) is FieldExpectationSyntax { Nested: { } nested, Path: { Count: > 0 } outerPath })
+                    {
+                        hasWrittenPath = true;
+                        WalkExpectationPath(outerPath, subjectTypeName, subjectBound, item.Location, out var nestedType);
+                        WalkNestedExpectationPaths(nested, nestedType);
+                    }
+                    _predicateSubjectBindings = SyntaxView.Of(item.Predicate.Syntax) is { } predicateView
+                        ? SubjectMemberBindings.Collect(
+                            predicateView, PredicateMembers(subjectTypeName, expected.Location), _analysis,
+                            node => _hir.SymbolOf(node) is BoundVariantSymbol)
+                        : null;
+                    if (hasWrittenPath)
+                        WalkBoundExpectationPredicate(item.Predicate);
+                    else
+                        WalkExpr(item.Predicate);
                 }
             _predicateSubjectType = previousSubject;
             _predicateSubjectBindings = previousBindings;
-            _boundName = null;
         }
         if (expected.TaggedWith is { } taggedWith)
             WalkTags(taggedWith);
+    }
+
+    private BoundType? SubjectBoundType(string? typeName, SourceLocation location) =>
+        typeName is null ? null
+        : _predicateSubjectTypeRef is { Type: { } subjectType } && _predicateSubjectTypeRef.Head == typeName
+            ? subjectType
+            : TypeNamed(typeName, location);
+
+    private void WalkExpectationPath(
+        IReadOnlyList<string> path, string? subjectTypeName, BoundType? subjectBound, SourceLocation location) =>
+        WalkExpectationPath(path, subjectTypeName, subjectBound, location, out _);
+
+    private void WalkExpectationPath(
+        IReadOnlyList<string> path, string? subjectTypeName, BoundType? subjectBound, SourceLocation location,
+        out BoundType? endType)
+    {
+        var firstKey = subjectBound is null && subjectTypeName is not null && path.Count > 0
+            ? FieldKeyOf(subjectTypeName, path[0])
+            : null;
+        WalkFieldPath(path, subjectBound, location, UsageKind.InVerify, firstKey, out endType);
+    }
+
+    private void WalkNestedExpectationPaths(NestedFieldExpectationSyntax nested, BoundType? containerType)
+    {
+        foreach (var entry in nested.Items)
+        {
+            if (entry.Path is not { Count: > 0 } entryPath)
+                continue;
+            WalkFieldPath(entryPath, containerType, entry.Location, UsageKind.InVerify, firstKey: null, out var entryType);
+            if (entry.Nested is { } subNested)
+                WalkNestedExpectationPaths(subNested, entryType);
+        }
+    }
+
+    private void WalkBoundExpectationPredicate(BoundExpr expr)
+    {
+        var unwrapped = HirBinder.Unwrap(expr);
+        if (unwrapped is BoundBinary binary)
+        {
+            // Colon-bound comparisons and nested field expectations synthesize their LHS field path;
+            // the written path was already walked at its colon site.
+            if (HirBinder.Unwrap(binary.Left) is { Synthesized: true } and (BoundFieldReference or BoundPath))
+            {
+                WalkExpr(binary.Right);
+                return;
+            }
+            if (binary.Syntax.Kind is SyntaxKind.BinaryPattern or SyntaxKind.NestedFieldExpectation
+                || binary.Synthesized)
+            {
+                WalkBoundExpectationPredicate(binary.Left);
+                WalkBoundExpectationPredicate(binary.Right);
+                return;
+            }
+        }
+        WalkExpr(expr);
     }
 
     private void WalkCheck(BoundCheck check)
@@ -1263,18 +1336,26 @@ internal sealed class DocumentSymbolWalker
         }
     }
 
+    private bool IsPredicateLexicallyBound(SyntaxNode syntax) =>
+        _predicateSubjectBindings is not null && SyntaxView.Of(syntax) is { } view
+        && _predicateSubjectBindings.IsLexicallyBound(view);
+
+    private bool IsPredicateSubjectMember(SyntaxNode syntax) =>
+        _predicateSubjectBindings is not null && SyntaxView.Of(syntax) is { } view
+        && _predicateSubjectBindings.Contains(view);
+
     private void WalkIdentifier(BoundReference id)
     {
-        if (_predicateSubjectBindings?.IsLexicallyBound(id.Syntax) == true)
+        if (IsPredicateLexicallyBound(id.Syntax))
         {
             AddLocalReference(id.Name, id.Location);
             return;
         }
 
-        if (_predicateSubjectType is not null && _predicateSubjectBindings?.Contains(id.Syntax) == true)
+        if (_predicateSubjectType is not null && IsPredicateSubjectMember(id.Syntax))
         {
             if (FieldKeyOf(_predicateSubjectType, id.Name) is { } fieldKey)
-                AddRefAt(fieldKey, WrittenAt(id), id.Name, Effective(UsageKind.InVerify));
+                AddRefAt(fieldKey, id.Location, id.Name, Effective(UsageKind.InVerify));
             return;
         }
 
@@ -1343,7 +1424,7 @@ internal sealed class DocumentSymbolWalker
             case BoundReference id:
                 var functionKey = ResolveFunctionKey(id.Name);
                 var aliasCall = !_locals.ContainsKey(id.Name)
-                                && _predicateSubjectBindings?.IsLexicallyBound(id.Syntax) != true
+                                && !IsPredicateLexicallyBound(id.Syntax)
                     ? _analysis.AliasCall(id.Syntax)
                     : null;
                 if (aliasCall?.AliasType.Identity is BoundTypeIdentity.Declared alias)
@@ -1356,7 +1437,7 @@ internal sealed class DocumentSymbolWalker
                 {
                     WalkIdentifier(id);
                 }
-                else if (_predicateSubjectBindings.IsLexicallyBound(id.Syntax))
+                else if (IsPredicateLexicallyBound(id.Syntax))
                 {
                     AddLocalReference(id.Name, id.Location);
                 }
@@ -1404,14 +1485,14 @@ internal sealed class DocumentSymbolWalker
         var from = node.WrittenPartSpan(0)?.Start ?? node.Location;
         var firstSpan = FindNameSpan(from, first);
 
-        if (_predicateSubjectBindings?.IsLexicallyBound(node.Syntax) == true)
+        if (IsPredicateLexicallyBound(node.Syntax))
         {
             AddLocalHeadReference(parts, firstSpan, from);
             return;
         }
 
         if (_predicateSubjectType is not null
-            && _predicateSubjectBindings?.Contains(node.Syntax) == true)
+            && IsPredicateSubjectMember(node.Syntax))
         {
             WalkFieldPath(parts, _predicateSubjectType, from, UsageKind.InVerify);
             return;
@@ -1852,11 +1933,14 @@ internal sealed class DocumentSymbolWalker
             _references.Add(new SymbolReference(matched[i].Key, matched[i].Span, UsageKind.InPattern));
     }
 
-    private BoundType? CaseFieldType(BoundType union, string variantName, string field) =>
-        VariantFieldsOf(union, variantName) is { } fields
-        && fields.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal)).Type is { } bound
-            ? _analysis.Instantiated(bound, union)
-            : null;
+    private BoundType? CaseFieldType(BoundType union, string variantName, string field)
+    {
+        var owner = _analysis.UnionOfCase(union) ?? union;
+        return VariantFieldsOf(owner, variantName) is { } fields
+            && fields.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal)).Type is { } bound
+                ? _analysis.Instantiated(bound, owner)
+                : null;
+    }
 
     private bool WalkHandlingKind(BoundPattern written, RejectionHandling handling, VariantDomain? errors)
     {
@@ -2079,7 +2163,12 @@ internal sealed class DocumentSymbolWalker
 
     private SourceLocation WalkFieldPath(
         IReadOnlyList<string> path, BoundType? containerType, SourceLocation from, UsageKind usage,
-        SymbolKey? firstKey = null)
+        SymbolKey? firstKey = null) =>
+        WalkFieldPath(path, containerType, from, usage, firstKey, out _);
+
+    private SourceLocation WalkFieldPath(
+        IReadOnlyList<string> path, BoundType? containerType, SourceLocation from, UsageKind usage,
+        SymbolKey? firstKey, out BoundType? endType)
     {
         var currentType = containerType;
         var searchFrom = from;
@@ -2105,6 +2194,7 @@ internal sealed class DocumentSymbolWalker
             currentType = currentType is not null ? FieldTypeOf(currentType, segment) : null;
         }
 
+        endType = currentType;
         return searchFrom;
     }
 
@@ -2275,8 +2365,10 @@ internal sealed class DocumentSymbolWalker
 
     private IReadOnlyList<(string Name, BoundType? Type)>? VariantFieldsOf(BoundType? union, string variantName)
     {
-        if (union is null
-            || _analysis.VariantDomainOf(union, _injectionScope ??= _analysis.VariantInjectionScope()) is not { } domain)
+        if (union is null)
+            return null;
+        union = _analysis.UnionOfCase(union) ?? union;
+        if (_analysis.VariantDomainOf(union, _injectionScope ??= _analysis.VariantInjectionScope()) is not { } domain)
             return null;
         if (domain.TypeCaseOf(variantName) is not null)
         {
@@ -2318,15 +2410,15 @@ internal sealed class DocumentSymbolWalker
 
     private BoundDecl? BoundDeclOf(SymbolEntry? entry)
     {
-        if (entry is null || entry.IsBuiltIn)
+        if (entry is null || entry.IsBuiltIn || entry.Declaration is not { } declaration)
             return null;
-        if (_hir.Node(entry.Declaration) is BoundDecl ownDecl)
+        if (_hir.Node(declaration) is BoundDecl ownDecl)
             return ownDecl;
         if (_boundModules.TryGetValue(entry.ModuleName, out var module)
-            && module.Node(entry.Declaration) is BoundDecl decl)
+            && module.Node(declaration) is BoundDecl decl)
             return decl;
         return _analysis.ModuleNamed(entry.ModuleName) is { } astModule
-            && _hir.Declaring(astModule).Node(entry.Declaration) is BoundDecl foreignDecl
+            && _hir.Declaring(astModule).Node(declaration) is BoundDecl foreignDecl
             ? foreignDecl
             : null;
     }
@@ -2412,7 +2504,7 @@ internal sealed class DocumentSymbolWalker
 
     private SymbolKey? VariantKeyOf(BoundType type, string variantName)
     {
-        if (ResolvedBoundDecl(type) is not { Module: var module, Decl: var decl })
+        if (ResolvedBoundDecl(_analysis.UnionOfCase(type) ?? type) is not { Module: var module, Decl: var decl })
             return null;
         var (name, variants) = decl switch
         {
@@ -2469,15 +2561,6 @@ internal sealed class DocumentSymbolWalker
         token.EndLine == token.Line
             ? Math.Max(1, token.EndColumn - token.Column)
             : Math.Max(1, token.Value.Length);
-
-    private (string Name, SourceLocation Start)? _boundName;
-
-    private SourceLocation WrittenAt(BoundReference id) =>
-        _boundName is { } bound && string.Equals(bound.Name, id.Name, StringComparison.Ordinal)
-        && !_tokens.Any(token => token.Line == id.Location.Line && token.Column == id.Location.Column
-            && IsNameToken(token) && token.Value == id.Name)
-            ? bound.Start
-            : id.Location;
 
     private int RawSpanLengthAt(SourceLocation location, string name)
     {

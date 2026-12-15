@@ -3,7 +3,10 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Tests.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -1145,8 +1148,8 @@ public class NumericNarrowingAnalyzerTests
     /// <summary>
     /// A field default is the one landing site the shared walk does not carry —
     /// no emitter lowers one — so the analyzer keeps walking it directly. No
-    /// parser production fills <c>FieldDecl.Default</c> today, so the fixture is
-    /// built on the AST the analyzer actually contracts over.
+    /// parser production fills <c>BoundField.Default</c> today, so the fixture
+    /// attaches a bound expression from the same module to the field in HIR.
     /// </summary>
     [Fact]
     public void AFieldDefault_StillReportsANarrowing_ThoughNoSourceSpellsOne()
@@ -1155,22 +1158,32 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             {{SinkDecl}}
             shape S { Count: Integer }
+            pure Helper(): Integer { return Sink(6 / 2); }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
-        var field = shape.Fields[0];
+        var bound = HirBinder.Bind(module, [module]);
+        var shape = bound.DeclarationsOf<BoundShapeDecl>().Single();
+        var helper = bound.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Name == "Helper");
+        var defaultExpr = Assert.IsType<BoundReturn>(helper.Body!.Statements.Single()).Value!;
         var withDefault = shape with
         {
-            Fields = [field with { Default = TrulicParser.ParseExpression("Sink(6 / 2)") }],
+            Fields = [shape.Fields[0] with { Default = defaultExpr }],
         };
-        var patched = module with
-        {
-            Declarations = module.Declarations.Select(d => d == shape ? withDefault : d).ToList(),
-        };
+        var patched = new BoundModule(
+            bound.Syntax,
+            bound.Imports,
+            [.. bound.Declarations.Where(d => !ReferenceEquals(d, helper)).Select(d => ReferenceEquals(d, shape) ? withDefault : d)],
+            static () => [],
+            bound.ReferencedTypes,
+            bound.Analysis,
+            new Dictionary<SyntaxNode, BoundNode>(ReferenceEqualityComparer.Instance),
+            new Dictionary<SyntaxNode, BoundExpr>(ReferenceEqualityComparer.Instance),
+            new Dictionary<SourceLocation, BoundExpr>());
 
-        var symbols = new SymbolTable(patched.Name);
-        symbols.Register(patched);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
 
-        var d = Assert.Single(NumericNarrowingAnalyzer.Analyze(patched, symbols));
+        var (diagnostics, afterTyping) = NumericNarrowingAnalyzer.Analyze(patched, symbols);
+        var d = Assert.Single([.. diagnostics, .. afterTyping]);
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
     }
 
@@ -1286,7 +1299,7 @@ public class NumericNarrowingAnalyzerTests
     /// ≥ 2 and legal at any arity.
     /// <para>
     /// They are separate arms of <c>PatternPositions.Collect</c> — a
-    /// <see cref="CallExpr"/> and a <see cref="ConstructExpr"/> — reaching
+    /// <see cref="CallExpressionSyntax"/> and a <see cref="ConstructExpressionSyntax"/> — reaching
     /// different payload lookups and producing different slot designators. A
     /// grid that exercises only the positional arm can have the named-record
     /// arm deleted outright and stay green, which is exactly what a check of
@@ -2219,8 +2232,8 @@ public class NumericNarrowingAnalyzerTests
     [Fact]
     public void ResolveEntry_ReturnsTheOneClaimant_AndDeclinesOnTwo()
     {
-        static TransitionsBlock TransitionsOf(string source) =>
-            TrulicParser.Parse(source).Declarations.OfType<EntityDecl>().Single().Transitions!;
+        static TransitionsBlockSyntax TransitionsOf(string source) =>
+            TrulicParser.Parse(source).Declarations.OfType<EntityDeclarationSyntax>().Single().Transitions!;
 
         var one = TransitionsOf(EntryFixture(EntryResolution.Unambiguous));
         var resolved = one.EntryNamed("Go");

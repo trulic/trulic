@@ -1,8 +1,8 @@
-using System.Collections;
 using System.IO;
-using System.Reflection;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Formatting;
 
@@ -48,12 +48,7 @@ internal static class FormatterCorpus
     /// </summary>
     public static ModuleDecl Parse(string source, string what)
     {
-        var lex = Lexer.Tokenize(source);
-        Assert.True(lex.Diagnostics.Count == 0,
-            $"{what} does not lex cleanly: "
-            + (lex.Diagnostics.Count > 0 ? lex.Diagnostics[0].Message : string.Empty));
-
-        var (module, diagnostics) = Compiler.Syntax.Parsing.Parser.ParseModule(lex.Tokens);
+        var (module, diagnostics) = TrulicParser.TryParse(source);
         Assert.True(module is not null && diagnostics.Count == 0,
             $"{what} does not parse cleanly: "
             + (diagnostics.Count > 0 ? diagnostics[0].Message : string.Empty));
@@ -61,74 +56,39 @@ internal static class FormatterCorpus
     }
 
     /// <summary>
-    /// One parsed node of each AST kind the corpus contains, keyed by the
-    /// kind's type name. <c>FormatterNodeKindCoverageTests</c> gates that
-    /// this covers every concrete <see cref="AstNode"/> subtype. A caller that
-    /// needs a specimen of a kind can thus take it from here.
+    /// One parsed view of each CST view kind the corpus contains, keyed by the
+    /// kind's type name.
     /// </summary>
-    public static IReadOnlyDictionary<string, AstNode> NodesByKind()
+    public static IReadOnlyDictionary<string, SyntaxView> NodesByKind()
     {
-        var specimens = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+        var specimens = new Dictionary<string, SyntaxView>(StringComparer.Ordinal);
         var fixtures = RelativeInputs().ToList();
         Assert.NotEmpty(fixtures);
 
         foreach (var relative in fixtures)
         {
             var source = File.ReadAllText(InputPath(relative));
-            foreach (var node in Walk(Parse(source, relative)))
-                specimens.TryAdd(node.GetType().Name, node);
+            foreach (var view in Walk(Parse(source, relative)))
+                specimens.TryAdd(view.GetType().Name, view);
         }
         return specimens;
     }
 
-    /// <summary>
-    /// Every node of a tree, the root included. This is a reflective walk over
-    /// the AST-typed properties. A node reachable only through a newly added
-    /// edge is thus seen, without teaching the caller the edge.
-    /// </summary>
-    public static IEnumerable<AstNode> Walk(AstNode root)
-    {
-        // Reference identity, not record value equality: two structurally equal
-        // nodes are two nodes, and a value-equality visited set would prune the
-        // second one's subtree.
-        var seen = new HashSet<AstNode>(ReferenceComparer.Instance);
-        var pending = new Stack<AstNode>();
-        pending.Push(root);
+    /// <summary>Every syntax view of a module, the module itself included.</summary>
+    public static IEnumerable<SyntaxView> Walk(ModuleDecl module) => Walk(module.Syntax.Node);
 
-        while (pending.Count > 0)
+    /// <summary>Every syntax view in the subtree rooted at <paramref name="root"/>.</summary>
+    public static IEnumerable<SyntaxView> Walk(SyntaxView root) => Walk(root.Node);
+
+    /// <summary>Every syntax view in the subtree rooted at <paramref name="root"/>.</summary>
+    public static IEnumerable<SyntaxView> Walk(SyntaxNode root)
+    {
+        if (SyntaxView.Of(root) is { } rootView)
+            yield return rootView;
+        foreach (var node in root.DescendantNodes())
         {
-            var node = pending.Pop();
-            if (!seen.Add(node))
-                continue;
-            yield return node;
-
-            foreach (var property in node.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
-            {
-                if (property.GetIndexParameters().Length != 0)
-                    continue;
-                switch (property.GetValue(node))
-                {
-                    case AstNode child:
-                        pending.Push(child);
-                        break;
-                    case IEnumerable items and not string:
-                        foreach (var item in items)
-                            if (item is AstNode element)
-                                pending.Push(element);
-                        break;
-                    default:
-                        break;
-                }
-            }
+            if (SyntaxView.Of(node) is { } view)
+                yield return view;
         }
-    }
-
-    /// <summary>Reference identity, not record value equality. Two structurally
-    /// equal nodes are two nodes.</summary>
-    public sealed class ReferenceComparer : IEqualityComparer<AstNode>
-    {
-        public static readonly ReferenceComparer Instance = new();
-        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
-        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 }

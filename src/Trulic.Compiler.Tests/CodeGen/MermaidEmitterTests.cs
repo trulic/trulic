@@ -2,22 +2,23 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.CodeGen;
 
 public class MermaidEmitterTests
 {
-    private static (ModuleDecl Module, ShapeDecl Shape) ParseShape(string source)
+    private static (ModuleDecl Module, ShapeDeclarationSyntax Shape) ParseShape(string source)
     {
         var module = TrulicParser.Parse(source);
-        var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().First(s => s.Transitions is not null);
         return (module, shape);
     }
 
-    private static (ModuleDecl Module, EntityDecl Entity) ParseEntity(string source)
+    private static (ModuleDecl Module, EntityDeclarationSyntax Entity) ParseEntity(string source)
     {
         var module = TrulicParser.Parse(source);
-        var entity = module.Declarations.OfType<EntityDecl>().First(e => e.Transitions is not null);
+        var entity = module.Declarations.OfType<EntityDeclarationSyntax>().First(e => e.Transitions is not null);
         return (module, entity);
     }
 
@@ -141,7 +142,7 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var union = module.Declarations.OfType<UnionDecl>().Single();
+        var union = module.Declarations.OfType<UnionDeclarationSyntax>().Single();
         Assert.Equal(
             "flowchart LR\n" +
             "    Open\n" +
@@ -172,7 +173,7 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var union = module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "Light");
+        var union = module.Declarations.OfType<UnionDeclarationSyntax>().Single(u => u.Name == "Light");
         var result = DocRender.Mermaid(module, union);
 
         Assert.Equal(
@@ -204,7 +205,7 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var union = module.Declarations.OfType<UnionDecl>().Single();
+        var union = module.Declarations.OfType<UnionDeclarationSyntax>().Single();
         Assert.Equal(
             "flowchart LR\n" +
             "    Off\n" +
@@ -243,7 +244,7 @@ public class MermaidEmitterTests
               Dark
             }
             """);
-        var union = module.Declarations.OfType<UnionDecl>().Single();
+        var union = module.Declarations.OfType<UnionDeclarationSyntax>().Single();
         var edges = Diagram(DocRender.Mermaid(module, union)).Split('\n')
             .Where(line => line.Contains("-->", StringComparison.Ordinal))
             .ToList();
@@ -298,7 +299,7 @@ public class MermaidEmitterTests
               Status: Status
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().First();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().First();
         var result = DocRender.Mermaid(module, shape);
         Assert.True(string.IsNullOrEmpty(result.Diagram));
     }
@@ -384,7 +385,7 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().First(s => s.Transitions is not null);
         var result = DocRender.Mermaid(module, shape);
 
         Assert.Single(result.Diagnostics);
@@ -412,7 +413,7 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().First(s => s.Transitions is not null);
         var result = DocRender.Mermaid(module, shape);
 
         Assert.Single(result.Diagnostics);
@@ -441,7 +442,7 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().First(s => s.Transitions is not null);
         var result = DocRender.Mermaid(module, shape);
 
         // The unknown target 'Deleted' has three sources — validation must fire

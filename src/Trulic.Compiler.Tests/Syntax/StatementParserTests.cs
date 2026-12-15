@@ -1,14 +1,14 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Syntax;
 
 public class StatementParserTests
 {
-    private static AstNode ParseStatement(string source) =>
+    private static SyntaxView ParseStatement(string source) =>
         TrulicParser.ParseStatement(source);
 
-    private static Block ParseBlock(string source) =>
+    private static BlockSyntax ParseBlock(string source) =>
         TrulicParser.ParseBlock("{ " + source + " }");
 
     // -----------------------------------------------------------------------
@@ -16,45 +16,45 @@ public class StatementParserTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void LetStatement_SimpleBinding()
+    public void LetStatementSyntax_SimpleBinding()
     {
         var node = ParseStatement("let x = 42");
-        var let = Assert.IsType<LetStatement>(node);
+        var let = Assert.IsType<LetStatementSyntax>(node);
         Assert.Equal("x", let.Name);
         Assert.Null(let.TypeAnnotation);
-        var val = Assert.IsType<LiteralExpr>(let.Value);
-        Assert.Equal(LiteralKind.Integer, val.Kind);
+        var val = Assert.IsType<LiteralExpressionSyntax>(let.Value);
+        Assert.Equal(LiteralKind.Integer, val.LiteralKind);
         Assert.Equal("42", val.RawValue);
     }
 
     [Fact]
-    public void LetStatement_WithTypeAnnotation()
+    public void LetStatementSyntax_WithTypeAnnotation()
     {
         var node = ParseStatement("let x: Integer = 42");
-        var let = Assert.IsType<LetStatement>(node);
+        var let = Assert.IsType<LetStatementSyntax>(node);
         Assert.Equal("x", let.Name);
         Assert.NotNull(let.TypeAnnotation);
         Assert.Equal("Integer", let.TypeAnnotation!.Name);
-        Assert.IsType<LiteralExpr>(let.Value);
+        Assert.IsType<LiteralExpressionSyntax>(let.Value);
     }
 
     [Fact]
-    public void LetStatement_WithExpression()
+    public void LetStatementSyntax_WithExpression()
     {
         var node = ParseStatement("let total = a + b");
-        var let = Assert.IsType<LetStatement>(node);
+        var let = Assert.IsType<LetStatementSyntax>(node);
         Assert.Equal("total", let.Name);
-        var bin = Assert.IsType<BinaryExpr>(let.Value);
+        var bin = Assert.IsType<BinaryExpressionSyntax>(let.Value);
         Assert.Equal("+", bin.Operator);
     }
 
     [Fact]
-    public void LetStatement_StringValue()
+    public void LetStatementSyntax_StringValue()
     {
         var node = ParseStatement("let name = \"hello\"");
-        var let = Assert.IsType<LetStatement>(node);
-        var val = Assert.IsType<LiteralExpr>(let.Value);
-        Assert.Equal(LiteralKind.String, val.Kind);
+        var let = Assert.IsType<LetStatementSyntax>(node);
+        var val = Assert.IsType<LiteralExpressionSyntax>(let.Value);
+        Assert.Equal(LiteralKind.String, val.LiteralKind);
     }
 
     // -----------------------------------------------------------------------
@@ -62,29 +62,29 @@ public class StatementParserTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void ReturnStatement_Literal()
+    public void ReturnStatementSyntax_Literal()
     {
         var node = ParseStatement("return 42");
-        var ret = Assert.IsType<ReturnStatement>(node);
-        var val = Assert.IsType<LiteralExpr>(ret.Value);
+        var ret = Assert.IsType<ReturnStatementSyntax>(node);
+        var val = Assert.IsType<LiteralExpressionSyntax>(ret.Value);
         Assert.Equal("42", val.RawValue);
     }
 
     [Fact]
-    public void ReturnStatement_BinaryExpr()
+    public void ReturnStatementSyntax_BinaryExpressionSyntax()
     {
         var node = ParseStatement("return a + b");
-        var ret = Assert.IsType<ReturnStatement>(node);
-        var bin = Assert.IsType<BinaryExpr>(ret.Value);
+        var ret = Assert.IsType<ReturnStatementSyntax>(node);
+        var bin = Assert.IsType<BinaryExpressionSyntax>(ret.Value);
         Assert.Equal("+", bin.Operator);
     }
 
     [Fact]
-    public void ReturnStatement_Identifier()
+    public void ReturnStatementSyntax_Identifier()
     {
         var node = ParseStatement("return result");
-        var ret = Assert.IsType<ReturnStatement>(node);
-        Assert.IsType<IdentifierExpr>(ret.Value);
+        var ret = Assert.IsType<ReturnStatementSyntax>(node);
+        Assert.IsType<NameExpressionSyntax>(ret.Value);
     }
 
     // -----------------------------------------------------------------------
@@ -92,20 +92,20 @@ public class StatementParserTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void RejectStatement_QualifiedError()
+    public void RejectStatementSyntax_QualifiedError()
     {
         var node = ParseStatement("reject OrderError.InvalidPayment(msg)");
-        var rej = Assert.IsType<RejectStatement>(node);
-        var call = Assert.IsType<CallExpr>(rej.Error);
+        var rej = Assert.IsType<RejectStatementSyntax>(node);
+        var call = Assert.IsType<CallExpressionSyntax>(rej.Error);
         Assert.Single(call.Arguments);
     }
 
     [Fact]
-    public void RejectStatement_SimpleError()
+    public void RejectStatementSyntax_SimpleError()
     {
         var node = ParseStatement("reject NotFound");
-        var rej = Assert.IsType<RejectStatement>(node);
-        Assert.IsType<IdentifierExpr>(rej.Error);
+        var rej = Assert.IsType<RejectStatementSyntax>(node);
+        Assert.IsType<NameExpressionSyntax>(rej.Error);
     }
 
     // -----------------------------------------------------------------------
@@ -113,20 +113,20 @@ public class StatementParserTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void EmitStatement_QualifiedEvent()
+    public void EmitStatementSyntax_QualifiedEvent()
     {
         var node = ParseStatement("emit OrderEvent.Submitted(orderId)");
-        var em = Assert.IsType<EmitStatement>(node);
-        var call = Assert.IsType<CallExpr>(em.Event);
+        var em = Assert.IsType<EmitStatementSyntax>(node);
+        var call = Assert.IsType<CallExpressionSyntax>(em.Event);
         Assert.Single(call.Arguments);
     }
 
     [Fact]
-    public void EmitStatement_ConstructorEvent()
+    public void EmitStatementSyntax_ConstructorEvent()
     {
         var node = ParseStatement("emit OrderEvent.Created { Id: orderId }");
-        var em = Assert.IsType<EmitStatement>(node);
-        Assert.IsType<ConstructExpr>(em.Event);
+        var em = Assert.IsType<EmitStatementSyntax>(node);
+        Assert.IsType<ConstructExpressionSyntax>(em.Event);
     }
 
     // -----------------------------------------------------------------------
@@ -134,31 +134,31 @@ public class StatementParserTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void IfStatement_WithoutElse()
+    public void IfStatementSyntax_WithoutElse()
     {
         var node = ParseStatement("if (x > 0) { return x; }");
-        var ifStmt = Assert.IsType<IfStatement>(node);
-        var cond = Assert.IsType<BinaryExpr>(ifStmt.Condition);
+        var ifStmt = Assert.IsType<IfStatementSyntax>(node);
+        var cond = Assert.IsType<BinaryExpressionSyntax>(ifStmt.Condition);
         Assert.Equal(">", cond.Operator);
         Assert.NotNull(ifStmt.ThenBlock);
         Assert.Null(ifStmt.ElseBlock);
     }
 
     [Fact]
-    public void IfStatement_WithElse()
+    public void IfStatementSyntax_WithElse()
     {
         var node = ParseStatement("if (x > 0) { return x; } else { return y; }");
-        var ifStmt = Assert.IsType<IfStatement>(node);
+        var ifStmt = Assert.IsType<IfStatementSyntax>(node);
         Assert.NotNull(ifStmt.ThenBlock);
         Assert.NotNull(ifStmt.ElseBlock);
     }
 
     [Fact]
-    public void IfStatement_EqualityCondition()
+    public void IfStatementSyntax_EqualityCondition()
     {
         var node = ParseStatement("if (status == Active) { return true; }");
-        var ifStmt = Assert.IsType<IfStatement>(node);
-        var cond = Assert.IsType<BinaryExpr>(ifStmt.Condition);
+        var ifStmt = Assert.IsType<IfStatementSyntax>(node);
+        var cond = Assert.IsType<BinaryExpressionSyntax>(ifStmt.Condition);
         Assert.Equal("==", cond.Operator);
     }
 
@@ -167,11 +167,11 @@ public class StatementParserTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void Block_SingleLetStatement()
+    public void Block_SingleLetStatementSyntax()
     {
         var block = ParseBlock("let x = 1;");
         Assert.Single(block.Statements);
-        Assert.IsType<LetStatement>(block.Statements[0]);
+        Assert.IsType<LetStatementSyntax>(block.Statements[0]);
     }
 
     [Fact]
@@ -187,9 +187,9 @@ public class StatementParserTests
     {
         var block = ParseBlock("let x = 1;\nx + 2;");
         Assert.Single(block.Statements);
-        Assert.IsType<LetStatement>(block.Statements[0]);
+        Assert.IsType<LetStatementSyntax>(block.Statements[0]);
         Assert.NotNull(block.TrailingExpr);
-        Assert.IsType<BinaryExpr>(block.TrailingExpr);
+        Assert.IsType<BinaryExpressionSyntax>(block.TrailingExpr);
     }
 
     // -----------------------------------------------------------------------
@@ -215,7 +215,7 @@ public class StatementParserTests
     {
         var block = TrulicParser.ParseBlock("{ return x;\n}");
         Assert.Single(block.Statements);
-        Assert.IsType<ReturnStatement>(block.Statements[0]);
+        Assert.IsType<ReturnStatementSyntax>(block.Statements[0]);
     }
 
     // -----------------------------------------------------------------------
@@ -227,7 +227,7 @@ public class StatementParserTests
     {
         var block = ParseBlock("if (x > 0) { return x; }\nreturn y;");
         Assert.Equal(2, block.Statements.Count);
-        Assert.IsType<IfStatement>(block.Statements[0]);
-        Assert.IsType<ReturnStatement>(block.Statements[1]);
+        Assert.IsType<IfStatementSyntax>(block.Statements[0]);
+        Assert.IsType<ReturnStatementSyntax>(block.Statements[1]);
     }
 }

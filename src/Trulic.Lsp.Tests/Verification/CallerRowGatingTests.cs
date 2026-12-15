@@ -91,8 +91,8 @@ public class CallerRowGatingTests
             """);
         Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module.Module]).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
-        var function = Assert.Single(module.Module.Declarations.OfType<FunctionDecl>());
-        var branch = Assert.Single(function.Body!.Statements.OfType<IfStatement>());
+        var function = Assert.Single(module.Module.Declarations.OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>());
+        var branch = Assert.Single(function.Body!.Statements.OfType<Trulic.Compiler.Syntax.Views.IfStatementSyntax>());
         var location = branch.Location;
         var key = new Trulic.Verification.Coverage.OutcomeKey(location.Line, location.Column,
             Trulic.Compiler.Lowering.BranchSiteKind.If, 1);

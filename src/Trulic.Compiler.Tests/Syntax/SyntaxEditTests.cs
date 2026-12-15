@@ -1,6 +1,6 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Syntax;
 
@@ -94,8 +94,8 @@ public class SyntaxEditTests
     {
         const string source = "module M\npure F(a: Boolean, b: Boolean, c: Boolean): Boolean\n  check a && b && c rejects E\n{ return a; }\n";
         var (module, _, tree) = TrulicParser.TryParseWithTree(source);
-        var outer = (BinaryExpr)((FunctionDecl)module!.Declarations[0]).Checks[0].Condition;
-        var inner = (BinaryExpr)outer.Left;
+        var outer = (BinaryExpressionSyntax)((FunctionDeclarationSyntax)module!.Declarations[0]).Checks[0].Condition!;
+        var inner = (BinaryExpressionSyntax)outer.Left!;
 
         Assert.Equal("a && b && c", tree.FindNode(outer.Location, outer.End, SyntaxKind.BinaryExpression)!.ToString());
         Assert.Equal("a && b", tree.FindNode(inner.Location, inner.End, SyntaxKind.BinaryExpression)!.ToString());
@@ -108,7 +108,7 @@ public class SyntaxEditTests
     {
         const string source = "module M\n/// About F.\npure F(x: Integer): Integer\n  /// About the rows.\n  verify \"v\" { (1) == 1 }\n{ return x; }\n";
         var (module, _, tree) = TrulicParser.TryParseWithTree(source);
-        var function = (FunctionDecl)module!.Declarations[0];
+        var function = (FunctionDeclarationSyntax)module!.Declarations[0];
 
         var declaration = tree.FindNode(function.Location, kind: SyntaxKind.FunctionDeclaration)!;
         var block = tree.FindNode(function.VerifyBlocks[0].Location, kind: SyntaxKind.VerifyBlock)!;
@@ -124,10 +124,10 @@ public class SyntaxEditTests
     {
         const string source = "module M\npure F(a: Boolean, b: Boolean): Boolean\n  check (a) && b rejects E\n{ return a; }\n";
         var (module, _, tree) = TrulicParser.TryParseWithTree(source);
-        var condition = (BinaryExpr)((FunctionDecl)module!.Declarations[0]).Checks[0].Condition;
-        var start = tree.GetOffset(condition.Left.Location);
+        var condition = (BinaryExpressionSyntax)((FunctionDeclarationSyntax)module!.Declarations[0]).Checks[0].Condition!;
+        var start = tree.GetOffset(condition.Left!.Location);
 
-        var node = tree.FindCoveringNode(new SourceSpan(start, tree.GetOffset(condition.End!) - start));
+        var node = tree.FindCoveringNode(new SourceSpan(start, tree.GetOffset(condition.End) - start));
 
         Assert.Equal("(a) && b", node!.ToString());
         Assert.Equal(SyntaxKind.Module, tree.FindCoveringNode(new SourceSpan(0, source.Length))!.Kind);

@@ -1,11 +1,9 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax.Parsing;
 using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Syntax.Views;
 
-/// <summary>The module: its header, imports, rationale and declarations. The Ast record is
-/// <see cref="ModuleDecl"/>.</summary>
+/// <summary>The module: its header, imports, rationale and declarations.</summary>
 public sealed class ModuleSyntax : SyntaxView
 {
     private string[]? _implPaths;
@@ -54,7 +52,7 @@ public sealed class ModuleSyntax : SyntaxView
     private SyntaxNode? Header => Child(SyntaxKind.ModuleHeader);
 }
 
-/// <summary><c>import Path as Alias { Types }</c>. The Ast record is <see cref="ImportDecl"/>.</summary>
+/// <summary><c>import Path as Alias { Types }</c>.</summary>
 public sealed class ImportSyntax : SyntaxView
 {
     private string[]? _typeList;
@@ -69,7 +67,7 @@ public sealed class ImportSyntax : SyntaxView
         _typeList ??= Child(SyntaxKind.ImportList) is { } list ? [.. list.ChildTokens(TokenKind.TypeIdentifier).Select(t => t.Value)] : [];
 }
 
-/// <summary><c>rationale { … }</c>. The Ast record is <see cref="RationaleBlock"/>.</summary>
+/// <summary><c>rationale { … }</c>.</summary>
 public sealed class RationaleSyntax : SyntaxView
 {
     internal RationaleSyntax(SyntaxNode node) : base(node) { }
@@ -78,7 +76,7 @@ public sealed class RationaleSyntax : SyntaxView
     public string Text => Parser.NormalizeRationale(Token(TokenKind.RationaleText)?.Value ?? "");
 }
 
-/// <summary>The <c>///</c> lines before a construct. The Ast record is <see cref="Ast.DocComment"/>.</summary>
+/// <summary>The <c>///</c> lines before a construct.</summary>
 public sealed class DocCommentSyntax : SyntaxView
 {
     internal DocCommentSyntax(SyntaxNode node) : base(node) { }
@@ -87,8 +85,7 @@ public sealed class DocCommentSyntax : SyntaxView
     public string Text => string.Join("\n", Node.ChildTokens(TokenKind.DocComment).Select(t => t.Value));
 }
 
-/// <summary><c>type Name: Base</c> with its checks and verify blocks. The Ast record is
-/// <see cref="TypeAliasDecl"/>.</summary>
+/// <summary><c>type Name: Base</c> with its checks and verify blocks.</summary>
 public sealed class TypeAliasDeclarationSyntax : DeclarationSyntax
 {
     private IReadOnlyList<CheckClauseSyntax>? _checks;
@@ -136,13 +133,13 @@ public abstract class RecordDeclarationSyntax : DeclarationSyntax
             : [];
 }
 
-/// <summary><c>shape Name { … }</c>. The Ast record is <see cref="ShapeDecl"/>.</summary>
+/// <summary><c>shape Name { … }</c>.</summary>
 public sealed class ShapeDeclarationSyntax : RecordDeclarationSyntax
 {
     internal ShapeDeclarationSyntax(SyntaxNode node) : base(node) { }
 }
 
-/// <summary><c>entity Name(Id) { … }</c>. The Ast record is <see cref="EntityDecl"/>.</summary>
+/// <summary><c>entity Name(Id) { … }</c>.</summary>
 public sealed class EntityDeclarationSyntax : RecordDeclarationSyntax
 {
     internal EntityDeclarationSyntax(SyntaxNode node) : base(node) { }
@@ -152,8 +149,7 @@ public sealed class EntityDeclarationSyntax : RecordDeclarationSyntax
         Child(SyntaxKind.IdentityClause) is { } clause ? [.. clause.ChildTokens(TokenKind.TypeIdentifier).Select(t => t.Value)] : null;
 }
 
-/// <summary><c>union Name { variants }</c> or <c>union Name(Types)</c>. The Ast record is
-/// <see cref="UnionDecl"/>.</summary>
+/// <summary><c>union Name { variants }</c> or <c>union Name(Types)</c>.</summary>
 public sealed class UnionDeclarationSyntax : DeclarationSyntax
 {
     private IReadOnlyList<string>? _typeParams;
@@ -172,8 +168,7 @@ public sealed class UnionDeclarationSyntax : DeclarationSyntax
     public TransitionsBlockSyntax? Transitions => Child<TransitionsBlockSyntax>(SyntaxKind.TransitionsBlock);
 }
 
-/// <summary>A variant <c>Name(Fields)</c> of a union or an error. The Ast record is
-/// <see cref="UnionVariant"/>.</summary>
+/// <summary>A variant <c>Name(Fields)</c> of a union or an error.</summary>
 public sealed class UnionVariantSyntax : SyntaxView
 {
     private IReadOnlyList<FieldDeclarationSyntax>? _fields;
@@ -190,7 +185,7 @@ public sealed class UnionVariantSyntax : SyntaxView
     public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
 }
 
-/// <summary><c>error Name { variants }</c>. The Ast record is <see cref="ErrorDecl"/>.</summary>
+/// <summary><c>error Name { variants }</c>.</summary>
 public sealed class ErrorDeclarationSyntax : DeclarationSyntax
 {
     private IReadOnlyList<UnionVariantSyntax>? _variants;
@@ -200,7 +195,7 @@ public sealed class ErrorDeclarationSyntax : DeclarationSyntax
     public IReadOnlyList<UnionVariantSyntax> Variants => _variants ??= Children<UnionVariantSyntax>(SyntaxKind.UnionVariant);
 }
 
-/// <summary><c>enum Name { members }</c>. The Ast record is <see cref="EnumDecl"/>.</summary>
+/// <summary><c>enum Name { members }</c>.</summary>
 public sealed class EnumDeclarationSyntax : DeclarationSyntax
 {
     private IReadOnlyList<EnumMemberSyntax>? _members;
@@ -227,7 +222,7 @@ public sealed class EnumDeclarationSyntax : DeclarationSyntax
     }
 }
 
-/// <summary><c>Name = 2 as "alias"</c> in an enum. The Ast record is <see cref="EnumMember"/>.</summary>
+/// <summary><c>Name = 2 as "alias"</c> in an enum.</summary>
 public sealed class EnumMemberSyntax : SyntaxView
 {
     internal EnumMemberSyntax(SyntaxNode node) : base(node) { }
@@ -251,7 +246,7 @@ public sealed class EnumMemberSyntax : SyntaxView
     public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
 }
 
-/// <summary><c>trait Name { fields }</c>. The Ast record is <see cref="TraitDecl"/>.</summary>
+/// <summary><c>trait Name { fields }</c>.</summary>
 public sealed class TraitDeclarationSyntax : DeclarationSyntax
 {
     private IReadOnlyList<FieldDeclarationSyntax>? _fields;
@@ -262,8 +257,7 @@ public sealed class TraitDeclarationSyntax : DeclarationSyntax
 }
 
 /// <summary><c>Name: Type</c> with its doc comment and tags, in a shape, an entity, a trait, a tag or a
-/// variant. The Ast record is <see cref="FieldDecl"/>; its <see cref="FieldDecl.Default"/> has no
-/// syntax.</summary>
+/// variant.</summary>
 public sealed class FieldDeclarationSyntax : SyntaxView
 {
     private IReadOnlyList<TagApplicationSyntax>? _tags;
@@ -281,7 +275,7 @@ public sealed class FieldDeclarationSyntax : SyntaxView
     public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
 }
 
-/// <summary><c>name: @Tag Type</c> in a parameter list. The Ast record is <see cref="ParamDecl"/>.</summary>
+/// <summary><c>name: @Tag Type</c> in a parameter list.</summary>
 public sealed class ParameterSyntax : SyntaxView
 {
     private IReadOnlyList<TagApplicationSyntax>? _tags;
@@ -299,8 +293,7 @@ public sealed class ParameterSyntax : SyntaxView
     public IReadOnlyList<TagApplicationSyntax> Tags => _tags ??= Children<TagApplicationSyntax>(SyntaxKind.TagApplication);
 }
 
-/// <summary>A <c>pure</c>, <c>contextual</c> or <c>extern</c> function. The Ast record is
-/// <see cref="FunctionDecl"/>.</summary>
+/// <summary>A <c>pure</c>, <c>contextual</c> or <c>extern</c> function.</summary>
 public sealed class FunctionDeclarationSyntax : DeclarationSyntax
 {
     private IReadOnlyList<ParameterSyntax>? _params;
@@ -418,8 +411,7 @@ public sealed class FunctionDeclarationSyntax : DeclarationSyntax
     internal static string? BecauseText(SyntaxNode? clause) => clause?.ChildToken(TokenKind.StringLiteral)?.Value;
 }
 
-/// <summary><c>tag Name propagates blocks [Caps]</c> or <c>tag Name { fields }</c>. The Ast record is
-/// <see cref="TagDecl"/>.</summary>
+/// <summary><c>tag Name propagates blocks [Caps]</c> or <c>tag Name { fields }</c>.</summary>
 public sealed class TagDeclarationSyntax : DeclarationSyntax
 {
     private string[]? _blocks;
@@ -435,7 +427,7 @@ public sealed class TagDeclarationSyntax : DeclarationSyntax
     public IReadOnlyList<FieldDeclarationSyntax> Fields => _fields ??= Children<FieldDeclarationSyntax>(SyntaxKind.FieldDeclaration);
 }
 
-/// <summary><c>@Name(Args)</c>. The Ast record is <see cref="TagApplication"/>.</summary>
+/// <summary><c>@Name(Args)</c>.</summary>
 public sealed class TagApplicationSyntax : SyntaxView
 {
     private FieldAssignmentSyntax[]? _args;
@@ -449,8 +441,7 @@ public sealed class TagApplicationSyntax : SyntaxView
     public IReadOnlyList<FieldAssignmentSyntax> Args => _args ??= [.. ItemsOf(SyntaxKind.TagArgumentList).OfType<FieldAssignmentSyntax>()];
 }
 
-/// <summary><c>check "label" condition rejects error because "reason"</c>. The Ast record is
-/// <see cref="CheckClause"/>.</summary>
+/// <summary><c>check "label" condition rejects error because "reason"</c>.</summary>
 public sealed class CheckClauseSyntax : SyntaxView
 {
     internal CheckClauseSyntax(SyntaxNode node) : base(node) { }
@@ -466,7 +457,7 @@ public sealed class CheckClauseSyntax : SyntaxView
     public SourceLocation? BecauseClauseLocation => Child(SyntaxKind.BecauseClause)?.Location;
 }
 
-/// <summary><c>implement Trait { mappings }</c>. The Ast record is <see cref="ImplementBlock"/>.</summary>
+/// <summary><c>implement Trait { mappings }</c>.</summary>
 public sealed class ImplementBlockSyntax : SyntaxView
 {
     private IReadOnlyList<FieldAliasMappingSyntax>? _mappings;
@@ -480,7 +471,7 @@ public sealed class ImplementBlockSyntax : SyntaxView
     public IReadOnlyList<FieldAliasMappingSyntax> Mappings => _mappings ??= Children<FieldAliasMappingSyntax>(SyntaxKind.FieldAliasMapping);
 }
 
-/// <summary><c>TraitField = Source.Path</c>. The Ast record is <see cref="FieldAliasMapping"/>.</summary>
+/// <summary><c>TraitField = Source.Path</c>.</summary>
 public sealed class FieldAliasMappingSyntax : SyntaxView
 {
     private IReadOnlyList<SyntaxToken>? _sourcePathTokens;
@@ -497,7 +488,7 @@ public sealed class FieldAliasMappingSyntax : SyntaxView
     public IReadOnlyList<string> SourcePath => _sourcePath ??= Names(Child(SyntaxKind.FieldPath));
 }
 
-/// <summary><c>example Name: Type { fields }</c>. The Ast record is <see cref="ExampleBlock"/>.</summary>
+/// <summary><c>example Name: Type { fields }</c>.</summary>
 public sealed class ExampleBlockSyntax : SyntaxView
 {
     private IReadOnlyList<FieldAssignmentSyntax>? _assignments;
@@ -515,8 +506,7 @@ public sealed class ExampleBlockSyntax : SyntaxView
     public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
 }
 
-/// <summary><c>projection Name handles Events rejects Error { … }</c>. The Ast record is
-/// <see cref="ProjectionDecl"/>.</summary>
+/// <summary><c>projection Name handles Events rejects Error { … }</c>.</summary>
 public sealed class ProjectionDeclarationSyntax : DeclarationSyntax
 {
     private IReadOnlyList<FieldAssignmentSyntax>? _init;
@@ -532,8 +522,7 @@ public sealed class ProjectionDeclarationSyntax : DeclarationSyntax
 
     public SourceLocation? RejectsClauseLocation => Token(TokenKind.Rejects)?.Location;
 
-    /// <summary>The fields of <c>init { … }</c>. The Ast's <see cref="ProjectionDecl.InitBlock"/> is a
-    /// made-up block that builds a made-up <c>_Init</c> record from them.</summary>
+    /// <summary>The fields of <c>init { … }</c>.</summary>
     public IReadOnlyList<FieldAssignmentSyntax> Init =>
         _init ??= Child(SyntaxKind.ProjectionInit) is { } init ? ChildrenOf<FieldAssignmentSyntax>(init, SyntaxKind.FieldAssignment) : [];
 
@@ -546,8 +535,7 @@ public sealed class ProjectionDeclarationSyntax : DeclarationSyntax
     public IReadOnlyList<VerifyBlockSyntax> VerifyBlocks => _verifyBlocks ??= Children<VerifyBlockSyntax>(SyntaxKind.VerifyBlock);
 }
 
-/// <summary><c>when Variant(binding) { … }</c> in a projection. The Ast record is
-/// <see cref="WhenHandler"/>.</summary>
+/// <summary><c>when Variant(binding) { … }</c> in a projection.</summary>
 public sealed class WhenHandlerSyntax : SyntaxView
 {
     internal WhenHandlerSyntax(SyntaxNode node) : base(node) { }

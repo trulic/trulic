@@ -1,11 +1,11 @@
 using System.Collections.Generic;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
 internal readonly record struct PathGuard(
-    AstNode Node,
+    SyntaxView Node,
     bool Negated,
     string? SubjectVar = null,
-    AstNode? CompanionGuard = null,
-    IReadOnlyList<(string Var, AstNode Pattern)>? RowPatterns = null);
+    SyntaxView? CompanionGuard = null,
+    IReadOnlyList<(string Var, SyntaxView Pattern)>? RowPatterns = null);

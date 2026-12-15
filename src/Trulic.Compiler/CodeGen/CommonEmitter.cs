@@ -1,6 +1,6 @@
 using System.Text;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -213,7 +213,7 @@ public static class CommonEmitter
     }
 
     public static string EmitFunctionXmlDoc(
-        DocComment? doc,
+        DocCommentSyntax? doc,
         string indent = "",
         IReadOnlyList<string>? capabilities = null,
         IReadOnlyDictionary<string, string>? crefs = null) =>

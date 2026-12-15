@@ -634,8 +634,8 @@ public class CodeGenCompilationTests
         if (nextLine) source = source.Replace("Submitted with", "Submitted\n              with", StringComparison.Ordinal);
         var module = TrulicParser.Parse(source);
         Assert.Empty(Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics);
-        var arrow = module.Declarations.OfType<Ast.ShapeDecl>().Single().Transitions!.Entries.Single().Arrows.Single();
-        Assert.Equal("Submitted", Assert.IsType<Ast.IdentifierExpr>(arrow.TargetVariant).Name);
+        var arrow = module.Declarations.OfType<Syntax.Views.ShapeDeclarationSyntax>().Single().Transitions!.Entries.Single().Arrows.Single();
+        Assert.Equal("Submitted", Assert.IsType<Syntax.Views.NameExpressionSyntax>(arrow.TargetVariant).Name);
         Assert.Equal(new[] { "UpdatedAt" }, Assert.Single(arrow.WithUpdates).Path);
 
         var directory = Directory.CreateTempSubdirectory("trulic-with-outcome-");

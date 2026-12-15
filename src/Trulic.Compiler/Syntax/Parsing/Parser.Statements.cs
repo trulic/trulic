@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Syntax.Parsing;
@@ -6,21 +5,19 @@ namespace Trulic.Compiler.Syntax.Parsing;
 public sealed partial class Parser
 {
 
-    internal Block ParseBlockInternal()
+    internal void ParseBlockInternal()
     {
         using var node = Node(SyntaxKind.Block);
-        var loc = Loc;
         Expect(TokenKind.LBrace, "to open the block");
         SkipNewlines();
 
-        var statements = new List<AstNode>();
         while (Kind != TokenKind.RBrace && Kind != TokenKind.Eof)
         {
             var before = _pos;
             var depth = TreeDepth;
             try
             {
-                statements.Add(ParseBlockItem());
+                ParseBlockItem();
             }
             catch (ParseFailureException)
             {
@@ -32,152 +29,130 @@ public sealed partial class Parser
         }
 
         ExpectTerminator(TokenKind.RBrace, "to close the block");
-        return Spanned(MakeBlock(statements, loc));
     }
 
-    private static Block MakeBlock(List<AstNode> statements, SourceLocation loc)
-    {
-        // The last expression statement is the block's implicit return value.
-        if (statements.Count > 0 && statements[statements.Count - 1] is ExprStatement trailing)
-        {
-            var rest = statements.Take(statements.Count - 1).ToList();
-            return new Block(rest, trailing.Expression, loc);
-        }
-        return new Block(statements, null, loc);
-    }
-
-    private AstNode ParseBlockItem()
+    private void ParseBlockItem()
     {
         SkipNewlines();
 
         if (Kind == TokenKind.If)
         {
-            var ifStatement = Speculate<AstNode>(() => ParseIfStatement());
-            if (ifStatement is not null)
-                return ifStatement;
+            if (Speculate(ParseIfStatement))
+                return;
 
-            var exprStatement = Speculate<AstNode>(ParseSimpleStatementWithTerminator);
-            if (exprStatement is not null)
-                return exprStatement;
+            if (Speculate(ParseSimpleStatementWithTerminator))
+                return;
 
-            return ParseIfStatement();
+            ParseIfStatement();
+            return;
         }
 
-        return ParseSimpleStatementWithTerminator();
+        ParseSimpleStatementWithTerminator();
     }
 
-    private AstNode ParseSimpleStatementWithTerminator()
+    private void ParseSimpleStatementWithTerminator()
     {
-        var statement = ParseSimpleStatement();
+        var statementKind = ParseSimpleStatement();
 
         ExpectTerminator(TokenKind.Semicolon,
-            ContextForSemicolon(statement),
+            ContextForSemicolon(statementKind),
             help: "add a semicolon");
-        _cst?.AbsorbTrailingToken();
-
-        return statement;
+        _cst.AbsorbTrailingToken();
     }
 
-    private static string ContextForSemicolon(AstNode statement) => statement switch
+    private static string ContextForSemicolon(SyntaxKind statementKind) => statementKind switch
     {
-        LetStatement => "after the `let` binding",
-        ReturnStatement => "after the `return` statement",
-        RejectStatement => "after the `reject` statement",
-        EmitStatement => "after the `emit` statement",
+        SyntaxKind.LetStatement => "after the `let` binding",
+        SyntaxKind.ReturnStatement => "after the `return` statement",
+        SyntaxKind.RejectStatement => "after the `reject` statement",
+        SyntaxKind.EmitStatement => "after the `emit` statement",
         _ => "after the expression",
     };
 
-    private AstNode ParseSimpleStatement()
+    private SyntaxKind ParseSimpleStatement()
     {
         switch (Kind)
         {
             case TokenKind.Let:
-                return ParseLetStatement();
+                ParseLetStatement();
+                return SyntaxKind.LetStatement;
             case TokenKind.Return:
-                return ParseReturnStatement();
+                ParseReturnStatement();
+                return SyntaxKind.ReturnStatement;
             case TokenKind.Reject:
-                return ParseRejectStatement();
+                ParseRejectStatement();
+                return SyntaxKind.RejectStatement;
             case TokenKind.Emit:
-                return ParseEmitStatement();
+                ParseEmitStatement();
+                return SyntaxKind.EmitStatement;
             default:
-                return ParseExpressionStatement();
+                ParseExpressionStatement();
+                return SyntaxKind.ExpressionStatement;
         }
     }
 
-    internal AstNode ParseStandaloneStatement()
+    internal void ParseStandaloneStatement()
     {
         if (Kind == TokenKind.If)
         {
-            var ifStatement = Speculate<AstNode>(() => ParseIfStatement());
-            if (ifStatement is not null)
-                return ifStatement;
+            if (Speculate(ParseIfStatement))
+                return;
 
-            var simple = Speculate<AstNode>(ParseSimpleStatement);
-            if (simple is not null)
-                return simple;
+            if (Speculate(() => _ = ParseSimpleStatement()))
+                return;
 
-            return ParseIfStatement();
+            ParseIfStatement();
+            return;
         }
 
-        return ParseSimpleStatement();
+        _ = ParseSimpleStatement();
     }
 
-    private LetStatement ParseLetStatement()
+    private void ParseLetStatement()
     {
         using var node = Node(SyntaxKind.LetStatement);
-        var loc = Loc;
         Advance(); // let
 
         var name = Expect(TokenKind.Identifier, "after `let` to name the binding",
             help: "bindings are written `let name = value;`");
 
-        TypeRef? typeAnnotation = null;
         if (Kind == TokenKind.Colon)
         {
             Advance();
-            typeAnnotation = ParseTypeRefInternal();
+            _ = ParseTypeRefInternal();
         }
 
         Expect(TokenKind.Equals, $"to bind a value to `{name.Value}`",
             help: "bindings are written `let name = value;`");
 
-        var value = ParseExpr();
-        return Spanned(new LetStatement(name.Value, typeAnnotation, value, loc));
+        _ = ParseExpr();
     }
 
-    private ReturnStatement ParseReturnStatement()
+    private void ParseReturnStatement()
     {
         using var node = Node(SyntaxKind.ReturnStatement);
-        var loc = Loc;
         Advance(); // return
-        var value = ParseExpr();
-        return Spanned(new ReturnStatement(value, loc));
+        _ = ParseExpr();
     }
 
-    private RejectStatement ParseRejectStatement()
+    private void ParseRejectStatement()
     {
         using var node = Node(SyntaxKind.RejectStatement);
-        var loc = Loc;
         Advance(); // reject
-        var error = ParseExpr();
-        return Spanned(new RejectStatement(error, loc));
+        _ = ParseExpr();
     }
 
-    private EmitStatement ParseEmitStatement()
+    private void ParseEmitStatement()
     {
         using var node = Node(SyntaxKind.EmitStatement);
-        var loc = Loc;
         Advance(); // emit
-        var evt = ParseExpr();
-        return Spanned(new EmitStatement(evt, loc));
+        _ = ParseExpr();
     }
 
-    private ExprStatement ParseExpressionStatement()
+    private void ParseExpressionStatement()
     {
         using var node = Node(SyntaxKind.ExpressionStatement);
-        var loc = Loc;
-        var expression = ParseExpr();
-        return Spanned(new ExprStatement(expression, loc));
+        _ = ParseExpr();
     }
 
     private void ExpectElseBranch()
@@ -189,20 +164,18 @@ public sealed partial class Parser
                 expected: [TokenKind.LBrace.ToString(), TokenKind.If.ToString()]);
     }
 
-    private IfStatement ParseIfStatement()
+    private void ParseIfStatement()
     {
         using var node = Node(SyntaxKind.IfStatement);
-        var loc = Loc;
         Advance(); // if
 
         Expect(TokenKind.LParen, "after `if` (conditions are parenthesized)",
             help: "write the condition in parentheses: `if (condition)`");
-        var condition = ParseExpr();
+        _ = ParseExpr();
         Expect(TokenKind.RParen, "to close the `if` condition");
 
-        var thenBlock = ParseBlockInternal();
+        ParseBlockInternal();
 
-        Block? elseBlock = null;
         var saved = Mark();
         SkipNewlines();
         if (Kind == TokenKind.Else)
@@ -211,20 +184,13 @@ public sealed partial class Parser
             Advance();
             ExpectElseBranch();
             if (Kind == TokenKind.If)
-            {
-                var inner = ParseIfStatement();
-                elseBlock = new Block([inner], null, inner.Location) { End = inner.End, IsElseIf = true };
-            }
+                ParseIfStatement();
             else
-            {
-                elseBlock = ParseBlockInternal();
-            }
+                ParseBlockInternal();
         }
         else
         {
             Reset(saved);
         }
-
-        return Spanned(new IfStatement(condition, thenBlock, elseBlock, loc));
     }
 }

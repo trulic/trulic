@@ -1,14 +1,17 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Hir;
 
 /// <summary>What the typing decided at the construct a bound node was bound from, for a reader that walks bound nodes.
-/// Each read keys on the node's written construct, so a node of another binding of the construct, or one
-/// <see cref="UnboundHir"/> made, reads the same decision; a construct no binding reached, and a synthesized node
+/// Each read keys on the node's written construct; a construct no binding reached, and a synthesized node
 /// (<see cref="BoundNode.Synthesized"/>), reads none.</summary>
 internal sealed partial class BoundModule
 {
@@ -24,50 +27,63 @@ internal sealed partial class BoundModule
     /// <summary>The type the construct of <paramref name="node"/> has.</summary>
     public BoundType? TypeAt(BoundNode node) => node.Synthesized ? null : TypeOf(node.Syntax);
 
-    /// <summary>As <see cref="ReadsPresentValue(AstNode)"/>, at the construct of <paramref name="node"/>.</summary>
+    /// <summary>As <see cref="ReadsPresentValue(SyntaxNode)"/>, at the construct of <paramref name="node"/>.</summary>
     public bool ReadsPresentValue(BoundNode node) => !node.Synthesized && ReadsPresentValue(node.Syntax);
 
-    /// <summary>As <see cref="ConversionAt(AstNode)"/>, at the construct of <paramref name="node"/>.</summary>
+    /// <summary>As <see cref="ConversionAt(SyntaxNode)"/>, at the construct of <paramref name="node"/>.</summary>
     public BoundConversionKind? ConversionAt(BoundNode node) => node.Synthesized ? null : ConversionAt(node.Syntax);
 
     /// <summary>The pattern this module binds for the construct of <paramref name="node"/>.</summary>
     public BoundPattern? PatternAt(BoundNode node) => node.Synthesized ? null : Pattern(node.Syntax);
 
-    /// <summary>As <see cref="PathPrefixTypeOf(QualifiedIdentifierExpr, int)"/>, for a node written as a dotted name.</summary>
+    /// <summary>As <see cref="PathPrefixTypeOf(QualifiedNameExpressionSyntax, int)"/>, for a node written as a dotted name.</summary>
     public BoundType? PathPrefixTypeAt(BoundNode path, int parts) =>
-        path.Syntax is QualifiedIdentifierExpr written ? PathPrefixTypeOf(written, parts) : null;
+        !path.Synthesized && SyntaxView.Of(path.Syntax) is QualifiedNameExpressionSyntax written
+            ? PathPrefixTypeOf(written, parts)
+            : null;
 
-    /// <summary>As <see cref="SubjectReadByName(ItExpr)"/>, for a bound <c>it</c>.</summary>
-    public string? SubjectReadByName(BoundIt subject) => subject.Syntax is ItExpr it ? SubjectReadByName(it) : null;
+    /// <summary>As <see cref="SubjectReadByName(ItExpressionSyntax)"/>, for a bound <c>it</c>.</summary>
+    public string? SubjectReadByName(BoundIt subject) =>
+        !subject.Synthesized && SyntaxView.Of(subject.Syntax) is ItExpressionSyntax it
+            ? SubjectReadByName(it)
+            : null;
 
-    /// <summary>As <see cref="HandlingOf(MatchExpr)"/>, for a bound <c>match</c>.</summary>
-    public RejectionHandling? HandlingOf(BoundMatch match) => match.Syntax is MatchExpr written ? HandlingOf(written) : null;
+    /// <summary>As <see cref="HandlingOf(MatchExpressionSyntax)"/>, for a bound <c>match</c>.</summary>
+    public RejectionHandling? HandlingOf(BoundMatch match) =>
+        !match.Synthesized && SyntaxView.Of(match.Syntax) is MatchExpressionSyntax written
+            ? HandlingOf(written)
+            : null;
 
     /// <summary>The arms of <paramref name="match"/> a value can reach, each with its written index.</summary>
     public IReadOnlyList<(BoundMatchArm Arm, int Index)> LiveArms(BoundMatch match) =>
-        match.Syntax is MatchExpr written ? ArmsAt(match, LiveArms(written)) : ArmsAt(match, null);
+        !match.Synthesized && SyntaxView.Of(match.Syntax) is MatchExpressionSyntax written
+            ? ArmsAt(match, LiveArms(written))
+            : ArmsAt(match, null);
 
     /// <summary>As <see cref="LiveArms(BoundMatch)"/>, read off the arms alone, with no analysis to type them.</summary>
     public static IReadOnlyList<(BoundMatchArm Arm, int Index)> LiveArmsUntyped(BoundMatch match) =>
-        match.Syntax is MatchExpr written ? ArmsAt(match, MatchArmSubsumption.LiveArms(written)) : ArmsAt(match, null);
+        !match.Synthesized && SyntaxView.Of(match.Syntax) is MatchExpressionSyntax written
+            ? ArmsAt(match, MatchArmSubsumption.LiveArms(written))
+            : ArmsAt(match, null);
 
     /// <summary>The rows of <paramref name="table"/> a value can reach, each with its written index.</summary>
     public IReadOnlyList<(BoundTableRow Row, int Index)> LiveRows(BoundTable table) =>
-        table.Syntax is TableExpr written && !table.Synthesized
+        !table.Synthesized && SyntaxView.Of(table.Syntax) is TableExpressionSyntax written
             ? [.. MatchArmSubsumption.LiveRows(written, Analysis).Select(row => (table.Rows[row.Index], row.Index))]
             : [.. table.Rows.Select((row, index) => (row, index))];
 
     private static IReadOnlyList<(BoundMatchArm Arm, int Index)> ArmsAt(
-        BoundMatch match, IReadOnlyList<(MatchArm Arm, int Index)>? live) =>
+        BoundMatch match, IReadOnlyList<(MatchArmSyntax Arm, int Index)>? live) =>
         live is null
             ? [.. match.Arms.Select((arm, index) => (arm, index))]
             : [.. live.Select(arm => (match.Arms[arm.Index], arm.Index))];
 
-    /// <summary>As <see cref="ClosedByUnguardedArms(MatchExpr, IReadOnlyCollection{string}?, CoverageDomain?)"/>, for a
-    /// bound <c>match</c>.</summary>
+    /// <summary>As <see cref="ClosedByUnguardedArms(MatchExpressionSyntax, IReadOnlyCollection{string}?, CoverageDomain?)"/>,
+    /// for a bound <c>match</c>.</summary>
     public bool ClosedByUnguardedArms(
         BoundMatch match, IReadOnlyCollection<string>? subjectVariants, CoverageDomain? subjectDomain = null) =>
-        match.Syntax is MatchExpr written && ClosedByUnguardedArms(written, subjectVariants, subjectDomain);
+        !match.Synthesized && SyntaxView.Of(match.Syntax) is MatchExpressionSyntax written
+        && ClosedByUnguardedArms(written, subjectVariants, subjectDomain);
 
     /// <summary>The roots of this module's values: each function body, check, transition and row, as the verification
     /// tiers walk them.</summary>
@@ -75,99 +91,173 @@ internal sealed partial class BoundModule
 
     /// <summary>Each <c>match</c> of <paramref name="root"/>, with what the walk to it establishes.</summary>
     public IReadOnlyList<(BoundSite Site, BoundMatch Match)> MatchSitesIn(CodeRoot root) =>
-        [.. SitesIn(root, static node => node is MatchExpr)
+        [.. SitesIn(root, static node => node is MatchExpressionSyntax)
             .Select(site => (site, (BoundMatch)HirBinder.Unwrap(Bind(site.Node))))];
 
     /// <summary>The subject the guards of <paramref name="match"/> decide over at <paramref name="site"/>, when the
     /// subject is one name of a type whose values the guards can cover.</summary>
     public GuardCoverSubject? GuardCoverSubjectOf(BoundMatch match, BoundSite site) =>
-        MatchArmSubsumption.GuardCoverSubjectOf((MatchExpr)match.Syntax, site, Analysis);
+        MatchArmSubsumption.GuardCoverSubjectOf((MatchExpressionSyntax)SyntaxView.Of(match.Syntax)!, site, Analysis);
 
-    /// <summary>As <see cref="GuardCoverOwns(MatchExpr, GuardCoverSubject)"/>, for a bound <c>match</c>.</summary>
+    /// <summary>As <see cref="GuardCoverOwns(MatchExpressionSyntax, GuardCoverSubject)"/>, for a bound <c>match</c>.</summary>
     public bool GuardCoverOwns(BoundMatch match, GuardCoverSubject subject) =>
-        GuardCoverOwns((MatchExpr)match.Syntax, subject);
+        GuardCoverOwns((MatchExpressionSyntax)SyntaxView.Of(match.Syntax)!, subject);
 
-    /// <summary>As <see cref="GuardCoverOtherNames(MatchExpr, GuardCoverSubject, BoundSite)"/>, for a bound
+    /// <summary>As <see cref="GuardCoverOtherNames(MatchExpressionSyntax, GuardCoverSubject, BoundSite)"/>, for a bound
     /// <c>match</c>.</summary>
     public IReadOnlyList<string> GuardCoverOtherNames(BoundMatch match, GuardCoverSubject subject, BoundSite site) =>
-        GuardCoverOtherNames((MatchExpr)match.Syntax, subject, site);
+        GuardCoverOtherNames((MatchExpressionSyntax)SyntaxView.Of(match.Syntax)!, subject, site);
 
     /// <summary>Why the guards of <paramref name="match"/> at <paramref name="site"/> are not encoded, or null when they
     /// are.</summary>
     public string? GuardCoverContextDecline(BoundMatch match, GuardCoverSubject subject, BoundSite site, string contextName) =>
-        MatchArmSubsumption.GuardCoverContextDecline((MatchExpr)match.Syntax, subject, site, contextName, Analysis);
+        MatchArmSubsumption.GuardCoverContextDecline((MatchExpressionSyntax)SyntaxView.Of(match.Syntax)!, subject, site, contextName, Analysis);
 
     /// <summary>The function declaration this module, or the module that declares <paramref name="function"/>,
     /// binds for it.</summary>
-    public BoundFunctionDecl FunctionOf(FunctionDecl function) =>
+    public BoundFunctionDecl FunctionOf(FunctionDeclarationSyntax function) =>
         Owning(function).NodeExactly(function) as BoundFunctionDecl
         ?? throw new InvalidOperationException(
             $"function `{function.Name}` is declared in no module that module `{Syntax.Name}` was analysed with, so it has no typed IR there");
 
     /// <summary>A pattern read as the value it is written as, such as a table cell <c>Status.Active</c>.</summary>
-    public BoundExpr ValueOf(BoundPattern pattern) => Owning(pattern).Bind(pattern.Syntax);
+    public BoundExpr ValueOf(BoundPattern pattern) => pattern switch
+    {
+        BoundLiteralPattern literal => literal.Value,
+        BoundValuePattern value => value.Value,
+        BoundWildcardPattern => new BoundUnresolvedReference(pattern.Syntax, pattern.Type, "_"),
+        BoundBinderPattern binder => new BoundBinderReference(pattern.Syntax, pattern.Type, binder.Name, binder.Symbol),
+        BoundEnumPattern member => member.WrittenPath is { Count: > 1 } parts
+            ? new BoundPath(pattern.Syntax, pattern.Type, [.. parts], null, member.Symbol)
+            : new BoundEnumMemberReference(pattern.Syntax, pattern.Type, member.Member, member.Symbol),
+        BoundVariantPattern variant when variant.Payload.Length > 0 => new BoundCall(
+            pattern.Syntax,
+            pattern.Type,
+            variant.Head
+                ?? (variant.WrittenPath is { Count: > 1 } headParts
+                    ? new BoundPath(pattern.Syntax, pattern.Type, [.. headParts], null, variant.Symbol)
+                    : new BoundVariantReference(pattern.Syntax, pattern.Type, variant.Variant, variant.Symbol)),
+            [.. variant.Payload.Select(ValueOf)],
+            variant.Symbol,
+            null,
+            null),
+        BoundVariantPattern variant => variant.WrittenPath is { Count: > 1 } parts
+            ? new BoundPath(pattern.Syntax, pattern.Type, [.. parts], null, variant.Symbol)
+            : new BoundVariantReference(pattern.Syntax, pattern.Type, variant.Variant, variant.Symbol),
+        BoundSomePattern some => new BoundSome(pattern.Syntax, pattern.Type, ValueOf(some.Value)),
+        BoundNonePattern => new BoundNone(pattern.Syntax, pattern.Type),
+        BoundComparisonPattern comparison => new BoundBinary(pattern.Syntax, pattern.Type, comparison.Subject, comparison.Operator, comparison.Operand),
+        BoundAsPattern @as => ValueOf(@as.Inner),
+        BoundRecordPattern record => new BoundRecord(
+            pattern.Syntax,
+            pattern.Type,
+            record.Head ?? new BoundTypeRef(Synthesis.NoSyntax, record.Type) { Synthesized = true, SynthesizedAt = pattern.Location },
+            [.. record.Fields.Select(field => new BoundFieldInit(field.Syntax, field.Pattern.Type, field.Path, null, ValueOf(field.Pattern)))],
+            record.Head is null),
+        BoundTypeCasePattern typeCase => new BoundTypeNameReference(pattern.Syntax, pattern.Type, typeCase.CaseType.Head, null),
+        _ => Owning(pattern).SlottedExactly(pattern.Syntax) ?? new BoundErrorExpr(pattern.Syntax, pattern.Type, []),
+    };
 
     /// <summary>Each of <paramref name="checks"/> as typed IR, read through the typed IR of the module that declares
     /// it.</summary>
-    public IReadOnlyList<BoundCheck> Checks(IEnumerable<CheckClause> checks) => [.. checks.Select(CheckOf)];
+    public IReadOnlyList<BoundCheck> Checks(IEnumerable<CheckClauseSyntax> checks) => [.. checks.Select(CheckOf)];
 
     /// <summary><paramref name="check"/> as typed IR, read through the typed IR of the module that declares it.</summary>
-    public BoundCheck CheckOf(CheckClause check)
+    public BoundCheck CheckOf(CheckClauseSyntax check)
     {
-        var owner = Owning(check.Condition);
+        var owner = check.Condition is { } condition ? Owning(condition) : Owning(check);
         return owner.NodeExactly(check) as BoundCheck
-            ?? new BoundCheck(check, check.Label, owner.Bind(check.Condition), owner.Bind(check.RejectsExpr), check.Because);
+            ?? new BoundCheck(
+                check.Node,
+                check.Label,
+                check.Condition is { } cond
+                    ? owner.Bind(cond)
+                    : new BoundErrorExpr(Synthesis.NoSyntax, null, []) { Synthesized = true, SynthesizedAt = check.Location },
+                check.RejectsExpr is { } rej
+                    ? owner.Bind(rej)
+                    : new BoundErrorExpr(Synthesis.NoSyntax, null, []) { Synthesized = true, SynthesizedAt = check.Location },
+                check.Because);
     }
 
     /// <summary>As <see cref="ClosedByUnguardedArms(BoundMatch, IReadOnlyCollection{string}?, CoverageDomain?)"/>, read off the arms
     /// alone, with no analysis to type them.</summary>
     public static bool ClosedByUnguardedArmsUntyped(BoundMatch match, IReadOnlyCollection<string>? subjectVariants) =>
-        match.Syntax is MatchExpr written
+        !match.Synthesized && SyntaxView.Of(match.Syntax) is MatchExpressionSyntax written
         && MatchArmSubsumption.ClosedByUnguardedArms(written, subjectVariants, subjectIsBoolean: false);
 
     /// <summary>The function a receiver call such as <c>n.Double()</c> names, with the arguments it passes in the
-    /// function's parameter order, the receiver first, as <see cref="ReceiverFunctionCall(CallExpr)"/> reads them.</summary>
+    /// function's parameter order, the receiver first, as <see cref="ReceiverFunctionCall(CallExpressionSyntax)"/> reads them.</summary>
     public static (BoundDeclarationSymbol Function, IReadOnlyList<BoundExpr> Arguments)? ReceiverFunctionCall(BoundCall call) =>
         call is { Receiver: { } receiver, Target: BoundDeclarationSymbol function }
             ? (function, [receiver, .. call.Arguments])
             : null;
 
-    /// <summary>The value <paramref name="syntax"/> holds as typed IR: the node this module binds for it, or, for a
-    /// construct no binding of this module reached, the node <see cref="UnboundHir"/> reads off its written form.</summary>
-    public BoundExpr Bind(AstNode syntax) => new UnboundHir(this).Expression(syntax);
+    /// <summary>The value <paramref name="syntax"/> holds as typed IR in its declaring module.</summary>
+    public BoundExpr Bind(SyntaxNode syntax)
+    {
+        var unwrapped = UnwrapParentheses(syntax);
+        var owner = Owning(unwrapped);
+        if (owner.SlottedExactly(unwrapped) is { } slotted)
+            return slotted;
+        if (owner.NodeExactly(unwrapped) is BoundPattern pattern)
+            return ValueOf(pattern);
+        return new BoundErrorExpr(unwrapped, null, []);
+    }
 
-    /// <summary>As <see cref="Bind(AstNode)"/>, for a pattern.</summary>
-    public BoundPattern BindPattern(AstNode syntax) => new UnboundHir(this).Pattern(syntax);
+    /// <summary>As <see cref="Bind(SyntaxNode)"/>, for a syntax view.</summary>
+    public BoundExpr Bind(SyntaxView syntax) => Bind(syntax.Node);
 
-    /// <summary>As <see cref="Bind(AstNode)"/>, for a position a case pattern destructures: a pattern, or a
+    /// <summary>As <see cref="Bind(SyntaxNode)"/>, for a pattern.</summary>
+    public BoundPattern BindPattern(SyntaxNode syntax) =>
+        Owning(syntax).NodeExactly(syntax) as BoundPattern
+        ?? throw new InvalidOperationException($"no binding reached pattern `{syntax.Kind}` at {syntax.Location}");
+
+    /// <summary>As <see cref="BindPattern(SyntaxNode)"/>, for a syntax view.</summary>
+    public BoundPattern BindPattern(SyntaxView syntax) => BindPattern(syntax.Node);
+
+    /// <summary>As <see cref="Bind(SyntaxNode)"/>, for a position a case pattern destructures: a pattern, or a
     /// <c>Field: pattern</c>.</summary>
-    public BoundNode BindPayloadItem(AstNode syntax) => new UnboundHir(this).PayloadItem(syntax);
+    public BoundNode BindPayloadItem(SyntaxNode syntax) =>
+        Owning(syntax).NodeExactly(syntax)
+        ?? throw new InvalidOperationException($"no binding reached payload item `{syntax.Kind}` at {syntax.Location}");
 
-    /// <summary>As <see cref="Bind(AstNode)"/>, for a function: the one its declaring module binds, or, for one no
-    /// binding reached, its parts read as <see cref="UnboundHir"/> reads them.</summary>
-    public BoundFunctionDecl BindFunction(FunctionDecl function) =>
-        Owning(function).NodeExactly(function) as BoundFunctionDecl ?? new UnboundHir(this).Function(function);
+    /// <summary>As <see cref="BindPayloadItem(SyntaxNode)"/>, for a syntax view.</summary>
+    public BoundNode BindPayloadItem(SyntaxView syntax) => BindPayloadItem(syntax.Node);
+
+    /// <summary>The function declaration <paramref name="function"/> as bound by its declaring module.</summary>
+    public BoundFunctionDecl BindFunction(FunctionDeclarationSyntax function) => FunctionOf(function);
 
     /// <summary>As <see cref="BindFunction"/>, for a <c>forall</c> block.</summary>
-    public BoundForall BindForall(ForallBlock block) =>
-        Owning(block).NodeExactly(block) as BoundForall ?? new UnboundHir(this).Forall(block);
+    public BoundForall BindForall(ForallBlockSyntax block) =>
+        Owning(block).NodeExactly(block) as BoundForall
+        ?? throw new InvalidOperationException($"no binding reached forall block `{block.Name}` at {block.Location}");
 
     /// <summary>As <see cref="BindFunction"/>, for a verify row.</summary>
-    public BoundVerifyRow BindRow(VerifyAssertion row) =>
-        Owning(row).NodeExactly(row) as BoundVerifyRow ?? new UnboundHir(this).Row(row);
+    public BoundVerifyRow BindRow(VerifyRowSyntax row) =>
+        Owning(row).NodeExactly(row) as BoundVerifyRow
+        ?? throw new InvalidOperationException($"no binding reached verify row at {row.Location}");
 
-    /// <summary>The type a <c>forall</c> binder ranges over, as <see cref="RangeOf(ForallBinding)"/> reads it.</summary>
+    /// <summary>The type a <c>forall</c> binder ranges over, as <see cref="RangeOf(ForallBindingSyntax)"/> reads it.</summary>
     public ScopeType? RangeOf(BoundForallBinding binding) =>
         binding.Synthesized
             ? binding.Declared ?? (binding.Type is { } type ? ScopeType.Of(type) : null)
-            : binding.Written.Type is { } written ? ScopeType.Of(written)
+            : binding.WrittenSyntax?.Type is { } written ? ScopeType.Of(written)
             : TypeOf(binding.Syntax) is { } used ? ScopeType.Of(used)
             : null;
 
-    internal BoundExpr? SlottedExactly(AstNode syntax) =>
+    internal BoundExpr? SlottedExactly(SyntaxNode syntax) =>
         _slotted.TryGetValue(syntax, out var wrapped) ? wrapped
         : _bySyntax.TryGetValue(syntax, out var node) ? node as BoundExpr
         : null;
 
-    internal BoundNode? NodeExactly(AstNode syntax) => _bySyntax.TryGetValue(syntax, out var node) ? node : null;
+    internal BoundExpr? SlottedExactly(SyntaxView syntax) => SlottedExactly(syntax.Node);
+
+    internal BoundNode? NodeExactly(SyntaxNode syntax) => _bySyntax.TryGetValue(syntax, out var node) ? node : null;
+
+    internal BoundNode? NodeExactly(SyntaxView syntax) => NodeExactly(syntax.Node);
+
+    private static SyntaxNode UnwrapParentheses(SyntaxNode syntax) =>
+        syntax.Kind == SyntaxKind.ParenthesizedExpression && SyntaxView.Of(syntax) is ParenthesizedExpressionSyntax { Expression: { } inner }
+            ? inner.Node
+            : syntax;
 }

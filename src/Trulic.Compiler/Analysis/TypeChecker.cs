@@ -1,9 +1,11 @@
 using System.Collections.Immutable;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -16,11 +18,11 @@ public sealed partial class TypeChecker
     private ModuleAnalysis? _activeAnalysis;
     private BoundModule? _hir;
 
-    private IReadOnlyDictionary<CallExpr, TemporalMembers.Member> _conversions =
-        new Dictionary<CallExpr, TemporalMembers.Member>();
+    private IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> _conversions =
+        new Dictionary<CallExpressionSyntax, TemporalMembers.Member>();
     private readonly IReadOnlyDictionary<string, SymbolTable>? _symbolTables;
     private readonly List<Diagnostic> _diagnostics = new();
-    internal Dictionary<Diagnostic, AstNode> DeferredRejectionDiagnostics { get; } = new();
+    internal Dictionary<Diagnostic, SyntaxNode> DeferredRejectionDiagnostics { get; } = new();
     private readonly HashSet<string> _typeParamsInScope = new();
     private readonly Dictionary<string, VariantDomainIndex> _domainsByModule = new(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
@@ -62,16 +64,11 @@ public sealed partial class TypeChecker
         _analysis = analysis ?? throw new ArgumentNullException(nameof(analysis));
     }
 
-    public IReadOnlyList<Diagnostic> Check(ModuleDecl module) => Check(module, onlyDeclarationIndex: -1);
-
-    internal IReadOnlyList<Diagnostic> Check(ModuleDecl module, int onlyDeclarationIndex)
+    public IReadOnlyList<Diagnostic> Check(ModuleDecl module)
     {
         var analysis = _analysis ?? ModuleAnalysis.Build(module, _allModules ?? [module]);
-        var targetModule = onlyDeclarationIndex >= 0
-            ? module with { Declarations = [module.Declarations[onlyDeclarationIndex]] }
-            : module;
-        var hir = HirBinder.BindOver(targetModule, analysis);
-        return Check(hir, fullModule: onlyDeclarationIndex >= 0 ? module : null);
+        var hir = HirBinder.BindOver(module, analysis);
+        return Check(hir, fullModule: null);
     }
 
     internal IReadOnlyList<Diagnostic> Check(BoundModule hir) => Check(hir, fullModule: null);
@@ -126,7 +123,7 @@ public sealed partial class TypeChecker
                     CheckTypeRef(a.Base);
                     CheckInlineRejectionNames(a);
                     CheckWrittenOwners($"alias '{a.Name}'", a.Checks.Select(c => c.Rejects));
-                    if (_symbols.ResolveType(a.Base.Head)?.Declaration is TraitDecl
+                    if (_symbols.ResolveType(a.Base.Head)?.Syntax is TraitDeclarationSyntax
                         && !SymbolTable.IsBuiltInTypeName(a.Base.Head))
                         _diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.AliasOverTrait,
@@ -171,11 +168,13 @@ public sealed partial class TypeChecker
             return null;
         if (ReferenceEquals(hir.Syntax, hir.Analysis.Module))
             return record.Transitions;
-        var writtenDecls = hir.Syntax.Declarations;
-        var typedDecls = hir.Analysis.Module.Declarations;
+        var writtenDecls = VariantDomains.TryModuleSyntax(hir.Syntax)?.Declarations;
+        var typedDecls = VariantDomains.TryModuleSyntax(hir.Analysis.Module)?.Declarations;
+        if (writtenDecls is null || typedDecls is null)
+            return record.Transitions;
         for (var i = 0; i < writtenDecls.Count && i < typedDecls.Count; i++)
         {
-            if (ReferenceEquals(writtenDecls[i], record.Syntax))
+            if (ReferenceEquals(writtenDecls[i].Node, record.Syntax))
                 return TransitionOwnership.BlockOf(typedDecls[i]) is null ? null : record.Transitions;
         }
         return record.Transitions;
@@ -190,12 +189,21 @@ public sealed partial class TypeChecker
             CheckTypeRef(arg);
     }
 
-    private void CheckTypeRef(TypeRef typeRef, bool includeErrorTypes = false)
+    private void CheckTypeRef(TypeReferenceSyntax typeRef, bool includeErrorTypes = false)
     {
-        if (!CheckTypeRefHead(typeRef.Name, typeRef.TypeArgs.Count, typeRef.Location, includeErrorTypes))
+        if (!CheckTypeRefHead(typeRef.Name ?? "", typeRef.TypeArgs.Count, typeRef.Location, includeErrorTypes))
             return;
 
         foreach (var arg in typeRef.TypeArgs)
+            CheckTypeRef(arg);
+    }
+
+    private void CheckTypeRef(WrittenType typeRef, bool includeErrorTypes = false)
+    {
+        if (!CheckTypeRefHead(typeRef.Head, typeRef.Arguments.Count, typeRef.Location, includeErrorTypes))
+            return;
+
+        foreach (var arg in typeRef.Arguments)
             CheckTypeRef(arg);
     }
 
@@ -246,7 +254,7 @@ public sealed partial class TypeChecker
         }
 
         // A tag that takes a built-in name is TRULIC2003 at the declaration.
-        if (resolved?.Declaration is TagDecl && !SymbolTable.IsBuiltInTypeName(name, includeErrorTypes))
+        if (resolved?.Syntax is TagDeclarationSyntax && !SymbolTable.IsBuiltInTypeName(name, includeErrorTypes))
         {
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.TagInTypePosition,
@@ -259,15 +267,14 @@ public sealed partial class TypeChecker
 
         if (resolved is not null)
         {
-            var expectedArity = resolved.Declaration switch
-            {
-                ShapeDecl s => s.TypeParams.Count,
-                EntityDecl en => en.TypeParams.Count,
-                UnionDecl u => u.TypeParams.Count,
-                EnumDecl => 0,
-                BuiltInMarker b => SymbolTable.BuiltInGenericArityOf(b.TypeName),
-                _ => 0
-            };
+            var expectedArity = resolved.IsBuiltIn
+                ? SymbolTable.BuiltInGenericArityOf(resolved.Name)
+                : resolved.Syntax switch
+                {
+                    RecordDeclarationSyntax r => r.TypeParams.Count,
+                    UnionDeclarationSyntax u => u.TypeParams.Count,
+                    _ => 0
+                };
 
             if (arity != expectedArity)
             {
@@ -286,7 +293,7 @@ public sealed partial class TypeChecker
     {
         if (fullModule is not null)
         {
-            foreach (var typeParam in fullModule.Declarations.SelectMany(DeclaredTypeParams))
+            foreach (var typeParam in (VariantDomains.TryModuleSyntax(fullModule)?.Declarations ?? []).SelectMany(DeclaredTypeParams))
                 _typeParamsInScope.Add(typeParam);
         }
         else
@@ -334,7 +341,7 @@ public sealed partial class TypeChecker
                             handledKinds.Add(kind);
                     break;
             }
-            if (node.Syntax is QualifiedIdentifierExpr { HeadTypeArguments.Count: > 0 } path)
+            if (node.View is QualifiedNameExpressionSyntax { HeadTypeArguments.Count: > 0 } path)
                 foreach (var argument in path.HeadTypeArguments)
                     CheckTypeRef(argument);
 
@@ -398,40 +405,36 @@ public sealed partial class TypeChecker
         if (bare && typeName.Length == 0)
             return;
         var module = hir.Analysis.Module;
-        var resolved = _symbols.ResolveType(typeName, includeErrorTypes: true)?.Declaration;
-        if (resolved is not (ShapeDecl or EntityDecl)
-            && (_symbols.AllTypes.Any(t => VariantNamesOf(t.Declaration).Contains(typeName))
+        var resolvedEntry = _symbols.ResolveType(typeName, includeErrorTypes: true);
+        var resolved = resolvedEntry?.Syntax;
+        if (resolved is not RecordDeclarationSyntax
+            && (_symbols.AllTypes.Any(t => VariantNamesOf(t.Syntax).Contains(typeName))
                 || RejectionHeadLocations(hir).Contains(location)
                    && ChannelIndex().Domains.Any(d => d.Declares(typeName))
                 || BracedOwnedHeads(hir).Any(braced => braced.Head.Location == location)))
             return;
-        if (resolved is null)
+        if (resolvedEntry is null)
         {
             if (NamesNothing(module, typeName)
                 || ImportSuggestions.IsUnimported(typeName, module, _symbols, ActiveAllModules))
                 CheckTypeRef(written, includeErrorTypes: true);
             return;
         }
-        if (resolved is TagDecl)
+        if (resolved is TagDeclarationSyntax)
         {
             CheckTypeRef(written);
             return;
         }
-        if (inPattern || IsCollectionLiteral(written, assignments, resolved))
+        if (inPattern || IsCollectionLiteral(written, assignments, resolvedEntry))
             return;
 
-        var fields = resolved switch
-        {
-            ShapeDecl s => s.Fields,
-            EntityDecl e => e.Fields,
-            _ => null,
-        };
+        var fields = resolved is RecordDeclarationSyntax recordDecl ? recordDecl.Fields : null;
         if (fields is not null)
         {
             var assigned = new HashSet<string>(
                 assignments.Where(a => a.Path.Length > 0).Select(a => a.Path[0]), StringComparer.Ordinal);
             var missing = fields
-                .Where(f => !assigned.Contains(f.Name))
+                .Where(f => f.Name is { } fieldName && !assigned.Contains(fieldName))
                 .Select(f => $"'{f.Name}'")
                 .ToList();
             if (missing.Count > 0)
@@ -445,13 +448,13 @@ public sealed partial class TypeChecker
             return;
         }
 
-        if (resolved is TypeAliasDecl)
+        if (resolved is TypeAliasDeclarationSyntax)
         {
             var analysis = _activeAnalysis!;
             var terminal = written.Bind(analysis) is { } bound
                 ? analysis.ResolveBaseType(bound)?.Base
                 : null;
-            if (terminal is null || analysis.DeclarationOf(terminal)?.Declaration is ShapeDecl or EntityDecl)
+            if (terminal is null || analysis.DeclarationOf(terminal)?.Declaration is RecordDeclarationSyntax)
                 return;
         }
         _diagnostics.Add(new Diagnostic(
@@ -463,8 +466,8 @@ public sealed partial class TypeChecker
     }
 
     private static bool IsCollectionLiteral(
-        BoundTypeRef written, ImmutableArray<BoundFieldInit> assignments, AstNode? resolved) =>
-        resolved is BuiltInMarker
+        BoundTypeRef written, ImmutableArray<BoundFieldInit> assignments, SymbolEntry? resolved) =>
+        resolved is { IsBuiltIn: true }
         && written.Head switch
         {
             "List" => written.Arity > 0 && assignments.IsDefaultOrEmpty,
@@ -472,11 +475,10 @@ public sealed partial class TypeChecker
             _ => false,
         };
 
-    private static IReadOnlyList<string> DeclaredTypeParams(AstNode decl) => decl switch
+    private static IReadOnlyList<string> DeclaredTypeParams(DeclarationSyntax decl) => decl switch
     {
-        ShapeDecl s => s.TypeParams,
-        EntityDecl e => e.TypeParams,
-        UnionDecl u => u.TypeParams,
+        RecordDeclarationSyntax r => r.TypeParams,
+        UnionDeclarationSyntax u => u.TypeParams,
         _ => [],
     };
 
@@ -487,34 +489,35 @@ public sealed partial class TypeChecker
         var head = name.Split('.')[0];
         if (_symbols.ResolveType(head, includeErrorTypes: true) is not null
             || _typeParamsInScope.Contains(head)
-            || module.Imports.SelectMany(ImportBindings.QualifiersOf)
+            || (VariantDomains.TryModuleSyntax(module)?.Imports ?? []).SelectMany(ImportBindings.QualifiersOf)
                 .Any(q => string.Equals(q.Split('.')[0], head, StringComparison.Ordinal)))
             return false;
-        return !ActiveAllModules.SelectMany(m => m.Declarations).Any(d => DeclaresName(d, head));
+        return !ActiveAllModules
+            .SelectMany(m => VariantDomains.TryModuleSyntax(m)?.Declarations ?? [])
+            .Any(d => DeclaresName(d, head));
     }
 
     private static bool IsBuiltInErrorType(SymbolEntry resolved) =>
-        resolved.Declaration is BuiltInMarker marker
-        && SymbolTable.IsBuiltInErrorTypeName(marker.TypeName);
+        resolved.IsBuiltIn && SymbolTable.IsBuiltInErrorTypeName(resolved.Name);
 
-    private static bool DeclaresName(AstNode declaration, string name) =>
+    private static bool DeclaresName(DeclarationSyntax declaration, string name) =>
         VariantNamesOf(declaration).Contains(name) || declaration switch
         {
-            UnionDecl u => u.Name == name,
-            ErrorDecl e => e.Name == name,
-            EnumDecl en => en.Name == name || en.Members.Any(m => m.Name == name),
-            ShapeDecl s => s.Name == name,
-            EntityDecl en => en.Name == name,
-            TraitDecl t => t.Name == name,
-            TypeAliasDecl a => a.Name == name,
-            TagDecl t => t.Name == name,
+            UnionDeclarationSyntax u => u.Name == name,
+            ErrorDeclarationSyntax e => e.Name == name,
+            EnumDeclarationSyntax en => en.Name == name || en.Members.Any(m => m.Name == name),
+            ShapeDeclarationSyntax s => s.Name == name,
+            EntityDeclarationSyntax en => en.Name == name,
+            TraitDeclarationSyntax t => t.Name == name,
+            TypeAliasDeclarationSyntax a => a.Name == name,
+            TagDeclarationSyntax t => t.Name == name,
             _ => false,
         };
 
-    private static IEnumerable<string> VariantNamesOf(AstNode declaration) => declaration switch
+    private static IEnumerable<string> VariantNamesOf(DeclarationSyntax? declaration) => declaration switch
     {
-        UnionDecl u => u.Variants.Select(v => v.Name),
-        ErrorDecl e => e.Variants.Select(v => v.Name),
+        UnionDeclarationSyntax u => u.Variants.Select(v => v.Name).OfType<string>(),
+        ErrorDeclarationSyntax e => e.Variants.Select(v => v.Name).OfType<string>(),
         _ => [],
     };
 
@@ -584,14 +587,14 @@ public sealed partial class TypeChecker
                     CheckTypeRef(bindingType);
         }
 
-        var resolvedTraits = new List<TraitDecl>();
+        var resolvedTraits = new List<TraitDeclarationSyntax>();
         foreach (var traitRef in record.Traits)
         {
             CheckTypeRef(traitRef);
-            var implemented = _symbols.ResolveType(traitRef.Head)?.Declaration;
-            if (implemented is TraitDecl trait)
+            var implementedEntry = _symbols.ResolveType(traitRef.Head);
+            if (implementedEntry?.Syntax is TraitDeclarationSyntax trait)
                 resolvedTraits.Add(trait);
-            else if (implemented is not null and not TagDecl)
+            else if (implementedEntry is not null && implementedEntry.Syntax is not TagDeclarationSyntax)
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.ImplementsNonTrait,
                     $"{capitalizedKind} '{name}' implements '{traitRef.Head}', which is not a trait; "
@@ -677,24 +680,27 @@ public sealed partial class TypeChecker
         string declName,
         SourceLocation declLocation,
         ImmutableArray<BoundImplementation> implementBlocks,
-        List<TraitDecl> traits)
+        List<TraitDeclarationSyntax> traits)
     {
         var suppressed = new HashSet<(string, string)>();
         if (traits.Count < 2)
             return suppressed;
 
-        var bySource = new Dictionary<string, List<(string Trait, string Field, TypeRef Type)>>(StringComparer.Ordinal);
+        var bySource = new Dictionary<string, List<(string Trait, string Field, TypeName Type)>>(StringComparer.Ordinal);
         foreach (var trait in traits)
         {
+            var traitName = trait.Name ?? "";
             var aliasMap = BuildAliasMap(trait, implementBlocks);
             foreach (var required in trait.Fields)
             {
-                var source = aliasMap.TryGetValue(required.Name, out var path)
+                if (required.Name is not { } requiredName || required.Type is not { } requiredType)
+                    continue;
+                var source = aliasMap.TryGetValue(requiredName, out var path)
                     ? string.Join(".", path)
-                    : required.Name;
+                    : requiredName;
                 if (!bySource.TryGetValue(source, out var list))
                     bySource[source] = list = new();
-                list.Add((trait.Name, required.Name, required.Type));
+                list.Add((traitName, requiredName, TypeName.Of(requiredType)));
             }
         }
 
@@ -722,22 +728,22 @@ public sealed partial class TypeChecker
         return suppressed;
     }
 
-    private static ((string Trait, string Field, TypeRef Type) A, (string Trait, string Field, TypeRef Type) B)?
-        FindIncompatibleTraitPair(List<(string Trait, string Field, TypeRef Type)> reqs)
+    private static ((string Trait, string Field, TypeName Type) A, (string Trait, string Field, TypeName Type) B)?
+        FindIncompatibleTraitPair(List<(string Trait, string Field, TypeName Type)> reqs)
     {
         for (var i = 0; i < reqs.Count; i++)
             for (var j = i + 1; j < reqs.Count; j++)
             {
                 if (string.Equals(reqs[i].Trait, reqs[j].Trait, StringComparison.Ordinal))
                     continue;
-                if (!TypeRef.StructurallyEquals(reqs[i].Type, reqs[j].Type))
+                if (!reqs[i].Type.Equals(reqs[j].Type))
                     return (reqs[i], reqs[j]);
             }
         return null;
     }
 
     private static Dictionary<string, ImmutableArray<string>> BuildAliasMap(
-        TraitDecl trait, ImmutableArray<BoundImplementation> implementBlocks)
+        TraitDeclarationSyntax trait, ImmutableArray<BoundImplementation> implementBlocks)
     {
         var map = new Dictionary<string, ImmutableArray<string>>(StringComparer.Ordinal);
         var block = implementBlocks.FirstOrDefault(b => b.Trait == trait.Name);
@@ -755,55 +761,60 @@ public sealed partial class TypeChecker
         SourceLocation declLocation,
         ImmutableArray<BoundField> fields,
         ImmutableArray<BoundImplementation> implementBlocks,
-        TraitDecl trait,
+        TraitDeclarationSyntax trait,
         HashSet<(string Trait, string Field)> conflicted)
     {
+        var traitName = trait.Name ?? "";
         var fieldTypes = fields
             .GroupBy(f => f.Name, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First().Type.TypeName, StringComparer.Ordinal);
 
         // Check for implement block that maps trait fields to declaration fields
-        var implementBlock = implementBlocks.FirstOrDefault(b => b.Trait == trait.Name);
-        var writtenBlock = implementBlock is not null ? (ImplementBlock)implementBlock.Syntax : null;
+        var implementBlock = implementBlocks.FirstOrDefault(b => b.Trait == traitName);
+        var writtenBlock = implementBlock?.View as ImplementBlockSyntax;
         var aliasMap = new Dictionary<string, IReadOnlyList<string>>();
         if (writtenBlock is not null)
         {
             foreach (var mapping in writtenBlock.Mappings)
             {
-                if (aliasMap.ContainsKey(mapping.TraitField))
+                if (mapping.TraitField is not { } traitField)
+                    continue;
+                if (aliasMap.ContainsKey(traitField))
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.InvalidTraitFieldAlias,
-                        $"Implement block for trait '{trait.Name}' on {kind} '{declName}' contains duplicate mapping for trait field '{mapping.TraitField}'",
+                        $"Implement block for trait '{traitName}' on {kind} '{declName}' contains duplicate mapping for trait field '{traitField}'",
                         DiagnosticSeverity.Error,
                         mapping.Location));
                 }
                 else
                 {
-                    aliasMap[mapping.TraitField] = mapping.SourcePath;
+                    aliasMap[traitField] = mapping.SourcePath;
                 }
             }
         }
 
         foreach (var required in trait.Fields)
         {
-            if (conflicted.Contains((trait.Name, required.Name)))
+            if (required.Name is not { } requiredName || required.Type is not { } requiredType)
+                continue;
+            if (conflicted.Contains((traitName, requiredName)))
                 continue;
 
-            if (aliasMap.TryGetValue(required.Name, out var sourcePath))
+            if (aliasMap.TryGetValue(requiredName, out var sourcePath))
             {
                 var mappingLocation = writtenBlock!.Mappings
-                    .First(m => m.TraitField == required.Name).Location;
+                    .First(m => m.TraitField == requiredName).Location;
 
                 var isIdentityMapping = sourcePath.Count == 1
-                    && string.Equals(sourcePath[0], required.Name, StringComparison.Ordinal);
-                if (fieldTypes.ContainsKey(required.Name) && !isIdentityMapping)
+                    && string.Equals(sourcePath[0], requiredName, StringComparison.Ordinal);
+                if (fieldTypes.ContainsKey(requiredName) && !isIdentityMapping)
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.TraitAliasShadowsField,
-                        $"Implement block for trait '{trait.Name}' on {kind} '{declName}' maps trait field " +
-                        $"'{required.Name}' to '{string.Join(".", sourcePath)}', shadowing the same-named " +
-                        $"direct field '{required.Name}'; the trait's view uses the alias, not the direct field",
+                        $"Implement block for trait '{traitName}' on {kind} '{declName}' maps trait field " +
+                        $"'{requiredName}' to '{string.Join(".", sourcePath)}', shadowing the same-named " +
+                        $"direct field '{requiredName}'; the trait's view uses the alias, not the direct field",
                         DiagnosticSeverity.Warning,
                         mappingLocation));
                 }
@@ -812,7 +823,7 @@ public sealed partial class TypeChecker
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.InvalidTraitFieldAlias,
-                        $"Implement block for '{trait.Name}' maps '{required.Name}' to '{string.Join(".", sourcePath)}', but field '{sourcePath[0]}' does not exist on {kind} '{declName}'",
+                        $"Implement block for '{traitName}' maps '{requiredName}' to '{string.Join(".", sourcePath)}', but field '{sourcePath[0]}' does not exist on {kind} '{declName}'",
                         DiagnosticSeverity.Error,
                         mappingLocation));
                 }
@@ -820,25 +831,25 @@ public sealed partial class TypeChecker
                 {
                     var mappedType = ResolveFieldPathType(rootType, sourcePath);
                     if (mappedType is not null &&
-                        !mappedType.Equals(TypeName.Of(required.Type)))
+                        !mappedType.Equals(TypeName.Of(requiredType)))
                     {
                         _diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.TraitNotSatisfied,
-                            $"{capitalizedKind} '{declName}' maps trait field '{required.Name}' to " +
+                            $"{capitalizedKind} '{declName}' maps trait field '{requiredName}' to " +
                             $"'{string.Join(".", sourcePath)}' of type '{mappedType.Format()}' but " +
-                            $"trait '{trait.Name}' requires '{required.Type.Format()}'",
+                            $"trait '{traitName}' requires '{requiredType.Format()}'",
                             DiagnosticSeverity.Error,
                             mappingLocation));
                     }
                 }
             }
-            else if (fieldTypes.TryGetValue(required.Name, out var actual))
+            else if (fieldTypes.TryGetValue(requiredName, out var actual))
             {
-                if (!actual.Equals(TypeName.Of(required.Type)))
+                if (!actual.Equals(TypeName.Of(requiredType)))
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.TraitNotSatisfied,
-                        $"{capitalizedKind} '{declName}' field '{required.Name}' has type '{actual.Format()}' but trait '{trait.Name}' requires '{required.Type.Format()}'",
+                        $"{capitalizedKind} '{declName}' field '{requiredName}' has type '{actual.Format()}' but trait '{traitName}' requires '{requiredType.Format()}'",
                         DiagnosticSeverity.Error,
                         declLocation));
                 }
@@ -848,7 +859,7 @@ public sealed partial class TypeChecker
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.TraitNotSatisfied,
-                    $"{capitalizedKind} '{declName}' is missing trait field '{required.Name}' required by '{trait.Name}'",
+                    $"{capitalizedKind} '{declName}' is missing trait field '{requiredName}' required by '{traitName}'",
                     DiagnosticSeverity.Error,
                     declLocation));
             }
@@ -860,12 +871,9 @@ public sealed partial class TypeChecker
         var current = rootType;
         for (var i = 1; i < path.Count; i++)
         {
-            var fields = _symbols.ResolveType(current.Head)?.Declaration switch
-            {
-                ShapeDecl s => s.Fields,
-                EntityDecl e => e.Fields,
-                _ => null
-            };
+            var fields = _symbols.ResolveType(current.Head)?.Syntax is RecordDeclarationSyntax record
+                ? record.Fields
+                : null;
             var next = fields?.FirstOrDefault(f => f.Name == path[i])?.Type;
             if (next is null)
                 return null;
@@ -921,11 +929,11 @@ public sealed partial class TypeChecker
                     member.Location));
             }
 
-            if (value > EnumDecl.MaxDiscriminant)
+            if (value > EnumDeclarationSyntax.MaxDiscriminant)
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.EnumDiscriminantOutOfRange,
-                    $"Enum member '{en.Name}.{member.Name}' has discriminant {value}, which exceeds {EnumDecl.MaxDiscriminant}, "
+                    $"Enum member '{en.Name}.{member.Name}' has discriminant {value}, which exceeds {EnumDeclarationSyntax.MaxDiscriminant}, "
                     + "the largest value the host enum can hold."
                     + (member.Discriminant is null ? " It is implied by the previous member's value plus one." : ""),
                     DiagnosticSeverity.Error,
@@ -1052,7 +1060,7 @@ public sealed partial class TypeChecker
             if (binding.WrittenType is { } bindingType)
                 CheckTypeRef(bindingType);
 
-        var clause = func.Written.CapabilitiesClauseLocation ?? func.Location;
+        var clause = func.WrittenSyntax?.CapabilitiesClauseLocation ?? func.Location;
         if (func.Kind != FunctionKind.Contextual && func.Capabilities.Length > 0)
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.InvalidCapability,
@@ -1127,14 +1135,14 @@ public sealed partial class TypeChecker
                 CheckWithExpr(withExpr);
     }
 
-    private static (bool Fieldless, UnionDecl? Union)? FieldlessKind(ModuleAnalysis analysis, BoundType baseType) =>
+    private static (bool Fieldless, UnionDeclarationSyntax? Union)? FieldlessKind(ModuleAnalysis analysis, BoundType baseType) =>
         baseType.Identity switch
         {
             BoundTypeIdentity.BuiltIn => (true, null),
             BoundTypeIdentity.Declared => analysis.DeclarationOf(baseType)?.Declaration switch
             {
-                UnionDecl union => (true, union),
-                EnumDecl or ErrorDecl => (true, null),
+                UnionDeclarationSyntax union => (true, union),
+                EnumDeclarationSyntax or ErrorDeclarationSyntax => (true, null),
                 _ => null,
             },
             _ => null,
@@ -1145,7 +1153,7 @@ public sealed partial class TypeChecker
             ? $"an entry of a `Map<{type.TypeArguments[0].Name.Format()}, {type.TypeArguments[1].Name.Format()}>`"
             : $"a `{type.Name.Format()}`";
 
-    private static string? CaseToCopy(UnionDecl union) =>
+    private static string? CaseToCopy(UnionDeclarationSyntax union) =>
         union.Variants.FirstOrDefault(v => v.Fields.Count > 0)?.Name
         ?? (union.TypeCases.Count > 0 ? union.TypeCases[0].Name : null);
 
@@ -1158,9 +1166,9 @@ public sealed partial class TypeChecker
             return;
 
         if (analysis.ResolveBaseType(baseType) is { AliasHops: > 0 } aliased
-            && analysis.DeclarationOf(aliased.Base)?.Declaration is (ShapeDecl or EntityDecl) and var record)
+            && analysis.DeclarationOf(aliased.Base)?.Declaration is RecordDeclarationSyntax record)
         {
-            var kind = record is ShapeDecl ? "shape" : "entity";
+            var kind = record is ShapeDeclarationSyntax ? "shape" : "entity";
             var recordName = aliased.Base.Name.Format();
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.InvalidFieldAccess,
@@ -1203,7 +1211,7 @@ public sealed partial class TypeChecker
             ?? _activeAnalysis?.RejectionDomains
             ?? VariantDomains.BuildIndex(_checkedModule!, ActiveAllModules, _moduleLookup);
 
-    private ChannelSet ChannelsOf(FunctionDecl func, string? declaringModule) =>
+    private ChannelSet ChannelsOf(FunctionDeclarationSyntax func, string? declaringModule) =>
         RejectionChannels.Of(func, DomainsOf(declaringModule) ?? ChannelIndex());
 
     private ChannelSet ChannelsOf(BoundFunctionDecl func, string? declaringModule) =>
@@ -1213,7 +1221,7 @@ public sealed partial class TypeChecker
     {
         var channelName = channelRef.Head;
         var channelLocation = channelRef.Location;
-        var entry = RejectionChannels.Resolve(channelRef.TypeName.SpelledAt(channelLocation), ChannelIndex());
+        var entry = RejectionChannels.Resolve(channelRef.WrittenType, ChannelIndex());
         switch (entry.Problem)
         {
             case ChannelProblem.None:
@@ -1228,7 +1236,7 @@ public sealed partial class TypeChecker
                 var resolved = qualified ? null : _symbols.ResolveType(channelName, includeErrorTypes: true);
                 if (qualified
                     || resolved is not null
-                    && resolved.Declaration is not ErrorDecl
+                    && resolved.Syntax is not ErrorDeclarationSyntax
                     && !IsBuiltInErrorType(resolved))
                 {
                     _diagnostics.Add(new Diagnostic(
@@ -1501,12 +1509,12 @@ public sealed partial class TypeChecker
         }
         if (channels is not null && _activeAnalysis is { } rowAnalysis
             && RejectionHeads.RefusesForeignOwnedRow(
-                RejectionForms.ResolveTarget(node.Syntax, channels, rowAnalysis.RejectionScope), true))
+                RejectionForms.ResolveTarget(node.View, channels, rowAnalysis.RejectionScope), true))
             return;
         VariantDomain? owner = null;
         string? variant = null;
         if (channels is { IsEmpty: false } && _activeAnalysis is { } analysis
-            && RejectionHeads.OwnedRejectionAt(node.Syntax, new RejectionHeadSite(Channels: channels), analysis.RejectionScope) is { } carried)
+            && RejectionHeads.OwnedRejectionAt(node.View, new RejectionHeadSite(Channels: channels), analysis.RejectionScope) is { } carried)
         {
             owner = carried.Group;
             variant = carried.Variant.Name;
@@ -1909,8 +1917,8 @@ public sealed partial class TypeChecker
                 ReportBareVariantWithoutUnion(
                     head, form.Variant, [.. judged.Candidates.Select(kind => kind.Group)],
                     $"function '{function.Name}' declares no `rejects` clause, so its check takes no union from one");
-            else if (judged.Verdict == HeadVerdict.Outside && head is CallExpr
-                     && _symbols.PrivateDeclarationSpelled(form.Variant) is { Declaration: FunctionDecl } hiddenFunction)
+            else if (judged.Verdict == HeadVerdict.Outside && SyntaxView.Of(head) is CallExpressionSyntax
+                     && _symbols.PrivateDeclarationSpelled(form.Variant) is { Syntax: FunctionDeclarationSyntax } hiddenFunction)
                 _diagnostics.Add(SymbolTable.PrivateReference(hiddenFunction, BareVariantNameLocation(head)));
             else if (judged.Verdict == HeadVerdict.Outside && HiddenOwners(form.Variant) is { Count: > 0 } hidden)
                 _diagnostics.Add(new Diagnostic(
@@ -1925,7 +1933,7 @@ public sealed partial class TypeChecker
                     Help = "the emitter builds the rejection by its visible name: import it by name, "
                         + "or declare a `rejects` clause",
                 });
-            else if (judged.Verdict == HeadVerdict.Outside && head is not ConstructExpr)
+            else if (judged.Verdict == HeadVerdict.Outside && SyntaxView.Of(head) is not ConstructExpressionSyntax)
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UndefinedType,
                     $"Rejection '{form.Variant}' in function '{function.Name}' names no union or error: "
@@ -1966,13 +1974,13 @@ public sealed partial class TypeChecker
         return closure.Domains.Concat(closure.AliasRejections)
             .Where(domain => !closure.IsForeignPrivate(domain) && domain.DeclaringModule is { } declaring
                 && !string.Equals(declaring, VariantDomains.BuiltInModule, StringComparison.Ordinal)
-                && domain.Variant(name) is { } variant && UnionCases.TypeOf(variant) is null)
+                && domain.Variant(name) is { TypeCase: null })
             .ToList();
     }
 
     private HashSet<string> BareFunctionNames() => _activeAnalysis!.BareFunctionNames;
 
-    private (RejectionForm Form, string Owner)? DeclaredOwner(CheckClause check) =>
+    private (RejectionForm Form, string Owner)? DeclaredOwner(CheckClauseSyntax check) =>
         _activeAnalysis is { } analysis
             ? RejectionForms.DeclaredOwner(check, analysis)
             : RejectionForms.Resolve(check.RejectsExpr) is { } form ? (form, form.OwnerType ?? string.Empty) : null;
@@ -2061,11 +2069,11 @@ public sealed partial class TypeChecker
         }
     }
 
-    private (List<(string? Qualifier, string Name)> Calls, List<(CallExpr Call, TemporalMembers.Member Member)> Conversions)
+    private (List<(string? Qualifier, string Name)> Calls, List<(CallExpressionSyntax Call, TemporalMembers.Member Member)> Conversions)
         UnhandledInFunction(BoundFunctionDecl func, BoundModule hir)
     {
         var calls = new List<(string? Qualifier, string Name)>();
-        var conversions = new List<(CallExpr Call, TemporalMembers.Member Member)>();
+        var conversions = new List<(CallExpressionSyntax Call, TemporalMembers.Member Member)>();
         var roots = func.Checks.Select(c => (BoundNode)c.Rejects)
             .Concat(func.Body is null ? [] : [(BoundNode)func.Body]);
         foreach (var root in roots)
@@ -2085,7 +2093,7 @@ public sealed partial class TypeChecker
                     continue;
                 if (CallSiteOf(call, hir) is { } site)
                     calls.Add((site.Qualifier, site.Name));
-                if (call.Syntax is CallExpr writtenCall && _conversions.TryGetValue(writtenCall, out var member))
+                if (call.View is CallExpressionSyntax writtenCall && _conversions.TryGetValue(writtenCall, out var member))
                     conversions.Add((writtenCall, member));
             }
         }
@@ -2333,13 +2341,13 @@ public sealed partial class TypeChecker
                 yield return arg.Value;
     }
 
-    private FunctionDecl? ResolveCallee(
-        string? qualifier, string name, Dictionary<string, FunctionDecl> functionsByName,
+    private FunctionDeclarationSyntax? ResolveCallee(
+        string? qualifier, string name, Dictionary<string, FunctionDeclarationSyntax> functionsByName,
         out string? declaringModule) =>
         RejectionSites.ResolveCallee(qualifier, name, _symbols, functionsByName, out declaringModule);
 
     private (string Caller, string Callee, IReadOnlyList<RejectionKind>? Missing)? IncompatibleChannels(
-        BoundFunctionDecl func, FunctionDecl callee, ChannelSet calleeChannels, string? calleeModule)
+        BoundFunctionDecl func, FunctionDeclarationSyntax callee, ChannelSet calleeChannels, string? calleeModule)
     {
         var callerChannels = ChannelsOf(func, _checkedModule?.Name);
         var resolved = !callerChannels.HasProblem && !calleeChannels.HasProblem
@@ -2347,7 +2355,7 @@ public sealed partial class TypeChecker
         if (!resolved)
         {
             return func.Rejects.Length <= 1 && callee.MoreRejects.Count == 0
-                   && IncompatibleChannel(func.EffectiveRejects!.Head, ExternContracts.GetEffectiveRejects(callee)!.Name, calleeModule)
+                   && IncompatibleChannel(func.EffectiveRejects!.Head, ExternContracts.GetEffectiveRejects(callee)!.Head, calleeModule)
                        is { } single
                 ? (single.Caller, single.Callee, null)
                 : null;
@@ -2408,24 +2416,25 @@ public sealed partial class TypeChecker
         foreach (var group in transitions.Handles)
         {
             CheckTypeRef(group.Union);
-            var events = _symbols.ResolveType(group.Union.Head)?.Declaration;
-            if (events is not null and not UnionDecl)
+            var eventsEntry = _symbols.ResolveType(group.Union.Head);
+            if (eventsEntry is not null && eventsEntry.Syntax is not UnionDeclarationSyntax)
             {
                 var viaAlias = TransitionAnalyzer.ResolveThroughAliases(group.Union.Head, _symbols, _symbolTables);
-                var home = viaAlias is null || ReferenceEquals(_symbols.ResolveType(viaAlias.Name)?.Declaration, viaAlias)
+                var viaAliasName = viaAlias?.Name;
+                var home = viaAliasName is null || ReferenceEquals(_symbols.ResolveType(viaAliasName)?.Syntax, viaAlias)
                     ? null
                     : _symbolTables?.Values.FirstOrDefault(table =>
-                        ReferenceEquals(table.ResolveOwnType(viaAlias.Name)?.Declaration, viaAlias))?.ModuleName;
+                        ReferenceEquals(table.ResolveOwnType(viaAliasName)?.Syntax, viaAlias))?.ModuleName;
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.TypeMismatch,
-                    viaAlias is not null
-                        ? $"the fact group `{group.Union.Head}` names an alias of union '{viaAlias.Name}'; "
-                            + $"a fact group names the union itself: `{viaAlias.Name} {{ … }}`"
+                    viaAliasName is not null
+                        ? $"the fact group `{group.Union.Head}` names an alias of union '{viaAliasName}'; "
+                            + $"a fact group names the union itself: `{viaAliasName} {{ … }}`"
                         : $"the fact group `{group.Union.Head}` names a type that is not a union; a fact is a variant of a union",
                     DiagnosticSeverity.Error,
                     group.Union.Location)
                 {
-                    Help = home is null ? null : $"import the union by its name: `import {home} {{ {viaAlias!.Name} }}`",
+                    Help = home is null ? null : $"import the union by its name: `import {home} {{ {viaAliasName} }}`",
                 });
             }
             if (_activeAnalysis is null
@@ -2433,10 +2442,10 @@ public sealed partial class TypeChecker
                 || TransitionRejections.ReadsAValue(payload)
                 || TransitionRejections.ErrorUnionOf(payload) is not { } owner)
                 continue;
-            var rejects = TypeRef.Simple(owner, payload.Location);
+            var rejects = WrittenType.Simple(owner, payload.Location);
             CheckTypeRef(rejects, includeErrorTypes: true);
             var resolved = _symbols.ResolveType(owner, includeErrorTypes: true);
-            if (resolved is not null && resolved.Declaration is not ErrorDecl && !IsBuiltInErrorType(resolved))
+            if (resolved is not null && resolved.Syntax is not ErrorDeclarationSyntax && !IsBuiltInErrorType(resolved))
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.TypeMismatch,
                     $"the `{group.Union.Head}` facts reject type '{owner}', which is not an error declaration",

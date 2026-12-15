@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -62,27 +62,28 @@ public static class MemberSpellings
         };
     }
 
-    internal static bool ReadsAfterASpellingReport(AstNode node, Func<QualifiedIdentifierExpr, bool> readsAValue)
+    internal static bool ReadsAfterASpellingReport(SyntaxView node, Func<QualifiedNameExpressionSyntax, bool> readsAValue)
     {
-        for (var current = node; ;)
+        for (SyntaxView? current = node; current is not null;)
         {
             switch (current)
             {
-                case MemberAccessExpr member:
+                case MemberAccessExpressionSyntax member:
                     current = member.Object;
                     break;
-                case CallExpr { Target: MemberAccessExpr target }:
-                    if (Reported(target.MemberName)) return true;
+                case CallExpressionSyntax { Target: MemberAccessExpressionSyntax target }:
+                    if (target.MemberName is { } memberName && Reported(memberName)) return true;
                     current = target.Object;
                     break;
-                case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } path }:
+                case CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts.Count: >= 2 } path }:
                     return (Reported(path.Parts[^1]) && readsAValue(path)) || path.Parts.Take(path.Parts.Count - 1).Skip(1).Any(part => CurrentOf(part) is not null);
-                case QualifiedIdentifierExpr path:
+                case QualifiedNameExpressionSyntax path:
                     return path.Parts.Take(path.Parts.Count - 1).Skip(1).Any(part => CurrentOf(part) is not null);
                 default:
                     return false;
             }
         }
+        return false;
 
         static bool Reported(string member) =>
             CurrentOf(member) is not null
@@ -90,13 +91,13 @@ public static class MemberSpellings
             || TemporalMembers.All.Any(row => row.Arity == 0 && row.Rejects is null && row.Name == member);
     }
 
-    internal static SourceLocation NameLocation(MemberAccessExpr member) =>
+    internal static SourceLocation NameLocation(MemberAccessExpressionSyntax member) =>
         member.MemberSpan is { } span ? span.Start
-        : member.End is { } end && end.Column > member.MemberName.Length
-            ? new SourceLocation(end.Line, end.Column - member.MemberName.Length)
+        : member.MemberName is { Length: > 0 } name && member.End.Column > name.Length
+            ? new SourceLocation(member.End.Line, member.End.Column - name.Length)
             : member.Location;
 
-    internal static SourceLocation NameLocation(QualifiedIdentifierExpr path, int index) =>
+    internal static SourceLocation NameLocation(QualifiedNameExpressionSyntax path, int index) =>
         path.PartSpans is { } spans && index < spans.Count
             ? spans[index].Start
             : new(path.Location.Line,

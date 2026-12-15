@@ -38,7 +38,7 @@ public sealed class BoundTypeRefAgreementTests
                 foreach (var typeRef in module.AllNodes().OfType<BoundTypeRef>().Where(typeRef => !heads.Contains(typeRef)))
                 {
                     compared++;
-                    var fresh = module.Analysis.BindType(typeRef.Written);
+                    var fresh = module.Analysis.BindType(typeRef.WrittenType);
                     var agrees = (typeRef.Type, fresh) switch
                     {
                         (null, null) => true,

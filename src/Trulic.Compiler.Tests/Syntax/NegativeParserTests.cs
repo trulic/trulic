@@ -1,6 +1,6 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Syntax;
 
@@ -262,8 +262,8 @@ module Test.Orders
 
             extern Process(input: String): String
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
-        Assert.Equal(FunctionKind.Extern, func.Kind);
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        Assert.Equal(FunctionKind.Extern, func.FunctionKind);
         Assert.Null(func.Body);
         Assert.Equal("Process", func.Name);
     }
@@ -886,8 +886,8 @@ module Test.Orders
             error ProcessError { Invalid(Reason: String) }
             extern Process(input: String): Result<String, ProcessError>
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
-        Assert.Equal(FunctionKind.Extern, func.Kind);
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        Assert.Equal(FunctionKind.Extern, func.FunctionKind);
         Assert.Null(func.Body);
     }
 

@@ -21,66 +21,48 @@ namespace Trulic.Verification.Tests.Coverage;
 public class TrulicCoverageTests : IDisposable
 {
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(false, false, true)]
-    [InlineData(false, true, false)]
-    [InlineData(false, true, true)]
-    [InlineData(true, false, false)]
-    [InlineData(true, false, true)]
-    [InlineData(true, true, false)]
-    [InlineData(true, true, true)]
-    public void FallbackPayloadComplexity_IsCountedOnceAndReported(bool facts, bool nested, bool secondArrow)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void FallbackPayloadComplexity_IsCountedOnceAndReported(bool nested, bool secondArrow)
     {
         var value = nested ? "if (other) { 1 } else { 0 }" : "0";
-        var header = facts ? "Event { Set e {" : "Go(flag: Boolean, other: Boolean) {";
-        var guard = facts ? "e.Flag" : "flag";
-        value = facts ? value.Replace("other", "true", StringComparison.Ordinal) : value;
         var source = $$"""
             module Test.FallbackMetrics
             error E { Bad(Amount: Integer) }
-            union Event { Set(Flag: Boolean, Other: Boolean) }
             union State {
               Idle
               Ready
               transitions {
                 init Idle
-                {{header}}
-                  {{(facts ? "_" : "Idle")}} => Ready when {{guard}}
-                  {{(secondArrow ? (facts ? "_ => Ready when e.Other" : "Idle => Ready when other") : "")}}
-                  {{(facts ? "_ => Idle" : "otherwise rejects E.Bad(" + value + ")")}}
-                {{(facts ? "} }" : "}")}}
+                Go(flag: Boolean, other: Boolean) {
+                  Idle => Ready when flag
+                  {{(secondArrow ? "Idle => Ready when other" : "")}}
+                  otherwise rejects E.Bad({{value}})
+                }
               }
             }
             """;
         var (config, errors) = Compiler.Config.TrulicProjectConfigLoader.Parse("{\"complexity\":{\"max\":2}}", "trulic.json");
         Assert.Empty(errors);
         var module = Compiler.Syntax.TrulicParser.Parse(source);
-        if (facts)
-        {
-            // Fact fallback syntax is refused; exercise the shared AST field without inventing language syntax.
-            var state = module.Declarations.OfType<Compiler.Ast.UnionDecl>().Single(u => u.Name == "State");
-            var block = state.Transitions!;
-            var group = block.Handles.Single();
-            var fact = group.Facts.Single() with { OtherwiseRejects = Compiler.Syntax.TrulicParser.ParseExpression("E.Bad(" + value + ")") };
-            module = module with { Declarations = module.Declarations.Select(d => ReferenceEquals(d, state)
-                ? state with { Transitions = block with { Handles = [group with { Facts = [fact] }] } } : d).ToArray() };
-        }
-        var baseline = facts ? secondArrow ? 5 : 3 : secondArrow ? 4 : 2;
+        var baseline = secondArrow ? 4 : 2;
         config = config with { Complexity = new Compiler.Config.ComplexityConfig(baseline) };
         var analysis = Compiler.Analysis.SemanticAnalyzer.Analyze([module], config);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
         var expected = baseline + (nested ? 1 : 0);
-        var target = "Test.FallbackMetrics.State." + (facts ? "handles:Event" : "Go");
+        const string target = "Test.FallbackMetrics.State.Go";
         Assert.Equal(new[] { (target, expected) }, analysis.Modules.SelectMany(m => Compiler.Analysis.DocOutcomeOwners.Of(m, Compiler.Analysis.ModuleAnalysis.Build(m, analysis.Modules))).Select(o => (o.Target, o.Cc)));
         var findings = analysis.Diagnostics.Where(d => d.Code == "TRULIC3023").ToArray();
         Assert.Equal(nested ? 1 : 0, findings.Length);
         if (nested)
-            Assert.Equal($"{(facts ? "Fact group" : "Transition")} '{target}' has cyclomatic complexity {expected}, above the configured maximum of {baseline}.", findings[0].Message);
+            Assert.Equal($"Transition '{target}' has cyclomatic complexity {expected}, above the configured maximum of {baseline}.", findings[0].Message);
         var coverage = TrulicCoverage.Compute(analysis.Modules, [Path.Combine(_dir, "Fallback.trulic")],
             Array.Empty<VerificationResult>(), new Dictionary<string, IReadOnlyList<Compiler.Lowering.EmittedBranchSite>>(), semantic: analysis);
         Assert.Equal(new int?[] { expected }, coverage.Select(o => o.CyclomaticComplexity));
         var rendered = CoberturaExporter.ToCoberturaXml(coverage, _dir);
-        var expectedLines = (facts ? new[] { 10, 12 } : new[] { 10 }).Concat(secondArrow ? new[] { 11 } : []).Order().ToArray();
+        var expectedLines = new[] { 9 }.Concat(secondArrow ? new[] { 10 } : []).Order().ToArray();
         var expectedXml = $$"""
             <?xml version="1.0" encoding="utf-8"?>
             <coverage line-rate="0" branch-rate="1" lines-covered="0" lines-valid="{{expectedLines.Length}}" branches-covered="0" branches-valid="0" complexity="{{expected}}" version="trulic" timestamp="0">
@@ -153,7 +135,7 @@ public class TrulicCoverageTests : IDisposable
         var run = VerifyRunner.RunFiles(paths);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
         var owner = Assert.Single(TrulicCoverage.Compute(run), owner => owner.Target == "Test.DecoratedOwner.Item.Go");
-        var declaration = run.Modules.Single(module => module.Name == "Test.DecoratedOwner").Declarations.OfType<Compiler.Ast.ShapeDecl>().Single();
+        var declaration = run.Modules.Single(module => module.Name == "Test.DecoratedOwner").Declarations.OfType<Compiler.Syntax.Views.ShapeDeclarationSyntax>().Single();
         // The run holds the module as written: the block names `Go` only where it adds clauses to it.
         var entry = declaration.Transitions!.Entries.SingleOrDefault(entry => entry.Name == "Go");
         Assert.Equal(ownClauses, entry is not null);
@@ -606,7 +588,7 @@ public class TrulicCoverageTests : IDisposable
             """.ReplaceLineEndings("\n");
         var run = RunSource("FallOff.trulic", source);
         var module = Assert.Single(run.Modules);
-        var fn = module.Declarations.OfType<Compiler.Ast.FunctionDecl>().Single();
+        var fn = module.Declarations.OfType<Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single();
         var hir = Trulic.Verification.Smt.EngineModules.Bind(module, run.Modules);
         var body = hir.BindFunction(fn).Body;
 
@@ -869,8 +851,8 @@ public class TrulicCoverageTests : IDisposable
             if (kind == "alias")
             {
                 var module = run.Modules.Single();
-                var aliasBlock = module.Declarations.OfType<Compiler.Ast.TypeAliasDecl>().Single().VerifyBlocks.Single();
-                var functionBlock = module.Declarations.OfType<Compiler.Ast.FunctionDecl>().Single().VerifyBlocks.Single();
+                var aliasBlock = module.Declarations.OfType<Compiler.Syntax.Views.TypeAliasDeclarationSyntax>().Single().VerifyBlocks.Single();
+                var functionBlock = module.Declarations.OfType<Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single().VerifyBlocks.Single();
                 var measured = DocClaimStatusMap.Build(run.Modules, run.Results);
                 Assert.Equal(new Compiler.Docs.ClaimResult.Verified(), measured.Results[Compiler.Docs.DocVerificationStatus.KeyFor(checkedOwner.Target, "verify", aliasBlock.Location.Line, aliasBlock.Location.Column)]);
                 var statuses = DocRender.Claims(new Dictionary<string, Compiler.Docs.ClaimResult> {

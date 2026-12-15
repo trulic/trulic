@@ -2,6 +2,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -100,7 +101,7 @@ public class EndToEndTests
     public void Shared_SixTypeAliases()
     {
         var module = TrulicParser.Parse(LoadExample("Shared.trulic"));
-        var aliases = module.Declarations.OfType<TypeAliasDecl>().ToList();
+        var aliases = module.Declarations.OfType<TypeAliasDeclarationSyntax>().ToList();
         Assert.Equal(6, aliases.Count);
         Assert.Equal(
             new[] { "Money", "Quantity", "Sku", "Email", "ZipCode", "Rate" },
@@ -115,15 +116,15 @@ public class EndToEndTests
     public void Core_HasBillableTrait()
     {
         var module = TrulicParser.Parse(LoadExample("Core.trulic"));
-        Assert.Contains(module.Declarations.OfType<TraitDecl>(), t => t.Name == "Billable");
+        Assert.Contains(module.Declarations.OfType<TraitDeclarationSyntax>(), t => t.Name == "Billable");
     }
 
     [Fact]
     public void Core_OrderShapeWithFourTransitions()
     {
         var module = TrulicParser.Parse(LoadExample("Core.trulic"));
-        // Order is now an entity declaration (EntityDecl) in v0.5+
-        var order = module.Declarations.OfType<EntityDecl>().Single(e => e.Name == "Order");
+        // Order is now an entity declaration in v0.5+
+        var order = module.Declarations.OfType<EntityDeclarationSyntax>().Single(e => e.Name == "Order");
         Assert.NotNull(order.Transitions);
         Assert.Equal(
             new[] { "Confirm", "Pay", "Ship", "Cancel" },
@@ -134,7 +135,7 @@ public class EndToEndTests
     public void Core_FourPureFunctions()
     {
         var module = TrulicParser.Parse(LoadExample("Core.trulic"));
-        var names = module.Declarations.OfType<FunctionDecl>().Select(f => f.Name).ToList();
+        var names = module.Declarations.OfType<FunctionDeclarationSyntax>().Select(f => f.Name).ToList();
         Assert.Contains("AddItem", names);
         Assert.Contains("ShippingFee", names);
     }
@@ -143,7 +144,7 @@ public class EndToEndTests
     public void Core_FunctionsHaveVerifyBlocks()
     {
         var module = TrulicParser.Parse(LoadExample("Core.trulic"));
-        var withVerify = module.Declarations.OfType<FunctionDecl>()
+        var withVerify = module.Declarations.OfType<FunctionDeclarationSyntax>()
             .Where(f => f.VerifyBlocks.Count > 0).ToList();
         Assert.NotEmpty(withVerify);
     }
@@ -156,7 +157,7 @@ public class EndToEndTests
     public void Events_OrderEventUnionWithThreeVariants()
     {
         var module = TrulicParser.Parse(LoadExample("EventsAndProjections.trulic"));
-        var evt = module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "OrderEvent");
+        var evt = module.Declarations.OfType<UnionDeclarationSyntax>().Single(u => u.Name == "OrderEvent");
         Assert.Equal(3, evt.Variants.Count);
     }
 
@@ -164,8 +165,8 @@ public class EndToEndTests
     public void Events_SubmitOrderIsContextualWithInferredEmits()
     {
         var module = TrulicParser.Parse(LoadExample("EventsAndProjections.trulic"));
-        var submit = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "SubmitOrder");
-        Assert.Equal(FunctionKind.Contextual, submit.Kind);
+        var submit = module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "SubmitOrder");
+        Assert.Equal(FunctionKind.Contextual, submit.FunctionKind);
 
         // Emits are now inferred from the body, not declared
         var inferredEmits = IntentInferrer.InferEmits(module);
@@ -178,7 +179,7 @@ public class EndToEndTests
     {
         // Re-expressed from a projection with three handlers (#744, D5).
         var module = TrulicParser.Parse(LoadExample("EventsAndProjections.trulic"));
-        var dashboard = module.Declarations.OfType<ShapeDecl>().Single(p => p.Name == "CustomerDashboard");
+        var dashboard = module.Declarations.OfType<ShapeDeclarationSyntax>().Single(p => p.Name == "CustomerDashboard");
         var group = Assert.Single(dashboard.Transitions!.Handles);
         Assert.Equal(3, group.Facts.Count);
     }
@@ -191,7 +192,7 @@ public class EndToEndTests
     public void Advanced_GenericPageShape()
     {
         var module = TrulicParser.Parse(LoadExample("AdvancedPatterns.trulic"));
-        var page = module.Declarations.OfType<ShapeDecl>().Single(s => s.Name == "Page");
+        var page = module.Declarations.OfType<ShapeDeclarationSyntax>().Single(s => s.Name == "Page");
         Assert.Contains("T", page.TypeParams);
     }
 
@@ -199,8 +200,8 @@ public class EndToEndTests
     public void Advanced_CreateAuditStampWithTwoCapabilities()
     {
         var module = TrulicParser.Parse(LoadExample("AdvancedPatterns.trulic"));
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "CreateAuditStamp");
-        Assert.Equal(FunctionKind.Contextual, fn.Kind);
+        var fn = module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "CreateAuditStamp");
+        Assert.Equal(FunctionKind.Contextual, fn.FunctionKind);
     }
 
     [Fact]
@@ -209,15 +210,15 @@ public class EndToEndTests
         // #289: single-input predicate dispatch via match (comparison patterns
         // in non-variant positions, with a wildcard catch-all).
         var module = TrulicParser.Parse(LoadExample("AdvancedPatterns.trulic"));
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "DiscountTier");
+        var fn = module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "DiscountTier");
         var match = fn.Body!.Statements
-            .OfType<ReturnStatement>()
+            .OfType<ReturnStatementSyntax>()
             .Select(r => r.Value)
-            .OfType<MatchExpr>()
+            .OfType<MatchExpressionSyntax>()
             .Single();
         Assert.Equal(3, match.Arms.Count);
-        Assert.Equal(2, match.Arms.Count(a => a.Pattern is BinaryExpr { Left: IdentifierExpr { Name: "_" } }));
-        Assert.Contains(match.Arms, a => a.Pattern is IdentifierExpr { Name: "_" });
+        Assert.Equal(2, match.Arms.Count(a => a.Pattern is ComparisonPatternSyntax));
+        Assert.Contains(match.Arms, a => a.Pattern is WildcardPatternSyntax);
     }
 
     // =========================================================================
@@ -228,7 +229,7 @@ public class EndToEndTests
     public void Governance_FourTagDeclarations()
     {
         var module = TrulicParser.Parse(LoadExample("Governance.trulic"));
-        var tags = module.Declarations.OfType<TagDecl>().Select(t => t.Name).ToList();
+        var tags = module.Declarations.OfType<TagDeclarationSyntax>().Select(t => t.Name).ToList();
         Assert.Equal(4, tags.Count);
     }
 
@@ -236,7 +237,7 @@ public class EndToEndTests
     public void Governance_UserShapeWithTaggedFields()
     {
         var module = TrulicParser.Parse(LoadExample("Governance.trulic"));
-        var user = module.Declarations.OfType<ShapeDecl>().Single(s => s.Name == "User");
+        var user = module.Declarations.OfType<ShapeDeclarationSyntax>().Single(s => s.Name == "User");
         Assert.Contains(user.Tags, t => t.Name == "DataOwner");
     }
 
@@ -246,12 +247,12 @@ public class EndToEndTests
         // #117: return-type tag annotations and negated tag expectations
         // survive the full parse of a real example file.
         var module = TrulicParser.Parse(LoadExample("Governance.trulic"));
-        var redact = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "RedactEmail");
+        var redact = module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "RedactEmail");
 
         var returnTag = Assert.Single(redact.ReturnTags);
         Assert.Equal("Public", returnTag.Name);
 
-        var expectation = redact.VerifyBlocks.Single().Assertions.Single().Expected;
+        var expectation = redact.VerifyBlocks.Single().Assertions.Single().Expected!;
         Assert.True(expectation.NotTagged);
         Assert.Equal("PII", Assert.Single(expectation.TaggedWith!).Name);
     }
@@ -395,9 +396,9 @@ public class EndToEndTests
 
         // Order is now an entity; find a shape with transitions for the Mermaid test
         // or find an entity with transitions
-        var entityWithTransitions = module.Declarations.OfType<EntityDecl>()
+        var entityWithTransitions = module.Declarations.OfType<EntityDeclarationSyntax>()
             .FirstOrDefault(e => e.Transitions is not null);
-        var shapeWithTransitions = module.Declarations.OfType<ShapeDecl>()
+        var shapeWithTransitions = module.Declarations.OfType<ShapeDeclarationSyntax>()
             .FirstOrDefault(s => s.Transitions is not null);
 
         // The module should have at least one entity with transitions (Order)
@@ -603,7 +604,7 @@ public class EndToEndTests
     public void PropertyVerification_FunctionsCarryForallBlocks()
     {
         var module = TrulicParser.Parse(LoadExample("PropertyVerification.trulic"));
-        var functions = module.Declarations.OfType<FunctionDecl>().ToDictionary(f => f.Name);
+        var functions = module.Declarations.OfType<FunctionDeclarationSyntax>().ToDictionary(f => f.Name!);
 
         // Every function still carries at least one verify block --- a forall
         // block does not displace the example rows, it augments them.

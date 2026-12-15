@@ -837,7 +837,7 @@ public sealed class TrulicWorkspace
             var table = tables[module.Name];
             foreach (var import in module.Imports)
             {
-                if (tables.TryGetValue(import.ModulePath, out var sourceTable))
+                if (import.ModulePath is { } modulePath && tables.TryGetValue(modulePath, out var sourceTable))
                 {
                     table.ImportFrom(sourceTable, import);
                 }

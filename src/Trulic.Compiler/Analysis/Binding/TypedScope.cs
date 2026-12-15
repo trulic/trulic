@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Collections.Generic;
-using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -10,7 +9,7 @@ internal sealed class TypedScope : IReadOnlyDictionary<string, string>
 
     public TypedScope(
         IReadOnlyDictionary<string, string> names,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType> boundTypes,
         ISet<string> binders)
     {
@@ -22,7 +21,7 @@ internal sealed class TypedScope : IReadOnlyDictionary<string, string>
 
     public IReadOnlyDictionary<string, string> Names => _names;
 
-    public IReadOnlyDictionary<string, TypeRef> Types { get; }
+    public IReadOnlyDictionary<string, WrittenType> Types { get; }
 
     public IReadOnlyDictionary<string, BoundType> BoundTypes { get; }
 

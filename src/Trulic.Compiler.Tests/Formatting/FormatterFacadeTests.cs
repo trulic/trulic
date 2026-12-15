@@ -1,6 +1,6 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Formatting;
 
@@ -108,18 +108,18 @@ public class FormatterFacadeTests
             .VerifyBlocks.Single().Assertions.Single();
         Assert.Equal("(1) is { opaque }", Formatter.FormatVerifyRowNode(bareRow.Node, VerifyRowOwner.Function), StringComparer.Ordinal);
 
-        Assert.Null(ItemOf("opaque").Field);
-        Assert.Equal("opaque", Assert.IsType<IdentifierExpr>(ItemOf("opaque").Predicate).Name);
+        Assert.Null(ItemOf("opaque").Value);
+        Assert.Equal("opaque", Assert.IsType<NameExpressionSyntax>(ItemOf("opaque").Predicate).Name);
 
         Assert.Null(ItemOf("Total: opaque").Predicate);
-        Assert.NotNull(ItemOf("Total: opaque").Field);
+        Assert.NotNull(ItemOf("Total: opaque").Value);
     }
 
-    private static VerifyPatternItem ItemOf(string patternItem)
+    private static FieldExpectationSyntax ItemOf(string patternItem)
     {
         var source = "module M\n\npure F(): Integer\n  verify \"v\" {\n    (1) is { "
             + patternItem + " }\n  }\n{ return 1; }\n";
         var module = FormatterCorpus.Parse(source, $"`is {{ {patternItem} }}`");
-        return FormatterCorpus.Walk(module).OfType<VerifyPatternItem>().Single();
+        return FormatterCorpus.Walk(module).OfType<FieldExpectationSyntax>().Single();
     }
 }
