@@ -19,7 +19,7 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
     private CollectionReceiverContract() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -95,8 +95,14 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
     public static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> Parse(object? input) => input is global::Trulic.Runtime.Input<CollectionReceiverContract> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> Parse(global::Trulic.Runtime.Input<CollectionReceiverContract>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<CollectionReceiverContract> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<CollectionReceiverContract>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<CollectionReceiverContract>(errors); }
@@ -145,7 +151,7 @@ internal sealed class __Trulic26CollectionReceiverContractWireForm : global::Sys
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract> parsed;
         try
         {
-            parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.__RestoreAt(document.RootElement, "", __rt) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -199,7 +205,7 @@ internal sealed class __Trulic26CollectionReceiverContract12ListReceiverCaseWire
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListReceiver> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -221,7 +227,7 @@ internal sealed class __Trulic26CollectionReceiverContract12ListReceiverCaseWire
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListReceiver> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListReceiver> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListReceiver>(errors); }
@@ -240,7 +246,7 @@ internal sealed class __Trulic26CollectionReceiverContract11MapReceiverCaseWireF
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.MapReceiver> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -262,7 +268,7 @@ internal sealed class __Trulic26CollectionReceiverContract11MapReceiverCaseWireF
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.MapReceiver> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.MapReceiver> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.MapReceiver>(errors); }
@@ -281,7 +287,7 @@ internal sealed class __Trulic26CollectionReceiverContract14StringReceiverCaseWi
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.StringReceiver> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -303,7 +309,7 @@ internal sealed class __Trulic26CollectionReceiverContract14StringReceiverCaseWi
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.StringReceiver> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.StringReceiver> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.StringReceiver>(errors); }
@@ -322,7 +328,7 @@ internal sealed class __Trulic26CollectionReceiverContract17ListOrMapReceiverCas
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrMapReceiver> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -344,7 +350,7 @@ internal sealed class __Trulic26CollectionReceiverContract17ListOrMapReceiverCas
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrMapReceiver> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrMapReceiver> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrMapReceiver>(errors); }
@@ -363,7 +369,7 @@ internal sealed class __Trulic26CollectionReceiverContract20ListOrStringReceiver
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrStringReceiver> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -385,7 +391,7 @@ internal sealed class __Trulic26CollectionReceiverContract20ListOrStringReceiver
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrStringReceiver> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrStringReceiver> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrStringReceiver>(errors); }
@@ -404,7 +410,7 @@ internal sealed class __Trulic26CollectionReceiverContract16SequenceReceiverCase
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.SequenceReceiver> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -426,7 +432,7 @@ internal sealed class __Trulic26CollectionReceiverContract16SequenceReceiverCase
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.SequenceReceiver> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.SequenceReceiver> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.SequenceReceiver>(errors); }

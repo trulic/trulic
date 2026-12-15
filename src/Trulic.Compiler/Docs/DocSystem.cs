@@ -24,14 +24,70 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.45";
+    public const string ArtifactVersion = "0.46";
 
     public const string ExactNumericModel = "exact-rational-v1";
 
     [DocOptional]
     [Description("The outcome of the `trulic compile` attempt that produced this documentation set, reported separately from per-claim verdicts. Present when written by a build.")]
     public DocBuildStatus? Build { get; init; }
+
+    [DocOptional]
+    [Description("Identity of the domain revision these views describe, used to match evidence and release records without mixing stale results (#1767).")]
+    public DocRevision? Revision { get; init; }
 }
+
+public sealed record DocRevision(
+    [property: Description("SHA-256 hex digest of the canonical Trulic source texts in this system.")]
+    string SourceDigest,
+    [property: Description("SHA-256 hex digest of the combined logic hashes across executable targets in this system.")]
+    string LogicDigest,
+    [property: Description("Trulic toolchain version that generated this artifact.")]
+    string Toolchain,
+    [property: DocOptional]
+    [property: Description("Revision digest recorded by the verification evidence, when supplied.")]
+    string? EvidenceRevision,
+    [property: DocOptional]
+    [property: Description("True when the supplied evidence revision differs from this revision; stale evidence is excluded rather than mixed with current results.")]
+    bool StaleEvidence);
+
+public sealed record DocLifecycle(
+    [property: Description("How new values enter the domain: `init-state`, `seed`, `creation-arrows`, `checked`, or `none`.")]
+    string CreationMode,
+    [property: DocOptional]
+    [property: Description("Declared initial state (`init <State>`), when present.")]
+    string? InitState,
+    [property: Description("Accepted creation inputs and entry points.")]
+    IReadOnlyList<string> CreationInputs,
+    [property: Description("Accepted restoration inputs through `DomainRestorer`.")]
+    IReadOnlyList<string> RestorationInputs,
+    [property: Description("Host choice point separating ordinary creation readers from explicit persistence restoration.")]
+    string HostChoicePoint,
+    [property: DocOptional]
+    [property: Description("States reachable from the declared creation entry through declared transitions.")]
+    IReadOnlyList<string> ReachableStates,
+    [property: DocOptional]
+    [property: Description("Declared states not reachable from `init` through transitions, but restorable through `DomainRestorer` if they pass current checks.")]
+    IReadOnlyList<string> RestorableOnlyStates,
+    [property: DocOptional]
+    [property: Description("For records with transitions: per-action field mutation table showing which fields each action changes and which it preserves (including `=> unchanged` edits).")]
+    IReadOnlyList<DocActionFieldEffects> FieldEffects);
+
+public sealed record DocActionFieldEffects(
+    [property: Description("The transition action name.")]
+    string Action,
+    [property: Description("Source states from which this action can run (or `init` / `_`).")]
+    IReadOnlyList<string> FromStates,
+    [property: DocOptional]
+    [property: Description("True when at least one arrow of this action leaves the governed status unchanged (`=> unchanged`).")]
+    bool PreservesStatus,
+    [property: Description("Per-field effect across every declared field of the record, in declaration order.")]
+    IReadOnlyList<DocFieldEffect> Fields);
+
+public sealed record DocFieldEffect(
+    string Field,
+    [property: Description("`changed` when the action updates this field, or `preserved` when it leaves the field intact.")]
+    string Effect);
 
 public sealed record DocModule(
     [property: Description("The module's fully qualified dotted name.")]
@@ -212,7 +268,12 @@ public sealed record DocUnion(
     DocTransitionGraph? TransitionGraph,
     [property: DocOptional]
     [property: Description("The coverage matrix of the declaration's `transitions` block: what each command does from each state. Omitted when the declaration has no block, the block declares no command, or the governed union's states are not known in this module.")]
-    DocTransitionCoverage? TransitionCoverage);
+    DocTransitionCoverage? TransitionCoverage)
+{
+    [DocOptional]
+    [Description("Creation, restoration, reachability, and host choice point summary for governed unions (#1767).")]
+    public DocLifecycle? Lifecycle { get; init; }
+}
 
 public sealed record DocVariant(
     string Name,
@@ -296,7 +357,12 @@ public sealed record DocShape(
     DocTransitionGraph? TransitionGraph,
     [property: DocOptional]
     [property: Description("The coverage matrix of the declaration's `transitions` block: what each command does from each state. Omitted when the declaration has no block, the block declares no command, or the governed union's states are not known in this module.")]
-    DocTransitionCoverage? TransitionCoverage);
+    DocTransitionCoverage? TransitionCoverage)
+{
+    [DocOptional]
+    [Description("Creation, restoration, reachability, and action-by-field mutation summary (#1767).")]
+    public DocLifecycle? Lifecycle { get; init; }
+}
 
 public sealed record DocEntity(
     string Name,
@@ -324,7 +390,12 @@ public sealed record DocEntity(
     DocTransitionGraph? TransitionGraph,
     [property: DocOptional]
     [property: Description("The coverage matrix of the declaration's `transitions` block: what each command does from each state. Omitted when the declaration has no block, the block declares no command, or the governed union's states are not known in this module.")]
-    DocTransitionCoverage? TransitionCoverage);
+    DocTransitionCoverage? TransitionCoverage)
+{
+    [DocOptional]
+    [Description("Creation, restoration, reachability, and action-by-field mutation summary (#1767).")]
+    public DocLifecycle? Lifecycle { get; init; }
+}
 
 public sealed record DocImplementBlock(
     [property: Description("Trait whose contract the block maps onto the declaring shape/entity.")]
@@ -581,7 +652,12 @@ public sealed record DocAssertion(
     DocNotAllowed? NotAllowed,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [property: Description("The outcomes the row's subject took when the build ran it, each with the owner whose body holds it, sorted: the outcomes coverage credits to the row. A call the row's inputs or expected value make takes none. Absent when the build did not run the row; a forall claim's rows have none, since a proof or a sample runs no row.")]
-    IReadOnlyList<DocOutcomeId>? Taken);
+    IReadOnlyList<DocOutcomeId>? Taken)
+{
+    [DocOptional]
+    [Description("For a transition verification row: `initial` (starts in declared `init`), `demonstrated` (chained through prior transitions or `Replay`), or `assumed` (starts directly from a non-initial example, `with` copy, or literal without exercising prior transitions) (#1767).")]
+    public string? StartKind { get; init; }
+}
 
 public sealed record DocRowInput(
     [property: DocOptional]

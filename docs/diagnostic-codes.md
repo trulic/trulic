@@ -219,6 +219,9 @@
 | TRULIC2196 | DeclarationNotExported |
 | TRULIC2197 | ReservedSelfBinder |
 | TRULIC2198 | BoundaryWireNameCollision |
+| TRULIC2199 | ExampleReferencedInProduction |
+| TRULIC2200 | GovernedCreationStateNotInitial |
+| TRULIC2201 | GovernedCreationNotAllowed |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

@@ -50,14 +50,17 @@ public class ReadmeExampleTests
         var quoted = FencedBlock(readme, "csharp", anchor);
 
         var order = Emitted().Single(e => e.HintName == "Order.g.cs").SourceText.Replace("\r\n", "\n");
-        var methods = CSharpSyntaxTree.ParseText(order).GetRoot()
+        var transitionsClass = CSharpSyntaxTree.ParseText(order).GetRoot()
+            .DescendantNodes().OfType<ClassDeclarationSyntax>()
+            .Single(c => c.Identifier.ValueText == "__Transitions");
+        var methods = transitionsClass
             .DescendantNodes().OfType<MethodDeclarationSyntax>()
             .Where(method => method.Identifier.ValueText is "Pay" or "Pay__Body")
             .ToList();
         Assert.Equal(["Pay", "Pay__Body"], methods.Select(method => method.Identifier.ValueText));
         var emitted = string.Join("\n\n", methods.Select(method => string.Join("\n",
             method.ToFullString().Trim('\n').Split('\n')
-                .Select(line => line.StartsWith("    ", StringComparison.Ordinal) ? line[4..] : line))));
+                .Select(line => line.StartsWith("        ", StringComparison.Ordinal) ? line[8..] : line))));
 
         Assert.Equal(emitted, quoted.TrimEnd('\n'));
     }

@@ -17,7 +17,7 @@ public abstract record Signal : global::System.IComparable<Signal>
     private Signal() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -69,8 +69,14 @@ public abstract record Signal : global::System.IComparable<Signal>
     public static global::Trulic.Runtime.ParseResult<Signal> Parse(object? input) => input is global::Trulic.Runtime.Input<Signal> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Signal> Parse(global::Trulic.Runtime.Input<Signal>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Signal> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Signal>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Signal> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Signal> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Signal> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Signal> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Signal> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Signal>(errors); }
@@ -107,7 +113,7 @@ internal sealed class __Trulic6SignalWireForm : global::System.Text.Json.Seriali
         global::Trulic.Runtime.ParseResult<global::Snapshot.TableUnion.Signal> parsed;
         try
         {
-            parsed = global::Snapshot.TableUnion.Signal.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.TableUnion.Signal.__RestoreAt(document.RootElement, "", __rt) : global::Snapshot.TableUnion.Signal.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -152,7 +158,7 @@ internal sealed class __Trulic6Signal5GreenCaseWireForm : global::System.Text.Js
         global::Trulic.Runtime.ParseResult<global::Snapshot.TableUnion.Signal.Variants.Green> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -174,7 +180,7 @@ internal sealed class __Trulic6Signal5GreenCaseWireForm : global::System.Text.Js
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Snapshot.TableUnion.Signal.Variants.Green> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.TableUnion.Signal.Variants.Green> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.TableUnion.Signal.Variants.Green>(errors); }
@@ -193,7 +199,7 @@ internal sealed class __Trulic6Signal5AmberCaseWireForm : global::System.Text.Js
         global::Trulic.Runtime.ParseResult<global::Snapshot.TableUnion.Signal.Variants.Amber> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -215,7 +221,7 @@ internal sealed class __Trulic6Signal5AmberCaseWireForm : global::System.Text.Js
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Snapshot.TableUnion.Signal.Variants.Amber> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.TableUnion.Signal.Variants.Amber> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.TableUnion.Signal.Variants.Amber>(errors); }
@@ -234,7 +240,7 @@ internal sealed class __Trulic6Signal3RedCaseWireForm : global::System.Text.Json
         global::Trulic.Runtime.ParseResult<global::Snapshot.TableUnion.Signal.Variants.Red> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -256,7 +262,7 @@ internal sealed class __Trulic6Signal3RedCaseWireForm : global::System.Text.Json
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Snapshot.TableUnion.Signal.Variants.Red> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.TableUnion.Signal.Variants.Red> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.TableUnion.Signal.Variants.Red>(errors); }

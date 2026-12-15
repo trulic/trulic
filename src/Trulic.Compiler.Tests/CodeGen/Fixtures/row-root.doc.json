@@ -1,5 +1,5 @@
 {
-  "version": "0.45",
+  "version": "0.46",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -119,7 +119,8 @@
                         "value": "Shut(9137)",
                         "type": "Seat"
                       }
-                    ]
+                    ],
+                    "startKind": "initial"
                   }
                 ]
               }
@@ -156,6 +157,23 @@
                 "command": "Take",
                 "allowed": false
               }
+            ]
+          },
+          "lifecycle": {
+            "creationMode": "init-state",
+            "initState": "Open",
+            "creationInputs": [
+              "`Seat.Open` (declared `init` state)",
+              "`Seat.Parse(...)`, `Input<Seat>`, and ordinary JSON accept `Open` only and reject non-initial cases with `InvalidInitialState`"
+            ],
+            "restorationInputs": [
+              "`DomainRestorer.Restore<Seat>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
+              "Requires a complete saved state; accepts any declared case passing current checks (including unreachable cases and unions without `init`)"
+            ],
+            "hostChoicePoint": "Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.",
+            "reachableStates": [
+              "Open",
+              "Shut"
             ]
           }
         }
@@ -318,5 +336,10 @@
       ]
     }
   ],
-  "trackers": {}
+  "trackers": {},
+  "revision": {
+    "sourceDigest": "beb43484a4e81a75097f9f4a68ab21ce2c66622bf41da1a22d729ada0df8a787",
+    "logicDigest": "35f9cc9f6ac03c8f745adf73c7ea8527a0a62bd3b4aff3634d7be3865311695c",
+    "toolchain": "1.0.0.0"
+  }
 }

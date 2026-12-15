@@ -1,5 +1,5 @@
 {
-  "version": "0.45",
+  "version": "0.46",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -541,11 +541,37 @@
                           }
                         }
                       ]
-                    }
+                    },
+                    "startKind": "demonstrated"
                   }
                 ],
                 "fulfills": [
                   "SPEC-COUNT-001"
+                ]
+              }
+            ]
+          },
+          "lifecycle": {
+            "creationMode": "seed",
+            "creationInputs": [
+              "`OrderCountTransitions.Initial` (complete declared `init` seed; direct `Parse` / JSON creation returns `CreationNotAllowed`)"
+            ],
+            "restorationInputs": [
+              "`DomainRestorer.Restore<OrderCount>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
+              "Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)"
+            ],
+            "hostChoicePoint": "Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.",
+            "fieldEffects": [
+              {
+                "action": "OrderPlaced",
+                "fromStates": [
+                  "_"
+                ],
+                "fields": [
+                  {
+                    "field": "Total",
+                    "effect": "changed"
+                  }
                 ]
               }
             ]
@@ -687,7 +713,8 @@
                         "value": "Confirm(Order.Draft)",
                         "type": "Order"
                       }
-                    ]
+                    ],
+                    "startKind": "assumed"
                   }
                 ],
                 "fulfills": [
@@ -767,6 +794,73 @@
                 "state": "Cancelled",
                 "command": "Pay",
                 "allowed": false
+              }
+            ]
+          },
+          "lifecycle": {
+            "creationMode": "none",
+            "creationInputs": [
+              "No public creation (`init` is absent; direct `Parse` / JSON creation returns `CreationNotAllowed`)"
+            ],
+            "restorationInputs": [
+              "`DomainRestorer.Restore<Order>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
+              "Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)"
+            ],
+            "hostChoicePoint": "Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.",
+            "restorableOnlyStates": [
+              "Draft",
+              "Confirmed",
+              "Paid",
+              "Cancelled"
+            ],
+            "fieldEffects": [
+              {
+                "action": "Confirm",
+                "fromStates": [
+                  "Draft"
+                ],
+                "fields": [
+                  {
+                    "field": "Id",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "changed"
+                  },
+                  {
+                    "field": "Total",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Items",
+                    "effect": "preserved"
+                  }
+                ]
+              },
+              {
+                "action": "Pay",
+                "fromStates": [
+                  "Confirmed"
+                ],
+                "fields": [
+                  {
+                    "field": "Id",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "changed"
+                  },
+                  {
+                    "field": "Total",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Items",
+                    "effect": "preserved"
+                  }
+                ]
               }
             ]
           }
@@ -1693,5 +1787,10 @@
       "propagatesThrough": []
     }
   ],
-  "trackers": {}
+  "trackers": {},
+  "revision": {
+    "sourceDigest": "84c4620f009bd43305cf60f21df91e20988acb19c4364a262b6dfc3ebe367408",
+    "logicDigest": "f172674c223644d47bcb2dd2148bd2100b6720008b85c5a49520b5830c1ca2e0",
+    "toolchain": "1.0.0.0"
+  }
 }

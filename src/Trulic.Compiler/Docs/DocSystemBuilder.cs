@@ -27,6 +27,11 @@ public sealed record DocRunFacts
     public DocEvidenceReport? Evidence { get; init; }
 
     public DocBuildStatus? BuildStatus { get; init; }
+
+    /// <summary>Optional revision digest recorded with the supplied verification evidence; when it differs from the
+    /// current system's <see cref="DocRevision.SourceDigest"/> (or <see cref="DocRevision.LogicDigest"/>), the build
+    /// flags <see cref="DocRevision.StaleEvidence"/> and withholds stale evidence from rendered views (#1767).</summary>
+    public string? EvidenceRevision { get; init; }
 }
 
 public sealed record DocClaimRun(
@@ -76,8 +81,13 @@ public static partial class DocSystemBuilder
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
         var analysed = analysis ?? SemanticAnalyzer.Analyze(modules, config);
+        var rawRun = run ?? new DocRunFacts();
+        var revision = ComputeRevision(modules, rawRun.EvidenceRevision);
+        var effectiveRun = revision.StaleEvidence
+            ? new DocRunFacts { BuildStatus = rawRun.BuildStatus, EvidenceRevision = rawRun.EvidenceRevision }
+            : rawRun;
         var context = new Context(modules, inferred, DocOutcomeOwners.Complexities(analysed),
-            HirOver(analysed, modules), config ?? TrulicProjectConfig.Empty, run ?? new DocRunFacts());
+            HirOver(analysed, modules), config ?? TrulicProjectConfig.Empty, effectiveRun);
 
         var diagnostics = new List<DocDiagnostic>();
         var built = new List<DocModule>();
@@ -125,8 +135,41 @@ public static partial class DocSystemBuilder
             context.Config.Trackers)
         {
             Build = context.Run.BuildStatus,
+            Revision = revision,
         };
         return new DocBuild(system, diagnostics) { Linked = linked };
+    }
+
+    internal static DocRevision ComputeRevision(IReadOnlyList<ParsedModule> modules, string? evidenceRevision = null)
+    {
+        var sourceDigest = HashStrings(modules
+            .OrderBy(m => m.Name, StringComparer.Ordinal)
+            .Select(m => $"{m.Name}\n{m.SyntaxTree?.Root.ToFullString() ?? ""}"));
+        var hashes = LogicHasher.ComputeTargetHashes(modules);
+        var logicDigest = HashStrings(hashes
+            .OrderBy(kv => kv.Key, StringComparer.Ordinal)
+            .Select(kv => $"{kv.Key}={kv.Value:x16}"));
+        var toolchain = typeof(DocSystemBuilder).Assembly.GetName().Version?.ToString() ?? "0.0.0";
+        var stale = !string.IsNullOrWhiteSpace(evidenceRevision)
+            && !string.Equals(evidenceRevision, sourceDigest, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(evidenceRevision, logicDigest, StringComparison.OrdinalIgnoreCase);
+        return new DocRevision(sourceDigest, logicDigest, toolchain, evidenceRevision, stale);
+    }
+
+    private static string HashStrings(IEnumerable<string> parts)
+    {
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        var sb = new System.Text.StringBuilder();
+        foreach (var part in parts)
+        {
+            sb.Append(part);
+            sb.Append('\0');
+        }
+        var bytes = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(sb.ToString()));
+        var hex = new System.Text.StringBuilder(bytes.Length * 2);
+        foreach (var b in bytes)
+            hex.Append(b.ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
+        return hex.ToString();
     }
 
     /// <summary>A documentation model for a failed build that produced no analyzable modules: diagnostics and
@@ -445,7 +488,10 @@ public static partial class DocSystemBuilder
             [.. union.Variants.Select(variant => Variant(scope, variant, injected: false))],
             cases,
             graph,
-            coverage);
+            coverage)
+        {
+            Lifecycle = union.Transitions is { } ut ? BuildUnionLifecycle(union.Name, ut, graph) : null,
+        };
     }
 
     private static DocEnumeration Enum(BoundEnumDecl en) =>
@@ -479,7 +525,10 @@ public static partial class DocSystemBuilder
             ImplementBlocks(shape.Implementations),
             [.. shape.Examples.Select(example => Example(scope, example, shape.Fields))],
             graph,
-            coverage);
+            coverage)
+        {
+            Lifecycle = BuildRecordLifecycle(shape, graph),
+        };
     }
 
     private static DocEntity Entity(ModuleScope scope, BoundEntityDecl entity)
@@ -500,7 +549,213 @@ public static partial class DocSystemBuilder
             ImplementBlocks(entity.Implementations),
             [.. entity.Examples.Select(example => Example(scope, example, entity.Fields))],
             graph,
-            coverage);
+            coverage)
+        {
+            Lifecycle = BuildRecordLifecycle(entity, graph),
+        };
+    }
+
+    private const string HostChoiceText =
+        "Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.";
+
+    private static DocLifecycle? BuildRecordLifecycle(BoundRecordDecl record, DocTransitionGraph? graph)
+    {
+        if (record.Transitions is null && record.Checks.Length == 0)
+            return null;
+
+        if (record.Transitions is null)
+        {
+            return new DocLifecycle(
+                CreationMode: "checked",
+                InitState: null,
+                CreationInputs: [$"`{record.Name}.Create(...)`", $"`{record.Name}.With(...)`", $"`{record.Name}.Parse(...)` / `Input<{record.Name}>` / ordinary JSON"],
+                RestorationInputs: [$"`DomainRestorer.Restore<{record.Name}>(...)` (complete saved state passing all current checks)"],
+                HostChoicePoint: HostChoiceText,
+                ReachableStates: [],
+                RestorableOnlyStates: [],
+                FieldEffects: []);
+        }
+
+        var trans = record.Transitions;
+        string mode;
+        string? initState = null;
+        var creationInputs = new List<string>();
+        if (!trans.WholeRecord && trans.InitRecord is null && trans.InitState is { } declaredInit && trans.TargetField is { } targetField)
+        {
+            mode = "init-state";
+            initState = declaredInit;
+            creationInputs.Add($"`{record.Name}.Create(...)` (supplies `{targetField} = {declaredInit}`)");
+            creationInputs.Add($"`{record.Name}.Parse(...)`, `Input<{record.Name}>`, and ordinary JSON accept omitted or explicit `{targetField}: {declaredInit}` and reject other states or `null`");
+        }
+        else if (trans.InitRecord is not null)
+        {
+            mode = "seed";
+            initState = graph?.InitState;
+            creationInputs.Add($"`{record.Name}Transitions.Initial` (complete declared `init` seed; direct `Parse` / JSON creation returns `CreationNotAllowed`)");
+        }
+        else
+        {
+            mode = "none";
+            creationInputs.Add($"No public creation (`init` is absent; direct `Parse` / JSON creation returns `CreationNotAllowed`)");
+        }
+
+        var restorationInputs = new List<string>
+        {
+            $"`DomainRestorer.Restore<{record.Name}>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
+            "Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)",
+        };
+
+        var (reachable, restorableOnly) = ComputeReachability(graph);
+        var fieldEffects = ComputeFieldEffects(record, trans);
+        return new DocLifecycle(mode, initState, creationInputs, restorationInputs, HostChoiceText, reachable, restorableOnly, fieldEffects);
+    }
+
+    private static DocLifecycle BuildUnionLifecycle(string name, BoundTransitions trans, DocTransitionGraph? graph)
+    {
+        string mode;
+        string? initState = trans.InitState;
+        var creationInputs = new List<string>();
+        var creationEntries = trans.Entries.Where(e => e.IsCreation).Select(e => e.Name).Distinct(StringComparer.Ordinal).ToList();
+        if (initState is not null)
+        {
+            mode = "init-state";
+            creationInputs.Add($"`{name}.{initState}` (declared `init` state)");
+            creationInputs.Add($"`{name}.Parse(...)`, `Input<{name}>`, and ordinary JSON accept `{initState}` only and reject non-initial cases with `InvalidInitialState`");
+        }
+        else if (creationEntries.Count > 0)
+        {
+            mode = "creation-arrows";
+            creationInputs.Add("Guarded creation transitions: " + string.Join(", ", creationEntries.Select(e => $"`{name}Transitions.{e}(...)`")));
+            creationInputs.Add("Direct case construction and ordinary boundary creation return `CreationNotAllowed`");
+        }
+        else
+        {
+            mode = "none";
+            creationInputs.Add("No public creation (`init` is absent; direct `Parse` / JSON creation returns `CreationNotAllowed`)");
+        }
+
+        var restorationInputs = new List<string>
+        {
+            $"`DomainRestorer.Restore<{name}>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
+            "Requires a complete saved state; accepts any declared case passing current checks (including unreachable cases and unions without `init`)",
+        };
+
+        var (reachable, restorableOnly) = ComputeReachability(graph);
+        return new DocLifecycle(mode, initState, creationInputs, restorationInputs, HostChoiceText, reachable, restorableOnly, []);
+    }
+
+    private static (IReadOnlyList<string> Reachable, IReadOnlyList<string> RestorableOnly) ComputeReachability(DocTransitionGraph? graph)
+    {
+        if (graph is null || graph.States.Count == 0)
+            return ([], []);
+        var reachable = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<string>();
+        foreach (var start in graph.StartStates)
+        {
+            if (reachable.Add(start))
+                queue.Enqueue(start);
+        }
+        foreach (var edge in graph.Transitions.Where(e => string.Equals(e.From, DocTransitionGraph.Entry, StringComparison.Ordinal)))
+        {
+            if (reachable.Add(edge.To))
+                queue.Enqueue(edge.To);
+        }
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            foreach (var edge in graph.Transitions)
+            {
+                if (string.Equals(edge.From, current, StringComparison.Ordinal) && reachable.Add(edge.To))
+                    queue.Enqueue(edge.To);
+            }
+        }
+        var orderedReachable = graph.States.Where(reachable.Contains).ToList();
+        var restorableOnly = graph.States.Where(s => !reachable.Contains(s)).ToList();
+        return (orderedReachable, restorableOnly);
+    }
+
+    private static List<DocActionFieldEffects> ComputeFieldEffects(BoundRecordDecl record, BoundTransitions trans)
+    {
+        if (record.Fields.Length == 0 || (trans.Entries.Length == 0 && trans.Handles.Length == 0))
+            return [];
+        var result = new List<DocActionFieldEffects>();
+        var targetField = trans.TargetField;
+        var nameCounts = trans.Entries
+            .GroupBy(e => e.Name, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        foreach (var entry in trans.Entries)
+        {
+            var actionLabel = nameCounts[entry.Name] > 1
+                ? $"{entry.Name}({string.Join(", ", entry.Parameters.Select(p => $"{p.Name}: {p.Type.Spelling}"))})"
+                : entry.Name;
+            AppendFieldEffectsForEntry(result, record, trans, targetField, actionLabel, entry);
+        }
+        var factNameCounts = trans.Handles
+            .SelectMany(g => g.Facts)
+            .GroupBy(f => f.Name, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        foreach (var group in trans.Handles)
+        {
+            foreach (var fact in group.Facts)
+            {
+                var actionLabel = factNameCounts[fact.Name] > 1 || nameCounts.ContainsKey(fact.Name)
+                    ? $"{group.Union.Spelling}.{fact.Name}"
+                    : fact.Name;
+                AppendFieldEffectsForEntry(result, record, trans, targetField, actionLabel, fact);
+            }
+        }
+        return result;
+    }
+
+    private static void AppendFieldEffectsForEntry(
+        List<DocActionFieldEffects> result,
+        BoundRecordDecl record,
+        BoundTransitions trans,
+        string? targetField,
+        string actionLabel,
+        BoundTransitionEntry entry)
+    {
+        var arrows = entry.Arrows;
+        var fromStates = new List<string>();
+        var fromSeen = new HashSet<string>(StringComparer.Ordinal);
+        var changedFields = new HashSet<string>(StringComparer.Ordinal);
+        var preservesStatus = false;
+        var changesStatus = false;
+
+        foreach (var arrow in arrows)
+        {
+            if (arrow.FromInit && fromSeen.Add(DocTransitionGraph.Entry))
+                fromStates.Add(DocTransitionGraph.Entry);
+            foreach (var src in arrow.Sources)
+                if (fromSeen.Add(src))
+                    fromStates.Add(src);
+            if (trans.WholeRecord && fromSeen.Add("_"))
+                fromStates.Add("_");
+
+            if (targetField is not null && arrow.IsUnchanged)
+                preservesStatus = true;
+            else if (targetField is not null && arrow.TargetState is not null)
+                changesStatus = true;
+
+            foreach (var update in arrow.Updates)
+            {
+                if (update.Path.Length > 0)
+                    changedFields.Add(update.Path[0]);
+            }
+        }
+        if (entry.Clauses is { } clauses)
+        {
+            foreach (var update in clauses.Updates)
+                if (update.Path.Length > 0)
+                    changedFields.Add(update.Path[0]);
+        }
+        if (targetField is not null && changesStatus)
+            changedFields.Add(targetField);
+
+        var fieldEffects = record.Fields
+            .Select(f => new DocFieldEffect(f.Name, changedFields.Contains(f.Name) ? "changed" : "preserved"))
+            .ToList();
+        result.Add(new DocActionFieldEffects(actionLabel, fromStates, preservesStatus && !changesStatus, fieldEffects));
     }
 
     private static (DocTransitionGraph?, DocTransitionCoverage?) HostTransitions(

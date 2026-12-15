@@ -202,6 +202,9 @@ TRULIC2195	ImportFromUnreferencedProject
 TRULIC2196	DeclarationNotExported
 TRULIC2197	ReservedSelfBinder
 TRULIC2198	BoundaryWireNameCollision
+TRULIC2199	ExampleReferencedInProduction
+TRULIC2200	GovernedCreationStateNotInitial
+TRULIC2201	GovernedCreationNotAllowed
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

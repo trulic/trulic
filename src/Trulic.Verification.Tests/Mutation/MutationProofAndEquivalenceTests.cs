@@ -2510,7 +2510,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
-    public void Equivalence_ClassifyBoundaryVariants_AreEquivalentBySamplingPastTheQualifiedExampleRefusal()
+    public void Equivalence_ClassifyBoundaryVariants_AreProvedEquivalent()
     {
         var baseline = Baseline("""
             module Probe.MrrClassification
@@ -2543,7 +2543,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
               }
             {
               if (startMrr <= 0.0) {
-                if (endMrr <= 0.0) { return MrrMovement.NoMovement; }
+                if (endMrr <= 0.0) { return MrrMovement { NewMrr: 0.0, ExpansionMrr: 0.0, ContractionMrr: 0.0, ChurnedMrr: 0.0 }; }
                 return MrrMovement { NewMrr: endMrr, ExpansionMrr: 0.0, ContractionMrr: 0.0, ChurnedMrr: 0.0 };
               }
               let delta = endMrr - startMrr;
@@ -2566,16 +2566,8 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(2, boundaryVariants.Count);
         Assert.All(boundaryVariants, variant =>
         {
-            Assert.Equal(EquivalenceVerdict.EquivalentBySampling, variant.EquivalenceAssessment!.Verdict);
-            Assert.Equal(MutationVariantOutcome.EquivalentBySampling, variant.Outcome);
-            var sampling = variant.EquivalenceAssessment.Sampling;
-            Assert.NotNull(sampling);
-            Assert.Equal(0, sampling.Lost);
-            Assert.True(sampling.Compared > 0);
-            Assert.Equal("TRULIC3007", sampling.ProverDiagnosticCode);
-            Assert.Equal(
-                "encoder could not translate construct: qualified name `MrrMovement.NoMovement` is not a bound value projection",
-                sampling.ProverCause);
+            Assert.Equal(EquivalenceVerdict.Proved, variant.EquivalenceAssessment!.Verdict);
+            Assert.Equal(MutationVariantOutcome.EquivalentProved, variant.Outcome);
         });
     }
 }

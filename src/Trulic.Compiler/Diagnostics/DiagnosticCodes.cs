@@ -444,6 +444,12 @@ public static class DiagnosticCodes
 
     public const string BoundaryWireNameCollision = "TRULIC2198";
 
+    public const string ExampleReferencedInProduction = "TRULIC2199";
+
+    public const string GovernedCreationStateNotInitial = "TRULIC2200";
+
+    public const string GovernedCreationNotAllowed = "TRULIC2201";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

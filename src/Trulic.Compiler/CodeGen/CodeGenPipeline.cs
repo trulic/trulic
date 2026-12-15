@@ -195,7 +195,7 @@ public static class CodeGenPipeline
                 if (!Emits(k))
                     continue;
                 var module = orderedModules[k];
-                foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prepared[k], branches, isProductionEmit, keepAllCheckParameters))
+                foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prepared[k], branches, isProductionEmit, keepAllCheckParameters, emitVerificationBridge: emitManifests))
                 {
                     emitted.Add((module.Name, true, hintName, sourceText));
                     domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
@@ -218,7 +218,7 @@ public static class CodeGenPipeline
                     module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
                     precomputedAnalysis: analyses.For(module), foldDecorations: true);
 
-                foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prep, branches, isProductionEmit, keepAllCheckParameters))
+                foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prep, branches, isProductionEmit, keepAllCheckParameters, emitVerificationBridge: emitManifests))
                 {
                     emitted.Add((module.Name, true, hintName, sourceText));
                     domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
@@ -351,7 +351,7 @@ public static class CodeGenPipeline
                     var sourceFile = _orderedPaths[k];
                     var prep = CSharpEmitter.Prepare(
                         module, _orderedModules, _baselineLookup, _baselineEventUnionNames, config, sourceFile, _baselineCalleeEmits, precomputedAnalysis: precomputed[k]);
-                    _domainFiles[k] = CSharpEmitter.EmitPrepared(prep, branches: null, isProductionEmit: true, keepAllCheckParameters: true).ToArray();
+                    _domainFiles[k] = CSharpEmitter.EmitPrepared(prep, branches: null, isProductionEmit: true, keepAllCheckParameters: true, emitVerificationBridge: true).ToArray();
                     _manifestFiles[k] = ManifestEmitter.Emit(
                         module, _orderedModules, sourceFile, config, EmptyTargetHashes, prep).ToArray();
                 });
@@ -383,7 +383,7 @@ public static class CodeGenPipeline
 
                     var prep = CSharpEmitter.Prepare(
                         module, _orderedModules, _baselineLookup, _baselineEventUnionNames, config, sourceFile, _baselineCalleeEmits, precomputedAnalysis: baselineAnalyses.For(module));
-                    var domains = CSharpEmitter.EmitPrepared(prep, branches, isProductionEmit: omitInstrumentation, keepAllCheckParameters: omitInstrumentation).ToArray();
+                    var domains = CSharpEmitter.EmitPrepared(prep, branches, isProductionEmit: omitInstrumentation, keepAllCheckParameters: omitInstrumentation, emitVerificationBridge: true).ToArray();
                     _domainFiles[k] = domains;
                     foreach (var (hintName, sourceText) in domains)
                     {
@@ -602,7 +602,7 @@ public static class CodeGenPipeline
                     var prep = CSharpEmitter.Prepare(
                         module, ordered, lookup, eventUnionNames, _config, sourceFile, calleeEmits);
                     foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(
-                        prep, branches, isProductionEmit: _omitInstrumentation, keepAllCheckParameters: _omitInstrumentation))
+                        prep, branches, isProductionEmit: _omitInstrumentation, keepAllCheckParameters: _omitInstrumentation, emitVerificationBridge: true))
                     {
                         emitted.Add((module.Name, true, hintName, sourceText));
                         domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;

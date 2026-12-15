@@ -314,6 +314,138 @@ public static class Input
     public static Func<object?, string, bool, ParseResult<TArg>> ElementParser<TArg>() =>
         (Func<object?, string, bool, ParseResult<TArg>>)ElementParsers.GetOrAdd(typeof(TArg), static type => BuildElementParser(type));
 
+    private static readonly ConcurrentDictionary<Type, Func<RestorationToken, Delegate>> RestoreElementParsers = new();
+
+    internal static Func<RestorationToken, Delegate> ElementParserForRestore(Type type) =>
+        RestoreElementParsers.GetOrAdd(type, static t => BuildRestoreElementParser(t));
+
+    private static Func<RestorationToken, Delegate> BuildRestoreElementParser(Type type)
+    {
+        if (Attribute.IsDefined(type, typeof(TrulicGeneratedAttribute), inherit: false))
+        {
+            if (!type.IsGenericType)
+            {
+                var restore = type.GetMethod(
+                    "__Restore",
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static,
+                    binder: null,
+                    types: [typeof(object), typeof(RestorationToken)],
+                    modifiers: null);
+                if (restore is not null)
+                {
+                    var helper = typeof(Input).GetMethod(nameof(WrapRestoreDelegate), BindingFlags.NonPublic | BindingFlags.Static)!
+                        .MakeGenericMethod(type);
+                    return token => (Delegate)helper.Invoke(null, [restore, token])!;
+                }
+            }
+            else
+            {
+                var typeArgs = type.GetGenericArguments();
+                var paramTypes = new Type[2 + typeArgs.Length];
+                paramTypes[0] = typeof(object);
+                paramTypes[1] = typeof(RestorationToken);
+                var childBuilders = new Func<RestorationToken, Delegate>[typeArgs.Length];
+                for (var i = 0; i < typeArgs.Length; i++)
+                {
+                    paramTypes[i + 2] = typeof(Func<,,,>).MakeGenericType(
+                        typeof(object), typeof(string), typeof(bool), typeof(ParseResult<>).MakeGenericType(typeArgs[i]));
+                    childBuilders[i] = ElementParserForRestore(typeArgs[i]);
+                }
+                var genericRestore = type.GetMethod(
+                    "__Restore",
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static,
+                    binder: null,
+                    types: paramTypes,
+                    modifiers: null);
+                if (genericRestore is not null)
+                {
+                    var helper = typeof(Input).GetMethod(nameof(WrapGenericRestoreDelegate), BindingFlags.NonPublic | BindingFlags.Static)!
+                        .MakeGenericMethod(type);
+                    return token =>
+                    {
+                        var childDelegates = new Delegate[childBuilders.Length];
+                        for (var i = 0; i < childBuilders.Length; i++)
+                            childDelegates[i] = childBuilders[i](token);
+                        return (Delegate)helper.Invoke(null, [genericRestore, token, childDelegates])!;
+                    };
+                }
+            }
+        }
+
+        if (type.IsGenericType)
+        {
+            var def = type.GetGenericTypeDefinition();
+            var args = type.GetGenericArguments();
+            if (def == typeof(Option<>))
+            {
+                var innerBuilder = ElementParserForRestore(args[0]);
+                var m = typeof(Input).GetMethod(nameof(CreateOptionElementParser), BindingFlags.NonPublic | BindingFlags.Static)!
+                    .MakeGenericMethod(args[0]);
+                return token => (Delegate)m.Invoke(null, [innerBuilder(token)])!;
+            }
+            if (def == typeof(TrulicList<>))
+            {
+                var innerBuilder = ElementParserForRestore(args[0]);
+                var m = typeof(Input).GetMethod(nameof(CreateListElementParser), BindingFlags.NonPublic | BindingFlags.Static)!
+                    .MakeGenericMethod(args[0]);
+                return token => (Delegate)m.Invoke(null, [innerBuilder(token)])!;
+            }
+            if (def == typeof(TrulicMap<,>))
+            {
+                var keyBuilder = ElementParserForRestore(args[0]);
+                var valBuilder = ElementParserForRestore(args[1]);
+                var m = typeof(Input).GetMethod(nameof(CreateMapElementParser), BindingFlags.NonPublic | BindingFlags.Static)!
+                    .MakeGenericMethod(args[0], args[1]);
+                return token => (Delegate)m.Invoke(null, [keyBuilder(token), valBuilder(token)])!;
+            }
+        }
+
+        var fallback = ElementParsers.GetOrAdd(type, static t => BuildElementParser(t));
+        return _ => fallback;
+    }
+
+    private static Func<object?, string, bool, ParseResult<T>> WrapRestoreDelegate<T>(MethodInfo restoreMethod, RestorationToken token) =>
+        (raw, path, _) =>
+        {
+            if (raw is T existing && !typeof(T).IsValueType)
+            {
+                EntryVerify.Value(existing);
+                return ParseResult.Success(existing);
+            }
+            try
+            {
+                var result = (ParseResult<T>)restoreMethod.Invoke(null, [raw, token])!;
+                return result.IsSuccess ? result : ParseResult.Failure<T>(TrulicJson.RebaseErrors(path, result.Errors));
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                throw ex.InnerException;
+            }
+        };
+
+    private static Func<object?, string, bool, ParseResult<T>> WrapGenericRestoreDelegate<T>(MethodInfo restoreMethod, RestorationToken token, Delegate[] elementDelegates) =>
+        (raw, path, _) =>
+        {
+            if (raw is T existing && !typeof(T).IsValueType)
+            {
+                EntryVerify.Value(existing);
+                return ParseResult.Success(existing);
+            }
+            var invokeArgs = new object?[2 + elementDelegates.Length];
+            invokeArgs[0] = raw;
+            invokeArgs[1] = token;
+            Array.Copy(elementDelegates, 0, invokeArgs, 2, elementDelegates.Length);
+            try
+            {
+                var result = (ParseResult<T>)restoreMethod.Invoke(null, invokeArgs)!;
+                return result.IsSuccess ? result : ParseResult.Failure<T>(TrulicJson.RebaseErrors(path, result.Errors));
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                throw ex.InnerException;
+            }
+        };
+
     /// <summary>Reads generated sequence input that may only be read once.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static T Read<T>(object input, Func<object, T> read) =>
@@ -420,7 +552,14 @@ public static class Input
                 {
                     var delType = typeof(Func<,,,>).MakeGenericType(
                         typeof(object), typeof(string), typeof(bool), typeof(ParseResult<>).MakeGenericType(type));
-                    return Delegate.CreateDelegate(delType, parseAt);
+                    var direct = Delegate.CreateDelegate(delType, parseAt);
+                    if (!type.IsValueType)
+                    {
+                        var helper = typeof(Input).GetMethod(nameof(WrapExistingChildParser), BindingFlags.NonPublic | BindingFlags.Static)!
+                            .MakeGenericMethod(type);
+                        return (Delegate)helper.Invoke(null, [direct])!;
+                    }
+                    return direct;
                 }
             }
             else
@@ -525,11 +664,27 @@ public static class Input
         return (Delegate)hostHelper.Invoke(null, null)!;
     }
 
+    private static Func<object?, string, bool, ParseResult<T>> WrapExistingChildParser<T>(Func<object?, string, bool, ParseResult<T>> inner) =>
+        (raw, path, draft) =>
+        {
+            if (raw is T existing)
+            {
+                EntryVerify.Value(existing);
+                return ParseResult.Success(existing);
+            }
+            return inner(raw, path, draft);
+        };
+
     private static Func<object?, string, bool, ParseResult<TValue>> CreateGenericTrulicElementParser<TValue>(
         MethodInfo parseAt,
         object[] innerDelegates) =>
         (raw, path, draft) =>
         {
+            if (raw is TValue existing && !typeof(TValue).IsValueType)
+            {
+                EntryVerify.Value(existing);
+                return ParseResult.Success(existing);
+            }
             var invokeArgs = new object?[3 + innerDelegates.Length];
             invokeArgs[0] = raw;
             invokeArgs[1] = path;
@@ -553,7 +708,7 @@ public static class Input
                 return ParseResult.Success(Option.None<TElem>());
             var parsed = inner(raw, path, draft);
             return parsed.IsSuccess
-                ? ParseResult.Success(Option.Some(parsed.Value))
+                ? ParseResult.Success(draft ? default : Option.Some(parsed.Value))
                 : ParseResult.Failure<Option<TElem>>(parsed.Errors);
         };
 
@@ -573,7 +728,7 @@ public static class Input
                     if (TrulicJson.AllowsNullArgument<TElem>())
                     {
                         var r = inner(items[i], elemPath, draft);
-                        if (r.IsSuccess) acc.Add(r.Value);
+                        if (r.IsSuccess) { if (!draft) acc.Add(r.Value); }
                         else errors.AddRange(r.Errors);
                     }
                     else
@@ -584,12 +739,12 @@ public static class Input
                 else
                 {
                     var r = inner(items[i], elemPath, draft);
-                    if (r.IsSuccess) acc.Add(r.Value);
+                    if (r.IsSuccess) { if (!draft) acc.Add(r.Value); }
                     else errors.AddRange(r.Errors);
                 }
             }
             return errors.Count == 0
-                ? ParseResult.Success(TrulicList.Of(acc.ToArray()))
+                ? ParseResult.Success(draft ? default! : TrulicList.Of(acc.ToArray()))
                 : ParseResult.Failure<TrulicList<TElem>>(errors);
         };
 
@@ -620,11 +775,13 @@ public static class Input
                     vr = valParser(vRaw, entryPath, draft);
                 }
                 if (!vr.IsSuccess) errors.AddRange(vr.Errors);
-                if (kr.IsSuccess && vr.IsSuccess)
+                if (kr.IsSuccess && vr.IsSuccess && !draft)
                     pairs.Add(new KeyValuePair<TKey, TVal>(kr.Value, vr.Value));
             }
             if (errors.Count > 0)
                 return ParseResult.Failure<TrulicMap<TKey, TVal>>(errors);
+            if (draft)
+                return ParseResult.Success<TrulicMap<TKey, TVal>>(default!);
             var map = TrulicMap.Empty<TKey, TVal>();
             foreach (var p in pairs)
                 map = map.Set(p.Key, p.Value);

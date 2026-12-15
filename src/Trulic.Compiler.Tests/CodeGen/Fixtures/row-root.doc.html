@@ -103,6 +103,7 @@ blockquote { margin: 0 0 16px; padding: 2px 16px; background: var(--wash); borde
 <body>
 <nav id="sidebar">
 <div class="brand"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path class="lintel" d="M4 15h92L85 29H15zM19 41h62v10H19z"/><path class="pillar" d="M33 29h13v56H33zM54 29h13v56H54z"/></svg><span>Documentation</span></div>
+<div class="revision-meta" data-source-digest="beb43484a4e81a75097f9f4a68ab21ce2c66622bf41da1a22d729ada0df8a787" data-logic-digest="35f9cc9f6ac03c8f745adf73c7ea8527a0a62bd3b4aff3634d7be3865311695c">Revision <code>beb43484a4e8</code></div>
 <div class="filter">
 <input id="filter" type="search" placeholder="Filter" aria-label="Filter declarations" autocomplete="off">
 <span class="help" tabindex="0" title="Plain text matches declaration names and requirement ids. @Tag matches declarations that carry the tag. trust: matches declarations with trust entries; trust:sampled names one kind. missing: matches functions with an unmet obligation; missing:Variant names one. Several terms must all match.">?</span>
@@ -150,6 +151,17 @@ blockquote { margin: 0 0 16px; padding: 2px 16px; background: var(--wash); borde
 <li><strong><code>Open</code></strong></li>
 <li><strong><code>Shut</code>(N: <code>Integer</code>)</strong></li>
 </ul>
+<p><strong>Creation and restoration:</strong></p>
+<ul>
+<li><strong>Creation mode:</strong> <code>init-state</code> (<code>init Open</code>)</li>
+<li><strong>Create:</strong> <code>Seat.Open</code> (declared <code>init</code> state)</li>
+<li><strong>Create:</strong> <code>Seat.Parse(...)</code>, <code>Input&lt;Seat&gt;</code>, and ordinary JSON accept <code>Open</code> only and reject non-initial cases with <code>InvalidInitialState</code></li>
+<li><strong>Restore:</strong> <code>DomainRestorer.Restore&lt;Seat&gt;(...)</code> and <code>JsonSerializer</code> with <code>restorer.CreateJsonOptions()</code></li>
+<li><strong>Restore:</strong> Requires a complete saved state; accepts any declared case passing current checks (including unreachable cases and unions without <code>init</code>)</li>
+<li><strong>Host choice:</strong> Host chooses creation (<code>Parse</code>, <code>Input&lt;T&gt;</code>, ordinary <code>JsonSerializer</code>) for new external input, or explicit persistence restoration (<code>DomainRestorer.Restore&lt;T&gt;</code> / <code>restorer.CreateJsonOptions()</code>) for saved state.</li>
+<li><strong>Reachable from creation:</strong> <code>Open</code>, <code>Shut</code></li>
+<li><strong>Restorable only (not reachable from creation):</strong> <em>none</em></li>
+</ul>
 <p><strong>Commands by state:</strong></p>
 <table>
 <thead>
@@ -175,7 +187,7 @@ flowchart LR
 <ul>
 <li><strong>rows</strong> <em>[not run]</em>
 <ul>
-<li><code>Take(Open, 9137)</code> == Shut(9137) — inferred: <code>Take(Open, 9137): Seat</code>, <code>Shut(9137): Seat</code></li>
+<li><code>Take(Open, 9137)</code> == Shut(9137) — inferred: <code>Take(Open, 9137): Seat</code>, <code>Shut(9137): Seat</code> <em>(starts in <code>init</code>)</em></li>
 </ul>
 </li>
 </ul>

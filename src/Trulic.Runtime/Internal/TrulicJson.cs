@@ -31,8 +31,32 @@ public static partial class TrulicJson
 
     private static readonly ConditionalWeakTable<JsonException, IReadOnlyList<ParseError>> ParseFailureErrors = new();
     private static readonly ConditionalWeakTable<JsonSerializerOptions, ConcurrentDictionary<Type, Lazy<JsonConverter?>>> HostConverterCache = new();
+    private static readonly ConditionalWeakTable<JsonSerializerOptions, RestorationToken> RestorationTokens = new();
     [ThreadStatic] private static int _hostJsonReadDepth;
     [ThreadStatic] private static int _nestedBoundaryReadDepth;
+
+    internal static void RegisterRestorationOptions(JsonSerializerOptions options, RestorationToken token) =>
+        RestorationTokens.Add(options, token);
+
+    /// <summary>True when <paramref name="options"/> was produced by <see cref="DomainRestorer.CreateJsonOptions"/>.</summary>
+    public static bool IsRestoration(JsonSerializerOptions? options) =>
+        options is not null && RestorationTokens.TryGetValue(options, out _);
+
+    /// <summary>Returns the <see cref="RestorationToken"/> bound to <paramref name="options"/>, or null for creation.</summary>
+    public static RestorationToken? GetRestorationToken(JsonSerializerOptions? options) =>
+        options is not null && RestorationTokens.TryGetValue(options, out var found) ? found : null;
+
+    /// <summary>Retrieves the <see cref="RestorationToken"/> bound to <paramref name="options"/>, if any.</summary>
+    public static bool TryGetRestorationToken(JsonSerializerOptions? options, out RestorationToken? token)
+    {
+        if (options is not null && RestorationTokens.TryGetValue(options, out var found))
+        {
+            token = found;
+            return true;
+        }
+        token = null;
+        return false;
+    }
 
     /// <summary>Throws a <see cref="JsonException"/> carrying the exact boundary parse path and code (#1645, #1766).</summary>
     public static Exception ThrowParseFailure(string label, IReadOnlyList<ParseError> errors, bool nestedInHost = false)
@@ -675,6 +699,8 @@ public static partial class TrulicJson
             derived.MakeReadOnly(populateMissingResolver: true);
             // Nested converters can start with either derived copy.
             Options.Add(derived, this);
+            if (RestorationTokens.TryGetValue(source, out var restorationToken))
+                RestorationTokens.Add(derived, restorationToken);
             return derived;
         }
     }

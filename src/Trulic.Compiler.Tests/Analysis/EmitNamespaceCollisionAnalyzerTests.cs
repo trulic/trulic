@@ -540,7 +540,7 @@ public class EmitNamespaceCollisionAnalyzerTests
                 "function claim: tracked=True written=True",
                 "transitions claim: tracked=True written=True",
                 "judged example: tracked=True written=True",
-                "decided example: tracked=False written=False",
+                "decided example: tracked=True written=True",
                 "neither: tracked=False written=False",
             ],
             answers);
@@ -654,7 +654,7 @@ public class EmitNamespaceCollisionAnalyzerTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void AGenericDeclarationWithExamples_AlsoEmitsItsBareCompanion()
+    public void AGenericDeclarationWithExamples_EmitsNoBareCompanion()
     {
         var module = Parse("""
             module Acme.Domain
@@ -686,7 +686,7 @@ public class EmitNamespaceCollisionAnalyzerTests
         EmitNamespaceCollisionAnalyzer.CollectEmittedTypeNames(module, emitted);
 
         Assert.Equal(
-            ["Box/0", "Box/1", "Page/0", "Page/1", "Wrap/1"],
+            ["Box/1", "Page/1", "Verification.__TrulicVerificationManifest/0", "Wrap/1"],
             emitted.Select(e => $"{e.Name}/{e.Arity}").OrderBy(n => n, StringComparer.Ordinal));
     }
 
@@ -696,8 +696,9 @@ public class EmitNamespaceCollisionAnalyzerTests
             .ToList();
 
     [Fact]
-    public void AGenericExampleCompanion_NamedForTheFunctionsClass_IsRefusedAtBoth()
+    public void AGenericDeclarationWithExamples_NamedForTheFunctionsClass_IsNotAClash()
     {
+        // Examples live in the verification manifest, never in a bare companion class (#1762).
         var clashes = WithinModuleClashes("""
             module R.Box
 
@@ -714,11 +715,7 @@ public class EmitNamespaceCollisionAnalyzerTests
             }
             """);
 
-        Assert.Equal([(6, 3), (1, 1)], clashes.Select(d => (d.Location.Line, d.Location.Column)));
-        Assert.All(clashes, d => Assert.Equal(
-            "Type 'BoxFunctions' is emitted twice into namespace 'R.Box' by module 'R.Box': by the examples "
-            + "of the generic shape 'BoxFunctions' and by the module's functions class. Rename one of them.",
-            d.Message));
+        Assert.Empty(clashes);
     }
 
     [Theory]

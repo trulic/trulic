@@ -113,13 +113,13 @@ public class HostInstantConversionAnalyzerTests
             public static class HostCode
             {
                 public static Reservation Run(System.DateTime heldUntil)
-                    => new Reservation("r-1", heldUntil, Slot.Held);
+                    => Reservation.Create("r-1", heldUntil);
             }
             """);
 
         var diagnostic = Assert.Single(diagnostics);
-        DiagnosticAssert.Fired(diagnostic, text: "heldUntil", line: 7, column: 35);
-        DiagnosticAssert.Names(diagnostic, "HeldUntil", "Host.Domain.Reservation");
+        DiagnosticAssert.Fired(diagnostic, text: "heldUntil", line: 7, column: 38);
+        DiagnosticAssert.Names(diagnostic, "HeldUntil", "Host.Domain.Reservation.Create");
     }
 
     [Fact]

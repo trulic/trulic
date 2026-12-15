@@ -50,6 +50,11 @@ public sealed record DocEvidenceReport(IReadOnlyDictionary<string, DocOwnerEvide
     public IReadOnlyDictionary<DocEvidenceReference, IReadOnlyList<DocOutcomeId>> Rows { get; init; } =
         new Dictionary<DocEvidenceReference, IReadOnlyList<DocOutcomeId>>();
 
+    /// <summary>Per-source-state row citations for transition arrows (#1740), keyed by
+    /// (target, arrow line, arrow column, source state).</summary>
+    [JsonIgnore]
+    public IReadOnlyDictionary<(string Target, int Line, int Column, string SourceState), IReadOnlyList<DocEvidenceReference>>? TransitionSources { get; init; }
+
     public DocOwnerEvidence Total()
     {
         var outcomes = Modules.Values.SelectMany(module => module.Outcomes).ToArray();
@@ -68,8 +73,23 @@ public sealed record DocEvidenceReport(IReadOnlyDictionary<string, DocOwnerEvide
         writer.WritePropertyName(name);
         JsonSerializer.Serialize(writer, value, JsonOptions);
     }
-    internal IReadOnlyList<DocEvidenceReference> At(string target, int line, int column) =>
-        Owners.TryGetValue(target, out var owner)
-            ? owner.Outcomes.Where(outcome => outcome.Id.Line == line && outcome.Id.Column == column)
-                .SelectMany(outcome => outcome.References).Distinct().ToArray() : [];
+    internal IReadOnlyList<DocEvidenceReference> At(string target, int line, int column, string? sourceState = null)
+    {
+        if (!Owners.TryGetValue(target, out var owner))
+            return [];
+        var all = owner.Outcomes.Where(outcome => outcome.Id.Line == line && outcome.Id.Column == column)
+            .SelectMany(outcome => outcome.References).Distinct().ToArray();
+        if (sourceState is null || TransitionSources is null)
+            return all;
+        var nonRow = all.Where(reference => reference.Kind != DocEvidenceReferenceKind.Row);
+        var byState = TransitionSources.TryGetValue((target, line, column, sourceState), out var found)
+            ? found
+            : [];
+        return nonRow.Concat(byState)
+            .Distinct()
+            .OrderBy(reference => reference.Target, StringComparer.Ordinal)
+            .ThenBy(reference => reference.Entry, StringComparer.Ordinal)
+            .ThenBy(reference => reference.Kind)
+            .ToArray();
+    }
 }

@@ -68,8 +68,14 @@ public sealed record CollectionOperationContract(
     public static global::Trulic.Runtime.ParseResult<CollectionOperationContract> Parse(object? input) => input is global::Trulic.Runtime.Input<CollectionOperationContract> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<CollectionOperationContract> Parse(global::Trulic.Runtime.Input<CollectionOperationContract>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<CollectionOperationContract> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<CollectionOperationContract>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<CollectionOperationContract> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<CollectionOperationContract> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<CollectionOperationContract> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<CollectionOperationContract> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<CollectionOperationContract> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
@@ -83,9 +89,13 @@ public sealed record CollectionOperationContract(
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract>(__raw_Receiver, out global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract __hv_Receiver)) { Receiver = __hv_Receiver; _ = true; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract> __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ParseAt(__raw_Receiver, __TrulicParseSupport.Combine(path, "Receiver"), draft);
-            if (__r_0.IsSuccess) { Receiver = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_Receiver is global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Receiver = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract> __r_0 = __restoreToken is not null ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.__RestoreAt(__raw_Receiver, __TrulicParseSupport.Combine(path, "Receiver"), __restoreToken) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ParseAt(__raw_Receiver, __TrulicParseSupport.Combine(path, "Receiver"), draft);
+                if (__r_0.IsSuccess) { Receiver = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
         // Arity
         long Arity = default!;
@@ -106,9 +116,13 @@ public sealed record CollectionOperationContract(
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract>(__raw_Callback, out global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract __hv_Callback)) { Callback = __hv_Callback; _ = true; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract> __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.ParseAt(__raw_Callback, __TrulicParseSupport.Combine(path, "Callback"), draft);
-            if (__r_0.IsSuccess) { Callback = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_Callback is global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Callback = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract> __r_0 = __restoreToken is not null ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.__RestoreAt(__raw_Callback, __TrulicParseSupport.Combine(path, "Callback"), __restoreToken) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.ParseAt(__raw_Callback, __TrulicParseSupport.Combine(path, "Callback"), draft);
+                if (__r_0.IsSuccess) { Callback = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
         // Returns
         global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract Returns = default!;
@@ -118,9 +132,13 @@ public sealed record CollectionOperationContract(
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract>(__raw_Returns, out global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract __hv_Returns)) { Returns = __hv_Returns; _ = true; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract> __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ParseAt(__raw_Returns, __TrulicParseSupport.Combine(path, "Returns"), draft);
-            if (__r_0.IsSuccess) { Returns = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_Returns is global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Returns = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract> __r_0 = __restoreToken is not null ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.__RestoreAt(__raw_Returns, __TrulicParseSupport.Combine(path, "Returns"), __restoreToken) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ParseAt(__raw_Returns, __TrulicParseSupport.Combine(path, "Returns"), draft);
+                if (__r_0.IsSuccess) { Returns = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
         // AllowsProperty
         bool AllowsProperty = default!;
@@ -133,7 +151,7 @@ public sealed record CollectionOperationContract(
             if (__TrulicParseSupport.TryBool(__raw_AllowsProperty, out bool __v_0)) { AllowsProperty = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "AllowsProperty"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_AllowsProperty)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CollectionOperationContract>(new CollectionOperationContract(Receiver, Arity, Callback, Returns, AllowsProperty)) : global::Trulic.Runtime.ParseResult.Failure<CollectionOperationContract>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CollectionOperationContract>(draft ? default! : new CollectionOperationContract(Receiver, Arity, Callback, Returns, AllowsProperty)) : global::Trulic.Runtime.ParseResult.Failure<CollectionOperationContract>(errors);
     }
 }
 
@@ -147,7 +165,7 @@ internal sealed class __Trulic27CollectionOperationContractWireForm : global::Sy
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract.ParseAt(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract.__RestoreAt(document.RootElement, "", __rt) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract.ParseAt(document.RootElement, "", false)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -173,7 +191,7 @@ internal sealed class __Trulic27CollectionOperationContractWireForm : global::Sy
 
     private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract.ParseAt(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract.__RestoreAt(root, "", __rt0) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract.ParseAt(root, "", false));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(5, global::System.StringComparer.Ordinal);
         string __k_Receiver = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Receiver") : "Receiver");
         if (root.TryGetProperty(__k_Receiver, out global::System.Text.Json.JsonElement __p_Receiver))
@@ -208,7 +226,7 @@ internal sealed class __Trulic27CollectionOperationContractWireForm : global::Sy
         }
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract.ParseAt(__map, "", false);
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract.__RestoreAt(__map, "", __rt) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract.ParseAt(__map, "", false));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;

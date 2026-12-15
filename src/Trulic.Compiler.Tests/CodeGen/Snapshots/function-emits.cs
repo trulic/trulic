@@ -17,7 +17,7 @@ public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global:
     private OrderEvent() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -90,8 +90,14 @@ public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global:
     public static global::Trulic.Runtime.ParseResult<OrderEvent> Parse(object? input) => input is global::Trulic.Runtime.Input<OrderEvent> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<OrderEvent> Parse(global::Trulic.Runtime.Input<OrderEvent>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<OrderEvent> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<OrderEvent>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<OrderEvent> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<OrderEvent> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<OrderEvent> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<OrderEvent> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<OrderEvent> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors); }
@@ -120,7 +126,7 @@ public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global:
                     if (__TrulicParseSupport.TryLong(__raw_Quantity, out long __v_1)) { Quantity = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Quantity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Quantity)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OrderEvent>(global::Snapshot.Events.OrderEvent.ItemAdded(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OrderEvent>(draft ? default! : global::Snapshot.Events.OrderEvent.ItemAdded(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<OrderEvent>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ItemAdded" }));
@@ -139,7 +145,7 @@ internal sealed class __Trulic10OrderEventWireForm : global::System.Text.Json.Se
         global::Trulic.Runtime.ParseResult<global::Snapshot.Events.OrderEvent> parsed;
         try
         {
-            parsed = global::Snapshot.Events.OrderEvent.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.Events.OrderEvent.__RestoreAt(document.RootElement, "", __rt) : global::Snapshot.Events.OrderEvent.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -182,7 +188,7 @@ internal sealed class __Trulic10OrderEvent9ItemAddedCaseWireForm : global::Syste
         global::Trulic.Runtime.ParseResult<global::Snapshot.Events.OrderEvent.Variants.ItemAdded> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -204,7 +210,7 @@ internal sealed class __Trulic10OrderEvent9ItemAddedCaseWireForm : global::Syste
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Snapshot.Events.OrderEvent.Variants.ItemAdded> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.Events.OrderEvent.Variants.ItemAdded> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Events.OrderEvent.Variants.ItemAdded>(errors); }
@@ -227,14 +233,14 @@ internal sealed class __Trulic10OrderEvent9ItemAddedCaseWireForm : global::Syste
             if (__TrulicParseSupport.TryLong(__raw_Quantity, out long __v_1)) { Quantity = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Quantity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Quantity)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Events.OrderEvent.Variants.ItemAdded>(new global::Snapshot.Events.OrderEvent.Variants.ItemAdded(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Events.OrderEvent.Variants.ItemAdded>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Events.OrderEvent.Variants.ItemAdded>(draft ? default! : new global::Snapshot.Events.OrderEvent.Variants.ItemAdded(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Events.OrderEvent.Variants.ItemAdded>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Sku", "Quantity" };
 
     private static global::Trulic.Runtime.ParseResult<global::Snapshot.Events.OrderEvent.Variants.ItemAdded> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(2, global::System.StringComparer.Ordinal);
         string __k_Sku = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Sku") : "Sku");
         if (root.TryGetProperty(__k_Sku, out global::System.Text.Json.JsonElement __p_Sku))
@@ -248,7 +254,7 @@ internal sealed class __Trulic10OrderEvent9ItemAddedCaseWireForm : global::Syste
         }
         global::Trulic.Runtime.ParseResult<global::Snapshot.Events.OrderEvent.Variants.ItemAdded> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Events.OrderEvent.Variants.ItemAdded>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;

@@ -327,14 +327,11 @@ public class SiblingCallManifestE2ETests
 
     private static void AssertAllPass(IReadOnlyList<VerifyEntry> entries)
     {
-        var failures = new List<string>();
-        foreach (var entry in entries)
-        {
-            var ctx = new RecordingRunContext();
-            entry.Run(ctx);
-            if (ctx.Outcome != Outcome.Pass)
-                failures.Add($"{entry.Name}: {ctx.Outcome} (actual={ctx.Actual}, expected={ctx.Expected}, message={ctx.Message})");
-        }
+        var results = Trulic.Verification.VerificationExecutor.Run(entries);
+        var failures = results
+            .Where(r => r.State != Trulic.Verification.VerificationState.Verified)
+            .Select(r => $"{r.EntryName}: {r.State} (actual={r.Actual}, expected={r.Expected}, message={r.Message})")
+            .ToList();
         Assert.True(failures.Count == 0,
             "Verify rows did not all pass:\n" + string.Join("\n", failures));
     }

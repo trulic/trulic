@@ -79,6 +79,68 @@ public static class CommonEmitter
         sb.AppendLine();
     }
 
+    /// <summary>Emits <see cref="object.Equals(object?)"/>, <c>==</c>, <c>!=</c>, <see cref="object.ToString"/>,
+    /// and <c>Deconstruct</c> for a value-equality <c>sealed class</c> (checked/governed records and governed union
+    /// variants) where C# <c>record</c> synthesis is intentionally avoided (#1764, #1765).</summary>
+    public static void EmitClassValueMembers(
+        StringBuilder sb,
+        string typeName,
+        string fullName,
+        IReadOnlyList<(string Name, string Type)> equalityMembers,
+        IReadOnlyList<(string Name, string Type)> allMembers,
+        bool emitDeconstruct = true,
+        string indent = "    ")
+    {
+        if (sb is null) throw new ArgumentNullException(nameof(sb));
+        var body = indent + "    ";
+
+        EmitValueEquality(sb, fullName, equalityMembers, derived: false, indent: indent);
+
+        sb.AppendLine($"{indent}public override bool Equals(object? obj) => obj is {fullName} other && Equals(other);");
+        sb.AppendLine();
+        sb.AppendLine($"{indent}public static bool operator ==({fullName}? left, {fullName}? right) => left is null ? right is null : left.Equals(right);");
+        sb.AppendLine();
+        sb.AppendLine($"{indent}public static bool operator !=({fullName}? left, {fullName}? right) => !(left == right);");
+        sb.AppendLine();
+
+        sb.AppendLine($"{indent}public override string ToString()");
+        sb.AppendLine($"{indent}{{");
+        if (allMembers.Count == 0)
+        {
+            sb.AppendLine($"{body}return \"{CSharpSpelling.EscapeStringLiteral(typeName)} {{ }}\";");
+        }
+        else
+        {
+            sb.AppendLine($"{body}{EmittedFrameworkTypeNames.StringBuilder} builder = new {EmittedFrameworkTypeNames.StringBuilder}();");
+            sb.AppendLine($"{body}builder.Append(\"{CSharpSpelling.EscapeStringLiteral(typeName)} {{ \");");
+            for (var i = 0; i < allMembers.Count; i++)
+            {
+                var separator = i == 0 ? "" : ", ";
+                sb.AppendLine(
+                    $"{body}builder.Append(\"{separator}{allMembers[i].Name} = \")"
+                    + $".Append({RuntimeRender}.Describe(this.{allMembers[i].Name}));");
+            }
+            sb.AppendLine($"{body}builder.Append(\" }}\");");
+            sb.AppendLine($"{body}return builder.ToString();");
+        }
+        sb.AppendLine($"{indent}}}");
+        sb.AppendLine();
+
+        if (emitDeconstruct && allMembers.Count > 0)
+        {
+            var outParams = string.Join(", ", allMembers.Select(m => $"out {m.Type} {CSharpSpelling.EscapeCSharpIdentifier(m.Name)}"));
+            sb.AppendLine($"{indent}public void Deconstruct({outParams})");
+            sb.AppendLine($"{indent}{{");
+            foreach (var member in allMembers)
+            {
+                var p = CSharpSpelling.EscapeCSharpIdentifier(member.Name);
+                sb.AppendLine($"{body}{p} = this.{member.Name};");
+            }
+            sb.AppendLine($"{indent}}}");
+            sb.AppendLine();
+        }
+    }
+
     internal static void EmitDeclaredVariantPayload(StringBuilder sb, IReadOnlyList<string> fields, string indent)
     {
         var pair = $"{EmittedFrameworkTypeNames.KeyValuePair}<string, object?>";

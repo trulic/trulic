@@ -63,8 +63,29 @@ public class TransitionHostApiExecutionTests
         public Type Owner { get; } = assembly.GetType($"{module}.{owner}")!;
         public Type Transitions { get; } = assembly.GetType($"{module}.{owner}Transitions")!;
 
-        public object State(string name) =>
-            Owner.GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        public object State(string name)
+        {
+            if (Owner.GetField(name, BindingFlags.Public | BindingFlags.Static) is { } field)
+                return field.GetValue(null)!;
+            return Owner.GetProperty("Case") is not null
+                ? Restore(Owner, new Dictionary<string, object?> { ["case"] = name })
+                : Restore(Owner, name);
+        }
+
+        public object RestoreRecord(params (string Name, object? Value)[] fields)
+        {
+            var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
+            foreach (var (k, v) in fields) dict[k] = v;
+            return Restore(Owner, dict);
+        }
+
+        public static object Restore(Type type, object? raw)
+        {
+            var result = typeof(DomainRestorer).GetMethod(nameof(DomainRestorer.Restore))!
+                .MakeGenericMethod(type).Invoke(new DomainRestorer(), [raw])!;
+            Assert.True((bool)Property(result, "IsSuccess"), $"Restore<{type.Name}> failed");
+            return Property(result, "Value");
+        }
 
         public object Variant(string union, string name) =>
             Owner.Assembly.GetType($"{Owner.Namespace}.{union}")!
@@ -207,7 +228,11 @@ public class TransitionHostApiExecutionTests
             }
             """);
         var machine = new Machine(assembly, "Probe.HostApi", "Post");
-        var card = Activator.CreateInstance(machine.Owner, Activator.CreateInstance(assembly.GetType("Probe.HostApi.Card")!, 3L))!;
+        var card = Machine.Restore(machine.Owner, new Dictionary<string, object?>
+        {
+            ["case"] = "Card",
+            ["value"] = Activator.CreateInstance(assembly.GetType("Probe.HostApi.Card")!, 3L)!,
+        });
 
         Assert.True((bool)machine.Call("CanPublish", machine.State("Draft")));
         Assert.False((bool)machine.Call("CanPublish", machine.State("Published")));
@@ -308,8 +333,18 @@ public class TransitionHostApiExecutionTests
             var state = machine.State(name);
             Assert.Equal(name, Property(state, "Name"));
             var parsed = parse.Invoke(null, [name])!;
-            Assert.True((bool)Property(parsed, "IsSuccess"));
-            Assert.Equal(state, Property(parsed, "Value"));
+            if (name == "NotAttempted")
+            {
+                Assert.True((bool)Property(parsed, "IsSuccess"));
+                Assert.Equal(state, Property(parsed, "Value"));
+            }
+            else
+            {
+                Assert.False((bool)Property(parsed, "IsSuccess"));
+                var initErr = Assert.Single((IEnumerable<ParseError>)Property(parsed, "Errors"));
+                Assert.Equal("InvalidInitialState", initErr.Code);
+            }
+            Assert.Equal(state, Machine.Restore(machine.Owner, name));
         }
 
         var unknown = parse.Invoke(null, ["Archived"])!;
@@ -377,7 +412,7 @@ public class TransitionHostApiExecutionTests
         var machine = new Machine(assembly, "Probe.FieldHost", "Order");
         var status = assembly.GetType("Probe.FieldHost.OrderStatus")!;
         object Status(string name) => status.GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
-        var order = Activator.CreateInstance(machine.Owner, Status("Draft"), 5L, 0L)!;
+        var order = machine.RestoreRecord(("Status", Status("Draft")), ("Total", 5L), ("PaidAmount", 0L));
 
         // `Can` is true exactly when the entry succeeds: the check counts.
         Assert.True((bool)machine.Call("CanPay", order, 5L));
@@ -466,7 +501,7 @@ public class TransitionHostApiExecutionTests
         var assembly = Compile(Decorated);
         var machine = new Machine(assembly, "Probe.Decorated", "Order");
         var status = new Machine(assembly, "Probe.Decorated", "OrderStatus");
-        var order = Activator.CreateInstance(machine.Owner, status.State("Draft"), 5L, 0L)!;
+        var order = machine.RestoreRecord(("Status", status.State("Draft")), ("Total", 5L), ("PaidAmount", 0L));
 
         // `at` is the union's, `amount` the shape's: both checks count.
         Assert.True((bool)machine.Call("CanPay", order, 1L, 5L));
@@ -572,7 +607,7 @@ public class TransitionHostApiExecutionTests
         var union = new Machine(assembly, "Probe.Terminal", "OrderStatus");
         var shape = new Machine(assembly, "Probe.Terminal", "Order");
         bool ShapeIsTerminal(string state) =>
-            (bool)shape.Call("IsTerminal", Activator.CreateInstance(shape.Owner, union.State(state))!);
+            (bool)shape.Call("IsTerminal", shape.RestoreRecord(("Status", union.State(state))));
         foreach (var state in new[] { "Draft", "Paid", "Lost", "Found" })
             Assert.Equal((bool)union.Call("IsTerminal", union.State(state)), ShapeIsTerminal(state));
         Assert.False(ShapeIsTerminal("Found"));
@@ -651,9 +686,8 @@ public class TransitionHostApiExecutionTests
         var rows = EmittedManifest.EntriesIn(assembly)
             .Select(entry =>
             {
-                var context = new RecordingRunContext();
-                entry.Run(context);
-                return (entry.Block, Passed: context.Outcome == VerifyOutcome.Pass);
+                var result = Trulic.Verification.VerificationExecutor.RunSingle(entry);
+                return (entry.Block, Passed: result.State == Trulic.Verification.VerificationState.Verified);
             })
             .ToList();
         Assert.Contains(rows, row => row.Block == "pay");
@@ -661,7 +695,7 @@ public class TransitionHostApiExecutionTests
 
         var machine = new Machine(assembly, "Cross.Order", "Order");
         var status = new Machine(assembly, "Cross.Lifecycle", "OrderStatus");
-        var order = Activator.CreateInstance(machine.Owner, status.State("Draft"), 0L)!;
+        var order = machine.RestoreRecord(("Status", status.State("Draft")), ("PaidAmount", 0L));
         Assert.Equal(status.State("Shipped"), Property(Property(machine.Call("Pay", order, 10L, 5L), "Value"), "Status"));
         Assert.True((bool)machine.Call("CanPay", order, 1L, 5L));
         Assert.False((bool)machine.Call("CanShip", order, 1L));
@@ -703,9 +737,8 @@ public class TransitionHostApiExecutionTests
             """);
         Assert.All(EmittedManifest.EntriesIn(assembly), entry =>
         {
-            var context = new RecordingRunContext();
-            entry.Run(context);
-            Assert.Equal(VerifyOutcome.Pass, context.Outcome);
+            var result = Trulic.Verification.VerificationExecutor.RunSingle(entry);
+            Assert.Equal(Trulic.Verification.VerificationState.Verified, result.State);
         });
 
         var crate = assembly.GetType("Probe.GenericDecorated.Crate")!;
@@ -717,7 +750,7 @@ public class TransitionHostApiExecutionTests
             .GetMethod("Make", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(typeof(long));
         var empty = Property(make.Invoke(null, [])!, "Value");
-        var filled = Property(fill.Invoke(null, [Activator.CreateInstance(crate, empty, 0L)!, 7L, 2L])!, "Value");
+        var filled = Property(fill.Invoke(null, [Machine.Restore(crate, new Dictionary<string, object?> { ["Content"] = empty, ["Count"] = 0L }), 7L, 2L])!, "Value");
         Assert.Equal(2L, Property(filled, "Count"));
         Assert.Equal(7L, Property(Property(filled, "Content"), "V"));
     }
@@ -749,7 +782,7 @@ public class TransitionHostApiExecutionTests
             """);
         var lamp = new Machine(assembly, "Probe.Overloaded", "Lamp");
         var light = new Machine(assembly, "Probe.Overloaded", "Light");
-        var off = Activator.CreateInstance(lamp.Owner, light.State("Off"))!;
+        var off = lamp.RestoreRecord(("State", light.State("Off")));
         object Go(params object[] args) =>
             Property(lamp.Transitions.GetMethod("Go", [lamp.Owner, .. args.Select(a => a.GetType())])!
                 .Invoke(null, [off, .. args])!, "Value");
@@ -784,9 +817,8 @@ public class TransitionHostApiExecutionTests
         EmittedManifest.EntriesIn(Compile(source))
             .Select(entry =>
             {
-                var context = new RecordingRunContext();
-                entry.Run(context);
-                return (entry.Block, context.Outcome == VerifyOutcome.Pass);
+                var result = Trulic.Verification.VerificationExecutor.RunSingle(entry);
+                return (entry.Block, result.State == Trulic.Verification.VerificationState.Verified);
             })
             .ToList();
 

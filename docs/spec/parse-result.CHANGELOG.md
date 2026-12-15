@@ -17,7 +17,17 @@ When the contract changes:
 3. Update `docs/parse-codes.md` if the error-code vocabulary changes.
 4. Add an entry below describing what changed and why.
 
-## 0.7 — 2026-12 (current)
+## 0.8 — 2026-12 (current)
+
+### 2026-12 — Governed creation codes and explicit restoration (#1765, #1766)
+
+Adds two structural error codes for governed types at creation boundaries while keeping `DomainRestorer` on the same structured `ParseResult<T>` contract.
+
+- **`InvalidInitialState` (`#1765`).** Emitted at the governed field path (or union root) when creation input (`Parse`, `Input<T>`, or ordinary `JsonSerializer`) supplies a declared state that differs from the declared `init <State>`. Omitting the governed field supplies `init <State>`; explicit `null` reports `MissingRequired`.
+- **`CreationNotAllowed` (`#1765`).** Emitted when creation input targets a governed type with no `init <State>` entry (read-model seeds, unions with guarded `init =>` creation arrows, or governed types without `init`).
+- **Explicit restoration (`#1766`).** `DomainRestorer.Restore<T>(raw)` and `JsonSerializer` with `restorer.CreateJsonOptions(...)` require a complete saved state, run all current value checks, accept any declared state recursively across the graph (including unreachable states and types without `init`), and report structured `ParseError`s with preserved redaction and paths. An `Input<T>` read with either serializer options instance still uses creation on `Parse()`.
+
+## 0.7 — 2026-12
 
 ### 2026-12 — `Input<T>` and boundary wire-casing (#1761, #1669, #1645)
 

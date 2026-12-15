@@ -46,11 +46,10 @@ public class NameQualifierAliasPatternTests
         Assert.NotEmpty(entries);
         foreach (var entry in entries)
         {
-            var ctx = new RecordingRunContext();
-            entry.Run(ctx);
+            var result = Trulic.Verification.VerificationExecutor.RunSingle(entry);
             Assert.True(
-                ctx.Outcome == VerifyOutcome.Pass,
-                $"Verify row '{entry.Name}' failed ({ctx.Outcome}): {ctx.Message ?? $"expected {ctx.Expected}, actual {ctx.Actual}"}");
+                result.State == Trulic.Verification.VerificationState.Verified,
+                $"Verify row '{entry.Name}' failed ({result.State}): {result.Message ?? $"expected {result.Expected}, actual {result.Actual}"}");
         }
     }
 

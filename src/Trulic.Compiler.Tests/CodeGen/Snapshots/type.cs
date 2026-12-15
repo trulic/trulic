@@ -61,8 +61,14 @@ public readonly record struct Currency : global::System.IComparable<Currency>, g
     public static global::Trulic.Runtime.ParseResult<Currency> Parse(object? input) => input is global::Trulic.Runtime.Input<Currency> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Currency> Parse(global::Trulic.Runtime.Input<Currency>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Currency> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Currency>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Currency> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Currency> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Currency> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Currency> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Currency> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Currency>(errors); }
@@ -197,8 +203,14 @@ public readonly record struct Money : global::System.IComparable<Money>, global:
     public static global::Trulic.Runtime.ParseResult<Money> Parse(object? input) => input is global::Trulic.Runtime.Input<Money> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Money> Parse(global::Trulic.Runtime.Input<Money>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Money> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Money>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Money> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Money> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Money> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Money> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Money> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Money>(errors); }
@@ -218,7 +230,7 @@ internal sealed class __Trulic5MoneyWireForm : global::System.Text.Json.Serializ
         global::Trulic.Runtime.ParseResult<global::Snapshot.Types.Money> parsed;
         try
         {
-            parsed = global::Snapshot.Types.Money.ParseAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.Types.Money.__RestoreAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", __rt) : global::Snapshot.Types.Money.ParseAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {

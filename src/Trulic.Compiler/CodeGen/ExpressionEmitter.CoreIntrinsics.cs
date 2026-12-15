@@ -87,11 +87,11 @@ internal sealed partial class ExpressionEmitSession
             case (BoundConversionKind.Widen widen, BoundConversionKind.ToCase toCase):
                 return TypeCaseHolding(toCase.Union, toCase.Case) is null
                     ? WidenedValue(operand, widen.To, BuiltIn(widen.To, operand))
-                    : ToCaseValue(WidenedValue(operand, widen.To, BuiltIn(widen.To, operand)), toCase.Union);
+                    : ToCaseValue(WidenedValue(operand, widen.To, BuiltIn(widen.To, operand)), toCase.Union, toCase.Case);
             case (BoundConversionKind.ToAlias toAlias, BoundConversionKind.ToCase toCase):
                 return TypeCaseHolding(toCase.Union, toCase.Case) is null
                     ? ToAliasValue(operand, toAlias.Hops, null)
-                    : ToCaseValue(ToAliasValue(operand, toAlias.Hops, null), toCase.Union);
+                    : ToCaseValue(ToAliasValue(operand, toAlias.Hops, null), toCase.Union, toCase.Case);
             case (BoundConversionKind.ToTrait, BoundConversionKind.ToCase toCase):
                 return ToCaseValue(operand, toCase);
             case (BoundConversionKind.ToBase toBase, var then):
@@ -183,8 +183,24 @@ internal sealed partial class ExpressionEmitSession
         return value;
     }
 
-    private string ToCaseValue(string value, BoundType union) =>
-        $"new {Spelled(BaseOf(union) ?? union)}({value})";
+    private string ToCaseValue(string value, BoundType union, string? caseName = null)
+    {
+        var resolved = BaseOf(union) ?? union;
+        if (caseName is not null
+            && resolved.Identity is BoundTypeIdentity.Declared declared
+            && _typeAnalysis?.ResolvedDeclarationOf(resolved)?.Declaration is Syntax.Views.UnionDeclarationSyntax { Transitions: not null })
+        {
+            var inOwn = _transitionOwner is { } to
+                && string.Equals(to.Name, declared.Name, StringComparison.Ordinal)
+                && (to.Module is null || string.Equals(to.Module, declared.ModuleName, StringComparison.Ordinal));
+            var safeCase = EmittedTypeNames.SafeCaseMethodSuffix(caseName);
+            if (inOwn)
+                return $"__New_{safeCase}({value})";
+            if (_row is not null)
+                return $"{Spelled(resolved)}.__VerifyCase_{safeCase}({EmittedTypeNames.VerificationContext}.RequireToken(), {value})";
+        }
+        return $"new {Spelled(resolved)}({value})";
+    }
 
     /// <summary>Whether a value of <paramref name="type"/> already is a value of <paramref name="union"/>: the union
     /// itself or one of its variants.</summary>
@@ -208,7 +224,7 @@ internal sealed partial class ExpressionEmitSession
                 && candidate.Type.Identity is BoundTypeIdentity.Declared
                 && analysis.ResolveBaseType(candidate.Type)?.Base.Identity is BoundTypeIdentity.BuiltIn))
             value = $"({Common.ResolveType(own)})({value})";
-        return ToCaseValue(value, toCase.Union);
+        return ToCaseValue(value, toCase.Union, toCase.Case);
     }
 
     /// <summary>A stored container, rebuilt with each value it holds at the type the slot gives it.</summary>

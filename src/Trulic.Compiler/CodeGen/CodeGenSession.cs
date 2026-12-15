@@ -12,10 +12,12 @@ internal sealed class CodeGenSession
         BranchTableSession? branches = null,
         bool isProductionEmit = false,
         bool keepAllCheckParameters = false,
-        bool foldDecorations = false)
+        bool foldDecorations = false,
+        bool? emitVerificationBridge = null)
     {
         Branches = branches ?? new BranchTableSession();
         IsProductionEmit = isProductionEmit;
+        EmitVerificationBridge = emitVerificationBridge ?? !isProductionEmit;
         KeepAllCheckParameters = keepAllCheckParameters;
         FoldDecorations = foldDecorations;
         Common = new CommonEmitContext(this);
@@ -79,6 +81,12 @@ internal sealed class CodeGenSession
             || (config.ReferencePrefixes is not null && config.ReferencePrefixes.ContainsKey(moduleName)));
 
     public bool IsProductionEmit { get; set; }
+
+    /// <summary>Whether verification-only construction bridges (<c>__VerifyNew</c>, <c>__VerifyWith</c>,
+    /// <c>__VerifyCase_*</c>, guarded by <see cref="Trulic.Runtime.Internal.Verification.VerificationToken"/>)
+    /// are emitted. Always false in <see cref="EmitMode.Production"/>; true whenever manifests are emitted
+    /// (including mutation testing where branch instrumentation is omitted).</summary>
+    public bool EmitVerificationBridge { get; set; }
 
     public bool KeepAllCheckParameters { get; set; }
 

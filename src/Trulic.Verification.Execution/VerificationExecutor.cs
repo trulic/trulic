@@ -65,6 +65,7 @@ public static class VerificationExecutor
         ThrownValidation? thrownValidation = null;
         try
         {
+            VerificationContext.BeginVerifiedRun();
             entry.Run(ctx);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -77,6 +78,10 @@ public static class VerificationExecutor
             thrownValidation = CapturingRunContext.ExtractThrownValidation(ex);
             if (VerificationContext.IsOperationalFailure(ex))
                 exceptionReason = VerificationFailureReason.OperationalResourceFailure;
+        }
+        finally
+        {
+            VerificationContext.EndVerifiedRun();
         }
 
         return ctx.ToResult(entry, exceptionMessage, exceptionReason, thrownValidation);

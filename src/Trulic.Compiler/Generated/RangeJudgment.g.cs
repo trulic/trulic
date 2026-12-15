@@ -14,7 +14,7 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
     private RangeJudgment() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -66,8 +66,14 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
     public static global::Trulic.Runtime.ParseResult<RangeJudgment> Parse(object? input) => input is global::Trulic.Runtime.Input<RangeJudgment> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<RangeJudgment> Parse(global::Trulic.Runtime.Input<RangeJudgment>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<RangeJudgment> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<RangeJudgment>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<RangeJudgment> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<RangeJudgment> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<RangeJudgment> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<RangeJudgment> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<RangeJudgment> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<RangeJudgment>(errors); }
@@ -104,7 +110,7 @@ internal sealed class __Trulic13RangeJudgmentWireForm : global::System.Text.Json
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment> parsed;
         try
         {
-            parsed = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.__RestoreAt(document.RootElement, "", __rt) : global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -149,7 +155,7 @@ internal sealed class __Trulic13RangeJudgment8AcceptedCaseWireForm : global::Sys
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Accepted> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -171,7 +177,7 @@ internal sealed class __Trulic13RangeJudgment8AcceptedCaseWireForm : global::Sys
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Accepted> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Accepted> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Accepted>(errors); }
@@ -190,7 +196,7 @@ internal sealed class __Trulic13RangeJudgment15UnrepresentableCaseWireForm : glo
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Unrepresentable> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -212,7 +218,7 @@ internal sealed class __Trulic13RangeJudgment15UnrepresentableCaseWireForm : glo
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Unrepresentable> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Unrepresentable> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Unrepresentable>(errors); }
@@ -231,7 +237,7 @@ internal sealed class __Trulic13RangeJudgment12DeadBoundaryCaseWireForm : global
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.DeadBoundary> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -253,7 +259,7 @@ internal sealed class __Trulic13RangeJudgment12DeadBoundaryCaseWireForm : global
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.DeadBoundary> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.DeadBoundary> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.DeadBoundary>(errors); }

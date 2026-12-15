@@ -69,6 +69,13 @@ public static class DocumentationHtmlEmitter
         Line("<div class=\"brand\">" + Mark + "<span>Documentation</span></div>");
         if (failed is not null)
             Line("<div class=\"build-banner\" role=\"alert\"><strong>Build failed</strong> — does not authorize release</div>");
+        if (docs.Revision is { } rev)
+        {
+            var shortSource = rev.SourceDigest.Length > 12 ? rev.SourceDigest.Substring(0, 12) : rev.SourceDigest;
+            Line($"<div class=\"revision-meta\" data-source-digest=\"{MarkdownHtml.Attribute(rev.SourceDigest)}\" data-logic-digest=\"{MarkdownHtml.Attribute(rev.LogicDigest)}\">Revision <code>{MarkdownHtml.Text(shortSource)}</code></div>");
+            if (rev.StaleEvidence)
+                Line("<div class=\"build-banner\" role=\"alert\"><strong>Stale evidence</strong> — revision mismatch</div>");
+        }
         Line("<div class=\"filter\">");
         Line("<input id=\"filter\" type=\"search\" placeholder=\"Filter\" aria-label=\"Filter declarations\" autocomplete=\"off\">");
         Line($"<span class=\"help\" tabindex=\"0\" title=\"{MarkdownHtml.Attribute(FilterHelp)}\">?</span>");
@@ -104,6 +111,12 @@ public static class DocumentationHtmlEmitter
                     Line($"<li>{MarkdownHtml.Text(reason)}</li>");
                 Line("</ul>");
             }
+            Line("</div>");
+        }
+        if (docs.Revision is { StaleEvidence: true } staleRev)
+        {
+            Line("<div class=\"build-alert\" role=\"alert\">");
+            Line($"<p><strong>Stale evidence</strong> — evidence revision <code>{MarkdownHtml.Text(staleRev.EvidenceRevision ?? "unknown")}</code> does not match domain revision <code>{MarkdownHtml.Text(staleRev.SourceDigest)}</code>. Stale results are withheld.</p>");
             Line("</div>");
         }
 

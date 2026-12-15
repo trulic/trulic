@@ -163,8 +163,9 @@ public static class CSharpEmitter
         PreparedModule prepared,
         BranchTableSession? branches = null,
         bool isProductionEmit = false,
-        bool keepAllCheckParameters = false) =>
-        EmitPreparedCore(prepared, branches, isProductionEmit, keepAllCheckParameters);
+        bool keepAllCheckParameters = false,
+        bool? emitVerificationBridge = null) =>
+        EmitPreparedCore(prepared, branches, isProductionEmit, keepAllCheckParameters, emitVerificationBridge ?? !isProductionEmit);
 
     private static IEnumerable<(string HintName, string SourceText)> EmitCore(
         ParsedModule module,
@@ -177,15 +178,16 @@ public static class CSharpEmitter
         bool foldDecorations = false) =>
         EmitPreparedCore(Prepare(module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
                 foldDecorations: foldDecorations),
-            branches: null, isProductionEmit: false, keepAllCheckParameters: false);
+            branches: null, isProductionEmit: false, keepAllCheckParameters: false, emitVerificationBridge: true);
 
     private static IEnumerable<(string HintName, string SourceText)> EmitPreparedCore(
         PreparedModule prepared,
         BranchTableSession? branches,
         bool isProductionEmit,
-        bool keepAllCheckParameters)
+        bool keepAllCheckParameters,
+        bool emitVerificationBridge)
     {
-        var session = new CodeGenSession(branches, isProductionEmit, keepAllCheckParameters, prepared.FoldDecorations);
+        var session = new CodeGenSession(branches, isProductionEmit, keepAllCheckParameters, prepared.FoldDecorations, emitVerificationBridge);
         var module = prepared.Module;
         var allModules = prepared.AllModules;
         var lookupForNamespaces = prepared.LookupForNamespaces;
@@ -294,16 +296,20 @@ public static class CSharpEmitter
             var qualified = module.Name + "." + decl.Name;
             var statusColumn = decl.IsStatusColumn(governors.ContainsKey(qualified));
             var commands = session.Transitions.EmitCommands(decl.TypeParameters, decl.Transitions, emitContext, decl.Name, parserRegistry);
+            var (nestedTransitions, forwardingTransitions) = decl.Transitions is not null
+                ? session.Transitions.EmitPair(decl, emitContext, calleeCapabilities)
+                : ("", "");
+            var nested = CombineNested(commands.Members, nestedTransitions);
             var writer = new IndentedCodeWriter();
             writer.WriteRendered(UnionEmitter.EmitUnion(
                 decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs,
                 isTrait: head => emitContext.TraitNames.Contains(head.Split('.')[^1]),
                 statusColumn: statusColumn,
-                nestedMembers: commands.Members,
+                nestedMembers: nested,
                 session: session));
             writer.WriteRendered(commands.Classes);
             if (decl.Transitions is not null)
-                WriteTransitionsClass(writer, decl.Visibility, decl.Name, session.Transitions.Emit(decl, emitContext, calleeCapabilities));
+                WriteTransitionsClass(writer, decl.Visibility, decl.Name, forwardingTransitions);
             yield return ($"{decl.Name}.g.cs", Wrap(writer.ToString()));
         }
 
@@ -320,17 +326,22 @@ public static class CSharpEmitter
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
+        static string CombineNested(string a, string b) =>
+            string.IsNullOrEmpty(a) ? b : string.IsNullOrEmpty(b) ? a : a.TrimEnd() + "\n\n" + b;
+
         string EmitRecordWithTransitions(
-            Hir.BoundRecordDecl decl, Func<string, string> emitBody, Func<BoundTypeDeclaration?, string> emitTransitions)
+            Hir.BoundRecordDecl decl, Func<string, string> emitBody, Func<BoundTypeDeclaration?, (string Nested, string Forwarding)> emitTransitions)
         {
             var transitions = decl.Transitions;
             var commands = session.Transitions.EmitCommands(decl.TypeParameters, transitions, emitContext, decl.Name, parserRegistry);
+            var (nestedTransitions, forwardingTransitions) = transitions is not null
+                ? emitTransitions(TransitionSurface.GovernedUnion(decl, module, moduleLookupForTags))
+                : ("", "");
             var writer = new IndentedCodeWriter();
-            writer.WriteRendered(emitBody(commands.Members));
+            writer.WriteRendered(emitBody(CombineNested(commands.Members, nestedTransitions)));
             writer.WriteRendered(commands.Classes);
             if (transitions is not null)
-                WriteTransitionsClass(writer, decl.Visibility, decl.Name,
-                    emitTransitions(TransitionSurface.GovernedUnion(decl, module, moduleLookupForTags)));
+                WriteTransitionsClass(writer, decl.Visibility, decl.Name, forwardingTransitions);
             return writer.ToString();
         }
 
@@ -340,7 +351,7 @@ public static class CSharpEmitter
             var body = EmitRecordWithTransitions(decl,
                 nested => ShapeEmitter.Emit(decl, parserRegistry, docCrefs, emitContext, gp, nested,
                     check => check.IdentityIn(module.Name, decl.Name, rejectionScope), session),
-                governed => session.Transitions.Emit(decl, emitContext, calleeCapabilities, gp, governed));
+                governed => session.Transitions.EmitPair(decl, emitContext, calleeCapabilities, gp, governed));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -350,7 +361,7 @@ public static class CSharpEmitter
             var body = EmitRecordWithTransitions(decl,
                 nested => EntityEmitter.Emit(decl, parserRegistry, docCrefs, emitContext, gp, nested,
                     check => check.IdentityIn(module.Name, decl.Name, rejectionScope), session),
-                governed => session.Transitions.Emit(decl, emitContext, calleeCapabilities, gp, governed));
+                governed => session.Transitions.EmitPair(decl, emitContext, calleeCapabilities, gp, governed));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 

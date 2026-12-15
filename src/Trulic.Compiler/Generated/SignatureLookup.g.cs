@@ -14,7 +14,7 @@ public abstract record SignatureLookup : global::System.IComparable<SignatureLoo
     private SignatureLookup() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -90,8 +90,14 @@ public abstract record SignatureLookup : global::System.IComparable<SignatureLoo
     public static global::Trulic.Runtime.ParseResult<SignatureLookup> Parse(object? input) => input is global::Trulic.Runtime.Input<SignatureLookup> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<SignatureLookup> Parse(global::Trulic.Runtime.Input<SignatureLookup>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<SignatureLookup> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<SignatureLookup>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<SignatureLookup> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<SignatureLookup> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<SignatureLookup> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<SignatureLookup> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<SignatureLookup> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors); }
@@ -108,11 +114,15 @@ public abstract record SignatureLookup : global::System.IComparable<SignatureLoo
                 else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature>(__raw_Value, out global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature __hv_Value)) { Value = __hv_Value; }
                 else
                 {
-                    global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature> __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
-                    if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
-                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    if (__raw_Value is global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Value = __existing_0; _ = true; }
+                    else
+                    {
+                        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature> __r_0 = __restoreToken is not null ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.__RestoreAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), __restoreToken) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
+                        if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
+                        else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<SignatureLookup>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<SignatureLookup>(draft ? default! : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors);
             }
             case "Unknown":
             {
@@ -135,7 +145,7 @@ internal sealed class __Trulic15SignatureLookupWireForm : global::System.Text.Js
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup> parsed;
         try
         {
-            parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.__RestoreAt(document.RootElement, "", __rt) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -315,7 +325,7 @@ internal sealed class __Trulic15SignatureLookup5FoundCaseWireForm : global::Syst
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -337,7 +347,7 @@ internal sealed class __Trulic15SignatureLookup5FoundCaseWireForm : global::Syst
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found>(errors); }
@@ -348,18 +358,22 @@ internal sealed class __Trulic15SignatureLookup5FoundCaseWireForm : global::Syst
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature>(__raw_Value, out global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature __hv_Value)) { Value = __hv_Value; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature> __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(__raw_Value, __TrulicParseSupport.Combine(path, "Value"), draft);
-            if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_Value is global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Value = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature> __r_0 = __restoreToken is not null ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.__RestoreAt(__raw_Value, __TrulicParseSupport.Combine(path, "Value"), __restoreToken) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(__raw_Value, __TrulicParseSupport.Combine(path, "Value"), draft);
+                if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found>(draft ? default! : new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Value" };
 
     private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Value = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Value") : "Value");
         if (root.TryGetProperty(__k_Value, out global::System.Text.Json.JsonElement __p_Value))
@@ -369,7 +383,7 @@ internal sealed class __Trulic15SignatureLookup5FoundCaseWireForm : global::Syst
         }
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -531,7 +545,7 @@ internal sealed class __Trulic15SignatureLookup7UnknownCaseWireForm : global::Sy
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Unknown> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -553,7 +567,7 @@ internal sealed class __Trulic15SignatureLookup7UnknownCaseWireForm : global::Sy
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Unknown> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Unknown> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Unknown>(errors); }

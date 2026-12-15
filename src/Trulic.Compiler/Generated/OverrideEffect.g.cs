@@ -18,7 +18,7 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
     private OverrideEffect() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -94,8 +94,14 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
     public static global::Trulic.Runtime.ParseResult<OverrideEffect> Parse(object? input) => input is global::Trulic.Runtime.Input<OverrideEffect> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<OverrideEffect> Parse(global::Trulic.Runtime.Input<OverrideEffect>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<OverrideEffect> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<OverrideEffect>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<OverrideEffect> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<OverrideEffect> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<OverrideEffect> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<OverrideEffect> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<OverrideEffect> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors); }
@@ -116,11 +122,15 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
                 else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity>(__raw_Severity, out global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __hv_Severity)) { Severity = __hv_Severity; }
                 else
                 {
-                    global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity> __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.ParseAt(__raw_Severity, __TrulicParseSupport.Combine(__vp, "Severity"), draft);
-                    if (__r_0.IsSuccess) { Severity = __r_0.Value; _ = true; }
-                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    if (__raw_Severity is global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Severity = __existing_0; _ = true; }
+                    else
+                    {
+                        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity> __r_0 = __restoreToken is not null ? global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.__RestoreAt(__raw_Severity, __TrulicParseSupport.Combine(__vp, "Severity"), __restoreToken) : global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.ParseAt(__raw_Severity, __TrulicParseSupport.Combine(__vp, "Severity"), draft);
+                        if (__r_0.IsSuccess) { Severity = __r_0.Value; _ = true; }
+                        else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OverrideEffect>(global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OverrideEffect>(draft ? default! : global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Dropped, Adjusted" }));
@@ -139,7 +149,7 @@ internal sealed class __Trulic14OverrideEffectWireForm : global::System.Text.Jso
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect> parsed;
         try
         {
-            parsed = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.__RestoreAt(document.RootElement, "", __rt) : global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -202,7 +212,7 @@ internal sealed class __Trulic14OverrideEffect7DroppedCaseWireForm : global::Sys
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Dropped> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -224,7 +234,7 @@ internal sealed class __Trulic14OverrideEffect7DroppedCaseWireForm : global::Sys
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Dropped> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Dropped> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Dropped>(errors); }
@@ -243,7 +253,7 @@ internal sealed class __Trulic14OverrideEffect8AdjustedCaseWireForm : global::Sy
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -265,7 +275,7 @@ internal sealed class __Trulic14OverrideEffect8AdjustedCaseWireForm : global::Sy
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(errors); }
@@ -276,18 +286,22 @@ internal sealed class __Trulic14OverrideEffect8AdjustedCaseWireForm : global::Sy
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity>(__raw_Severity, out global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __hv_Severity)) { Severity = __hv_Severity; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity> __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.ParseAt(__raw_Severity, __TrulicParseSupport.Combine(path, "Severity"), draft);
-            if (__r_0.IsSuccess) { Severity = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_Severity is global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Severity = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity> __r_0 = __restoreToken is not null ? global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.__RestoreAt(__raw_Severity, __TrulicParseSupport.Combine(path, "Severity"), __restoreToken) : global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.ParseAt(__raw_Severity, __TrulicParseSupport.Combine(path, "Severity"), draft);
+                if (__r_0.IsSuccess) { Severity = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(new global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(draft ? default! : new global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Severity" };
 
     private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Severity = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Severity") : "Severity");
         if (root.TryGetProperty(__k_Severity, out global::System.Text.Json.JsonElement __p_Severity))
@@ -298,7 +312,7 @@ internal sealed class __Trulic14OverrideEffect8AdjustedCaseWireForm : global::Sy
         }
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;

@@ -1054,6 +1054,62 @@ The core stays framework-agnostic by design: `Trulic.Runtime` targets netstandar
 
 - §15.1 covers the cross-aggregate-facts half of the boundary story; together the two sections form the complete boundary specification.
 
+### 15.4 Governed Creation, Atomic Updates, and Restoration
+
+Trulic enforces domain invariants in generated C# types even when host analyzers are disabled or the host sits in the same assembly.
+
+#### Checked records without transitions: `Create` and `With`
+
+A shape or entity with `check` invariants and no `transitions` block has private constructors, get-only properties, and no C# `with` copy constructor. Hosts create instances through `Create(...)` and apply multi-field updates atomically through `With(...)` using `FieldUpdate<T>`:
+
+```csharp
+var created = DateRange.Create(start: 1, end: 5);
+if (created.IsOk)
+{
+    // Both fields update and re-validate atomically
+    var moved = created.Value.With(start: 10, end: 20);
+    // Omitted fields keep their current values
+    var extended = created.Value.With(end: 8);
+}
+```
+
+#### Governed records, read models, and standalone unions
+
+A type with a `transitions` block emits with private constructors and no C# `with` copy constructor:
+
+- Creation factories (`Create(...)`), `T.Parse(raw)`, `input.Parse()`, and default `JsonSerializer.Deserialize<T>(json)` accept only the declared `init` state and enforce creation rules recursively across nested values.
+- Passing an already-valid child domain instance to `Create(...)` keeps that valid child without re-creating it.
+- A governed type without `init` exposes no public creation factory; creation boundaries reject with `CreationNotAllowed`, and non-initial states reject with `InvalidInitialState`.
+- All state and field changes flow through `<Type>Transitions.<Action>(...)` (including `=> unchanged` arrows for field updates that keep the state).
+
+#### Restoring persisted values with `DomainRestorer`
+
+Repositories and event-store loaders often read historical values that already sit in non-initial states (for example, `Paid` or `Shipped`). Obtain a `DomainRestorer` explicitly in your persistence layer:
+
+```csharp
+var restorer = new DomainRestorer();
+
+// Restore from a dictionary / raw boundary graph (still enforces types, aliases, and record checks)
+ParseResult<Order> restored = restorer.Restore<Order>(row);
+
+// Restore from JSON using dedicated options (concurrent-safe, zero ambient state)
+JsonSerializerOptions restoreJson = restorer.CreateJsonOptions();
+Order? loaded = JsonSerializer.Deserialize<Order>(storedJson, restoreJson);
+```
+
+Notice the intentional difference between creation and restoration on JSON round-trips:
+
+- `JsonSerializer.Deserialize<Order>(json)` uses default options and enforces **creation** rules (`init` state required).
+- `JsonSerializer.Deserialize<Order>(json, restorer.CreateJsonOptions())` restores persisted values in any valid state while still enforcing structural, type, alias, and record invariants.
+- `JsonSerializer.Deserialize<Input<Order>>(json, restoreJson)` still enforces **creation** rules when you call `input.Parse()`, because `Input<T>` represents untrusted new input.
+
+#### Migration checklist
+
+- Replace `new CheckedRecord(...)` with `CheckedRecord.Create(...)` (or `Parse`).
+- Replace C# `record with { ... }` on checked records with `record.With(...)`, and on governed records with `<Type>Transitions.<Action>(...)`.
+- Replace `T.Parse(storedRow)` or default `JsonSerializer.Deserialize<T>(storedJson)` in repositories that load non-initial states with `restorer.Restore<T>(storedRow)` or `JsonSerializer.Deserialize<T>(storedJson, restorer.CreateJsonOptions())`.
+- Remove any production references to `example` fixtures (`TRULIC2199`); examples remain available only in `verify`, `forall`, other examples, the editor, and living documentation.
+
 ---
 
 ## 16. Authoring & Refactoring

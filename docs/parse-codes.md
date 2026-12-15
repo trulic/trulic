@@ -21,6 +21,8 @@ between versions; `Code` is the handle to branch on.
 | `EmptyList` | A required non-empty list is empty. |
 | `UnknownUnionTag` | A union discriminator value matches no declared variant. The `Meta.availableTags` payload lists the legal tags. |
 | `UnknownEnumValue` | An `enum` value — a string or an integer — matches no member name, declared alias, or discriminant (#353). The `Meta.availableValues` payload lists the member names and aliases; discriminants are not listed, because the string spellings are the wire contract. A string is matched against names and aliases only: `"5"` is `UnknownEnumValue` even when `5` is a declared discriminant, because the integer form is for hosts that carry the number as a number. A non-string, non-integer raw value is `InvalidFormat`. |
+| `InvalidInitialState` | Creation input supplies a declared state that does not match the type's declared `init <State>` entry (#1765). Explicit restoration through `DomainRestorer` accepts any declared state that passes current checks (#1766). |
+| `CreationNotAllowed` | Creation input targets a governed type whose `transitions` block declares no `init <State>` entry (such as a read-model seed, a union with guarded creation arrows, or a type without `init`) (#1765). Use the declared creation entry or restore persisted state through `DomainRestorer` (#1766). |
 | `Invalid<TypeName>` | A typed alias whose dedicated semantics failed — the code matches the alias name (`Email` → `InvalidEmail`, `Url` → `InvalidUrl`). Produced when the alias's `check` rejection kind is named to match. |
 
 ## Mapping a `check` to a code
@@ -54,7 +56,7 @@ string field, so a host switches on the prefix without a second `IsCustom` flag.
 ## Structural vs. check-derived codes
 
 `MissingRequired`, `InvalidFormat`, `MissingTimeZone`, `UnknownUnionTag`,
-`UnknownEnumValue`, and `EmptyList` are **structural** — the parser emits them from the shape of the
+`UnknownEnumValue`, `InvalidInitialState`, `CreationNotAllowed`, and `EmptyList` are **structural** — the parser emits them from the shape of the
 input before any user `check` runs. The remaining codes are **check-derived** —
 they come from a `check` predicate's rejection kind via the mapping above. This
 split is what makes the mapping total and deterministic: every failure has

@@ -581,7 +581,21 @@ internal sealed partial class CoreLowerer
             var owner = _analysis.BindTypeNamedIn(typed.UnionName, typed.ModuleName);
             return new CoreCaseConstruct(origin, type, owner, typed.CaseName, [.. record.Fields.Select(field => LowerFieldValue(field, null))]);
         }
-        return new CoreRecord(origin, type, [.. record.Fields.Select(field => LowerFieldValue(field, type))], record.Bare, RecheckOf(type));
+        var loweredFields = record.Fields.Select(field => LowerFieldValue(field, type)).ToList();
+        if (type is not null
+            && _analysis.ResolvedDeclarationOf(type)?.Declaration is Syntax.Views.RecordDeclarationSyntax
+            {
+                Transitions: { WholeRecord: false, InitRecord: null, InitState: { } initState, TargetField: { } targetField }
+            }
+            && !loweredFields.Any(f => string.Equals(f.Field, targetField, StringComparison.Ordinal)))
+        {
+            var fieldType = _module.MemberTypeOf(type, targetField);
+            CoreExpr initExpr = IsEnumOwner(fieldType)
+                ? new CoreSymbolRef(origin, fieldType, CoreSymbolKind.EnumMember, initState, new BoundVariantSymbol(fieldType!, initState))
+                : new CoreCaseConstruct(origin, fieldType, fieldType, initState, []);
+            loweredFields.Add(new CoreFieldValue(origin, targetField, fieldType, initExpr));
+        }
+        return new CoreRecord(origin, type, [.. loweredFields], record.Bare, RecheckOf(type));
     }
 
     private CoreFieldValue LowerFieldValue(BoundFieldInit field, BoundType? owner)

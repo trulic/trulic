@@ -126,7 +126,7 @@ public class EndToEndTests
         var order = module.Declarations.OfType<EntityDeclarationSyntax>().Single(e => e.Name == "Order");
         Assert.NotNull(order.Transitions);
         Assert.Equal(
-            new[] { "Confirm", "Pay", "Ship", "Cancel" },
+            new[] { "AddItem", "MarkPriority", "Confirm", "Pay", "Ship", "Cancel" },
             order.Transitions.Entries.Select(e => e.Name).ToArray());
     }
 
@@ -135,7 +135,7 @@ public class EndToEndTests
     {
         var module = TrulicParser.Parse(LoadExample("Core.trulic"));
         var names = module.Declarations.OfType<FunctionDeclarationSyntax>().Select(f => f.Name).ToList();
-        Assert.Contains("AddItem", names);
+        Assert.Contains("ApplyDiscount", names);
         Assert.Contains("ShippingFee", names);
     }
 

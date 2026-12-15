@@ -223,6 +223,21 @@ public class DocPagePresentationTests
             |-------|------|
             | `Count` | `Integer` |
 
+            **Creation and restoration:**
+
+            - **Creation mode:** `seed`
+            - **Create:** `TallyTransitions.Initial` (complete declared `init` seed; direct `Parse` / JSON creation returns `CreationNotAllowed`)
+            - **Restore:** `DomainRestorer.Restore<Tally>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`
+            - **Restore:** Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)
+            - **Host choice:** Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.
+
+            **Action field effects:**
+
+            | Action | From | `Count` |
+            | --- | --- | --- |
+            | `Opened` | `_` | changed |
+            | `Closed` | `_` | preserved |
+
             **Built from:** `Event`
 
             **Initial record:** `Count: 0`
@@ -262,6 +277,23 @@ public class DocPagePresentationTests
             Status: Status.Draft
             ```
 
+            **Creation and restoration:**
+
+            - **Creation mode:** `none`
+            - **Create:** No public creation (`init` is absent; direct `Parse` / JSON creation returns `CreationNotAllowed`)
+            - **Restore:** `DomainRestorer.Restore<Order>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`
+            - **Restore:** Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)
+            - **Host choice:** Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.
+            - **Reachable from creation:** _none_
+            - **Restorable only (not reachable from creation):** `Draft`, `Paid`
+
+            **Action field effects:**
+
+            | Action | From | `Id` | `Total` | `Status` |
+            | --- | --- | --- | --- | --- |
+            | `Pay()` | `Draft` | preserved | preserved | changed |
+            | `Pay(note: String)` _(keeps status)_ | `Paid` | preserved | preserved | preserved |
+
             **Commands by state:**
 
             | State | `Pay` |
@@ -283,8 +315,8 @@ public class DocPagePresentationTests
             **Verified transitions:**
 
             - **paying** _[not run]_
-              - `Pay(Order.Draft)` is { Status: Status.Paid }
-              - `Pay(Order.Draft with { Status: Status.Paid }, "again")` is { Status: Status.Paid }
+              - `Pay(Order.Draft)` is { Status: Status.Paid } _(assumed start)_
+              - `Pay(Order.Draft with { Status: Status.Paid }, "again")` is { Status: Status.Paid } _(assumed start)_
 
             **Evidence:**
 
@@ -638,8 +670,8 @@ public class DocPagePresentationTests
             "<a id=\"/declarations/alias/52617465\"></a>",
             "  - <a id=\"/types/Rate/verify/1/row/2\"></a>`0.5` == 0.5",
             "<a id=\"/declarations/union/4c69676874\"></a>",
-            "  - <a id=\"/unions/Light/verify/1/row/1\"></a>`Flip(Off)` == Light.On",
-            "  - <a id=\"/unions/Light/verify/1/row/2\"></a>`Flip(On)` == Light.Off",
+            "  - <a id=\"/unions/Light/verify/1/row/1\"></a>`Flip(Off)` == Light.On _(assumed start)_",
+            "  - <a id=\"/unions/Light/verify/1/row/2\"></a>`Flip(On)` == Light.Off _(assumed start)_",
             "<a id=\"/declarations/error/4661756c74\"></a>",
         },pages["Probe.Links.md"].Split('\n').Where(line => line.Contains("<a id=", StringComparison.Ordinal)));
         Assert.Equal(new[]
@@ -782,6 +814,8 @@ public class DocPagePresentationTests
             Parse("module Probe.Index.Told\n\nrationale {\n  Why it is here. More.\n}"),
             Parse("module Probe.Index.Empty\n\nrationale {\n}"),
         ];
+        var actualIndex = DocRender.Index(modules, hasRequirements: false, hasGovernance: false);
+        var revisionLine = Assert.Single(actualIndex.Split('\n'), l => l.StartsWith("_Revision: source `", StringComparison.Ordinal));
         Assert.Equal("""
             # Modules
 
@@ -795,7 +829,7 @@ public class DocPagePresentationTests
             - [`Empty`](Probe.Index.Empty.md) — _empty rationale_
             - [`Told`](Probe.Index.Told.md) — Why it is here.
 
-            """.ReplaceLineEndings("\n"), DocRender.Index(modules, hasRequirements: false, hasGovernance: false));
+            """.ReplaceLineEndings("\n"), actualIndex.Replace(revisionLine + "\n\n", "", StringComparison.Ordinal));
         foreach (var module in modules)
             Assert.DoesNotContain("Numeric model", DocRender.Markdown(module), StringComparison.Ordinal);
     }

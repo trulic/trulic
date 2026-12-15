@@ -43,15 +43,17 @@ public static class UnionEmitter
             if (verify.Length > 0)
                 members.Add(verify.ToString());
         }
+        var governed = decl.Transitions is not null;
+        var initState = decl.Transitions?.InitState;
         if (statusColumn)
-            members.Add(StatusColumn(decl.Name, variants));
-        // A transitions block's command union nests in the union.
+            members.Add(StatusColumn(decl.Name, variants, governed, initState));
+        // A transitions block's command union and nested __Transitions live in the union.
         if (!string.IsNullOrEmpty(nestedMembers))
             members.Add(nestedMembers!.EndsWith("\n", StringComparison.Ordinal) ? nestedMembers : nestedMembers + Environment.NewLine);
         var extraMembers = members.Count == 0 ? null : string.Join("\n", members);
-        var caseConverters = WireFormWriter.CaseRecordConverters(
-            decl.Name, decl.TypeParameters, variants, parserRegistry);
         var hasTypeCases = decl.TypeCases.Length > 0;
+        var caseConverters = WireFormWriter.CaseRecordConverters(
+            decl.Name, decl.TypeParameters, variants, parserRegistry, governed: !hasTypeCases && governed, initState);
         var isGeneric = decl.TypeParameters.Length > 0;
         var wireForm = !hasTypeCases || isGeneric ? WireFormWriter.UnionConverter(decl, parserRegistry) : null;
         var writer = new IndentedCodeWriter();
@@ -65,7 +67,8 @@ public static class UnionEmitter
         {
             WriteAbstractUnion(session, writer, decl.Name, decl.TypeParameters, variants, decl.Doc, isDomainEvent, extraMembers, docCrefs,
                 declared, rechecked: session.Expressions.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true,
-                caseAttributes: caseConverters.Attributes, converterAttribute: wireForm?.Attribute);
+                caseAttributes: caseConverters.Attributes, converterAttribute: wireForm?.Attribute,
+                governed: governed, initState: initState);
         }
         if (wireForm is { } form)
             writer.WriteRendered(form.Class);
@@ -89,7 +92,7 @@ public static class UnionEmitter
         return written;
     }
 
-    private static string StatusColumn(string name, IReadOnlyList<BoundVariant> variants)
+    private static string StatusColumn(string name, IReadOnlyList<BoundVariant> variants, bool governed, string? initState)
     {
         var available = string.Join(", ", variants.Select(v => v.Name));
         var writer = new IndentedCodeWriter(level: 1);
@@ -103,12 +106,24 @@ public static class UnionEmitter
         }
         writer.WriteLine();
         writer.WriteLine("/// <summary>The state <paramref name=\"name\"/> names, as a status column stores it.</summary>");
-        writer.WriteLine($"public static {EmittedTypeNames.ParseResult}<{name}> Parse(string name) => name switch");
-        using (writer.Block(closingSuffix: ";"))
+        if (governed && initState is null)
         {
-            foreach (var variant in variants)
-                writer.WriteLine($"\"{variant.Name}\" => {EmittedTypeNames.ParseResult}.Success<{name}>({variant.Name}),");
-            writer.WriteLine($"_ => {EmittedTypeNames.ParseResult}.Failure<{name}>(new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> {{ new {EmittedTypeNames.ParseError}(\"\", \"UnknownUnionTag\", null, new {EmittedFrameworkTypeNames.Dictionary}<string, string> {{ [\"availableTags\"] = \"{available}\" }}) }}),");
+            writer.WriteLine($"public static {EmittedTypeNames.ParseResult}<{name}> Parse(string name) => {EmittedTypeNames.ParseResult}.Failure<{name}>(new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> {{ new {EmittedTypeNames.ParseError}(\"\", \"CreationNotAllowed\", \"'{name}' declares no initial state for creation\") }});");
+        }
+        else
+        {
+            writer.WriteLine($"public static {EmittedTypeNames.ParseResult}<{name}> Parse(string name) => name switch");
+            using (writer.Block(closingSuffix: ";"))
+            {
+                foreach (var variant in variants)
+                {
+                    if (!governed || string.Equals(variant.Name, initState, StringComparison.Ordinal))
+                        writer.WriteLine($"\"{variant.Name}\" => {EmittedTypeNames.ParseResult}.Success<{name}>({variant.Name}),");
+                    else
+                        writer.WriteLine($"\"{variant.Name}\" => {EmittedTypeNames.ParseResult}.Failure<{name}>(new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> {{ new {EmittedTypeNames.ParseError}(\"\", \"InvalidInitialState\", \"Expected initial state '{initState}'\") }}),");
+                }
+                writer.WriteLine($"_ => {EmittedTypeNames.ParseResult}.Failure<{name}>(new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> {{ new {EmittedTypeNames.ParseError}(\"\", \"UnknownUnionTag\", null, new {EmittedFrameworkTypeNames.Dictionary}<string, string> {{ [\"availableTags\"] = \"{available}\" }}) }}),");
+            }
         }
         return writer.ToString();
     }
@@ -148,7 +163,9 @@ public static class UnionEmitter
             writer.WriteLine(converterAttribute);
         else if (decl.TypeParameters.Length == 0)
             writer.WriteLine($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}WireForm))]");
-        writer.WriteLine($"{decl.Visibility.CSharpAccessibility()} readonly struct {self} : {string.Join(", ", baseTypes)}");
+        var governed = decl.Transitions is not null;
+        var typeKind = governed ? "sealed class" : "readonly struct";
+        writer.WriteLine($"{decl.Visibility.CSharpAccessibility()} {typeKind} {self} : {string.Join(", ", baseTypes)}");
         using (writer.Block())
         {
             writer.WriteLine("private readonly object? _value;");
@@ -172,9 +189,11 @@ public static class UnionEmitter
                 writer.WriteLine("_ => \"\",");
             }
 
+            var initState = decl.Transitions?.InitState;
             for (var i = 0; i < cases.Count; i++)
             {
                 var (tag, type, inline, variant) = cases[i];
+                var allowPublic = !governed || string.Equals(tag, initState, StringComparison.Ordinal);
                 writer.WriteLine();
                 if (inline)
                 {
@@ -184,26 +203,69 @@ public static class UnionEmitter
                             $"{session.Common.ResolveType(f.Type)} {CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(f.Name))}"));
                         var argList = string.Join(", ", variant.Fields.Select(f =>
                             CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(f.Name))));
-                        writer.WriteLine($"public static {self} {variant.Name}({paramList}) => new {self}({i}, new Variants.{variant.Name}({argList}));");
+                        if (allowPublic)
+                            writer.WriteLine($"public static {self} {variant.Name}({paramList}) => new {self}({i}, new Variants.{variant.Name}({argList}));");
+                        if (governed)
+                        {
+                            var safeName = EmittedTypeNames.SafeCaseMethodSuffix(variant.Name);
+                            writer.WriteLine($"private static {self} __New_{safeName}({paramList}) => new {self}({i}, new Variants.{variant.Name}({argList}));");
+                            writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+                            writer.WriteLine($"internal static {self} __RestoreVariant_{safeName}({EmittedTypeNames.RestorationToken} __token, {paramList}) => __token is not null ? __New_{safeName}({argList}) : throw new global::System.ArgumentNullException(nameof(__token));");
+                            if (session.EmitVerificationBridge)
+                            {
+                                writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+                                writer.WriteLine($"public static {self} __VerifyCase_{safeName}({EmittedTypeNames.VerificationToken} __token, {paramList}) => __token is not null ? __New_{safeName}({argList}) : throw new global::System.ArgumentNullException(nameof(__token));");
+                            }
+                        }
                     }
                     else
                     {
-                        writer.WriteLine($"public static readonly {self} {variant.Name} = new {self}({i}, new Variants.{variant.Name}());");
+                        if (allowPublic)
+                            writer.WriteLine($"public static readonly {self} {variant.Name} = new {self}({i}, new Variants.{variant.Name}());");
+                        if (governed)
+                        {
+                            var safeName = EmittedTypeNames.SafeCaseMethodSuffix(variant.Name);
+                            writer.WriteLine($"private static readonly {self} __v_{safeName} = new {self}({i}, new Variants.{variant.Name}());");
+                            writer.WriteLine($"private static {self} __New_{safeName}() => __v_{safeName};");
+                            writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+                            writer.WriteLine($"internal static {self} __RestoreVariant_{safeName}({EmittedTypeNames.RestorationToken} __token) => __token is not null ? __v_{safeName} : throw new global::System.ArgumentNullException(nameof(__token));");
+                            if (session.EmitVerificationBridge)
+                            {
+                                writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+                                writer.WriteLine($"public static {self} __VerifyCase_{safeName}({EmittedTypeNames.VerificationToken} __token) => __token is not null ? __v_{safeName} : throw new global::System.ArgumentNullException(nameof(__token));");
+                            }
+                        }
                     }
-                    writer.WriteLine($"public static implicit operator {self}({type} value) => new {self}({i}, value);");
+                    if (allowPublic)
+                        writer.WriteLine($"public static implicit operator {self}({type} value) => new {self}({i}, value);");
                 }
                 else
                 {
-                    writer.WriteLine($"/// <summary>The union holding the case <c>{XmlEscape(tag)}</c>.</summary>");
-                    using (writer.Block($"public {name}({type} value)"))
+                    if (allowPublic)
                     {
-                        writer.WriteLine($"_case = {i};");
-                        writer.WriteLine("_value = value;");
+                        writer.WriteLine($"/// <summary>The union holding the case <c>{XmlEscape(tag)}</c>.</summary>");
+                        using (writer.Block($"public {name}({type} value)"))
+                        {
+                            writer.WriteLine($"_case = {i};");
+                            writer.WriteLine("_value = value;");
+                        }
+                        writer.WriteLine();
+                        if (!isTrait(decl.TypeCases[i].Head))
+                            writer.WriteLine($"public static implicit operator {self}({type} value) => new {self}(value);");
+                        writer.WriteLine();
                     }
-                    writer.WriteLine();
-                    if (!isTrait(decl.TypeCases[i].Head))
-                        writer.WriteLine($"public static implicit operator {self}({type} value) => new {self}(value);");
-                    writer.WriteLine();
+                    if (governed)
+                    {
+                        var safeTag = EmittedTypeNames.SafeCaseMethodSuffix(tag);
+                        writer.WriteLine($"private static {self} __New_{safeTag}({type} value) => new {self}({i}, value);");
+                        writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+                        writer.WriteLine($"internal static {self} __RestoreVariant_{safeTag}({EmittedTypeNames.RestorationToken} __token, {type} value) => __token is not null ? new {self}({i}, value) : throw new global::System.ArgumentNullException(nameof(__token));");
+                        if (session.EmitVerificationBridge)
+                        {
+                            writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+                            writer.WriteLine($"public static {self} __VerifyCase_{safeTag}({EmittedTypeNames.VerificationToken} __token, {type} value) => __token is not null ? new {self}({i}, value) : throw new global::System.ArgumentNullException(nameof(__token));");
+                        }
+                    }
                 }
                 using (writer.Block($"public bool TryGet(out {type} value)"))
                 {
@@ -249,7 +311,10 @@ public static class UnionEmitter
             }
 
             writer.WriteLine();
-            writer.WriteLine($"public bool Equals({self} other) => _case == other._case && _case switch");
+            if (governed)
+                writer.WriteLine($"public bool Equals({self}? other) => other is not null && _case == other._case && _case switch");
+            else
+                writer.WriteLine($"public bool Equals({self} other) => _case == other._case && _case switch");
             using (writer.Block(closingSuffix: ";"))
             {
                 for (var i = 0; i < cases.Count; i++)
@@ -261,12 +326,24 @@ public static class UnionEmitter
             writer.WriteLine();
             writer.WriteLine($"public override int GetHashCode() => unchecked((_case * 31) + {CommonEmitter.RuntimeEquality}.HashOf<object>(_value));");
             writer.WriteLine();
-            writer.WriteLine($"public static bool operator ==({self} left, {self} right) => left.Equals(right);");
-            writer.WriteLine();
-            writer.WriteLine($"public static bool operator !=({self} left, {self} right) => !left.Equals(right);");
-            writer.WriteLine();
-            using (writer.Block($"int {EmittedFrameworkTypeNames.IComparable}<{self}>.CompareTo({self} other)"))
+            if (governed)
             {
+                writer.WriteLine($"public static bool operator ==({self}? left, {self}? right) => left is null ? right is null : left.Equals(right);");
+                writer.WriteLine();
+                writer.WriteLine($"public static bool operator !=({self}? left, {self}? right) => !(left == right);");
+            }
+            else
+            {
+                writer.WriteLine($"public static bool operator ==({self} left, {self} right) => left.Equals(right);");
+                writer.WriteLine();
+                writer.WriteLine($"public static bool operator !=({self} left, {self} right) => !left.Equals(right);");
+            }
+            writer.WriteLine();
+            var cmpParam = governed ? $"{self}? other" : $"{self} other";
+            using (writer.Block($"int {EmittedFrameworkTypeNames.IComparable}<{self}>.CompareTo({cmpParam})"))
+            {
+                if (governed)
+                    writer.WriteLine("if (other is null) return 1;");
                 writer.WriteLine("if (_case != other._case) return _case < other._case ? -1 : 1;");
                 writer.WriteLine("return _case switch");
                 using (writer.Block(closingSuffix: ";"))
@@ -293,6 +370,8 @@ public static class UnionEmitter
         writer.WriteLine($"{decl.Visibility.CSharpAccessibility()} sealed class {name}WireForm{typeParams} : {EmittedFrameworkTypeNames.JsonConverterOf}<{self}>");
         using (writer.Block())
         {
+            if (governed)
+                writer.WriteLine("public override bool HandleNull => true;");
             var read = $"public override {self} Read(ref {EmittedFrameworkTypeNames.Utf8JsonReader} reader, {EmittedFrameworkTypeNames.Type} typeToConvert, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)";
             if (parsers is not null)
             {
@@ -301,7 +380,7 @@ public static class UnionEmitter
                     writer.WriteLine("int __depth = reader.CurrentDepth;");
                     writer.WriteLine($"using {EmittedFrameworkTypeNames.JsonDocument} document = {EmittedFrameworkTypeNames.JsonDocument}.ParseValue(ref reader);");
                     // The converter's members (`Read`, `Type`, …) hide a union of that name.
-                    writer.WriteLine($"{EmittedTypeNames.ParseResult}<{self}> parsed = {session.Common.ResolveTypeName(name)}.ParseAt(document.RootElement.Clone(), \"\", false);");
+                    writer.WriteLine($"{EmittedTypeNames.ParseResult}<{self}> parsed = {EmittedTypeNames.TrulicJson}.GetRestorationToken(options) is {{ }} __rt ? {session.Common.ResolveTypeName(name)}.__RestoreAt(document.RootElement.Clone(), \"\", __rt) : {session.Common.ResolveTypeName(name)}.ParseAt(document.RootElement.Clone(), \"\", false);");
                     writer.WriteLine("if (parsed.IsSuccess) return parsed.Value;");
                     writer.WriteLine($"throw {EmittedTypeNames.TrulicJson}.ThrowParseFailure({Quote(name)}, parsed.Errors, __depth > 0);");
                 }
@@ -382,30 +461,68 @@ public static class UnionEmitter
         Visibility visibility = Visibility.Public,
         bool declaredVariants = false,
         Func<string, string?>? caseAttributes = null,
-        string? converterAttribute = null)
+        string? converterAttribute = null,
+        bool governed = false,
+        string? initState = null)
     {
         var typeParamStr = typeParams.Count > 0
             ? $"<{string.Join(", ", typeParams)}>"
             : "";
+        var self = name + typeParamStr;
 
         writer.WriteRendered(CommonEmitter.EmitDocText(doc, crefs: docCrefs));
         var baseTypes = new List<string>();
         if (isDomainEvent) baseTypes.Add(EmittedTypeNames.IDomainEvent);
-        baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{name}{typeParamStr}>");
+        if (governed) baseTypes.Add($"{EmittedFrameworkTypeNames.IEquatable}<{self}>");
+        baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{self}>");
         if (rechecked)
             baseTypes.Add(ExpressionEmitSession.RecheckedInterface);
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
         writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
         if (converterAttribute is not null)
             writer.WriteLine(converterAttribute);
-        writer.WriteLine($"{visibility.CSharpAccessibility()} abstract record {name}{typeParamStr} : {string.Join(", ", baseTypes)}");
+        var typeKind = governed ? "abstract class" : "abstract record";
+        writer.WriteLine($"{visibility.CSharpAccessibility()} {typeKind} {self} : {string.Join(", ", baseTypes)}");
         using (writer.Block())
         {
             writer.WriteLine($"private {name}() {{ }}");
             writer.WriteLine();
 
+            if (governed)
+            {
+                writer.WriteLine($"public abstract bool Equals({self}? other);");
+                writer.WriteLine($"public override bool Equals(object? obj) => obj is {self} other && Equals(other);");
+                writer.WriteLine("public abstract override int GetHashCode();");
+                writer.WriteLine($"public static bool operator ==({self}? left, {self}? right) => left is null ? right is null : left.Equals(right);");
+                writer.WriteLine($"public static bool operator !=({self}? left, {self}? right) => !(left == right);");
+                writer.WriteLine();
+
+                foreach (var variant in variants)
+                {
+                    if (variant.Fields.Length == 0)
+                    {
+                        writer.WriteLine($"private static Variants.{variant.Name}? __v_{variant.Name};");
+                    }
+                    else
+                    {
+                        var fieldTypes = string.Join(", ", variant.Fields.Select(f => session.Common.ResolveType(f.Type)));
+                        writer.WriteLine($"private delegate Variants.{variant.Name} __Maker_{variant.Name}({string.Join(", ", variant.Fields.Select(f => $"{session.Common.ResolveType(f.Type)} {CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(f.Name))}"))});");
+                        writer.WriteLine($"private static __Maker_{variant.Name}? __mk_{variant.Name};");
+                    }
+                }
+                writer.WriteLine();
+                using (writer.Block($"static {name}()"))
+                {
+                    foreach (var variant in variants)
+                        writer.WriteLine($"Variants.{variant.Name}.__Register();");
+                    if (initState is not null && variants.FirstOrDefault(v => string.Equals(v.Name, initState, StringComparison.Ordinal)) is { Fields.Length: 0 })
+                        writer.WriteLine($"{initState} = __v_{initState}!;");
+                }
+                writer.WriteLine();
+            }
+
             writer.WriteLine("/// <summary>");
-            writer.WriteLine("/// Backing records for each variant. Nested so the public surface —");
+            writer.WriteLine("/// Backing types for each variant. Nested so the public surface —");
             writer.WriteLine("/// factory members and <c>match</c> patterns — uses the declared");
             writer.WriteLine("/// variant name (<c>Name</c>), never a decorated codegen detail.");
             writer.WriteLine("/// </summary>");
@@ -418,59 +535,145 @@ public static class UnionEmitter
                     if (caseAttributes?.Invoke(variant.Name) is { } caseAttr)
                         writer.WriteLine(caseAttr);
                     var marker = declaredVariants ? $", {EmittedTypeNames.IDeclaredVariant}" : "";
-                    if (variant.Fields.Length > 0)
+                    if (!governed)
                     {
-                        bool Hides(string field) =>
-                            declared.Contains(field) || variants.Any(other => !ReferenceEquals(other, variant) && other.Name == field);
-                        var fields = string.Join(", ", variant.Fields.Select(f =>
-                            $"{session.Common.ResolveType(f.Type)} {f.Name}"));
-                        using (writer.Block($"public sealed record {variant.Name}({fields}) : {name}{typeParamStr}{marker}"))
+                        if (variant.Fields.Length > 0)
                         {
-                            WriteRendered(writer, (sb, indent) =>
-                                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: indent, hides: Hides));
-                            foreach (var field in variant.Fields.Where(f => Hides(f.Name)
-                                         && CommonEmitter.NormalizeInstantExpr(f.Type, f.Name) is null))
-                                writer.WriteLine($"public new {session.Common.ResolveType(field.Type)} {field.Name} {{ get; init; }} = {field.Name};");
-                            var variantFields = variant.Fields.Select(f => f.Name).ToList();
-                            var members = variant.Fields.Select(f => (f.Name, session.Common.ResolveType(f.Type))).ToList();
-                            WriteRendered(writer, (sb, indent) =>
-                                CommonEmitter.EmitValueEquality(sb, variant.Name, members, derived: true, indent: indent));
-                            WriteRendered(writer, (sb, indent) =>
-                                CommonEmitter.EmitValueRendering(sb, variantFields, derived: true, indent: indent));
-                            if (declaredVariants)
-                                WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, FieldNames(variant), indent));
+                            bool Hides(string field) =>
+                                declared.Contains(field) || variants.Any(other => !ReferenceEquals(other, variant) && other.Name == field);
+                            var fields = string.Join(", ", variant.Fields.Select(f =>
+                                $"{session.Common.ResolveType(f.Type)} {f.Name}"));
+                            using (writer.Block($"public sealed record {variant.Name}({fields}) : {self}{marker}"))
+                            {
+                                WriteRendered(writer, (sb, indent) =>
+                                    CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: indent, hides: Hides));
+                                foreach (var field in variant.Fields.Where(f => Hides(f.Name)
+                                             && CommonEmitter.NormalizeInstantExpr(f.Type, f.Name) is null))
+                                    writer.WriteLine($"public new {session.Common.ResolveType(field.Type)} {field.Name} {{ get; init; }} = {field.Name};");
+                                var variantFields = variant.Fields.Select(f => f.Name).ToList();
+                                var members = variant.Fields.Select(f => (f.Name, session.Common.ResolveType(f.Type))).ToList();
+                                WriteRendered(writer, (sb, indent) =>
+                                    CommonEmitter.EmitValueEquality(sb, variant.Name, members, derived: true, indent: indent));
+                                WriteRendered(writer, (sb, indent) =>
+                                    CommonEmitter.EmitValueRendering(sb, variantFields, derived: true, indent: indent));
+                                if (declaredVariants)
+                                    WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, FieldNames(variant), indent));
+                            }
                         }
-                    }
-                    else if (declaredVariants)
-                    {
-                        using (writer.Block($"public sealed record {variant.Name}() : {name}{typeParamStr}{marker}"))
-                            WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, [], indent));
+                        else if (declaredVariants)
+                        {
+                            using (writer.Block($"public sealed record {variant.Name}() : {self}{marker}"))
+                                WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, [], indent));
+                        }
+                        else
+                        {
+                            writer.WriteLine($"public sealed record {variant.Name}() : {self};");
+                        }
                     }
                     else
                     {
-                        writer.WriteLine($"public sealed record {variant.Name}() : {name}{typeParamStr};");
+                        bool Hides(string field) =>
+                            declared.Contains(field) || variants.Any(other => !ReferenceEquals(other, variant) && other.Name == field);
+                        var members = variant.Fields.Select(f => (Name: f.Name, Type: session.Common.ResolveType(f.Type))).ToList();
+                        using (writer.Block($"public sealed class {variant.Name} : {self}, {EmittedFrameworkTypeNames.IEquatable}<{variant.Name}>{marker}"))
+                        {
+                            foreach (var field in variant.Fields)
+                            {
+                                var fType = session.Common.ResolveType(field.Type);
+                                writer.WriteLine($"public {(Hides(field.Name) ? "new " : "")}{fType} {field.Name} {{ get; }}");
+                            }
+                            if (variant.Fields.Length == 0)
+                            {
+                                writer.WriteLine($"private {variant.Name}() {{ }}");
+                                writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+                                writer.WriteLine($"internal static void __Register() => __v_{variant.Name} = new {variant.Name}();");
+                                writer.WriteLine($"public override bool Equals({self}? other) => other is {variant.Name};");
+                                writer.WriteLine($"public bool Equals({variant.Name}? other) => other is not null;");
+                                writer.WriteLine($"public override bool Equals(object? obj) => obj is {variant.Name};");
+                                writer.WriteLine($"public override int GetHashCode() => typeof({variant.Name}).GetHashCode();");
+                                writer.WriteLine($"public override string ToString() => \"{CSharpSpelling.EscapeStringLiteral(variant.Name)} {{ }}\";");
+                            }
+                            else
+                            {
+                                var ctorParams = string.Join(", ", variant.Fields.Select(f =>
+                                    $"{session.Common.ResolveType(f.Type)} {CSharpSpelling.EscapeCSharpIdentifier(f.Name)}"));
+                                using (writer.Block($"private {variant.Name}({ctorParams})"))
+                                {
+                                    foreach (var f in variant.Fields)
+                                    {
+                                        var pName = CSharpSpelling.EscapeCSharpIdentifier(f.Name);
+                                        var assigned = CommonEmitter.NormalizeInstantExpr(f.Type, pName) ?? pName;
+                                        writer.WriteLine($"this.{f.Name} = {assigned};");
+                                    }
+                                }
+                                var lambdaParams = string.Join(", ", variant.Fields.Select(f =>
+                                    $"{session.Common.ResolveType(f.Type)} {CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(f.Name))}"));
+                                var lambdaArgs = string.Join(", ", variant.Fields.Select(f =>
+                                    CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(f.Name))));
+                                writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+                                writer.WriteLine($"internal static void __Register() => __mk_{variant.Name} = static ({lambdaParams}) => new {variant.Name}({lambdaArgs});");
+                                writer.WriteLine($"public override bool Equals({self}? other) => other is {variant.Name} typed && Equals(typed);");
+                                WriteRendered(writer, (sb, indent) =>
+                                    CommonEmitter.EmitClassValueMembers(sb, variant.Name, variant.Name, members, members, emitDeconstruct: true, indent: indent));
+                            }
+                            if (declaredVariants)
+                                WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, FieldNames(variant), indent));
+                        }
                     }
                 }
             }
 
             writer.WriteLine();
 
-            WriteComparison(session, writer, name + typeParamStr, variants);
+            WriteComparison(session, writer, self, variants);
             writer.WriteLine();
 
             foreach (var variant in variants)
             {
+                var allowPublic = !governed || string.Equals(variant.Name, initState, StringComparison.Ordinal);
                 if (variant.Fields.Length > 0)
                 {
                     var paramList = string.Join(", ", variant.Fields.Select(f =>
                         $"{session.Common.ResolveType(f.Type)} {CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(f.Name))}"));
                     var argList = string.Join(", ", variant.Fields.Select(f =>
                         CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(f.Name))));
-                    writer.WriteLine($"public static {name}{typeParamStr} {variant.Name}({paramList}) => new Variants.{variant.Name}({argList});");
+                    if (!governed)
+                    {
+                        writer.WriteLine($"public static {self} {variant.Name}({paramList}) => new Variants.{variant.Name}({argList});");
+                    }
+                    else
+                    {
+                        if (allowPublic)
+                            writer.WriteLine($"public static {self} {variant.Name}({paramList}) => __mk_{variant.Name}!({argList});");
+                        writer.WriteLine($"private static {self} __New_{variant.Name}({paramList}) => __mk_{variant.Name}!({argList});");
+                        writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+                        writer.WriteLine($"internal static Variants.{variant.Name} __RestoreVariant_{variant.Name}({EmittedTypeNames.RestorationToken} __token, {paramList}) => __token is not null ? __mk_{variant.Name}!({argList}) : throw new global::System.ArgumentNullException(nameof(__token));");
+                        if (session.EmitVerificationBridge)
+                        {
+                            writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+                            writer.WriteLine($"public static {self} __VerifyCase_{variant.Name}({EmittedTypeNames.VerificationToken} __token, {paramList}) => __token is not null ? __mk_{variant.Name}!({argList}) : throw new global::System.ArgumentNullException(nameof(__token));");
+                        }
+                    }
                 }
                 else
                 {
-                    writer.WriteLine($"public static readonly {name}{typeParamStr} {variant.Name} = new Variants.{variant.Name}();");
+                    if (!governed)
+                    {
+                        writer.WriteLine($"public static readonly {self} {variant.Name} = new Variants.{variant.Name}();");
+                    }
+                    else
+                    {
+                        if (allowPublic)
+                            writer.WriteLine($"public static readonly {self} {variant.Name};");
+                        writer.WriteLine($"private static {self} __New_{variant.Name}() => __v_{variant.Name}!;");
+                        writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+                        writer.WriteLine($"internal static Variants.{variant.Name} __RestoreVariant_{variant.Name}({EmittedTypeNames.RestorationToken} __token) => __token is not null ? __v_{variant.Name}! : throw new global::System.ArgumentNullException(nameof(__token));");
+                        if (session.EmitVerificationBridge)
+                        {
+                            writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+                            writer.WriteLine($"public static {self} __VerifyCase_{variant.Name}({EmittedTypeNames.VerificationToken} __token) => __token is not null ? __v_{variant.Name}! : throw new global::System.ArgumentNullException(nameof(__token));");
+                        }
+                    }
                 }
             }
 

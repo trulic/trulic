@@ -1,10 +1,10 @@
 {
-  "version": "0.45",
+  "version": "0.46",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 903,
     "coverage": {
-      "byExample": 920,
+      "byExample": 922,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -19147,7 +19147,7 @@
       {
         "id": {
           "owner": "Commerce.Orders.Order.Pay",
-          "line": 43,
+          "line": 45,
           "column": 25,
           "kind": "Arrow",
           "ordinal": 0
@@ -19170,7 +19170,7 @@
       {
         "id": {
           "owner": "Commerce.Orders.Order.Pay",
-          "line": 44,
+          "line": 46,
           "column": 13,
           "kind": "Check",
           "ordinal": 0
@@ -19188,7 +19188,7 @@
       {
         "id": {
           "owner": "Commerce.Orders.Order.Pay",
-          "line": 44,
+          "line": 46,
           "column": 13,
           "kind": "Check",
           "ordinal": 1
@@ -19206,7 +19206,7 @@
       {
         "id": {
           "owner": "Commerce.Orders.Order.Ship",
-          "line": 46,
+          "line": 48,
           "column": 11,
           "kind": "Arrow",
           "ordinal": 0
@@ -19224,7 +19224,7 @@
       {
         "id": {
           "owner": "Commerce.Orders.Order.Cancel",
-          "line": 47,
+          "line": 49,
           "column": 29,
           "kind": "Arrow",
           "ordinal": 0
@@ -19368,7 +19368,7 @@
       {
         "id": {
           "owner": "Examples.Core.ChannelLabel",
-          "line": 72,
+          "line": 66,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -19386,7 +19386,7 @@
       {
         "id": {
           "owner": "Examples.Core.ChannelLabel",
-          "line": 72,
+          "line": 66,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -19404,7 +19404,7 @@
       {
         "id": {
           "owner": "Examples.Core.ChannelLabel",
-          "line": 72,
+          "line": 66,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -19421,44 +19421,8 @@
       },
       {
         "id": {
-          "owner": "Examples.Core.AddItem",
-          "line": 268,
-          "column": 9,
-          "kind": "Check",
-          "ordinal": 0
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Examples.Core.AddItem",
-            "entry": "AddItem_Item_limit_rejects",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Examples.Core.AddItem",
-          "line": 268,
-          "column": 9,
-          "kind": "Check",
-          "ordinal": 1
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Examples.Core.AddItem",
-            "entry": "AddItem_Add_Item",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
           "owner": "Examples.Core.CompletionRatio",
-          "line": 334,
+          "line": 314,
           "column": 9,
           "kind": "Check",
           "ordinal": 0
@@ -19476,7 +19440,7 @@
       {
         "id": {
           "owner": "Examples.Core.CompletionRatio",
-          "line": 334,
+          "line": 314,
           "column": 9,
           "kind": "Check",
           "ordinal": 1
@@ -19494,7 +19458,7 @@
       {
         "id": {
           "owner": "Examples.Core.PageCount",
-          "line": 345,
+          "line": 325,
           "column": 9,
           "kind": "Check",
           "ordinal": 0
@@ -19512,7 +19476,7 @@
       {
         "id": {
           "owner": "Examples.Core.PageCount",
-          "line": 345,
+          "line": 325,
           "column": 9,
           "kind": "Check",
           "ordinal": 1
@@ -19535,7 +19499,7 @@
       {
         "id": {
           "owner": "Examples.Core.ShippingFee",
-          "line": 377,
+          "line": 357,
           "column": 10,
           "kind": "Table",
           "ordinal": 0
@@ -19553,7 +19517,7 @@
       {
         "id": {
           "owner": "Examples.Core.ShippingFee",
-          "line": 377,
+          "line": 357,
           "column": 10,
           "kind": "Table",
           "ordinal": 1
@@ -19576,7 +19540,7 @@
       {
         "id": {
           "owner": "Examples.Core.ShippingFee",
-          "line": 377,
+          "line": 357,
           "column": 10,
           "kind": "Table",
           "ordinal": 2
@@ -19594,7 +19558,7 @@
       {
         "id": {
           "owner": "Examples.Core.ShippingFee",
-          "line": 377,
+          "line": 357,
           "column": 10,
           "kind": "Table",
           "ordinal": 3
@@ -19611,14 +19575,55 @@
       },
       {
         "id": {
-          "owner": "Examples.Core.Order.Confirm",
-          "line": 135,
-          "column": 14,
+          "owner": "Examples.Core.Order.AddItem",
+          "line": 130,
+          "column": 30,
           "kind": "Arrow",
           "ordinal": 0
         },
         "evidence": "ByExample",
-        "requiresEvidence": false,
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Examples.Core.Order",
+            "entry": "Order_lifecycle_transitions_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Examples.Core.Order",
+            "entry": "Order_lifecycle_transitions_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Examples.Core.Order.AddItem",
+          "line": 131,
+          "column": 13,
+          "kind": "Check",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Examples.Core.Order",
+            "entry": "Order_lifecycle_transitions_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Examples.Core.Order.AddItem",
+          "line": 131,
+          "column": 13,
+          "kind": "Check",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
         "references": [
           {
             "target": "Examples.Core.Order",
@@ -19629,33 +19634,10 @@
       },
       {
         "id": {
-          "owner": "Examples.Core.Order.Pay",
+          "owner": "Examples.Core.Order.MarkPriority",
           "line": 137,
-          "column": 25,
+          "column": 19,
           "kind": "Arrow",
-          "ordinal": 0
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Examples.Core.Order",
-            "entry": "Order_lifecycle_transitions_Case2",
-            "kind": "row"
-          },
-          {
-            "target": "Examples.Core.Order",
-            "entry": "Order_lifecycle_transitions_Case3",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Examples.Core.Order.Pay",
-          "line": 138,
-          "column": 13,
-          "kind": "Check",
           "ordinal": 0
         },
         "evidence": "ByExample",
@@ -19670,32 +19652,14 @@
       },
       {
         "id": {
-          "owner": "Examples.Core.Order.Pay",
-          "line": 138,
-          "column": 13,
-          "kind": "Check",
-          "ordinal": 1
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Examples.Core.Order",
-            "entry": "Order_lifecycle_transitions_Case2",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Examples.Core.Order.Ship",
-          "line": 142,
-          "column": 11,
+          "owner": "Examples.Core.Order.Confirm",
+          "line": 140,
+          "column": 14,
           "kind": "Arrow",
           "ordinal": 0
         },
         "evidence": "ByExample",
-        "requiresEvidence": true,
+        "requiresEvidence": false,
         "references": [
           {
             "target": "Examples.Core.Order",
@@ -19706,10 +19670,33 @@
       },
       {
         "id": {
-          "owner": "Examples.Core.Order.Cancel",
-          "line": 145,
-          "column": 29,
+          "owner": "Examples.Core.Order.Pay",
+          "line": 142,
+          "column": 25,
           "kind": "Arrow",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Examples.Core.Order",
+            "entry": "Order_lifecycle_transitions_Case5",
+            "kind": "row"
+          },
+          {
+            "target": "Examples.Core.Order",
+            "entry": "Order_lifecycle_transitions_Case6",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Examples.Core.Order.Pay",
+          "line": 143,
+          "column": 13,
+          "kind": "Check",
           "ordinal": 0
         },
         "evidence": "ByExample",
@@ -19724,8 +19711,62 @@
       },
       {
         "id": {
+          "owner": "Examples.Core.Order.Pay",
+          "line": 143,
+          "column": 13,
+          "kind": "Check",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Examples.Core.Order",
+            "entry": "Order_lifecycle_transitions_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Examples.Core.Order.Ship",
+          "line": 147,
+          "column": 11,
+          "kind": "Arrow",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Examples.Core.Order",
+            "entry": "Order_lifecycle_transitions_Case7",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Examples.Core.Order.Cancel",
+          "line": 150,
+          "column": 29,
+          "kind": "Arrow",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Examples.Core.Order",
+            "entry": "Order_lifecycle_transitions_Case9",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
           "owner": "Examples.Core.DeletionStatus.MarkForReview",
-          "line": 224,
+          "line": 241,
           "column": 20,
           "kind": "Arrow",
           "ordinal": 0
@@ -19743,7 +19784,7 @@
       {
         "id": {
           "owner": "Examples.Core.DeletionStatus.Succeed",
-          "line": 225,
+          "line": 242,
           "column": 14,
           "kind": "Arrow",
           "ordinal": 0
@@ -19761,7 +19802,7 @@
       {
         "id": {
           "owner": "Examples.Core.DeletionStatus.Fail",
-          "line": 227,
+          "line": 244,
           "column": 53,
           "kind": "Guard",
           "ordinal": 0
@@ -19784,7 +19825,7 @@
       {
         "id": {
           "owner": "Examples.Core.DeletionStatus.Fail",
-          "line": 227,
+          "line": 244,
           "column": 53,
           "kind": "Guard",
           "ordinal": 1
@@ -19807,7 +19848,7 @@
       {
         "id": {
           "owner": "Examples.Core.DeletionStatus.Fail",
-          "line": 227,
+          "line": 244,
           "column": 53,
           "kind": "Guard",
           "ordinal": 2
@@ -19825,7 +19866,7 @@
       {
         "id": {
           "owner": "Examples.Core.DeletionStatus.Fail",
-          "line": 227,
+          "line": 244,
           "column": 53,
           "kind": "Guard",
           "ordinal": 3
@@ -19843,7 +19884,7 @@
       {
         "id": {
           "owner": "Examples.Core.DeletionStatus.Fail",
-          "line": 227,
+          "line": 244,
           "column": 7,
           "kind": "Arrow",
           "ordinal": 0
@@ -19871,7 +19912,7 @@
       {
         "id": {
           "owner": "Examples.Core.DeletionStatus.Fail",
-          "line": 228,
+          "line": 245,
           "column": 7,
           "kind": "Arrow",
           "ordinal": 0
@@ -19889,7 +19930,7 @@
       {
         "id": {
           "owner": "Examples.Core.DeletionStatus.Retry",
-          "line": 231,
+          "line": 248,
           "column": 40,
           "kind": "Guard",
           "ordinal": 0
@@ -19907,7 +19948,7 @@
       {
         "id": {
           "owner": "Examples.Core.DeletionStatus.Retry",
-          "line": 231,
+          "line": 248,
           "column": 40,
           "kind": "Guard",
           "ordinal": 1
@@ -19930,7 +19971,7 @@
       {
         "id": {
           "owner": "Examples.Core.DeletionStatus.Retry",
-          "line": 231,
+          "line": 248,
           "column": 7,
           "kind": "Arrow",
           "ordinal": 0
@@ -19953,7 +19994,7 @@
       {
         "id": {
           "owner": "Examples.Core.DeletionStatus.Retry",
-          "line": 232,
+          "line": 249,
           "column": 7,
           "kind": "Otherwise",
           "ordinal": 0
@@ -20544,13 +20585,13 @@
         "requiresEvidence": true,
         "references": [
           {
-            "target": "Examples.Core.AddItem",
-            "entry": "AddItem_Add_Item",
+            "target": "Examples.Core.ApplyDiscount",
+            "entry": "ApplyDiscount__10_off_an_Order",
             "kind": "row"
           },
           {
-            "target": "Examples.Core.ApplyDiscount",
-            "entry": "ApplyDiscount__10_off_an_Order",
+            "target": "Examples.Core.Order",
+            "entry": "Order_lifecycle_transitions_Case1",
             "kind": "row"
           },
           {
@@ -41834,111 +41875,6 @@
         "inDenominator": true
       },
       {
-        "subject": "Examples.Core.AddItem",
-        "owners": [
-          "Examples.Core.AddItem"
-        ],
-        "op": "CheckOperandDrop",
-        "edit": "order.Items.Length < 10 -> true",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 2,
-        "disqualifiedRows": 0,
-        "executedRows": 2,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Examples.Core.AddItem",
-        "owners": [
-          "Examples.Core.AddItem"
-        ],
-        "op": "RelationalSwap",
-        "edit": "< -> <=",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 2,
-        "disqualifiedRows": 0,
-        "executedRows": 2,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Examples.Core.AddItem",
-        "owners": [
-          "Examples.Core.AddItem"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "+ -> -",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 2,
-        "disqualifiedRows": 0,
-        "executedRows": 2,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Examples.Core.AddItem",
-        "owners": [
-          "Examples.Core.AddItem"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "* -> /",
-        "occurrence": 1,
-        "verdict": "DistinguishedByAnalysis",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 2,
-        "disqualifiedRows": 0,
-        "executedRows": 0,
-        "siteReached": false,
-        "inDenominator": false
-      },
-      {
-        "subject": "Examples.Core.AddItem",
-        "owners": [
-          "Examples.Core.AddItem"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "+ -> -",
-        "occurrence": 2,
-        "verdict": "DistinguishedByAnalysis",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 2,
-        "disqualifiedRows": 0,
-        "executedRows": 0,
-        "siteReached": false,
-        "inDenominator": false
-      },
-      {
         "subject": "Examples.Core.ApplyDiscount",
         "owners": [
           "Examples.Core.ApplyDiscount"
@@ -42296,9 +42232,114 @@
         "inDenominator": true
       },
       {
-        "subject": "Examples.Core.MarkPriority",
+        "subject": "Examples.Core.Order",
         "owners": [
-          "Examples.Core.MarkPriority"
+          "Examples.Core.Order.AddItem"
+        ],
+        "op": "CheckOperandDrop",
+        "edit": "Items.Length < 10 -> true",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 9,
+        "disqualifiedRows": 0,
+        "executedRows": 9,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Examples.Core.Order",
+        "owners": [
+          "Examples.Core.Order.AddItem"
+        ],
+        "op": "RelationalSwap",
+        "edit": "< -> <=",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 9,
+        "disqualifiedRows": 0,
+        "executedRows": 9,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Examples.Core.Order",
+        "owners": [
+          "Examples.Core.Order.AddItem"
+        ],
+        "op": "ArithmeticSwap",
+        "edit": "+ -> -",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 9,
+        "disqualifiedRows": 0,
+        "executedRows": 9,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Examples.Core.Order",
+        "owners": [
+          "Examples.Core.Order.AddItem"
+        ],
+        "op": "ArithmeticSwap",
+        "edit": "+ -> -",
+        "occurrence": 2,
+        "verdict": "DistinguishedByAnalysis",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 9,
+        "disqualifiedRows": 0,
+        "executedRows": 0,
+        "siteReached": false,
+        "inDenominator": false
+      },
+      {
+        "subject": "Examples.Core.Order",
+        "owners": [
+          "Examples.Core.Order.AddItem"
+        ],
+        "op": "ArithmeticSwap",
+        "edit": "* -> /",
+        "occurrence": 1,
+        "verdict": "DistinguishedByAnalysis",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 9,
+        "disqualifiedRows": 0,
+        "executedRows": 0,
+        "siteReached": false,
+        "inDenominator": false
+      },
+      {
+        "subject": "Examples.Core.Order",
+        "owners": [
+          "Examples.Core.Order.MarkPriority"
         ],
         "op": "VariantValueStep",
         "edit": "true -> false",
@@ -42310,9 +42351,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 1,
+        "oracleRows": 9,
         "disqualifiedRows": 0,
-        "executedRows": 1,
+        "executedRows": 9,
         "siteReached": true,
         "inDenominator": true
       },
@@ -42331,9 +42372,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 6,
-        "disqualifiedRows": 3,
-        "executedRows": 6,
+        "oracleRows": 9,
+        "disqualifiedRows": 0,
+        "executedRows": 9,
         "siteReached": true,
         "inDenominator": true
       },
@@ -42352,9 +42393,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 6,
-        "disqualifiedRows": 3,
-        "executedRows": 6,
+        "oracleRows": 9,
+        "disqualifiedRows": 0,
+        "executedRows": 9,
         "siteReached": true,
         "inDenominator": true
       },
@@ -42373,9 +42414,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 6,
-        "disqualifiedRows": 3,
-        "executedRows": 6,
+        "oracleRows": 9,
+        "disqualifiedRows": 0,
+        "executedRows": 9,
         "siteReached": true,
         "inDenominator": true
       },
@@ -42394,9 +42435,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 6,
-        "disqualifiedRows": 3,
-        "executedRows": 6,
+        "oracleRows": 9,
+        "disqualifiedRows": 0,
+        "executedRows": 9,
         "siteReached": true,
         "inDenominator": true
       },
@@ -219823,7 +219864,7 @@
       "evidence": {
         "cc": 30,
         "coverage": {
-          "byExample": 31,
+          "byExample": 33,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -219846,7 +219887,7 @@
           {
             "id": {
               "owner": "Examples.Core.ChannelLabel",
-              "line": 72,
+              "line": 66,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -219864,7 +219905,7 @@
           {
             "id": {
               "owner": "Examples.Core.ChannelLabel",
-              "line": 72,
+              "line": 66,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -219882,7 +219923,7 @@
           {
             "id": {
               "owner": "Examples.Core.ChannelLabel",
-              "line": 72,
+              "line": 66,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -219899,44 +219940,8 @@
           },
           {
             "id": {
-              "owner": "Examples.Core.AddItem",
-              "line": 268,
-              "column": 9,
-              "kind": "Check",
-              "ordinal": 0
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Examples.Core.AddItem",
-                "entry": "AddItem_Item_limit_rejects",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Examples.Core.AddItem",
-              "line": 268,
-              "column": 9,
-              "kind": "Check",
-              "ordinal": 1
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Examples.Core.AddItem",
-                "entry": "AddItem_Add_Item",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
               "owner": "Examples.Core.CompletionRatio",
-              "line": 334,
+              "line": 314,
               "column": 9,
               "kind": "Check",
               "ordinal": 0
@@ -219954,7 +219959,7 @@
           {
             "id": {
               "owner": "Examples.Core.CompletionRatio",
-              "line": 334,
+              "line": 314,
               "column": 9,
               "kind": "Check",
               "ordinal": 1
@@ -219972,7 +219977,7 @@
           {
             "id": {
               "owner": "Examples.Core.PageCount",
-              "line": 345,
+              "line": 325,
               "column": 9,
               "kind": "Check",
               "ordinal": 0
@@ -219990,7 +219995,7 @@
           {
             "id": {
               "owner": "Examples.Core.PageCount",
-              "line": 345,
+              "line": 325,
               "column": 9,
               "kind": "Check",
               "ordinal": 1
@@ -220013,7 +220018,7 @@
           {
             "id": {
               "owner": "Examples.Core.ShippingFee",
-              "line": 377,
+              "line": 357,
               "column": 10,
               "kind": "Table",
               "ordinal": 0
@@ -220031,7 +220036,7 @@
           {
             "id": {
               "owner": "Examples.Core.ShippingFee",
-              "line": 377,
+              "line": 357,
               "column": 10,
               "kind": "Table",
               "ordinal": 1
@@ -220054,7 +220059,7 @@
           {
             "id": {
               "owner": "Examples.Core.ShippingFee",
-              "line": 377,
+              "line": 357,
               "column": 10,
               "kind": "Table",
               "ordinal": 2
@@ -220072,7 +220077,7 @@
           {
             "id": {
               "owner": "Examples.Core.ShippingFee",
-              "line": 377,
+              "line": 357,
               "column": 10,
               "kind": "Table",
               "ordinal": 3
@@ -220089,14 +220094,55 @@
           },
           {
             "id": {
-              "owner": "Examples.Core.Order.Confirm",
-              "line": 135,
-              "column": 14,
+              "owner": "Examples.Core.Order.AddItem",
+              "line": 130,
+              "column": 30,
               "kind": "Arrow",
               "ordinal": 0
             },
             "evidence": "ByExample",
-            "requiresEvidence": false,
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Examples.Core.Order",
+                "entry": "Order_lifecycle_transitions_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Examples.Core.Order",
+                "entry": "Order_lifecycle_transitions_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Examples.Core.Order.AddItem",
+              "line": 131,
+              "column": 13,
+              "kind": "Check",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Examples.Core.Order",
+                "entry": "Order_lifecycle_transitions_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Examples.Core.Order.AddItem",
+              "line": 131,
+              "column": 13,
+              "kind": "Check",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
             "references": [
               {
                 "target": "Examples.Core.Order",
@@ -220107,33 +220153,10 @@
           },
           {
             "id": {
-              "owner": "Examples.Core.Order.Pay",
+              "owner": "Examples.Core.Order.MarkPriority",
               "line": 137,
-              "column": 25,
+              "column": 19,
               "kind": "Arrow",
-              "ordinal": 0
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Examples.Core.Order",
-                "entry": "Order_lifecycle_transitions_Case2",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.Core.Order",
-                "entry": "Order_lifecycle_transitions_Case3",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Examples.Core.Order.Pay",
-              "line": 138,
-              "column": 13,
-              "kind": "Check",
               "ordinal": 0
             },
             "evidence": "ByExample",
@@ -220148,32 +220171,14 @@
           },
           {
             "id": {
-              "owner": "Examples.Core.Order.Pay",
-              "line": 138,
-              "column": 13,
-              "kind": "Check",
-              "ordinal": 1
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Examples.Core.Order",
-                "entry": "Order_lifecycle_transitions_Case2",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Examples.Core.Order.Ship",
-              "line": 142,
-              "column": 11,
+              "owner": "Examples.Core.Order.Confirm",
+              "line": 140,
+              "column": 14,
               "kind": "Arrow",
               "ordinal": 0
             },
             "evidence": "ByExample",
-            "requiresEvidence": true,
+            "requiresEvidence": false,
             "references": [
               {
                 "target": "Examples.Core.Order",
@@ -220184,10 +220189,33 @@
           },
           {
             "id": {
-              "owner": "Examples.Core.Order.Cancel",
-              "line": 145,
-              "column": 29,
+              "owner": "Examples.Core.Order.Pay",
+              "line": 142,
+              "column": 25,
               "kind": "Arrow",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Examples.Core.Order",
+                "entry": "Order_lifecycle_transitions_Case5",
+                "kind": "row"
+              },
+              {
+                "target": "Examples.Core.Order",
+                "entry": "Order_lifecycle_transitions_Case6",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Examples.Core.Order.Pay",
+              "line": 143,
+              "column": 13,
+              "kind": "Check",
               "ordinal": 0
             },
             "evidence": "ByExample",
@@ -220202,8 +220230,62 @@
           },
           {
             "id": {
+              "owner": "Examples.Core.Order.Pay",
+              "line": 143,
+              "column": 13,
+              "kind": "Check",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Examples.Core.Order",
+                "entry": "Order_lifecycle_transitions_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Examples.Core.Order.Ship",
+              "line": 147,
+              "column": 11,
+              "kind": "Arrow",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Examples.Core.Order",
+                "entry": "Order_lifecycle_transitions_Case7",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Examples.Core.Order.Cancel",
+              "line": 150,
+              "column": 29,
+              "kind": "Arrow",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Examples.Core.Order",
+                "entry": "Order_lifecycle_transitions_Case9",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
               "owner": "Examples.Core.DeletionStatus.MarkForReview",
-              "line": 224,
+              "line": 241,
               "column": 20,
               "kind": "Arrow",
               "ordinal": 0
@@ -220221,7 +220303,7 @@
           {
             "id": {
               "owner": "Examples.Core.DeletionStatus.Succeed",
-              "line": 225,
+              "line": 242,
               "column": 14,
               "kind": "Arrow",
               "ordinal": 0
@@ -220239,7 +220321,7 @@
           {
             "id": {
               "owner": "Examples.Core.DeletionStatus.Fail",
-              "line": 227,
+              "line": 244,
               "column": 53,
               "kind": "Guard",
               "ordinal": 0
@@ -220262,7 +220344,7 @@
           {
             "id": {
               "owner": "Examples.Core.DeletionStatus.Fail",
-              "line": 227,
+              "line": 244,
               "column": 53,
               "kind": "Guard",
               "ordinal": 1
@@ -220285,7 +220367,7 @@
           {
             "id": {
               "owner": "Examples.Core.DeletionStatus.Fail",
-              "line": 227,
+              "line": 244,
               "column": 53,
               "kind": "Guard",
               "ordinal": 2
@@ -220303,7 +220385,7 @@
           {
             "id": {
               "owner": "Examples.Core.DeletionStatus.Fail",
-              "line": 227,
+              "line": 244,
               "column": 53,
               "kind": "Guard",
               "ordinal": 3
@@ -220321,7 +220403,7 @@
           {
             "id": {
               "owner": "Examples.Core.DeletionStatus.Fail",
-              "line": 227,
+              "line": 244,
               "column": 7,
               "kind": "Arrow",
               "ordinal": 0
@@ -220349,7 +220431,7 @@
           {
             "id": {
               "owner": "Examples.Core.DeletionStatus.Fail",
-              "line": 228,
+              "line": 245,
               "column": 7,
               "kind": "Arrow",
               "ordinal": 0
@@ -220367,7 +220449,7 @@
           {
             "id": {
               "owner": "Examples.Core.DeletionStatus.Retry",
-              "line": 231,
+              "line": 248,
               "column": 40,
               "kind": "Guard",
               "ordinal": 0
@@ -220385,7 +220467,7 @@
           {
             "id": {
               "owner": "Examples.Core.DeletionStatus.Retry",
-              "line": 231,
+              "line": 248,
               "column": 40,
               "kind": "Guard",
               "ordinal": 1
@@ -220408,7 +220490,7 @@
           {
             "id": {
               "owner": "Examples.Core.DeletionStatus.Retry",
-              "line": 231,
+              "line": 248,
               "column": 7,
               "kind": "Arrow",
               "ordinal": 0
@@ -220431,7 +220513,7 @@
           {
             "id": {
               "owner": "Examples.Core.DeletionStatus.Retry",
-              "line": 232,
+              "line": 249,
               "column": 7,
               "kind": "Otherwise",
               "ordinal": 0
@@ -220448,111 +220530,6 @@
           }
         ],
         "variants": [
-          {
-            "subject": "Examples.Core.AddItem",
-            "owners": [
-              "Examples.Core.AddItem"
-            ],
-            "op": "CheckOperandDrop",
-            "edit": "order.Items.Length < 10 -> true",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 2,
-            "disqualifiedRows": 0,
-            "executedRows": 2,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Examples.Core.AddItem",
-            "owners": [
-              "Examples.Core.AddItem"
-            ],
-            "op": "RelationalSwap",
-            "edit": "< -> <=",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 2,
-            "disqualifiedRows": 0,
-            "executedRows": 2,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Examples.Core.AddItem",
-            "owners": [
-              "Examples.Core.AddItem"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "+ -> -",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 2,
-            "disqualifiedRows": 0,
-            "executedRows": 2,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Examples.Core.AddItem",
-            "owners": [
-              "Examples.Core.AddItem"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "* -> /",
-            "occurrence": 1,
-            "verdict": "DistinguishedByAnalysis",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 2,
-            "disqualifiedRows": 0,
-            "executedRows": 0,
-            "siteReached": false,
-            "inDenominator": false
-          },
-          {
-            "subject": "Examples.Core.AddItem",
-            "owners": [
-              "Examples.Core.AddItem"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "+ -> -",
-            "occurrence": 2,
-            "verdict": "DistinguishedByAnalysis",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 2,
-            "disqualifiedRows": 0,
-            "executedRows": 0,
-            "siteReached": false,
-            "inDenominator": false
-          },
           {
             "subject": "Examples.Core.ApplyDiscount",
             "owners": [
@@ -220911,9 +220888,114 @@
             "inDenominator": true
           },
           {
-            "subject": "Examples.Core.MarkPriority",
+            "subject": "Examples.Core.Order",
             "owners": [
-              "Examples.Core.MarkPriority"
+              "Examples.Core.Order.AddItem"
+            ],
+            "op": "CheckOperandDrop",
+            "edit": "Items.Length < 10 -> true",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 9,
+            "disqualifiedRows": 0,
+            "executedRows": 9,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Examples.Core.Order",
+            "owners": [
+              "Examples.Core.Order.AddItem"
+            ],
+            "op": "RelationalSwap",
+            "edit": "< -> <=",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 9,
+            "disqualifiedRows": 0,
+            "executedRows": 9,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Examples.Core.Order",
+            "owners": [
+              "Examples.Core.Order.AddItem"
+            ],
+            "op": "ArithmeticSwap",
+            "edit": "+ -> -",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 9,
+            "disqualifiedRows": 0,
+            "executedRows": 9,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Examples.Core.Order",
+            "owners": [
+              "Examples.Core.Order.AddItem"
+            ],
+            "op": "ArithmeticSwap",
+            "edit": "+ -> -",
+            "occurrence": 2,
+            "verdict": "DistinguishedByAnalysis",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 9,
+            "disqualifiedRows": 0,
+            "executedRows": 0,
+            "siteReached": false,
+            "inDenominator": false
+          },
+          {
+            "subject": "Examples.Core.Order",
+            "owners": [
+              "Examples.Core.Order.AddItem"
+            ],
+            "op": "ArithmeticSwap",
+            "edit": "* -> /",
+            "occurrence": 1,
+            "verdict": "DistinguishedByAnalysis",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 9,
+            "disqualifiedRows": 0,
+            "executedRows": 0,
+            "siteReached": false,
+            "inDenominator": false
+          },
+          {
+            "subject": "Examples.Core.Order",
+            "owners": [
+              "Examples.Core.Order.MarkPriority"
             ],
             "op": "VariantValueStep",
             "edit": "true -> false",
@@ -220925,9 +221007,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 1,
+            "oracleRows": 9,
             "disqualifiedRows": 0,
-            "executedRows": 1,
+            "executedRows": 9,
             "siteReached": true,
             "inDenominator": true
           },
@@ -220946,9 +221028,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 6,
-            "disqualifiedRows": 3,
-            "executedRows": 6,
+            "oracleRows": 9,
+            "disqualifiedRows": 0,
+            "executedRows": 9,
             "siteReached": true,
             "inDenominator": true
           },
@@ -220967,9 +221049,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 6,
-            "disqualifiedRows": 3,
-            "executedRows": 6,
+            "oracleRows": 9,
+            "disqualifiedRows": 0,
+            "executedRows": 9,
             "siteReached": true,
             "inDenominator": true
           },
@@ -220988,9 +221070,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 6,
-            "disqualifiedRows": 3,
-            "executedRows": 6,
+            "oracleRows": 9,
+            "disqualifiedRows": 0,
+            "executedRows": 9,
             "siteReached": true,
             "inDenominator": true
           },
@@ -221009,9 +221091,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 6,
-            "disqualifiedRows": 3,
-            "executedRows": 6,
+            "oracleRows": 9,
+            "disqualifiedRows": 0,
+            "executedRows": 9,
             "siteReached": true,
             "inDenominator": true
           },
@@ -221280,7 +221362,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.ChannelLabel",
-                  "line": 72,
+                  "line": 66,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -221298,7 +221380,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.ChannelLabel",
-                  "line": 72,
+                  "line": 66,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -221316,7 +221398,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.ChannelLabel",
-                  "line": 72,
+                  "line": 66,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -221336,237 +221418,6 @@
           },
           "lines": 4,
           "outcomes": 3
-        },
-        {
-          "target": "Examples.Core.AddItem",
-          "kind": "function",
-          "declaration": "Examples.Core.AddItem",
-          "cc": 2,
-          "evidence": {
-            "cc": 2,
-            "coverage": {
-              "byExample": 2,
-              "byProofOnly": 0,
-              "sampledOnly": 0,
-              "unverifiedOnly": 0,
-              "dead": 0,
-              "none": 0
-            },
-            "mutation": {
-              "variants": 5,
-              "byRow": 3,
-              "byDefect": 0,
-              "byAnalysis": 2,
-              "byProof": 0,
-              "equivalentZ3": 0,
-              "equivalentSampled": 0,
-              "survivors": 0,
-              "noIndependentOracle": 0,
-              "unassessed": 0
-            },
-            "outcomes": [
-              {
-                "id": {
-                  "owner": "Examples.Core.AddItem",
-                  "line": 268,
-                  "column": 9,
-                  "kind": "Check",
-                  "ordinal": 0
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Examples.Core.AddItem",
-                    "entry": "AddItem_Item_limit_rejects",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Examples.Core.AddItem",
-                  "line": 268,
-                  "column": 9,
-                  "kind": "Check",
-                  "ordinal": 1
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Examples.Core.AddItem",
-                    "entry": "AddItem_Add_Item",
-                    "kind": "row"
-                  }
-                ]
-              }
-            ],
-            "variants": [
-              {
-                "subject": "Examples.Core.AddItem",
-                "owners": [
-                  "Examples.Core.AddItem"
-                ],
-                "op": "CheckOperandDrop",
-                "edit": "order.Items.Length < 10 -> true",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 2,
-                "disqualifiedRows": 0,
-                "executedRows": 2,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Examples.Core.AddItem",
-                "owners": [
-                  "Examples.Core.AddItem"
-                ],
-                "op": "RelationalSwap",
-                "edit": "< -> <=",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 2,
-                "disqualifiedRows": 0,
-                "executedRows": 2,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Examples.Core.AddItem",
-                "owners": [
-                  "Examples.Core.AddItem"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "+ -> -",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 2,
-                "disqualifiedRows": 0,
-                "executedRows": 2,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Examples.Core.AddItem",
-                "owners": [
-                  "Examples.Core.AddItem"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "* -> /",
-                "occurrence": 1,
-                "verdict": "DistinguishedByAnalysis",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 2,
-                "disqualifiedRows": 0,
-                "executedRows": 0,
-                "siteReached": false,
-                "inDenominator": false
-              },
-              {
-                "subject": "Examples.Core.AddItem",
-                "owners": [
-                  "Examples.Core.AddItem"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "+ -> -",
-                "occurrence": 2,
-                "verdict": "DistinguishedByAnalysis",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 2,
-                "disqualifiedRows": 0,
-                "executedRows": 0,
-                "siteReached": false,
-                "inDenominator": false
-              }
-            ]
-          },
-          "lines": 3,
-          "outcomes": 2
-        },
-        {
-          "target": "Examples.Core.MarkPriority",
-          "kind": "function",
-          "declaration": "Examples.Core.MarkPriority",
-          "cc": 1,
-          "evidence": {
-            "cc": 1,
-            "coverage": {
-              "byExample": 0,
-              "byProofOnly": 0,
-              "sampledOnly": 0,
-              "unverifiedOnly": 0,
-              "dead": 0,
-              "none": 0
-            },
-            "mutation": {
-              "variants": 1,
-              "byRow": 1,
-              "byDefect": 0,
-              "byAnalysis": 0,
-              "byProof": 0,
-              "equivalentZ3": 0,
-              "equivalentSampled": 0,
-              "survivors": 0,
-              "noIndependentOracle": 0,
-              "unassessed": 0
-            },
-            "outcomes": [],
-            "variants": [
-              {
-                "subject": "Examples.Core.MarkPriority",
-                "owners": [
-                  "Examples.Core.MarkPriority"
-                ],
-                "op": "VariantValueStep",
-                "edit": "true -> false",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 1,
-                "disqualifiedRows": 0,
-                "executedRows": 1,
-                "siteReached": true,
-                "inDenominator": true
-              }
-            ]
-          },
-          "lines": 1,
-          "outcomes": 0
         },
         {
           "target": "Examples.Core.ApplyDiscount",
@@ -221730,7 +221581,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.CompletionRatio",
-                  "line": 334,
+                  "line": 314,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 0
@@ -221748,7 +221599,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.CompletionRatio",
-                  "line": 334,
+                  "line": 314,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 1
@@ -221843,7 +221694,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.PageCount",
-                  "line": 345,
+                  "line": 325,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 0
@@ -221861,7 +221712,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.PageCount",
-                  "line": 345,
+                  "line": 325,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 1
@@ -222142,7 +221993,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.ShippingFee",
-                  "line": 377,
+                  "line": 357,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 0
@@ -222160,7 +222011,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.ShippingFee",
-                  "line": 377,
+                  "line": 357,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 1
@@ -222183,7 +222034,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.ShippingFee",
-                  "line": 377,
+                  "line": 357,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 2
@@ -222201,7 +222052,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.ShippingFee",
-                  "line": 377,
+                  "line": 357,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 3
@@ -222245,6 +222096,281 @@
           "outcomes": 4
         },
         {
+          "target": "Examples.Core.Order.AddItem",
+          "kind": "transition",
+          "declaration": "Examples.Core.Order",
+          "name": "AddItem",
+          "cc": 2,
+          "evidence": {
+            "cc": 2,
+            "coverage": {
+              "byExample": 3,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 5,
+              "byRow": 3,
+              "byDefect": 0,
+              "byAnalysis": 2,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Examples.Core.Order.AddItem",
+                  "line": 130,
+                  "column": 30,
+                  "kind": "Arrow",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Examples.Core.Order",
+                    "entry": "Order_lifecycle_transitions_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Examples.Core.Order",
+                    "entry": "Order_lifecycle_transitions_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Examples.Core.Order.AddItem",
+                  "line": 131,
+                  "column": 13,
+                  "kind": "Check",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Examples.Core.Order",
+                    "entry": "Order_lifecycle_transitions_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Examples.Core.Order.AddItem",
+                  "line": 131,
+                  "column": 13,
+                  "kind": "Check",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Examples.Core.Order",
+                    "entry": "Order_lifecycle_transitions_Case1",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Examples.Core.Order",
+                "owners": [
+                  "Examples.Core.Order.AddItem"
+                ],
+                "op": "CheckOperandDrop",
+                "edit": "Items.Length < 10 -> true",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 9,
+                "disqualifiedRows": 0,
+                "executedRows": 9,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Examples.Core.Order",
+                "owners": [
+                  "Examples.Core.Order.AddItem"
+                ],
+                "op": "RelationalSwap",
+                "edit": "< -> <=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 9,
+                "disqualifiedRows": 0,
+                "executedRows": 9,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Examples.Core.Order",
+                "owners": [
+                  "Examples.Core.Order.AddItem"
+                ],
+                "op": "ArithmeticSwap",
+                "edit": "+ -> -",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 9,
+                "disqualifiedRows": 0,
+                "executedRows": 9,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Examples.Core.Order",
+                "owners": [
+                  "Examples.Core.Order.AddItem"
+                ],
+                "op": "ArithmeticSwap",
+                "edit": "+ -> -",
+                "occurrence": 2,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 9,
+                "disqualifiedRows": 0,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false
+              },
+              {
+                "subject": "Examples.Core.Order",
+                "owners": [
+                  "Examples.Core.Order.AddItem"
+                ],
+                "op": "ArithmeticSwap",
+                "edit": "* -> /",
+                "occurrence": 1,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 9,
+                "disqualifiedRows": 0,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false
+              }
+            ]
+          },
+          "lines": 4,
+          "outcomes": 3
+        },
+        {
+          "target": "Examples.Core.Order.MarkPriority",
+          "kind": "transition",
+          "declaration": "Examples.Core.Order",
+          "name": "MarkPriority",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 1,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 1,
+              "byRow": 1,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Examples.Core.Order.MarkPriority",
+                  "line": 137,
+                  "column": 19,
+                  "kind": "Arrow",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Examples.Core.Order",
+                    "entry": "Order_lifecycle_transitions_Case3",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Examples.Core.Order",
+                "owners": [
+                  "Examples.Core.Order.MarkPriority"
+                ],
+                "op": "VariantValueStep",
+                "edit": "true -> false",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 9,
+                "disqualifiedRows": 0,
+                "executedRows": 9,
+                "siteReached": true,
+                "inDenominator": true
+              }
+            ]
+          },
+          "lines": 2,
+          "outcomes": 1
+        },
+        {
           "target": "Examples.Core.Order.Confirm",
           "kind": "transition",
           "declaration": "Examples.Core.Order",
@@ -222276,7 +222402,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.Order.Confirm",
-                  "line": 135,
+                  "line": 140,
                   "column": 14,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -222286,7 +222412,7 @@
                 "references": [
                   {
                     "target": "Examples.Core.Order",
-                    "entry": "Order_lifecycle_transitions_Case1",
+                    "entry": "Order_lifecycle_transitions_Case4",
                     "kind": "row"
                   }
                 ]
@@ -222329,7 +222455,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.Order.Pay",
-                  "line": 137,
+                  "line": 142,
                   "column": 25,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -222339,12 +222465,12 @@
                 "references": [
                   {
                     "target": "Examples.Core.Order",
-                    "entry": "Order_lifecycle_transitions_Case2",
+                    "entry": "Order_lifecycle_transitions_Case5",
                     "kind": "row"
                   },
                   {
                     "target": "Examples.Core.Order",
-                    "entry": "Order_lifecycle_transitions_Case3",
+                    "entry": "Order_lifecycle_transitions_Case6",
                     "kind": "row"
                   }
                 ]
@@ -222352,7 +222478,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.Order.Pay",
-                  "line": 138,
+                  "line": 143,
                   "column": 13,
                   "kind": "Check",
                   "ordinal": 0
@@ -222362,7 +222488,7 @@
                 "references": [
                   {
                     "target": "Examples.Core.Order",
-                    "entry": "Order_lifecycle_transitions_Case3",
+                    "entry": "Order_lifecycle_transitions_Case6",
                     "kind": "row"
                   }
                 ]
@@ -222370,7 +222496,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.Order.Pay",
-                  "line": 138,
+                  "line": 143,
                   "column": 13,
                   "kind": "Check",
                   "ordinal": 1
@@ -222380,7 +222506,7 @@
                 "references": [
                   {
                     "target": "Examples.Core.Order",
-                    "entry": "Order_lifecycle_transitions_Case2",
+                    "entry": "Order_lifecycle_transitions_Case5",
                     "kind": "row"
                   }
                 ]
@@ -222402,9 +222528,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 6,
-                "disqualifiedRows": 3,
-                "executedRows": 6,
+                "oracleRows": 9,
+                "disqualifiedRows": 0,
+                "executedRows": 9,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -222423,9 +222549,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 6,
-                "disqualifiedRows": 3,
-                "executedRows": 6,
+                "oracleRows": 9,
+                "disqualifiedRows": 0,
+                "executedRows": 9,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -222444,9 +222570,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 6,
-                "disqualifiedRows": 3,
-                "executedRows": 6,
+                "oracleRows": 9,
+                "disqualifiedRows": 0,
+                "executedRows": 9,
                 "siteReached": true,
                 "inDenominator": true
               }
@@ -222487,7 +222613,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.Order.Ship",
-                  "line": 142,
+                  "line": 147,
                   "column": 11,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -222497,7 +222623,7 @@
                 "references": [
                   {
                     "target": "Examples.Core.Order",
-                    "entry": "Order_lifecycle_transitions_Case4",
+                    "entry": "Order_lifecycle_transitions_Case7",
                     "kind": "row"
                   }
                 ]
@@ -222519,9 +222645,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 6,
-                "disqualifiedRows": 3,
-                "executedRows": 6,
+                "oracleRows": 9,
+                "disqualifiedRows": 0,
+                "executedRows": 9,
                 "siteReached": true,
                 "inDenominator": true
               }
@@ -222562,7 +222688,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.Order.Cancel",
-                  "line": 145,
+                  "line": 150,
                   "column": 29,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -222572,7 +222698,7 @@
                 "references": [
                   {
                     "target": "Examples.Core.Order",
-                    "entry": "Order_lifecycle_transitions_Case6",
+                    "entry": "Order_lifecycle_transitions_Case9",
                     "kind": "row"
                   }
                 ]
@@ -222615,7 +222741,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.DeletionStatus.MarkForReview",
-                  "line": 224,
+                  "line": 241,
                   "column": 20,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -222668,7 +222794,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.DeletionStatus.Succeed",
-                  "line": 225,
+                  "line": 242,
                   "column": 14,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -222721,7 +222847,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.DeletionStatus.Fail",
-                  "line": 227,
+                  "line": 244,
                   "column": 53,
                   "kind": "Guard",
                   "ordinal": 0
@@ -222744,7 +222870,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.DeletionStatus.Fail",
-                  "line": 227,
+                  "line": 244,
                   "column": 53,
                   "kind": "Guard",
                   "ordinal": 1
@@ -222767,7 +222893,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.DeletionStatus.Fail",
-                  "line": 227,
+                  "line": 244,
                   "column": 53,
                   "kind": "Guard",
                   "ordinal": 2
@@ -222785,7 +222911,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.DeletionStatus.Fail",
-                  "line": 227,
+                  "line": 244,
                   "column": 53,
                   "kind": "Guard",
                   "ordinal": 3
@@ -222803,7 +222929,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.DeletionStatus.Fail",
-                  "line": 227,
+                  "line": 244,
                   "column": 7,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -222831,7 +222957,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.DeletionStatus.Fail",
-                  "line": 228,
+                  "line": 245,
                   "column": 7,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -223074,7 +223200,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.DeletionStatus.Retry",
-                  "line": 231,
+                  "line": 248,
                   "column": 40,
                   "kind": "Guard",
                   "ordinal": 0
@@ -223092,7 +223218,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.DeletionStatus.Retry",
-                  "line": 231,
+                  "line": 248,
                   "column": 40,
                   "kind": "Guard",
                   "ordinal": 1
@@ -223115,7 +223241,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.DeletionStatus.Retry",
-                  "line": 231,
+                  "line": 248,
                   "column": 7,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -223138,7 +223264,7 @@
               {
                 "id": {
                   "owner": "Examples.Core.DeletionStatus.Retry",
-                  "line": 232,
+                  "line": 249,
                   "column": 7,
                   "kind": "Otherwise",
                   "ordinal": 0
@@ -223484,12 +223610,13 @@
                     "taken": [
                       {
                         "owner": "Examples.Core.DeletionStatus.MarkForReview",
-                        "line": 224,
+                        "line": 241,
                         "column": 20,
                         "kind": "Arrow",
                         "ordinal": 0
                       }
-                    ]
+                    ],
+                    "startKind": "initial"
                   },
                   {
                     "inputs": [
@@ -223526,12 +223653,13 @@
                     "taken": [
                       {
                         "owner": "Examples.Core.DeletionStatus.Succeed",
-                        "line": 225,
+                        "line": 242,
                         "column": 14,
                         "kind": "Arrow",
                         "ordinal": 0
                       }
-                    ]
+                    ],
+                    "startKind": "assumed"
                   },
                   {
                     "inputs": [
@@ -223568,7 +223696,8 @@
                       "command": "Succeed",
                       "state": "NotAttempted"
                     },
-                    "taken": []
+                    "taken": [],
+                    "startKind": "initial"
                   }
                 ]
               },
@@ -223613,19 +223742,20 @@
                     "taken": [
                       {
                         "owner": "Examples.Core.DeletionStatus.Fail",
-                        "line": 227,
+                        "line": 244,
                         "column": 7,
                         "kind": "Arrow",
                         "ordinal": 0
                       },
                       {
                         "owner": "Examples.Core.DeletionStatus.Fail",
-                        "line": 227,
+                        "line": 244,
                         "column": 53,
                         "kind": "Guard",
                         "ordinal": 1
                       }
-                    ]
+                    ],
+                    "startKind": "assumed"
                   },
                   {
                     "inputs": [
@@ -223662,26 +223792,27 @@
                     "taken": [
                       {
                         "owner": "Examples.Core.DeletionStatus.Fail",
-                        "line": 227,
+                        "line": 244,
                         "column": 7,
                         "kind": "Arrow",
                         "ordinal": 0
                       },
                       {
                         "owner": "Examples.Core.DeletionStatus.Fail",
-                        "line": 227,
+                        "line": 244,
                         "column": 53,
                         "kind": "Guard",
                         "ordinal": 0
                       },
                       {
                         "owner": "Examples.Core.DeletionStatus.Fail",
-                        "line": 227,
+                        "line": 244,
                         "column": 53,
                         "kind": "Guard",
                         "ordinal": 3
                       }
-                    ]
+                    ],
+                    "startKind": "assumed"
                   },
                   {
                     "inputs": [
@@ -223718,26 +223849,27 @@
                     "taken": [
                       {
                         "owner": "Examples.Core.DeletionStatus.Fail",
-                        "line": 227,
+                        "line": 244,
                         "column": 53,
                         "kind": "Guard",
                         "ordinal": 0
                       },
                       {
                         "owner": "Examples.Core.DeletionStatus.Fail",
-                        "line": 227,
+                        "line": 244,
                         "column": 53,
                         "kind": "Guard",
                         "ordinal": 2
                       },
                       {
                         "owner": "Examples.Core.DeletionStatus.Fail",
-                        "line": 228,
+                        "line": 245,
                         "column": 7,
                         "kind": "Arrow",
                         "ordinal": 0
                       }
-                    ]
+                    ],
+                    "startKind": "assumed"
                   },
                   {
                     "inputs": [
@@ -223774,7 +223906,8 @@
                       "command": "Fail",
                       "state": "Deleted"
                     },
-                    "taken": []
+                    "taken": [],
+                    "startKind": "assumed"
                   }
                 ]
               },
@@ -223819,19 +223952,20 @@
                     "taken": [
                       {
                         "owner": "Examples.Core.DeletionStatus.Retry",
-                        "line": 231,
+                        "line": 248,
                         "column": 7,
                         "kind": "Arrow",
                         "ordinal": 0
                       },
                       {
                         "owner": "Examples.Core.DeletionStatus.Retry",
-                        "line": 231,
+                        "line": 248,
                         "column": 40,
                         "kind": "Guard",
                         "ordinal": 1
                       }
-                    ]
+                    ],
+                    "startKind": "assumed"
                   },
                   {
                     "inputs": [
@@ -223863,19 +223997,20 @@
                     "taken": [
                       {
                         "owner": "Examples.Core.DeletionStatus.Retry",
-                        "line": 231,
+                        "line": 248,
                         "column": 40,
                         "kind": "Guard",
                         "ordinal": 0
                       },
                       {
                         "owner": "Examples.Core.DeletionStatus.Retry",
-                        "line": 232,
+                        "line": 249,
                         "column": 7,
                         "kind": "Otherwise",
                         "ordinal": 0
                       }
-                    ]
+                    ],
+                    "startKind": "assumed"
                   },
                   {
                     "inputs": [
@@ -223912,7 +224047,8 @@
                       "command": "Retry",
                       "state": "DeletionCandidate"
                     },
-                    "taken": []
+                    "taken": [],
+                    "startKind": "assumed"
                   }
                 ]
               }
@@ -224223,6 +224359,26 @@
                 "allowed": false
               }
             ]
+          },
+          "lifecycle": {
+            "creationMode": "init-state",
+            "initState": "NotAttempted",
+            "creationInputs": [
+              "`DeletionStatus.NotAttempted` (declared `init` state)",
+              "`DeletionStatus.Parse(...)`, `Input<DeletionStatus>`, and ordinary JSON accept `NotAttempted` only and reject non-initial cases with `InvalidInitialState`"
+            ],
+            "restorationInputs": [
+              "`DomainRestorer.Restore<DeletionStatus>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
+              "Requires a complete saved state; accepts any declared case passing current checks (including unreachable cases and unions without `init`)"
+            ],
+            "hostChoicePoint": "Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.",
+            "reachableStates": [
+              "NotAttempted",
+              "DeletionCandidate",
+              "Deleted",
+              "Failed",
+              "NeedsManualDeletion"
+            ]
           }
         }
       ],
@@ -224282,14 +224438,7 @@
                   "type": "Money"
                 }
               ]
-            }
-          ]
-        },
-        {
-          "name": "ItemLimitError",
-          "visibility": "public",
-          "docs": "Rejections produced by item-level operations. Kept separate from\nOrderError so each function declares exactly the rejections it can\nproduce — whole-module verification checks this (rejection completeness).",
-          "variants": [
+            },
             {
               "name": "TooManyItems",
               "fields": [
@@ -224681,6 +224830,9 @@
             }
           ],
           "transitionGraph": {
+            "startStates": [
+              "Draft"
+            ],
             "finalStates": [
               "Shipped",
               "Cancelled"
@@ -224689,6 +224841,31 @@
               "Moment"
             ],
             "transitions": [
+              {
+                "from": "Draft",
+                "to": "Draft",
+                "unchanged": true,
+                "name": "AddItem",
+                "checks": [
+                  {
+                    "anchor": "#/entities/Order/transitions/AddItem/Draft-Draft/check/0",
+                    "condition": "Items.Length < 10",
+                    "rejects": "OrderError.TooManyItems { Current: Items.Length + 1, Max: 10 }"
+                  }
+                ]
+              },
+              {
+                "from": "Draft",
+                "to": "Draft",
+                "unchanged": true,
+                "name": "MarkPriority"
+              },
+              {
+                "from": "Confirmed",
+                "to": "Confirmed",
+                "unchanged": true,
+                "name": "MarkPriority"
+              },
               {
                 "from": "Draft",
                 "to": "Confirmed",
@@ -224758,6 +224935,178 @@
                       {
                         "value": {
                           "kind": "shown",
+                          "text": "AddItem(Order.Draft, LineItem.Standard)",
+                          "type": "Order"
+                        }
+                      }
+                    ],
+                    "inputTypes": [
+                      "Order"
+                    ],
+                    "expected": {
+                      "kind": "matches",
+                      "items": [
+                        {
+                          "kind": "field",
+                          "path": "Items.Length",
+                          "value": {
+                            "kind": "shown",
+                            "text": "2",
+                            "type": "Integer"
+                          }
+                        },
+                        {
+                          "kind": "predicate",
+                          "condition": {
+                            "kind": "shown",
+                            "text": "Total > 30.00",
+                            "type": "Boolean"
+                          }
+                        },
+                        {
+                          "kind": "predicate",
+                          "condition": {
+                            "kind": "shown",
+                            "text": "Items.contains(LineItem.Standard)",
+                            "type": "Boolean"
+                          }
+                        }
+                      ]
+                    },
+                    "inferred": [
+                      {
+                        "value": "AddItem(Order.Draft, LineItem.Standard)",
+                        "type": "Order"
+                      }
+                    ],
+                    "taken": [
+                      {
+                        "owner": "Examples.Core.Order.AddItem",
+                        "line": 130,
+                        "column": 30,
+                        "kind": "Arrow",
+                        "ordinal": 0
+                      },
+                      {
+                        "owner": "Examples.Core.Order.AddItem",
+                        "line": 131,
+                        "column": 13,
+                        "kind": "Check",
+                        "ordinal": 1
+                      },
+                      {
+                        "owner": "check:Examples.Shared.Money",
+                        "line": 9,
+                        "column": 9,
+                        "kind": "Check",
+                        "ordinal": 1
+                      }
+                    ],
+                    "startKind": "initial"
+                  },
+                  {
+                    "inputs": [
+                      {
+                        "value": {
+                          "kind": "shown",
+                          "text": "AddItem(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard)",
+                          "type": "Order"
+                        }
+                      }
+                    ],
+                    "inputTypes": [
+                      "Order"
+                    ],
+                    "expected": {
+                      "kind": "rejects",
+                      "value": {
+                        "kind": "shown",
+                        "text": "OrderError.TooManyItems { Current: 11, Max: 10 }",
+                        "type": "OrderError"
+                      }
+                    },
+                    "inferred": [
+                      {
+                        "value": "AddItem(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard)",
+                        "type": "Order"
+                      }
+                    ],
+                    "taken": [
+                      {
+                        "owner": "Examples.Core.Order.AddItem",
+                        "line": 130,
+                        "column": 30,
+                        "kind": "Arrow",
+                        "ordinal": 0
+                      },
+                      {
+                        "owner": "Examples.Core.Order.AddItem",
+                        "line": 131,
+                        "column": 13,
+                        "kind": "Check",
+                        "ordinal": 0
+                      }
+                    ],
+                    "startKind": "initial"
+                  },
+                  {
+                    "inputs": [
+                      {
+                        "value": {
+                          "kind": "shown",
+                          "text": "MarkPriority(Order.Draft)",
+                          "type": "Order"
+                        }
+                      }
+                    ],
+                    "inputTypes": [
+                      "Order"
+                    ],
+                    "expected": {
+                      "kind": "matches",
+                      "items": [
+                        {
+                          "kind": "field",
+                          "path": "Flags.Priority",
+                          "value": {
+                            "kind": "shown",
+                            "text": "true",
+                            "type": "Boolean"
+                          }
+                        },
+                        {
+                          "kind": "field",
+                          "path": "Flags.GiftWrap",
+                          "value": {
+                            "kind": "shown",
+                            "text": "false",
+                            "type": "Boolean"
+                          }
+                        }
+                      ]
+                    },
+                    "inferred": [
+                      {
+                        "value": "MarkPriority(Order.Draft)",
+                        "type": "Order"
+                      }
+                    ],
+                    "taken": [
+                      {
+                        "owner": "Examples.Core.Order.MarkPriority",
+                        "line": 137,
+                        "column": 19,
+                        "kind": "Arrow",
+                        "ordinal": 0
+                      }
+                    ],
+                    "startKind": "initial"
+                  },
+                  {
+                    "inputs": [
+                      {
+                        "value": {
+                          "kind": "shown",
                           "text": "Confirm(Order.Draft)",
                           "type": "Order"
                         }
@@ -224789,12 +225138,13 @@
                     "taken": [
                       {
                         "owner": "Examples.Core.Order.Confirm",
-                        "line": 135,
+                        "line": 140,
                         "column": 14,
                         "kind": "Arrow",
                         "ordinal": 0
                       }
-                    ]
+                    ],
+                    "startKind": "initial"
                   },
                   {
                     "inputs": [
@@ -224832,19 +225182,20 @@
                     "taken": [
                       {
                         "owner": "Examples.Core.Order.Pay",
-                        "line": 137,
+                        "line": 142,
                         "column": 25,
                         "kind": "Arrow",
                         "ordinal": 0
                       },
                       {
                         "owner": "Examples.Core.Order.Pay",
-                        "line": 138,
+                        "line": 143,
                         "column": 13,
                         "kind": "Check",
                         "ordinal": 1
                       }
-                    ]
+                    ],
+                    "startKind": "assumed"
                   },
                   {
                     "inputs": [
@@ -224876,19 +225227,20 @@
                     "taken": [
                       {
                         "owner": "Examples.Core.Order.Pay",
-                        "line": 137,
+                        "line": 142,
                         "column": 25,
                         "kind": "Arrow",
                         "ordinal": 0
                       },
                       {
                         "owner": "Examples.Core.Order.Pay",
-                        "line": 138,
+                        "line": 143,
                         "column": 13,
                         "kind": "Check",
                         "ordinal": 0
                       }
-                    ]
+                    ],
+                    "startKind": "assumed"
                   },
                   {
                     "inputs": [
@@ -224926,12 +225278,13 @@
                     "taken": [
                       {
                         "owner": "Examples.Core.Order.Ship",
-                        "line": 142,
+                        "line": 147,
                         "column": 11,
                         "kind": "Arrow",
                         "ordinal": 0
                       }
-                    ]
+                    ],
+                    "startKind": "assumed"
                   },
                   {
                     "inputs": [
@@ -224968,7 +225321,8 @@
                       "command": "Ship",
                       "record": "Order.Draft"
                     },
-                    "taken": []
+                    "taken": [],
+                    "startKind": "initial"
                   },
                   {
                     "inputs": [
@@ -225006,12 +225360,13 @@
                     "taken": [
                       {
                         "owner": "Examples.Core.Order.Cancel",
-                        "line": 145,
+                        "line": 150,
                         "column": 29,
                         "kind": "Arrow",
                         "ordinal": 0
                       }
-                    ]
+                    ],
+                    "startKind": "initial"
                   }
                 ]
               }
@@ -225022,10 +225377,13 @@
               "Paid",
               "Shipped",
               "Cancelled"
-            ]
+            ],
+            "initState": "Draft"
           },
           "transitionCoverage": {
             "commands": [
+              "AddItem",
+              "MarkPriority",
               "Confirm",
               "Pay",
               "Ship",
@@ -225041,6 +225399,56 @@
             "cells": [
               {
                 "state": "Draft",
+                "command": "AddItem",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Draft",
+                    "requiresEvidence": true,
+                    "references": [
+                      {
+                        "target": "Examples.Core.Order",
+                        "entry": "Order_lifecycle_transitions_Case1",
+                        "kind": "row"
+                      },
+                      {
+                        "target": "Examples.Core.Order",
+                        "entry": "Order_lifecycle_transitions_Case2",
+                        "kind": "row"
+                      }
+                    ],
+                    "unchanged": true,
+                    "checks": [
+                      {
+                        "anchor": "#/entities/Order/transitions/AddItem/Draft-Draft/check/0",
+                        "condition": "Items.Length < 10",
+                        "rejects": "OrderError.TooManyItems { Current: Items.Length + 1, Max: 10 }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "state": "Draft",
+                "command": "MarkPriority",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Draft",
+                    "requiresEvidence": true,
+                    "references": [
+                      {
+                        "target": "Examples.Core.Order",
+                        "entry": "Order_lifecycle_transitions_Case3",
+                        "kind": "row"
+                      }
+                    ],
+                    "unchanged": true
+                  }
+                ]
+              },
+              {
+                "state": "Draft",
                 "command": "Confirm",
                 "allowed": true,
                 "arrows": [
@@ -225050,7 +225458,7 @@
                     "references": [
                       {
                         "target": "Examples.Core.Order",
-                        "entry": "Order_lifecycle_transitions_Case1",
+                        "entry": "Order_lifecycle_transitions_Case4",
                         "kind": "row"
                       }
                     ]
@@ -225078,10 +225486,28 @@
                     "references": [
                       {
                         "target": "Examples.Core.Order",
-                        "entry": "Order_lifecycle_transitions_Case6",
+                        "entry": "Order_lifecycle_transitions_Case9",
                         "kind": "row"
                       }
                     ]
+                  }
+                ]
+              },
+              {
+                "state": "Confirmed",
+                "command": "AddItem",
+                "allowed": false
+              },
+              {
+                "state": "Confirmed",
+                "command": "MarkPriority",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Confirmed",
+                    "requiresEvidence": true,
+                    "references": [],
+                    "unchanged": true
                   }
                 ]
               },
@@ -225101,12 +225527,12 @@
                     "references": [
                       {
                         "target": "Examples.Core.Order",
-                        "entry": "Order_lifecycle_transitions_Case2",
+                        "entry": "Order_lifecycle_transitions_Case5",
                         "kind": "row"
                       },
                       {
                         "target": "Examples.Core.Order",
-                        "entry": "Order_lifecycle_transitions_Case3",
+                        "entry": "Order_lifecycle_transitions_Case6",
                         "kind": "row"
                       }
                     ],
@@ -225134,15 +225560,19 @@
                   {
                     "to": "Cancelled",
                     "requiresEvidence": true,
-                    "references": [
-                      {
-                        "target": "Examples.Core.Order",
-                        "entry": "Order_lifecycle_transitions_Case6",
-                        "kind": "row"
-                      }
-                    ]
+                    "references": []
                   }
                 ]
+              },
+              {
+                "state": "Paid",
+                "command": "AddItem",
+                "allowed": false
+              },
+              {
+                "state": "Paid",
+                "command": "MarkPriority",
+                "allowed": false
               },
               {
                 "state": "Paid",
@@ -225165,7 +225595,7 @@
                     "references": [
                       {
                         "target": "Examples.Core.Order",
-                        "entry": "Order_lifecycle_transitions_Case4",
+                        "entry": "Order_lifecycle_transitions_Case7",
                         "kind": "row"
                       }
                     ]
@@ -225180,18 +225610,22 @@
                   {
                     "to": "Cancelled",
                     "requiresEvidence": true,
-                    "references": [
-                      {
-                        "target": "Examples.Core.Order",
-                        "entry": "Order_lifecycle_transitions_Case6",
-                        "kind": "row"
-                      }
-                    ]
+                    "references": []
                   }
                 ]
               },
               {
                 "state": "Shipped",
+                "command": "AddItem",
+                "allowed": false
+              },
+              {
+                "state": "Shipped",
+                "command": "MarkPriority",
+                "allowed": false
+              },
+              {
+                "state": "Shipped",
                 "command": "Confirm",
                 "allowed": false
               },
@@ -225212,6 +225646,16 @@
               },
               {
                 "state": "Cancelled",
+                "command": "AddItem",
+                "allowed": false
+              },
+              {
+                "state": "Cancelled",
+                "command": "MarkPriority",
+                "allowed": false
+              },
+              {
+                "state": "Cancelled",
                 "command": "Confirm",
                 "allowed": false
               },
@@ -225229,6 +225673,249 @@
                 "state": "Cancelled",
                 "command": "Cancel",
                 "allowed": false
+              }
+            ]
+          },
+          "lifecycle": {
+            "creationMode": "init-state",
+            "initState": "Draft",
+            "creationInputs": [
+              "`Order.Create(...)` (supplies `Status = Draft`)",
+              "`Order.Parse(...)`, `Input<Order>`, and ordinary JSON accept omitted or explicit `Status: Draft` and reject other states or `null`"
+            ],
+            "restorationInputs": [
+              "`DomainRestorer.Restore<Order>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
+              "Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)"
+            ],
+            "hostChoicePoint": "Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.",
+            "reachableStates": [
+              "Draft",
+              "Confirmed",
+              "Paid",
+              "Shipped",
+              "Cancelled"
+            ],
+            "fieldEffects": [
+              {
+                "action": "AddItem",
+                "fromStates": [
+                  "Draft"
+                ],
+                "preservesStatus": true,
+                "fields": [
+                  {
+                    "field": "Id",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "CustomerEmail",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Items",
+                    "effect": "changed"
+                  },
+                  {
+                    "field": "Total",
+                    "effect": "changed"
+                  },
+                  {
+                    "field": "Flags",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Audit",
+                    "effect": "preserved"
+                  }
+                ]
+              },
+              {
+                "action": "MarkPriority",
+                "fromStates": [
+                  "Draft",
+                  "Confirmed"
+                ],
+                "preservesStatus": true,
+                "fields": [
+                  {
+                    "field": "Id",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "CustomerEmail",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Items",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Total",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Flags",
+                    "effect": "changed"
+                  },
+                  {
+                    "field": "Audit",
+                    "effect": "preserved"
+                  }
+                ]
+              },
+              {
+                "action": "Confirm",
+                "fromStates": [
+                  "Draft"
+                ],
+                "fields": [
+                  {
+                    "field": "Id",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "CustomerEmail",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "changed"
+                  },
+                  {
+                    "field": "Items",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Total",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Flags",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Audit",
+                    "effect": "preserved"
+                  }
+                ]
+              },
+              {
+                "action": "Pay",
+                "fromStates": [
+                  "Confirmed"
+                ],
+                "fields": [
+                  {
+                    "field": "Id",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "CustomerEmail",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "changed"
+                  },
+                  {
+                    "field": "Items",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Total",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Flags",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Audit",
+                    "effect": "changed"
+                  }
+                ]
+              },
+              {
+                "action": "Ship",
+                "fromStates": [
+                  "Paid"
+                ],
+                "fields": [
+                  {
+                    "field": "Id",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "CustomerEmail",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "changed"
+                  },
+                  {
+                    "field": "Items",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Total",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Flags",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Audit",
+                    "effect": "changed"
+                  }
+                ]
+              },
+              {
+                "action": "Cancel",
+                "fromStates": [
+                  "Draft",
+                  "Confirmed",
+                  "Paid"
+                ],
+                "fields": [
+                  {
+                    "field": "Id",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "CustomerEmail",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "changed"
+                  },
+                  {
+                    "field": "Items",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Total",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Flags",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Audit",
+                    "effect": "changed"
+                  }
+                ]
               }
             ]
           }
@@ -225272,7 +225959,7 @@
                 },
                 "outcome": {
                   "owner": "Examples.Core.ChannelLabel",
-                  "line": 72,
+                  "line": 66,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -225289,7 +225976,7 @@
                 },
                 "outcome": {
                   "owner": "Examples.Core.ChannelLabel",
-                  "line": 72,
+                  "line": 66,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -225306,7 +225993,7 @@
                 },
                 "outcome": {
                   "owner": "Examples.Core.ChannelLabel",
-                  "line": 72,
+                  "line": 66,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -225346,7 +226033,7 @@
                   "taken": [
                     {
                       "owner": "Examples.Core.ChannelLabel",
-                      "line": 72,
+                      "line": 66,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -225378,7 +226065,7 @@
                   "taken": [
                     {
                       "owner": "Examples.Core.ChannelLabel",
-                      "line": 72,
+                      "line": 66,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -225410,254 +226097,12 @@
                   "taken": [
                     {
                       "owner": "Examples.Core.ChannelLabel",
-                      "line": 72,
+                      "line": 66,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
                     }
                   ]
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "AddItem",
-          "kind": "pure",
-          "visibility": "public",
-          "returns": "Order",
-          "obligations": {
-            "summary": "Rejections 1/1",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
-            "rejections": [
-              "TooManyItems"
-            ],
-            "missing": []
-          },
-          "params": [
-            {
-              "name": "order",
-              "type": "Order"
-            },
-            {
-              "name": "item",
-              "type": "LineItem"
-            }
-          ],
-          "rejects": "ItemLimitError",
-          "rejectsChannels": [
-            "ItemLimitError"
-          ],
-          "checks": [
-            {
-              "anchor": "#/functions/AddItem/check/0",
-              "condition": "order.Items.Length < 10",
-              "rejects": "ItemLimitError.TooManyItems { Current: order.Items.Length + 1, Max: 10 }"
-            }
-          ],
-          "rule": {
-            "kind": "source",
-            "body": {
-              "kind": "shown",
-              "text": "{\n    let lineTotal = item.UnitPrice * item.Quantity;\n    return order with {\n        Items: order.Items.add(item),\n        Total: order.Total + lineTotal,\n    };\n}"
-            }
-          },
-          "verifications": [
-            {
-              "name": "Add Item",
-              "result": {
-                "kind": "verified"
-              },
-              "assertions": [
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "Order.Draft",
-                        "type": "Order"
-                      }
-                    },
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "LineItem.Standard",
-                        "type": "LineItem"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "Order",
-                    "LineItem"
-                  ],
-                  "expected": {
-                    "kind": "matches",
-                    "items": [
-                      {
-                        "kind": "field",
-                        "path": "Items.Length",
-                        "value": {
-                          "kind": "shown",
-                          "text": "2",
-                          "type": "Integer"
-                        }
-                      },
-                      {
-                        "kind": "predicate",
-                        "condition": {
-                          "kind": "shown",
-                          "text": "Total > 30.00",
-                          "type": "Boolean"
-                        }
-                      },
-                      {
-                        "kind": "predicate",
-                        "condition": {
-                          "kind": "shown",
-                          "text": "Items.contains(LineItem.Standard)",
-                          "type": "Boolean"
-                        }
-                      }
-                    ]
-                  },
-                  "taken": [
-                    {
-                      "owner": "Examples.Core.AddItem",
-                      "line": 268,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "check:Examples.Shared.Money",
-                      "line": 9,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "name": "Item limit rejects",
-              "result": {
-                "kind": "verified"
-              },
-              "assertions": [
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }",
-                        "type": "Order"
-                      }
-                    },
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "LineItem.Standard",
-                        "type": "LineItem"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "Order",
-                    "LineItem"
-                  ],
-                  "expected": {
-                    "kind": "rejects",
-                    "value": {
-                      "kind": "shown",
-                      "text": "ItemLimitError.TooManyItems { Current: 11, Max: 10 }",
-                      "type": "ItemLimitError"
-                    }
-                  },
-                  "taken": [
-                    {
-                      "owner": "Examples.Core.AddItem",
-                      "line": 268,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 0
-                    }
-                  ]
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "MarkPriority",
-          "kind": "pure",
-          "visibility": "public",
-          "returns": "Order",
-          "obligations": {
-            "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
-            "rejections": [],
-            "missing": []
-          },
-          "params": [
-            {
-              "name": "order",
-              "type": "Order"
-            }
-          ],
-          "rule": {
-            "kind": "formula",
-            "text": {
-              "kind": "shown",
-              "text": "order with {\n    Flags.Priority: true,\n}"
-            }
-          },
-          "verifications": [
-            {
-              "name": "Mark Priority via Deep Path",
-              "result": {
-                "kind": "verified"
-              },
-              "assertions": [
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "Order.Draft",
-                        "type": "Order"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "Order"
-                  ],
-                  "expected": {
-                    "kind": "matches",
-                    "items": [
-                      {
-                        "kind": "field",
-                        "path": "Flags.Priority",
-                        "value": {
-                          "kind": "shown",
-                          "text": "true",
-                          "type": "Boolean"
-                        }
-                      },
-                      {
-                        "kind": "field",
-                        "path": "Flags.GiftWrap",
-                        "value": {
-                          "kind": "shown",
-                          "text": "false",
-                          "type": "Boolean"
-                        }
-                      }
-                    ]
-                  },
-                  "taken": []
                 }
               ]
             }
@@ -225947,7 +226392,7 @@
                   "taken": [
                     {
                       "owner": "Examples.Core.CompletionRatio",
-                      "line": 334,
+                      "line": 314,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -225986,7 +226431,7 @@
                   "taken": [
                     {
                       "owner": "Examples.Core.CompletionRatio",
-                      "line": 334,
+                      "line": 314,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -226079,7 +226524,7 @@
                   "taken": [
                     {
                       "owner": "Examples.Core.PageCount",
-                      "line": 345,
+                      "line": 325,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -226119,7 +226564,7 @@
                   "taken": [
                     {
                       "owner": "Examples.Core.PageCount",
-                      "line": 345,
+                      "line": 325,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -226158,7 +226603,7 @@
                   "taken": [
                     {
                       "owner": "Examples.Core.PageCount",
-                      "line": 345,
+                      "line": 325,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -226341,7 +226786,7 @@
                 },
                 "outcome": {
                   "owner": "Examples.Core.ShippingFee",
-                  "line": 377,
+                  "line": 357,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 0
@@ -226364,7 +226809,7 @@
                 },
                 "outcome": {
                   "owner": "Examples.Core.ShippingFee",
-                  "line": 377,
+                  "line": 357,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 1
@@ -226387,7 +226832,7 @@
                 },
                 "outcome": {
                   "owner": "Examples.Core.ShippingFee",
-                  "line": 377,
+                  "line": 357,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 2
@@ -226410,7 +226855,7 @@
                 },
                 "outcome": {
                   "owner": "Examples.Core.ShippingFee",
-                  "line": 377,
+                  "line": 357,
                   "column": 10,
                   "kind": "Table",
                   "ordinal": 3
@@ -226458,7 +226903,7 @@
                   "taken": [
                     {
                       "owner": "Examples.Core.ShippingFee",
-                      "line": 377,
+                      "line": 357,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 0
@@ -226505,7 +226950,7 @@
                   "taken": [
                     {
                       "owner": "Examples.Core.ShippingFee",
-                      "line": 377,
+                      "line": 357,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 1
@@ -226552,7 +226997,7 @@
                   "taken": [
                     {
                       "owner": "Examples.Core.ShippingFee",
-                      "line": 377,
+                      "line": 357,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 1
@@ -226599,7 +227044,7 @@
                   "taken": [
                     {
                       "owner": "Examples.Core.ShippingFee",
-                      "line": 377,
+                      "line": 357,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 2
@@ -226646,7 +227091,7 @@
                   "taken": [
                     {
                       "owner": "Examples.Core.ShippingFee",
-                      "line": 377,
+                      "line": 357,
                       "column": 10,
                       "kind": "Table",
                       "ordinal": 3
@@ -226828,27 +227273,6 @@
           "target": {
             "module": "Examples.Core",
             "kind": "error",
-            "name": "ItemLimitError",
-            "anchor": "/declarations/error/4974656d4c696d69744572726f72"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [],
-          "types": [
-            {
-              "text": "Integer",
-              "parts": [
-                {
-                  "text": "Integer"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "target": {
-            "module": "Examples.Core",
-            "kind": "error",
             "name": "MathError",
             "anchor": "/declarations/error/4d6174684572726f72"
           },
@@ -226869,6 +227293,14 @@
           "calledBy": [],
           "types": [
             {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            },
+            {
               "text": "Money",
               "parts": [
                 {
@@ -226887,61 +227319,6 @@
               "parts": [
                 {
                   "text": "String"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "target": {
-            "module": "Examples.Core",
-            "kind": "function",
-            "name": "AddItem",
-            "anchor": "/declarations/function/4164644974656d"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [],
-          "types": [
-            {
-              "text": "ItemLimitError",
-              "parts": [
-                {
-                  "text": "ItemLimitError",
-                  "target": {
-                    "module": "Examples.Core",
-                    "kind": "error",
-                    "name": "ItemLimitError",
-                    "anchor": "/declarations/error/4974656d4c696d69744572726f72"
-                  }
-                }
-              ]
-            },
-            {
-              "text": "LineItem",
-              "parts": [
-                {
-                  "text": "LineItem",
-                  "target": {
-                    "module": "Examples.Core",
-                    "kind": "shape",
-                    "name": "LineItem",
-                    "anchor": "/declarations/shape/4c696e654974656d"
-                  }
-                }
-              ]
-            },
-            {
-              "text": "Order",
-              "parts": [
-                {
-                  "text": "Order",
-                  "target": {
-                    "module": "Examples.Core",
-                    "kind": "entity",
-                    "name": "Order",
-                    "anchor": "/declarations/entity/4f72646572"
-                  }
                 }
               ]
             }
@@ -227098,33 +227475,6 @@
               "parts": [
                 {
                   "text": "Rational"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "target": {
-            "module": "Examples.Core",
-            "kind": "function",
-            "name": "MarkPriority",
-            "anchor": "/declarations/function/4d61726b5072696f72697479"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [],
-          "types": [
-            {
-              "text": "Order",
-              "parts": [
-                {
-                  "text": "Order",
-                  "target": {
-                    "module": "Examples.Core",
-                    "kind": "entity",
-                    "name": "Order",
-                    "anchor": "/declarations/entity/4f72646572"
-                  }
                 }
               ]
             }
@@ -231329,7 +231679,93 @@
                         "kind": "Check",
                         "ordinal": 1
                       }
-                    ]
+                    ],
+                    "startKind": "demonstrated"
+                  }
+                ]
+              }
+            ]
+          },
+          "lifecycle": {
+            "creationMode": "seed",
+            "creationInputs": [
+              "`CustomerDashboardTransitions.Initial` (complete declared `init` seed; direct `Parse` / JSON creation returns `CreationNotAllowed`)"
+            ],
+            "restorationInputs": [
+              "`DomainRestorer.Restore<CustomerDashboard>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
+              "Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)"
+            ],
+            "hostChoicePoint": "Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.",
+            "fieldEffects": [
+              {
+                "action": "OrderSubmitted",
+                "fromStates": [
+                  "_"
+                ],
+                "fields": [
+                  {
+                    "field": "CustomerId",
+                    "effect": "changed"
+                  },
+                  {
+                    "field": "OrdersSubmitted",
+                    "effect": "changed"
+                  },
+                  {
+                    "field": "TotalPaid",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "LastActivityAt",
+                    "effect": "changed"
+                  }
+                ]
+              },
+              {
+                "action": "PaymentCaptured",
+                "fromStates": [
+                  "_"
+                ],
+                "fields": [
+                  {
+                    "field": "CustomerId",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "OrdersSubmitted",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "TotalPaid",
+                    "effect": "changed"
+                  },
+                  {
+                    "field": "LastActivityAt",
+                    "effect": "changed"
+                  }
+                ]
+              },
+              {
+                "action": "InventoryReserved",
+                "fromStates": [
+                  "_"
+                ],
+                "fields": [
+                  {
+                    "field": "CustomerId",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "OrdersSubmitted",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "TotalPaid",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "LastActivityAt",
+                    "effect": "preserved"
                   }
                 ]
               }
@@ -231500,7 +231936,8 @@
                         "kind": "Check",
                         "ordinal": 1
                       }
-                    ]
+                    ],
+                    "startKind": "demonstrated"
                   }
                 ]
               },
@@ -231553,7 +231990,69 @@
                         "kind": "Check",
                         "ordinal": 1
                       }
-                    ]
+                    ],
+                    "startKind": "demonstrated"
+                  }
+                ]
+              }
+            ]
+          },
+          "lifecycle": {
+            "creationMode": "seed",
+            "creationInputs": [
+              "`PaymentLedgerTransitions.Initial` (complete declared `init` seed; direct `Parse` / JSON creation returns `CreationNotAllowed`)"
+            ],
+            "restorationInputs": [
+              "`DomainRestorer.Restore<PaymentLedger>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
+              "Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)"
+            ],
+            "hostChoicePoint": "Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.",
+            "fieldEffects": [
+              {
+                "action": "OrderSubmitted",
+                "fromStates": [
+                  "_"
+                ],
+                "fields": [
+                  {
+                    "field": "Submitted",
+                    "effect": "changed"
+                  },
+                  {
+                    "field": "Received",
+                    "effect": "preserved"
+                  }
+                ]
+              },
+              {
+                "action": "PaymentCaptured",
+                "fromStates": [
+                  "_"
+                ],
+                "fields": [
+                  {
+                    "field": "Submitted",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Received",
+                    "effect": "changed"
+                  }
+                ]
+              },
+              {
+                "action": "InventoryReserved",
+                "fromStates": [
+                  "_"
+                ],
+                "fields": [
+                  {
+                    "field": "Submitted",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Received",
+                    "effect": "preserved"
                   }
                 ]
               }
@@ -236938,7 +237437,7 @@
           {
             "id": {
               "owner": "Commerce.Orders.Order.Pay",
-              "line": 43,
+              "line": 45,
               "column": 25,
               "kind": "Arrow",
               "ordinal": 0
@@ -236961,7 +237460,7 @@
           {
             "id": {
               "owner": "Commerce.Orders.Order.Pay",
-              "line": 44,
+              "line": 46,
               "column": 13,
               "kind": "Check",
               "ordinal": 0
@@ -236979,7 +237478,7 @@
           {
             "id": {
               "owner": "Commerce.Orders.Order.Pay",
-              "line": 44,
+              "line": 46,
               "column": 13,
               "kind": "Check",
               "ordinal": 1
@@ -236997,7 +237496,7 @@
           {
             "id": {
               "owner": "Commerce.Orders.Order.Ship",
-              "line": 46,
+              "line": 48,
               "column": 11,
               "kind": "Arrow",
               "ordinal": 0
@@ -237015,7 +237514,7 @@
           {
             "id": {
               "owner": "Commerce.Orders.Order.Cancel",
-              "line": 47,
+              "line": 49,
               "column": 29,
               "kind": "Arrow",
               "ordinal": 0
@@ -238021,7 +238520,7 @@
               {
                 "id": {
                   "owner": "Commerce.Orders.Order.Pay",
-                  "line": 43,
+                  "line": 45,
                   "column": 25,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -238044,7 +238543,7 @@
               {
                 "id": {
                   "owner": "Commerce.Orders.Order.Pay",
-                  "line": 44,
+                  "line": 46,
                   "column": 13,
                   "kind": "Check",
                   "ordinal": 0
@@ -238062,7 +238561,7 @@
               {
                 "id": {
                   "owner": "Commerce.Orders.Order.Pay",
-                  "line": 44,
+                  "line": 46,
                   "column": 13,
                   "kind": "Check",
                   "ordinal": 1
@@ -238179,7 +238678,7 @@
               {
                 "id": {
                   "owner": "Commerce.Orders.Order.Ship",
-                  "line": 46,
+                  "line": 48,
                   "column": 11,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -238232,7 +238731,7 @@
               {
                 "id": {
                   "owner": "Commerce.Orders.Order.Cancel",
-                  "line": 47,
+                  "line": 49,
                   "column": 29,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -238621,6 +239120,9 @@
             }
           ],
           "transitionGraph": {
+            "startStates": [
+              "Draft"
+            ],
             "finalStates": [
               "Shipped",
               "Cancelled"
@@ -238707,19 +239209,20 @@
                     "taken": [
                       {
                         "owner": "Commerce.Orders.Order.Pay",
-                        "line": 43,
+                        "line": 45,
                         "column": 25,
                         "kind": "Arrow",
                         "ordinal": 0
                       },
                       {
                         "owner": "Commerce.Orders.Order.Pay",
-                        "line": 44,
+                        "line": 46,
                         "column": 13,
                         "kind": "Check",
                         "ordinal": 1
                       }
-                    ]
+                    ],
+                    "startKind": "initial"
                   },
                   {
                     "inputs": [
@@ -238751,19 +239254,20 @@
                     "taken": [
                       {
                         "owner": "Commerce.Orders.Order.Pay",
-                        "line": 43,
+                        "line": 45,
                         "column": 25,
                         "kind": "Arrow",
                         "ordinal": 0
                       },
                       {
                         "owner": "Commerce.Orders.Order.Pay",
-                        "line": 44,
+                        "line": 46,
                         "column": 13,
                         "kind": "Check",
                         "ordinal": 0
                       }
-                    ]
+                    ],
+                    "startKind": "initial"
                   },
                   {
                     "inputs": [
@@ -238801,12 +239305,13 @@
                     "taken": [
                       {
                         "owner": "Commerce.Orders.Order.Ship",
-                        "line": 46,
+                        "line": 48,
                         "column": 11,
                         "kind": "Arrow",
                         "ordinal": 0
                       }
-                    ]
+                    ],
+                    "startKind": "assumed"
                   },
                   {
                     "inputs": [
@@ -238843,7 +239348,8 @@
                       "command": "Ship",
                       "record": "Order.Draft"
                     },
-                    "taken": []
+                    "taken": [],
+                    "startKind": "initial"
                   },
                   {
                     "inputs": [
@@ -238881,12 +239387,13 @@
                     "taken": [
                       {
                         "owner": "Commerce.Orders.Order.Cancel",
-                        "line": 47,
+                        "line": 49,
                         "column": 29,
                         "kind": "Arrow",
                         "ordinal": 0
                       }
-                    ]
+                    ],
+                    "startKind": "initial"
                   }
                 ]
               }
@@ -238896,7 +239403,8 @@
               "Paid",
               "Shipped",
               "Cancelled"
-            ]
+            ],
+            "initState": "Draft"
           },
           "transitionCoverage": {
             "commands": [
@@ -238995,13 +239503,7 @@
                   {
                     "to": "Cancelled",
                     "requiresEvidence": true,
-                    "references": [
-                      {
-                        "target": "Commerce.Orders.Order",
-                        "entry": "Order_lifecycle_Case5",
-                        "kind": "row"
-                      }
-                    ]
+                    "references": []
                   }
                 ]
               },
@@ -239034,6 +239536,100 @@
                 "state": "Cancelled",
                 "command": "Cancel",
                 "allowed": false
+              }
+            ]
+          },
+          "lifecycle": {
+            "creationMode": "init-state",
+            "initState": "Draft",
+            "creationInputs": [
+              "`Order.Create(...)` (supplies `Status = Draft`)",
+              "`Order.Parse(...)`, `Input<Order>`, and ordinary JSON accept omitted or explicit `Status: Draft` and reject other states or `null`"
+            ],
+            "restorationInputs": [
+              "`DomainRestorer.Restore<Order>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
+              "Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)"
+            ],
+            "hostChoicePoint": "Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.",
+            "reachableStates": [
+              "Draft",
+              "Paid",
+              "Shipped",
+              "Cancelled"
+            ],
+            "fieldEffects": [
+              {
+                "action": "Pay",
+                "fromStates": [
+                  "Draft"
+                ],
+                "fields": [
+                  {
+                    "field": "Id",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Total",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "DueAt",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "changed"
+                  }
+                ]
+              },
+              {
+                "action": "Ship",
+                "fromStates": [
+                  "Paid"
+                ],
+                "fields": [
+                  {
+                    "field": "Id",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Total",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "DueAt",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "changed"
+                  }
+                ]
+              },
+              {
+                "action": "Cancel",
+                "fromStates": [
+                  "Draft",
+                  "Paid"
+                ],
+                "fields": [
+                  {
+                    "field": "Id",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Total",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "DueAt",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "changed"
+                  }
+                ]
               }
             ]
           }
@@ -241636,13 +242232,13 @@
             "requiresEvidence": true,
             "references": [
               {
-                "target": "Examples.Core.AddItem",
-                "entry": "AddItem_Add_Item",
+                "target": "Examples.Core.ApplyDiscount",
+                "entry": "ApplyDiscount__10_off_an_Order",
                 "kind": "row"
               },
               {
-                "target": "Examples.Core.ApplyDiscount",
-                "entry": "ApplyDiscount__10_off_an_Order",
+                "target": "Examples.Core.Order",
+                "entry": "Order_lifecycle_transitions_Case1",
                 "kind": "row"
               },
               {
@@ -242800,13 +243396,13 @@
                 "requiresEvidence": true,
                 "references": [
                   {
-                    "target": "Examples.Core.AddItem",
-                    "entry": "AddItem_Add_Item",
+                    "target": "Examples.Core.ApplyDiscount",
+                    "entry": "ApplyDiscount__10_off_an_Order",
                     "kind": "row"
                   },
                   {
-                    "target": "Examples.Core.ApplyDiscount",
-                    "entry": "ApplyDiscount__10_off_an_Order",
+                    "target": "Examples.Core.Order",
+                    "entry": "Order_lifecycle_transitions_Case1",
                     "kind": "row"
                   },
                   {
@@ -251138,5 +251734,10 @@
   },
   "build": {
     "outcome": "passed"
+  },
+  "revision": {
+    "sourceDigest": "007d404a6d835127f5db8617ddd72f6f62998140e1328aaa86b9ad6998a8cffe",
+    "logicDigest": "c8edc8f72fea708694d510d451df2c7b1cd4db266f7d36844c8a322933931da5",
+    "toolchain": "1.0.0.0"
   }
 }

@@ -16,7 +16,7 @@ public abstract record DivisionError : global::System.IComparable<DivisionError>
     private DivisionError() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -92,7 +92,7 @@ internal sealed class __Trulic13DivisionError12DivideByZeroCaseWireForm : global
         global::Trulic.Runtime.ParseResult<global::Snapshot.Functions.DivisionError.Variants.DivideByZero> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -114,7 +114,7 @@ internal sealed class __Trulic13DivisionError12DivideByZeroCaseWireForm : global
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Snapshot.Functions.DivisionError.Variants.DivideByZero> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.Functions.DivisionError.Variants.DivideByZero> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>(errors); }
@@ -128,14 +128,14 @@ internal sealed class __Trulic13DivisionError12DivideByZeroCaseWireForm : global
             if (__TrulicParseSupport.TryLong(__raw_Attempted, out long __v_0)) { Attempted = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Attempted"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Attempted)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>(new global::Snapshot.Functions.DivisionError.Variants.DivideByZero(Attempted)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>(draft ? default! : new global::Snapshot.Functions.DivisionError.Variants.DivideByZero(Attempted)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Attempted" };
 
     private static global::Trulic.Runtime.ParseResult<global::Snapshot.Functions.DivisionError.Variants.DivideByZero> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Attempted = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Attempted") : "Attempted");
         if (root.TryGetProperty(__k_Attempted, out global::System.Text.Json.JsonElement __p_Attempted))
@@ -144,7 +144,7 @@ internal sealed class __Trulic13DivisionError12DivideByZeroCaseWireForm : global
         }
         global::Trulic.Runtime.ParseResult<global::Snapshot.Functions.DivisionError.Variants.DivideByZero> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Functions.DivisionError.Variants.DivideByZero>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;

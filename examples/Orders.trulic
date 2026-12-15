@@ -40,6 +40,8 @@ entity Order {
   Status: OrderStatus
 
   transitions on Status {
+    init Draft
+
     Pay(amount: Money): Draft => Paid
       check amount == Total rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
 

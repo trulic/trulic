@@ -130,8 +130,14 @@ public readonly record struct Fahrenheit : global::System.IComparable<Fahrenheit
     public static global::Trulic.Runtime.ParseResult<Fahrenheit> Parse(object? input) => input is global::Trulic.Runtime.Input<Fahrenheit> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Fahrenheit> Parse(global::Trulic.Runtime.Input<Fahrenheit>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Fahrenheit> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Fahrenheit>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Fahrenheit> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Fahrenheit> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Fahrenheit> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Fahrenheit> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Fahrenheit> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Fahrenheit>(errors); }
@@ -151,7 +157,7 @@ internal sealed class __Trulic10FahrenheitWireForm : global::System.Text.Json.Se
         global::Trulic.Runtime.ParseResult<global::Test.ExtensionReceiver.Fahrenheit> parsed;
         try
         {
-            parsed = global::Test.ExtensionReceiver.Fahrenheit.ParseAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.ExtensionReceiver.Fahrenheit.__RestoreAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", __rt) : global::Test.ExtensionReceiver.Fahrenheit.ParseAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -222,20 +228,18 @@ public sealed record Reading(
         if (comparison0 != 0) return comparison0;
         return 0;
     }
-    /// <summary>
-    /// Example: Freezing
-    /// </summary>
-    public static Reading Freezing => __example_Freezing ??= new(
-        Celsius: global::Trulic.Runtime.Rational.ParseExact("0.00").ToDecimalExact()
-    );
-    private static Reading? __example_Freezing;
-
 
     public static global::Trulic.Runtime.ParseResult<Reading> Parse(object? input) => input is global::Trulic.Runtime.Input<Reading> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Reading> Parse(global::Trulic.Runtime.Input<Reading>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Reading> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Reading>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Reading> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Reading> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Reading> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Reading> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Reading> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
@@ -252,7 +256,7 @@ public sealed record Reading(
             if (__TrulicParseSupport.TryDecimal(__raw_Celsius, out decimal __v_0)) { Celsius = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Celsius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Celsius)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Reading>(new Reading(Celsius)) : global::Trulic.Runtime.ParseResult.Failure<Reading>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Reading>(draft ? default! : new Reading(Celsius)) : global::Trulic.Runtime.ParseResult.Failure<Reading>(errors);
     }
 }
 
@@ -266,7 +270,7 @@ internal sealed class __Trulic7ReadingWireForm : global::System.Text.Json.Serial
         global::Trulic.Runtime.ParseResult<global::Test.ExtensionReceiver.Reading> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Test.ExtensionReceiver.Reading.ParseAt(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.ExtensionReceiver.Reading.__RestoreAt(document.RootElement, "", __rt) : global::Test.ExtensionReceiver.Reading.ParseAt(document.RootElement, "", false)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -292,7 +296,7 @@ internal sealed class __Trulic7ReadingWireForm : global::System.Text.Json.Serial
 
     private static global::Trulic.Runtime.ParseResult<global::Test.ExtensionReceiver.Reading> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Test.ExtensionReceiver.Reading.ParseAt(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Test.ExtensionReceiver.Reading.__RestoreAt(root, "", __rt0) : global::Test.ExtensionReceiver.Reading.ParseAt(root, "", false));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Celsius = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Celsius") : "Celsius");
         if (root.TryGetProperty(__k_Celsius, out global::System.Text.Json.JsonElement __p_Celsius))
@@ -301,7 +305,7 @@ internal sealed class __Trulic7ReadingWireForm : global::System.Text.Json.Serial
         }
         global::Trulic.Runtime.ParseResult<global::Test.ExtensionReceiver.Reading> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Test.ExtensionReceiver.Reading.ParseAt(__map, "", false);
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.ExtensionReceiver.Reading.__RestoreAt(__map, "", __rt) : global::Test.ExtensionReceiver.Reading.ParseAt(__map, "", false));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Test.ExtensionReceiver.Reading>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;

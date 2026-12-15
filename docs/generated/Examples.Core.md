@@ -45,64 +45,6 @@ A label per channel. `.Text` renders the alias where one is declared.
 
 **Mutation:** no variants
 
-<a id="/declarations/function/4164644974656d"></a>
-
-### `pure AddItem`(order: [Order](Examples.Core.md#/declarations/entity/4f72646572), item: [LineItem](Examples.Core.md#/declarations/shape/4c696e654974656d)): [Order](Examples.Core.md#/declarations/entity/4f72646572)
-
-**Rejects:** [ItemLimitError](Examples.Core.md#/declarations/error/4974656d4c696d69744572726f72)
-
-**Preconditions:**
-
-- `order.Items.Length < 10` rejects `ItemLimitError.TooManyItems { Current: order.Items.Length + 1, Max: 10 }`
-
-**Rule:**
-
-<details><summary>Source</summary>
-
-```trulic
-{
-    let lineTotal = item.UnitPrice * item.Quantity;
-    return order with {
-        Items: order.Items.add(item),
-        Total: order.Total + lineTotal,
-    };
-}
-```
-
-</details>
-
-**Verified behaviors:**
-
-- **Add Item** _[verified]_ — listed examples checked
-  - `(Order.Draft, LineItem.Standard)` is { Items.Length: 2, Total > 30.00, Items.contains(LineItem.Standard) }
-- **Item limit rejects** _[verified]_ — listed examples checked
-  - `(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard)` rejects ItemLimitError.TooManyItems { Current: 11, Max: 10 }
-
-**Evidence:** 2 outcomes · 2 by rows · CC 2
-
-**Mutation:** 5 variants · 3 by rows · 2 by analysis
-
-<a id="/declarations/function/4d61726b5072696f72697479"></a>
-
-### `pure MarkPriority`(order: [Order](Examples.Core.md#/declarations/entity/4f72646572)): [Order](Examples.Core.md#/declarations/entity/4f72646572)
-
-**Rule:**
-
-```trulic
-order with {
-    Flags.Priority: true,
-}
-```
-
-**Verified behaviors:**
-
-- **Mark Priority via Deep Path** _[verified]_ — listed examples checked
-  - `Order.Draft` is { Flags.Priority: true, Flags.GiftWrap: false }
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** 1 variants · 1 by rows
-
 <a id="/declarations/function/4170706c79446973636f756e74"></a>
 
 ### `pure ApplyDiscount`(item: [Billable](Examples.Core.md#/declarations/trait/42696c6c61626c65), rate: [Rate](Examples.Shared.md#/declarations/alias/52617465)): [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579)
@@ -285,6 +227,17 @@ not list.
 - **`Failed`**
 - **`NeedsManualDeletion`**
 
+**Creation and restoration:**
+
+- **Creation mode:** `init-state` (`init NotAttempted`)
+- **Create:** `DeletionStatus.NotAttempted` (declared `init` state)
+- **Create:** `DeletionStatus.Parse(...)`, `Input<DeletionStatus>`, and ordinary JSON accept `NotAttempted` only and reject non-initial cases with `InvalidInitialState`
+- **Restore:** `DomainRestorer.Restore<DeletionStatus>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`
+- **Restore:** Requires a complete saved state; accepts any declared case passing current checks (including unreachable cases and unions without `init`)
+- **Host choice:** Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.
+- **Reachable from creation:** `NotAttempted`, `DeletionCandidate`, `Deleted`, `Failed`, `NeedsManualDeletion`
+- **Restorable only (not reachable from creation):** _none_
+
 **Commands by state:**
 
 | State | `MarkForReview` | `Succeed` | `Fail` | `Retry` |
@@ -326,18 +279,18 @@ flowchart LR
 **Verified transitions:**
 
 - **review** _[verified]_ — listed examples checked
-  - <a id="/unions/DeletionStatus/verify/1/row/1"></a>`MarkForReview(NotAttempted)` == DeletionCandidate — inferred: `MarkForReview(NotAttempted): DeletionStatus`, `DeletionCandidate: DeletionStatus`
-  - <a id="/unions/DeletionStatus/verify/1/row/2"></a>`Succeed(DeletionCandidate)` == Deleted — inferred: `Succeed(DeletionCandidate): DeletionStatus`, `Deleted: DeletionStatus`
-  - `Succeed` is not allowed while `NotAttempted`
+  - <a id="/unions/DeletionStatus/verify/1/row/1"></a>`MarkForReview(NotAttempted)` == DeletionCandidate — inferred: `MarkForReview(NotAttempted): DeletionStatus`, `DeletionCandidate: DeletionStatus` _(starts in `init`)_
+  - <a id="/unions/DeletionStatus/verify/1/row/2"></a>`Succeed(DeletionCandidate)` == Deleted — inferred: `Succeed(DeletionCandidate): DeletionStatus`, `Deleted: DeletionStatus` _(assumed start)_
+  - `Succeed` is not allowed while `NotAttempted` _(starts in `init`)_
 - **failures** _[verified]_ — listed examples checked
-  - <a id="/unions/DeletionStatus/verify/2/row/1"></a>`Fail(DeletionCandidate, FailureReason.Permanent, 1)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Permanent, 1): DeletionStatus`, `NeedsManualDeletion: DeletionStatus`
-  - <a id="/unions/DeletionStatus/verify/2/row/2"></a>`Fail(DeletionCandidate, FailureReason.Transient, 3)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 3): DeletionStatus`, `NeedsManualDeletion: DeletionStatus`
-  - <a id="/unions/DeletionStatus/verify/2/row/3"></a>`Fail(DeletionCandidate, FailureReason.Transient, 2)` == Failed — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 2): DeletionStatus`, `Failed: DeletionStatus`
-  - `Fail` is not allowed while `Deleted`
+  - <a id="/unions/DeletionStatus/verify/2/row/1"></a>`Fail(DeletionCandidate, FailureReason.Permanent, 1)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Permanent, 1): DeletionStatus`, `NeedsManualDeletion: DeletionStatus` _(assumed start)_
+  - <a id="/unions/DeletionStatus/verify/2/row/2"></a>`Fail(DeletionCandidate, FailureReason.Transient, 3)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 3): DeletionStatus`, `NeedsManualDeletion: DeletionStatus` _(assumed start)_
+  - <a id="/unions/DeletionStatus/verify/2/row/3"></a>`Fail(DeletionCandidate, FailureReason.Transient, 2)` == Failed — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 2): DeletionStatus`, `Failed: DeletionStatus` _(assumed start)_
+  - `Fail` is not allowed while `Deleted` _(assumed start)_
 - **retries** _[verified]_ — listed examples checked
-  - <a id="/unions/DeletionStatus/verify/3/row/1"></a>`Retry(Failed, 2)` == DeletionCandidate — inferred: `Retry(Failed, 2): DeletionStatus`, `DeletionCandidate: DeletionStatus`
-  - `Retry(Failed, 3)` rejects DeletionError.GaveUp — inferred: `Retry(Failed, 3): DeletionStatus`
-  - `Retry` is not allowed while `DeletionCandidate`
+  - <a id="/unions/DeletionStatus/verify/3/row/1"></a>`Retry(Failed, 2)` == DeletionCandidate — inferred: `Retry(Failed, 2): DeletionStatus`, `DeletionCandidate: DeletionStatus` _(assumed start)_
+  - `Retry(Failed, 3)` rejects DeletionError.GaveUp — inferred: `Retry(Failed, 3): DeletionStatus` _(assumed start)_
+  - `Retry` is not allowed while `DeletionCandidate` _(assumed start)_
 
 **Forall claims:**
 
@@ -379,15 +332,6 @@ Rejections produced by the Order state machine.
 
 - **`InvalidStateTransition`(From: `String`, To: `String`)**
 - **`InvalidPayment`(Expected: [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579), Received: [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579))**
-
-<a id="/declarations/error/4974656d4c696d69744572726f72"></a>
-
-### `ItemLimitError`
-
-Rejections produced by item-level operations. Kept separate from
-OrderError so each function declares exactly the rejections it can
-produce — whole-module verification checks this (rejection completeness).
-
 - **`TooManyItems`(Current: `Integer`, Max: `Integer`)**
 
 <a id="/declarations/error/4d6174684572726f72"></a>
@@ -516,15 +460,37 @@ Flags: Flags.Default
 Audit: Audit.Initial
 ```
 
+**Creation and restoration:**
+
+- **Creation mode:** `init-state` (`init Draft`)
+- **Create:** `Order.Create(...)` (supplies `Status = Draft`)
+- **Create:** `Order.Parse(...)`, `Input<Order>`, and ordinary JSON accept omitted or explicit `Status: Draft` and reject other states or `null`
+- **Restore:** `DomainRestorer.Restore<Order>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`
+- **Restore:** Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)
+- **Host choice:** Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.
+- **Reachable from creation:** `Draft`, `Confirmed`, `Paid`, `Shipped`, `Cancelled`
+- **Restorable only (not reachable from creation):** _none_
+
+**Action field effects:**
+
+| Action | From | `Id` | `CustomerEmail` | `Status` | `Items` | `Total` | `Flags` | `Audit` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `AddItem` _(keeps status)_ | `Draft` | preserved | preserved | preserved | changed | changed | preserved | preserved |
+| `MarkPriority` _(keeps status)_ | `Draft`, `Confirmed` | preserved | preserved | preserved | preserved | preserved | changed | preserved |
+| `Confirm` | `Draft` | preserved | preserved | changed | preserved | preserved | preserved | preserved |
+| `Pay` | `Confirmed` | preserved | preserved | changed | preserved | preserved | preserved | changed |
+| `Ship` | `Paid` | preserved | preserved | changed | preserved | preserved | preserved | changed |
+| `Cancel` | `Draft`, `Confirmed`, `Paid` | preserved | preserved | changed | preserved | preserved | preserved | changed |
+
 **Commands by state:**
 
-| State | `Confirm` | `Pay` | `Ship` | `Cancel` |
-| --- | --- | --- | --- | --- |
-| `Draft` | → `Confirmed` (plain arrow; no row owed) \[["lifecycle transitions", row 1](Examples.Core.md#/entities/Order/verify/1/row/1)\] | not allowed | not allowed | → `Cancelled` \[["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)\] |
-| `Confirmed` | not allowed | → `Paid` `check amount == Total rejects OrderError.InvalidPayment { Expected: Total, Received: amount }` \[["lifecycle transitions", row 2](Examples.Core.md#/entities/Order/verify/1/row/2), ["lifecycle transitions", row 3](Examples.Core.md#/entities/Order/verify/1/row/3)\] | not allowed | → `Cancelled` \[["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)\] |
-| `Paid` | not allowed | not allowed | → `Shipped` \[["lifecycle transitions", row 4](Examples.Core.md#/entities/Order/verify/1/row/4)\] | → `Cancelled` \[["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)\] |
-| `Shipped` | not allowed | not allowed | not allowed | not allowed |
-| `Cancelled` | not allowed | not allowed | not allowed | not allowed |
+| State | `AddItem` | `MarkPriority` | `Confirm` | `Pay` | `Ship` | `Cancel` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `Draft` | keeps `Draft` `check Items.Length < 10 rejects OrderError.TooManyItems { Current: Items.Length + 1, Max: 10 }` \[["lifecycle transitions", row 1](Examples.Core.md#/entities/Order/verify/1/row/1), ["lifecycle transitions", row 2](Examples.Core.md#/entities/Order/verify/1/row/2)\] | keeps `Draft` \[["lifecycle transitions", row 3](Examples.Core.md#/entities/Order/verify/1/row/3)\] | → `Confirmed` (plain arrow; no row owed) \[["lifecycle transitions", row 4](Examples.Core.md#/entities/Order/verify/1/row/4)\] | not allowed | not allowed | → `Cancelled` \[["lifecycle transitions", row 9](Examples.Core.md#/entities/Order/verify/1/row/9)\] |
+| `Confirmed` | not allowed | keeps `Confirmed` | not allowed | → `Paid` `check amount == Total rejects OrderError.InvalidPayment { Expected: Total, Received: amount }` \[["lifecycle transitions", row 5](Examples.Core.md#/entities/Order/verify/1/row/5), ["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)\] | not allowed | → `Cancelled` |
+| `Paid` | not allowed | not allowed | not allowed | not allowed | → `Shipped` \[["lifecycle transitions", row 7](Examples.Core.md#/entities/Order/verify/1/row/7)\] | → `Cancelled` |
+| `Shipped` | not allowed | not allowed | not allowed | not allowed | not allowed | not allowed |
+| `Cancelled` | not allowed | not allowed | not allowed | not allowed | not allowed | not allowed |
 
 **State transitions:**
 
@@ -537,6 +503,8 @@ flowchart LR
     Paid
     Shipped
     Cancelled
+    __start((" "))
+    __start --> Draft
     Draft -->|"Confirm"| Confirmed
     Confirmed -->|"Pay"| Paid
     Paid -->|"Ship"| Shipped
@@ -545,8 +513,10 @@ flowchart LR
     Paid -->|"Cancel"| Cancelled
     Shipped -.->|"never, by any route: Audit trail violation: shipped orders cannot be reverted"| Draft
     Cancelled -.->|"never: Payment cannot process on cancelled orders"| Paid
-    linkStyle 6,7 stroke:red,stroke-dasharray:5 5
+    linkStyle 7,8 stroke:red,stroke-dasharray:5 5
 ```
+
+**Starts as:** `Draft`
 
 **Final states:** `Shipped`, `Cancelled`
 
@@ -558,15 +528,20 @@ flowchart LR
 **Verified transitions:**
 
 - **lifecycle transitions** _[verified]_ — listed examples checked
-  - <a id="/entities/Order/verify/1/row/1"></a>`Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed } — inferred: `Confirm(Order.Draft): Order`
-  - <a id="/entities/Order/verify/1/row/2"></a>`Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Confirmed, 20.00): Order`
-  - <a id="/entities/Order/verify/1/row/3"></a>`Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Confirmed, 19.99): Order`
-  - <a id="/entities/Order/verify/1/row/4"></a>`Ship(Order.Paid)` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Paid): Order`
-  - `Ship` is not allowed on `Order.Draft`
-  - <a id="/entities/Order/verify/1/row/6"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled("customer request") } — inferred: `Cancel(Order.Draft, "customer request"): Order`
+  - <a id="/entities/Order/verify/1/row/1"></a>`AddItem(Order.Draft, LineItem.Standard)` is { Items.Length: 2, Total > 30.00, Items.contains(LineItem.Standard) } — inferred: `AddItem(Order.Draft, LineItem.Standard): Order` _(starts in `init`)_
+  - <a id="/entities/Order/verify/1/row/2"></a>`AddItem(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard)` rejects OrderError.TooManyItems { Current: 11, Max: 10 } — inferred: `AddItem(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard): Order` _(starts in `init`)_
+  - <a id="/entities/Order/verify/1/row/3"></a>`MarkPriority(Order.Draft)` is { Flags.Priority: true, Flags.GiftWrap: false } — inferred: `MarkPriority(Order.Draft): Order` _(starts in `init`)_
+  - <a id="/entities/Order/verify/1/row/4"></a>`Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed } — inferred: `Confirm(Order.Draft): Order` _(starts in `init`)_
+  - <a id="/entities/Order/verify/1/row/5"></a>`Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Confirmed, 20.00): Order` _(assumed start)_
+  - <a id="/entities/Order/verify/1/row/6"></a>`Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Confirmed, 19.99): Order` _(assumed start)_
+  - <a id="/entities/Order/verify/1/row/7"></a>`Ship(Order.Paid)` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Paid): Order` _(assumed start)_
+  - `Ship` is not allowed on `Order.Draft` _(starts in `init`)_
+  - <a id="/entities/Order/verify/1/row/9"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled("customer request") } — inferred: `Cancel(Order.Draft, "customer request"): Order` _(starts in `init`)_
 
 **Evidence:**
 
+- `AddItem`: 3 outcomes · 3 by rows · CC 2; mutation: 5 variants · 3 by rows · 2 by analysis
+- `MarkPriority`: 1 outcomes · 1 by rows · CC 1; mutation: 1 variants · 1 by rows
 - `Confirm`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
 - `Pay`: 3 outcomes · 3 by rows · CC 2; mutation: 3 variants · 3 by rows
 - `Ship`: 1 outcomes · 1 by rows · CC 1; mutation: 1 variants · 1 by rows
@@ -574,7 +549,7 @@ flowchart LR
 
 ## Module evidence
 
-**Evidence:** 31 outcomes · 31 by rows · CC 30
+**Evidence:** 33 outcomes · 33 by rows · CC 30
 
 **Mutation:** 38 variants · 29 by rows · 1 by defect · 8 by analysis
 

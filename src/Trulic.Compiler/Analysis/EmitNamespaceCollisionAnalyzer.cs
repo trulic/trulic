@@ -264,9 +264,6 @@ public static class EmitNamespaceCollisionAnalyzer
         IReadOnlyList<string> typeParams, IReadOnlyList<ExampleBlockSyntax> examples, SourceLocation location)
     {
         emitted.Add(new SyntaxEmittedType(name, module, moduleName, location, $"the {kind} '{name}'", true, typeParams.Count));
-        if (typeParams.Count > 0 && examples.Count > 0)
-            emitted.Add(new SyntaxEmittedType(name, module, moduleName, examples[0].Location,
-                $"the examples of the generic {kind} '{name}'"));
     }
 
     private static bool EmitsFunctionsFacade(ModuleSyntax module)
@@ -292,6 +289,8 @@ public static class EmitNamespaceCollisionAnalyzer
                 case FunctionDeclarationSyntax fn when fn.VerifyBlocks.Count > 0 || fn.ForallBlocks.Count > 0:
                     return true;
                 case TypeAliasDeclarationSyntax alias when alias.VerifyBlocks.Count > 0:
+                    return true;
+                case RecordDeclarationSyntax r when r.Examples.Count > 0:
                     return true;
                 case RecordDeclarationSyntax { Transitions: { } rt } when rt.VerifyBlocks.Count > 0 || rt.ForallBlocks.Count > 0:
                     return true;

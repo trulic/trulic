@@ -64,7 +64,7 @@ internal static class TransitionCoverage
                     arrow.Guard?.Spelling,
                     fromInit ? null : SourcePattern(arrow, state), arrow.IsPlain(entered))
                 {
-                    References = evidence?.At(owner, arrow.Location.Line, arrow.Location.Column) ?? [],
+                    References = evidence?.At(owner, arrow.Location.Line, arrow.Location.Column, state) ?? [],
                     Checks = arrow.Checks,
                     CheckScope = CheckAnchor.TransitionScope(block, entry, arrow, state, to, entered),
                 });

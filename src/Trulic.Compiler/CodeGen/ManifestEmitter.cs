@@ -112,6 +112,7 @@ internal sealed class ManifestEmitSession
                     foreach (var block in blocks)
                         EmitClaimDescriptor(ClaimKind.Forall, owner, block.Name, block.Location, sourceFile, $"{hir.Name}.{owner}");
             }
+            EmitExampleFactories();
         }
 
         yield return ($"{hir.Name}.{EmittedTypeNames.ManifestClass}.g.cs", _w.ToString());
@@ -211,10 +212,62 @@ internal sealed class ManifestEmitSession
             () =>
             {
                 Line(judged.ExampleName is { } read
-                    ? $"_ = {Common.ResolveDeclaredTypeName(_hir.Name, judged.OwnerName)}.{CSharpSpelling.EscapeCSharpIdentifier(read)};"
+                    ? $"_ = {EmittedTypeNames.ExampleMethod(judged.OwnerName, read)}({Vc}.RequireToken());"
                     : $"_ = {Common.ResolveDeclaredTypeName(_hir.Name, EmittedTypeNames.ForTransitions(judged.OwnerName))}.Initial;");
                 Line("ctx.Pass();");
             });
+    }
+
+    /// <summary>Emits verification-only example factories inside the manifest so examples never appear on emitted
+    /// domain types in Debug or Release assemblies (#1762).</summary>
+    private void EmitExampleFactories()
+    {
+        var coreByName = _core.DeclarationsOf<CoreRecordDecl>()
+            .ToDictionary(r => r.Name, StringComparer.Ordinal);
+        foreach (var record in _hir.DeclarationsOf<BoundRecordDecl>())
+        {
+            if (record.Examples.Length == 0 || !coreByName.TryGetValue(record.Name, out var coreRecord))
+                continue;
+            if (coreRecord.Examples.Length != record.Examples.Length)
+                throw new InvalidOperationException(
+                    $"'{record.Name}' declares {record.Examples.Length} examples and lowers {coreRecord.Examples.Length}");
+            for (var i = 0; i < record.Examples.Length; i++)
+            {
+                var boundExample = record.Examples[i];
+                var coreExample = coreRecord.Examples[i];
+                BoundType? targetType;
+                if (record.TypeParameters.Length > 0)
+                {
+                    if (boundExample.Type is not { } spelled || spelled.Arity != record.TypeParameters.Length)
+                        continue;
+                    targetType = spelled.Bind(_analysis);
+                }
+                else
+                {
+                    targetType = _analysis.BindTypeNamedIn(record.Name, _hir.Name);
+                }
+                if (targetType is null)
+                    continue;
+                var typeSpelling = Common.ResolveType(targetType);
+                var methodName = EmittedTypeNames.ExampleMethod(record.Name, coreExample.Name);
+                var cacheField = EmittedTypeNames.ExampleCacheField(record.Name, coreExample.Name);
+                string builtExpr;
+                using (Expressions.WritingRow())
+                {
+                    var coreConstruct = new CoreRecord(
+                        coreExample.Origin, targetType, coreExample.Fields, Bare: false,
+                        Recheck: record.Checks.Length > 0 ? new CoreRecheck(CoreCheckFailure.Throws, []) : CoreRecheck.None);
+                    builtExpr = Expressions.Value(coreConstruct);
+                }
+                _w.WriteLine();
+                using (Open($"internal static {typeSpelling} {methodName}({EmittedTypeNames.VerificationToken} __token)"))
+                {
+                    Line($"if (__token is null) throw new global::System.ArgumentNullException(nameof(__token));");
+                    Line($"return {cacheField} ??= {builtExpr};");
+                }
+                Line($"private static {typeSpelling}? {cacheField};");
+            }
+        }
     }
 
     /// <summary>The core IR of the row <paramref name="row"/>.</summary>
@@ -1221,7 +1274,7 @@ internal sealed class ManifestEmitSession
         var eventArray = $"new {ResolveDomainType(group.Union)}[] {{ {string.Join(", ", events)} }}";
         var replay = row.Inputs.Length > 1 && written.HasFromState
             ? transitions.TargetField is { } governed
-                ? $"{transitionsType}.Replay({transitionsType}.Initial with {{ {CSharpSpelling.EscapeCSharpIdentifier(governed)} = {Value(row.Inputs[1].Value)} }}, {eventArray})"
+                ? $"{transitionsType}.Replay({transitionsType}.Initial.__VerifyWith({EmittedTypeNames.VerificationContext}.RequireToken(), {CSharpSpelling.EscapeCSharpIdentifier(governed)}: {Value(row.Inputs[1].Value)}), {eventArray})"
                 : $"{transitionsType}.Replay({Value(row.Inputs[1].Value)}, {eventArray})"
             : $"{transitionsType}.Replay({eventArray})";
         var error = group.ErrorIn(_analysis);

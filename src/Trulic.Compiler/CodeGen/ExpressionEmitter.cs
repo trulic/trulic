@@ -20,6 +20,20 @@ internal sealed partial class ExpressionEmitSession
 
     internal bool IsProductionEmit => _session.IsProductionEmit;
 
+    private (string? Module, string Name)? _transitionOwner;
+
+    internal IDisposable InTransitionOwner(string? moduleName, string ownerName)
+    {
+        var previous = _transitionOwner;
+        _transitionOwner = (moduleName, ownerName);
+        return new ScopeExit(() => _transitionOwner = previous);
+    }
+
+    private sealed class ScopeExit(Action onDispose) : IDisposable
+    {
+        public void Dispose() => onDispose();
+    }
+
     public void ResetBranchCounter() => Branches.BranchIdCounter = 0;
 
     public bool BranchIdSessionActive => Branches.BranchIdSessionActive;
@@ -431,7 +445,7 @@ internal sealed partial class ExpressionEmitSession
             && Analysis.Binding.ConversionLattice.ElementCase(source, target, analysis) is { } caseType
             && ConvertContainerValue(value, source, caseType, analysis, depth, converting) is { } entered)
         {
-            return LandUpThePath($"new {Common.SpellBoundType(at.Union, BoundTypeNamespace)}({entered})", targetResolution!);
+            return LandUpThePath(ToCaseValue(entered, at.Union, Analysis.UnionCases.NameOf(caseType.Name)), targetResolution!);
         }
         if (!IsContainerType(sourceBase) && !IsContainerType(targetBase)
             && sourceResolution is not null && targetResolution is not null
@@ -628,7 +642,7 @@ internal sealed partial class ExpressionEmitSession
         && TypeUnionAt(target) is { } at
         && Analysis.Binding.ConversionLattice.PayloadCase(source, target, analysis) is { } caseType
         && ConvertContainerValue(item, source, caseType, analysis, depth + 1, converting) is { } entered
-            ? $"new {Common.SpellBoundType(at.Union, BoundTypeNamespace)}({entered})"
+            ? ToCaseValue(entered, at.Union, Analysis.UnionCases.NameOf(caseType.Name))
             : null;
 
     private string ScalarRead(Analysis.BoundType? type, string emitted) =>

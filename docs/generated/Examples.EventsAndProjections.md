@@ -140,6 +140,22 @@ Total: 120.00
 | `TotalPaid` | [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) |
 | `LastActivityAt` | `Option<Instant>` |
 
+**Creation and restoration:**
+
+- **Creation mode:** `seed`
+- **Create:** `CustomerDashboardTransitions.Initial` (complete declared `init` seed; direct `Parse` / JSON creation returns `CreationNotAllowed`)
+- **Restore:** `DomainRestorer.Restore<CustomerDashboard>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`
+- **Restore:** Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)
+- **Host choice:** Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.
+
+**Action field effects:**
+
+| Action | From | `CustomerId` | `OrdersSubmitted` | `TotalPaid` | `LastActivityAt` |
+| --- | --- | --- | --- | --- | --- |
+| `OrderSubmitted` | `_` | changed | changed | preserved | changed |
+| `PaymentCaptured` | `_` | preserved | preserved | changed | changed |
+| `InventoryReserved` | `_` | preserved | preserved | preserved | preserved |
+
 **Built from:** `OrderEvent`
 
 **Initial record:** `CustomerId: Uuid.Empty`, `OrdersSubmitted: 0`, `TotalPaid: 0.00`, `LastActivityAt: None`
@@ -153,7 +169,7 @@ Total: 120.00
 **Verified transitions:**
 
 - **counts submissions and accumulates payments** _[verified]_ — listed examples checked
-  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]` is { OrdersSubmitted: 1, TotalPaid: 25.50 }
+  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]` is { OrdersSubmitted: 1, TotalPaid: 25.50 } _(demonstrated sequence)_
 
 **Evidence:**
 
@@ -168,6 +184,22 @@ Total: 120.00
 | `Submitted` | `Boolean` |
 | `Received` | [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) |
 
+**Creation and restoration:**
+
+- **Creation mode:** `seed`
+- **Create:** `PaymentLedgerTransitions.Initial` (complete declared `init` seed; direct `Parse` / JSON creation returns `CreationNotAllowed`)
+- **Restore:** `DomainRestorer.Restore<PaymentLedger>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`
+- **Restore:** Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)
+- **Host choice:** Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.
+
+**Action field effects:**
+
+| Action | From | `Submitted` | `Received` |
+| --- | --- | --- | --- |
+| `OrderSubmitted` | `_` | changed | preserved |
+| `PaymentCaptured` | `_` | preserved | changed |
+| `InventoryReserved` | `_` | preserved | preserved |
+
 **Built from:** `OrderEvent` (rejects `LedgerError`)
 
 **Initial record:** `Submitted: false`, `Received: 0.00`
@@ -181,9 +213,9 @@ Total: 120.00
 **Verified transitions:**
 
 - **accumulates captures made after submission** _[verified]_ — listed examples checked
-  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]` is { Received: 12.50 }
+  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]` is { Received: 12.50 } _(demonstrated sequence)_
 - **a capture before submission aborts the replay; the later submission never rescues it** _[verified]_ — listed examples checked
-  - `[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]` rejects LedgerError.PaymentBeforeSubmission
+  - `[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]` rejects LedgerError.PaymentBeforeSubmission _(demonstrated sequence)_
 
 **Evidence:**
 

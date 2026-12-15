@@ -23,7 +23,7 @@ public abstract record Shape : global::System.IComparable<Shape>
     private Shape() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -150,8 +150,14 @@ public abstract record Shape : global::System.IComparable<Shape>
     public static global::Trulic.Runtime.ParseResult<Shape> Parse(object? input) => input is global::Trulic.Runtime.Input<Shape> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Shape> Parse(global::Trulic.Runtime.Input<Shape>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Shape> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Shape>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Shape> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Shape> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Shape> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Shape> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Shape> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Shape>(errors); }
@@ -171,7 +177,7 @@ public abstract record Shape : global::System.IComparable<Shape>
                     if (__TrulicParseSupport.TryLong(__raw_Radius, out long __v_0)) { Radius = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Radius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Radius)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Shape>(global::Test.MatchDestructure.Shape.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Shape>(draft ? default! : global::Test.MatchDestructure.Shape.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
             }
             case "Rect":
             {
@@ -194,7 +200,7 @@ public abstract record Shape : global::System.IComparable<Shape>
                     if (__TrulicParseSupport.TryLong(__raw_Height, out long __v_1)) { Height = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Height"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Height)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Shape>(global::Test.MatchDestructure.Shape.Rect(Width, Height)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Shape>(draft ? default! : global::Test.MatchDestructure.Shape.Rect(Width, Height)) : global::Trulic.Runtime.ParseResult.Failure<Shape>(errors);
             }
             case "Point":
             {
@@ -217,7 +223,7 @@ internal sealed class __Trulic5ShapeWireForm : global::System.Text.Json.Serializ
         global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape> parsed;
         try
         {
-            parsed = global::Test.MatchDestructure.Shape.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.MatchDestructure.Shape.__RestoreAt(document.RootElement, "", __rt) : global::Test.MatchDestructure.Shape.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -268,7 +274,7 @@ internal sealed class __Trulic5Shape6CircleCaseWireForm : global::System.Text.Js
         global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Circle> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -290,7 +296,7 @@ internal sealed class __Trulic5Shape6CircleCaseWireForm : global::System.Text.Js
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Circle> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Circle> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Circle>(errors); }
@@ -304,14 +310,14 @@ internal sealed class __Trulic5Shape6CircleCaseWireForm : global::System.Text.Js
             if (__TrulicParseSupport.TryLong(__raw_Radius, out long __v_0)) { Radius = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Radius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Radius)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Shape.Variants.Circle>(new global::Test.MatchDestructure.Shape.Variants.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Circle>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Shape.Variants.Circle>(draft ? default! : new global::Test.MatchDestructure.Shape.Variants.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Circle>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Radius" };
 
     private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Circle> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Radius = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Radius") : "Radius");
         if (root.TryGetProperty(__k_Radius, out global::System.Text.Json.JsonElement __p_Radius))
@@ -320,7 +326,7 @@ internal sealed class __Trulic5Shape6CircleCaseWireForm : global::System.Text.Js
         }
         global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Circle> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Circle>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -346,7 +352,7 @@ internal sealed class __Trulic5Shape4RectCaseWireForm : global::System.Text.Json
         global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Rect> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -368,7 +374,7 @@ internal sealed class __Trulic5Shape4RectCaseWireForm : global::System.Text.Json
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Rect> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Rect> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Rect>(errors); }
@@ -391,14 +397,14 @@ internal sealed class __Trulic5Shape4RectCaseWireForm : global::System.Text.Json
             if (__TrulicParseSupport.TryLong(__raw_Height, out long __v_1)) { Height = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Height"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Height)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Shape.Variants.Rect>(new global::Test.MatchDestructure.Shape.Variants.Rect(Width, Height)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Rect>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Shape.Variants.Rect>(draft ? default! : new global::Test.MatchDestructure.Shape.Variants.Rect(Width, Height)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Rect>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Width", "Height" };
 
     private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Rect> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(2, global::System.StringComparer.Ordinal);
         string __k_Width = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Width") : "Width");
         if (root.TryGetProperty(__k_Width, out global::System.Text.Json.JsonElement __p_Width))
@@ -412,7 +418,7 @@ internal sealed class __Trulic5Shape4RectCaseWireForm : global::System.Text.Json
         }
         global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Rect> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Rect>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -441,7 +447,7 @@ internal sealed class __Trulic5Shape5PointCaseWireForm : global::System.Text.Jso
         global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Point> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -463,7 +469,7 @@ internal sealed class __Trulic5Shape5PointCaseWireForm : global::System.Text.Jso
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Point> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape.Variants.Point> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Shape.Variants.Point>(errors); }
@@ -498,7 +504,7 @@ public abstract record Blob : global::System.IComparable<Blob>
     private Blob() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -580,8 +586,14 @@ public abstract record Blob : global::System.IComparable<Blob>
     public static global::Trulic.Runtime.ParseResult<Blob> Parse(object? input) => input is global::Trulic.Runtime.Input<Blob> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Blob> Parse(global::Trulic.Runtime.Input<Blob>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Blob> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Blob>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Blob> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Blob> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Blob> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Blob> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Blob> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Blob>(errors); }
@@ -601,7 +613,7 @@ public abstract record Blob : global::System.IComparable<Blob>
                     if (__TrulicParseSupport.TryLong(__raw_Radius, out long __v_0)) { Radius = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Radius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Radius)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Blob>(global::Test.MatchDestructure.Blob.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<Blob>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Blob>(draft ? default! : global::Test.MatchDestructure.Blob.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<Blob>(errors);
             }
             case "Blank":
             {
@@ -624,7 +636,7 @@ internal sealed class __Trulic4BlobWireForm : global::System.Text.Json.Serializa
         global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob> parsed;
         try
         {
-            parsed = global::Test.MatchDestructure.Blob.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.MatchDestructure.Blob.__RestoreAt(document.RootElement, "", __rt) : global::Test.MatchDestructure.Blob.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -668,7 +680,7 @@ internal sealed class __Trulic4Blob6CircleCaseWireForm : global::System.Text.Jso
         global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob.Variants.Circle> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -690,7 +702,7 @@ internal sealed class __Trulic4Blob6CircleCaseWireForm : global::System.Text.Jso
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob.Variants.Circle> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob.Variants.Circle> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Blob.Variants.Circle>(errors); }
@@ -704,14 +716,14 @@ internal sealed class __Trulic4Blob6CircleCaseWireForm : global::System.Text.Jso
             if (__TrulicParseSupport.TryLong(__raw_Radius, out long __v_0)) { Radius = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Radius"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Radius)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Blob.Variants.Circle>(new global::Test.MatchDestructure.Blob.Variants.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Blob.Variants.Circle>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.MatchDestructure.Blob.Variants.Circle>(draft ? default! : new global::Test.MatchDestructure.Blob.Variants.Circle(Radius)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Blob.Variants.Circle>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Radius" };
 
     private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob.Variants.Circle> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Radius = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Radius") : "Radius");
         if (root.TryGetProperty(__k_Radius, out global::System.Text.Json.JsonElement __p_Radius))
@@ -720,7 +732,7 @@ internal sealed class __Trulic4Blob6CircleCaseWireForm : global::System.Text.Jso
         }
         global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob.Variants.Circle> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Blob.Variants.Circle>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -746,7 +758,7 @@ internal sealed class __Trulic4Blob5BlankCaseWireForm : global::System.Text.Json
         global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob.Variants.Blank> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -768,7 +780,7 @@ internal sealed class __Trulic4Blob5BlankCaseWireForm : global::System.Text.Json
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob.Variants.Blank> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob.Variants.Blank> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Blob.Variants.Blank>(errors); }
@@ -829,8 +841,14 @@ public sealed record Box(
     public static global::Trulic.Runtime.ParseResult<Box> Parse(object? input) => input is global::Trulic.Runtime.Input<Box> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Box> Parse(global::Trulic.Runtime.Input<Box>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Box> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Box>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Box> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Box> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Box> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Box> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Box> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
@@ -844,11 +862,15 @@ public sealed record Box(
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.MatchDestructure.Shape>(__raw_Content, out global::Test.MatchDestructure.Shape __hv_Content)) { Content = __hv_Content; _ = true; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape> __r_0 = global::Test.MatchDestructure.Shape.ParseAt(__raw_Content, __TrulicParseSupport.Combine(path, "Content"), draft);
-            if (__r_0.IsSuccess) { Content = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_Content is global::Test.MatchDestructure.Shape __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Content = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape> __r_0 = __restoreToken is not null ? global::Test.MatchDestructure.Shape.__RestoreAt(__raw_Content, __TrulicParseSupport.Combine(path, "Content"), __restoreToken) : global::Test.MatchDestructure.Shape.ParseAt(__raw_Content, __TrulicParseSupport.Combine(path, "Content"), draft);
+                if (__r_0.IsSuccess) { Content = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Box>(new Box(Content)) : global::Trulic.Runtime.ParseResult.Failure<Box>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Box>(draft ? default! : new Box(Content)) : global::Trulic.Runtime.ParseResult.Failure<Box>(errors);
     }
 }
 
@@ -862,7 +884,7 @@ internal sealed class __Trulic3BoxWireForm : global::System.Text.Json.Serializat
         global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Box> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Test.MatchDestructure.Box.ParseAt(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.MatchDestructure.Box.__RestoreAt(document.RootElement, "", __rt) : global::Test.MatchDestructure.Box.ParseAt(document.RootElement, "", false)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -888,7 +910,7 @@ internal sealed class __Trulic3BoxWireForm : global::System.Text.Json.Serializat
 
     private static global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Box> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Test.MatchDestructure.Box.ParseAt(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Test.MatchDestructure.Box.__RestoreAt(root, "", __rt0) : global::Test.MatchDestructure.Box.ParseAt(root, "", false));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Content = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Content") : "Content");
         if (root.TryGetProperty(__k_Content, out global::System.Text.Json.JsonElement __p_Content))
@@ -899,7 +921,7 @@ internal sealed class __Trulic3BoxWireForm : global::System.Text.Json.Serializat
         }
         global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Box> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Test.MatchDestructure.Box.ParseAt(__map, "", false);
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.MatchDestructure.Box.__RestoreAt(__map, "", __rt) : global::Test.MatchDestructure.Box.ParseAt(__map, "", false));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Test.MatchDestructure.Box>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;

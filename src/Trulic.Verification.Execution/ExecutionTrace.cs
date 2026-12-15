@@ -22,6 +22,14 @@ public sealed record CallRecord(
     public int? CheckClause { get; init; }
 
     public string? RejectionType { get; init; }
+
+    /// <summary>When the first call argument is a union variant, type union, or enum, its runtime case name (#1740).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal string? ReceiverCase { get; init; }
+
+    /// <summary>For a record receiver (first argument), runtime case names of its union/enum properties by property name (#1740).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal IReadOnlyDictionary<string, string>? ReceiverFieldCases { get; init; }
 }
 
 public sealed record CallSpan(int From, int To);

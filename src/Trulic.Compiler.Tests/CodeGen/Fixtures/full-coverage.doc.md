@@ -200,6 +200,20 @@ Satisfies Billable through a field alias.
 |-------|------|
 | `Total` | `Integer` |
 
+**Creation and restoration:**
+
+- **Creation mode:** `seed`
+- **Create:** `OrderCountTransitions.Initial` (complete declared `init` seed; direct `Parse` / JSON creation returns `CreationNotAllowed`)
+- **Restore:** `DomainRestorer.Restore<OrderCount>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`
+- **Restore:** Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)
+- **Host choice:** Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.
+
+**Action field effects:**
+
+| Action | From | `Total` |
+| --- | --- | --- |
+| `OrderPlaced` | `_` | changed |
+
 **Built from:** `OrderEvent`
 
 **Initial record:** `Total: 0`
@@ -211,7 +225,7 @@ Satisfies Billable through a field alias.
 **Verified transitions:**
 
 - **counts placements** _[not run]_ — fulfills `SPEC-COUNT-001`
-  - `[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]` is { Total: 1 }
+  - `[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]` is { Total: 1 } _(demonstrated sequence)_
 
 ## Entities
 
@@ -238,6 +252,23 @@ Status: OrderStatus.Draft
 Total: 20.00
 Items: [LineItem.Standard]
 ```
+
+**Creation and restoration:**
+
+- **Creation mode:** `none`
+- **Create:** No public creation (`init` is absent; direct `Parse` / JSON creation returns `CreationNotAllowed`)
+- **Restore:** `DomainRestorer.Restore<Order>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`
+- **Restore:** Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)
+- **Host choice:** Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.
+- **Reachable from creation:** _none_
+- **Restorable only (not reachable from creation):** `Draft`, `Confirmed`, `Paid`, `Cancelled`
+
+**Action field effects:**
+
+| Action | From | `Id` | `Status` | `Total` | `Items` |
+| --- | --- | --- | --- | --- | --- |
+| `Confirm` | `Draft` | preserved | changed | preserved | preserved |
+| `Pay` | `Confirmed` | preserved | changed | preserved | preserved |
 
 **Commands by state:**
 
@@ -273,7 +304,7 @@ flowchart LR
 **Verified transitions:**
 
 - **lifecycle** _[not run]_ — fulfills `SPEC-LIFE-001`
-  - `Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed } — inferred: `Confirm(Order.Draft): Order`
+  - `Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed } — inferred: `Confirm(Order.Draft): Order` _(assumed start)_
 
 ## Trust
 

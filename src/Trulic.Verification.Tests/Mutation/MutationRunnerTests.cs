@@ -622,6 +622,8 @@ public sealed class MutationRunnerTests : IDisposable
               }
 
               transitions on State {
+                init Off
+
                 TurnOn {
                   Off => On
                 }
@@ -642,10 +644,10 @@ public sealed class MutationRunnerTests : IDisposable
 
             pure MakeLamp(): Lamp
               verify "made" {
-                () == Lamp { State: LampState.Off, Level: 10 }
+                () == Lamp { Level: 10 }
               }
             {
-              return Lamp { State: LampState.Off, Level: 10 };
+              return Lamp { Level: 10 };
             }
             """;
         // MakeLamp builds a constant Lamp: a level it took unguarded would
@@ -653,18 +655,13 @@ public sealed class MutationRunnerTests : IDisposable
         using var runner = new MutationRunner();
         var report = runner.Run(Baseline(source));
 
-        // Lamp's two check variants: the check's relational swap and the
+        // Lamp's check variants: the check's relational swap and the
         // rejection-kind swap (TooBright → TooDim, identical payloads).
         // `Off => On` is a plain arrow (#744), whose target the mutation step
-        // does not step. The third steps MakeLamp's `LampState.Off` value to
-        // `On` (#755); MakeLamp's own row judges it, so nothing is disqualified.
-        Assert.Equal(4, report.Variants.Count);
+        // does not step.
+        Assert.Equal(3, report.Variants.Count);
         Assert.DoesNotContain(report.Variants, v => v.Variant.Op == MutationOp.ArrowTargetSwap);
-        var step = Assert.Single(report.Variants, v => v.Variant.Op == MutationOp.VariantValueStep);
-        Assert.Equal("Probe.MutationClosure.MakeLamp", step.Variant.TargetFqn);
-        Assert.Equal(0, step.DisqualifiedRowCount);
-        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, step.Outcome);
-        var checkEdits = report.Variants.Where(v => v.Variant.Op != MutationOp.VariantValueStep).ToList();
+        var checkEdits = report.Variants.ToList();
         Assert.Equal(3, checkEdits.Count);
         Assert.All(checkEdits, v =>
         {

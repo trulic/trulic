@@ -57,6 +57,8 @@ entity Order {
   Status: OrderStatus
 
   transitions on Status {
+    init Draft
+
     Pay(amount: Money): Draft => Paid
       check amount == Total rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
 
@@ -121,11 +123,10 @@ The shell constructs values, calls transitions and functions, and decides what a
 using Commerce.Orders;
 using Trulic.Runtime;
 
-var order = new Order(
+var order = Order.Create(
     Id: Guid.NewGuid(),
     Total: Money.Create(Rational.FromDecimal(20.00m)).Value,
-    DueAt: new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero),
-    Status: OrderStatus.Draft);
+    DueAt: new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero));
 
 // A transition returns Result<Order, TransitionRejection<OrderStatus, OrderError>>: NotAllowed
 // when the state has no arrow for it, or Rejected with an OrderError. The shell decides what
@@ -187,10 +188,14 @@ public abstract record OrderError                        // exactly the members 
     public static OrderError InvalidPayment(Money expected, Money received);
 }
 
-public sealed record Order(Guid Id, Money Total, DateTimeOffset DueAt, OrderStatus Status)
+public sealed class Order                                // private ctor; created only through init Draft or DomainRestorer
 {
-    public static readonly Order Draft;                  // the example block
-    public static ParseResult<Order> Parse(IReadOnlyDictionary<string, object?> input);
+    public Guid Id { get; }
+    public Money Total { get; }
+    public DateTimeOffset DueAt { get; }
+    public OrderStatus Status { get; }
+    public static Order Create(Guid Id, Money Total, DateTimeOffset DueAt);
+    public static ParseResult<Order> Parse(object? input);
 }
 
 public static class OrderTransitions                     // the block's channel: NotAllowed or Rejected(OrderError)
@@ -218,7 +223,7 @@ public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.Transi
     return Pay__Body(self, amount);
 }
 
-internal static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>> Pay__Body(Order self, Money amount)
+private static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>> Pay__Body(Order self, Money amount)
 {
     global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
     long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Commerce.Orders.Order.Pay", 0, new object?[] { self, amount }) : -1;
@@ -232,10 +237,10 @@ internal static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.Tran
             return self.Status switch
             {
                 OrderStatus.Variants.Draft =>
-                    (((__line = 43) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? !(((__line = 44) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(1, 0, 1, (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<Money>(amount, self.Total))))))
+                    (((__line = 45) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? !(((__line = 46) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(1, 0, 1, (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<Money>(amount, self.Total))))))
                         ? global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>.Rejected(OrderError.InvalidPayment(self.Total, amount)))
                         :
-                    global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(self with { Status = ((__line = 43) >= 0 ? OrderStatus.Paid : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
+                    global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(self.__TransitionCopy(Status: ((__line = 45) >= 0 ? OrderStatus.Paid : throw new global::System.InvalidOperationException()))) : throw new global::System.InvalidOperationException()),
                 _ => global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>.NotAllowed(self.Status, "Pay")),
             };
         }

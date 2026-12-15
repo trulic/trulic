@@ -193,9 +193,14 @@ public sealed partial class CoreLowererTests
           return code.startsWith("INT-");
         }
 
-        pure Grow(d: Door, n: Integer): Door
+        shape Counter {
+          Status: Gate
+          Seen: Integer
+        }
+
+        pure Grow(d: Counter, n: Integer): Counter
           verify "grow" {
-            (Door { Status: Gate.Shut, Seen: 1 }, 2) is { Seen: 3 }
+            (Counter { Status: Gate.Shut, Seen: 1 }, 2) is { Seen: 3 }
           }
         {
           return d with { Seen: d.Seen + n };

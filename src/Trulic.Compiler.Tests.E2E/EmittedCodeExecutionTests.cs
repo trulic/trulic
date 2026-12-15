@@ -1918,8 +1918,19 @@ public class EmittedCodeExecutionTests
         Assert.Equal(2, close!.GetGenericArguments().Length);
         var closed = close.MakeGenericMethod(typeof(long), typeof(string));
 
-        object Crate(string status) =>
-            Activator.CreateInstance(crateType, ["c1", 7L, "v", State(status)])!;
+        object Crate(string status)
+        {
+            var res = typeof(DomainRestorer).GetMethod(nameof(DomainRestorer.Restore))!
+                .MakeGenericMethod(crateType)
+                .Invoke(new DomainRestorer(), [new Dictionary<string, object?>
+                {
+                    ["Id"] = "c1",
+                    ["Key"] = 7L,
+                    ["Val"] = "v",
+                    ["Status"] = State(status),
+                }])!;
+            return res.GetType().GetProperty("Value")!.GetValue(res)!;
+        }
 
         object Close(object crate, long limit) => closed.Invoke(null, [crate, limit])!;
 
@@ -2008,7 +2019,16 @@ public class EmittedCodeExecutionTests
         Assert.Equal(2, close.GetGenericArguments().Length);
         var closed = close.MakeGenericMethod(typeof(long), typeof(string));
 
-        var open = Activator.CreateInstance(crateType, ["c1", 7L, "v", State("Open")])!;
+        var openRes = typeof(DomainRestorer).GetMethod(nameof(DomainRestorer.Restore))!
+            .MakeGenericMethod(crateType)
+            .Invoke(new DomainRestorer(), [new Dictionary<string, object?>
+            {
+                ["Id"] = "c1",
+                ["Key"] = 7L,
+                ["Val"] = "v",
+                ["Status"] = State("Open"),
+            }])!;
+        var open = openRes.GetType().GetProperty("Value")!.GetValue(openRes)!;
         var accepted = closed.Invoke(null, [open, 1L, 9L, "w"])!;
 
         Assert.False((bool)accepted.GetType().GetProperty("IsError")!.GetValue(accepted)!);

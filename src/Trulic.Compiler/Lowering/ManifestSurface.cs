@@ -22,9 +22,15 @@ internal static class ManifestSurface
         EmitsManifest(module, () => ModuleAnalysis.Build(
             module, [module, .. modules.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal))]));
 
+    internal static bool HasExamples(ModuleSyntax module) =>
+        module.Declarations.OfType<RecordDeclarationSyntax>().Any(r => r.Examples.Count > 0);
+
+    internal static bool HasExamples(Hir.BoundModule module) =>
+        module.DeclarationsOf<Hir.BoundRecordDecl>().Any(r => r.Examples.Length > 0);
+
     internal static bool EmitsManifest(ParsedModule module, Func<ModuleAnalysis?> analysis) =>
         module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
-        && (HasVerifyRows(syntax) || ClaimOwners(syntax).Any() || ValueJudgements(syntax, module, analysis).Any());
+        && (HasVerifyRows(syntax) || HasExamples(syntax) || ClaimOwners(syntax).Any() || ValueJudgements(syntax, module, analysis).Any());
 
     internal static IEnumerable<(string Owner, IReadOnlyList<ForallBlockSyntax> Blocks)> ClaimOwners(ModuleSyntax module)
     {
@@ -51,6 +57,7 @@ internal static class ManifestSurface
     /// the run judges.</summary>
     internal static bool EmitsManifest(Hir.BoundModule module) =>
         HasVerifyRows(module)
+        || HasExamples(module)
         || ClaimOwners(module).Any()
         || ValueJudgements(module).Any();
 

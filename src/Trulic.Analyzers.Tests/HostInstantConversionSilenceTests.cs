@@ -131,7 +131,7 @@ public class HostInstantConversionSilenceTests
             {
                 var booking = new Booking("b-1", at) { PlacedAt = at };
                 var updated = booking with { PlacedAt = at };
-                var reservation = new Reservation("r-1", at, Slot.Held);
+                var reservation = Reservation.Create("r-1", at);
                 var created = Event.Created(at);
                 var variant = new Event.Variants.Created(at);
                 var deadline = Deadline.Create(at);

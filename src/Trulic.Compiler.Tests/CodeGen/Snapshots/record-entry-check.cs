@@ -70,8 +70,14 @@ public readonly record struct Pile : global::System.IComparable<Pile>, global::T
     public static global::Trulic.Runtime.ParseResult<Pile> Parse(object? input) => input is global::Trulic.Runtime.Input<Pile> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Pile> Parse(global::Trulic.Runtime.Input<Pile>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Pile> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Pile>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Pile> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Pile> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Pile> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Pile> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Pile> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Pile>(errors); }
@@ -87,25 +93,29 @@ public readonly record struct Pile : global::System.IComparable<Pile>, global::T
                 string __entryPath_1 = __TrulicParseSupport.Key(path, __k_1);
                 global::Snapshot.EntryCheck.Account __key_1 = default!;
                 bool __keyOk_1 = false;
-                global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Account> __r_2 = global::Snapshot.EntryCheck.Account.ParseAt(__TrulicParseSupport.KeyValue(__k_1), __entryPath_1, draft);
-                if (__r_2.IsSuccess) { __key_1 = __r_2.Value; __keyOk_1 = true; }
-                else foreach (global::Trulic.Runtime.ParseError __e_2 in __r_2.Errors) errors.Add(__e_2);
+                if (__TrulicParseSupport.KeyValue(__k_1) is global::Snapshot.EntryCheck.Account __existing_2) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_2); __key_1 = __existing_2; __keyOk_1 = true; }
+                else
+                {
+                    global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Account> __r_2 = __restoreToken is not null ? global::Snapshot.EntryCheck.Account.__RestoreAt(__TrulicParseSupport.KeyValue(__k_1), __entryPath_1, __restoreToken) : global::Snapshot.EntryCheck.Account.ParseAt(__TrulicParseSupport.KeyValue(__k_1), __entryPath_1, draft);
+                    if (__r_2.IsSuccess) { __key_1 = __r_2.Value; __keyOk_1 = true; }
+                    else foreach (global::Trulic.Runtime.ParseError __e_2 in __r_2.Errors) errors.Add(__e_2);
+                }
                 global::Snapshot.EntryCheck.Pile __val_1 = default!;
                 bool __valOk_1 = false;
                 object? __rawVal_1 = __srcMap_1[__k_1];
                 if (__TrulicParseSupport.IsNull(__rawVal_1)) errors.Add(new global::Trulic.Runtime.ParseError(__entryPath_1, "MissingRequired"));
                 else
                 {
-                    global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Pile> __r_3 = global::Snapshot.EntryCheck.Pile.ParseAt(__rawVal_1, __entryPath_1, draft);
+                    global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Pile> __r_3 = __restoreToken is not null ? global::Snapshot.EntryCheck.Pile.__RestoreAt(__rawVal_1, __entryPath_1, __restoreToken) : global::Snapshot.EntryCheck.Pile.ParseAt(__rawVal_1, __entryPath_1, draft);
                     if (__r_3.IsSuccess) { __val_1 = __r_3.Value; __valOk_1 = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_3 in __r_3.Errors) errors.Add(__e_3);
                 }
-                if (__keyOk_1 && __valOk_1) __pairs_1.Add(new global::System.Collections.Generic.KeyValuePair<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile>(__key_1, __val_1)); else __mapOk_1 = false;
+                if (__keyOk_1 && __valOk_1) { if (!draft) __pairs_1.Add(new global::System.Collections.Generic.KeyValuePair<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile>(__key_1, __val_1)); } else __mapOk_1 = false;
             }
-            if (__mapOk_1) { global::Trulic.Runtime.TrulicMap<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile> __mb_1 = global::Trulic.Runtime.TrulicMap.Empty<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile>(); foreach (global::System.Collections.Generic.KeyValuePair<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile> __p_1 in __pairs_1) __mb_1 = __mb_1.Set(__p_1.Key, __p_1.Value); value = __mb_1; __covok = true; }
+            if (__mapOk_1) { if (!draft) { global::Trulic.Runtime.TrulicMap<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile> __mb_1 = global::Trulic.Runtime.TrulicMap.Empty<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile>(); foreach (global::System.Collections.Generic.KeyValuePair<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile> __p_1 in __pairs_1) __mb_1 = __mb_1.Set(__p_1.Key, __p_1.Value); value = __mb_1; } __covok = true; }
         }
         if (!__covok) return global::Trulic.Runtime.ParseResult.Failure<Pile>(errors);
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Pile>(new Pile(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Pile>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Pile>((draft ? default : new Pile(value, __checked: true))) : global::Trulic.Runtime.ParseResult.Failure<Pile>(errors);
     }
 }
 
@@ -128,7 +138,7 @@ public abstract record Slot : global::System.IComparable<Slot>, global::Trulic.R
     private Slot() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -204,8 +214,14 @@ public abstract record Slot : global::System.IComparable<Slot>, global::Trulic.R
     public static global::Trulic.Runtime.ParseResult<Slot> Parse(object? input) => input is global::Trulic.Runtime.Input<Slot> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Slot> Parse(global::Trulic.Runtime.Input<Slot>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Slot> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Slot>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Slot> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Slot> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Slot> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Slot> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Slot> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Slot>(errors); }
@@ -222,11 +238,15 @@ public abstract record Slot : global::System.IComparable<Slot>, global::Trulic.R
                 else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Snapshot.EntryCheck.Account>(__raw_Item, out global::Snapshot.EntryCheck.Account __hv_Item)) { Item = __hv_Item; }
                 else
                 {
-                    global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Account> __r_0 = global::Snapshot.EntryCheck.Account.ParseAt(__raw_Item, __TrulicParseSupport.Combine(__vp, "Item"), draft);
-                    if (__r_0.IsSuccess) { Item = __r_0.Value; _ = true; }
-                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    if (__raw_Item is global::Snapshot.EntryCheck.Account __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Item = __existing_0; _ = true; }
+                    else
+                    {
+                        global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Account> __r_0 = __restoreToken is not null ? global::Snapshot.EntryCheck.Account.__RestoreAt(__raw_Item, __TrulicParseSupport.Combine(__vp, "Item"), __restoreToken) : global::Snapshot.EntryCheck.Account.ParseAt(__raw_Item, __TrulicParseSupport.Combine(__vp, "Item"), draft);
+                        if (__r_0.IsSuccess) { Item = __r_0.Value; _ = true; }
+                        else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Slot>(global::Snapshot.EntryCheck.Slot.Held(Item)) : global::Trulic.Runtime.ParseResult.Failure<Slot>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Slot>(draft ? default! : global::Snapshot.EntryCheck.Slot.Held(Item)) : global::Trulic.Runtime.ParseResult.Failure<Slot>(errors);
             }
             case "Vacant":
             {
@@ -263,7 +283,7 @@ internal sealed class __Trulic4SlotWireForm : global::System.Text.Json.Serializa
         global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Slot> parsed;
         try
         {
-            parsed = global::Snapshot.EntryCheck.Slot.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.EntryCheck.Slot.__RestoreAt(document.RootElement, "", __rt) : global::Snapshot.EntryCheck.Slot.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -317,7 +337,7 @@ internal sealed class __Trulic4Slot4HeldCaseWireForm : global::System.Text.Json.
         global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Slot.Variants.Held> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -339,7 +359,7 @@ internal sealed class __Trulic4Slot4HeldCaseWireForm : global::System.Text.Json.
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Slot.Variants.Held> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Slot.Variants.Held> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EntryCheck.Slot.Variants.Held>(errors); }
@@ -350,18 +370,22 @@ internal sealed class __Trulic4Slot4HeldCaseWireForm : global::System.Text.Json.
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Snapshot.EntryCheck.Account>(__raw_Item, out global::Snapshot.EntryCheck.Account __hv_Item)) { Item = __hv_Item; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Account> __r_0 = global::Snapshot.EntryCheck.Account.ParseAt(__raw_Item, __TrulicParseSupport.Combine(path, "Item"), draft);
-            if (__r_0.IsSuccess) { Item = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_Item is global::Snapshot.EntryCheck.Account __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Item = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Account> __r_0 = __restoreToken is not null ? global::Snapshot.EntryCheck.Account.__RestoreAt(__raw_Item, __TrulicParseSupport.Combine(path, "Item"), __restoreToken) : global::Snapshot.EntryCheck.Account.ParseAt(__raw_Item, __TrulicParseSupport.Combine(path, "Item"), draft);
+                if (__r_0.IsSuccess) { Item = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.EntryCheck.Slot.Variants.Held>(new global::Snapshot.EntryCheck.Slot.Variants.Held(Item)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EntryCheck.Slot.Variants.Held>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.EntryCheck.Slot.Variants.Held>(draft ? default! : new global::Snapshot.EntryCheck.Slot.Variants.Held(Item)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EntryCheck.Slot.Variants.Held>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Item" };
 
     private static global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Slot.Variants.Held> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Item = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Item") : "Item");
         if (root.TryGetProperty(__k_Item, out global::System.Text.Json.JsonElement __p_Item))
@@ -371,7 +395,7 @@ internal sealed class __Trulic4Slot4HeldCaseWireForm : global::System.Text.Json.
         }
         global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Slot.Variants.Held> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EntryCheck.Slot.Variants.Held>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -407,7 +431,7 @@ internal sealed class __Trulic4Slot6VacantCaseWireForm : global::System.Text.Jso
         global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Slot.Variants.Vacant> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -429,7 +453,7 @@ internal sealed class __Trulic4Slot6VacantCaseWireForm : global::System.Text.Jso
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Slot.Variants.Vacant> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Slot.Variants.Vacant> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EntryCheck.Slot.Variants.Vacant>(errors); }
@@ -456,7 +480,7 @@ public abstract record AccountError : global::System.IComparable<AccountError>
     private AccountError() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -500,7 +524,7 @@ internal sealed class __Trulic12AccountError6FrozenCaseWireForm : global::System
         global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.AccountError.Variants.Frozen> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -522,7 +546,7 @@ internal sealed class __Trulic12AccountError6FrozenCaseWireForm : global::System
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.AccountError.Variants.Frozen> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.AccountError.Variants.Frozen> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EntryCheck.AccountError.Variants.Frozen>(errors); }
@@ -545,10 +569,17 @@ namespace Snapshot.EntryCheck;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7AccountWireForm))]
-public sealed record Account(
-    long Balance,
-    long Limit) : global::System.IComparable<Account>, global::Trulic.Runtime.Internal.IRechecked
+public sealed class Account : global::System.IEquatable<Account>, global::System.IComparable<Account>, global::Trulic.Runtime.Internal.IRechecked
 {
+    public long Balance { get; }
+    public long Limit { get; }
+
+    private Account(long Balance, long Limit)
+    {
+        this.Balance = Balance;
+        this.Limit = Limit;
+    }
+
     public bool Equals(Account? other)
     {
         if (other is null) return false;
@@ -565,11 +596,26 @@ public sealed record Account(
         return hash;
     }
 
-    private bool PrintMembers(global::System.Text.StringBuilder builder)
+    public override bool Equals(object? obj) => obj is Account other && Equals(other);
+
+    public static bool operator ==(Account? left, Account? right) => left is null ? right is null : left.Equals(right);
+
+    public static bool operator !=(Account? left, Account? right) => !(left == right);
+
+    public override string ToString()
     {
+        global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
+        builder.Append("Account { ");
         builder.Append("Balance = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Balance));
         builder.Append(", Limit = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Limit));
-        return true;
+        builder.Append(" }");
+        return builder.ToString();
+    }
+
+    public void Deconstruct(out long Balance, out long Limit)
+    {
+        Balance = this.Balance;
+        Limit = this.Limit;
     }
 
 
@@ -672,14 +718,8 @@ public sealed record Account(
         { throw; }
     }
 
-    // The validating constructor (§3.6): the first check the arguments fail throws.
-    private readonly bool __guarded = __Guard(Balance, Limit);
-
-    [global::System.ThreadStatic] private static int __unguarded;
-
     private static bool __Guard(long Balance, long Limit)
     {
-        if (__unguarded > 0) return true;
         if (!(__Check0(Balance, Limit)))
             throw new global::Trulic.Runtime.RecordValidationException(
                 new global::Trulic.Runtime.ValidationError("Account", "OutOfRange", "a balance stays above the limit"),
@@ -702,27 +742,40 @@ public sealed record Account(
             return global::Trulic.Runtime.Result.Error<Account, CreateRejection>((CreateRejection)Account.Overdrawn);
         if (!(__Check1(Limit)))
             return global::Trulic.Runtime.Result.Error<Account, CreateRejection>((CreateRejection)AccountError.Frozen);
-        __unguarded++;
-        try { return global::Trulic.Runtime.Result.Ok<Account, CreateRejection>(new Account(Balance, Limit)); }
-        finally { __unguarded--; }
+        return global::Trulic.Runtime.Result.Ok<Account, CreateRejection>(new Account(Balance, Limit));
     }
 
-    /// <summary>This value, after every check has run over it again: Trulic's
-    /// <c>with</c> re-runs them (§3.6), and the first that fails throws.</summary>
+    /// <summary>Returns a copy with the specified fields updated after all checks pass once (#1764).</summary>
+    public global::Trulic.Runtime.Result<Account, CreateRejection> With(global::Trulic.Runtime.FieldUpdate<long> Balance = default, global::Trulic.Runtime.FieldUpdate<long> Limit = default) => Create(Balance.ApplyOr(this.Balance), Limit.ApplyOr(this.Limit));
+
     [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
-    public Account __Rechecked()
+    public static Account __Checked(long Balance, long Limit)
     {
-        __Guard(this.Balance, this.Limit);
-        return this;
+        __Guard(Balance, Limit);
+        return new Account(Balance, Limit);
     }
+
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public Account __WithChecked(global::Trulic.Runtime.FieldUpdate<long> Balance = default, global::Trulic.Runtime.FieldUpdate<long> Limit = default) => __Checked(Balance.ApplyOr(this.Balance), Limit.ApplyOr(this.Limit));
+
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public Account __WithLanded(global::System.Func<object, bool> __accepts, global::Trulic.Runtime.FieldUpdate<long> Balance = default, global::Trulic.Runtime.FieldUpdate<long> Limit = default) => __Land(Balance.ApplyOr(this.Balance), Limit.ApplyOr(this.Limit), __accepts);
 
     /// <summary>Builds the record where a function's clause carries a rejection its checks name.</summary>
     [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
     public static Account __Land(long Balance, long Limit, global::System.Func<object, bool> __accepts)
     {
-        try { return new Account(Balance, Limit); }
+        try { __Guard(Balance, Limit); return new Account(Balance, Limit); }
         catch (global::Trulic.Runtime.RecordValidationException __failed) when (__failed.Rejection is { } __kind && __accepts(__kind))
         { throw new global::Trulic.Runtime.LandingRejectionException(__kind, __failed); }
+    }
+
+    /// <summary>This value, after every check has run over it again.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public Account __Rechecked()
+    {
+        __Guard(this.Balance, this.Limit);
+        return this;
     }
 
     /// <summary>This value after every check, where a function's clause carries a rejection they name.</summary>
@@ -732,13 +785,6 @@ public sealed record Account(
         try { __Guard(this.Balance, this.Limit); return this; }
         catch (global::Trulic.Runtime.RecordValidationException __failed) when (__failed.Rejection is { } __kind && __accepts(__kind))
         { throw new global::Trulic.Runtime.LandingRejectionException(__kind, __failed); }
-    }
-
-    private static Account __Unguarded(global::System.Func<Account> build)
-    {
-        __unguarded++;
-        try { return build(); }
-        finally { __unguarded--; }
     }
 
     /// <summary>Re-runs every check this value holds, at any depth, fail-fast (§3.6).</summary>
@@ -754,8 +800,14 @@ public sealed record Account(
     public static global::Trulic.Runtime.ParseResult<Account> Parse(object? input) => input is global::Trulic.Runtime.Input<Account> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Account> Parse(global::Trulic.Runtime.Input<Account>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Account> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Account>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Account> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Account> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Account> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Account> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Account> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
@@ -787,7 +839,7 @@ public sealed record Account(
         }
         if (__ok_Limit && !(__Check1(Limit))) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Limit"), "OutOfRange"));
         if (!draft && __ok_Balance && __ok_Limit && !(__Check0(Balance, Limit))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:Overdrawn", "a balance stays above the limit"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Account>((draft ? __Unguarded(() => new Account(Balance, Limit)) : new Account(Balance, Limit))) : global::Trulic.Runtime.ParseResult.Failure<Account>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Account>(draft ? default! : new Account(Balance, Limit)) : global::Trulic.Runtime.ParseResult.Failure<Account>(errors);
     }
 }
 
@@ -801,7 +853,7 @@ internal sealed class __Trulic7AccountWireForm : global::System.Text.Json.Serial
         global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Account> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Snapshot.EntryCheck.Account.ParseAt(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.EntryCheck.Account.__RestoreAt(document.RootElement, "", __rt) : global::Snapshot.EntryCheck.Account.ParseAt(document.RootElement, "", false)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -827,7 +879,7 @@ internal sealed class __Trulic7AccountWireForm : global::System.Text.Json.Serial
 
     private static global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Account> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Snapshot.EntryCheck.Account.ParseAt(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Snapshot.EntryCheck.Account.__RestoreAt(root, "", __rt0) : global::Snapshot.EntryCheck.Account.ParseAt(root, "", false));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(2, global::System.StringComparer.Ordinal);
         string __k_Balance = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Balance") : "Balance");
         if (root.TryGetProperty(__k_Balance, out global::System.Text.Json.JsonElement __p_Balance))
@@ -841,7 +893,7 @@ internal sealed class __Trulic7AccountWireForm : global::System.Text.Json.Serial
         }
         global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Account> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Snapshot.EntryCheck.Account.ParseAt(__map, "", false);
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.EntryCheck.Account.__RestoreAt(__map, "", __rt) : global::Snapshot.EntryCheck.Account.ParseAt(__map, "", false));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EntryCheck.Account>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -945,8 +997,14 @@ public sealed record Holder(
     public static global::Trulic.Runtime.ParseResult<Holder> Parse(object? input) => input is global::Trulic.Runtime.Input<Holder> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Holder> Parse(global::Trulic.Runtime.Input<Holder>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Holder> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Holder>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Holder> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Holder> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Holder> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Holder> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Holder> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
@@ -960,9 +1018,13 @@ public sealed record Holder(
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Snapshot.EntryCheck.Account>(__raw_Main, out global::Snapshot.EntryCheck.Account __hv_Main)) { Main = __hv_Main; _ = true; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Account> __r_0 = global::Snapshot.EntryCheck.Account.ParseAt(__raw_Main, __TrulicParseSupport.Combine(path, "Main"), draft);
-            if (__r_0.IsSuccess) { Main = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_Main is global::Snapshot.EntryCheck.Account __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Main = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Account> __r_0 = __restoreToken is not null ? global::Snapshot.EntryCheck.Account.__RestoreAt(__raw_Main, __TrulicParseSupport.Combine(path, "Main"), __restoreToken) : global::Snapshot.EntryCheck.Account.ParseAt(__raw_Main, __TrulicParseSupport.Combine(path, "Main"), draft);
+                if (__r_0.IsSuccess) { Main = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
         // Spare
         global::Trulic.Runtime.Option<global::Snapshot.EntryCheck.Account> Spare = default!;
@@ -973,10 +1035,14 @@ public sealed record Holder(
         else
         {
             global::Snapshot.EntryCheck.Account __opt_Spare = default!;
-            global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Account> __r_0 = global::Snapshot.EntryCheck.Account.ParseAt(__raw_Spare, __TrulicParseSupport.Combine(path, "Spare"), draft);
-            if (__r_0.IsSuccess) { __opt_Spare = __r_0.Value; __ok_Spare = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
-            if (__ok_Spare) Spare = global::Trulic.Runtime.Option.Some<global::Snapshot.EntryCheck.Account>(__opt_Spare);
+            if (__raw_Spare is global::Snapshot.EntryCheck.Account __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); __opt_Spare = __existing_0; __ok_Spare = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Account> __r_0 = __restoreToken is not null ? global::Snapshot.EntryCheck.Account.__RestoreAt(__raw_Spare, __TrulicParseSupport.Combine(path, "Spare"), __restoreToken) : global::Snapshot.EntryCheck.Account.ParseAt(__raw_Spare, __TrulicParseSupport.Combine(path, "Spare"), draft);
+                if (__r_0.IsSuccess) { __opt_Spare = __r_0.Value; __ok_Spare = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
+            if (__ok_Spare && !draft) Spare = global::Trulic.Runtime.Option.Some<global::Snapshot.EntryCheck.Account>(__opt_Spare);
         }
         // Plain
         long Plain = default!;
@@ -989,7 +1055,7 @@ public sealed record Holder(
             if (__TrulicParseSupport.TryLong(__raw_Plain, out long __v_0)) { Plain = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Plain"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Plain)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Holder>(new Holder(Main, Spare, Plain)) : global::Trulic.Runtime.ParseResult.Failure<Holder>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Holder>(draft ? default! : new Holder(Main, Spare, Plain)) : global::Trulic.Runtime.ParseResult.Failure<Holder>(errors);
     }
 }
 
@@ -1003,7 +1069,7 @@ internal sealed class __Trulic6HolderWireForm : global::System.Text.Json.Seriali
         global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Holder> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Snapshot.EntryCheck.Holder.ParseAt(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.EntryCheck.Holder.__RestoreAt(document.RootElement, "", __rt) : global::Snapshot.EntryCheck.Holder.ParseAt(document.RootElement, "", false)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -1029,7 +1095,7 @@ internal sealed class __Trulic6HolderWireForm : global::System.Text.Json.Seriali
 
     private static global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Holder> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Snapshot.EntryCheck.Holder.ParseAt(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Snapshot.EntryCheck.Holder.__RestoreAt(root, "", __rt0) : global::Snapshot.EntryCheck.Holder.ParseAt(root, "", false));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(3, global::System.StringComparer.Ordinal);
         string __k_Main = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Main") : "Main");
         if (root.TryGetProperty(__k_Main, out global::System.Text.Json.JsonElement __p_Main))
@@ -1049,7 +1115,7 @@ internal sealed class __Trulic6HolderWireForm : global::System.Text.Json.Seriali
         }
         global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Holder> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Snapshot.EntryCheck.Holder.ParseAt(__map, "", false);
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.EntryCheck.Holder.__RestoreAt(__map, "", __rt) : global::Snapshot.EntryCheck.Holder.ParseAt(__map, "", false));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EntryCheck.Holder>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -1171,8 +1237,14 @@ public sealed record Box<T>(
     public static global::Trulic.Runtime.ParseResult<Box<T>> Parse(object? input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => input is global::Trulic.Runtime.Input<Box<T>> __in ? __in.ParseWith<T>(ParseAt, __parse_T) : ParseAt(input, "", false, __parse_T);
     public static global::Trulic.Runtime.ParseResult<Box<T>> Parse(global::Trulic.Runtime.Input<Box<T>>? input) => input is not null ? input.ParseWith<T>(ParseAt, global::Trulic.Runtime.Input.ElementParser<T>()) : throw new global::System.ArgumentNullException(nameof(input));
     public static global::Trulic.Runtime.Input<Box<T>> ParseInput(object? input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => global::Trulic.Runtime.Input.Create<Box<T>, T>(input, ParseAt, __parse_T);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Box<T>> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => __RestoreAt(input, "", __token, __parse_T);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Box<T>> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => __token is not null ? __ParseCore(input, path, false, __token, __parse_T) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Box<T>> ParseAt(object? input, string path, bool draft, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T)
+    internal static global::Trulic.Runtime.ParseResult<Box<T>> ParseAt(object? input, string path, bool draft, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => __ParseCore(input, path, draft, null, __parse_T);
+
+    private static global::Trulic.Runtime.ParseResult<Box<T>> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
@@ -1200,15 +1272,15 @@ public sealed record Box<T>(
                     else
                     {
                         global::Trulic.Runtime.ParseResult<T> __r_2 = __parse_T(__list_1[__i_1], __elemPath_1, draft);
-                        if (__r_2.IsSuccess) { __elem_1 = __r_2.Value; __elemOk_1 = true; }
+                        if (__r_2.IsSuccess) { if (!draft || typeof(T).IsValueType || !object.ReferenceEquals(__r_2.Value, null)) { __elem_1 = __r_2.Value; __elemOk_1 = true; } }
                         else foreach (global::Trulic.Runtime.ParseError __e_2 in __r_2.Errors) errors.Add(__e_2);
                     }
-                    if (__elemOk_1) __acc_1.Add(__elem_1); else __listOk_1 = false;
+                    if (__elemOk_1) { if (!draft || typeof(T).IsValueType || !object.ReferenceEquals(__elem_1, null)) __acc_1.Add(__elem_1); else __listOk_1 = false; } else __listOk_1 = false;
                 }
                 if (__listOk_1) { Items = global::Trulic.Runtime.TrulicList.Of<T>(__acc_1.ToArray()); _ = true; }
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Box<T>>(new Box<T>(Items)) : global::Trulic.Runtime.ParseResult.Failure<Box<T>>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Box<T>>(draft ? default! : new Box<T>(Items)) : global::Trulic.Runtime.ParseResult.Failure<Box<T>>(errors);
     }
 }
 
@@ -1222,7 +1294,7 @@ internal sealed class __Trulic3BoxWireForm<__T0> : global::System.Text.Json.Seri
         global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Box<__T0>> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement.Clone(), options) : global::Snapshot.EntryCheck.Box<__T0>.ParseAt(document.RootElement.Clone(), "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement.Clone(), options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.EntryCheck.Box<__T0>.__RestoreAt(document.RootElement.Clone(), "", __rt, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)) : global::Snapshot.EntryCheck.Box<__T0>.ParseAt(document.RootElement.Clone(), "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options))));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -1248,7 +1320,7 @@ internal sealed class __Trulic3BoxWireForm<__T0> : global::System.Text.Json.Seri
 
     private static global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Box<__T0>> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Snapshot.EntryCheck.Box<__T0>.ParseAt(root, "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options));
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Snapshot.EntryCheck.Box<__T0>.__RestoreAt(root, "", __rt0, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)) : global::Snapshot.EntryCheck.Box<__T0>.ParseAt(root, "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Items = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Items") : "Items");
         if (root.TryGetProperty(__k_Items, out global::System.Text.Json.JsonElement __p_Items))
@@ -1257,7 +1329,7 @@ internal sealed class __Trulic3BoxWireForm<__T0> : global::System.Text.Json.Seri
         }
         global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.Box<__T0>> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Snapshot.EntryCheck.Box<__T0>.ParseAt(__map, "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options));
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.EntryCheck.Box<__T0>.__RestoreAt(__map, "", __rt, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)) : global::Snapshot.EntryCheck.Box<__T0>.ParseAt(__map, "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.EntryCheck.Box<__T0>>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
