@@ -610,7 +610,8 @@ internal sealed partial class HirBinder
     {
         if (_bySyntax.TryGetValue(arrow.Node, out var known) && known is BoundTransitionArrow bound)
             return bound;
-        var hasSourcePatterns = arrow.Sources.Any(p => p is not (NameExpressionSyntax or NamePatternSyntax or CasePatternSyntax { Parts.Count: 1 }));
+        var hasSourcePatterns = !arrow.FromAny
+            && arrow.Sources.Any(p => p is not (WildcardPatternSyntax or NameExpressionSyntax or NamePatternSyntax or CasePatternSyntax { Parts.Count: 1 }));
         ImmutableArray<BoundPattern> sourcePatterns = hasSourcePatterns
             ? [.. arrow.Sources.Select(pattern => BindPattern(pattern, null, null, topLevel: true))]
             : [];

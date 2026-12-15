@@ -218,8 +218,8 @@ internal sealed partial class HirBinder
 
             case BoundCasePatternSyntax binding:
             {
-                var binderSymbol = SymbolOf(binding) as BoundPatternBinderSymbol
-                    ?? (binding.Name is { } binderName ? new BoundPatternBinderSymbol(binderName, binding.Node) : null);
+                var patternType = slot ?? type;
+                var binderSymbol = SymbolOf(binding);
                 var binder = new BoundBinderPattern(
                     Synthesis.NoSyntax, TypeOf(binding), slot, binding.Name ?? "", binderSymbol)
                 {
@@ -234,7 +234,7 @@ internal sealed partial class HirBinder
                             ? Register(BindCore(binding.Case))
                             : BindExpr(binding.Case);
                     var inner = Case(
-                        Synthesis.NoSyntax, binding.Case ?? binding, type, slot,
+                        Synthesis.NoSyntax, binding.Case ?? binding, patternType, slot,
                         MatchArmSubsumption.VariantName(binding) ?? CaseName(binding.Case),
                         headExpr,
                         [.. boundArgs.Select(Child)])
@@ -247,13 +247,13 @@ internal sealed partial class HirBinder
                         UnionOwner = WrittenOwners.PatternUnionOwner(binding, _analysis),
                         OwnerSpelling = WrittenOwners.PatternOwnerSpelling(binding, _analysis),
                     };
-                    bound = new BoundAsPattern(syntax, type, slot, inner, binder);
+                    bound = new BoundAsPattern(syntax, patternType, slot, inner, binder);
                     outerPositions = [new BoundPatternPosition(inner, null, null)];
                 }
                 else if (binding.Fields is { } boundFields)
                 {
                     var inner = BindRecordPattern(
-                        Synthesis.NoSyntax, type, slot,
+                        Synthesis.NoSyntax, patternType, slot,
                         RecordHeadFromCase(binding.Case, slot),
                         boundFields, Child)
                     with
@@ -266,7 +266,7 @@ internal sealed partial class HirBinder
                         UnionOwner = WrittenOwners.PatternUnionOwner(binding, _analysis),
                         OwnerSpelling = WrittenOwners.PatternOwnerSpelling(binding, _analysis),
                     };
-                    bound = new BoundAsPattern(syntax, type, slot, inner, binder);
+                    bound = new BoundAsPattern(syntax, patternType, slot, inner, binder);
                     outerPositions = [new BoundPatternPosition(inner, null, null)];
                 }
                 else
@@ -278,7 +278,7 @@ internal sealed partial class HirBinder
                             SynthesizedAt = binding.Location,
                         }
                         : Child(binding.Case);
-                    bound = new BoundAsPattern(syntax, type, slot, inner, binder);
+                    bound = new BoundAsPattern(syntax, patternType, slot, inner, binder);
                 }
                 break;
             }

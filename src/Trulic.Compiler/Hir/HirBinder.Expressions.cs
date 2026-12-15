@@ -407,6 +407,27 @@ internal sealed partial class HirBinder
         };
     }
 
+    private BoundExpr ApplyScalarOperandRead(string op, BoundExpr operand, BoundType? otherType)
+    {
+        if (op is "==" or "!=" or "&&" or "||")
+            return operand;
+        var ordering = op is "<" or "<=" or ">" or ">=";
+        if (operand.Type is not { } type
+            || _analysis.ResolveBaseType(type) is not
+                { AliasHops: > 0, Base: { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 } scalar })
+            return operand;
+        if (ordering && otherType is not null && ModuleAnalysis.SameType(type, otherType))
+            return operand;
+        return ConversionLattice.Between(type, scalar, _analysis) is { } read
+            && ConversionOf(read) is { } kind
+            ? new BoundConversion(Synthesis.NoSyntax, scalar, operand, kind)
+            {
+                Synthesized = true,
+                SynthesizedAt = operand.Location,
+            }
+            : operand;
+    }
+
     private BoundExpr BindFieldExpectationPredicate(SyntaxView expr, IReadOnlyList<string> path)
     {
         var unwrapped = UnwrapExpressionParens(expr);
@@ -414,11 +435,13 @@ internal sealed partial class HirBinder
         {
             case FieldComparisonExpectationSyntax cmp:
             {
+                var op = cmp.Operator ?? "==";
                 var left = SynthesizeFieldPath(path, cmp.Location);
                 var right = cmp.Right is null ? MissingExpr(cmp.Location) : BindExpr(cmp.Right);
+                left = ApplyScalarOperandRead(op, left, cmp.Right is null ? null : _facts.TypeOf(cmp.Right));
                 var binary = Register(new BoundBinary(
                     cmp.Node, TypeOf(cmp) ?? _analysis.BuiltInType("Boolean", cmp.Location),
-                    left, cmp.Operator ?? "==", right));
+                    left, op, right));
                 return Wrap(cmp, binary);
             }
             case BinaryPatternSyntax bin:

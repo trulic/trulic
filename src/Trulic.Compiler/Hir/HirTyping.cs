@@ -5556,7 +5556,6 @@ internal sealed partial class HirTyping
             }
             else
                 Value(val, env, null);
-            _typed.RecordType(expectation, _typed.TypeOf(val));
         }
 
         private void Construct(ConstructExpressionSyntax construct, ImmutableDictionary<string, Symbol> env, BoundType? type,
