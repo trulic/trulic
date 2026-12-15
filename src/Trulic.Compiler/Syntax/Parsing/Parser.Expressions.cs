@@ -113,10 +113,24 @@ public sealed partial class Parser
         if (elseRounded is { } er)
         {
             var elseSlice = SpellExprSlice(elseStart, elseEnd);
-            var roundedOffset = elseSlice.IndexOf(" rounded ", StringComparison.Ordinal);
-            var help = roundedOffset > 0
-                ? $"parenthesize to say which you mean: `({SpellExprSlice(condStart, condEnd)} ? {SpellExprSlice(thenStart, thenEnd)} : {elseSlice[..roundedOffset]}){elseSlice[roundedOffset..]}` rounds the selected value; `… ? … : ({elseSlice})` rounds only the false branch"
-                : $"write `… ? … : ({elseSlice})`";
+            var roundedView = ParseSliceView(
+                elseStart, elseEnd, static p => _ = p.ParseExpr(), _armPatternDepth, _patternContextDepth)
+                as RoundedExpressionSyntax;
+            string help;
+            if (roundedView is not null)
+            {
+                var rawOperand = roundedView.Operand;
+                while (rawOperand is ParenthesizedExpressionSyntax paren)
+                    rawOperand = paren.Expression;
+                var operandText = SyntaxSpelling.Spell(roundedView.Operand);
+                if (rawOperand is RoundedExpressionSyntax or TernaryExpressionSyntax)
+                    operandText = $"({operandText})";
+                help = $"parenthesize to say which you mean: `({SpellExprSlice(condStart, condEnd)} ? {SpellExprSlice(thenStart, thenEnd)} : {operandText}) {RoundingSuffix(roundedView)}` rounds the selected value; `… ? … : ({SyntaxSpelling.Spell(roundedView)})` rounds only the false branch";
+            }
+            else
+            {
+                help = $"write `… ? … : ({elseSlice})`";
+            }
             throw AmbiguousRoundedOperand(er, colon, help);
         }
 

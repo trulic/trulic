@@ -818,6 +818,29 @@ public sealed class ContextualKeywordsAndTernaryTests
     }
 
     [Fact]
+    public void TernaryRoundedHelpSuggestion_SplitsAtOuterRoundedAndReparsesCleanly()
+    {
+        const string bad = """
+            module Probe.NestedRoundedTernary
+            pure F(flag: Boolean, x: Rational): Rational {
+              return flag ? 0.25 : (x rounded HalfUp to 2) rounded HalfUp to 1;
+            }
+            """;
+
+        var (_, diags) = TrulicParser.TryParse(bad);
+        var err = Assert.Single(diags, d => d.Code == DiagnosticCodes.AmbiguousRoundedOperand);
+        Assert.NotNull(err.Help);
+        var firstBacktick = err.Help!.IndexOf('`');
+        var secondBacktick = err.Help.IndexOf('`', firstBacktick + 1);
+        var wholeSuggestion = err.Help[(firstBacktick + 1)..secondBacktick];
+        Assert.Equal("(flag ? 0.25 : (x rounded HalfUp to 2)) rounded HalfUp to 1", wholeSuggestion);
+
+        var repaired = $"module Probe.NestedRoundedTernary\npure F(flag: Boolean, x: Rational): Rational {{ return {wholeSuggestion}; }}";
+        var (_, repairedDiags) = TrulicParser.TryParse(repaired);
+        Assert.DoesNotContain(repairedDiags, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
     public void LeadingDotDecimalsAfterContextualKeywords_LexAndAnalyzeCleanly()
     {
         const string source = """
