@@ -130,12 +130,15 @@ public static class ConfigSeverityPolicyFunctions
     /// to lower, and a member that lowers the report builds on modules that
     /// do not. So is TRULIC4020 (&apos;references&apos; and the .csproj&apos;s
     /// &lt;ProjectReference&gt; items disagree): a build that lowers it compiles
-    /// another set of modules than <c>trulic compile</c>.
+    /// another set of modules than <c>trulic compile</c>. TRULIC4024 (an undeclared
+    /// C# source in a standalone domain library) and TRULIC4025 (an unrelated
+    /// host declaration inside a declared extern implementation file) are locked
+    /// too: lowering them would reopen the standalone library boundary (ADR-0055).
     /// </summary>
     public static bool IsOverridable(long band, string code)
     {
         #line default
-        #line 165 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+        #line 170 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         long @__trulic_match_column3 = ((long)(band));
         string @__trulic_match_column4 = code;
         {
@@ -200,6 +203,14 @@ public static class ConfigSeverityPolicyFunctions
         }
         {
             if (@__trulic_match_column4 is "TRULIC4020")
+                return false;
+        }
+        {
+            if (@__trulic_match_column4 is "TRULIC4024")
+                return false;
+        }
+        {
+            if (@__trulic_match_column4 is "TRULIC4025")
                 return false;
         }
         {

@@ -203,9 +203,57 @@ public sealed class InitCommandTests : IDisposable
         Assert.Equal(
             "Next steps:\n"
             + "  dotnet tool restore      restore the pinned trulic CLI\n"
-            + "  dotnet build             compile every .trulic file into C#\n"
+            + "  dotnet build             compile the standalone domain library (reference it via <ProjectReference>)\n"
             + "  dotnet trulic compile    verify the system and render its docs\n",
             output[output.IndexOf("Next steps:", StringComparison.Ordinal)..]);
+    }
+
+    [Fact]
+    public void InHostFlag_WritesInHostLayout_AndValidatesAgainstSchema()
+    {
+        var (exit, output) = RunInit(_dir, "--name", "Acme.App", "--in-host");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Initialized in-host Trulic project", output, StringComparison.Ordinal);
+        Assert.Equal(
+            "{\n  \"$schema\": \"https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json\",\n  \"layout\": \"in-host\"\n}\n",
+            ReadFile("trulic.json").ReplaceLineEndings("\n"));
+
+        var schemaPath = Path.Combine(
+            TestRepo.RepoRoot(), "vscode-extension", "schemas", "trulic.schema.json");
+        var schema = Json.Schema.JsonSchema.FromText(File.ReadAllText(schemaPath));
+        var result = schema.Evaluate(System.Text.Json.Nodes.JsonNode.Parse(ReadFile("trulic.json")));
+        Assert.True(result.IsValid);
+
+        // Handwritten C# beside .trulic files is permitted in "in-host" layout.
+        File.WriteAllText(PathOf("HostHelper.cs"), "public static class HostHelper { }\n");
+        var (compileExit, compileOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.True(compileExit == 0, compileOutput);
+    }
+
+    [Fact]
+    public void DefaultStandaloneLibrary_RejectsUndeclaredCSharpInCliCompile()
+    {
+        var (initExit, _) = RunInit(_dir);
+        Assert.Equal(0, initExit);
+
+        File.WriteAllText(PathOf("SneakyHelper.cs"), "public static class SneakyHelper { }\n");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC4024", output, StringComparison.Ordinal);
+        Assert.Contains("SneakyHelper.cs", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WorkspaceWithInHostFlag_WritesInHostLayout()
+    {
+        Directory.CreateDirectory(PathOf("App"));
+        File.WriteAllText(PathOf("App/trulic.json"), "{}");
+
+        var (exit, output) = RunInit(_dir, "--workspace", "--in-host");
+        Assert.True(exit == 0, output);
+        Assert.Contains("\"layout\": \"in-host\"", ReadFile("trulic.json"), StringComparison.Ordinal);
     }
 
     // ---------------------------------------------------------------------

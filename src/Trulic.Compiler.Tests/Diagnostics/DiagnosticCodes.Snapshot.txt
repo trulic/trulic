@@ -252,6 +252,9 @@ TRULIC4019	SourceOutsideWorkspaceMember
 TRULIC4020	ProjectReferenceMismatch
 TRULIC4021	WorkspaceTrackerConflict
 TRULIC4022	ConfigInvalidBoundary
+TRULIC4023	ConfigInvalidLayout
+TRULIC4024	LibraryUndeclaredHostSource
+TRULIC4025	ExternImplUnrelatedDeclaration
 TRULIC5001	RenameBuiltInSymbol
 TRULIC5002	RenameOutsideWorkspace
 TRULIC5003	RenameInformationalSymbol

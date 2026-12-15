@@ -87,11 +87,31 @@ pure Submit(order: Order, actor: User): Order rejects OrderError
 
 Beyond the row-by-row `verify` shown here, a `verify` block with `forall` states a claim over a whole input domain. Z3 proves it, or samples it when Z3 refuses, and the badge — `proven` or `sampled(N)` — says which, so Trulic never reports a proof it did not establish. See [Beyond `verify`: `verify … forall`](usage-guide.md#7a-beyond-verify-verify--forall) in the usage guide.
 
-## Source Generator (Recommended)
+## Standalone Domain Library (Recommended)
 
-The primary way to use Trulic is as a **.NET Source Generator**. Add it to your C# project and `.trulic` files are compiled into C# automatically during build — no separate CLI step needed.
+The recommended .NET layout puts your `.trulic` modules in a **standalone domain library** `.csproj` and references that library from every host application (API, worker, persistence adapters, test projects) via `<ProjectReference>` ([ADR-0055](adr/0055-standalone-domain-library-boundary.md)).
 
-### Project Setup
+Run `trulic init` in a new library folder:
+
+```bash
+trulic init src/Orders.Domain --name Orders.Domain
+```
+
+Then reference `Orders.Domain.csproj` from each host application:
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="..\Orders.Domain\Orders.Domain.csproj" />
+</ItemGroup>
+```
+
+Because `"layout"` in `trulic.json` defaults to `"library"`, the domain library compiles only its `.trulic` modules, required SDK build infrastructure, and handwritten C# files named by an `extern module ... impl "..."` clause. Any undeclared C# file — including linked or explicitly included `<Compile>` files — fails the build with locked error `TRULIC4024`, and unrelated declarations inside a declared `impl` file fail with locked error `TRULIC4025`. Both checks run in Debug and Release builds even when host analyzers are disabled, and in `trulic compile`. Host applications therefore share one assembly and reach the domain only through its public API, preserving governed construction and C# 15 `closed` hierarchies.
+
+**In-host generation** remains available for incremental adoption or dogfooded projects that keep handwritten C# beside `.trulic` files in one `.csproj`. Pass `--in-host` to `trulic init`, or set `"layout": "in-host"` in `trulic.json`. Public construction and restoration rules (ADR-0053) remain identical.
+
+### Source Generator Setup (Local Project Reference)
+
+When referencing the toolchain directly from a clone of this repository instead of the `Trulic.SourceGenerator` NuGet package:
 
 1. Reference `Trulic.SourceGenerator`, `Trulic.Runtime`, and `Trulic.Compiler` in your `.csproj`. The generator runs inside the C# compiler and needs the other two loaded into the same analyzer context, so each carries `OutputItemType="Analyzer"`. Only `Trulic.Runtime` is also an ordinary reference: the generated code uses it, and your code never calls the compiler.
 
@@ -324,7 +344,7 @@ CI builds the CLI from a checkout of this repository:
     git diff --exit-code -- docs/generated
 ```
 
-The `trulic.json` that `trulic init` writes holds only the `$schema` link, so every setting has its default: four-space indentation, and Markdown docs.
+The `trulic.json` that `trulic init` writes holds only the `$schema` link, so every setting has its default: `"layout": "library"` (standalone domain library), four-space indentation, and Markdown docs. Pass `trulic init --in-host` to write `"layout": "in-host"`.
 
 ### Where `trulic.json` fits
 

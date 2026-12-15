@@ -58,6 +58,7 @@
     <CompilerVisibleProperty Include="TrulicProductionEmit" />
     <CompilerVisibleProperty Include="TrulicProjectReferences" />
     <CompilerVisibleProperty Include="EnableDefaultTrulicItems" />
+    <CompilerVisibleProperty Include="IntermediateOutputPath" />
     <AdditionalFiles Include="$(_TrulicConfigDirectory)/trulic.json" Condition="'$(_TrulicConfigDirectory)' != ''" />
     <AdditionalFiles Include="**/*.trulic"
                      Exclude="**/bin/**;**/obj/**;**/.git/**;**/node_modules/**"

@@ -8,6 +8,8 @@ using System.Runtime.Loader;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Boundary;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime.Internal.Verification;
@@ -246,13 +248,34 @@ internal static class VerificationPipeline
         return list.ToArray();
     }
 
+    public static IReadOnlyList<CompilerDiagnostic> ValidateExternImplTrees(
+        IEnumerable<SyntaxTree> implTrees,
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<string> modulePaths,
+        CancellationToken cancellationToken)
+    {
+        var declared = ExternImplPaths.CollectDeclaredTargets(modules, modulePaths, config: null);
+        var diagnostics = new List<CompilerDiagnostic>();
+        foreach (var tree in implTrees)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrEmpty(tree.FilePath))
+                continue;
+            var canonical = ProjectFolders.CanonicalOrParent(tree.FilePath);
+            if (declared.TryGetValue(canonical, out var targets))
+                diagnostics.AddRange(LibraryBoundary.ValidateExternImplTree(tree, targets, cancellationToken));
+        }
+        return diagnostics;
+    }
+
     public static (Assembly? Assembly, AssemblyLoadContext? LoadContext, IReadOnlyList<CompilerDiagnostic> Diagnostics)
         CompileInMemory(
             IReadOnlyList<(string HintName, string SourceText)> sources,
             MetadataReference[] references,
             CancellationToken cancellationToken,
             IReadOnlySet<string>? purityScopeHintNames = null,
-            bool concurrentBuild = true)
+            bool concurrentBuild = true,
+            IReadOnlyDictionary<string, IReadOnlyList<ExternImplTarget>>? implTargets = null)
     {
         if (sources.Count == 0)
             return (null, null, Array.Empty<CompilerDiagnostic>());
@@ -262,7 +285,7 @@ internal static class VerificationPipeline
                 s.SourceText, path: s.HintName, cancellationToken: cancellationToken))
             .ToArray();
 
-        return CompileTreesInMemory(syntaxTrees, references, cancellationToken, purityScopeHintNames, concurrentBuild);
+        return CompileTreesInMemory(syntaxTrees, references, cancellationToken, purityScopeHintNames, concurrentBuild, implTargets);
     }
 
     public static (Assembly? Assembly, AssemblyLoadContext? LoadContext, IReadOnlyList<CompilerDiagnostic> Diagnostics)
@@ -271,7 +294,8 @@ internal static class VerificationPipeline
             MetadataReference[] references,
             CancellationToken cancellationToken,
             IReadOnlySet<string>? purityScopeHintNames = null,
-            bool concurrentBuild = true)
+            bool concurrentBuild = true,
+            IReadOnlyDictionary<string, IReadOnlyList<ExternImplTarget>>? implTargets = null)
     {
         if (syntaxTrees.Length == 0)
             return (null, null, Array.Empty<CompilerDiagnostic>());
@@ -279,7 +303,7 @@ internal static class VerificationPipeline
         var compilation = CreateCompilation(syntaxTrees, references);
         if (!concurrentBuild || syntaxTrees.Length < 16)
             compilation = compilation.WithOptions(compilation.Options.WithConcurrentBuild(false));
-        return EmitAndLoad(compilation, syntaxTrees, cancellationToken, purityScopeHintNames);
+        return EmitAndLoad(compilation, syntaxTrees, cancellationToken, purityScopeHintNames, implTargets);
     }
 
     internal static (Assembly? Assembly, AssemblyLoadContext? LoadContext, IReadOnlyList<CompilerDiagnostic> Diagnostics)
@@ -287,13 +311,25 @@ internal static class VerificationPipeline
             CSharpCompilation compilation,
             IEnumerable<SyntaxTree> syntaxTrees,
             CancellationToken cancellationToken,
-            IReadOnlySet<string>? purityScopeHintNames = null)
+            IReadOnlySet<string>? purityScopeHintNames = null,
+            IReadOnlyDictionary<string, IReadOnlyList<ExternImplTarget>>? implTargets = null)
     {
         var diagnostics = new List<CompilerDiagnostic>();
 
         if (purityScopeHintNames is { Count: > 0 })
         {
-            var implTrees = syntaxTrees.Where(t => purityScopeHintNames.Contains(t.FilePath));
+            var implTrees = syntaxTrees.Where(t => purityScopeHintNames.Contains(t.FilePath)).ToList();
+            if (implTargets is { Count: > 0 })
+            {
+                foreach (var tree in implTrees)
+                {
+                    if (string.IsNullOrEmpty(tree.FilePath))
+                        continue;
+                    var canonical = ProjectFolders.CanonicalOrParent(tree.FilePath);
+                    if (implTargets.TryGetValue(canonical, out var targets))
+                        diagnostics.AddRange(LibraryBoundary.ValidateExternImplTree(tree, targets, cancellationToken));
+                }
+            }
             diagnostics.AddRange(Purity.PurityGate.Analyze(compilation, implTrees, cancellationToken));
         }
 

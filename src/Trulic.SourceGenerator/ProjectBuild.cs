@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
+using Trulic.Boundary;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
@@ -21,13 +22,20 @@ namespace Trulic.SourceGenerator;
 /// .csproj's direct <c>&lt;ProjectReference&gt;</c> items, separated by <c>;</c>, or null when the build gives none.</summary>
 internal readonly struct BuildOptions : IEquatable<BuildOptions>
 {
-    public BuildOptions(string? projectDir, bool productionEmit, string? projectReferences, bool defaultItems, bool requireSentinel = false)
+    public BuildOptions(
+        string? projectDir,
+        bool productionEmit,
+        string? projectReferences,
+        bool defaultItems,
+        string? sentinelPath = null,
+        string? intermediateOutputPath = null)
     {
         ProjectDir = projectDir;
         ProductionEmit = productionEmit;
         ProjectReferences = projectReferences;
         DefaultItems = defaultItems;
-        RequireSentinel = requireSentinel;
+        SentinelPath = sentinelPath;
+        IntermediateOutputPath = intermediateOutputPath;
     }
 
     public string? ProjectDir { get; }
@@ -38,14 +46,32 @@ internal readonly struct BuildOptions : IEquatable<BuildOptions>
 
     public bool DefaultItems { get; }
 
-    public bool RequireSentinel { get; }
+    public string? SentinelPath { get; }
+
+    public string? IntermediateOutputPath { get; }
+
+    public bool RequireSentinel => !string.IsNullOrEmpty(SentinelPath);
+
+    public string? ResolvedIntermediateOutputDir()
+    {
+        if (!string.IsNullOrEmpty(SentinelPath))
+            return System.IO.Path.GetDirectoryName(SentinelPath);
+        if (string.IsNullOrWhiteSpace(IntermediateOutputPath))
+            return null;
+        if (System.IO.Path.IsPathRooted(IntermediateOutputPath))
+            return System.IO.Path.GetFullPath(IntermediateOutputPath);
+        return string.IsNullOrWhiteSpace(ProjectDir)
+            ? null
+            : System.IO.Path.GetFullPath(System.IO.Path.Combine(ProjectDir!, IntermediateOutputPath!));
+    }
 
     public bool Equals(BuildOptions other) =>
         string.Equals(ProjectDir, other.ProjectDir, StringComparison.Ordinal)
         && ProductionEmit == other.ProductionEmit
         && string.Equals(ProjectReferences, other.ProjectReferences, StringComparison.Ordinal)
         && DefaultItems == other.DefaultItems
-        && RequireSentinel == other.RequireSentinel;
+        && string.Equals(SentinelPath, other.SentinelPath, StringComparison.Ordinal)
+        && string.Equals(IntermediateOutputPath, other.IntermediateOutputPath, StringComparison.Ordinal);
 
     public override bool Equals(object? obj) => obj is BuildOptions other && Equals(other);
 
@@ -53,7 +79,8 @@ internal readonly struct BuildOptions : IEquatable<BuildOptions>
         (ProjectDir is null ? 0 : StringComparer.Ordinal.GetHashCode(ProjectDir))
         ^ (ProductionEmit ? 1 : 0)
         ^ (DefaultItems ? 2 : 0)
-        ^ (RequireSentinel ? 4 : 0);
+        ^ (SentinelPath is null ? 0 : StringComparer.Ordinal.GetHashCode(SentinelPath))
+        ^ (IntermediateOutputPath is null ? 0 : StringComparer.Ordinal.GetHashCode(IntermediateOutputPath));
 }
 
 internal sealed class Reporter(SourceProductionContext context)
@@ -84,6 +111,34 @@ internal static class ProjectBuild
         return null;
     }
 
+    /// <summary>Effective settings for a config entry over any workspace in <paramref name="configs"/> that lists it,
+    /// without touching the filesystem.</summary>
+    public static TrulicProjectConfig ResolveEffectiveConfig(ConfigEntry entry, ImmutableArray<ConfigEntry> configs)
+    {
+        var own = entry.Config!;
+        if (own.IsWorkspace || own.WrittenKeys.Contains("layout") || !System.IO.Path.IsPathRooted(entry.Path))
+            return own;
+        var dir = System.IO.Path.GetDirectoryName(entry.Path);
+        if (string.IsNullOrEmpty(dir))
+            return own;
+        var byPath = new Dictionary<string, ConfigEntry>(ProjectFolders.Comparer);
+        foreach (var c in configs)
+        {
+            if (c.Config is not null && !c.Diagnostics.Any(static d => d.Severity == CompilerSeverity.Error))
+                byPath[System.IO.Path.GetFullPath(c.Path)] = c;
+        }
+        for (var parent = System.IO.Path.GetDirectoryName(dir); parent is not null; parent = System.IO.Path.GetDirectoryName(parent))
+        {
+            var candidate = System.IO.Path.Combine(parent, TrulicProjectConfigLoader.FileName);
+            if (!byPath.TryGetValue(System.IO.Path.GetFullPath(candidate), out var wsEntry) || !wsEntry.Config!.IsWorkspace)
+                continue;
+            var listsMember = wsEntry.Config.Projects!.Any(folder =>
+                ProjectFolders.Resolve(parent, folder) is { } member && ProjectFolders.SamePath(member, dir!));
+            return listsMember ? TrulicProjectConfigLoader.Inherit(wsEntry.Config, own) : own;
+        }
+        return own;
+    }
+
     /// <summary>The files the build gave the generator, as the files a project opens with.</summary>
     public static TrulicFiles FilesOf(
         ImmutableArray<ModuleEntry> modules,
@@ -112,6 +167,7 @@ internal static class ProjectBuild
         ImmutableArray<ModuleEntry> modules,
         ImmutableArray<ConfigEntry> configs,
         BuildOptions options,
+        CSharpInputSnapshot csharpInputs,
         CancellationToken cancellationToken)
     {
         var configPath = own.Path;
@@ -175,6 +231,7 @@ internal static class ProjectBuild
         var parsed = new List<ParsedModule>();
         var paths = new List<string>();
         var texts = new List<SourceText?>();
+        var hasUnparsedOwnFile = false;
         foreach (var path in files)
         {
             var entry = byPath[path];
@@ -182,17 +239,51 @@ internal static class ProjectBuild
                 foreach (var diag in entry.Diagnostics)
                     Report(diag, entry.Path, entry.Text);
             if (entry.Module is null)
+            {
+                if (ownFiles.Contains(path))
+                    hasUnparsedOwnFile = true;
                 continue;
+            }
             parsed.Add(entry.Module);
             paths.Add(path);
             texts.Add(entry.Text);
         }
         if (parsed.Count == 0)
+        {
+            if (config.Layout == ProjectLayout.Library && !hasUnparsedOwnFile)
+            {
+                var emptyImpls = new Dictionary<string, IReadOnlyList<ExternImplTarget>>(ProjectFolders.Comparer);
+                foreach (var boundaryDiag in LibraryBoundary.ValidateLibraryInputs(
+                    csharpInputs, options.ResolvedIntermediateOutputDir(), emptyImpls, directory))
+                {
+                    Report(boundaryDiag, boundaryDiag.SourceFile, null);
+                }
+            }
             return;
+        }
 
         var analysis = SemanticAnalyzer.Analyze(parsed, config, paths, directory, projects);
         var resolved = analysis.Modules;
         var ownership = projects is null ? null : ReferenceAnalysis.Own(projects, parsed, resolved, paths);
+
+        if (config.Layout == ProjectLayout.Library && !hasUnparsedOwnFile)
+        {
+            var ownModules = new List<ParsedModule>();
+            var ownModulePaths = new List<string>();
+            for (var i = 0; i < parsed.Count; i++)
+            {
+                if (!ownFiles.Contains(paths[i]))
+                    continue;
+                ownModules.Add(i < resolved.Count ? resolved[i] : parsed[i]);
+                ownModulePaths.Add(paths[i]);
+            }
+            var declaredImpls = ExternImplPaths.CollectDeclaredTargets(ownModules, ownModulePaths, config);
+            foreach (var boundaryDiag in LibraryBoundary.ValidateLibraryInputs(
+                csharpInputs, options.ResolvedIntermediateOutputDir(), declaredImpls, directory))
+            {
+                Report(boundaryDiag, boundaryDiag.SourceFile, null);
+            }
+        }
 
         var moduleSources = new Dictionary<string, (string Path, SourceText? Text)>(StringComparer.Ordinal);
         for (var i = 0; i < parsed.Count; i++)

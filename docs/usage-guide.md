@@ -26,6 +26,7 @@ This guide walks through Trulic's features in the order you will typically use t
   - [15.1 Preconditions for Cross-Aggregate Facts](#151-preconditions-for-cross-aggregate-facts)
   - [15.2 Time-Based Rules and Scheduled Triggers](#152-time-based-rules-and-scheduled-triggers)
   - [15.3 Accumulating Boundary Validation](#153-accumulating-boundary-validation)
+  - [15.4 Standalone Domain Library Layout](#154-standalone-domain-library-layout)
 - [16. Authoring & Refactoring](#16-authoring--refactoring)
 
 ---
@@ -1109,6 +1110,25 @@ Notice the intentional difference between creation and restoration on JSON round
 - Replace C# `record with { ... }` on checked records with `record.With(...)`, and on governed records with `<Type>Transitions.<Action>(...)`.
 - Replace `T.Parse(storedRow)` or default `JsonSerializer.Deserialize<T>(storedJson)` in repositories that load non-initial states with `restorer.Restore<T>(storedRow)` or `JsonSerializer.Deserialize<T>(storedJson, restorer.CreateJsonOptions())`.
 - Remove any production references to `example` fixtures (`TRULIC2199`); examples remain available only in `verify`, `forall`, other examples, the editor, and living documentation.
+
+### 15.4 Standalone Domain Library Layout
+
+When multiple applications — such as an API and a background worker — share one domain model, keep the `.trulic` modules in a **standalone domain library** `.csproj` and reference it from each host through `<ProjectReference>` ([ADR-0055](adr/0055-standalone-domain-library-boundary.md)):
+
+```text
+src/
+  Orders.Domain/          # trulic.json ("layout": "library", default) + *.trulic
+  Orders.Api/             # <ProjectReference Include="../Orders.Domain/Orders.Domain.csproj" />
+  Orders.Worker/          # <ProjectReference Include="../Orders.Domain/Orders.Domain.csproj" />
+```
+
+1. **Scaffold the standalone library first.** `trulic init src/Orders.Domain --name Orders.Domain` creates a `net11.0` library project referencing `Trulic.SourceGenerator` and a default `trulic.json` (`"layout": "library"`).
+2. **Keep host code outside the library.** Repositories, endpoints, workers, and test fixtures live in host projects. In `"layout": "library"`, the build accepts only generated domain code, required SDK build infrastructure, and handwritten C# files named by an `extern module ... impl "..."` clause. Any other `.cs` input — including linked or explicitly included `<Compile>` files — fails both `dotnet build` (in Debug and Release, even with host analyzers disabled) and `trulic compile` with locked error `TRULIC4024` naming the file.
+3. **Keep `extern` implementation files pure and narrow.** Declared `impl` files retain all purity checks (`TRULIC3011`) and may declare only the declaring extern module's `public static partial class <ModuleLeaf>Functions` with `private static` implementations, helpers, and constant tables. Extra types, subclasses, non-private helpers, assembly attributes, or top-level statements fail with locked error `TRULIC4025`.
+4. **Split multi-project domains with ADR-0050.** A standalone domain library can reference another standalone domain library through `"references"` in `trulic.json` and a matching `<ProjectReference>` (`TRULIC4020`); project ownership and cross-project exports (`TRULIC2195`, `TRULIC2196`) stay unchanged.
+5. **Migrate an existing in-host project.** If an existing `.csproj` mixes `.trulic` files and handwritten C# in one assembly, either:
+   - move the `.trulic` modules (and any declared `extern impl` files) into a dedicated library project and add a `<ProjectReference>` from the host, or
+   - keep in-host generation by setting `"layout": "in-host"` in `trulic.json` (or scaffolding with `trulic init --in-host`). Public construction and restoration rules stay the same in both layouts.
 
 ---
 

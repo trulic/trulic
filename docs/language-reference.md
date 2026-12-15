@@ -96,6 +96,16 @@ a module imports only from a project its own project lists in `references`
 (`TRULIC2195`), and it reaches only what that project exports: a declaration
 that is neither `private` nor a bare `extern` (`TRULIC2196`). These are the
 declarations that emit as public in the project's host unit.
+
+A project's `layout` in `trulic.json` ([ADR-0055](adr/0055-standalone-domain-library-boundary.md))
+defaults to `"library"` (a standalone domain library; invalid values fail with
+`TRULIC4023`). Under `"library"`, both `dotnet build` and `trulic compile`
+accept only generated domain code, required SDK infrastructure, and C# files
+named by this project's `extern module ... impl "..."` clauses. Any other C#
+input fails with locked error `TRULIC4024`, and any unrelated host declaration
+inside a declared `impl` file fails with locked error `TRULIC4025`. Setting
+`"layout": "in-host"` permits handwritten host C# beside `.trulic` files in the
+same assembly while preserving public construction and restoration rules.
 - **Module-Level Rationale**: High-level business context and documentation lives at the module level.
 
 ```trulic ignore

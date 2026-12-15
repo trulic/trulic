@@ -4,8 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Runtime.Loader;
 using System.Threading;
+using Trulic.Boundary;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -91,12 +93,13 @@ public static class VerifyRunner
         Action<VerifiedProofQuery>? verifiedProofQuerySink,
         CancellationToken cancellationToken,
         bool execute = true,
-        ProjectBoundaries? projects = null)
+        ProjectBoundaries? projects = null,
+        IReadOnlyList<string>? claimedSubdirectories = null)
     {
         ArgumentNullException.ThrowIfNull(sources);
         return RunParsedCore(
             sources, cacheRoot,
-            config, configDirectory, verifiedProofQuerySink, cancellationToken, execute, projects);
+            config, configDirectory, verifiedProofQuerySink, cancellationToken, execute, projects, claimedSubdirectories);
     }
 
     private static VerifyRun RunParsedCore(
@@ -107,7 +110,8 @@ public static class VerifyRunner
         Action<VerifiedProofQuery>? verifiedProofQuerySink,
         CancellationToken cancellationToken,
         bool execute = true,
-        ProjectBoundaries? projects = null)
+        ProjectBoundaries? projects = null,
+        IReadOnlyList<string>? claimedSubdirectories = null)
     {
         var diagnostics = new List<CompilerDiagnostic>();
         // The modules of referenced projects, by resolved name, and every name a diagnostic of one may carry.
@@ -219,6 +223,31 @@ public static class VerifyRunner
         }
         if (projects is not null)
             AddAttributedDiagnostics(ReferenceFailures(projects, sources, cancellationToken));
+        if (config is { Layout: ProjectLayout.Library } && configDirectory is not null)
+        {
+            var hasUnparsedOwnSource = sources.Any(s => ReferenceOf(s.Path) is null && s.Module is null);
+            if (!hasUnparsedOwnSource)
+            {
+                var ownBoundaryModules = new List<ParsedModule>();
+                var ownModulePaths = new List<string>();
+                for (var i = 0; i < parsedModules.Count && i < absolutePaths.Count; i++)
+                {
+                    if (ReferenceOf(absolutePaths[i]) is not null)
+                        continue;
+                    ownBoundaryModules.Add(parsedModules[i]);
+                    ownModulePaths.Add(absolutePaths[i]);
+                }
+                var declaredImpls = ExternImplPaths.CollectDeclaredTargets(ownBoundaryModules, ownModulePaths, config);
+                foreach (var csPath in TrulicSources.ScanCSharpFiles(configDirectory, config.Exclude, claimedSubdirectories))
+                {
+                    var canonical = ProjectFolders.CanonicalOrParent(csPath);
+                    if (declaredImpls.ContainsKey(canonical))
+                        continue;
+                    var display = TrulicSources.RelativeToRoot(configDirectory, csPath) ?? csPath;
+                    AddDiagnostics(null, [LibraryBoundary.UndeclaredHostSourceDiagnostic(csPath, display)]);
+                }
+            }
+        }
         if (HasErrors(diagnostics, config) || !execute) return MakeRun(Array.Empty<VerificationResult>());
 
         // Only the project's own rows, claims and landings run; its references are verified by their own compile.

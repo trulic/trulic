@@ -379,7 +379,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             proofQueries is null ? null : proofQueries.Add,
             cancellationToken,
             execute: verifies,
-            projects);
+            projects,
+            system.ClaimedSubdirectories);
         sw.Stop();
 
         var attributed = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, config)

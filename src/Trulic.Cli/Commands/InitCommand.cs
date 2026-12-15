@@ -15,12 +15,16 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         public string Directory { get; init; } = ".";
 
         [CommandOption("--name <NAME>")]
-        [Description("Project name for the host .csproj (default: the directory name)")]
+        [Description("Project name for the standalone domain library .csproj (default: the directory name)")]
         public string? Name { get; init; }
 
         [CommandOption("--no-csproj")]
-        [Description("Do not scaffold the host .csproj (for adding Trulic to an existing project)")]
+        [Description("Do not scaffold the .csproj (for adding Trulic to an existing project)")]
         public bool NoCsproj { get; init; }
+
+        [CommandOption("--in-host")]
+        [Description("Allow handwritten C# beside .trulic files (writes \"layout\": \"in-host\" in trulic.json instead of the default standalone library)")]
+        public bool InHost { get; init; }
 
         [CommandOption("--workspace")]
         [Description("Scaffold a workspace instead: a trulic.json whose projects are the folders below that hold a trulic.json")]
@@ -62,16 +66,16 @@ public sealed class InitCommand : Command<InitCommand.Settings>
             Path.Combine("domain", "Sample.trulic"),
             StarterModule(StarterModuleName(new DirectoryInfo(targetDir).Name)));
 
-        WriteFile("trulic.json", StarterConfig());
+        WriteFile("trulic.json", StarterConfig(settings.InHost));
 
         if (!settings.NoCsproj)
-            WriteFile($"{projectName}.csproj", HostCsproj(version));
+            WriteFile($"{projectName}.csproj", LibraryCsproj(version, settings.InHost));
 
         WriteFile(Path.Combine(".config", "dotnet-tools.json"), ToolManifest(version));
 
         EnsureGitignore(targetDir, created, skipped);
 
-        PrintSummary(targetDir, settings.Directory, projectName, created, skipped);
+        PrintSummary(targetDir, settings.Directory, projectName, settings.InHost, created, skipped);
         if (WorkspaceAbove(targetDir) is { } workspace)
         {
             var folder = Path.GetRelativePath(Path.GetDirectoryName(workspace)!, targetDir).Replace('\\', '/');
@@ -96,7 +100,7 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         }
         else
         {
-            File.WriteAllText(config, WorkspaceConfig(projects), new UTF8Encoding(false));
+            File.WriteAllText(config, WorkspaceConfig(projects, settings.InHost), new UTF8Encoding(false));
             created.Add("trulic.json");
         }
 
@@ -181,11 +185,13 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         return found;
     }
 
-    private static string WorkspaceConfig(List<string> projects)
+    private static string WorkspaceConfig(List<string> projects, bool inHost)
     {
         var sb = new StringBuilder();
         sb.Append("{\n");
         sb.Append("  \"$schema\": \"https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json\",\n");
+        if (inHost)
+            sb.Append("  \"layout\": \"in-host\",\n");
         sb.Append("  \"projects\": [");
         for (var i = 0; i < projects.Count; i++)
             sb.Append(i == 0 ? "\n" : ",\n").Append("    ").Append(System.Text.Json.JsonSerializer.Serialize(projects[i]));
@@ -265,37 +271,65 @@ public sealed class InitCommand : Command<InitCommand.Settings>
 
         """;
 
-    // The schema link alone: every setting keeps its default.
-    private static string StarterConfig() =>
-        """
-        {
-          "$schema": "https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json"
-        }
+    // The schema link alone for a standalone domain library (layout defaults to "library");
+    // --in-host writes "layout": "in-host" so handwritten host C# can sit beside .trulic files.
+    private static string StarterConfig(bool inHost) =>
+        inHost
+            ? """
+              {
+                "$schema": "https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json",
+                "layout": "in-host"
+              }
 
-        """;
+              """
+            : """
+              {
+                "$schema": "https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json"
+              }
 
-    private static string HostCsproj(string version) =>
-        $"""
-        <Project Sdk="Microsoft.NET.Sdk">
+              """;
 
-          <PropertyGroup>
-            <TargetFramework>net11.0</TargetFramework>
-            <ImplicitUsings>enable</ImplicitUsings>
-            <Nullable>enable</Nullable>
-          </PropertyGroup>
+    private static string LibraryCsproj(string version, bool inHost) =>
+        inHost
+            ? $"""
+              <Project Sdk="Microsoft.NET.Sdk">
 
-          <ItemGroup>
-            <!-- Compiles every .trulic file under this folder into C# during the
-                 build, with the settings of the trulic.json in this folder.
-                 Trulic.Runtime (Option/Result/TrulicList/TrulicMap) flows
-                 transitively for the generated code — no separate reference
-                 needed. -->
-            <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
-          </ItemGroup>
+                <PropertyGroup>
+                  <TargetFramework>net11.0</TargetFramework>
+                  <ImplicitUsings>enable</ImplicitUsings>
+                  <Nullable>enable</Nullable>
+                </PropertyGroup>
 
-        </Project>
+                <ItemGroup>
+                  <!-- Compiles every .trulic file under this folder into C# during the
+                       build alongside this project's handwritten C# ("layout": "in-host"
+                       in trulic.json). Trulic.Runtime flows transitively. -->
+                  <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
+                </ItemGroup>
 
-        """;
+              </Project>
+
+              """
+            : $"""
+              <Project Sdk="Microsoft.NET.Sdk">
+
+                <PropertyGroup>
+                  <TargetFramework>net11.0</TargetFramework>
+                  <ImplicitUsings>enable</ImplicitUsings>
+                  <Nullable>enable</Nullable>
+                </PropertyGroup>
+
+                <ItemGroup>
+                  <!-- Standalone Trulic domain library (default layout): compiles every
+                       .trulic file under this folder and declared extern impl files into
+                       one assembly that host applications reference through
+                       <ProjectReference>. Trulic.Runtime flows transitively. -->
+                  <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
+                </ItemGroup>
+
+              </Project>
+
+              """;
 
     private static string ToolManifest(string version) =>
         $$"""
@@ -376,6 +410,7 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         string targetDir,
         string displayDir,
         string projectName,
+        bool inHost,
         List<string> created,
         List<string> skipped)
     {
@@ -385,11 +420,14 @@ public sealed class InitCommand : Command<InitCommand.Settings>
             AnsiConsole.MarkupLine($"  [yellow]exists, skipped[/] {Markup.Escape(file)} [dim](use --force to overwrite)[/]");
 
         AnsiConsole.WriteLine();
-        AnsiConsole.MarkupLine($"[green]Initialized Trulic project[/] [bold]{Markup.Escape(projectName)}[/] in {Markup.Escape(displayDir)}.");
+        var kind = inHost ? "in-host Trulic project" : "Trulic domain library";
+        AnsiConsole.MarkupLine($"[green]Initialized {kind}[/] [bold]{Markup.Escape(projectName)}[/] in {Markup.Escape(displayDir)}.");
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("[bold]Next steps:[/]");
         AnsiConsole.MarkupLine("  [cyan]dotnet tool restore[/]      restore the pinned trulic CLI");
-        AnsiConsole.MarkupLine("  [cyan]dotnet build[/]             compile every .trulic file into C#");
+        AnsiConsole.MarkupLine(inHost
+            ? "  [cyan]dotnet build[/]             compile every .trulic file into C#"
+            : "  [cyan]dotnet build[/]             compile the standalone domain library (reference it via <ProjectReference>)");
         AnsiConsole.MarkupLine("  [cyan]dotnet trulic compile[/]    verify the system and render its docs");
     }
 }

@@ -70,8 +70,9 @@ ARGUMENTS:
 
 OPTIONS:
     -h, --help           Prints help information
-        --name <NAME>    Project name for the host .csproj (default: the directory name)
-        --no-csproj      Do not scaffold the host .csproj (for adding Trulic to an existing project)
+        --name <NAME>    Project name for the standalone domain library .csproj (default: the directory name)
+        --no-csproj      Do not scaffold the .csproj (for adding Trulic to an existing project)
+        --in-host        Allow handwritten C# beside .trulic files (writes "layout": "in-host" in trulic.json instead of the default standalone library)
         --workspace      Scaffold a workspace instead: a trulic.json whose projects are the folders below that hold a trulic.json
         --force          Overwrite files that already exist (default: existing files are left untouched)
 

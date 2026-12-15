@@ -45,6 +45,9 @@ public sealed class TrulicRoot
     /// reference it.</summary>
     public IReadOnlyList<TrulicReference> References { get; private init; } = [];
 
+    /// <summary>Full paths of sibling workspace member folders nested below this project's folder.</summary>
+    public IReadOnlyList<string> ClaimedSubdirectories { get; private init; } = [];
+
     public bool HasErrors => Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
 
     public static TrulicRoot? Find(string startDirectory)
@@ -186,6 +189,7 @@ public sealed class TrulicRoot
             {
                 WorkspaceConfigPath = workspace?.Path,
                 References = references,
+                ClaimedSubdirectories = claimed ?? [],
             };
             _opened[files.Canonical(configPath)] = root;
             return root;

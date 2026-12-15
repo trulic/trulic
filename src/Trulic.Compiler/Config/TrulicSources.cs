@@ -128,6 +128,58 @@ public static class TrulicSources
         sources.Sort((a, b) => StringComparer.Ordinal.Compare(a.Relative, b.Relative));
         return new SourceScan(sources.Select(s => s.Full).ToList(), diagnostics);
     }
+
+    /// <summary>Every <c>.cs</c> file under a project root, leaving out build/tool folders (<see cref="SkippedDirectories"/>
+    /// and <c>.trulic</c>), workspace sibling folders in <paramref name="claimed"/>, and excluded nested projects.</summary>
+    public static IReadOnlyList<string> ScanCSharpFiles(
+        string rootDirectory,
+        IReadOnlyList<SourceGlob> exclude,
+        IReadOnlyList<string>? claimed = null,
+        TrulicFiles? files = null)
+    {
+        files ??= TrulicFiles.Disk;
+        var root = Path.GetFullPath(rootDirectory);
+        var found = new List<(string Relative, string Full)>();
+
+        var pending = new Stack<(string Directory, string Relative)>();
+        pending.Push((root, ""));
+        while (pending.Count > 0)
+        {
+            var (directory, relative) = pending.Pop();
+            if (relative.Length > 0 && claimed is not null && claimed.Any(folder => ProjectFolders.SamePath(folder, directory)))
+                continue;
+            if (relative.Length > 0)
+            {
+                var nestedConfig = relative + "/" + TrulicProjectConfigLoader.FileName;
+                if (files.ConfigExists(Path.Combine(directory, TrulicProjectConfigLoader.FileName))
+                    && exclude.Any(glob => glob.IsMatch(nestedConfig)))
+                {
+                    continue;
+                }
+            }
+
+            foreach (var entry in files.EntriesOf(directory))
+            {
+                var path = relative.Length == 0 ? entry.Name : relative + "/" + entry.Name;
+                if (entry.IsDirectory)
+                {
+                    if (!SkippedDirectories.Contains(entry.Name)
+                        && !string.Equals(entry.Name, ".trulic", StringComparison.Ordinal))
+                    {
+                        pending.Push((entry.FullName, path));
+                    }
+                    continue;
+                }
+
+                if (!entry.Name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                found.Add((path, entry.FullName));
+            }
+        }
+
+        found.Sort((a, b) => StringComparer.Ordinal.Compare(a.Relative, b.Relative));
+        return found.Select(f => f.Full).ToList();
+    }
 }
 
 public sealed record SourceScan(IReadOnlyList<string> Sources, IReadOnlyList<Diagnostic> Diagnostics);

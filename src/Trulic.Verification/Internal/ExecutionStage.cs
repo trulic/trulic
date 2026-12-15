@@ -11,6 +11,7 @@ using Trulic.Runtime.Internal.Verification;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
@@ -74,8 +75,11 @@ internal sealed class ExecutionStage : IDisposable
         if (VerificationPipeline.HasErrors(diagnostics))
             return new LoadResult(null, diagnostics, branchTables, implHintNames, implStamps);
 
+        var implTargets = implHintNames.Count > 0
+            ? ExternImplPaths.CollectDeclaredTargets(modules, modulePaths, config: null)
+            : null;
         var (assembly, loadContext, compileDiagnostics) = VerificationPipeline.CompileInMemory(
-            sources, references, cancellationToken, implHintNames, concurrentBuild);
+            sources, references, cancellationToken, implHintNames, concurrentBuild, implTargets);
         diagnostics.AddRange(compileDiagnostics);
         if (assembly is null || loadContext is null || VerificationPipeline.HasErrors(diagnostics))
         {
@@ -119,8 +123,11 @@ internal sealed class ExecutionStage : IDisposable
                     implSources[i].SourceText, path: implSources[i].HintName, cancellationToken: cancellationToken);
         }
 
+        var implTargets = implHintNames.Count > 0
+            ? ExternImplPaths.CollectDeclaredTargets(modules, modulePaths, config: null)
+            : null;
         var (assembly, loadContext, compileDiagnostics) = VerificationPipeline.CompileTreesInMemory(
-            allTrees, references, cancellationToken, implHintNames, concurrentBuild);
+            allTrees, references, cancellationToken, implHintNames, concurrentBuild, implTargets);
         diagnostics.AddRange(compileDiagnostics);
         if (assembly is null || loadContext is null || VerificationPipeline.HasErrors(diagnostics))
         {
@@ -173,6 +180,7 @@ internal sealed class ExecutionStage : IDisposable
             compilation = compilation.WithOptions(compilation.Options.WithConcurrentBuild(false));
         if (implHintNames.Count > 0)
         {
+            diagnostics.AddRange(VerificationPipeline.ValidateExternImplTrees(implTrees, modules, modulePaths, cancellationToken));
             diagnostics.AddRange(Purity.PurityGate.Analyze(compilation, implTrees, cancellationToken));
             if (VerificationPipeline.HasErrors(diagnostics))
                 return (null, diagnostics);
@@ -386,7 +394,10 @@ internal sealed class ExecutionStage : IDisposable
                         _baseCompilation = standaloneComp.WithOptions(standaloneComp.Options.WithConcurrentBuild(false));
                         var standaloneDiags = new List<CompilerDiagnostic>(candidateImplDiags);
                         if (_implHintNames.Count > 0)
+                        {
+                            standaloneDiags.AddRange(VerificationPipeline.ValidateExternImplTrees(_implTrees, activeMods, activePths, cancellationToken));
                             standaloneDiags.AddRange(Purity.PurityGate.Analyze(_baseCompilation, _implTrees, cancellationToken));
+                        }
                         _implDiagnostics = standaloneDiags;
                         return;
                     }
@@ -499,6 +510,8 @@ internal sealed class ExecutionStage : IDisposable
             var combinedImplDiagnostics = new List<CompilerDiagnostic>(implDiagnostics);
             if (!VerificationPipeline.HasErrors(combinedImplDiagnostics) && _implHintNames.Count > 0)
             {
+                combinedImplDiagnostics.AddRange(
+                    VerificationPipeline.ValidateExternImplTrees(_implTrees, activeModules, activePaths, cancellationToken));
                 combinedImplDiagnostics.AddRange(
                     Purity.PurityGate.Analyze(_baseCompilation, _implTrees, cancellationToken));
             }

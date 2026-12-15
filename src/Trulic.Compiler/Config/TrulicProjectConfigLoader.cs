@@ -136,6 +136,7 @@ public static class TrulicProjectConfigLoader
         IReadOnlyList<SourceGlob> exclude = [];
         DocsConfig? docs = null;
         BoundaryConfig? boundary = null;
+        ProjectLayout layout = ProjectLayout.Library;
         ComplexityConfig? complexity = null;
         List<string>? projects = null;
         List<string> references = [];
@@ -194,6 +195,10 @@ public static class TrulicProjectConfigLoader
                     boundary = ParseBoundary(prop.Value, configPath, diagnostics);
                     break;
 
+                case "layout":
+                    layout = ParseLayout(prop.Value, configPath, diagnostics);
+                    break;
+
                 case "projects":
                     projects = ParseFolders(prop.Value, "projects", DiagnosticCodes.ConfigInvalidProjects, configPath, diagnostics);
                     break;
@@ -218,6 +223,7 @@ public static class TrulicProjectConfigLoader
             Exclude = exclude,
             Docs = docs ?? DocsConfig.Default,
             Boundary = boundary ?? BoundaryConfig.Default,
+            Layout = layout,
             Projects = projects,
             References = references,
             WrittenKeys = written,
@@ -293,6 +299,32 @@ public static class TrulicProjectConfigLoader
         }
 
         return new BoundaryConfig(casing);
+    }
+
+    private static ProjectLayout ParseLayout(JsonElement element, string configPath, List<Diagnostic> diagnostics)
+    {
+        if (element.ValueKind != JsonValueKind.String)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigInvalidLayout,
+                $"'layout' in '{configPath}' must be \"library\" or \"in-host\".",
+                DiagnosticSeverity.Error,
+                FileLocation));
+            return ProjectLayout.Library;
+        }
+
+        var raw = element.GetString();
+        if (string.Equals(raw, "library", StringComparison.Ordinal))
+            return ProjectLayout.Library;
+        if (string.Equals(raw, "in-host", StringComparison.Ordinal))
+            return ProjectLayout.InHost;
+
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ConfigInvalidLayout,
+            $"Invalid 'layout' value '{raw}' in '{configPath}'. Expected \"library\" or \"in-host\".",
+            DiagnosticSeverity.Error,
+            FileLocation));
+        return ProjectLayout.Library;
     }
 
     private static DocsConfig? ParseDocs(JsonElement element, string configPath, List<Diagnostic> diagnostics)
@@ -421,6 +453,7 @@ public static class TrulicProjectConfigLoader
             Complexity = Writes("complexity") ? member.Complexity : workspace.Complexity,
             Docs = Writes("docs") ? member.Docs : workspace.Docs,
             Boundary = Writes("boundary") ? member.Boundary : workspace.Boundary,
+            Layout = Writes("layout") ? member.Layout : workspace.Layout,
             Exclude = member.Exclude,
             References = member.References,
             Projects = member.Projects,
