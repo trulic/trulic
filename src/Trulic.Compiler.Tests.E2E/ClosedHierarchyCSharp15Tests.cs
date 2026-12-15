@@ -10,11 +10,9 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
-using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
 using Trulic.SourceGenerator;
-using Trulic.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -23,7 +21,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// exhaustive switch without fallback, CS8509 on an added case, CS9382 on external direct
 /// subclasses (including via the protected record copy constructor), internal-subclass
 /// switch miss in an isolated compiler test, JSON round-trip through both generation paths,
-/// construction/restoration independence, generated docs, and CLI-vs-consumer agreement.
+/// and construction/restoration independence.
 /// </summary>
 public sealed class ClosedHierarchyCSharp15Tests
 {
@@ -443,42 +441,6 @@ public sealed class ClosedHierarchyCSharp15Tests
         finally
         {
             alc.Unload();
-        }
-    }
-
-    [Fact]
-    public void AddedCase_AppearsInGeneratedDocs_AndCliMatchesConsumer()
-    {
-        var tempDir = Path.Combine(Path.GetTempPath(), "trulic-closed-docs-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(tempDir);
-        try
-        {
-            File.WriteAllText(Path.Combine(tempDir, "trulic.json"), "{}");
-            File.WriteAllText(Path.Combine(tempDir, "Closed.trulic"), DomainV2);
-
-            var run = VerifyRunner.Run(tempDir);
-            Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
-            Assert.NotEmpty(run.Results);
-            Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
-
-            var ownModules = run.OwnModules.ToList();
-            var analysis = SemanticAnalyzer.Analyze(ownModules);
-            var docs = DocSystemBuilder.Build(ownModules, analysis).System;
-            var mod = docs.Modules.Single();
-            var md = DocumentationMarkdownEmitter.Emit(docs, mod);
-            var json = DocumentationJsonEmitter.Emit(docs);
-            var html = DocumentationHtmlEmitter.Emit(docs, [new HtmlDocPage("m-" + mod.Name, mod.Name, md, mod.Name)], "");
-
-            Assert.Contains("Delivered", md, StringComparison.Ordinal);
-            Assert.Contains("TimedOut", md, StringComparison.Ordinal);
-            Assert.Contains("Delivered", json, StringComparison.Ordinal);
-            Assert.Contains("TimedOut", json, StringComparison.Ordinal);
-            Assert.Contains("Delivered", html, StringComparison.Ordinal);
-            Assert.Contains("TimedOut", html, StringComparison.Ordinal);
-        }
-        finally
-        {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
     }
 

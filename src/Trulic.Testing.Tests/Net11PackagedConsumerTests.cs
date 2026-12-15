@@ -90,6 +90,15 @@ public sealed class Net11PackagedConsumerTests
             File.WriteAllText(Path.Combine(workDir, "Directory.Build.props"), "<Project />\n");
             File.WriteAllText(Path.Combine(workDir, "Directory.Packages.props"), "<Project />\n");
 
+            // Enable Markdown, JSON, and HTML docs so the test checks the added case across all formats.
+            File.WriteAllText(Path.Combine(domainDir, "trulic.json"), """
+                {
+                  "docs": {
+                    "formats": ["markdown", "json", "html"]
+                  }
+                }
+                """);
+
             // 3. Replace starter module with a closed-union domain rule.
             File.Delete(Path.Combine(domainDir, "domain", "Sample.trulic"));
             var modulePath = Path.Combine(domainDir, "domain", "Shipping.trulic");
@@ -195,8 +204,12 @@ public sealed class Net11PackagedConsumerTests
 
             var cliV2 = DotnetCli.Run($"\"{cliAssembly}\" compile", domainDir);
             Assert.True(cliV2.ExitCode == 0, cliV2.Output);
-            var generatedDoc = File.ReadAllText(Path.Combine(domainDir, "docs", "generated", "Orders.Shipping.md"));
-            Assert.Contains("Delivered", generatedDoc, StringComparison.Ordinal);
+            var generatedMd = File.ReadAllText(Path.Combine(domainDir, "docs", "generated", "Orders.Shipping.md"));
+            var generatedJson = File.ReadAllText(Path.Combine(domainDir, "docs", "generated", "docs.json"));
+            var generatedHtml = File.ReadAllText(Path.Combine(domainDir, "docs", "generated", "index.html"));
+            Assert.Contains("Delivered", generatedMd, StringComparison.Ordinal);
+            Assert.Contains("Delivered", generatedJson, StringComparison.Ordinal);
+            Assert.Contains("Delivered", generatedHtml, StringComparison.Ordinal);
 
             var buildV2 = DotnetCli.Run("build -c Release", appDir);
             Assert.True(buildV2.ExitCode != 0, "Expected CS8509 failure after adding a union case:\n" + buildV2.Output);
@@ -216,6 +229,48 @@ public sealed class Net11PackagedConsumerTests
             var buildSubclass = DotnetCli.Run("build -c Release", appDir);
             Assert.True(buildSubclass.ExitCode != 0, "Expected CS9382 failure for external subclass:\n" + buildSubclass.Output);
             Assert.Contains("CS9382", buildSubclass.Output, StringComparison.Ordinal);
+
+            // 7. Unsupported host target, LangVersion, or SDK must fail loudly before CoreCompile (ADR-0054).
+            var oldTfmDir = Path.Combine(workDir, "OldTfm.Domain");
+            Directory.CreateDirectory(oldTfmDir);
+            File.WriteAllText(Path.Combine(oldTfmDir, "trulic.json"), "{}");
+            File.WriteAllText(Path.Combine(oldTfmDir, "Alias.trulic"), "module OldTfm.Rules\ntype Qty: Integer\n");
+            File.WriteAllText(Path.Combine(oldTfmDir, "OldTfm.Domain.csproj"), $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
+                  </ItemGroup>
+                </Project>
+                """);
+            var oldTfmBuild = DotnetCli.Run("build -c Release", oldTfmDir);
+            Assert.True(oldTfmBuild.ExitCode != 0, "Expected net10.0 target to fail:\n" + oldTfmBuild.Output);
+            Assert.Contains("TargetFramework net11.0 or later", oldTfmBuild.Output, StringComparison.Ordinal);
+
+            var oldLangDir = Path.Combine(workDir, "OldLang.Domain");
+            Directory.CreateDirectory(oldLangDir);
+            File.WriteAllText(Path.Combine(oldLangDir, "trulic.json"), "{}");
+            File.WriteAllText(Path.Combine(oldLangDir, "Alias.trulic"), "module OldLang.Rules\ntype Qty: Integer\n");
+            File.WriteAllText(Path.Combine(oldLangDir, "OldLang.Domain.csproj"), $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <LangVersion>14</LangVersion>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
+                  </ItemGroup>
+                </Project>
+                """);
+            var oldLangBuild = DotnetCli.Run("build -c Release", oldLangDir);
+            Assert.True(oldLangBuild.ExitCode != 0, "Expected LangVersion 14 alias-only module to fail:\n" + oldLangBuild.Output);
+            Assert.Contains("C# 15 or later", oldLangBuild.Output, StringComparison.Ordinal);
+
+            var oldSdkBuild = DotnetCli.Run("build -c Release -p:NETCoreSdkVersion=10.0.405", domainDir);
+            Assert.True(oldSdkBuild.ExitCode != 0, "Expected SDK < 11.0 to fail:\n" + oldSdkBuild.Output);
+            Assert.Contains(".NET 11 SDK or later", oldSdkBuild.Output, StringComparison.Ordinal);
         }
         finally
         {

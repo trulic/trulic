@@ -6,7 +6,7 @@ Trulic is **not** a general-purpose programming language. It implements the **do
 
 ## Installation
 
-Requires [.NET 10 SDK](https://dotnet.microsoft.com/download).
+Requires [.NET 11 SDK](https://dotnet.microsoft.com/download).
 
 ```bash
 dotnet tool install --global Trulic.Cli
