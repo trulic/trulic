@@ -321,13 +321,32 @@ public sealed class Net11PackagedConsumerTests
             Assert.True(warnCheck.ExitCode == 0, warnCheck.Output);
             Assert.Matches(@"/warnaserror\+:[^\s']*CS0168[^\s']*CS9057", warnCheck.Output);
 
-            // Bare compiler name override (CscToolExe without CscToolPath) still uses the SDK's Roslyn and builds clean.
+            // Bare compiler name override (CscToolExe without CscToolPath) and disabled generated editorconfig both build clean.
             var bareExe = OperatingSystem.IsWindows() ? "csc.exe" : "csc";
             var bareExeBuild = DotnetCli.Run($"build -c Release --no-incremental -p:CscToolExe={bareExe}", warnOverrideDir);
             Assert.True(bareExeBuild.ExitCode == 0, bareExeBuild.Output);
 
-            // If Roslyn skips Trulic.SourceGenerator (e.g., older compiler with NoWarn=CS9057 and WarningsNotAsErrors=CS9057),
-            // the compile-time sentinel fails CoreCompile with unsuppressible CS0246.
+            var noEditorConfigBuild = DotnetCli.Run("build -c Release --no-incremental -p:GenerateMSBuildEditorConfigFile=false", warnOverrideDir);
+            Assert.True(noEditorConfigBuild.ExitCode == 0, noEditorConfigBuild.Output);
+
+            // If Roslyn skips Trulic.SourceGenerator (even with CS9057 suppressed AND a referenced friend assembly
+            // granting InternalsVisibleTo), the partial-method sentinel fails CoreCompile with unsuppressible CS8795.
+            var friendDir = Path.Combine(workDir, "FriendLib.Domain");
+            Directory.CreateDirectory(friendDir);
+            File.WriteAllText(Path.Combine(friendDir, "trulic.json"), "{}");
+            File.WriteAllText(Path.Combine(friendDir, "Friend.trulic"), "module FriendLib.Rules\ntype Count: Integer\n");
+            File.WriteAllText(Path.Combine(friendDir, "FriendLib.Domain.csproj"), $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <InternalsVisibleTo Include="SkippedGen.Domain" />
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
+                  </ItemGroup>
+                </Project>
+                """);
+
             var skippedGenDir = Path.Combine(workDir, "SkippedGen.Domain");
             Directory.CreateDirectory(skippedGenDir);
             File.WriteAllText(Path.Combine(skippedGenDir, "trulic.json"), "{}");
@@ -341,6 +360,7 @@ public sealed class Net11PackagedConsumerTests
                     <WarningsNotAsErrors>CS9057</WarningsNotAsErrors>
                   </PropertyGroup>
                   <ItemGroup>
+                    <ProjectReference Include="..\FriendLib.Domain\FriendLib.Domain.csproj" />
                     <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
                   </ItemGroup>
                   <Target Name="_SimulateSkippedGenerator" BeforeTargets="CoreCompile">
@@ -351,9 +371,9 @@ public sealed class Net11PackagedConsumerTests
                 </Project>
                 """);
             var skippedGenBuild = DotnetCli.Run("build -c Release --no-incremental", skippedGenDir);
-            Assert.True(skippedGenBuild.ExitCode != 0, "Expected skipped generator to fail with CS0234 even with CS9057 suppressed:\n" + skippedGenBuild.Output);
-            Assert.Contains("CS0234", skippedGenBuild.Output, StringComparison.Ordinal);
-            Assert.Contains("__TrulicGeneratorMarker", skippedGenBuild.Output, StringComparison.Ordinal);
+            Assert.True(skippedGenBuild.ExitCode != 0, "Expected skipped generator to fail with CS8795 even with CS9057 suppressed and a friend assembly:\n" + skippedGenBuild.Output);
+            Assert.Contains("CS8795", skippedGenBuild.Output, StringComparison.Ordinal);
+            Assert.Contains("__RequireGenerator", skippedGenBuild.Output, StringComparison.Ordinal);
         }
         finally
         {

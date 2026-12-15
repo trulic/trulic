@@ -39,7 +39,6 @@
   -->
   <PropertyGroup>
     <EnableDefaultTrulicItems Condition="'$(EnableDefaultTrulicItems)' == ''">true</EnableDefaultTrulicItems>
-    <TrulicRequireGeneratorSentinel>true</TrulicRequireGeneratorSentinel>
     <!-- Release builds omit verification manifests and branch instrumentation unless
          the project explicitly sets TrulicProductionEmit=false. -->
     <TrulicProductionEmit Condition="'$(TrulicProductionEmit)' == '' and '$(Configuration)' == 'Release'">true</TrulicProductionEmit>
@@ -59,7 +58,6 @@
     <CompilerVisibleProperty Include="TrulicProductionEmit" />
     <CompilerVisibleProperty Include="TrulicProjectReferences" />
     <CompilerVisibleProperty Include="EnableDefaultTrulicItems" />
-    <CompilerVisibleProperty Include="TrulicRequireGeneratorSentinel" />
     <AdditionalFiles Include="$(_TrulicConfigDirectory)/trulic.json" Condition="'$(_TrulicConfigDirectory)' != ''" />
     <AdditionalFiles Include="**/*.trulic"
                      Exclude="**/bin/**;**/obj/**;**/.git/**;**/node_modules/**"
@@ -165,13 +163,14 @@
            Text="Trulic.SourceGenerator requires TargetFramework net11.0 or later (found '$(TargetFramework)'). Retarget the project to net11.0 or later." />
     <Error Condition="'$(_TrulicLangVersionSupported)' != 'true'"
            Text="Trulic.SourceGenerator requires C# 15 or later (found LangVersion '$(LangVersion)'). Set &lt;LangVersion&gt; to 15 or remove the older pin." />
-    <!-- Compile-time sentinel: references a marker type emitted only when TrulicGenerator executes.
-         If Roslyn skips the generator for any reason (including an older compiler with NoWarn=CS9057),
-         CoreCompile fails with unsuppressible CS0246 instead of producing an empty domain assembly. -->
+    <!-- Compile-time sentinel: declares a required partial method implemented only when TrulicGenerator
+         executes in this compilation. A referenced friend assembly cannot satisfy a partial method, and
+         passing the sentinel through AdditionalFiles works even with GenerateMSBuildEditorConfigFile=false.
+         If Roslyn skips the generator for any reason, CoreCompile fails with unsuppressible CS8795. -->
     <ItemGroup>
       <_TrulicSentinelLines Include="// &lt;auto-generated/&gt;" />
       <_TrulicSentinelLines Include="#pragma warning disable" />
-      <_TrulicSentinelLines Include="namespace Trulic.Generated { internal static class __TrulicGeneratorSentinel { internal static global::System.Type RequireGenerator() =&gt; typeof(global::Trulic.Generated.__TrulicGeneratorMarker)%3B } }" />
+      <_TrulicSentinelLines Include="namespace Trulic.Generated { internal static partial class __TrulicGeneratorSentinel { internal static partial int __RequireGenerator()%3B } }" />
     </ItemGroup>
     <WriteLinesToFile File="$(_TrulicGeneratorSentinelFile)"
                       Lines="@(_TrulicSentinelLines)"
@@ -179,6 +178,7 @@
                       WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <Compile Include="$(_TrulicGeneratorSentinelFile)" Exclude="@(Compile)" />
+      <AdditionalFiles Include="$(_TrulicGeneratorSentinelFile)" Exclude="@(AdditionalFiles)" />
       <FileWrites Include="$(_TrulicGeneratorSentinelFile)" />
     </ItemGroup>
   </Target>
