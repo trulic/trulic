@@ -8,7 +8,6 @@ using Trulic.Compiler.Analysis.IntegerRangePolicy;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Hir;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -115,10 +114,10 @@ public static class IntegerRangeAnalyzer
         return null;
     }
 
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module) =>
+    public static IReadOnlyList<Diagnostic> Analyze(ParsedModule module) =>
         Analyze(module, [module]);
 
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+    public static IReadOnlyList<Diagnostic> Analyze(ParsedModule module, IReadOnlyList<ParsedModule> allModules)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
@@ -126,7 +125,7 @@ public static class IntegerRangeAnalyzer
         return Analyze(HirBinder.Bind(module, allModules));
     }
 
-    internal static IReadOnlyList<Diagnostic> AnalyzeWithOwner(ModuleDecl module, ModuleAnalysisSet owner)
+    internal static IReadOnlyList<Diagnostic> AnalyzeWithOwner(ParsedModule module, ModuleAnalysisSet owner)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (owner is null) throw new ArgumentNullException(nameof(owner));

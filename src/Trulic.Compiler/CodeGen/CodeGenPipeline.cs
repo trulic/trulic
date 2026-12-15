@@ -5,7 +5,6 @@ using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -18,14 +17,14 @@ public enum EmitMode
 public static class CodeGenPipeline
 {
     public static List<(string HintName, string SourceText)> EmitProject(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
         out IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables) =>
         EmitProject(modules, modulePaths, config, computeLogicHashes: true, out branchTables);
 
     internal static List<(string HintName, string SourceText)> EmitProject(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
         bool computeLogicHashes,
@@ -49,13 +48,13 @@ public static class CodeGenPipeline
     }
 
     public static IEnumerable<(string HintName, string SourceText)> EmitProject(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config = null) =>
         EmitProject(modules, modulePaths, config, computeLogicHashes: true, EmitMode.Verification);
 
     public static IEnumerable<(string HintName, string SourceText)> EmitProject(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
         EmitMode mode) =>
@@ -64,7 +63,7 @@ public static class CodeGenPipeline
     /// <summary>Emits only the modules <paramref name="emitOnly"/> names. The other modules are the context they
     /// emit against: the modules of referenced projects, which their own build emits (ADR-0050).</summary>
     public static IEnumerable<(string HintName, string SourceText)> EmitProject(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
         EmitMode mode,
@@ -87,7 +86,7 @@ public static class CodeGenPipeline
     }
 
     internal static IEnumerable<(string HintName, string SourceText)> EmitProject(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
         bool computeLogicHashes,
@@ -106,7 +105,7 @@ public static class CodeGenPipeline
     }
 
     internal static BaselineEmitState CreateBaselineEmitState(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
         bool computeLogicHashes = false,
@@ -114,7 +113,7 @@ public static class CodeGenPipeline
         new(modules, modulePaths, config, computeLogicHashes, omitInstrumentation);
 
     private static List<(string HintName, string SourceText)> EmitProjectCore(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
         bool computeLogicHashes,
@@ -126,8 +125,8 @@ public static class CodeGenPipeline
             isProductionEmit: production, keepAllCheckParameters: false);
     }
 
-    private static (List<ModuleDecl> Modules, List<string> Paths) CanonicalOrder(
-        IReadOnlyList<ModuleDecl> modules,
+    private static (List<ParsedModule> Modules, List<string> Paths) CanonicalOrder(
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths)
     {
         var order = new int[modules.Count];
@@ -137,7 +136,7 @@ public static class CodeGenPipeline
             var byName = string.CompareOrdinal(modules[a].Name, modules[b].Name);
             return byName != 0 ? byName : string.CompareOrdinal(modulePaths[a], modulePaths[b]);
         });
-        var orderedModules = new List<ModuleDecl>(modules.Count);
+        var orderedModules = new List<ParsedModule>(modules.Count);
         var orderedPaths = new List<string>(modules.Count);
         foreach (var i in order)
         {
@@ -148,7 +147,7 @@ public static class CodeGenPipeline
     }
 
     private static List<(string HintName, string SourceText)> EmitProjectFiles(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
         bool computeLogicHashes,
@@ -259,9 +258,9 @@ public static class CodeGenPipeline
         private readonly bool _computeLogicHashes;
         private readonly bool _omitInstrumentation;
         private readonly bool _canIncremental;
-        private readonly ModuleDecl[] _orderedModules;
+        private readonly ParsedModule[] _orderedModules;
         private readonly string[] _orderedPaths;
-        private readonly IReadOnlyDictionary<string, ModuleDecl>? _baselineLookup;
+        private readonly IReadOnlyDictionary<string, ParsedModule>? _baselineLookup;
         private readonly HashSet<string>? _baselineEventUnionNames;
         private readonly IReadOnlyDictionary<(string Module, string Function), bool>? _baselineCalleeEmits;
         private readonly int[]? _branchIdStart;
@@ -278,7 +277,7 @@ public static class CodeGenPipeline
             new Dictionary<string, IReadOnlyList<EmittedBranchSite>>();
 
         internal BaselineEmitState(
-            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<ParsedModule> modules,
             IReadOnlyList<string> modulePaths,
             TrulicProjectConfig? config,
             bool computeLogicHashes,
@@ -453,7 +452,7 @@ public static class CodeGenPipeline
         }
 
         private static List<(string HintName, string SourceText)> EmitProjectWithManifestsNoInstrumentation(
-            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<ParsedModule> modules,
             IReadOnlyList<string> modulePaths,
             TrulicProjectConfig? config,
             bool computeLogicHashes) =>
@@ -461,17 +460,17 @@ public static class CodeGenPipeline
                 branches: null, isProductionEmit: true, keepAllCheckParameters: true);
 
         private List<(string HintName, string SourceText)> EmitFallback(
-            IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths) =>
+            IReadOnlyList<ParsedModule> modules, IReadOnlyList<string> paths) =>
             _omitInstrumentation
                 ? EmitProjectWithManifestsNoInstrumentation(modules, paths, _config, _computeLogicHashes)
                 : EmitProjectCore(modules, paths, _config, _computeLogicHashes);
 
-        private static bool ContainsEmitStatement(ModuleDecl module) =>
+        private static bool ContainsEmitStatement(ParsedModule module) =>
             module.SyntaxTree is not { } tree || !ReferenceEquals(tree.Module, module)
             || tree.Root.DescendantNodesAndSelf().Any(static n => n.Kind == SyntaxKind.EmitStatement);
 
         internal List<(string HintName, string SourceText)> EmitVariant(
-            IReadOnlyList<ModuleDecl> variantModules,
+            IReadOnlyList<ParsedModule> variantModules,
             IReadOnlyList<string> variantPaths)
         {
             if (variantModules is null) throw new System.ArgumentNullException(nameof(variantModules));
@@ -546,7 +545,7 @@ public static class CodeGenPipeline
                 }
             }
 
-            var lookup = new Dictionary<string, ModuleDecl>(n, System.StringComparer.Ordinal);
+            var lookup = new Dictionary<string, ParsedModule>(n, System.StringComparer.Ordinal);
             foreach (var kv in _baselineLookup!) lookup[kv.Key] = kv.Value;
             foreach (var idx in changed) lookup[ordered[idx].Name] = ordered[idx];
 
@@ -621,7 +620,7 @@ public static class CodeGenPipeline
             return QualifyCollidingHints(emitted, domainHintCounts);
         }
 
-        private static bool SameDeclarationHeaders(ModuleDecl a, ModuleDecl b)
+        private static bool SameDeclarationHeaders(ParsedModule a, ParsedModule b)
         {
             if (a.SyntaxTree is not { } treeA || !ReferenceEquals(treeA.Module, a)
                 || b.SyntaxTree is not { } treeB || !ReferenceEquals(treeB.Module, b)

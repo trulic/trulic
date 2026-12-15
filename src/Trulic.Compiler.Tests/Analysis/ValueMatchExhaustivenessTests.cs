@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;

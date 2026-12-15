@@ -7,7 +7,6 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 using Advice = Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice;
 using HelpPolicy = Trulic.Compiler.Analysis.AliasHelpPolicy.AliasHelpPolicyFunctions;
 
@@ -16,7 +15,7 @@ namespace Trulic.Compiler.Analysis;
 public static class AliasMixingAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, SymbolTable symbols)
+        ParsedModule module, IReadOnlyList<ParsedModule> allModules, SymbolTable symbols)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));

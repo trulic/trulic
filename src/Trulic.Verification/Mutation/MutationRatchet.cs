@@ -5,7 +5,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
@@ -68,7 +67,7 @@ internal static class MutationRatchet
     }
 
     public static IReadOnlyDictionary<string, Entry> Current(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>>? untakenOutcomes = null)
     {
         ArgumentNullException.ThrowIfNull(modules);

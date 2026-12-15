@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Tests.Syntax;
 using Xunit;
@@ -70,7 +69,7 @@ public class AnalysisResultModulesTests
     }
 
     // The valid modules of the corpus: the files of one folder as one program, and each documentation snippet alone.
-    private static IEnumerable<(string Name, IReadOnlyList<ModuleDecl> Modules)> Programs()
+    private static IEnumerable<(string Name, IReadOnlyList<ParsedModule> Modules)> Programs()
     {
         var parsed = SyntaxTreeTests.Corpus()
             .Select(entry => (entry.Name, Module: SourceModule.TryParse(entry.Source).Module?.Module))

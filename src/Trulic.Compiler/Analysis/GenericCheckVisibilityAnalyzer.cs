@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -15,7 +15,7 @@ public static class GenericCheckVisibilityAnalyzer
     private static readonly HashSet<string> ArithmeticOperators =
         new(StringComparer.Ordinal) { "+", "-", "*", "/", "%" };
 
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
+    public static IReadOnlyList<Diagnostic> Analyze(ParsedModule module)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         return Analyze(HirBinder.Bind([module])[0]);

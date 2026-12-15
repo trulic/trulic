@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Lsp.Verification;
 using Trulic.Verification;
 using Trulic.Testing;

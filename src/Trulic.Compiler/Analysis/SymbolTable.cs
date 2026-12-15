@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -141,7 +140,7 @@ public sealed class SymbolTable
     private readonly List<Diagnostic> _diagnostics = new();
     private readonly HashSet<string> _contestedTypeNames = new(StringComparer.Ordinal);
     private readonly HashSet<string> _contestedFunctionNames = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, ModuleDecl> _registeredModules =
+    private readonly Dictionary<string, ParsedModule> _registeredModules =
         new(StringComparer.Ordinal);
     private readonly Dictionary<string, ModuleSyntax> _registeredSyntaxModules =
         new(StringComparer.Ordinal);
@@ -191,7 +190,7 @@ public sealed class SymbolTable
         Dictionary<string, SymbolEntry> privateSpellings,
         HashSet<string> contestedTypeNames,
         HashSet<string> contestedFunctionNames,
-        Dictionary<string, ModuleDecl> registeredModules,
+        Dictionary<string, ParsedModule> registeredModules,
         Dictionary<string, ModuleSyntax> registeredSyntaxModules,
         HashSet<(string Module, string Name)>? injectedErrors,
         bool injectedErrorsShared)
@@ -210,7 +209,7 @@ public sealed class SymbolTable
         _injectedErrorsShared = injectedErrorsShared;
     }
 
-    internal SymbolTable CloneWithReplacedModuleFunctions(ModuleDecl skelModule)
+    internal SymbolTable CloneWithReplacedModuleFunctions(ParsedModule skelModule)
     {
         var functions = new Dictionary<string, SymbolEntry>(_functions.Count, StringComparer.Ordinal);
         foreach (var kv in _functions)
@@ -229,7 +228,7 @@ public sealed class SymbolTable
                 }
             }
         }
-        var registered = new Dictionary<string, ModuleDecl>(_registeredModules.Count, StringComparer.Ordinal);
+        var registered = new Dictionary<string, ParsedModule>(_registeredModules.Count, StringComparer.Ordinal);
         foreach (var kv in _registeredModules)
             registered[kv.Key] = kv.Value;
         registered[skelModule.Name] = skelModule;
@@ -282,7 +281,7 @@ public sealed class SymbolTable
     /// <summary>The table of <paramref name="module"/>: its own declarations and those it imports from the modules
     /// of <paramref name="lookup"/>.</summary>
     internal static SymbolTable ForModule(
-        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? lookup)
+        ParsedModule module, IReadOnlyDictionary<string, ParsedModule>? lookup)
     {
         var table = new SymbolTable(module.Name);
         table.Register(module);
@@ -332,7 +331,7 @@ public sealed class SymbolTable
         }
     }
 
-    public void Register(ModuleDecl module)
+    public void Register(ParsedModule module)
     {
         _registeredModules[module.Name] = module;
         ForgetInjectedErrors();

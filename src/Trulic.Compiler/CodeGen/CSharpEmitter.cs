@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Lowering;
@@ -9,16 +8,16 @@ namespace Trulic.Compiler.CodeGen;
 
 public static class CSharpEmitter
 {
-    public static IReadOnlyDictionary<string, ModuleDecl> BuildModuleLookup(IReadOnlyList<ModuleDecl> modules)
+    public static IReadOnlyDictionary<string, ParsedModule> BuildModuleLookup(IReadOnlyList<ParsedModule> modules)
         => ModuleVisibility.BuildModuleLookup(modules);
 
-    public static HashSet<string> BuildEventUnionNames(IReadOnlyList<ModuleDecl> modules)
+    public static HashSet<string> BuildEventUnionNames(IReadOnlyList<ParsedModule> modules)
         => IntentInferrer.InferEventUnionNames(modules);
 
     public static IEnumerable<(string HintName, string SourceText)> Emit(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules = null,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
+        ParsedModule module,
+        IReadOnlyList<ParsedModule>? allModules = null,
+        IReadOnlyDictionary<string, ParsedModule>? moduleLookup = null,
         HashSet<string>? eventUnionNames = null,
         TrulicProjectConfig? config = null,
         string? sourceFile = null,
@@ -29,9 +28,9 @@ public static class CSharpEmitter
 
     internal sealed class PreparedModule
     {
-        internal required ModuleDecl Module { get; init; }
-        internal required IReadOnlyList<ModuleDecl>? AllModules { get; init; }
-        internal required IReadOnlyDictionary<string, ModuleDecl>? LookupForNamespaces { get; init; }
+        internal required ParsedModule Module { get; init; }
+        internal required IReadOnlyList<ParsedModule>? AllModules { get; init; }
+        internal required IReadOnlyDictionary<string, ParsedModule>? LookupForNamespaces { get; init; }
         internal required HashSet<string>? EventUnionNames { get; init; }
         internal required TrulicProjectConfig? Config { get; init; }
         internal required string? SourceFile { get; init; }
@@ -50,17 +49,17 @@ public static class CSharpEmitter
     }
 
     private const int PreparedCachePerModule = 4;
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModuleDecl, List<PreparedCacheEntry>> PreparedCache = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ParsedModule, List<PreparedCacheEntry>> PreparedCache = new();
 
     private sealed record PreparedCacheEntry(
-        ModuleDecl[] Scope,
+        ParsedModule[] Scope,
         TrulicProjectConfig? Config,
         string? SourceFile,
         HashSet<string>? EventUnionNames,
         bool FoldDecorations,
         PreparedModule Value);
 
-    private static bool SameModuleRefs(ModuleDecl[] cached, IReadOnlyList<ModuleDecl>? current, ModuleDecl single)
+    private static bool SameModuleRefs(ParsedModule[] cached, IReadOnlyList<ParsedModule>? current, ParsedModule single)
     {
         if (current is null)
             return cached.Length == 1 && ReferenceEquals(cached[0], single);
@@ -73,9 +72,9 @@ public static class CSharpEmitter
     }
 
     internal static PreparedModule Prepare(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        ParsedModule module,
+        IReadOnlyList<ParsedModule>? allModules,
+        IReadOnlyDictionary<string, ParsedModule>? moduleLookup,
         HashSet<string>? eventUnionNames,
         TrulicProjectConfig? config,
         string? sourceFile,
@@ -168,9 +167,9 @@ public static class CSharpEmitter
         EmitPreparedCore(prepared, branches, isProductionEmit, keepAllCheckParameters);
 
     private static IEnumerable<(string HintName, string SourceText)> EmitCore(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        ParsedModule module,
+        IReadOnlyList<ParsedModule>? allModules,
+        IReadOnlyDictionary<string, ParsedModule>? moduleLookup,
         HashSet<string>? eventUnionNames,
         TrulicProjectConfig? config,
         string? sourceFile,
@@ -203,7 +202,7 @@ public static class CSharpEmitter
         session.Common.SetTypeAnalysis(
             prepared.SourceAnalysis, boundTypeNamespaces,
             memberNames: prepared.MemberNames);
-        var variantModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
+        var variantModules = allModules ?? (IReadOnlyList<ParsedModule>)[module];
         session.Expressions.SetVariantOwnerCSharpNames(
             session.Expressions.BuildVariantOwnerCSharpNames(Analysis.VariantDomains.BuildIndex(module, variantModules, lookupForNamespaces)));
         session.Expressions.SetCalleeScope(prepared.Hir, allModules, lookupForNamespaces);
@@ -218,13 +217,13 @@ public static class CSharpEmitter
         // another module are read from the summaries of the module set: its EmitContext, ModuleAnalysis.TraitFieldTypes
         // and ExternContracts.RejectingFunctions.
         var types = hir.DeclarationsOf<Hir.BoundTypeAliasDecl>().ToList();
-        var traitSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
+        var traitSource = allModules ?? (IReadOnlyList<ParsedModule>)[module];
         var emitContext = EmitContext.Build(traitSource);
         var moduleLookupForTags = lookupForNamespaces ?? BuildModuleLookup([module]);
         session.Common.SetTagTypeNames(TagTypeNames(module, emitContext, moduleLookupForTags, config));
         var unions = hir.DeclarationsOf<Hir.BoundUnionDecl>().ToList();
         var enums = hir.DeclarationsOf<Hir.BoundEnumDecl>().ToList();
-        var parserModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
+        var parserModules = allModules ?? (IReadOnlyList<ParsedModule>)[module];
         var parserRegistry = ParserEmitter.Registry.Build(module, parserModules, config, session);
         var errors = hir.DeclarationsOf<Hir.BoundErrorDecl>().ToList();
         var shapes = hir.DeclarationsOf<Hir.BoundShapeDecl>().ToList();
@@ -270,7 +269,7 @@ public static class CSharpEmitter
         }
 
         var eventNames = eventUnionNames
-            ?? IntentInferrer.InferEventUnionNames(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
+            ?? IntentInferrer.InferEventUnionNames(allModules ?? (IReadOnlyList<ParsedModule>)[module]);
 
         var calleeCapabilities =
             ModuleVisibility.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
@@ -285,7 +284,7 @@ public static class CSharpEmitter
             writer.WriteLine("}");
         }
 
-        var governors = TransitionOwnership.Governors(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
+        var governors = TransitionOwnership.Governors(allModules ?? (IReadOnlyList<ParsedModule>)[module]);
         foreach (var decl in unions)
         {
             var qualified = module.Name + "." + decl.Name;
@@ -428,7 +427,7 @@ public static class CSharpEmitter
     private static bool UsesDateOrTime(Hir.BoundTypeRef type) =>
         type.WrittenNames.Any(name => name is "Date" or "Time");
 
-    private static HashSet<string> EmittedMemberNames(Hir.BoundModule hir, ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules)
+    private static HashSet<string> EmittedMemberNames(Hir.BoundModule hir, ParsedModule module, IReadOnlyList<ParsedModule>? allModules)
     {
         var governors = TransitionOwnership.Governors(allModules ?? [module]);
         var names = new HashSet<string>(ReservedMemberNames.ObjectMemberNames, StringComparer.Ordinal);
@@ -453,7 +452,7 @@ public static class CSharpEmitter
     /// <paramref name="module"/> reads it: bare when the module declares it, else qualified by its declaring
     /// namespace.</summary>
     private static Dictionary<string, string> TagTypeNames(
-        ModuleDecl module, EmitContext emitContext, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, TrulicProjectConfig? config)
+        ParsedModule module, EmitContext emitContext, IReadOnlyDictionary<string, ParsedModule> moduleLookup, TrulicProjectConfig? config)
     {
         var tagTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var tagName in emitContext.TagDecls.Keys)

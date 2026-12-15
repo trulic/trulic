@@ -11,7 +11,6 @@ using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Runtime;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -146,7 +145,7 @@ internal static class SureLandingAnalyzer
                 Walk(child, elements, aliases);
         }
 
-        void Judge(BoundExpr landed, TypeAliasDeclarationSyntax alias, ModuleDecl declaring)
+        void Judge(BoundExpr landed, TypeAliasDeclarationSyntax alias, ParsedModule declaring)
         {
             if (alias.Checks.Count == 0)
                 return;
@@ -315,7 +314,7 @@ internal static class SureLandingAnalyzer
         }
     }
 
-    private static (TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)? AliasTarget(BoundCall call, ModuleAnalysis analysis)
+    private static (TypeAliasDeclarationSyntax Alias, ParsedModule Declaring)? AliasTarget(BoundCall call, ModuleAnalysis analysis)
     {
         if (call.Arguments.Length != 1 || call.Receiver is not null)
             return null;
@@ -331,7 +330,7 @@ internal static class SureLandingAnalyzer
                 : null;
     }
 
-    private static (TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)? AliasCalled(BoundCall call, ModuleAnalysis analysis) =>
+    private static (TypeAliasDeclarationSyntax Alias, ParsedModule Declaring)? AliasCalled(BoundCall call, ModuleAnalysis analysis) =>
         AliasTarget(call, analysis) is { Alias.Checks.Count: > 0 } found ? found : null;
 
     private static bool IsHandledMatch(BoundMatch match, ModuleAnalysis analysis) =>

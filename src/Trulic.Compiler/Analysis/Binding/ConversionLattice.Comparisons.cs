@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Policy = Trulic.Compiler.Analysis.ConversionLatticePolicy;
 
 namespace Trulic.Compiler.Analysis.Binding;

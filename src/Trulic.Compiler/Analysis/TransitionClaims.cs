@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -135,7 +135,7 @@ public static class TransitionClaims
     }
 
     internal static IEnumerable<(DeclarationSyntax Declaration, string Host, TransitionsBlockSyntax Transitions, WrittenType HostType)> Blocks(
-        ModuleDecl module)
+        ParsedModule module)
     {
         if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
             yield break;

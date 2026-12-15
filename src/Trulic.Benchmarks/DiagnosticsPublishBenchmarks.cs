@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using BenchmarkDotNet.Attributes;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Lsp.Verification;
 using Trulic.Verification;
@@ -31,8 +30,8 @@ public class DiagnosticsPublishBenchmarks : IDisposable
     public int ModuleCount { get; set; }
 
     private List<SourceModule> _sources = null!;
-    private List<ModuleDecl> _modules = null!;
-    private IReadOnlyDictionary<string, ModuleDecl> _lookup = null!;
+    private List<ParsedModule> _modules = null!;
+    private IReadOnlyDictionary<string, ParsedModule> _lookup = null!;
     private LiveVerificationCoordinator _coordinator = null!;
     private RecordingPublisher _publisher = null!;
     private string _editedFile = null!;
@@ -65,7 +64,7 @@ public class DiagnosticsPublishBenchmarks : IDisposable
             .ToList();
         _modules = _sources.Select(s => s.Module).ToList();
         // First-wins by module name, matching the lookup the emitters hand in.
-        var lookup = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        var lookup = new Dictionary<string, ParsedModule>(StringComparer.Ordinal);
         foreach (var m in _modules)
             if (!lookup.ContainsKey(m.Name))
                 lookup[m.Name] = m;

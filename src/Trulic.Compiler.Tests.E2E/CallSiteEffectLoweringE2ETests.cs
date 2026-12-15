@@ -6,7 +6,6 @@ using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -1078,7 +1077,7 @@ public class CallSiteEffectLoweringE2ETests
     // -----------------------------------------------------------------
 
     private static Assembly Load(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths, string what)
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<string> paths, string what)
     {
         var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)

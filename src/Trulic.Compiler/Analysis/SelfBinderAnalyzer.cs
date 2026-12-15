@@ -4,7 +4,6 @@ using System.Linq;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -20,7 +19,7 @@ internal static class SelfBinderAnalyzer
 {
     public const string Self = "self";
 
-    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module) =>
+    public static IEnumerable<Diagnostic> Analyze(ParsedModule module) =>
         module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
             ? Analyze(syntax)
             : [];

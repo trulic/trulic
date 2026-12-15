@@ -3,7 +3,6 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
@@ -436,7 +435,7 @@ public partial class CodegenPathParityTests
         TrulicProjectConfig? config)
     {
         var diagnostics = new List<CompilerDiagnostic>();
-        var modules = new List<ModuleDecl>();
+        var modules = new List<ParsedModule>();
         var paths = new List<string>();
 
         foreach (var (path, source) in trulicFiles)

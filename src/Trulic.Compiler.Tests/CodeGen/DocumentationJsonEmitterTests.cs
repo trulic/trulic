@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Diagnostics;
@@ -898,7 +897,7 @@ public class DocumentationJsonEmitterTests
         var rewrittenText = new System.Text.StringBuilder();
         rewrittenGreen.WriteTo(rewrittenText, leading: true, trailing: true);
         var rewrittenTree = new SyntaxTree(rewrittenText.ToString(), rewrittenGreen, []);
-        source = new ModuleDecl(source.Name, rewrittenTree, source.Location, source.IsExtern);
+        source = new ParsedModule(source.Name, rewrittenTree, source.Location, source.IsExtern);
         rewrittenTree.Module = source;
         var model = DocSystemBuilder.Build([source]).System;
         var module = model.Modules.Single();

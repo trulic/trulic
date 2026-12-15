@@ -6,7 +6,6 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Hir;
 
@@ -19,7 +18,7 @@ internal sealed partial class BoundModule
     public BoundModule Owning(BoundNode node) => node.Synthesized ? this : Owning(node.Syntax);
 
     /// <summary>The module whose check <paramref name="node"/> is part of, when that is another module's.</summary>
-    public ModuleDecl? ForeignCheckOwner(BoundNode node) => node.Synthesized ? null : Analysis.ForeignCheckOwner(node.Syntax);
+    public ParsedModule? ForeignCheckOwner(BoundNode node) => node.Synthesized ? null : Analysis.ForeignCheckOwner(node.Syntax);
 
     /// <summary>What the construct of <paramref name="node"/> resolves to.</summary>
     public BoundSymbol? SymbolAt(BoundNode node) => node.Synthesized ? null : SymbolOf(node.Syntax);

@@ -6,7 +6,6 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Threading;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Internal;
@@ -93,10 +92,10 @@ public sealed class ExecutionStageTests : IDisposable
     /// analysis-clean — the stage's contract starts at "analyzed module set
     /// in", and production never feeds it a module set with errors.
     /// </summary>
-    private static (List<ModuleDecl> Modules, List<string> Paths) Analyze(
+    private static (List<ParsedModule> Modules, List<string> Paths) Analyze(
         params (string Path, string Source)[] files)
     {
-        var modules = new List<ModuleDecl>();
+        var modules = new List<ParsedModule>();
         var paths = new List<string>();
         foreach (var (path, source) in files)
         {
@@ -112,7 +111,7 @@ public sealed class ExecutionStageTests : IDisposable
     }
 
     private static ExecutionStage.RunFragment RunStage(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> paths,
         Func<Trulic.Runtime.Internal.Verification.VerifyEntry, bool>? entryFilter,
         Action<AssemblyLoadContext>? loadContextObserver = null)

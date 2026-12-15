@@ -1,6 +1,5 @@
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -118,7 +117,7 @@ internal enum TypeDeclarationKind
 
 /// <summary>The declaration a declared type names, in the module that declares it.</summary>
 internal sealed record BoundTypeDeclaration(
-    ModuleDecl Module,
+    ParsedModule Module,
     DeclarationSyntax Declaration,
     int Arity)
 {

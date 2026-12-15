@@ -6,17 +6,16 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class IntentInferrer
 {
-    public static HashSet<string> InferEventUnionNames(IReadOnlyList<ModuleDecl> modules) =>
+    public static HashSet<string> InferEventUnionNames(IReadOnlyList<ParsedModule> modules) =>
         InferEventUnionNames(modules, module => ModuleAnalysis.Build(module, modules), out _);
 
     internal static HashSet<string> InferEventUnionNames(
-        IReadOnlyList<ModuleDecl> modules, Func<ModuleDecl, ModuleAnalysis> analysisOf, out bool complete)
+        IReadOnlyList<ParsedModule> modules, Func<ParsedModule, ModuleAnalysis> analysisOf, out bool complete)
     {
         complete = true;
         var result = new HashSet<string>(StringComparer.Ordinal);
@@ -52,7 +51,7 @@ public static class IntentInferrer
             ? domain
             : null;
 
-    internal static IEnumerable<EmitStatementSyntax> EmitStatementsOf(ModuleDecl module) =>
+    internal static IEnumerable<EmitStatementSyntax> EmitStatementsOf(ParsedModule module) =>
         VariantDomains.TryModuleSyntax(module) is { } syntax
             ? EmitStatementsOf(syntax)
             : [];
@@ -79,21 +78,21 @@ public static class IntentInferrer
 
     private sealed class InferState
     {
-        public Dictionary<ModuleDecl, IReadOnlyDictionary<string, string>?> Answered { get; } = new(ByReference.Instance);
-        public HashSet<ModuleDecl> Partial { get; } = new(ByReference.Instance);
+        public Dictionary<ParsedModule, IReadOnlyDictionary<string, string>?> Answered { get; } = new(ByReference.Instance);
+        public HashSet<ParsedModule> Partial { get; } = new(ByReference.Instance);
         public int Cycles { get; set; }
     }
 
     public static IReadOnlyDictionary<string, string> InferEmits(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules = null,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null) =>
+        ParsedModule module,
+        IReadOnlyList<ParsedModule>? allModules = null,
+        IReadOnlyDictionary<string, ParsedModule>? moduleLookup = null) =>
         InferEmits(module, allModules, moduleLookup, new InferState());
 
     private static IReadOnlyDictionary<string, string> InferEmits(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        ParsedModule module,
+        IReadOnlyList<ParsedModule>? allModules,
+        IReadOnlyDictionary<string, ParsedModule>? moduleLookup,
         InferState state)
     {
         if (state.Answered.TryGetValue(module, out var known))
@@ -120,17 +119,17 @@ public static class IntentInferrer
         return answer;
     }
 
-    private static readonly ConditionalWeakTable<ModuleDecl, KeptAnswers> Answers = new();
+    private static readonly ConditionalWeakTable<ParsedModule, KeptAnswers> Answers = new();
 
-    private static KeyValuePair<string, ModuleDecl>[]? InputsOf(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    private static KeyValuePair<string, ParsedModule>[]? InputsOf(
+        ParsedModule module,
+        IReadOnlyList<ParsedModule>? allModules,
+        IReadOnlyDictionary<string, ParsedModule>? moduleLookup)
     {
         if (moduleLookup is null)
-            return allModules is null ? [new KeyValuePair<string, ModuleDecl>(module.Name, module)] : null;
+            return allModules is null ? [new KeyValuePair<string, ParsedModule>(module.Name, module)] : null;
         var scope = Scopes.GetValue(moduleLookup, static lookup => new LookupScope(lookup));
-        var read = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        var read = new Dictionary<string, ParsedModule>(StringComparer.Ordinal);
         foreach (var entry in scope.ClosureOf(module))
             read[entry.Key] = entry.Value;
         if (moduleLookup.TryGetValue(module.Name, out var named) && !ReferenceEquals(named, module))
@@ -143,29 +142,29 @@ public static class IntentInferrer
 
     private const string LookupEntry = "\0lookup:";
 
-    private static readonly ConditionalWeakTable<IReadOnlyDictionary<string, ModuleDecl>, LookupScope> Scopes = new();
+    private static readonly ConditionalWeakTable<IReadOnlyDictionary<string, ParsedModule>, LookupScope> Scopes = new();
 
     private sealed class LookupScope
     {
-        private readonly IReadOnlyDictionary<string, ModuleDecl> _lookup;
-        private readonly Dictionary<ModuleDecl, KeyValuePair<string, ModuleDecl>[]> _closures = new(ByReference.Instance);
+        private readonly IReadOnlyDictionary<string, ParsedModule> _lookup;
+        private readonly Dictionary<ParsedModule, KeyValuePair<string, ParsedModule>[]> _closures = new(ByReference.Instance);
 
-        public LookupScope(IReadOnlyDictionary<string, ModuleDecl> lookup)
+        public LookupScope(IReadOnlyDictionary<string, ParsedModule> lookup)
         {
             _lookup = lookup;
             Externs = [.. lookup.Where(entry => HasExternFunction(entry.Value))];
         }
 
-        public KeyValuePair<string, ModuleDecl>[] Externs { get; }
+        public KeyValuePair<string, ParsedModule>[] Externs { get; }
 
-        public KeyValuePair<string, ModuleDecl>[] ClosureOf(ModuleDecl module)
+        public KeyValuePair<string, ParsedModule>[] ClosureOf(ParsedModule module)
         {
             lock (_closures)
             {
                 if (_closures.TryGetValue(module, out var known))
                     return known;
-                var read = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal) { [module.Name] = module };
-                var pending = new Queue<ModuleDecl>();
+                var read = new Dictionary<string, ParsedModule>(StringComparer.Ordinal) { [module.Name] = module };
+                var pending = new Queue<ParsedModule>();
                 pending.Enqueue(module);
                 while (pending.Count > 0)
                     foreach (var modulePath in ImportPathsOf(pending.Dequeue()))
@@ -188,7 +187,7 @@ public static class IntentInferrer
             }
         }
 
-        private static bool HasExternFunction(ModuleDecl module)
+        private static bool HasExternFunction(ParsedModule module)
         {
             if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
                 return false;
@@ -199,7 +198,7 @@ public static class IntentInferrer
             return false;
         }
 
-        private static IEnumerable<string> ImportPathsOf(ModuleDecl module)
+        private static IEnumerable<string> ImportPathsOf(ParsedModule module)
         {
             if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
                 yield break;
@@ -213,9 +212,9 @@ public static class IntentInferrer
     {
         private const int Kept = 8;
 
-        private readonly List<((string Name, WeakReference<ModuleDecl> Module)[] Inputs, IReadOnlyDictionary<string, string> Answer)> _entries = [];
+        private readonly List<((string Name, WeakReference<ParsedModule> Module)[] Inputs, IReadOnlyDictionary<string, string> Answer)> _entries = [];
 
-        public IReadOnlyDictionary<string, string>? Find(KeyValuePair<string, ModuleDecl>[] inputs)
+        public IReadOnlyDictionary<string, string>? Find(KeyValuePair<string, ParsedModule>[] inputs)
         {
             lock (_entries)
             {
@@ -229,17 +228,17 @@ public static class IntentInferrer
             }
         }
 
-        public void Keep(KeyValuePair<string, ModuleDecl>[] inputs, IReadOnlyDictionary<string, string> answer)
+        public void Keep(KeyValuePair<string, ParsedModule>[] inputs, IReadOnlyDictionary<string, string> answer)
         {
             lock (_entries)
             {
                 if (_entries.Exists(entry => Same(entry.Inputs, inputs))) return;
-                _entries.Insert(0, ([.. inputs.Select(input => (input.Key, new WeakReference<ModuleDecl>(input.Value)))], answer));
+                _entries.Insert(0, ([.. inputs.Select(input => (input.Key, new WeakReference<ParsedModule>(input.Value)))], answer));
                 if (_entries.Count > Kept) _entries.RemoveAt(_entries.Count - 1);
             }
         }
 
-        private static bool Same((string Name, WeakReference<ModuleDecl> Module)[] kept, KeyValuePair<string, ModuleDecl>[] inputs)
+        private static bool Same((string Name, WeakReference<ParsedModule> Module)[] kept, KeyValuePair<string, ParsedModule>[] inputs)
         {
             if (kept.Length != inputs.Length) return false;
             for (var i = 0; i < kept.Length; i++)
@@ -251,19 +250,19 @@ public static class IntentInferrer
         }
     }
 
-    private sealed class ByReference : IEqualityComparer<ModuleDecl>
+    private sealed class ByReference : IEqualityComparer<ParsedModule>
     {
         public static readonly ByReference Instance = new();
 
-        public bool Equals(ModuleDecl? x, ModuleDecl? y) => ReferenceEquals(x, y);
+        public bool Equals(ParsedModule? x, ParsedModule? y) => ReferenceEquals(x, y);
 
-        public int GetHashCode(ModuleDecl obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+        public int GetHashCode(ParsedModule obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
     private static Dictionary<string, string> InferEmitsCore(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        ParsedModule module,
+        IReadOnlyList<ParsedModule>? allModules,
+        IReadOnlyDictionary<string, ParsedModule>? moduleLookup,
         InferState state)
     {
         if (VariantDomains.TryModuleSyntax(module) is not { } syntaxModule)

@@ -1,6 +1,5 @@
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
@@ -96,7 +95,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             ct.ThrowIfCancellationRequested();
             var sourceText = file.Text;
             if (sourceText == null)
-                return (Module: (ModuleDecl?)null, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)System.Array.Empty<CompilerDiagnostic>(), Path: file.Path, Text: (Microsoft.CodeAnalysis.Text.SourceText?)null);
+                return (Module: (ParsedModule?)null, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)System.Array.Empty<CompilerDiagnostic>(), Path: file.Path, Text: (Microsoft.CodeAnalysis.Text.SourceText?)null);
 
             var (module, diagnostics) = TrulicParser.TryParse(file.Content!);
             return (Module: module, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)diagnostics, Path: file.Path, Text: (Microsoft.CodeAnalysis.Text.SourceText?)sourceText);
@@ -156,7 +155,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             }
 
             var allDiagnostics = new System.Collections.Generic.List<(CompilerDiagnostic Diag, string? Path, Microsoft.CodeAnalysis.Text.SourceText? Text)>();
-            var parsedModules = new System.Collections.Generic.List<ModuleDecl>();
+            var parsedModules = new System.Collections.Generic.List<ParsedModule>();
             var modulePaths = new System.Collections.Generic.List<string>();
             var moduleTexts = new System.Collections.Generic.List<Microsoft.CodeAnalysis.Text.SourceText?>();
 
@@ -232,7 +231,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                 }
             }
 
-            var modulesToEmit = (System.Collections.Generic.IReadOnlyList<ModuleDecl>)parsedModules;
+            var modulesToEmit = (System.Collections.Generic.IReadOnlyList<ParsedModule>)parsedModules;
             if (parsedModules.Count > 0)
             {
                 var result = SemanticAnalyzer.Analyze(parsedModules, config, modulePaths, configDirectory);

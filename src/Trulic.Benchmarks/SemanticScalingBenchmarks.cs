@@ -4,7 +4,6 @@ using BenchmarkDotNet.Attributes;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -27,10 +26,10 @@ public class SemanticScalingBenchmarks
     private const string AstPopulationFailure = "Semantic scaling AST population changed.";
     private const string ParseFailure = "Semantic scaling parse diagnostics are not empty.";
     private const string TailFailure = "Semantic scaling invalid-tail diagnostic ledger changed.";
-    private ModuleDecl[] _one = null!;
-    private ModuleDecl[] _ten = null!;
-    private ModuleDecl[] _fifty = null!;
-    private ModuleDecl[] _twoHundred = null!;
+    private ParsedModule[] _one = null!;
+    private ParsedModule[] _ten = null!;
+    private ParsedModule[] _fifty = null!;
+    private ParsedModule[] _twoHundred = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -62,7 +61,7 @@ public class SemanticScalingBenchmarks
     [Benchmark(Description = "Semantic analysis: 200 independent modules")]
     public AnalysisResult Analyze_200Modules() => SemanticAnalyzer.Analyze(_twoHundred);
 
-    private static ModuleDecl[] Prepare(int count, MetadataReference[] references)
+    private static ParsedModule[] Prepare(int count, MetadataReference[] references)
     {
         var sources = Enumerable.Range(0, count).Select(SourceOf).ToArray();
         AssertSourcePopulation(sources, count);
@@ -95,7 +94,7 @@ public class SemanticScalingBenchmarks
         AssertAstPopulation(result.Hir, count);
     }
 
-    private static ModuleDecl ParseStrict(string source)
+    private static ParsedModule ParseStrict(string source)
     {
         var (module, diagnostics) = TrulicParser.TryParse(source);
         if (module is null || diagnostics.Count != 0)
@@ -153,7 +152,7 @@ public class SemanticScalingBenchmarks
         }
     }
 
-    private static void AssertInvalidSemanticTail(ModuleDecl[] modules, string source)
+    private static void AssertInvalidSemanticTail(ParsedModule[] modules, string source)
     {
         var invalid = modules.ToArray();
         invalid[^1] = ParseStrict(source + "\ntype InvalidTail: Zzzzqqqq");
@@ -175,7 +174,7 @@ public class SemanticScalingBenchmarks
         }), TailFailure);
     }
 
-    private static void ValidateExecution(IReadOnlyList<ModuleDecl> modules, int count, MetadataReference[] references)
+    private static void ValidateExecution(IReadOnlyList<ParsedModule> modules, int count, MetadataReference[] references)
     {
         var paths = Enumerable.Range(0, count).Select(PathOf).ToArray();
         var sources = CodeGenPipeline.EmitProject(modules, paths);

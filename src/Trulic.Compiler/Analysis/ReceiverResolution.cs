@@ -4,7 +4,6 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -116,9 +115,9 @@ internal static class ReceiverResolution
     }
 
     internal static IReadOnlyCollection<string> VisibleReceiverCallees(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+        ParsedModule module,
+        IReadOnlyList<ParsedModule>? allModules,
+        IReadOnlyDictionary<string, ParsedModule>? moduleLookup)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var callees = new HashSet<string>(StringComparer.Ordinal);

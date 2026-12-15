@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -8,14 +7,14 @@ namespace Trulic.Compiler.Tests.CodeGen;
 
 public class MermaidEmitterTests
 {
-    private static (ModuleDecl Module, ShapeDeclarationSyntax Shape) ParseShape(string source)
+    private static (ParsedModule Module, ShapeDeclarationSyntax Shape) ParseShape(string source)
     {
         var module = TrulicParser.Parse(source);
         var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().First(s => s.Transitions is not null);
         return (module, shape);
     }
 
-    private static (ModuleDecl Module, EntityDeclarationSyntax Entity) ParseEntity(string source)
+    private static (ParsedModule Module, EntityDeclarationSyntax Entity) ParseEntity(string source)
     {
         var module = TrulicParser.Parse(source);
         var entity = module.Declarations.OfType<EntityDeclarationSyntax>().First(e => e.Transitions is not null);

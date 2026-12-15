@@ -5,7 +5,6 @@ using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -13,7 +12,7 @@ public sealed partial class TypeChecker
 {
 
     private readonly SymbolTable _symbols;
-    private readonly IReadOnlyList<ModuleDecl>? _allModules;
+    private readonly IReadOnlyList<ParsedModule>? _allModules;
     private readonly ModuleAnalysis? _analysis;
     private ModuleAnalysis? _activeAnalysis;
     private BoundModule? _hir;
@@ -25,9 +24,9 @@ public sealed partial class TypeChecker
     internal Dictionary<Diagnostic, SyntaxNode> DeferredRejectionDiagnostics { get; } = new();
     private readonly HashSet<string> _typeParamsInScope = new();
     private readonly Dictionary<string, VariantDomainIndex> _domainsByModule = new(StringComparer.Ordinal);
-    private IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
+    private IReadOnlyDictionary<string, ParsedModule>? _moduleLookup;
 
-    private IReadOnlyList<ModuleDecl> ActiveAllModules =>
+    private IReadOnlyList<ParsedModule> ActiveAllModules =>
         _allModules
         ?? (_activeAnalysis?.BuiltOver is { Count: > 0 } built ? built
             : _checkedModule is not null ? [_checkedModule] : []);
@@ -37,14 +36,14 @@ public sealed partial class TypeChecker
     {
     }
 
-    public TypeChecker(SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules)
+    public TypeChecker(SymbolTable symbols, IReadOnlyList<ParsedModule>? allModules)
         : this(symbols, allModules, symbolTables: null)
     {
     }
 
     public TypeChecker(
         SymbolTable symbols,
-        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyList<ParsedModule>? allModules,
         IReadOnlyDictionary<string, SymbolTable>? symbolTables)
     {
         _symbols = symbols;
@@ -54,7 +53,7 @@ public sealed partial class TypeChecker
 
     internal TypeChecker(
         SymbolTable symbols,
-        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyList<ParsedModule>? allModules,
         IReadOnlyDictionary<string, SymbolTable>? symbolTables,
         ModuleAnalysis analysis)
     {
@@ -64,7 +63,7 @@ public sealed partial class TypeChecker
         _analysis = analysis ?? throw new ArgumentNullException(nameof(analysis));
     }
 
-    public IReadOnlyList<Diagnostic> Check(ModuleDecl module)
+    public IReadOnlyList<Diagnostic> Check(ParsedModule module)
     {
         var analysis = _analysis ?? ModuleAnalysis.Build(module, _allModules ?? [module]);
         var hir = HirBinder.BindOver(module, analysis);
@@ -73,7 +72,7 @@ public sealed partial class TypeChecker
 
     internal IReadOnlyList<Diagnostic> Check(BoundModule hir) => Check(hir, fullModule: null);
 
-    private List<Diagnostic> Check(BoundModule hir, ModuleDecl? fullModule)
+    private List<Diagnostic> Check(BoundModule hir, ParsedModule? fullModule)
     {
         if (hir is null) throw new ArgumentNullException(nameof(hir));
         _hir = hir;
@@ -289,7 +288,7 @@ public sealed partial class TypeChecker
         return true;
     }
 
-    private void CheckExpressionTypeRefs(BoundModule hir, ModuleDecl? fullModule = null)
+    private void CheckExpressionTypeRefs(BoundModule hir, ParsedModule? fullModule = null)
     {
         if (fullModule is not null)
         {
@@ -482,7 +481,7 @@ public sealed partial class TypeChecker
         _ => [],
     };
 
-    private bool NamesNothing(ModuleDecl module, string name)
+    private bool NamesNothing(ParsedModule module, string name)
     {
         if (_symbols.ResolveType(name, includeErrorTypes: true) is not null)
             return false;
@@ -1203,7 +1202,7 @@ public sealed partial class TypeChecker
         }
     }
 
-    private ModuleDecl? _checkedModule;
+    private ParsedModule? _checkedModule;
     private VariantDomainIndex? _channelIndex;
 
     private VariantDomainIndex ChannelIndex() =>
@@ -1968,7 +1967,7 @@ public sealed partial class TypeChecker
 
     private List<VariantDomain> HiddenOwners(string name) => HiddenOwners(_checkedModule!, _activeAnalysis!, name);
 
-    internal static List<VariantDomain> HiddenOwners(ModuleDecl module, ModuleAnalysis analysis, string name)
+    internal static List<VariantDomain> HiddenOwners(ParsedModule module, ModuleAnalysis analysis, string name)
     {
         var closure = VariantDomains.BuildIndex(ImportClosure(module, [.. analysis.VisibleModules], null), module);
         return closure.Domains.Concat(closure.AliasRejections)
@@ -1985,7 +1984,7 @@ public sealed partial class TypeChecker
             ? RejectionForms.DeclaredOwner(check, analysis)
             : RejectionForms.Resolve(check.RejectsExpr) is { } form ? (form, form.OwnerType ?? string.Empty) : null;
 
-    private void CheckRejectionCallGraph(BoundModule hir, ModuleDecl? allFunctionsSource = null)
+    private void CheckRejectionCallGraph(BoundModule hir, ParsedModule? allFunctionsSource = null)
     {
         var functionsByName = RejectionSites.IndexModuleFunctions(allFunctionsSource ?? hir.Analysis.Module);
 

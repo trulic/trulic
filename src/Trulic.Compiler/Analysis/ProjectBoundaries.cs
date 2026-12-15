@@ -2,7 +2,7 @@ using System.IO;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -59,7 +59,7 @@ public sealed class ProjectBoundaries
     /// <summary><paramref name="config"/> with the namespace prefix of each referenced project's modules, as
     /// <see cref="TrulicProjectConfig.ReferencePrefixes"/>. A name the compiled project declares keeps its prefix.</summary>
     public TrulicProjectConfig WithReferencePrefixes(
-        TrulicProjectConfig? config, IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string>? paths) =>
+        TrulicProjectConfig? config, IReadOnlyList<ParsedModule> modules, IReadOnlyList<string>? paths) =>
         WithReferencePrefixesCore(config, ModuleNamesOf(modules), paths);
 
     private TrulicProjectConfig WithReferencePrefixesCore(
@@ -118,7 +118,7 @@ public sealed class ProjectBoundaries
         ByModuleCore(resolvedNames ?? ModuleNamesOf(modules), paths);
 
     /// <summary>The project of each module, by its resolved name.</summary>
-    internal IReadOnlyDictionary<string, Project> ByModule(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string>? paths) =>
+    internal IReadOnlyDictionary<string, Project> ByModule(IReadOnlyList<ParsedModule> modules, IReadOnlyList<string>? paths) =>
         ByModuleCore(ModuleNamesOf(modules), paths);
 
     private Dictionary<string, Project> ByModuleCore(IReadOnlyList<string> moduleNames, IReadOnlyList<string>? paths)
@@ -155,8 +155,8 @@ public sealed class ProjectBoundaries
     }
 
     /// <summary>Each module's identity under its own project's <c>module_names</c>.</summary>
-    internal (IReadOnlyList<ModuleDecl> Modules, IReadOnlyList<ModuleDiagnostic> Diagnostics) ResolveIdentities(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths)
+    internal (IReadOnlyList<ParsedModule> Modules, IReadOnlyList<ModuleDiagnostic> Diagnostics) ResolveIdentities(
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<string> paths)
     {
         var resolved = modules.ToArray();
         var diagnostics = new List<ModuleDiagnostic>();
@@ -202,7 +202,7 @@ public sealed class ProjectBoundaries
 
     /// <summary>An import of a module whose project is neither the importer's nor one it references directly.</summary>
     internal static IEnumerable<Diagnostic> UnreferencedImports(
-        ModuleDecl module, IReadOnlyDictionary<string, Project> byModule) =>
+        ParsedModule module, IReadOnlyDictionary<string, Project> byModule) =>
         VariantDomains.TryModuleSyntax(module) is { } syntax
             ? UnreferencedImports(syntax, byModule, module.Name)
             : [];
@@ -215,7 +215,7 @@ public sealed class ProjectBoundaries
         return names;
     }
 
-    private static string[] ModuleNamesOf(IReadOnlyList<ModuleDecl> modules)
+    private static string[] ModuleNamesOf(IReadOnlyList<ParsedModule> modules)
     {
         var names = new string[modules.Count];
         for (var i = 0; i < modules.Count; i++)

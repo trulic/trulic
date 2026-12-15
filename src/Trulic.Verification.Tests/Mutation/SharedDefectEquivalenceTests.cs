@@ -1,6 +1,5 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -12,7 +11,7 @@ namespace Trulic.Verification.Tests.Mutation;
 
 public class SharedDefectEquivalenceTests
 {
-    private static ModuleDecl Parse(string body) => TrulicParser.Parse($$"""
+    private static ParsedModule Parse(string body) => TrulicParser.Parse($$"""
         module Probe.SharedDefects
         pure Compute(n: Integer): Integer
           verify "zero" { (0) == 0 }
@@ -28,7 +27,7 @@ public class SharedDefectEquivalenceTests
         return Compare(original, candidate);
     }
 
-    private static EquivalenceAssessment Compare(ModuleDecl original, ModuleDecl candidate)
+    private static EquivalenceAssessment Compare(ParsedModule original, ParsedModule candidate)
     {
         foreach (var module in new[] { original, candidate })
             Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,

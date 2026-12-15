@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Lsp.Verification;
 using Trulic.Testing;
@@ -102,7 +101,7 @@ public class CallerRowGatingTests
         var method = typeof(LiveVerificationCoordinator).GetMethod("SuggestedRows", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         for (var attempt = 0; attempt < 2; attempt++)
         {
-            var result = Assert.IsType<Trulic.Verification.RowSuggestion.RowBatch>(method.Invoke(coordinator, [new System.Collections.Generic.List<ModuleDecl> { module.Module }, asked, hashes]));
+            var result = Assert.IsType<Trulic.Verification.RowSuggestion.RowBatch>(method.Invoke(coordinator, [new System.Collections.Generic.List<ParsedModule> { module.Module }, asked, hashes]));
             Assert.Equal(precision == 2000 ? 1 : 0, result.OperationalLosses.Count);
             Assert.Equal(precision == 2000 ? 0 : 1, result.Count);
         }

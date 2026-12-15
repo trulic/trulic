@@ -9,7 +9,6 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis.Mutation;
 
@@ -25,7 +24,7 @@ internal sealed class MutationTextEdit
     /// <param name="intended">Each node the changes replace, with the <see cref="BoundNode"/> the operator means in its
     /// place: the HIR its label spells. The new parse must read so (<see cref="Apply"/>).</param>
     internal MutationTextEdit(
-        MutationSource source, ModuleDecl module, SyntaxNode declaration, MutationEditedPart part,
+        MutationSource source, ParsedModule module, SyntaxNode declaration, MutationEditedPart part,
         IReadOnlyList<TextChange> changes, IReadOnlyList<(BoundNode Target, BoundNode Intended)> intended)
     {
         _source = source;
@@ -42,7 +41,7 @@ internal sealed class MutationTextEdit
     public SourceModule Source { get; }
 
     /// <summary>The module the variant changes, as the generator read it.</summary>
-    public ModuleDecl Module { get; }
+    public ParsedModule Module { get; }
 
     /// <summary>The declaration of <see cref="Module"/> that holds the edit.</summary>
     public SyntaxNode Declaration { get; }
@@ -63,13 +62,13 @@ internal sealed class MutationTextEdit
     /// <summary>The variant module. Throws when the edited text does not parse, holds no declaration where
     /// <see cref="Declaration"/> starts, or reads as another program than <see cref="Intended"/>: a variant is
     /// measured as the program its label names, or not at all.</summary>
-    public ModuleDecl Apply()
+    public ParsedModule Apply()
     {
         var parsed = _resolved.Value.ParsedModule;
         return parsed with { Name = Module.Name, ImplPaths = Module.ImplPaths };
     }
 
-    private sealed record Resolved(IReadOnlyList<TextChange> Changes, string Text, ModuleDecl ParsedModule);
+    private sealed record Resolved(IReadOnlyList<TextChange> Changes, string Text, ParsedModule ParsedModule);
 
     // The operator's changes, spaced; failing that, with each change that writes a whole value in parentheses. The
     // first whose parse reads as intended is the edit.
@@ -132,7 +131,7 @@ internal sealed class MutationTextEdit
             CollectCorrespondence(left[i], right[i], counterparts);
     }
 
-    private (ModuleDecl? Parsed, DeclarationSyntax? Declaration, string? Failure) TryParseDeclaration(string text)
+    private (ParsedModule? Parsed, DeclarationSyntax? Declaration, string? Failure) TryParseDeclaration(string text)
     {
         var (parsed, diagnostics) = TrulicParser.TryParseByGrammar(text);
         if (parsed is null)
@@ -144,7 +143,7 @@ internal sealed class MutationTextEdit
 
     /// <summary>The declaration of <paramref name="module"/> of the kind of <see cref="Declaration"/> that starts
     /// where it starts.</summary>
-    internal DeclarationSyntax? DeclarationAt(ModuleDecl module)
+    internal DeclarationSyntax? DeclarationAt(ParsedModule module)
     {
         if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
             return null;

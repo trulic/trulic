@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Naming;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -11,7 +11,7 @@ internal static class XmlDocMarkdown
     /// those its imports bring, by bare name and by each qualifier of the import. A name two declarations share gets
     /// none. The imported modules are found in <paramref name="allModules"/>.</summary>
     internal static IReadOnlyDictionary<string, string> CrefsOf(
-        Hir.BoundModule module, IReadOnlyList<ModuleDecl>? allModules = null, Config.TrulicProjectConfig? config = null)
+        Hir.BoundModule module, IReadOnlyList<ParsedModule>? allModules = null, Config.TrulicProjectConfig? config = null)
     {
         var crefs = new Dictionary<string, string>(StringComparer.Ordinal);
         var ambiguous = new HashSet<string>(StringComparer.Ordinal);

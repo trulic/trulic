@@ -1,6 +1,5 @@
 using BenchmarkDotNet.Attributes;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
@@ -12,7 +11,7 @@ namespace Trulic.Benchmarks;
 public class DocumentationJsonBenchmarks
 {
     private DocSystem _single = null!;
-    private ModuleDecl[] _multiModule = null!;
+    private ParsedModule[] _multiModule = null!;
     private AnalysisResult _multiResult = null!;
     private DocSystem _multi = null!;
 

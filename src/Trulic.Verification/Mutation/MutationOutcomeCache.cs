@@ -9,9 +9,9 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Internal;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Mutation;
 
@@ -77,7 +77,7 @@ internal sealed class MutationOutcomeCache
     }
 
     public string? Key(
-        IReadOnlyList<ModuleDecl> substituted,
+        IReadOnlyList<ParsedModule> substituted,
         string targetFqn,
         IEnumerable<(string TargetFunction, string EntryName)> selected)
     {
@@ -88,7 +88,7 @@ internal sealed class MutationOutcomeCache
     public string? Key(
         LogicHasher.BaselineHashState baseline,
         int moduleIndex,
-        ModuleDecl replacement,
+        ParsedModule replacement,
         string targetFqn,
         IEnumerable<(string TargetFunction, string EntryName)> selected)
     {

@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
@@ -27,13 +26,13 @@ internal static class TransitionOutcomeFunctions
             : key.Column > 0 ? key : null;
     }
 
-    internal static IEnumerable<Projection> Build(BoundModule hir, IReadOnlyDictionary<string, ModuleDecl> modules)
+    internal static IEnumerable<Projection> Build(BoundModule hir, IReadOnlyDictionary<string, ParsedModule> modules)
     {
         foreach (var owner in BoundTransitionOwner.Of(hir))
             if (Build(hir, modules, owner) is { } projection) yield return projection;
     }
 
-    private static Projection? Build(BoundModule hir, IReadOnlyDictionary<string, ModuleDecl> modules, BoundTransitionOwner owner)
+    private static Projection? Build(BoundModule hir, IReadOnlyDictionary<string, ParsedModule> modules, BoundTransitionOwner owner)
     {
         var module = hir.Syntax;
         var analysis = hir.Analysis;

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -12,7 +12,7 @@ public static class TemporalScaling
         "System.TimeSpan.FromTicks(checked(({0}).Ticks * ({1})))";
 
     internal static IReadOnlyDictionary<TemporalMembers.Site, string> Collect(
-        ModuleDecl module, ModuleAnalysis analysis)
+        ParsedModule module, ModuleAnalysis analysis)
     {
         var shapes = new Dictionary<TemporalMembers.Site, string>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))

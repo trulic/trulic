@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -60,14 +60,14 @@ public static class TransitionOwners
 
     /// <summary>The target and the host of each owner <see cref="Of"/> gives over <paramref name="modules"/> with each
     /// decorating block folded in, read from the blocks as written.</summary>
-    public static IEnumerable<(string Target, string Host)> Targets(IReadOnlyList<ModuleDecl> modules) =>
+    public static IEnumerable<(string Target, string Host)> Targets(IReadOnlyList<ParsedModule> modules) =>
         TargetsByModule(modules).Select(entry => (entry.Target, entry.Host));
 
     internal static IEnumerable<(string Target, string Host)> Targets(IReadOnlyList<BoundModule> modules) =>
         TargetsByModule(modules).Select(entry => (entry.Target, entry.Host));
 
-    /// <inheritdoc cref="Targets(IReadOnlyList{ModuleDecl})"/>
-    internal static IEnumerable<(int ModuleIndex, string Target, string Host)> TargetsByModule(IReadOnlyList<ModuleDecl> modules)
+    /// <inheritdoc cref="Targets(IReadOnlyList{ParsedModule})"/>
+    internal static IEnumerable<(int ModuleIndex, string Target, string Host)> TargetsByModule(IReadOnlyList<ParsedModule> modules)
     {
         var fold = TransitionDecoration.Fold(modules);
         for (var i = 0; i < modules.Count; i++)
@@ -109,7 +109,7 @@ public static class TransitionOwners
         _ => ("", null),
     };
 
-    public static IEnumerable<Owner> Of(ModuleDecl module)
+    public static IEnumerable<Owner> Of(ParsedModule module)
     {
         if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
             yield break;

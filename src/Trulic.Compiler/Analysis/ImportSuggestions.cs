@@ -4,7 +4,6 @@ using System.Linq;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -18,7 +17,7 @@ internal static class ImportSuggestions
     }
 
     private static (IReadOnlyList<string> Importable, IReadOnlyList<string> Cyclic) Declarers(
-        ModuleDecl module, IEnumerable<ModuleDecl> system, string name, NameKind kind)
+        ParsedModule module, IEnumerable<ParsedModule> system, string name, NameKind kind)
     {
         var modules = system.ToList();
         var syntax = VariantDomains.TryModuleSyntax(module);
@@ -41,10 +40,10 @@ internal static class ImportSuggestions
             declaring.Where(other => other.Cyclic).Select(other => other.Name).ToList());
     }
 
-    private static bool Reaches(ModuleDecl from, string target, IReadOnlyList<ModuleDecl> system)
+    private static bool Reaches(ParsedModule from, string target, IReadOnlyList<ParsedModule> system)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal) { from.Name };
-        var pending = new Stack<ModuleDecl>([from]);
+        var pending = new Stack<ParsedModule>([from]);
         while (pending.Count > 0)
         {
             if (VariantDomains.TryModuleSyntax(pending.Pop()) is not { } syntax)
@@ -65,7 +64,7 @@ internal static class ImportSuggestions
 
     internal static Diagnostic? Undefined(
         string code, string subject, string name, NameKind kind,
-        ModuleDecl module, IEnumerable<ModuleDecl> system, SourceLocation at)
+        ParsedModule module, IEnumerable<ParsedModule> system, SourceLocation at)
     {
         var (importable, cyclic) = Declarers(module, system, name, kind);
         var declaring = importable.Count > 0 ? importable : cyclic;
@@ -85,7 +84,7 @@ internal static class ImportSuggestions
     }
 
     internal static bool IsUnimported(
-        string name, ModuleDecl module, SymbolTable symbols, IEnumerable<ModuleDecl> system,
+        string name, ParsedModule module, SymbolTable symbols, IEnumerable<ParsedModule> system,
         NameKind kind = NameKind.Type) =>
         (kind == NameKind.Type
             ? symbols.ResolveType(name, includeErrorTypes: true) is null
@@ -96,7 +95,7 @@ internal static class ImportSuggestions
         analysis.BindTypeName(name) is null
         && AnyDeclares(analysis.Module, analysis.BuiltOver, name, NameKind.Type);
 
-    private static bool AnyDeclares(ModuleDecl module, IEnumerable<ModuleDecl> system, string name, NameKind kind)
+    private static bool AnyDeclares(ParsedModule module, IEnumerable<ParsedModule> system, string name, NameKind kind)
     {
         var (importable, cyclic) = Declarers(module, system, name, kind);
         return importable.Count > 0 || cyclic.Count > 0;
@@ -141,7 +140,7 @@ internal static class ImportSuggestions
             NameKind.Type, module, analysis.BuiltOver, location)?.Message;
     }
 
-    private static string AddHelp(ModuleDecl module, string declaring, string name)
+    private static string AddHelp(ParsedModule module, string declaring, string name)
     {
         var imports = VariantDomains.TryModuleSyntax(module)?.Imports ?? [];
         var listed = imports.FirstOrDefault(import =>

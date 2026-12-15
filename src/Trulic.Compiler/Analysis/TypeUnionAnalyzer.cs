@@ -5,7 +5,7 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -160,7 +160,7 @@ internal static class TypeUnionAnalyzer
         string.Equals(owner.Name, otherName, StringComparison.Ordinal)
         || owner.Imports.Any(import => string.Equals(import.Module, otherName, StringComparison.Ordinal));
 
-    private static bool Sees(ModuleDecl owner, string otherName) =>
+    private static bool Sees(ParsedModule owner, string otherName) =>
         string.Equals(owner.Name, otherName, StringComparison.Ordinal)
         || (VariantDomains.TryModuleSyntax(owner) is { } syntax
             && syntax.Imports.Any(import => string.Equals(import.ModulePath, otherName, StringComparison.Ordinal)));
@@ -190,7 +190,7 @@ internal static class TypeUnionAnalyzer
         }
     }
 
-    private static string Spelled(ModuleDecl owner, string name, string moduleName) =>
+    private static string Spelled(ParsedModule owner, string name, string moduleName) =>
         string.Equals(owner.Name, moduleName, StringComparison.Ordinal) ? name : $"{owner.Name}.{name}";
 
     private static bool Unify(BoundTypeRef left, BoundTypeRef right, HashSet<string> parameters) =>

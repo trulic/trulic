@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Smt;
 
@@ -16,16 +16,16 @@ internal static class EngineModules
 {
     /// <summary>The typed IR of <paramref name="module"/> as it stands, analyzed against <paramref name="modules"/>
     /// (or alone).</summary>
-    internal static BoundModule Bind(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null) =>
+    internal static BoundModule Bind(ParsedModule module, IReadOnlyList<ParsedModule>? modules = null) =>
         HirBinder.BindOver(module, Analyze(module, modules));
 
     /// <summary>As <see cref="Bind"/>, but its typing reads <c>it(…)</c> by the function's name where a name in scope
     /// shadows it, as <see cref="ModuleAnalysis.ReadsShadowedSubjectsByName"/> says. Only the property tiers' claim
     /// readers bind this way; every other engine entry point keeps the function's own rejection handling.</summary>
-    internal static BoundModule BindForPropertyClaims(ModuleDecl module, IReadOnlyList<ModuleDecl> modules) =>
+    internal static BoundModule BindForPropertyClaims(ParsedModule module, IReadOnlyList<ParsedModule> modules) =>
         HirBinder.BindOver(module, Analyze(module, modules).ReadingShadowedSubjectsByName());
 
-    private static ModuleAnalysis Analyze(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules)
+    private static ModuleAnalysis Analyze(ParsedModule module, IReadOnlyList<ParsedModule>? modules)
     {
         if (modules is null)
             return ModuleAnalysis.Build(module);

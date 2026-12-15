@@ -4,7 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -242,7 +242,7 @@ public static class IntrinsicReceivers
     internal readonly record struct Refusal(string Member, string Receiver, string Declared);
 
     internal static IReadOnlyDictionary<BytesMembers.Site, Refusal> Collect(
-        ModuleDecl module, ModuleAnalysis analysis)
+        ParsedModule module, ModuleAnalysis analysis)
     {
         var sites = new Dictionary<BytesMembers.Site, Refusal>();
         var callTargets = new HashSet<BytesMembers.Site>();

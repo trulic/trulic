@@ -646,7 +646,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     /// <summary>The edit that adds <paramref name="row"/> to <paramref name="name"/>, planned on
     /// <paramref name="tree"/>, the parsed text of the document that <paramref name="module"/> comes
     /// from. <see cref="Trulic.Verification.RowSuggestion"/> still reads the Ast (phase 3 of #1651).</summary>
-    internal static TextEdit? PlanSuggestedRowEdit(SyntaxTree tree, Trulic.Compiler.Ast.ModuleDecl module, string name, string row,
+    internal static TextEdit? PlanSuggestedRowEdit(SyntaxTree tree, Trulic.Compiler.Syntax.ParsedModule module, string name, string row,
         Trulic.Compiler.Formatting.FormattingOptions? formatting)
     {
         if (Trulic.Verification.RowSuggestion.PlanOne(tree, module, name, [row], formatting)

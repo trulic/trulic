@@ -8,7 +8,6 @@ using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -17,18 +16,18 @@ public static class DivisionGuardAnalyzer
     private static readonly IReadOnlyDictionary<string, string> EmptyScope =
         new Dictionary<string, string>(0, StringComparer.Ordinal);
 
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module) =>
+    public static IReadOnlyList<Diagnostic> Analyze(ParsedModule module) =>
         Analyze(module, new[] { module });
 
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+        ParsedModule module, IReadOnlyList<ParsedModule> allModules)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
         return Analyze(HirBinder.Bind(module, allModules));
     }
 
-    internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
+    internal static IReadOnlyList<Diagnostic> Analyze(ParsedModule module, ModuleAnalysis analysis)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (analysis is null) throw new ArgumentNullException(nameof(analysis));

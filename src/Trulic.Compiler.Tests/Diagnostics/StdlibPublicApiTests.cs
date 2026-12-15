@@ -1,5 +1,4 @@
 using System.Text;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 
@@ -81,7 +80,7 @@ public class StdlibPublicApiTests
     /// blocks, bodies, examples, transitions — is deliberately excluded: it is
     /// not surface.
     /// </summary>
-    internal static string RenderPublicSurface(ModuleDecl module)
+    internal static string RenderPublicSurface(ParsedModule module)
     {
         var sb = new StringBuilder();
         sb.Append(module.IsExtern ? "extern module " : "module ").Append(module.Name).Append('\n');

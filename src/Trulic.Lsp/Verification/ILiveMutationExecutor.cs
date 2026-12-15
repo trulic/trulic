@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
 using Trulic.Verification.Mutation;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Lsp.Verification;
 
@@ -23,7 +23,7 @@ internal sealed record LiveMutationBatchRequest(
     long SnapshotVersion,
     string? RootPath,
     TrulicProjectConfig? Config,
-    IReadOnlyList<ModuleDecl> AllModules,
+    IReadOnlyList<ParsedModule> AllModules,
     IReadOnlyList<string> AllModulePaths,
     IReadOnlyDictionary<string, SourceModule> Sources,
     IReadOnlyList<LiveMutationTarget> Targets,

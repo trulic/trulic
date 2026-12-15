@@ -6,7 +6,6 @@ using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -33,8 +32,8 @@ public static class ModuleIdentityResolver
         return ResolveCore(inputs, modulePaths, moduleNames, configDirectory!);
     }
 
-    public static (IReadOnlyList<ModuleDecl> Modules, IReadOnlyList<ModuleDiagnostic> Diagnostics) Resolve(
-        IReadOnlyList<ModuleDecl> modules,
+    public static (IReadOnlyList<ParsedModule> Modules, IReadOnlyList<ModuleDiagnostic> Diagnostics) Resolve(
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
         string? configDirectory)
@@ -55,7 +54,7 @@ public static class ModuleIdentityResolver
         }
 
         var (names, diagnostics) = ResolveCore(inputs, modulePaths, moduleNames, configDirectory!);
-        var derived = new ModuleDecl[modules.Count];
+        var derived = new ParsedModule[modules.Count];
         for (var i = 0; i < modules.Count; i++)
         {
             derived[i] = string.Equals(names[i], modules[i].Name, System.StringComparison.Ordinal)

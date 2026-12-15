@@ -6,7 +6,6 @@ using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
@@ -176,7 +175,7 @@ public class RejectingCallHandlingFormE2ETests
     /// The program for one cell: the library (always, so the import exists
     /// for every subject) and the app module holding the host.
     /// </summary>
-    private static (IReadOnlyList<ModuleDecl> Modules, IReadOnlyList<string> Paths, string App) Program(
+    private static (IReadOnlyList<ParsedModule> Modules, IReadOnlyList<string> Paths, string App) Program(
         Subject subject, string arms, string host, string rows = "", string declarations = "")
     {
         var app = $$"""
@@ -1470,7 +1469,7 @@ public class RejectingCallHandlingFormE2ETests
     /// <param name="hostSources">C# the emitted project needs beside it, such
     /// as an extern module's implementation.</param>
     private static Assembly Load(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths, string what, params string[] hostSources)
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<string> paths, string what, params string[] hostSources)
     {
         var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)

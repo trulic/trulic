@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Verification.Mutation;
 using Trulic.Compiler.Lowering;
@@ -269,7 +268,7 @@ public static class TrulicCoverage
     }
 
     public static IReadOnlyList<FunctionCoverage> Compute(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         IReadOnlyList<VerificationResult> results,
         IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
@@ -283,7 +282,7 @@ public static class TrulicCoverage
     }
 
     public static IReadOnlyList<FunctionCoverage> Compute(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         IReadOnlyList<RowOutcomes> rows,
         IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> sites,

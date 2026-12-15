@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -100,7 +99,7 @@ public static class DeadOutcomeRemoval
         string? configDirectory,
         ProjectBoundaries? projects)
     {
-        var modules = new List<ModuleDecl>();
+        var modules = new List<ParsedModule>();
         foreach (var source in sources)
         {
             var (module, diagnostics) = TrulicParser.TryParse(source);
@@ -121,7 +120,7 @@ public static class DeadOutcomeRemoval
     public static bool KeepsAnalysis(
         string before,
         string after,
-        IReadOnlyList<ModuleDecl> others,
+        IReadOnlyList<ParsedModule> others,
         Compiler.Config.TrulicProjectConfig? config)
     {
         ArgumentNullException.ThrowIfNull(others);
@@ -130,7 +129,7 @@ public static class DeadOutcomeRemoval
             var (module, diagnostics) = TrulicParser.TryParse(source);
             if (module is null || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
                 return null;
-            var modules = new List<ModuleDecl> { module };
+            var modules = new List<ParsedModule> { module };
             modules.AddRange(others.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal)));
             return RejectedFor(SemanticAnalyzer.Analyze(modules, config).Diagnostics, config);
         }

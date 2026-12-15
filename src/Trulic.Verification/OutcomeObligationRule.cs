@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
@@ -25,7 +24,7 @@ public static class OutcomeObligationRule
     }
 
     public static IReadOnlyList<Finding> Check(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<FunctionCoverage> coverage,
         bool suggest = false,
         Func<IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>>, IReadOnlyDictionary<(string Target, OutcomeKey Key), RowSuggestion.Suggested>>? rows = null,
@@ -126,7 +125,7 @@ public static class OutcomeObligationRule
     }
 
     internal static IReadOnlyDictionary<string, FunctionObligations> PrivateRejectionObligations(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<FunctionCoverage> coverage,
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<FunctionCoverage> coverage,
         Trulic.Compiler.Config.TrulicProjectConfig? config = null,
         IReadOnlyList<BoundModule>? boundModules = null)
     {
@@ -173,7 +172,7 @@ public static class OutcomeObligationRule
         return measured;
     }
 
-    internal static string RuntimeRejectionType(RejectionKind kind, IReadOnlyList<ModuleDecl> modules,
+    internal static string RuntimeRejectionType(RejectionKind kind, IReadOnlyList<ParsedModule> modules,
         Trulic.Compiler.Config.TrulicProjectConfig? config)
     {
         var declaring = modules.FirstOrDefault(m => m.Name == kind.Group.DeclaringModule);

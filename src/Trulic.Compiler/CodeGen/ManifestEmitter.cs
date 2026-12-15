@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Immutable;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Lowering;
@@ -32,8 +31,8 @@ internal sealed class ManifestEmitSession
     private Dictionary<(SourceLocation, SourceLocation?), CoreVerifyRow> _rows = [];
 
     internal IEnumerable<(string HintName, string SourceText)> Emit(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl> importedModules,
+        ParsedModule module,
+        IReadOnlyList<ParsedModule> importedModules,
         string sourceFile,
         TrulicProjectConfig? config,
         IReadOnlyDictionary<string, ulong>? precomputedTargetHashes,
@@ -1173,7 +1172,7 @@ internal sealed class ManifestEmitSession
     // ---------------------------------------------------------------- transitions
 
     private void EmitTransitionEntries(
-        BoundDecl host, BoundTransitions transitions, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
+        BoundDecl host, BoundTransitions transitions, ParsedModule module, IReadOnlyList<ParsedModule> importedModules,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes)
     {
         var declName = host.Name;
@@ -1211,7 +1210,7 @@ internal sealed class ManifestEmitSession
     /// union.</remarks>
     private void EmitFactSequenceRunBody(
         BoundDecl host, BoundTransitions transitions, BoundVerifyRow written, CoreVerifyRow row,
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+        ParsedModule module, IReadOnlyList<ParsedModule> importedModules)
     {
         var declName = host.Name;
         var group = transitions.FactGroupOf(written, _analysis, module, importedModules)

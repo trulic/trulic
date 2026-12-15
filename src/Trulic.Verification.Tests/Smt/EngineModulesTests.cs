@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -285,7 +284,7 @@ public class EngineModulesTests
         return EngineModules.Bind(modules[0], modules);
     }
 
-    private static ModuleDecl[] Parse(params string[] sources)
+    private static ParsedModule[] Parse(params string[] sources)
     {
         var modules = sources.Select(source => TrulicParser.Parse(source.ReplaceLineEndings("\n"))).ToArray();
         Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics,

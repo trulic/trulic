@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Reflection;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -24,7 +23,7 @@ public class TypeNameTests
         foreach (var (name, sources) in CorpusGroups())
         {
             var parsed = sources.Select(source => TrulicParser.TryParseWithTree(source).Module)
-                .OfType<ModuleDecl>().ToList();
+                .OfType<ParsedModule>().ToList();
             if (parsed.Count == 0)
                 continue;
             var hir = SemanticAnalyzer.Analyze(parsed).Hir;
@@ -94,7 +93,7 @@ public class TypeNameTests
             .Select(group => (group.Key, (IReadOnlyList<string>)[.. group.Select(entry => entry.Source)]));
 
     /// <summary>The type nodes written in <paramref name="module"/>, by where each is written.</summary>
-    private static Dictionary<SourceLocation, TypeReferenceSyntax> WrittenTypesIn(ModuleDecl module)
+    private static Dictionary<SourceLocation, TypeReferenceSyntax> WrittenTypesIn(ParsedModule module)
     {
         var written = new Dictionary<SourceLocation, TypeReferenceSyntax>();
         foreach (var node in module.SyntaxTree.Root.DescendantNodes())

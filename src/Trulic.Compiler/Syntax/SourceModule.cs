@@ -1,5 +1,4 @@
 using System.Threading;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
@@ -9,13 +8,13 @@ namespace Trulic.Compiler.Syntax;
 /// <summary>A module that parsed without errors, as one value: its name, its imports, its path and its text. A stage
 /// that passes, stores or names a module takes this value and does not walk the declarations.</summary>
 /// <remarks>Identity is by reference. One parse makes one value, so two values are the same version of a module only
-/// when they are the same object, as two parses of one text give two <see cref="ModuleDecl"/> objects.</remarks>
+/// when they are the same object, as two parses of one text give two <see cref="ParsedModule"/> objects.</remarks>
 public sealed class SourceModule
 {
     private SyntaxTree? _tree;
 
     private SourceModule(
-        string text, ModuleDecl module, IReadOnlyList<Diagnostic> diagnostics, string? path, SyntaxTree? tree,
+        string text, ParsedModule module, IReadOnlyList<Diagnostic> diagnostics, string? path, SyntaxTree? tree,
         string name, IReadOnlyList<string> imports, IReadOnlyList<string> implPaths)
     {
         Text = text;
@@ -28,7 +27,7 @@ public sealed class SourceModule
         _tree = tree;
     }
 
-    private SourceModule(string text, ModuleDecl module, IReadOnlyList<Diagnostic> diagnostics, string? path, SyntaxTree? tree)
+    private SourceModule(string text, ParsedModule module, IReadOnlyList<Diagnostic> diagnostics, string? path, SyntaxTree? tree)
         : this(text, module, diagnostics, path, tree, module.Name, module.Imports.Select(i => i.ModulePath).OfType<string>().ToArray(), module.ImplPaths)
     {
     }
@@ -71,13 +70,12 @@ public sealed class SourceModule
     /// <summary>Where the module header starts.</summary>
     public SourceLocation Location => Module.Location;
 
-    /// <summary>The Ast of the same parse, for a reader that walks the declarations. It goes when <c>Ast/</c> goes
-    /// (#1651).</summary>
-    public ModuleDecl Module { get; }
+    /// <summary>The parsed CST-backed module of the same parse.</summary>
+    public ParsedModule Module { get; }
 
     /// <summary>Returns this module if <paramref name="name"/> and <paramref name="implPaths"/> match its current
     /// identity; otherwise returns a new <see cref="SourceModule"/> carrying the resolved identity while sharing
-    /// the parsed text, tree, and <see cref="Module"/> without cloning <see cref="ModuleDecl"/>.</summary>
+    /// the parsed text, tree, and <see cref="Module"/> without cloning <see cref="ParsedModule"/>.</summary>
     internal SourceModule WithResolvedIdentity(string name, IReadOnlyList<string> implPaths)
     {
         if (name is null)

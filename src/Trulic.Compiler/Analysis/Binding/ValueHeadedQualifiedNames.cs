@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
@@ -13,7 +12,7 @@ internal static class ValueHeadedQualifiedNames
         SourceLocation Location, SourceLocation? End, string Head);
 
     internal static IReadOnlyCollection<Site> Collect(
-        ModuleDecl module,
+        ParsedModule module,
         ModuleAnalysis analysis)
     {
         var sites = new HashSet<Site>();

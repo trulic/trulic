@@ -1,7 +1,6 @@
 using System.Text;
 using BenchmarkDotNet.Attributes;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Benchmarks;
@@ -34,9 +33,9 @@ public class LogicHasherBenchmarks
     [Params(100, 400, 1600)]
     public int Declarations { get; set; }
 
-    private IReadOnlyList<ModuleDecl> _sparse = null!;
-    private IReadOnlyList<ModuleDecl> _chain = null!;
-    private IReadOnlyList<ModuleDecl> _cycle = null!;
+    private IReadOnlyList<ParsedModule> _sparse = null!;
+    private IReadOnlyList<ParsedModule> _chain = null!;
+    private IReadOnlyList<ParsedModule> _cycle = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -84,7 +83,7 @@ public class LogicHasherBenchmarks
     /// each other so the cross-module edges — and the import fingerprint the own
     /// hash folds — are exercised, not just intra-module references.
     /// </summary>
-    private static List<ModuleDecl> Build(int count, Shape shape)
+    private static List<ParsedModule> Build(int count, Shape shape)
     {
         const int perModule = 20;
         var moduleCount = (count + perModule - 1) / perModule;

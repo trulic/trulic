@@ -9,7 +9,6 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -34,7 +33,7 @@ public static class VariantConstructionAnalyzer
         return AnalyzeBound(hir);
     }
 
-    internal static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis, IReadOnlyList<ModuleDecl> system)
+    internal static IEnumerable<Diagnostic> Analyze(ParsedModule module, ModuleAnalysis analysis, IReadOnlyList<ParsedModule> system)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (analysis is null) throw new ArgumentNullException(nameof(analysis));
@@ -402,7 +401,7 @@ public static class VariantConstructionAnalyzer
     /// so each copy of a written call is typed in its own scope. The copies a
     /// decorating clause lends to several arrows share one help; a call
     /// borrowed from another module has none here.</summary>
-    internal static IReadOnlyDictionary<SyntaxNode, string> Helps(ModuleDecl module, IReadOnlyList<ModuleDecl> system)
+    internal static IReadOnlyDictionary<SyntaxNode, string> Helps(ParsedModule module, IReadOnlyList<ParsedModule> system)
     {
         var owner = system.FirstOrDefault(m => ReferenceEquals(m, module))
             ?? system.FirstOrDefault(m => string.Equals(m.Name, module.Name, StringComparison.Ordinal))
@@ -494,7 +493,7 @@ public static class VariantConstructionAnalyzer
     private static Dictionary<SyntaxNode, string> RepairsWithSyntaxTree(
         SyntaxTree tree,
         ModuleAnalysis analysis,
-        List<ModuleDecl> others,
+        List<ParsedModule> others,
         PositionalSite[] sites,
         Dictionary<SyntaxNode, string> binders)
     {
@@ -639,7 +638,7 @@ public static class VariantConstructionAnalyzer
         return new CallEditInfo(replaceNode.Span, argSpans, binder);
     }
 
-    private static (ModuleDecl Module, List<(PositionalSite Site, string Head, SyntaxView Brace)> Placed)?
+    private static (ParsedModule Module, List<(PositionalSite Site, string Head, SyntaxView Brace)> Placed)?
         TryApplyEdits(
             SyntaxTree tree,
             List<(PositionalSite Site, string Head, CallEditInfo Edit)> candidates)

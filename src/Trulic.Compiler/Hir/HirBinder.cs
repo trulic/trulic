@@ -10,7 +10,6 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Hir;
 
@@ -21,29 +20,29 @@ namespace Trulic.Compiler.Hir;
 internal sealed partial class HirBinder
 {
     /// <summary>The typed IR of every module of <paramref name="modules"/>, in order, each bound on first read.</summary>
-    public static IReadOnlyList<BoundModule> Bind(IReadOnlyList<ModuleDecl> modules) => Bind(modules, static () => []);
+    public static IReadOnlyList<BoundModule> Bind(IReadOnlyList<ParsedModule> modules) => Bind(modules, static () => []);
 
-    /// <summary>The typed IR of <paramref name="modules"/>, as <see cref="Bind(IReadOnlyList{ModuleDecl})"/>, carrying
+    /// <summary>The typed IR of <paramref name="modules"/>, as <see cref="Bind(IReadOnlyList{ParsedModule})"/>, carrying
     /// the diagnostics <paramref name="result"/> reported for each.</summary>
-    public static IReadOnlyList<BoundModule> Bind(AnalysisResult result, IReadOnlyList<ModuleDecl> modules) =>
+    public static IReadOnlyList<BoundModule> Bind(AnalysisResult result, IReadOnlyList<ParsedModule> modules) =>
         Bind(modules, () => result.ModuleDiagnostics);
 
     /// <summary>The typed IR of <paramref name="modules"/>, each module carrying its share of
     /// <paramref name="diagnostics"/>, which is read when a module's diagnostics are first read.</summary>
     public static IReadOnlyList<BoundModule> Bind(
-        IReadOnlyList<ModuleDecl> modules, Func<IReadOnlyList<ModuleDiagnostic>> diagnostics) =>
+        IReadOnlyList<ParsedModule> modules, Func<IReadOnlyList<ModuleDiagnostic>> diagnostics) =>
         new BoundModuleList(modules, diagnostics);
 
-    /// <summary>The typed IR of <paramref name="modules"/>, as <see cref="Bind(IReadOnlyList{ModuleDecl}, Func{IReadOnlyList{ModuleDiagnostic}})"/>,
+    /// <summary>The typed IR of <paramref name="modules"/>, as <see cref="Bind(IReadOnlyList{ParsedModule}, Func{IReadOnlyList{ModuleDiagnostic}})"/>,
     /// read from <paramref name="analyses"/>, one per module of <paramref name="modules"/> and in its order.</summary>
     internal static IReadOnlyList<BoundModule> Bind(
-        IReadOnlyList<ModuleDecl> modules, ModuleAnalysisSet analyses,
+        IReadOnlyList<ParsedModule> modules, ModuleAnalysisSet analyses,
         Func<IReadOnlyList<ModuleDiagnostic>> diagnostics) =>
         new BoundModuleList(modules, diagnostics, analyses);
 
     /// <summary>The typed IR of <paramref name="module"/> bound over <paramref name="modules"/>, which need not
     /// contain it.</summary>
-    public static BoundModule Bind(ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
+    public static BoundModule Bind(ParsedModule module, IReadOnlyList<ParsedModule> modules)
     {
         var scope = modules.Any(other => ReferenceEquals(other, module))
             ? modules
@@ -54,22 +53,22 @@ internal sealed partial class HirBinder
 
     /// <summary>The typed IR of <paramref name="module"/> read from <paramref name="analysis"/>, an analysis of that
     /// module as it stands, such as one a check of another module's type is read with.</summary>
-    internal static BoundModule BindOver(ModuleDecl module, ModuleAnalysis analysis) =>
+    internal static BoundModule BindOver(ParsedModule module, ModuleAnalysis analysis) =>
         new HirBinder(module, analysis).BindModule(static () => []);
 
     /// <summary>The typed IR of each of <paramref name="declarations"/>, declarations of <paramref name="module"/>, read
     /// from <paramref name="analysis"/> as <see cref="BindOver"/> reads them, without binding the rest of the module.</summary>
     internal static ImmutableArray<BoundDecl> BindDeclarationsOver(
-        ModuleDecl module, ModuleAnalysis analysis, IEnumerable<DeclarationSyntax> declarations)
+        ParsedModule module, ModuleAnalysis analysis, IEnumerable<DeclarationSyntax> declarations)
     {
         var binder = new HirBinder(module, analysis);
         return [.. declarations.Select(binder.BindDeclaration)];
     }
 
-    /// <summary>As <see cref="BindDeclarationsOver(ModuleDecl, ModuleAnalysis, IEnumerable{DeclarationSyntax})"/>, for
+    /// <summary>As <see cref="BindDeclarationsOver(ParsedModule, ModuleAnalysis, IEnumerable{DeclarationSyntax})"/>, for
     /// raw <see cref="SyntaxNode"/> declarations.</summary>
     internal static ImmutableArray<BoundDecl> BindDeclarationsOver(
-        ModuleDecl module, ModuleAnalysis analysis, IEnumerable<SyntaxNode> declarations)
+        ParsedModule module, ModuleAnalysis analysis, IEnumerable<SyntaxNode> declarations)
     {
         var binder = new HirBinder(module, analysis);
         return [.. declarations.Select(node => SyntaxView.Of(node) is DeclarationSyntax decl
@@ -79,13 +78,13 @@ internal sealed partial class HirBinder
 
     private sealed class BoundModuleList : IReadOnlyList<BoundModule>
     {
-        private readonly ModuleDecl[] _modules;
+        private readonly ParsedModule[] _modules;
         private readonly Func<IReadOnlyList<ModuleDiagnostic>> _diagnostics;
         private readonly Lazy<ModuleAnalysisSet> _analyses;
         private readonly Lazy<BoundModule>[] _bound;
 
         public BoundModuleList(
-            IReadOnlyList<ModuleDecl> modules, Func<IReadOnlyList<ModuleDiagnostic>> diagnostics,
+            IReadOnlyList<ParsedModule> modules, Func<IReadOnlyList<ModuleDiagnostic>> diagnostics,
             ModuleAnalysisSet? analyses = null)
         {
             _modules = [.. modules];
@@ -122,7 +121,7 @@ internal sealed partial class HirBinder
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
-    private readonly ModuleDecl _module;
+    private readonly ParsedModule _module;
     private readonly ModuleAnalysis _analysis;
     private readonly BoundFacts _facts;
     private readonly Dictionary<SyntaxNode, BoundNode> _bySyntax = new(ByReference.Instance);
@@ -131,7 +130,7 @@ internal sealed partial class HirBinder
     private HashSet<string>? _capabilities;
     private BoundType? _predicateSubject;
 
-    private HirBinder(ModuleDecl module, ModuleAnalysis analysis)
+    private HirBinder(ParsedModule module, ModuleAnalysis analysis)
     {
         _module = module;
         _analysis = analysis;

@@ -41,7 +41,7 @@ public class DocSchemaTests
     ];
 
     /// <summary>The namespaces of the source: its syntax tree, its analysis and its configuration.</summary>
-    private static readonly string[] SourceNamespaces = ["Trulic.Compiler.Ast", "Trulic.Compiler.Syntax", "Trulic.Compiler.Analysis", "Trulic.Compiler.Config"];
+    private static readonly string[] SourceNamespaces = ["Trulic.Compiler.Syntax", "Trulic.Compiler.Analysis", "Trulic.Compiler.Config", "Trulic.Compiler.Hir"];
 
     [Theory]
     [MemberData(nameof(Emitters))]

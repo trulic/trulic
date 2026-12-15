@@ -6,7 +6,6 @@ using System.Runtime.Loader;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -118,7 +117,7 @@ public static class VerifyRunner
             projects?.ProjectOf(file) is { } project && !ReferenceEquals(project, projects.Projects[0]) ? project : null;
         var moduleDiagnostics = new List<ModuleDiagnostic>();
         var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
-        var parsedModules = new List<ModuleDecl>();
+        var parsedModules = new List<ParsedModule>();
         var parsedSources = new Dictionary<string, SourceModule>(StringComparer.Ordinal);
         var parsedInOrder = new List<SourceModule>();
         var modulePaths = new List<string>();
@@ -357,7 +356,7 @@ public static class VerifyRunner
 
     internal static IEnumerable<ModuleDiagnostic> AttributeLandingDiagnostics(
         ModuleVcGenerator.Output output,
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths)
     {
         var rows = output.Results
@@ -399,14 +398,14 @@ public static class VerifyRunner
     internal static IEnumerable<ModuleDiagnostic> LandingRunFailures(
         IReadOnlyList<VerificationResult> results,
         ModuleVcGenerator.Output output,
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths) =>
         LandingRunFailures(results, output.Results, modules, modulePaths);
 
     internal static IEnumerable<ModuleDiagnostic> LandingRunFailures(
         IReadOnlyList<VerificationResult> results,
         IReadOnlyList<VerificationResult> landings,
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths)
     {
         var paths = modulePaths.ToList();
@@ -471,7 +470,7 @@ public static class VerifyRunner
     }
 
     private static ModuleDiagnostic? ValueJudgementFailure(
-        VerificationResult result, IReadOnlyList<ModuleDecl> modules, List<string> paths)
+        VerificationResult result, IReadOnlyList<ParsedModule> modules, List<string> paths)
     {
         if (result.State == VerificationState.Verified)
             return null;
@@ -507,7 +506,7 @@ public static class VerifyRunner
         });
     }
 
-    private static string WhyNotValid(string thrown, string type, ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
+    private static string WhyNotValid(string thrown, string type, ParsedModule module, IReadOnlyList<ParsedModule> modules)
     {
         var prefix = $"Not a valid {type}";
         if (!thrown.StartsWith(prefix, StringComparison.Ordinal))
@@ -633,7 +632,7 @@ internal sealed record ParsedSource(
 {
     public Trulic.Compiler.Syntax.Tree.SyntaxTree? Tree { get; init; }
 
-    public ModuleDecl? Module => Source?.Module;
+    public ParsedModule? Module => Source?.Module;
 
     public static ParsedSource Parse(string path, string text)
     {

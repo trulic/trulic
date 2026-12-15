@@ -5,7 +5,6 @@ using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -25,17 +24,17 @@ public sealed class ContractValidator
         _symbols = symbols;
     }
 
-    public IReadOnlyList<Diagnostic> Validate(ModuleDecl module) => Validate(module, [module]);
+    public IReadOnlyList<Diagnostic> Validate(ParsedModule module) => Validate(module, [module]);
 
     public IReadOnlyList<Diagnostic> Validate(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+        ParsedModule module, IReadOnlyList<ParsedModule> allModules)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         return Validate(HirBinder.Bind(module, allModules ?? [module]));
     }
 
     internal IReadOnlyList<Diagnostic> Validate(
-        ModuleDecl module,
+        ParsedModule module,
         ModuleAnalysis analysis,
         string? onlyFunctionName = null)
     {
@@ -277,7 +276,7 @@ public sealed class ContractValidator
     }
 
     public static IReadOnlyList<FunctionObligations> ObligationsOf(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+        ParsedModule module, IReadOnlyList<ParsedModule> allModules)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (VariantDomains.TryModuleSyntax(module)?.Declarations.OfType<FunctionDeclarationSyntax>().Any(f => f.Body is not null) != true) return [];
@@ -295,7 +294,7 @@ public sealed class ContractValidator
 
     /// <summary>The obligations of <paramref name="module"/>'s functions, read from an analysis the
     /// caller already holds.</summary>
-    internal static IReadOnlyList<FunctionObligations> ObligationsOf(ModuleDecl module, ModuleAnalysis analysis) =>
+    internal static IReadOnlyList<FunctionObligations> ObligationsOf(ParsedModule module, ModuleAnalysis analysis) =>
         VariantDomains.TryModuleSyntax(module)?.Declarations.OfType<FunctionDeclarationSyntax>().Any(f => f.Body is not null) == true
             ? ObligationsOf(HirBinder.BindOver(module, analysis))
             : [];

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -12,7 +11,7 @@ namespace Trulic.Compiler.Analysis;
 
 internal static class LandingSites
 {
-    internal readonly record struct Landing(SyntaxNode Node, CheckedType Type, ModuleDecl Declaring)
+    internal readonly record struct Landing(SyntaxNode Node, CheckedType Type, ParsedModule Declaring)
     {
         public string Module => Declaring.Name;
     }
@@ -26,7 +25,7 @@ internal static class LandingSites
         return landings;
     }
 
-    public static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)> ConversionLandingsAt(
+    public static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ParsedModule Declaring)> ConversionLandingsAt(
         SyntaxView node, ModuleAnalysis analysis)
     {
         var typed = analysis.Facts;
@@ -64,7 +63,7 @@ internal static class LandingSites
         return Checked(conversion.TargetLandings, analysis);
     }
 
-    public static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)> ConversionLandingsAt(
+    public static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ParsedModule Declaring)> ConversionLandingsAt(
         SyntaxNode node, ModuleAnalysis analysis) =>
         SyntaxView.Of(node) is { } view ? ConversionLandingsAt(view, analysis) : [];
 
@@ -97,10 +96,10 @@ internal static class LandingSites
     internal static BoundTypeConversion? LiteralTypedAsAlias(SyntaxNode node, ModuleAnalysis analysis) =>
         SyntaxView.Of(node) is { } view ? LiteralTypedAsAlias(view, analysis) : null;
 
-    internal static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)> StoredContainerLandingsAt(
+    internal static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ParsedModule Declaring)> StoredContainerLandingsAt(
         SyntaxView node, ModuleAnalysis analysis)
     {
-        var found = new List<(TypeAliasDeclarationSyntax, ModuleDecl)>();
+        var found = new List<(TypeAliasDeclarationSyntax, ParsedModule)>();
         if (StoredContainerAt(node, analysis) is not ({ } source, { } slot))
             return found;
         var visited = new HashSet<string>(StringComparer.Ordinal);
@@ -130,7 +129,7 @@ internal static class LandingSites
         }
     }
 
-    internal static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)> StoredContainerLandingsAt(
+    internal static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ParsedModule Declaring)> StoredContainerLandingsAt(
         SyntaxNode node, ModuleAnalysis analysis) =>
         SyntaxView.Of(node) is { } view ? StoredContainerLandingsAt(view, analysis) : [];
 
@@ -168,39 +167,39 @@ internal static class LandingSites
         && !ModuleAnalysis.SameType(from, to)
         && Binding.ConversionLattice.IsGenericInstancePair(from, to, analysis);
 
-    private static List<(TypeAliasDeclarationSyntax, ModuleDecl)> Checked(IReadOnlyList<BoundType> landings, ModuleAnalysis analysis)
+    private static List<(TypeAliasDeclarationSyntax, ParsedModule)> Checked(IReadOnlyList<BoundType> landings, ModuleAnalysis analysis)
     {
-        var found = new List<(TypeAliasDeclarationSyntax, ModuleDecl)>();
+        var found = new List<(TypeAliasDeclarationSyntax, ParsedModule)>();
         foreach (var landing in landings)
             if (analysis.DeclarationOf(landing) is { Declaration: TypeAliasDeclarationSyntax { Checks.Count: > 0 } alias } declaration)
                 found.Add((alias, declaration.Module));
         return found;
     }
 
-    public static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)> LandingsAt(
+    public static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ParsedModule Declaring)> LandingsAt(
         SyntaxView node, ModuleAnalysis analysis)
     {
-        var found = new List<(TypeAliasDeclarationSyntax, ModuleDecl)>(ConversionLandingsAt(node, analysis));
+        var found = new List<(TypeAliasDeclarationSyntax, ParsedModule)>(ConversionLandingsAt(node, analysis));
         if (AliasCalled(node, analysis) is { } called)
             found.Add(called);
         return found;
     }
 
-    public static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)> LandingsAt(
+    public static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ParsedModule Declaring)> LandingsAt(
         SyntaxNode node, ModuleAnalysis analysis) =>
         SyntaxView.Of(node) is { } view ? LandingsAt(view, analysis) : [];
 
-    public static (TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)? AliasCalled(SyntaxView node, ModuleAnalysis analysis) =>
+    public static (TypeAliasDeclarationSyntax Alias, ParsedModule Declaring)? AliasCalled(SyntaxView node, ModuleAnalysis analysis) =>
         node is CallExpressionSyntax { Arguments.Count: 1, Target: { } target }
         && analysis.AliasCall(target) is { } plan
         && analysis.DeclarationOf(plan.AliasType) is { Declaration: TypeAliasDeclarationSyntax { Checks.Count: > 0 } called } declaration
             ? (called, declaration.Module)
             : null;
 
-    public static (TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)? AliasCalled(SyntaxNode node, ModuleAnalysis analysis) =>
+    public static (TypeAliasDeclarationSyntax Alias, ParsedModule Declaring)? AliasCalled(SyntaxNode node, ModuleAnalysis analysis) =>
         SyntaxView.Of(node) is { } view ? AliasCalled(view, analysis) : null;
 
-    public static (CheckedType Record, ModuleDecl Declaring)? RecordLandingAt(SyntaxView node, ModuleAnalysis analysis)
+    public static (CheckedType Record, ParsedModule Declaring)? RecordLandingAt(SyntaxView node, ModuleAnalysis analysis)
     {
         var built = node switch
         {
@@ -215,10 +214,10 @@ internal static class LandingSites
                 : null;
     }
 
-    public static (CheckedType Record, ModuleDecl Declaring)? RecordLandingAt(SyntaxNode node, ModuleAnalysis analysis) =>
+    public static (CheckedType Record, ParsedModule Declaring)? RecordLandingAt(SyntaxNode node, ModuleAnalysis analysis) =>
         SyntaxView.Of(node) is { } view ? RecordLandingAt(view, analysis) : null;
 
-    internal readonly record struct Rebuilt(BoundWith Value, CheckedType Record, ModuleDecl Declaring);
+    internal readonly record struct Rebuilt(BoundWith Value, CheckedType Record, ParsedModule Declaring);
 
     public static IReadOnlyList<Rebuilt> RebuiltAt(BoundWith with, ModuleAnalysis analysis)
     {
@@ -435,9 +434,9 @@ internal static class LandingSites
         };
     }
 
-    public static IReadOnlyList<(CheckedType Type, ModuleDecl Declaring)> TypesAt(SyntaxView node, ModuleAnalysis analysis)
+    public static IReadOnlyList<(CheckedType Type, ParsedModule Declaring)> TypesAt(SyntaxView node, ModuleAnalysis analysis)
     {
-        var found = new List<(CheckedType, ModuleDecl)>();
+        var found = new List<(CheckedType, ParsedModule)>();
         foreach (var (alias, declaring) in LandingsAt(node, analysis))
             found.Add((CheckedType.Of(alias), declaring));
         if (RecordLandingAt(node, analysis) is { } record)
@@ -445,7 +444,7 @@ internal static class LandingSites
         return found;
     }
 
-    public static IReadOnlyList<(CheckedType Type, ModuleDecl Declaring)> TypesAt(SyntaxNode node, ModuleAnalysis analysis) =>
+    public static IReadOnlyList<(CheckedType Type, ParsedModule Declaring)> TypesAt(SyntaxNode node, ModuleAnalysis analysis) =>
         SyntaxView.Of(node) is { } view ? TypesAt(view, analysis) : [];
 
     public static IReadOnlyList<Landing> In(SyntaxView? root, ModuleAnalysis analysis, bool includeStoredElements = false)
@@ -470,7 +469,7 @@ internal static class LandingSites
                 Walk(child);
         }
 
-        void Add(SyntaxNode node, CheckedType type, ModuleDecl declaring)
+        void Add(SyntaxNode node, CheckedType type, ParsedModule declaring)
         {
             if (!landings.Any(l => ReferenceEquals(l.Node, node) && l.Type.Equals(type)))
                 landings.Add(new Landing(node, type, declaring));

@@ -5,7 +5,6 @@ using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Internal;
@@ -80,7 +79,7 @@ public sealed class MutationRunnerTests : IDisposable
         public int Invocations => Volatile.Read(ref _invocations);
 
         public ExecutionStage.RunFragment Run(
-            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<ParsedModule> modules,
             IReadOnlyList<string> modulePaths,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
@@ -838,7 +837,7 @@ public sealed class MutationRunnerTests : IDisposable
         public FixedVariantSource(params MutationVariant[] variants) => _variants = variants;
 
         public IReadOnlyList<MutationVariant> VariantsOf(
-            ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, SourceModule? source) => _variants;
+            ParsedModule module, IReadOnlyList<ParsedModule> allModules, SourceModule? source) => _variants;
     }
 
     [Fact]

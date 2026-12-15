@@ -2,8 +2,8 @@ using System.IO;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Lsp.Refactoring;
+using Trulic.Compiler.Syntax;
 // The workspace gives Ast modules to SymbolGraph, completion and the verification coordinators (phase 3 of #1651).
-using Trulic.Compiler.Ast;
 
 namespace Trulic.Lsp;
 
@@ -453,15 +453,15 @@ public sealed class TrulicWorkspace
         }
     }
 
-    public ModuleDecl? GetDocumentModule(string uri) =>
+    public ParsedModule? GetDocumentModule(string uri) =>
         Read(uri, () => _documents.TryGetValue(uri, out var state) ? state.Module : null);
 
     /// <summary>The parsed module of the document, or null when it does not parse.</summary>
     public SourceModule? GetDocumentSource(string uri) =>
         Read(uri, () => _documents.TryGetValue(uri, out var state) ? state.Source : null);
 
-    internal (string Source, ModuleDecl Module, IReadOnlyList<PreconditionRewrite> Rewrites)? PreconditionsOf(string uri) =>
-        Read<(string, ModuleDecl, IReadOnlyList<PreconditionRewrite>)?>(uri, () => _documents.TryGetValue(uri, out var state) && state.Module is { } module
+    internal (string Source, ParsedModule Module, IReadOnlyList<PreconditionRewrite> Rewrites)? PreconditionsOf(string uri) =>
+        Read<(string, ParsedModule, IReadOnlyList<PreconditionRewrite>)?>(uri, () => _documents.TryGetValue(uri, out var state) && state.Module is { } module
             ? (state.Content, module, state.PreconditionRewrites)
             : null);
 
@@ -497,7 +497,7 @@ public sealed class TrulicWorkspace
     public string? GetDocumentContent(string uri) =>
         Read(uri, () => _documents.TryGetValue(uri, out var state) ? state.Content : null);
 
-    public IReadOnlyList<ModuleDecl> GetAllModules() =>
+    public IReadOnlyList<ParsedModule> GetAllModules() =>
         Read("", () => _documents.Values
             .Where(s => s.Module is not null)
             .Select(s => s.Module!)
@@ -520,7 +520,7 @@ public sealed class TrulicWorkspace
 
     private SymbolGraph? _symbolGraph;
 
-    public IReadOnlyList<ModuleDecl> GetAnalyzedModules()
+    public IReadOnlyList<ParsedModule> GetAnalyzedModules()
     {
         lock (_gate)
         {
@@ -532,7 +532,7 @@ public sealed class TrulicWorkspace
     /// references, as <c>trulic compile</c> in that project's folder analyzes them (ADR-0050), so a hash the build
     /// recorded for the project compares with the editor's. All analyzed modules when the server holds one system.
     /// </summary>
-    public IReadOnlyList<ModuleDecl> GetAnalyzedScope(string moduleName)
+    public IReadOnlyList<ParsedModule> GetAnalyzedScope(string moduleName)
     {
         lock (_gate)
         {
@@ -546,7 +546,7 @@ public sealed class TrulicWorkspace
     internal sealed record AnalysisScope(
         string Key,
         Trulic.Compiler.Config.TrulicProjectConfig? Config,
-        IReadOnlyList<ModuleDecl> Modules,
+        IReadOnlyList<ParsedModule> Modules,
         IReadOnlyList<string> Uris,
         IReadOnlySet<string> Owned);
 
@@ -563,7 +563,7 @@ public sealed class TrulicWorkspace
     internal static IReadOnlyList<AnalysisScope> DistinctScopes(IReadOnlyDictionary<string, AnalysisScope> byModule) =>
         [.. byModule.Values.DistinctBy(scope => scope.Key, StringComparer.Ordinal).OrderBy(scope => scope.Key, StringComparer.Ordinal)];
 
-    private IReadOnlyList<ModuleDecl> _analyzedModules = [];
+    private IReadOnlyList<ParsedModule> _analyzedModules = [];
     private Dictionary<string, AnalysisScope> _projectScopes = new(StringComparer.Ordinal);
     private IReadOnlyList<string> _analyzedUris = [];
     private IReadOnlyDictionary<string, SourceModule> _analyzedSources = new Dictionary<string, SourceModule>(StringComparer.Ordinal);
@@ -572,7 +572,7 @@ public sealed class TrulicWorkspace
     internal sealed record WorkspaceAnalysisSnapshot(
         string? RootPath,
         Trulic.Compiler.Config.TrulicProjectConfig? ProjectConfig,
-        IReadOnlyList<ModuleDecl> AnalyzedModules,
+        IReadOnlyList<ParsedModule> AnalyzedModules,
         IReadOnlyList<string> ModuleUris,
         IReadOnlyDictionary<string, IReadOnlyList<Diagnostic>> DiagnosticsByUri)
     {
@@ -820,7 +820,7 @@ public sealed class TrulicWorkspace
     }
 
     /// <summary>Per-module symbol tables with import resolution.</summary>
-    private static Dictionary<string, SymbolTable> BuildSymbolTables(IReadOnlyList<ModuleDecl> modules)
+    private static Dictionary<string, SymbolTable> BuildSymbolTables(IReadOnlyList<ParsedModule> modules)
     {
         var tables = new Dictionary<string, SymbolTable>();
         var injectedErrors = ExternContracts.InjectedErrors(modules);
@@ -876,8 +876,8 @@ public sealed class TrulicWorkspace
             byProject.TryGetValue(project.Directory, out var files) ? files : [];
 
         var analyzedSources = new Dictionary<string, SourceModule>(StringComparer.Ordinal);
-        var ownModules = new List<(ModuleDecl Module, string Uri)>();
-        var readModules = new List<(ModuleDecl Module, string Uri)>();
+        var ownModules = new List<(ParsedModule Module, string Uri)>();
+        var readModules = new List<(ParsedModule Module, string Uri)>();
         var scopes = new Dictionary<string, AnalysisScope>(StringComparer.Ordinal);
         foreach (var project in set.Owned)
         {
@@ -971,7 +971,7 @@ public sealed class TrulicWorkspace
         _analyzedSources = analyzedSources;
     }
 
-    private static string NameAt(AnalysisResult analysis, List<ModuleDecl> modules, int i) =>
+    private static string NameAt(AnalysisResult analysis, List<ParsedModule> modules, int i) =>
         i < analysis.Modules.Count ? analysis.Modules[i].Name : modules[i].Name;
 
     private readonly record struct ProjectFile(string Uri, DocumentState State, string Path);
@@ -1013,7 +1013,7 @@ public sealed class TrulicWorkspace
         int? Version,
         string? DiskContent)
     {
-        public ModuleDecl? Module => Source?.Module;
+        public ParsedModule? Module => Source?.Module;
         public (IReadOnlyList<BoundModule> Modules, int Index)? Hir { get; init; }
 
         /// <summary>The URI and parse of each module of the analysis run that bound <see cref="Hir"/>, in the order of

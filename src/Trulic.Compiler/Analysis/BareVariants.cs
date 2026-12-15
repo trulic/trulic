@@ -3,7 +3,6 @@ using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -14,7 +13,7 @@ internal static class BareVariants
     internal static readonly IReadOnlyDictionary<SourceLocation, BareVariantValue> None =
         new Dictionary<SourceLocation, BareVariantValue>();
 
-    internal static IReadOnlyDictionary<SourceLocation, BareVariantValue> Read(ModuleDecl module, ModuleAnalysis analysis)
+    internal static IReadOnlyDictionary<SourceLocation, BareVariantValue> Read(ParsedModule module, ModuleAnalysis analysis)
     {
         var heads = TypeChecker.HeadLocations(module);
         var slotted = TypeChecker.SlottedBareRejections(module);

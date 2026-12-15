@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -164,23 +163,23 @@ internal static class TransitionFacts
     internal static Func<string, UnionDeclarationSyntax?> UnionsIn(SymbolTable symbols) =>
         name => symbols.ResolveType(name)?.Syntax as UnionDeclarationSyntax;
 
-    internal static Func<string, UnionDeclarationSyntax?> UnionsIn(ModuleDecl module, IEnumerable<ModuleDecl> modules)
+    internal static Func<string, UnionDeclarationSyntax?> UnionsIn(ParsedModule module, IEnumerable<ParsedModule> modules)
     {
-        var lookup = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        var lookup = new Dictionary<string, ParsedModule>(StringComparer.Ordinal);
         foreach (var m in modules.Prepend(module))
             if (!lookup.ContainsKey(m.Name)) lookup[m.Name] = m;
         return name => TransitionOwnership.UnionNamed(module, name, lookup)?.Union;
     }
 
-    internal static Func<string, IReadOnlyList<VariantField>?> RecordFieldsIn(ModuleDecl module, IEnumerable<ModuleDecl> modules)
+    internal static Func<string, IReadOnlyList<VariantField>?> RecordFieldsIn(ParsedModule module, IEnumerable<ParsedModule> modules)
     {
         var byType = RecordFieldsByTypeIn(module, modules);
         return name => byType(WrittenType.Simple(name));
     }
 
-    internal static Func<WrittenType, IReadOnlyList<VariantField>?> RecordFieldsByTypeIn(ModuleDecl module, IEnumerable<ModuleDecl> modules)
+    internal static Func<WrittenType, IReadOnlyList<VariantField>?> RecordFieldsByTypeIn(ParsedModule module, IEnumerable<ParsedModule> modules)
     {
-        var lookup = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        var lookup = new Dictionary<string, ParsedModule>(StringComparer.Ordinal);
         foreach (var m in modules.Prepend(module))
             if (!lookup.ContainsKey(m.Name)) lookup[m.Name] = m;
         return type =>

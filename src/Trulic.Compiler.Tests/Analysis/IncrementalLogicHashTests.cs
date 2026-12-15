@@ -1,6 +1,5 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -209,7 +208,7 @@ public class IncrementalLogicHashTests
         AssertIncrementalHashes(module, withoutChecks, "FastParity.Pos.Pos", ["FastParity.Pos.Wrap"]);
     }
 
-    private static void AssertIncrementalHashes(ModuleDecl baseline, ModuleDecl variant, string target, string[] subjects)
+    private static void AssertIncrementalHashes(ParsedModule baseline, ParsedModule variant, string target, string[] subjects)
     {
         var state = LogicHasher.CreateBaselineHashState([baseline]);
         if (!state.TryComputeSubsetForSubstituted(0, variant, target, subjects, out var targetHash, out var subjectHashes))

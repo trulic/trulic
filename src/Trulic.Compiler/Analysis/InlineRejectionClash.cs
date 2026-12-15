@@ -3,13 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
 internal static class InlineRejectionClash
 {
-    public static HashSet<string> BareFunctionNames(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+    public static HashSet<string> BareFunctionNames(ParsedModule module, IReadOnlyList<ParsedModule> allModules)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
@@ -37,7 +36,7 @@ internal static class InlineRejectionClash
     }
 
     public static IReadOnlyDictionary<string, IReadOnlyList<(SourceLocation Start, SourceLocation End)>> Spans(
-        IReadOnlyList<ModuleDecl> modules)
+        IReadOnlyList<ParsedModule> modules)
     {
         var spans = new Dictionary<string, IReadOnlyList<(SourceLocation, SourceLocation)>>(StringComparer.Ordinal);
         foreach (var module in modules)

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -373,7 +372,7 @@ public class BuiltInConstructorAnalyzerTests
         Assert.Contains("built-in type name", refusal.Message, StringComparison.Ordinal);
     }
 
-    private static ModuleDecl Scoped(string body) =>
+    private static ParsedModule Scoped(string body) =>
         TrulicParser.Parse(
             "module Test.Scoped\n"
             + "union Status {\n  Ready(Label: String)\n  Idle\n}\n"

@@ -1,6 +1,5 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
@@ -24,13 +23,13 @@ public class TyperTests
             .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
             .ToList();
 
-    private static (BoundFacts Typed, ModuleDecl Module) Table(AnalysisResult result, string moduleName)
+    private static (BoundFacts Typed, ParsedModule Module) Table(AnalysisResult result, string moduleName)
     {
         var module = result.Analyses!.Modules.Single(m => m.Name == moduleName);
         return (result.Analyses.For(module).Facts, module);
     }
 
-    private static IEnumerable<SyntaxView> Nodes(ModuleDecl module)
+    private static IEnumerable<SyntaxView> Nodes(ParsedModule module)
     {
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
             foreach (var node in Descendants(root.Node))

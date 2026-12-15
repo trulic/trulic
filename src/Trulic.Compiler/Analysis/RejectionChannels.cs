@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -73,7 +72,7 @@ internal static class AliasRejectionKinds
     }
 
     public static IReadOnlyList<(string Module, TypeAliasDeclarationSyntax Alias)> ChainOf(
-        TypeAliasDeclarationSyntax alias, ModuleDecl module, ModuleAnalysis analysis)
+        TypeAliasDeclarationSyntax alias, ParsedModule module, ModuleAnalysis analysis)
     {
         var chain = new List<(string, TypeAliasDeclarationSyntax)> { (module.Name, alias) };
         if (alias.BaseType is { } baseType)
@@ -98,7 +97,7 @@ internal static class AliasRejectionKinds
     }
 
     public static IReadOnlyList<VariantDomain>? HandledOwners(
-        TypeAliasDeclarationSyntax alias, ModuleDecl aliasModule, ModuleAnalysis analysis)
+        TypeAliasDeclarationSyntax alias, ParsedModule aliasModule, ModuleAnalysis analysis)
     {
         if (alias.Checks.Count == 0)
             return null;
@@ -1006,7 +1005,7 @@ internal static class RejectionChannels
     }
 
     public static IReadOnlyList<RejectionKind> AcceptedAt(
-        ChannelSet channels, TypeAliasDeclarationSyntax alias, ModuleDecl aliasModule, ModuleAnalysis analysis) =>
+        ChannelSet channels, TypeAliasDeclarationSyntax alias, ParsedModule aliasModule, ModuleAnalysis analysis) =>
         AcceptedAt(channels, CheckedType.Of(alias), aliasModule, analysis);
 
     public static IReadOnlyList<RejectionKind> AcceptedAt(
@@ -1020,7 +1019,7 @@ internal static class RejectionChannels
             : [];
 
     public static IReadOnlyList<RejectionKind> AcceptedAt(
-        ChannelSet channels, CheckedType type, ModuleDecl typeModule, ModuleAnalysis analysis)
+        ChannelSet channels, CheckedType type, ParsedModule typeModule, ModuleAnalysis analysis)
     {
         var kinds = new List<RejectionKind>();
         if (channels.IsEmpty)
@@ -1033,11 +1032,11 @@ internal static class RejectionChannels
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
-        ModuleAnalysis, Dictionary<ModuleDecl, RejectionScope>> Scopes = new();
+        ModuleAnalysis, Dictionary<ParsedModule, RejectionScope>> Scopes = new();
 
-    internal static RejectionScope ScopeOf(ModuleDecl module, ModuleAnalysis analysis)
+    internal static RejectionScope ScopeOf(ParsedModule module, ModuleAnalysis analysis)
     {
-        var byModule = Scopes.GetValue(analysis, _ => new Dictionary<ModuleDecl, RejectionScope>(RejectionSites.ReferenceComparer<ModuleDecl>.Instance));
+        var byModule = Scopes.GetValue(analysis, _ => new Dictionary<ParsedModule, RejectionScope>(RejectionSites.ReferenceComparer<ParsedModule>.Instance));
         lock (byModule)
         {
             if (!byModule.TryGetValue(module, out var scope))

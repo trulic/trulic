@@ -8,13 +8,12 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis.Mutation;
 
 internal static class MutationVariantGenerator
 {
-    public static IReadOnlyList<MutationVariant> Generate(ModuleDecl module) =>
+    public static IReadOnlyList<MutationVariant> Generate(ParsedModule module) =>
         Generate(module, [module]);
 
     /// <summary>The variants of the one module of <paramref name="source"/>, written as edits of its text.</summary>
@@ -26,7 +25,7 @@ internal static class MutationVariantGenerator
     /// read. Without it, each variant names its mutation and has no module (<see cref="MutationVariant.Unwritten"/>),
     /// for a reader that needs only the identities, such as the editor placing a survivor.</summary>
     public static IReadOnlyList<MutationVariant> Generate(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, SourceModule? source = null)
+        ParsedModule module, IReadOnlyList<ParsedModule> allModules, SourceModule? source = null)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
@@ -1904,7 +1903,7 @@ internal static class MutationVariantGenerator
     };
 
     private static HashSet<string> VisibleFunctionNames(
-        BoundModule module, IReadOnlyList<ModuleDecl> allModules)
+        BoundModule module, IReadOnlyList<ParsedModule> allModules)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var decl in module.Declarations)
@@ -1946,7 +1945,7 @@ internal static class MutationVariantGenerator
 
         public BoundDecl? Declaration { get; set; }
 
-        public ModuleDecl WrittenModule => BoundModule.Syntax;
+        public ParsedModule WrittenModule => BoundModule.Syntax;
 
         public SyntaxNode WrittenDeclaration => Declaration!.Syntax;
 
@@ -1957,7 +1956,7 @@ internal static class MutationVariantGenerator
         public MutationEditedPart? Part { get; set; }
 
         public Context(
-            BoundModule boundModule, IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis analysis,
+            BoundModule boundModule, IReadOnlyList<ParsedModule> allModules, ModuleAnalysis analysis,
             VariantDomainIndex domains, ISet<string> boundNames, HashSet<string> visibleFunctionNames,
             MutationSource? source)
         {
@@ -1974,10 +1973,10 @@ internal static class MutationVariantGenerator
         }
 
         public BoundModule BoundModule { get; }
-        public IReadOnlyList<ModuleDecl> AllModules { get; }
+        public IReadOnlyList<ParsedModule> AllModules { get; }
         public ModuleAnalysis Analysis { get; }
 
-        public BoundModule BoundModuleOf(ModuleDecl module) =>
+        public BoundModule BoundModuleOf(ParsedModule module) =>
             ReferenceEquals(module, BoundModule.Syntax) || ReferenceEquals(module, Analysis.Module)
                 ? BoundModule
                 : BoundModule.Declaring(module);

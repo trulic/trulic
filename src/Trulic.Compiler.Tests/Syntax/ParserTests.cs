@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
@@ -7,7 +6,7 @@ namespace Trulic.Compiler.Tests.Syntax;
 
 public class ParserTests
 {
-    private static ModuleDecl Parse(string source) => TrulicParser.Parse(source);
+    private static ParsedModule Parse(string source) => TrulicParser.Parse(source);
 
     // -----------------------------------------------------------------------
     // Module

@@ -1,17 +1,17 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Mutation;
 
 internal static class MutationEvidence
 {
     internal static DocMutationVariant Of(MutationVariantResult result, (string Op, string Edit, int Occurrence) identity,
-        ModuleDecl original)
+        ParsedModule original)
     {
         var assessment = result.EquivalenceAssessment;
         var sampling = assessment?.Sampling;
@@ -68,7 +68,7 @@ internal static class MutationEvidence
         _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
     };
 
-    internal static string[] Owners(ModuleDecl module, MutationVariant variant)
+    internal static string[] Owners(ParsedModule module, MutationVariant variant)
     {
         if (variant.SubjectKind is MutationSubjectKind.Function or MutationSubjectKind.Unknown) return [variant.TargetFqn];
         var hir = HirBinder.Bind(module, [module]);

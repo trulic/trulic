@@ -1,6 +1,5 @@
 using BenchmarkDotNet.Attributes;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
@@ -10,13 +9,13 @@ namespace Trulic.Benchmarks;
 [ShortRunJob]
 public class CodeGenBenchmarks
 {
-    private ModuleDecl _sharedModule = null!;
-    private ModuleDecl _smallModule = null!;
-    private ModuleDecl _mediumModule = null!;
-    private ModuleDecl _largeModule = null!;
-    private ModuleDecl _withVerifyModule = null!;
+    private ParsedModule _sharedModule = null!;
+    private ParsedModule _smallModule = null!;
+    private ParsedModule _mediumModule = null!;
+    private ParsedModule _largeModule = null!;
+    private ParsedModule _withVerifyModule = null!;
     private string _sharedSource = null!;
-    private ModuleDecl _v03Module = null!;
+    private ParsedModule _v03Module = null!;
 
     [GlobalSetup]
     public void Setup()

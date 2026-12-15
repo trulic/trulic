@@ -2,7 +2,6 @@ using System.Collections;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
@@ -21,7 +20,7 @@ internal static class AstDump
     /// Renders the module's syntax tree. Pass <paramref name="includeSpans"/> false to compare
     /// two trees that say the same thing at different positions.
     /// </summary>
-    public static string Render(ModuleDecl module, bool includeSpans = true, bool canonicalizeImports = false) =>
+    public static string Render(ParsedModule module, bool includeSpans = true, bool canonicalizeImports = false) =>
         Render(module.Syntax, includeSpans, canonicalizeImports);
 
     /// <summary>

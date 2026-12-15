@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Smt;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Tests;
 
@@ -25,7 +25,7 @@ internal static class SamplerTier
         Answer(run.Modules, run.ModulePaths, entryName);
 
     public static VerificationResult Answer(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> modulePaths, string entryName)
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<string> modulePaths, string entryName)
     {
         var targetHashes = LogicHasher.ComputeTargetHashes(modules);
         for (var i = 0; i < modules.Count; i++)

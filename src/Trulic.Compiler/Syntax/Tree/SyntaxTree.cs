@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Syntax.Tree;
@@ -52,7 +51,7 @@ public sealed class SyntaxTree
 
     /// <summary>The module the same parse built, when it found no error and the caller asked for it
     /// (<see cref="TrulicParser.TryParseWithTree"/>). The tree keeps the module alive.</summary>
-    internal ModuleDecl? Module { get; set; }
+    internal ParsedModule? Module { get; set; }
 
     public static SyntaxTree Parse(string text) => TrulicParser.ParseSyntaxTree(text);
 

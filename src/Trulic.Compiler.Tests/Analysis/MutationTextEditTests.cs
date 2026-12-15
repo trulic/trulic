@@ -1,6 +1,5 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
@@ -471,7 +470,7 @@ public class MutationTextEditTests
 
     // The edited declaration differs from the original's in structure, not only in places; every other declaration
     // stays structurally identical to the original's.
-    private static string? Difference(ModuleDecl variant, ModuleDecl original, SyntaxNode edited)
+    private static string? Difference(ParsedModule variant, ParsedModule original, SyntaxNode edited)
     {
         if (variant.Declarations.Count != original.Declarations.Count)
             return $"{variant.Declarations.Count} declarations, the original has {original.Declarations.Count}";

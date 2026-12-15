@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
@@ -20,7 +19,7 @@ namespace Trulic.Verification.Tests;
 /// </summary>
 public class DocClaimStatusMapTests
 {
-    private static FunctionDeclarationSyntax Fn(ModuleDecl m) =>
+    private static FunctionDeclarationSyntax Fn(ParsedModule m) =>
         m.Declarations.OfType<FunctionDeclarationSyntax>().Single();
 
     /// <summary>
@@ -46,7 +45,7 @@ public class DocClaimStatusMapTests
     /// pipeline would never reach — and a rollup measured on one certifies
     /// behaviour on an unreachable module.
     /// </summary>
-    private static ModuleDecl ParseAnalyzed(string source)
+    private static ParsedModule ParseAnalyzed(string source)
     {
         var analysis = SemanticAnalyzer.Analyze(new[] { TrulicParser.Parse(source) });
         var errors = analysis.Diagnostics
@@ -572,7 +571,7 @@ public class DocClaimStatusMapTests
             + "entry-name kind test can now misread a verify row as a forall claim.");
     }
 
-    private static VerifyBlockSyntax TransitionVerify(ModuleDecl module) =>
+    private static VerifyBlockSyntax TransitionVerify(ParsedModule module) =>
         module.Declarations
             .Select(d => d switch
             {

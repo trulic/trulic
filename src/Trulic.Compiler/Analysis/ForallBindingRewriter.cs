@@ -5,7 +5,6 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -31,7 +30,7 @@ public static class ForallBindingRewriter
     }
 
     public static RewriteResult Rewrite(
-        string source, IReadOnlyList<ModuleDecl>? systemModules = null)
+        string source, IReadOnlyList<ParsedModule>? systemModules = null)
     {
         var planned = Plans(source, systemModules);
         if (planned.Output is null || planned.Plans.Count == 0)
@@ -49,7 +48,7 @@ public static class ForallBindingRewriter
     }
 
     public static RewriteResult Plans(
-        string source, IReadOnlyList<ModuleDecl>? systemModules = null)
+        string source, IReadOnlyList<ParsedModule>? systemModules = null)
     {
         if (source is null) throw new ArgumentNullException(nameof(source));
         var (parsed, parseDiagnostics, tree) = SourceModule.TryParseWithTree(source);
@@ -58,7 +57,7 @@ public static class ForallBindingRewriter
 
         var module = parsed.Module;
         var modules = systemModules is null
-            ? new List<ModuleDecl> { module }
+            ? new List<ParsedModule> { module }
             : systemModules.Where(candidate => candidate.Name != module.Name).Append(module).ToList();
         IReadOnlyList<Diagnostic> diagnostics;
         if (modules.Count == 1)

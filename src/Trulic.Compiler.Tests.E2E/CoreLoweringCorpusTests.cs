@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.CoreIr;
@@ -19,7 +18,7 @@ public sealed class CoreLoweringCorpusTests
     private static readonly Lazy<Corpus> System = new(Load);
 
     private sealed record Corpus(
-        IReadOnlyList<ModuleDecl> Modules, IReadOnlyList<string> Paths, TrulicProjectConfig Config, IReadOnlyList<CoreModule> Lowered);
+        IReadOnlyList<ParsedModule> Modules, IReadOnlyList<string> Paths, TrulicProjectConfig Config, IReadOnlyList<CoreModule> Lowered);
 
     private static Corpus Load()
     {
@@ -212,7 +211,7 @@ public sealed class CoreLoweringCorpusTests
     }
 
     private static Dictionary<string, int> AssertLandingCatchesMatch(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> paths,
         TrulicProjectConfig? config,
         IReadOnlyList<CoreModule> lowered)

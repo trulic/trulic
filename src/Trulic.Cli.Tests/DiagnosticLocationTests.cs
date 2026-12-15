@@ -1,5 +1,4 @@
 using Trulic.Cli;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Xunit;

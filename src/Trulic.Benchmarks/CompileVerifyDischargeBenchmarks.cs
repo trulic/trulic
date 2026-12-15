@@ -1,7 +1,6 @@
 using System.Text;
 using BenchmarkDotNet.Attributes;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
 using Trulic.Lsp.Verification;
@@ -25,10 +24,10 @@ public class CompileVerifyDischargeBenchmarks
     private const int ProofCount = 16;
 
     private string _tempDir = null!;
-    private ModuleDecl _proofModule = null!;
+    private ParsedModule _proofModule = null!;
     private string[] _proofPaths = null!;
     private IReadOnlyDictionary<string, ulong> _targetHashes = null!;
-    private IReadOnlyList<ModuleDecl> _vcModules = null!;
+    private IReadOnlyList<ParsedModule> _vcModules = null!;
     private string[] _vcPaths = null!;
     private IReadOnlyList<ModuleVcSubject> _vcSubjects = null!;
     private string[] _exampleFiles = null!;

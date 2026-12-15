@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Testing;
 
@@ -33,7 +33,7 @@ internal static class DocRender
         new(new Dictionary<string, ClaimResult>(StringComparer.Ordinal), new HashSet<string>(arrows, StringComparer.Ordinal));
 
     /// <summary>The page of <paramref name="module"/>, built as a system of its own.</summary>
-    public static string Markdown(ModuleDecl module) => Markdown(module, config: null, out _);
+    public static string Markdown(ParsedModule module) => Markdown(module, config: null, out _);
 
     /// <summary>
     /// The page of <paramref name="module"/> in the system of
@@ -43,11 +43,11 @@ internal static class DocRender
     /// so a module that calls an extern of another module passes both.
     /// </summary>
     public static string Markdown(
-        ModuleDecl module,
+        ParsedModule module,
         TrulicProjectConfig? config,
         out IReadOnlyList<Diagnostic> diagnostics,
         DocClaimRun? claims = null,
-        IReadOnlyList<ModuleDecl>? allModules = null,
+        IReadOnlyList<ParsedModule>? allModules = null,
         IReadOnlyList<ModuleTrustEntry>? buildTrust = null,
         DocInferredTypes? inferred = null,
         DocEvidenceReport? evidence = null)
@@ -65,7 +65,7 @@ internal static class DocRender
 
     /// <summary>The <c>docs.json</c> of <paramref name="modules"/>.</summary>
     public static string Json(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         AnalysisResult? analysis = null,
         TrulicProjectConfig? config = null,
         DocClaimRun? claims = null,
@@ -84,7 +84,7 @@ internal static class DocRender
 
     /// <summary>The module index of <paramref name="modules"/>.</summary>
     public static string Index(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         bool hasRequirements,
         bool hasGovernance,
         IReadOnlyDictionary<string, DocModuleBadge>? moduleBadges = null,
@@ -95,19 +95,19 @@ internal static class DocRender
 
     /// <summary>The Requirements Coverage page of <paramref name="modules"/>.</summary>
     public static string? Requirements(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         TrulicProjectConfig? config = null,
         DocClaimRun? claims = null) =>
         DocumentationMarkdownEmitter.EmitRequirements(DocSystemBuilder.Build(
             modules, analysis: null, config, new DocRunFacts { Claims = claims }).System);
 
     /// <summary>The Tag Governance page of <paramref name="modules"/>.</summary>
-    public static string? TagGovernance(IReadOnlyList<ModuleDecl> modules) =>
+    public static string? TagGovernance(IReadOnlyList<ParsedModule> modules) =>
         DocumentationMarkdownEmitter.EmitTagGovernance(DocSystemBuilder.Build(modules).System);
 
     /// <summary>The HTML page of <paramref name="modules"/> from its Markdown <paramref name="pages"/>.</summary>
     public static string Html(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<HtmlDocPage> pages,
         IReadOnlyList<ModuleTrustEntry>? buildTrust,
         string mermaidScript) =>
@@ -117,7 +117,7 @@ internal static class DocRender
             mermaidScript);
 
     /// <summary>The diagram of the block <paramref name="host"/> declares within <paramref name="module"/>.</summary>
-    public static MermaidRender Mermaid(ModuleDecl module, DeclarationSyntax host)
+    public static MermaidRender Mermaid(ParsedModule module, DeclarationSyntax host)
     {
         var build = DocSystemBuilder.Build([module]);
         var docs = build.System.Modules.Single();

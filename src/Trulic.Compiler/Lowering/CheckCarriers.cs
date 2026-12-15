@@ -1,5 +1,5 @@
 using Trulic.Compiler.Analysis;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Lowering;
 
@@ -54,7 +54,7 @@ internal static class CheckCarriers
     }
 
     internal static bool Carries(BoundType type, ModuleAnalysis analysis, bool typeParametersCarry, HashSet<string> visiting,
-        Func<CheckedType, ModuleDecl, bool>? matches = null)
+        Func<CheckedType, ParsedModule, bool>? matches = null)
     {
         switch (type.Identity)
         {

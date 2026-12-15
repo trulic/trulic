@@ -6,7 +6,6 @@ using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Smt;
@@ -17,8 +16,8 @@ namespace Trulic.Verification.Mutation;
 internal interface IEquivalenceProver
 {
     EquivalenceAssessment Check(
-        ModuleDecl originalModule,
-        IReadOnlyList<ModuleDecl> allModules,
+        ParsedModule originalModule,
+        IReadOnlyList<ParsedModule> allModules,
         MutationVariant variant,
         CancellationToken cancellationToken);
 }
@@ -62,8 +61,8 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     internal const string CandidateCheckName = "__TrulicEquivalenceCandidateCheck";
 
     public EquivalenceAssessment Check(
-        ModuleDecl originalModule,
-        IReadOnlyList<ModuleDecl> allModules,
+        ParsedModule originalModule,
+        IReadOnlyList<ParsedModule> allModules,
         MutationVariant variant,
         CancellationToken cancellationToken)
     {
@@ -97,7 +96,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     }
 
     private static EquivalenceAssessment CheckCore(
-        ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules, MutationVariant variant)
+        ParsedModule originalModule, IReadOnlyList<ParsedModule> allModules, MutationVariant variant)
     {
         if (variant.SubjectKind == MutationSubjectKind.TypeAlias)
             return CheckAlias(originalModule, allModules, variant);
@@ -118,8 +117,8 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     private static EquivalenceAssessment CheckFunctions(
         BoundModule originalHir,
         BoundModule candidateHir,
-        IReadOnlyList<ModuleDecl> originalModules,
-        IReadOnlyList<ModuleDecl> candidateModules,
+        IReadOnlyList<ParsedModule> originalModules,
+        IReadOnlyList<ParsedModule> candidateModules,
         BoundFunctionDecl original,
         BoundFunctionDecl mutated)
     {
@@ -256,7 +255,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     }
 
     private static EquivalenceAssessment CheckAlias(
-        ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules, MutationVariant variant)
+        ParsedModule originalModule, IReadOnlyList<ParsedModule> allModules, MutationVariant variant)
     {
         var name = SimpleName(variant.TargetFqn);
         var originalHir = EngineModules.Bind(originalModule, allModules);
@@ -361,10 +360,10 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     private static EquivalenceAssessment Refused(string cause) =>
         EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation, cause);
 
-    private static List<ModuleDecl> Substitute(
-        IReadOnlyList<ModuleDecl> allModules, ModuleDecl original, ModuleDecl replacement)
+    private static List<ParsedModule> Substitute(
+        IReadOnlyList<ParsedModule> allModules, ParsedModule original, ParsedModule replacement)
     {
-        var list = new List<ModuleDecl>(allModules.Count);
+        var list = new List<ParsedModule>(allModules.Count);
         foreach (var module in allModules)
             list.Add(ReferenceEquals(module, original) ? replacement : module);
         return list;

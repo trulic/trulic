@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Xunit;
 

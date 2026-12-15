@@ -4,7 +4,6 @@ using System.Linq;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -30,7 +29,7 @@ public static class RecursionAnalyzer
         public static Claimant Of(ImportSyntax import, string modulePath) => new(modulePath, [import]);
     }
 
-    public static IEnumerable<ModuleDiagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)
+    public static IEnumerable<ModuleDiagnostic> Analyze(IReadOnlyList<ParsedModule> modules)
     {
         var syntaxes = new List<ModuleSyntax>(modules.Count);
         foreach (var module in modules)

@@ -1,14 +1,14 @@
 using System.Collections.Generic;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
 internal static class BuiltInHeadedQualifiedNames
 {
     internal static IReadOnlyCollection<ValueHeadedQualifiedNames.Site> Collect(
-        ModuleDecl module,
+        ParsedModule module,
         ModuleAnalysis analysis)
     {
         var sites = new HashSet<ValueHeadedQualifiedNames.Site>();

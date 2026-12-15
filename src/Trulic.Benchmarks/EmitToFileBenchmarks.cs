@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
@@ -9,8 +8,8 @@ namespace Trulic.Benchmarks;
 [ShortRunJob]
 public class EmitToFileBenchmarks
 {
-    private ModuleDecl _sharedModule = null!;
-    private ModuleDecl[] _fiveModules = null!;
+    private ParsedModule _sharedModule = null!;
+    private ParsedModule[] _fiveModules = null!;
     private string _outputDir = null!;
 
     [GlobalSetup]

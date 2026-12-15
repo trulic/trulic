@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -7,7 +6,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class SemanticAnalyzerTests
 {
-    private static ModuleDecl ParseModule(string source) =>
+    private static ParsedModule ParseModule(string source) =>
         TrulicParser.Parse(source);
 
     [Fact]
@@ -66,7 +65,7 @@ public class SemanticAnalyzerTests
         // without indexing tables[modules[0].Name] for the "primary"
         // symbol table. Callers like VerifyRunner pass empty lists when
         // the input directory has no .trulic files.
-        var result = SemanticAnalyzer.Analyze(System.Array.Empty<ModuleDecl>());
+        var result = SemanticAnalyzer.Analyze(System.Array.Empty<ParsedModule>());
 
         Assert.NotNull(result);
         Assert.Empty(result.Diagnostics);
@@ -1020,7 +1019,7 @@ public class SemanticAnalyzerTests
     // `Risky(x)`.
     // =========================================================================
 
-    private static ModuleDecl RejecterLibModule() => ParseModule("""
+    private static ParsedModule RejecterLibModule() => ParseModule("""
         module Lib.Validation
 
         error EErr {

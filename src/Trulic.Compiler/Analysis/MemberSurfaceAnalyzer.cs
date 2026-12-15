@@ -10,7 +10,6 @@ using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -30,7 +29,7 @@ internal static class MemberSurfaceAnalyzer
         var diagnostics = new List<Diagnostic>();
         var analysis = hir.Analysis;
         var module = analysis.Module;
-        IReadOnlyList<ModuleDecl> allModules = analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [module];
+        IReadOnlyList<ParsedModule> allModules = analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [module];
         var emitContext = precomputedEmitContext ?? EmitContext.Build(allModules);
         var temporalMembers = TemporalMembers.Collect(module, analysis);
         var moduleLookup = ModuleVisibility.BuildModuleLookup(allModules);
@@ -184,7 +183,7 @@ internal static class MemberSurfaceAnalyzer
         BoundScope? scope,
         BoundModule hir,
         SymbolTable symbols,
-        IReadOnlyList<ModuleDecl> allModules)
+        IReadOnlyList<ParsedModule> allModules)
     {
         var module = hir.Analysis.Module;
         var refused = refusal.Member;

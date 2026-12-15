@@ -3,7 +3,6 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Lowering;
 
@@ -16,14 +15,14 @@ internal static class ManifestSurface
         || module.Declarations.OfType<TypeAliasDeclarationSyntax>().Any(a => a.VerifyBlocks.Count > 0)
         || TransitionDeclsWithVerify(module).Any();
 
-    internal static bool HasVerifyRows(ModuleDecl module) =>
+    internal static bool HasVerifyRows(ParsedModule module) =>
         module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax && HasVerifyRows(syntax);
 
-    internal static bool EmitsManifest(ModuleDecl module, IReadOnlyList<ModuleDecl> modules) =>
+    internal static bool EmitsManifest(ParsedModule module, IReadOnlyList<ParsedModule> modules) =>
         EmitsManifest(module, () => ModuleAnalysis.Build(
             module, [module, .. modules.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal))]));
 
-    internal static bool EmitsManifest(ModuleDecl module, Func<ModuleAnalysis?> analysis) =>
+    internal static bool EmitsManifest(ParsedModule module, Func<ModuleAnalysis?> analysis) =>
         module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
         && (HasVerifyRows(syntax) || ClaimOwners(syntax).Any() || ValueJudgements(syntax, module, analysis).Any());
 
@@ -101,13 +100,13 @@ internal static class ManifestSurface
         }
     }
 
-    internal static IEnumerable<ValueJudgement> ValueJudgements(ModuleDecl module, Func<ModuleAnalysis?> analysis) =>
+    internal static IEnumerable<ValueJudgement> ValueJudgements(ParsedModule module, Func<ModuleAnalysis?> analysis) =>
         module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
             ? ValueJudgements(syntax, module, analysis)
             : [];
 
     internal static IEnumerable<ValueJudgement> ValueJudgements(
-        ModuleSyntax syntax, ModuleDecl module, Func<ModuleAnalysis?> analysis)
+        ModuleSyntax syntax, ParsedModule module, Func<ModuleAnalysis?> analysis)
     {
         ModuleAnalysis? built = null;
         var asked = false;

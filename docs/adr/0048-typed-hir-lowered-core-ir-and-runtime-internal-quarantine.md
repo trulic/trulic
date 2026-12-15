@@ -1,9 +1,16 @@
 ---
 status: accepted
 date: 2026-12-10
+amended: 2026-12-15
 ---
 
 # Typed IR and lowered Core IR; `Trulic.Runtime.Internal` quarantine
+
+> **Amendment 2026-12-15 (#1651, #1652; [ADR-0051](0051-lossless-concrete-syntax-tree.md)).** `src/Trulic.Compiler/Ast/`
+> and `TransitionDecoration.Expand` are deleted. The first tier of the pipeline is now the lossless concrete syntax tree
+> (`Syntax/Tree/` + `Syntax/Views/`, wrapped by `ParsedModule`), which carries no fold provenance marks.
+> `TransitionDecoration.Fold` computes decoration folds over CST views and `HirBinder` binds them directly into
+> `BoundTransitions`.
 
 ## Context
 

@@ -1,6 +1,5 @@
 using BenchmarkDotNet.Attributes;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -10,9 +9,9 @@ namespace Trulic.Benchmarks;
 [ShortRunJob]
 public class TaintAnalysisBenchmarks
 {
-    private ModuleDecl _smallModule = null!;
-    private ModuleDecl _mediumModule = null!;
-    private ModuleDecl _largeModule = null!;
+    private ParsedModule _smallModule = null!;
+    private ParsedModule _mediumModule = null!;
+    private ParsedModule _largeModule = null!;
     private SymbolTable _smallSymbols = null!;
     private SymbolTable _mediumSymbols = null!;
     private SymbolTable _largeSymbols = null!;
@@ -41,7 +40,7 @@ public class TaintAnalysisBenchmarks
     public IReadOnlyList<Diagnostic> Large() =>
         TaintAnalyzer.Analyze(_largeModule, _largeSymbols);
 
-    private static SymbolTable BuildSymbols(ModuleDecl module)
+    private static SymbolTable BuildSymbols(ParsedModule module)
     {
         var table = new SymbolTable(module.Name);
         table.Register(module);

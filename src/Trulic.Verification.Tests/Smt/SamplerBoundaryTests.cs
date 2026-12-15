@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -71,7 +70,7 @@ public class SamplerBoundaryTests
     /// Production aborts before either tier when analysis reports an error, so
     /// an assertion over a fixture no gate admits pins a verdict no user can
     /// reach.</summary>
-    private static ModuleDecl Analysed(string source)
+    private static ParsedModule Analysed(string source)
     {
         var module = TrulicParser.Parse(source);
         var analysis = SemanticAnalyzer.Analyze(new[] { module });

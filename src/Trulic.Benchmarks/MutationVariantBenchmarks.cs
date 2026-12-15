@@ -2,7 +2,6 @@ using System.Reflection;
 using BenchmarkDotNet.Attributes;
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 using Trulic.Verification.Internal;
@@ -22,9 +21,9 @@ public class MutationVariantBenchmarks
 {
     private string _tempDir = null!;
     private string[] _paths = null!;
-    private IReadOnlyList<ModuleDecl> _baselineModules = null!;
+    private IReadOnlyList<ParsedModule> _baselineModules = null!;
     private IReadOnlyList<SourceModule> _baselineSources = null!;
-    private IReadOnlyList<ModuleDecl> _variantModules = null!;
+    private IReadOnlyList<ParsedModule> _variantModules = null!;
     private MetadataReference[] _references = null!;
     private GeneratorVariantSource _variantSource = null!;
 
@@ -130,7 +129,7 @@ public class MutationVariantBenchmarks
     /// <summary>Parse + analyze once (the [GlobalSetup] contract: benchmarks
     /// measure their own stage, not the front end), failing loudly on any
     /// error — an analysis-rejected corpus is one production never executes.</summary>
-    private static (IReadOnlyList<ModuleDecl> Analyzed, IReadOnlyList<SourceModule> Parsed) AnalyzeClean(
+    private static (IReadOnlyList<ParsedModule> Analyzed, IReadOnlyList<SourceModule> Parsed) AnalyzeClean(
         IReadOnlyList<string> paths, string corpus)
     {
         var parsed = new List<SourceModule>();

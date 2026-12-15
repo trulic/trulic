@@ -8,20 +8,19 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class TaintAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, SymbolTable symbols)
+        ParsedModule module, SymbolTable symbols)
         => Analyze(module, symbols, allModuleTables: null, new[] { module });
 
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, SymbolTable symbols,
+        ParsedModule module, SymbolTable symbols,
         IReadOnlyDictionary<string, SymbolTable>? allModuleTables,
-        IReadOnlyList<ModuleDecl> allModules)
+        IReadOnlyList<ParsedModule> allModules)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (symbols is null) throw new ArgumentNullException(nameof(symbols));

@@ -1,6 +1,5 @@
 using System.Linq;
 using Trulic.Compiler.Diagnostics;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -67,7 +66,7 @@ pure Identity(n: Integer): Integer { return n; }
     public void Run_NullPaths_Throws()
     {
         Assert.Throws<System.ArgumentNullException>(
-            () => ModuleVcGenerator.Run(System.Array.Empty<ModuleDecl>(), null!));
+            () => ModuleVcGenerator.Run(System.Array.Empty<ParsedModule>(), null!));
     }
 
     [Fact]

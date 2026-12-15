@@ -5,7 +5,6 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -68,7 +67,7 @@ internal static class IntrinsicOperations
     }
 
     public static IReadOnlyDictionary<Site, Found> Collect(
-        ModuleDecl module, ModuleAnalysis analysis)
+        ParsedModule module, ModuleAnalysis analysis)
     {
         var found = new Dictionary<Site, Found>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
@@ -101,7 +100,7 @@ internal static class IntrinsicOperations
     }
 
     public static IReadOnlyDictionary<Site, Found> ForEmission(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) =>
+        ParsedModule module, IReadOnlyList<ParsedModule> allModules) =>
         Collect(module, ModuleAnalysis.Build(module, allModules));
 
     private static bool IsCandidate(SyntaxView node) => node is

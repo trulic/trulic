@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
@@ -523,7 +522,7 @@ internal sealed partial class CoreLowerer
     private readonly Dictionary<string, VariantDomainIndex> _domains = new(StringComparer.Ordinal);
 
     /// <summary>The unions and errors visible in <paramref name="module"/>, which its rejection channels resolve in.</summary>
-    private VariantDomainIndex DomainsOf(ModuleDecl module)
+    private VariantDomainIndex DomainsOf(ParsedModule module)
     {
         if (module.Name == _analysis.Module.Name)
             return _analysis.RejectionDomains;
@@ -533,7 +532,7 @@ internal sealed partial class CoreLowerer
     }
 
     /// <summary>The functions of <paramref name="module"/> that emit events.</summary>
-    private IReadOnlyDictionary<string, string> EmitsOf(ModuleDecl module)
+    private IReadOnlyDictionary<string, string> EmitsOf(ParsedModule module)
     {
         if (!_emits.TryGetValue(module.Name, out var emits))
             _emits[module.Name] = emits = IntentInferrer.InferEmits(module, _analysis.BuiltOver.Count > 0 ? _analysis.BuiltOver : [module]);

@@ -1,6 +1,5 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 
@@ -92,7 +91,7 @@ public class ConstructFieldSlotTests
 
     /// <summary>The type <paramref name="spelled"/> as the return type of <c>Make</c> in <paramref name="module"/>
     /// writes it.</summary>
-    private static TypeReferenceSyntax Written(string spelled, ModuleDecl module)
+    private static TypeReferenceSyntax Written(string spelled, ParsedModule module)
     {
         var make = module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "Make");
         Assert.Equal(spelled, make.ReturnType!.Format());

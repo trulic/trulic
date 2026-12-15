@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;

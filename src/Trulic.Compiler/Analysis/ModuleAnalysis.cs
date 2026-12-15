@@ -9,7 +9,6 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -85,15 +84,15 @@ internal sealed class ModuleAnalysis
     private static readonly Dictionary<string, string> EmptyScope = new();
     private static readonly Dictionary<string, WrittenType> EmptyTypes = new();
 
-    private static IReadOnlyList<DeclarationSyntax> DeclarationsOf(ModuleDecl module) =>
+    private static IReadOnlyList<DeclarationSyntax> DeclarationsOf(ParsedModule module) =>
         VariantDomains.TryModuleSyntax(module)?.Declarations ?? [];
 
-    private static IReadOnlyList<ImportSyntax> ImportsOf(ModuleDecl module) =>
+    private static IReadOnlyList<ImportSyntax> ImportsOf(ParsedModule module) =>
         VariantDomains.TryModuleSyntax(module)?.Imports ?? [];
 
-    private readonly ModuleDecl _module;
+    private readonly ParsedModule _module;
 
-    internal ModuleDecl Module => _module;
+    internal ParsedModule Module => _module;
 
     private BoundFacts? _typed;
 
@@ -149,7 +148,7 @@ internal sealed class ModuleAnalysis
         }
     }
 
-    internal IReadOnlyList<ModuleDecl> BuiltOver { get; private init; } = [];
+    internal IReadOnlyList<ParsedModule> BuiltOver { get; private init; } = [];
 
     internal TransitionFold TransitionFold { get; private init; } = TransitionFold.Empty;
 
@@ -291,7 +290,7 @@ internal sealed class ModuleAnalysis
         }
     }
 
-    internal IEnumerable<ModuleDecl> VisibleModules => _moduleLookup.Values;
+    internal IEnumerable<ParsedModule> VisibleModules => _moduleLookup.Values;
 
     private readonly ConditionalWeakTable<SyntaxNode, ClauseFreeRejectReading> _clauseFreeRejects = new();
 
@@ -322,17 +321,17 @@ internal sealed class ModuleAnalysis
         return Interlocked.CompareExchange(ref _rejectionDomains, built, null) ?? built;
     }
 
-    internal IReadOnlyDictionary<string, ModuleDecl> ModuleLookup => _moduleLookup;
+    internal IReadOnlyDictionary<string, ParsedModule> ModuleLookup => _moduleLookup;
 
-    internal ModuleDecl? ModuleNamed(string name) =>
+    internal ParsedModule? ModuleNamed(string name) =>
         _moduleLookup.TryGetValue(name, out var module) ? module : null;
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, VariantDomainIndex> _domainsByModule =
         new(StringComparer.Ordinal);
 
     internal ModuleAnalysis WithSingleFunction(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl> allModules,
+        ParsedModule module,
+        IReadOnlyList<ParsedModule> allModules,
         FunctionDeclarationSyntax? replacedFunction = null,
         bool paramsPermuted = false,
         BoundFacts? prebuiltTyped = null)
@@ -347,7 +346,7 @@ internal sealed class ModuleAnalysis
                 functions[fnName] = fn;
         }
 
-        var byName = new Dictionary<string, ModuleDecl>(_moduleLookup.Count, StringComparer.Ordinal);
+        var byName = new Dictionary<string, ParsedModule>(_moduleLookup.Count, StringComparer.Ordinal);
         foreach (var kv in _moduleLookup)
             byName[kv.Key] = kv.Value;
         byName[module.Name] = module;
@@ -380,7 +379,7 @@ internal sealed class ModuleAnalysis
         var typeParameters = _typeParameters;
         if (!ReferenceEquals(module.SyntaxTree, _module.SyntaxTree))
         {
-            var mergedScopes = new Dictionary<SyntaxNode, ModuleDecl>(
+            var mergedScopes = new Dictionary<SyntaxNode, ParsedModule>(
                 _typeScopes.Count, RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
             foreach (var kv in _typeScopes)
                 mergedScopes[kv.Key] = kv.Value;
@@ -405,7 +404,7 @@ internal sealed class ModuleAnalysis
             _hiddenCallSpellings = _hiddenCallSpellings,
             _declaredCallParameters = declaredCallParameters,
             _declaredCallReturnTypes = _declaredCallReturnTypes,
-            BuiltOver = allModules is ModuleDecl[] arr ? arr : allModules.ToArray(),
+            BuiltOver = allModules is ParsedModule[] arr ? arr : allModules.ToArray(),
             TransitionFold = TransitionFold,
             WithCallReturnTypes = WithCallReturnTypes,
             _receiverCallees = _receiverCallees,
@@ -530,7 +529,7 @@ internal sealed class ModuleAnalysis
     internal BoundType? BindTypeIn(string name, string? moduleName, SourceLocation? location = null) =>
         BindTypeIn(TypeName.Simple(name), moduleName, location);
 
-    private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
+    private readonly IReadOnlyDictionary<string, ParsedModule> _moduleLookup;
     private ImportBindings? _importBindings;
     private HashSet<string>? _bareVariantCandidateNames;
 
@@ -545,7 +544,7 @@ internal sealed class ModuleAnalysis
         ?? _bareVariantCandidateNames!;
 
     internal RejectionScope RejectionScope => new(RejectionDomains, ImportBindings);
-    private readonly IReadOnlyDictionary<SyntaxNode, ModuleDecl> _typeScopes;
+    private readonly IReadOnlyDictionary<SyntaxNode, ParsedModule> _typeScopes;
     private readonly IReadOnlyDictionary<SyntaxNode, BoundTypeIdentity.TypeParameter> _typeParameters;
     private readonly ConcurrentDictionary<SyntaxNode, BoundType> _boundTypes =
         new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
@@ -584,12 +583,12 @@ internal sealed class ModuleAnalysis
     private readonly IReadOnlyCollection<string> _reboundBuiltInNames;
 
     private readonly IReadOnlyCollection<string> _declarationClaimedBuiltInNames;
-    private readonly IReadOnlyDictionary<string, (TypeAliasDeclarationSyntax Alias, ModuleDecl Owner)> _aliasCalls;
+    private readonly IReadOnlyDictionary<string, (TypeAliasDeclarationSyntax Alias, ParsedModule Owner)> _aliasCalls;
 
     private ModuleAnalysis(
-        ModuleDecl module,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
-        IReadOnlyDictionary<SyntaxNode, ModuleDecl> typeScopes,
+        ParsedModule module,
+        IReadOnlyDictionary<string, ParsedModule> moduleLookup,
+        IReadOnlyDictionary<SyntaxNode, ParsedModule> typeScopes,
         IReadOnlyDictionary<SyntaxNode, BoundTypeIdentity.TypeParameter> typeParameters,
         IReadOnlyDictionary<string, FunctionDeclarationSyntax> functions,
         IReadOnlyDictionary<string, TypeAliasDeclarationSyntax> aliases,
@@ -613,7 +612,7 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<string, IReadOnlyList<string>> emittedCalleeCapabilities,
         IReadOnlyCollection<string> reboundBuiltInNames,
         IReadOnlyCollection<string> declarationClaimedBuiltInNames,
-        IReadOnlyDictionary<string, (TypeAliasDeclarationSyntax Alias, ModuleDecl Owner)> aliasCalls,
+        IReadOnlyDictionary<string, (TypeAliasDeclarationSyntax Alias, ParsedModule Owner)> aliasCalls,
         System.Collections.Concurrent.ConcurrentDictionary<string, VariantDomainIndex>? domainsByModule = null)
     {
         if (domainsByModule is not null) _domainsByModule = domainsByModule;
@@ -646,14 +645,14 @@ internal sealed class ModuleAnalysis
         _aliasCalls = aliasCalls;
     }
 
-    public static ModuleAnalysis Build(ModuleDecl module) => Build(module, new[] { module });
+    public static ModuleAnalysis Build(ParsedModule module) => Build(module, new[] { module });
 
-    private static List<ModuleDecl> ImportClosure(
-        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    private static List<ParsedModule> ImportClosure(
+        ParsedModule module, Dictionary<string, ParsedModule> byName)
     {
-        var visible = new List<ModuleDecl>();
+        var visible = new List<ParsedModule>();
         var seen = new HashSet<string>(StringComparer.Ordinal) { module.Name };
-        var queue = new Queue<ModuleDecl>();
+        var queue = new Queue<ParsedModule>();
         queue.Enqueue(module);
         while (queue.Count > 0)
         {
@@ -667,7 +666,7 @@ internal sealed class ModuleAnalysis
     }
 
     private static IEnumerable<DeclarationSyntax> VisibleUnions(
-        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> byName)
+        ParsedModule module, IReadOnlyDictionary<string, ParsedModule> byName)
     {
         foreach (var u in DeclarationsOf(module).Where(IsUnionOrEnum))
             yield return u;
@@ -688,7 +687,7 @@ internal sealed class ModuleAnalysis
         declaration is UnionDeclarationSyntax or EnumDeclarationSyntax;
 
     private static IEnumerable<(string DeclaringModule, ErrorDeclarationSyntax Error)> VisibleErrors(
-        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+        ParsedModule module, Dictionary<string, ParsedModule> byName)
     {
         foreach (var e in DeclarationsOf(module).OfType<ErrorDeclarationSyntax>())
             yield return (module.Name, e);
@@ -706,7 +705,7 @@ internal sealed class ModuleAnalysis
     }
 
     private static IEnumerable<VariantDomain> VisibleVariantOwners(
-        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+        ParsedModule module, Dictionary<string, ParsedModule> byName)
     {
         var scope = VariantDomains.InjectionScope.Build(byName.Values.ToList());
         foreach (var u in VisibleUnions(module, byName))
@@ -724,7 +723,7 @@ internal sealed class ModuleAnalysis
 
     private static IEnumerable<(string Name, IReadOnlyList<FieldDeclarationSyntax> Fields, EntityDeclarationSyntax? Entity,
         IReadOnlyList<ExampleBlockSyntax> Examples, SourceLocation Location)> VisibleAggregates(
-        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+        ParsedModule module, Dictionary<string, ParsedModule> byName)
     {
         foreach (var s in DeclarationsOf(module).OfType<ShapeDeclarationSyntax>())
             if (s.Name is { } name)
@@ -748,7 +747,7 @@ internal sealed class ModuleAnalysis
         }
     }
 
-    private static IEnumerable<TraitDeclarationSyntax> VisibleTraits(ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    private static IEnumerable<TraitDeclarationSyntax> VisibleTraits(ParsedModule module, Dictionary<string, ParsedModule> byName)
     {
         foreach (var t in DeclarationsOf(module).OfType<TraitDeclarationSyntax>())
             yield return t;
@@ -765,21 +764,21 @@ internal sealed class ModuleAnalysis
         }
     }
 
-    public static ModuleAnalysis Build(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) =>
+    public static ModuleAnalysis Build(ParsedModule module, IReadOnlyList<ParsedModule> allModules) =>
         Build(module, allModules, withCallReturnTypes: true, transitionFold: null, computeFold: true);
 
-    internal static ModuleAnalysis Build(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, TransitionFold transitionFold) =>
+    internal static ModuleAnalysis Build(ParsedModule module, IReadOnlyList<ParsedModule> allModules, TransitionFold transitionFold) =>
         Build(module, allModules, withCallReturnTypes: true, transitionFold: transitionFold, computeFold: false);
 
-    internal static ModuleAnalysis BuildWithoutFold(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) =>
+    internal static ModuleAnalysis BuildWithoutFold(ParsedModule module, IReadOnlyList<ParsedModule> allModules) =>
         Build(module, allModules, withCallReturnTypes: true, transitionFold: TransitionFold.WithoutFold, computeFold: false);
 
     public static ModuleAnalysis BuildWithoutCallReturnTypes(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) =>
+        ParsedModule module, IReadOnlyList<ParsedModule> allModules) =>
         Build(module, allModules, withCallReturnTypes: false, transitionFold: null, computeFold: true);
 
     private static ModuleAnalysis Build(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, bool withCallReturnTypes,
+        ParsedModule module, IReadOnlyList<ParsedModule> allModules, bool withCallReturnTypes,
         TransitionFold? transitionFold, bool computeFold)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
@@ -801,7 +800,7 @@ internal sealed class ModuleAnalysis
         var exampleTypes = new Dictionary<string, ExampleType>(StringComparer.Ordinal);
         var fieldAliasBase = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        var byName = new Dictionary<string, ParsedModule>(StringComparer.Ordinal);
         foreach (var m in allModules)
         {
             if (!byName.ContainsKey(m.Name))
@@ -1153,14 +1152,14 @@ internal sealed class ModuleAnalysis
             Relocate(result, location));
     }
 
-    private static Dictionary<string, (TypeAliasDeclarationSyntax Alias, ModuleDecl Owner)> BuildAliasCalls(
-        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    private static Dictionary<string, (TypeAliasDeclarationSyntax Alias, ParsedModule Owner)> BuildAliasCalls(
+        ParsedModule module, Dictionary<string, ParsedModule> byName)
     {
-        var calls = new Dictionary<string, (TypeAliasDeclarationSyntax, ModuleDecl)>(StringComparer.Ordinal);
+        var calls = new Dictionary<string, (TypeAliasDeclarationSyntax, ParsedModule)>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
         var local = new HashSet<string>(StringComparer.Ordinal);
 
-        void Offer(string key, TypeAliasDeclarationSyntax alias, ModuleDecl owner, bool isLocal)
+        void Offer(string key, TypeAliasDeclarationSyntax alias, ParsedModule owner, bool isLocal)
         {
             if (poisoned.Contains(key)) return;
             if (!calls.TryGetValue(key, out var prior))
@@ -1298,7 +1297,7 @@ internal sealed class ModuleAnalysis
                     Dictionary<string, IReadOnlyList<string>> Capabilities,
                     HashSet<string> Spellings,
                     HashSet<string> HiddenSpellings)
-        BuildCallSignatures(ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+        BuildCallSignatures(ParsedModule module, Dictionary<string, ParsedModule> byName)
     {
         var spellings = new HashSet<string>(StringComparer.Ordinal);
         var hidden = new HashSet<string>(StringComparer.Ordinal);
@@ -1318,7 +1317,7 @@ internal sealed class ModuleAnalysis
             return list;
         }
 
-        IReadOnlyList<CallParameter?> PreservedSlots(FunctionDeclarationSyntax fn, ModuleDecl declaringModule, IReadOnlyList<CallParameter?> declared)
+        IReadOnlyList<CallParameter?> PreservedSlots(FunctionDeclarationSyntax fn, ParsedModule declaringModule, IReadOnlyList<CallParameter?> declared)
         {
             if (ReferenceEquals(declaringModule, module)) return declared;
             var kept = new List<CallParameter?>(declared.Count);
@@ -1330,7 +1329,7 @@ internal sealed class ModuleAnalysis
             return kept;
         }
 
-        void Offer(string key, FunctionDeclarationSyntax fn, ModuleDecl declaringModule)
+        void Offer(string key, FunctionDeclarationSyntax fn, ParsedModule declaringModule)
         {
             spellings.Add(key);
             var declared = DeclaredOf(fn);
@@ -1431,7 +1430,7 @@ internal sealed class ModuleAnalysis
     }
 
     private static (HashSet<string> Spellings, HashSet<(string Module, string Name)> Functions) BuildEmittingCalls(
-        ModuleDecl module, Dictionary<string, ModuleDecl> byName, IReadOnlyList<ModuleDecl> allModules)
+        ParsedModule module, Dictionary<string, ParsedModule> byName, IReadOnlyList<ParsedModule> allModules)
     {
         var emitting = new HashSet<string>(StringComparer.Ordinal);
         var functions = new HashSet<(string Module, string Name)>();
@@ -1473,13 +1472,13 @@ internal sealed class ModuleAnalysis
     }
 
     private static (Dictionary<string, WrittenType> Kept, Dictionary<string, WrittenType> Declared) BuildCallReturnTypes(
-        ModuleDecl module, Dictionary<string, ModuleDecl> byName, IReadOnlyList<ModuleDecl> allModules)
+        ParsedModule module, Dictionary<string, ParsedModule> byName, IReadOnlyList<ParsedModule> allModules)
     {
         var returns = new Dictionary<string, WrittenType>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
         var drifted = new HashSet<string>(StringComparer.Ordinal);
 
-        bool IdentityPreserved(TypeReferenceSyntax type, ModuleDecl declaringModule)
+        bool IdentityPreserved(TypeReferenceSyntax type, ParsedModule declaringModule)
         {
             if (!ReferenceEquals(declaringModule, module))
             {
@@ -1489,7 +1488,7 @@ internal sealed class ModuleAnalysis
             return type.TypeArgs.All(argument => IdentityPreserved(argument, declaringModule));
         }
 
-        void Offer(string key, FunctionDeclarationSyntax fn, ModuleDecl declaringModule)
+        void Offer(string key, FunctionDeclarationSyntax fn, ParsedModule declaringModule)
         {
             if (fn.ReturnType is not { } returnType)
                 return;
@@ -1761,7 +1760,7 @@ internal sealed class ModuleAnalysis
             ? VisibleTypeHead(syntax)
             : VisibleTypeHead(type.Head, type.Location, _module);
 
-    private BoundType? VisibleTypeHead(string name, SourceLocation location, ModuleDecl scope)
+    private BoundType? VisibleTypeHead(string name, SourceLocation location, ParsedModule scope)
     {
         var resolved = name.IndexOf('.') >= 0
             ? ImportQualifiedType(name, location)
@@ -1797,7 +1796,7 @@ internal sealed class ModuleAnalysis
     internal BoundType? BindType(ExampleType type) =>
         type.Written is { } written ? BindType(written) : BindType(type.Name, type.Location, _module);
 
-    private BoundType? BindType(ExampleType type, ModuleDecl scope) =>
+    private BoundType? BindType(ExampleType type, ParsedModule scope) =>
         type.Written is { } written ? BindType(written, scope) : BindType(type.Name, type.Location, scope);
 
     public BoundType? ConstructType(TypeReferenceSyntax written)
@@ -2021,7 +2020,7 @@ internal sealed class ModuleAnalysis
     internal List<string> ShapesDeclaring(IReadOnlyCollection<string> fields)
     {
         var found = new List<string>();
-        void Add(ModuleDecl owner, string? qualifier, IReadOnlyList<string> listed)
+        void Add(ParsedModule owner, string? qualifier, IReadOnlyList<string> listed)
         {
             foreach (var declaration in DeclarationsOf(owner))
             {
@@ -2121,15 +2120,15 @@ internal sealed class ModuleAnalysis
         }
     }
 
-    private Dictionary<SyntaxNode, ModuleDecl>? _foreignCheckNodes;
+    private Dictionary<SyntaxNode, ParsedModule>? _foreignCheckNodes;
 
-    internal ModuleDecl? ForeignCheckOwner(SyntaxNode node)
+    internal ParsedModule? ForeignCheckOwner(SyntaxNode node)
     {
         var map = Volatile.Read(ref _foreignCheckNodes);
         if (map is null)
         {
-            var nodes = new Dictionary<SyntaxNode, ModuleDecl>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
-            void Collect(SyntaxNode at, ModuleDecl owner)
+            var nodes = new Dictionary<SyntaxNode, ParsedModule>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+            void Collect(SyntaxNode at, ParsedModule owner)
             {
                 if (nodes.ContainsKey(at))
                     return;
@@ -2158,10 +2157,10 @@ internal sealed class ModuleAnalysis
         return map.TryGetValue(node, out var found) ? found : null;
     }
 
-    internal ModuleDecl? ForeignCheckOwner(SyntaxView node) => ForeignCheckOwner(node.Node);
+    internal ParsedModule? ForeignCheckOwner(SyntaxView node) => ForeignCheckOwner(node.Node);
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<ModuleDecl, ModuleAnalysis> _foreignAnalyses =
-        new(RejectionSites.ReferenceComparer<ModuleDecl>.Instance);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ParsedModule, ModuleAnalysis> _foreignAnalyses =
+        new(RejectionSites.ReferenceComparer<ParsedModule>.Instance);
 
     internal ModuleAnalysis AnalysisOwning(SyntaxNode node) =>
         ForeignCheckOwner(node) is { } owner
@@ -2170,15 +2169,15 @@ internal sealed class ModuleAnalysis
 
     internal ModuleAnalysis AnalysisOwning(SyntaxView node) => AnalysisOwning(node.Node);
 
-    internal ModuleAnalysis InModule(ModuleDecl module) =>
+    internal ModuleAnalysis InModule(ParsedModule module) =>
         ReferenceEquals(module, Module)
             ? this
             : _foreignAnalyses.GetOrAdd(module, owner => Build(owner, BuiltOver));
 
-    internal bool NamesAliasIn(SyntaxNode target, BoundType alias, ModuleDecl scope) =>
+    internal bool NamesAliasIn(SyntaxNode target, BoundType alias, ParsedModule scope) =>
         SyntaxView.Of(target) is { } view && NamesAliasIn(view, alias, scope);
 
-    internal bool NamesAliasIn(SyntaxView target, BoundType alias, ModuleDecl scope)
+    internal bool NamesAliasIn(SyntaxView target, BoundType alias, ParsedModule scope)
     {
         var spelled = target switch
         {
@@ -2321,7 +2320,7 @@ internal sealed class ModuleAnalysis
             substitutions), resolved.Base);
     }
 
-    public ModuleDecl? DeclaringModuleOf(BoundType type) => type.Identity switch
+    public ParsedModule? DeclaringModuleOf(BoundType type) => type.Identity switch
     {
         BoundTypeIdentity.Declared declared when _moduleLookup.TryGetValue(
             declared.ModuleName, out var module) => module,
@@ -2859,7 +2858,7 @@ internal sealed class ModuleAnalysis
             || (bound is not null && DeclarationOf(bound)?.Declaration is TypeAliasDeclarationSyntax
                 && FieldAliasBasesDisagree(_module, type.Head, accessibleOnly: true)));
 
-    private bool FieldAliasBasesDisagree(ModuleDecl scope, string name, bool accessibleOnly) =>
+    private bool FieldAliasBasesDisagree(ParsedModule scope, string name, bool accessibleOnly) =>
         VariantDomains.ResolveTypeOwnership(scope, name, _moduleLookup).IsContested
         && ImportsOf(scope).Where(i => i.TypeList.Count == 0 || i.TypeList.Contains(name))
             .Where(i => i.ModulePath is { } p && _moduleLookup.ContainsKey(p))
@@ -3020,7 +3019,7 @@ internal sealed class ModuleAnalysis
               + $"and `{declared.Name}` here names `{here.Name}`'s"
             : null;
 
-    private static DeclarationSyntax? NamedRecord(ModuleDecl module, string name) =>
+    private static DeclarationSyntax? NamedRecord(ParsedModule module, string name) =>
         DeclarationsOf(module).FirstOrDefault(d =>
             d is RecordDeclarationSyntax record && string.Equals(record.Name, name, StringComparison.Ordinal));
 
@@ -3145,7 +3144,7 @@ internal sealed class ModuleAnalysis
     public string BaseTypeName(WrittenType type, int maxDepth = 32) =>
         type.Syntax is { } syntax ? BaseTypeName(syntax, maxDepth) : BaseTypeName(type.Head, _module, maxDepth);
 
-    private string BaseTypeName(string head, ModuleDecl scope, int maxDepth = 32)
+    private string BaseTypeName(string head, ParsedModule scope, int maxDepth = 32)
     {
         var current = head;
         for (var i = 0; i < maxDepth; i++)
@@ -3181,14 +3180,14 @@ internal sealed class ModuleAnalysis
         _ => throw new InvalidOperationException(),
     };
 
-    private ModuleDecl ScopeOf(TypeReferenceSyntax type) =>
+    private ParsedModule ScopeOf(TypeReferenceSyntax type) =>
         _typeScopes.TryGetValue(type.Node, out var scope) ? scope : _module;
 
-    private ModuleDecl ScopeOf(WrittenType type) =>
+    private ParsedModule ScopeOf(WrittenType type) =>
         type.Syntax is { } syntax ? ScopeOf(syntax) : _module;
 
     private (BoundTypeIdentity Identity, VariantDomains.TypeOwnership Ownership)? ResolveTypeHead(
-        string head, ModuleDecl scope, ModuleDecl? qualifiedFrom)
+        string head, ParsedModule scope, ParsedModule? qualifiedFrom)
     {
         var ownership = VariantDomains.ResolveTypeOwnership(scope, head, _moduleLookup, qualifiedFrom);
         var declaring = ownership.Declaring;
@@ -3229,7 +3228,7 @@ internal sealed class ModuleAnalysis
         return arguments;
     }
 
-    private BoundType? BindType(TypeReferenceSyntax type, ModuleDecl scope, ModuleDecl? qualifiedFrom = null)
+    private BoundType? BindType(TypeReferenceSyntax type, ParsedModule scope, ParsedModule? qualifiedFrom = null)
     {
         if (_boundTypes.TryGetValue(type.Node, out var existing)) return existing;
         if (_typeParameters.TryGetValue(type.Node, out var typeParameter))
@@ -3242,7 +3241,7 @@ internal sealed class ModuleAnalysis
         return Remember(type, BoundTypeOrigins.Record(BoundType.Of(type, head.Identity, arguments), head.Ownership));
     }
 
-    private BoundType? BindType(WrittenType type, ModuleDecl scope, ModuleDecl? qualifiedFrom = null)
+    private BoundType? BindType(WrittenType type, ParsedModule scope, ParsedModule? qualifiedFrom = null)
     {
         if (type.Syntax is { } syntax)
         {
@@ -3253,7 +3252,7 @@ internal sealed class ModuleAnalysis
     }
 
     private BoundType? BindType(
-        string name, IReadOnlyList<TypeReferenceSyntax> typeArgs, SourceLocation location, ModuleDecl scope, ModuleDecl? qualifiedFrom = null)
+        string name, IReadOnlyList<TypeReferenceSyntax> typeArgs, SourceLocation location, ParsedModule scope, ParsedModule? qualifiedFrom = null)
     {
         if (ResolveTypeHead(name, scope, qualifiedFrom) is not { } head)
             return null;
@@ -3264,7 +3263,7 @@ internal sealed class ModuleAnalysis
     }
 
     private BoundType? BindType(
-        string name, IReadOnlyList<WrittenType> typeArgs, SourceLocation location, ModuleDecl scope, ModuleDecl? qualifiedFrom = null)
+        string name, IReadOnlyList<WrittenType> typeArgs, SourceLocation location, ParsedModule scope, ParsedModule? qualifiedFrom = null)
     {
         if (ResolveTypeHead(name, scope, qualifiedFrom) is not { } head)
             return null;
@@ -3274,7 +3273,7 @@ internal sealed class ModuleAnalysis
         return BoundTypeOrigins.Record(BoundType.Named(spelled, head.Identity, arguments, location), head.Ownership);
     }
 
-    private BoundType? BindType(TypeName name, SourceLocation location, ModuleDecl scope, ModuleDecl? qualifiedFrom = null)
+    private BoundType? BindType(TypeName name, SourceLocation location, ParsedModule scope, ParsedModule? qualifiedFrom = null)
     {
         if (ResolveTypeHead(name.Head, scope, qualifiedFrom) is not { } head)
             return null;
@@ -3345,10 +3344,10 @@ internal sealed class ModuleAnalysis
 
     private static void AddTypeRefScope(
         TypeReferenceSyntax type,
-        ModuleDecl scope,
+        ParsedModule scope,
         string declarationName,
         IReadOnlyCollection<string>? parameters,
-        Dictionary<SyntaxNode, ModuleDecl> scopes,
+        Dictionary<SyntaxNode, ParsedModule> scopes,
         Dictionary<SyntaxNode, BoundTypeIdentity.TypeParameter> parameterIdentities)
     {
         scopes[type.Node] = scope;
@@ -3362,9 +3361,9 @@ internal sealed class ModuleAnalysis
     }
 
     private static void AddModuleTypeScopes(
-        ModuleDecl scope,
+        ParsedModule scope,
         TransitionFold fold,
-        Dictionary<SyntaxNode, ModuleDecl> scopes,
+        Dictionary<SyntaxNode, ParsedModule> scopes,
         Dictionary<SyntaxNode, BoundTypeIdentity.TypeParameter> parameterIdentities)
     {
         void AddFields(
@@ -3443,12 +3442,12 @@ internal sealed class ModuleAnalysis
             }
     }
 
-    private static Dictionary<SyntaxNode, ModuleDecl> BuildTypeScopes(
-        IReadOnlyList<ModuleDecl> modules,
+    private static Dictionary<SyntaxNode, ParsedModule> BuildTypeScopes(
+        IReadOnlyList<ParsedModule> modules,
         TransitionFold fold,
         out Dictionary<SyntaxNode, BoundTypeIdentity.TypeParameter> typeParameters)
     {
-        var scopes = new Dictionary<SyntaxNode, ModuleDecl>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+        var scopes = new Dictionary<SyntaxNode, ParsedModule>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
         var parameterIdentities =
             new Dictionary<SyntaxNode, BoundTypeIdentity.TypeParameter>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
         foreach (var scope in modules)

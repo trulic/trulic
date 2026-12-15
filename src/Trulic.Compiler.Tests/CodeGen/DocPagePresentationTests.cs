@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
@@ -130,7 +129,7 @@ public class DocPagePresentationTests
         ["Probe.Page.Tally.handles:Event"] = Owner(1, [], [Variant("Probe.Page.Tally", DocMutationVerdict.Indistinguishable, 1)]),
     };
 
-    private static ModuleDecl Parse(string source)
+    private static ParsedModule Parse(string source)
     {
         var module = TrulicParser.Parse(source);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -576,11 +575,11 @@ public class DocPagePresentationTests
     /// <summary>The pages of <see cref="Links"/> and <see cref="Other"/>
     /// whose matrix names rows and claims of both modules, and references
     /// the model cannot place.</summary>
-    private static (DocSystem System, ModuleDecl[] Modules) LinkSystem(string lineBreak = "")
+    private static (DocSystem System, ParsedModule[] Modules) LinkSystem(string lineBreak = "")
     {
         var source = Links.Replace("\"paying\"", "\"pay" + lineBreak + "ing\"", StringComparison.Ordinal)
             .Replace("doubling is even", "doubling is" + (lineBreak.Length == 0 ? " " : lineBreak) + "even", StringComparison.Ordinal);
-        ModuleDecl[] modules = [TrulicParser.Parse(source), TrulicParser.Parse(Other)];
+        ParsedModule[] modules = [TrulicParser.Parse(source), TrulicParser.Parse(Other)];
         Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var claimEntry = VerifyEntryNaming.ClaimEntryName(Trulic.Runtime.Internal.Verification.ClaimKind.Forall, "Rate",
             modules[0].Declarations.OfType<FunctionDeclarationSyntax>().Single().ForallBlocks.Single().Name!);
@@ -777,7 +776,7 @@ public class DocPagePresentationTests
     [Fact]
     public void TheIndex_GivesTheNumericModelOnce_AndAModuleWithoutRationaleItsNameAlone()
     {
-        ModuleDecl[] modules =
+        ParsedModule[] modules =
         [
             Parse("module Probe.Index.Bare"),
             Parse("module Probe.Index.Told\n\nrationale {\n  Why it is here. More.\n}"),

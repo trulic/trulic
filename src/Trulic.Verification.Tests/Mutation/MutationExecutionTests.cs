@@ -6,7 +6,6 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Testing;
@@ -124,7 +123,7 @@ public sealed class MutationExecutionTests : IDisposable
         private readonly ExecutionStageAdapter _inner = new();
 
         public ExecutionStage.RunFragment Run(
-            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<ParsedModule> modules,
             IReadOnlyList<string> modulePaths,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
@@ -147,7 +146,7 @@ public sealed class MutationExecutionTests : IDisposable
         public int Executions => Volatile.Read(ref _runs);
 
         public ExecutionStage.RunFragment Run(
-            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<ParsedModule> modules,
             IReadOnlyList<string> modulePaths,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
@@ -169,7 +168,7 @@ public sealed class MutationExecutionTests : IDisposable
         public System.Collections.Concurrent.ConcurrentBag<VerificationResult> Rows { get; } = new();
 
         public ExecutionStage.RunFragment Run(
-            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<ParsedModule> modules,
             IReadOnlyList<string> modulePaths,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
@@ -189,7 +188,7 @@ public sealed class MutationExecutionTests : IDisposable
         private readonly ExecutionStageAdapter _inner = new();
 
         public ExecutionStage.RunFragment Run(
-            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<ParsedModule> modules,
             IReadOnlyList<string> modulePaths,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
@@ -428,10 +427,10 @@ public sealed class MutationExecutionTests : IDisposable
     [Fact]
     public void AScopeOf_TakesTheImportersOfTheModule_AndEverythingTheyImport()
     {
-        static ModuleDecl M(string name, params string[] imports) =>
+        static ParsedModule M(string name, params string[] imports) =>
             TrulicParser.Parse($"module {name}\n{string.Concat(imports.Select(i => $"import {i}\n"))}");
         // A <- B <- C -> F, A <- D, E alone.
-        List<ModuleDecl> modules = [M("A"), M("B", "A"), M("C", "B", "F"), M("D", "A"), M("E"), M("F")];
+        List<ParsedModule> modules = [M("A"), M("B", "A"), M("C", "B", "F"), M("D", "A"), M("E"), M("F")];
 
         Assert.Equal([0, 1, 2, 5], MutationScope.IndicesOf(modules, 1));
         Assert.Equal([0, 1, 2, 3, 5], MutationScope.IndicesOf(modules, 0));
@@ -445,7 +444,7 @@ public sealed class MutationExecutionTests : IDisposable
         // App imports Lib. Ext imports Lib too, and its Result<Integer, Oops> gives
         // Lib's Oops its Unexpected case, so analysis of App needs Ext although App
         // does not import it. Other declares its own Oops, which no extern reaches.
-        List<ModuleDecl> modules =
+        List<ParsedModule> modules =
         [
             Parse("""
                 module Probe.CoupledApp
@@ -484,7 +483,7 @@ public sealed class MutationExecutionTests : IDisposable
     public void AScopeWithHostCode_RunsOverTheWholeSystem()
     {
         // Host C# can name any emitted module, so the run set cannot follow imports alone.
-        List<ModuleDecl> modules =
+        List<ParsedModule> modules =
         [
             Parse("""
                 extern module Probe.HostWide impl "HostWide.impl.cs"
@@ -567,7 +566,7 @@ public sealed class MutationExecutionTests : IDisposable
                 private static partial long Get__Impl(long n) => ScopeLibFunctions.Limit(n);
             }
             """);
-        List<ModuleDecl> modules =
+        List<ParsedModule> modules =
         [
             Parse("module Probe.ScopeLib"),
             Parse("""
@@ -610,7 +609,7 @@ public sealed class MutationExecutionTests : IDisposable
         Assert.True(scope.Holds(""));
     }
 
-    private static ModuleDecl Parse(string source)
+    private static ParsedModule Parse(string source)
     {
         var (module, diagnostics) = Trulic.Compiler.Syntax.TrulicParser.TryParse(source);
         Assert.True(module is not null, string.Join("\n", diagnostics.Select(d => d.Message)));
@@ -714,7 +713,7 @@ public sealed class MutationExecutionTests : IDisposable
         public int Runs => Volatile.Read(ref _runs);
 
         public ExecutionStage.RunFragment Run(
-            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<ParsedModule> modules,
             IReadOnlyList<string> modulePaths,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,

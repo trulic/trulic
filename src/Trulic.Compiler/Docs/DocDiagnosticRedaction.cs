@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -14,7 +13,7 @@ public sealed class DocDiagnosticRedaction
 
     private sealed record ProtectedDecl(string Name, SourceLocation Start, SourceLocation? End);
 
-    public DocDiagnosticRedaction(IReadOnlyList<ModuleDecl> modules)
+    public DocDiagnosticRedaction(IReadOnlyList<ParsedModule> modules)
     {
         if (modules is null || modules.Count == 0)
             return;

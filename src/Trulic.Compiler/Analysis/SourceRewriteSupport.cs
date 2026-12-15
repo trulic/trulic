@@ -2,15 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Syntax;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
 internal static class SourceRewriteSupport
 {
-    internal static List<ModuleDecl>? TryParseAll(IReadOnlyList<string> sources)
+    internal static List<ParsedModule>? TryParseAll(IReadOnlyList<string> sources)
     {
-        var modules = new List<ModuleDecl>(sources.Count);
+        var modules = new List<ParsedModule>(sources.Count);
         foreach (var source in sources)
         {
             var (module, _) = TrulicParser.TryParse(source);
@@ -21,7 +20,7 @@ internal static class SourceRewriteSupport
     }
 
     internal static (Dictionary<string, int> IndexOf, HashSet<string> Shared) BuildUniqueModuleIndex(
-        IReadOnlyList<ModuleDecl> modules)
+        IReadOnlyList<ParsedModule> modules)
     {
         var indexOf = new Dictionary<string, int>(StringComparer.Ordinal);
         var shared = new HashSet<string>(StringComparer.Ordinal);

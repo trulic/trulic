@@ -1,7 +1,6 @@
 using System.Runtime.Loader;
 using BenchmarkDotNet.Attributes;
 using Microsoft.CodeAnalysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
@@ -27,7 +26,7 @@ public partial class VerificationRuntimeBenchmarks
 
     // Phase-isolation state: the fifty-verify corpus parsed, emitted, and
     // loaded once so each phase benchmark measures only its own stage.
-    private IReadOnlyList<ModuleDecl> _fiftyModules = null!;
+    private IReadOnlyList<ParsedModule> _fiftyModules = null!;
     private List<(string HintName, string SourceText)> _fiftySources = null!;
     private MetadataReference[] _references = null!;
     private IReadOnlyList<VerifyEntry> _loadedEntries = null!;

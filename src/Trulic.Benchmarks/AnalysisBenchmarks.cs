@@ -1,6 +1,5 @@
 using BenchmarkDotNet.Attributes;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Benchmarks;
@@ -9,13 +8,13 @@ namespace Trulic.Benchmarks;
 [ShortRunJob]
 public class AnalysisBenchmarks
 {
-    private ModuleDecl _sharedModule = null!;
-    private ModuleDecl _smallModule = null!;
-    private ModuleDecl _mediumModule = null!;
-    private ModuleDecl _largeModule = null!;
-    private ModuleDecl[] _fiveModules = null!;
-    private ModuleDecl _withImportModule = null!;
-    private ModuleDecl _v03Module = null!;
+    private ParsedModule _sharedModule = null!;
+    private ParsedModule _smallModule = null!;
+    private ParsedModule _mediumModule = null!;
+    private ParsedModule _largeModule = null!;
+    private ParsedModule[] _fiveModules = null!;
+    private ParsedModule _withImportModule = null!;
+    private ParsedModule _v03Module = null!;
 
     [GlobalSetup]
     public void Setup()

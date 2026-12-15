@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -25,7 +24,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class EmitNamespaceCollisionAnalyzerTests
 {
-    private static ModuleDecl Parse(string source) => TrulicParser.Parse(source);
+    private static ParsedModule Parse(string source) => TrulicParser.Parse(source);
 
     private static TrulicProjectConfig ConfigWithPrefix(string prefix) => new(
         new Dictionary<string, string>(),

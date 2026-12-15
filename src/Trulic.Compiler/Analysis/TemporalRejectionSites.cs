@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
@@ -22,7 +21,7 @@ internal static class TemporalRejectionSites
         IReadOnlyDictionary<TemporalMembers.Site, string> ByLocation,
         IReadOnlyDictionary<CallExpressionSyntax, SiteDecision> Decisions);
 
-    public static Sites Collect(ModuleDecl module, ModuleAnalysis analysis)
+    public static Sites Collect(ParsedModule module, ModuleAnalysis analysis)
     {
         var byNode = new Dictionary<CallExpressionSyntax, TemporalMembers.Member>();
         var byLocation = new Dictionary<TemporalMembers.Site, string>();

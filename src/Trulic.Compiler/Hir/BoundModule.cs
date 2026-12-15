@@ -8,7 +8,6 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Hir;
 
@@ -18,7 +17,7 @@ internal sealed partial class BoundModule
 {
     private readonly Dictionary<SyntaxNode, BoundNode> _bySyntax;
     private readonly Dictionary<SyntaxNode, BoundExpr> _slotted;
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<ModuleDecl, BoundModule> _foreign =
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ParsedModule, BoundModule> _foreign =
         new(ModuleIdentity.Instance);
     private readonly IReadOnlyDictionary<SourceLocation, BoundExpr> _rootValues;
     private readonly Lazy<IReadOnlyList<RedundantLetAnnotation>> _redundantAnnotations;
@@ -27,7 +26,7 @@ internal sealed partial class BoundModule
     private readonly Lazy<IReadOnlyDictionary<SourceLocation, BareVariantValue>> _bareVariants;
 
     internal BoundModule(
-        ModuleDecl syntax,
+        ParsedModule syntax,
         ImmutableArray<BoundImport> imports,
         ImmutableArray<BoundDecl> declarations,
         Func<ImmutableArray<Diagnostic>> diagnostics,
@@ -52,7 +51,7 @@ internal sealed partial class BoundModule
         _bareVariants = new(() => BareVariants.Read(syntax, analysis));
     }
 
-    public ModuleDecl Syntax { get; }
+    public ParsedModule Syntax { get; }
 
     public SyntaxTree? SyntaxTree => Syntax.SyntaxTree;
 
@@ -303,7 +302,7 @@ internal sealed partial class BoundModule
 
     /// <summary>The typed IR of <paramref name="module"/>, one of the modules this one was analysed with, read as
     /// <paramref name="module"/> stands.</summary>
-    public BoundModule Declaring(ModuleDecl module) =>
+    public BoundModule Declaring(ParsedModule module) =>
         ReferenceEquals(module, Syntax)
             ? this
             : _foreign.GetOrAdd(module, declaring => HirBinder.BindOver(declaring, Analysis.InModule(declaring)));
@@ -478,13 +477,13 @@ internal sealed partial class BoundModule
     /// <summary>Every node of the module's declarations, outermost first.</summary>
     public IEnumerable<BoundNode> AllNodes() => Declarations.SelectMany(HirWalk.DescendantsAndSelf);
 
-    private sealed class ModuleIdentity : IEqualityComparer<ModuleDecl>
+    private sealed class ModuleIdentity : IEqualityComparer<ParsedModule>
     {
         public static readonly ModuleIdentity Instance = new();
 
-        public bool Equals(ModuleDecl? x, ModuleDecl? y) => ReferenceEquals(x, y);
+        public bool Equals(ParsedModule? x, ParsedModule? y) => ReferenceEquals(x, y);
 
-        public int GetHashCode(ModuleDecl obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+        public int GetHashCode(ParsedModule obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 }
 

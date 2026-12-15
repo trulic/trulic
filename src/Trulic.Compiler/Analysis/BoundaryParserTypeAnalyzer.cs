@@ -4,21 +4,21 @@ using System.Linq;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class BoundaryParserTypeAnalyzer
 {
-    public static IReadOnlyList<ModuleDiagnostic> Analyze(IReadOnlyList<ModuleDecl> modules) =>
+    public static IReadOnlyList<ModuleDiagnostic> Analyze(IReadOnlyList<ParsedModule> modules) =>
         Analyze(modules, ModuleAnalysis.Build);
 
     internal static IReadOnlyList<ModuleDiagnostic> Analyze(
-        IReadOnlyList<ModuleDecl> modules,
-        Func<ModuleDecl, IReadOnlyList<ModuleDecl>, ModuleAnalysis> buildAnalysis)
+        IReadOnlyList<ParsedModule> modules,
+        Func<ParsedModule, IReadOnlyList<ParsedModule>, ModuleAnalysis> buildAnalysis)
     {
         var syntaxes = new List<ModuleSyntax>(modules.Count);
-        var declBySyntax = new Dictionary<ModuleSyntax, ModuleDecl>();
+        var declBySyntax = new Dictionary<ModuleSyntax, ParsedModule>();
         foreach (var module in modules)
         {
             RequireModule(module);
@@ -80,7 +80,7 @@ public static class BoundaryParserTypeAnalyzer
         return diagnostics;
     }
 
-    private static void RequireModule(ModuleDecl module)
+    private static void RequireModule(ParsedModule module)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
     }

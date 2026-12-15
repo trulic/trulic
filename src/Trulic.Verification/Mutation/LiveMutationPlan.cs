@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Verification.Internal;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Mutation;
 
@@ -21,7 +21,7 @@ internal sealed record LiveMutationTarget(
 internal static class LiveMutationPlanner
 {
     public static IReadOnlyList<LiveMutationTarget> Plan(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         string? configDirectory,
         IReadOnlySet<string> dirtyTargets,
@@ -73,7 +73,7 @@ internal static class LiveMutationPlanner
     }
 
     public static HashSet<string> AffectedByHostChanges(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         string? configDirectory,
         IReadOnlySet<string> changedImplPaths,
@@ -114,7 +114,7 @@ internal static class LiveMutationPlanner
     }
 
     public static IReadOnlyList<string> BoundImplFilesOf(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths)
     {
         var files = new HashSet<string>(StringComparer.Ordinal);

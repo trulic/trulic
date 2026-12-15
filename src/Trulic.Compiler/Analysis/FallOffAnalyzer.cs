@@ -3,13 +3,13 @@ using System.Linq;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
 internal static class FallOffAnalyzer
 {
-    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis) =>
+    public static IEnumerable<Diagnostic> Analyze(ParsedModule module, ModuleAnalysis analysis) =>
         Analyze(HirBinder.Bind([module])[0]);
 
     public static IEnumerable<Diagnostic> Analyze(BoundModule hir)

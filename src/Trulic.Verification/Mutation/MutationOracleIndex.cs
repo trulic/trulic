@@ -8,7 +8,6 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Internal;
@@ -362,7 +361,7 @@ internal sealed class MutationOracleIndex
 
     private sealed record IndexedAssertion(BoundVerifyRow Assertion, MutationSubjectKind SubjectKind, ModuleAnalysis Analysis);
 
-    private static Dictionary<RowKey, IndexedAssertion> IndexAssertions(IReadOnlyList<ModuleDecl> modules)
+    private static Dictionary<RowKey, IndexedAssertion> IndexAssertions(IReadOnlyList<ParsedModule> modules)
     {
         var index = new Dictionary<RowKey, IndexedAssertion>();
         var analyses = LogicHasher.ReferenceAnalyses(modules);

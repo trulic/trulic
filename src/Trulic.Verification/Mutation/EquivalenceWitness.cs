@@ -5,7 +5,6 @@ using System.Linq;
 using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;

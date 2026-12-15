@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Verification.Smt;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification;
 
@@ -40,6 +40,6 @@ public static class ProofClaimKeys
 
     /// <summary>The typed IR of <c>modules[index]</c> as the property tiers read it, analyzed against
     /// <paramref name="modules"/>.</summary>
-    internal static BoundModule Bind(IReadOnlyList<ModuleDecl> modules, int index) =>
+    internal static BoundModule Bind(IReadOnlyList<ParsedModule> modules, int index) =>
         EngineModules.BindForPropertyClaims(modules[index], modules);
 }

@@ -1,6 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Naming;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Lowering;
 
@@ -14,7 +14,7 @@ internal static class TransitionSurface
     /// <paramref name="module"/> or a module it sees; null when the block moves the whole record or the field holds no
     /// union.</summary>
     internal static BoundTypeDeclaration? GovernedUnion(
-        Hir.BoundRecordDecl owner, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+        Hir.BoundRecordDecl owner, ParsedModule module, IReadOnlyDictionary<string, ParsedModule> moduleLookup)
     {
         if (owner.Transitions?.TargetField is not { } field
             || owner.Fields.FirstOrDefault(f => f.Name == field)?.Type.Head is not { } typeName)

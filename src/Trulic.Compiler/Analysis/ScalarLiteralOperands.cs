@@ -4,7 +4,6 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -16,7 +15,7 @@ public static class ScalarLiteralOperands
     public readonly record struct TargetTypedLiteral(LiteralExpressionSyntax Literal, string TypeName);
 
     internal static IReadOnlyList<TargetTypedLiteral> Collect(
-        ModuleDecl module, ModuleAnalysis analysis)
+        ParsedModule module, ModuleAnalysis analysis)
     {
         var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         if (roots.Count == 0) return [];
@@ -47,7 +46,7 @@ public static class ScalarLiteralOperands
                    IReadOnlyDictionary<TemporalMembers.Site, string> TimeRejections,
                    IReadOnlyDictionary<BytesMembers.Site, string> BytesMemberShapes,
                    IReadOnlyDictionary<IntrinsicOperations.Site, IntrinsicOperations.Found> IntrinsicOperations) EmitMaps(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+        ParsedModule module, IReadOnlyList<ParsedModule> allModules)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
@@ -61,7 +60,7 @@ public static class ScalarLiteralOperands
                    IReadOnlyDictionary<TemporalMembers.Site, string> TimeRejections,
                    IReadOnlyDictionary<BytesMembers.Site, string> BytesMemberShapes,
                    IReadOnlyDictionary<IntrinsicOperations.Site, IntrinsicOperations.Found> IntrinsicOperations) EmitMaps(
-        ModuleDecl module, ModuleAnalysis analysis)
+        ParsedModule module, ModuleAnalysis analysis)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         if (analysis is null) throw new System.ArgumentNullException(nameof(analysis));

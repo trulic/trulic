@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
 internal static class BoundNames
 {
-    public static ISet<string> OfModule(ModuleDecl module, IEnumerable<ModuleDecl>? modules = null)
+    public static ISet<string> OfModule(ParsedModule module, IEnumerable<ParsedModule>? modules = null)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
 

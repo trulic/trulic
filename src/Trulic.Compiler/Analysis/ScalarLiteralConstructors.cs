@@ -4,7 +4,6 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -31,7 +30,7 @@ public static class ScalarLiteralConstructors
 
     public readonly record struct Spelling(string TypeName, LiteralExpressionSyntax Literal, CallExpressionSyntax Call);
 
-    internal static IReadOnlyList<Spelling> Collect(ModuleDecl module, ModuleAnalysis analysis)
+    internal static IReadOnlyList<Spelling> Collect(ParsedModule module, ModuleAnalysis analysis)
     {
         var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         if (roots.Count == 0) return [];

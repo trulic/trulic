@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
 internal sealed class MemberTypeScope(
-    IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+    IReadOnlyDictionary<string, ParsedModule>? moduleLookup,
     string? consumingModule)
 {
     private ImportBindings? _bindings;
@@ -53,6 +53,6 @@ internal sealed class MemberTypeScope(
               && !VariantDomains.BindsTypeName(consumer, ownerTypeName!, moduleLookup);
     }
 
-    private bool Agree(ModuleDecl declaringOwner, ModuleDecl consumer, string typeName) =>
+    private bool Agree(ParsedModule declaringOwner, ParsedModule consumer, string typeName) =>
         VariantDomains.SameTypeOwner(declaringOwner, consumer, typeName, moduleLookup!);
 }

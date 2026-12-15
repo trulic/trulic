@@ -8,7 +8,6 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -303,7 +302,7 @@ public static partial class LogicHasher
     }
 
     /// <summary>The typed HIR of each declaration of <paramref name="module"/> that has a Logic Hash, with its name.</summary>
-    private static List<(BoundDecl Bound, string Name)> NamedDeclarations(ModuleDecl module, ModuleAnalysis analysis)
+    private static List<(BoundDecl Bound, string Name)> NamedDeclarations(ParsedModule module, ModuleAnalysis analysis)
     {
         if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
             return [];
@@ -323,16 +322,16 @@ public static partial class LogicHasher
     }
 
     private const int HashCachePerHead = 4;
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModuleDecl, List<HashCacheEntry>> TargetHashCache = new();
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModuleDecl, List<HashCacheEntry>> SpecifiedHashCache = new();
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModuleDecl, List<HashCacheEntry>> RowHashCache = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ParsedModule, List<HashCacheEntry>> TargetHashCache = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ParsedModule, List<HashCacheEntry>> SpecifiedHashCache = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ParsedModule, List<HashCacheEntry>> RowHashCache = new();
 
-    private sealed record HashCacheEntry(ModuleDecl[] Modules, IReadOnlyDictionary<string, ulong> Value);
+    private sealed record HashCacheEntry(ParsedModule[] Modules, IReadOnlyDictionary<string, ulong> Value);
 
     private static IReadOnlyDictionary<string, ulong> GetOrComputeCached(
-        System.Runtime.CompilerServices.ConditionalWeakTable<ModuleDecl, List<HashCacheEntry>> cache,
-        IReadOnlyList<ModuleDecl> modules,
-        Func<IReadOnlyList<ModuleDecl>, IReadOnlyDictionary<string, ulong>> compute)
+        System.Runtime.CompilerServices.ConditionalWeakTable<ParsedModule, List<HashCacheEntry>> cache,
+        IReadOnlyList<ParsedModule> modules,
+        Func<IReadOnlyList<ParsedModule>, IReadOnlyDictionary<string, ulong>> compute)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
         if (modules.Count == 0) return compute(modules);
@@ -364,7 +363,7 @@ public static partial class LogicHasher
         return computed;
     }
 
-    private static bool SameModuleSequence(ModuleDecl[] a, IReadOnlyList<ModuleDecl> b)
+    private static bool SameModuleSequence(ParsedModule[] a, IReadOnlyList<ParsedModule> b)
     {
         if (a.Length != b.Count) return false;
         for (var i = 0; i < a.Length; i++)
@@ -374,7 +373,7 @@ public static partial class LogicHasher
     }
 
     public static IReadOnlyDictionary<string, ulong> ComputeTargetHashes(
-        IReadOnlyList<ModuleDecl> modules) =>
+        IReadOnlyList<ParsedModule> modules) =>
         GetOrComputeCached(TargetHashCache, modules, static ms =>
         {
             var written = Written(ms);
@@ -383,7 +382,7 @@ public static partial class LogicHasher
         });
 
     public static IReadOnlyDictionary<string, ulong> ComputeSpecifiedHashes(
-        IReadOnlyList<ModuleDecl> modules) =>
+        IReadOnlyList<ParsedModule> modules) =>
         GetOrComputeCached(SpecifiedHashCache, modules, static ms =>
         {
             var written = Written(ms);
@@ -391,7 +390,7 @@ public static partial class LogicHasher
             return new SourceHashes(TransitiveHashes(ownHash, refs), written);
         });
 
-    public static IReadOnlyDictionary<string, ulong> ComputeRowHashes(IReadOnlyList<ModuleDecl> modules) =>
+    public static IReadOnlyDictionary<string, ulong> ComputeRowHashes(IReadOnlyList<ParsedModule> modules) =>
         GetOrComputeCached(RowHashCache, modules, ComputeRowHashesCore);
 
     internal static IReadOnlyDictionary<string, ulong> ComputeBoundTargetHashes(
@@ -455,7 +454,7 @@ public static partial class LogicHasher
         return AssembleReferenceGraph(perModule, specified);
     }
 
-    private static IReadOnlyDictionary<string, ulong> ComputeRowHashesCore(IReadOnlyList<ModuleDecl> modules)
+    private static IReadOnlyDictionary<string, ulong> ComputeRowHashesCore(IReadOnlyList<ParsedModule> modules)
     {
         var written = Written(modules);
         var (ownHash, refs) = BuildWrittenReferenceGraph(written, specified: false);
@@ -539,7 +538,7 @@ public static partial class LogicHasher
     }
 
     internal static (IReadOnlyDictionary<string, ulong> Target, IReadOnlyDictionary<string, ulong> Specified)
-        ComputeTargetAndSpecifiedHashes(IReadOnlyList<ModuleDecl> modules)
+        ComputeTargetAndSpecifiedHashes(IReadOnlyList<ParsedModule> modules)
     {
         var written = Written(modules);
         var perModule = new DeclContribution[written.Count][];
@@ -551,7 +550,7 @@ public static partial class LogicHasher
             new SourceHashes(TransitiveHashes(specifiedOwnHash, specifiedRefs), written));
     }
 
-    internal static BaselineHashState CreateBaselineHashState(IReadOnlyList<ModuleDecl> modules) =>
+    internal static BaselineHashState CreateBaselineHashState(IReadOnlyList<ParsedModule> modules) =>
         new(modules);
 
     internal sealed class BaselineHashState
@@ -591,7 +590,7 @@ public static partial class LogicHasher
             }
         }
 
-        private readonly ModuleDecl[] _baseline;
+        private readonly ParsedModule[] _baseline;
         private readonly bool _canIncremental;
         private readonly bool[]? _moduleReachesEmit;
         private readonly DeclContribution[][]? _baselineContributions;
@@ -604,7 +603,7 @@ public static partial class LogicHasher
         private readonly BaselineGraph? _specifiedGraph;
         private readonly ConcurrentDictionary<(int ModuleIndex, int DeclIndex), CachedFunctionSpec>? _functionSpecs;
 
-        internal BaselineHashState(IReadOnlyList<ModuleDecl> modules)
+        internal BaselineHashState(IReadOnlyList<ParsedModule> modules)
         {
             if (modules is null) throw new ArgumentNullException(nameof(modules));
             _baseline = modules.ToArray();
@@ -812,7 +811,7 @@ public static partial class LogicHasher
             return false;
         }
 
-        internal bool ModuleTransitivelyReferences(ModuleDecl module, string targetFqn)
+        internal bool ModuleTransitivelyReferences(ParsedModule module, string targetFqn)
         {
             if (_logicGraph is null) return true;
             if (!_logicGraph.IndexOf.TryGetValue(targetFqn, out var targetIdx)) return true;
@@ -868,7 +867,7 @@ public static partial class LogicHasher
 
         internal bool TryComputeSubsetForSubstituted(
             int moduleIndex,
-            ModuleDecl replacement,
+            ParsedModule replacement,
             string targetFqn,
             IReadOnlyList<string> selectedSubjects,
             out ulong targetHash,
@@ -1012,7 +1011,7 @@ public static partial class LogicHasher
             var skelMod = replacement with { SyntaxTree = skelTree };
             var skelDecl = ModuleSyntax.Of(skelTree)!.Declarations[changedDeclIdx];
 
-            var skelModules = (ModuleDecl[])_baseline.Clone();
+            var skelModules = (ParsedModule[])_baseline.Clone();
             skelModules[moduleIndex] = skelMod;
             var analysis = isFunction
                 ? _baselineAnalyses![moduleIndex].WithSingleFunction(skelMod, skelModules, (FunctionDeclarationSyntax)skelDecl, paramsPermuted)
@@ -1319,13 +1318,13 @@ public static partial class LogicHasher
         }
 
         internal (IReadOnlyDictionary<string, ulong> Target, IReadOnlyDictionary<string, ulong> Specified)
-            ComputeForSubstituted(int moduleIndex, ModuleDecl replacement)
+            ComputeForSubstituted(int moduleIndex, ParsedModule replacement)
         {
             if (replacement is null) throw new ArgumentNullException(nameof(replacement));
             if (moduleIndex < 0 || moduleIndex >= _baseline.Length)
                 throw new ArgumentOutOfRangeException(nameof(moduleIndex));
 
-            var substituted = (ModuleDecl[])_baseline.Clone();
+            var substituted = (ParsedModule[])_baseline.Clone();
             substituted[moduleIndex] = replacement;
 
             if (!_canIncremental
@@ -1401,7 +1400,7 @@ public static partial class LogicHasher
             return new TypeDeclSignature(aggArr, nonAggArr);
         }
 
-        internal static TypeDeclSignature Of(ModuleDecl module)
+        internal static TypeDeclSignature Of(ParsedModule module)
         {
             var aggregates = new HashSet<string>(StringComparer.Ordinal);
             var nonAggregates = new HashSet<string>(StringComparer.Ordinal);
@@ -1467,9 +1466,9 @@ public static partial class LogicHasher
     }
 
     internal static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
-        BuildReferenceGraph(IReadOnlyList<ModuleDecl> modules) => BuildWrittenReferenceGraph(Written(modules), specified: false);
+        BuildReferenceGraph(IReadOnlyList<ParsedModule> modules) => BuildWrittenReferenceGraph(Written(modules), specified: false);
 
-    private static List<ModuleDecl> Written(IReadOnlyList<ModuleDecl> modules) =>
+    private static List<ParsedModule> Written(IReadOnlyList<ParsedModule> modules) =>
         modules?.ToList() ?? throw new ArgumentNullException(nameof(modules));
 
     private static DeclContribution[] ComputeModuleContributions(
@@ -1481,15 +1480,15 @@ public static partial class LogicHasher
             includeLogic, includeSpecified);
 
     private static DeclContribution[] ComputeModuleContributions(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl> modules,
+        ParsedModule module,
+        IReadOnlyList<ParsedModule> modules,
         bool includeLogic,
         bool includeSpecified) =>
         ComputeModuleContributions(module, modules, includeLogic, includeSpecified, out _);
 
     private static DeclContribution[] ComputeModuleContributions(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl> modules,
+        ParsedModule module,
+        IReadOnlyList<ParsedModule> modules,
         bool includeLogic,
         bool includeSpecified,
         out ModuleAnalysis analysis)
@@ -1605,7 +1604,7 @@ public static partial class LogicHasher
     }
 
     private static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
-        BuildWrittenReferenceGraph(List<ModuleDecl> modules, bool specified)
+        BuildWrittenReferenceGraph(List<ParsedModule> modules, bool specified)
     {
         var isSpecified = specified;
         var perModule = new DeclContribution[modules.Count][];
@@ -1784,7 +1783,7 @@ public static partial class LogicHasher
         return XxHash64(Encoding.UTF8.GetBytes(string.Join(";", entries)));
     }
 
-    private static ulong ImportFingerprint(ModuleDecl module)
+    private static ulong ImportFingerprint(ParsedModule module)
     {
         var imports = VariantDomains.TryModuleSyntax(module)?.Imports ?? [];
         var entries = imports

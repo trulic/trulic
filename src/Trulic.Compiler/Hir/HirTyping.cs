@@ -11,7 +11,6 @@ using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Hir;
 
@@ -25,7 +24,7 @@ internal sealed partial class HirTyping
     private static readonly Dictionary<string, string> EmptyScope = new();
     private static readonly Dictionary<string, WrittenType> EmptyTypes = new();
 
-    private readonly ModuleDecl _module;
+    private readonly ParsedModule _module;
     private readonly ModuleSyntax? _syntax;
     private readonly ModuleAnalysis _analysis;
     private BoundFacts _typed;
@@ -90,16 +89,16 @@ internal sealed partial class HirTyping
 
     internal HirReader Reader => _reader;
 
-    private static ModuleSyntax? SyntaxOf(ModuleDecl module) =>
+    private static ModuleSyntax? SyntaxOf(ParsedModule module) =>
         module.SyntaxTree is { } tree ? ModuleSyntax.Of(tree) : null;
 
-    private static IReadOnlyList<DeclarationSyntax> DeclarationsOf(ModuleDecl module) =>
+    private static IReadOnlyList<DeclarationSyntax> DeclarationsOf(ParsedModule module) =>
         SyntaxOf(module)?.Declarations ?? [];
 
-    private static IReadOnlyList<ImportSyntax> ImportsOf(ModuleDecl module) =>
+    private static IReadOnlyList<ImportSyntax> ImportsOf(ParsedModule module) =>
         SyntaxOf(module)?.Imports ?? [];
 
-    private HirTyping(ModuleDecl module, ModuleAnalysis analysis)
+    private HirTyping(ParsedModule module, ModuleAnalysis analysis)
     {
         _module = module;
         _syntax = SyntaxOf(module);
@@ -1030,7 +1029,7 @@ internal sealed partial class HirTyping
         _conditions[node] = clause;
     }
 
-    public static BoundFacts Type(ModuleDecl module, ModuleAnalysis analysis, LetStatementSyntax? unannotated = null)
+    public static BoundFacts Type(ParsedModule module, ModuleAnalysis analysis, LetStatementSyntax? unannotated = null)
     {
         var typer = new HirTyping(module, analysis)
         {

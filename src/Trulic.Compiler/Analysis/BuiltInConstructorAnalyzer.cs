@@ -6,7 +6,6 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -24,11 +23,11 @@ public static class BuiltInConstructorAnalyzer
     internal readonly record struct SiteFact(bool NameIsBound, bool TwoReadings, bool ClaimedByFunction);
 
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) =>
+        ParsedModule module, IReadOnlyList<ParsedModule> allModules) =>
         Analyze(module, allModules, precomputedAnalysis: null);
 
     internal static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis? precomputedAnalysis)
+        ParsedModule module, IReadOnlyList<ParsedModule> allModules, ModuleAnalysis? precomputedAnalysis)
     {
         if (module is null) return [];
         if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
@@ -71,7 +70,7 @@ public static class BuiltInConstructorAnalyzer
 
     private static Dictionary<SiteKey, SiteFact> CollectSiteFacts(
         BuiltInConstructors.Owner owner,
-        ModuleDecl module,
+        ParsedModule module,
         ModuleAnalysis analysis)
     {
         var facts = new Dictionary<SiteKey, SiteFact>();

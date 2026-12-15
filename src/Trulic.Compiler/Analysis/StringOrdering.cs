@@ -4,14 +4,13 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class StringOrdering
 {
     internal static IReadOnlyDictionary<TemporalMembers.Site, string> Collect(
-        ModuleDecl module, ModuleAnalysis analysis)
+        ParsedModule module, ModuleAnalysis analysis)
     {
         var shapes = new Dictionary<TemporalMembers.Site, string>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))

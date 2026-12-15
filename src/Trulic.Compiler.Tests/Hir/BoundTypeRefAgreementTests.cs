@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Tests.Syntax;
@@ -20,7 +19,7 @@ public sealed class BoundTypeRefAgreementTests
         foreach (var group in SyntaxTreeTests.Corpus()
                      .GroupBy(entry => entry.Name.Contains('#') ? entry.Name : Path.GetDirectoryName(entry.Name) ?? ""))
         {
-            var parsed = group.Select(entry => TrulicParser.TryParseWithTree(entry.Source).Module).OfType<ModuleDecl>().ToList();
+            var parsed = group.Select(entry => TrulicParser.TryParseWithTree(entry.Source).Module).OfType<ParsedModule>().ToList();
             if (parsed.Count == 0)
                 continue;
             foreach (var module in SemanticAnalyzer.Analyze(parsed).Hir)

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -23,7 +22,7 @@ public static class RetiredFactBindings
     /// (<see cref="WholeBinderOf(SyntaxNode?, ModuleAnalysis?)"/>), so the module is analysed as written and its other
     /// errors are those of the binding its author meant.
     /// </summary>
-    internal static List<Diagnostic> Decide(ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
+    internal static List<Diagnostic> Decide(ParsedModule module, IReadOnlyList<ParsedModule> modules)
     {
         if (VariantDomains.TryModuleSyntax(module) is not { } moduleSyntax)
             return [];

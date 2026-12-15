@@ -7,7 +7,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.Time.Testing;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Docs;
 using Trulic.Lsp.Handlers;
 using Trulic.Lsp.Verification;
@@ -18,6 +17,7 @@ using Trulic.Verification.Mutation;
 using Xunit;
 using Trulic.Compiler.Lowering;
 using Policy = Trulic.Lsp.MutationFeedbackPolicy;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Lsp.Tests.Verification;
 
@@ -899,7 +899,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
         public void Release() => _release.TrySetResult();
 
         public ExecutionStage.RunFragment Run(
-            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<ParsedModule> modules,
             IReadOnlyList<string> modulePaths,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,

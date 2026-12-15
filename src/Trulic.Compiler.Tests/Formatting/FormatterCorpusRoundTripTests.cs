@@ -1,5 +1,4 @@
 using System.IO;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Tests.Syntax;
 

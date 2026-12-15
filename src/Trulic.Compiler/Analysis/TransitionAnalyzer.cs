@@ -11,7 +11,6 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -49,13 +48,13 @@ public static class TransitionAnalyzer
             new(CoverageTypeComparer.Instance);
     }
     private sealed class AliasContext(
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        IReadOnlyDictionary<string, ParsedModule>? moduleLookup,
         string? consumingModule,
         VariantDomains.InjectionScope? injectionScope = null)
     {
         public static readonly AliasContext Empty = new(null, null);
 
-        public IReadOnlyDictionary<string, ModuleDecl>? ModuleLookup { get; } = moduleLookup;
+        public IReadOnlyDictionary<string, ParsedModule>? ModuleLookup { get; } = moduleLookup;
         public string? ConsumingModule { get; } = consumingModule;
 
         private VariantDomains.InjectionScope? _injectionScope = injectionScope;
@@ -874,7 +873,7 @@ public static class TransitionAnalyzer
             ? $"{module}.{error.Name}"
             : error.Name);
 
-    internal static IEnumerable<Diagnostic> CheckWrittenParameters(ModuleDecl module) =>
+    internal static IEnumerable<Diagnostic> CheckWrittenParameters(ParsedModule module) =>
         VariantDomains.TryModuleSyntax(module) is { } syntax
             ? CheckWrittenParameters(syntax)
             : [];
@@ -951,7 +950,7 @@ public static class TransitionAnalyzer
             }
     }
 
-    internal static IReadOnlyCollection<ParameterSyntax> CapturingParameters(ModuleDecl module, ModuleAnalysis analysis)
+    internal static IReadOnlyCollection<ParameterSyntax> CapturingParameters(ParsedModule module, ModuleAnalysis analysis)
     {
         var captured = new List<ParameterSyntax>();
         if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
@@ -989,7 +988,7 @@ public static class TransitionAnalyzer
         && string.Equals(typeName, paramName, StringComparison.Ordinal)
         && !typeParams.Contains(paramName, StringComparer.Ordinal);
 
-    public static Diagnostic RetiredProjection(ProjectionDeclarationSyntax projection, ModuleDecl module) =>
+    public static Diagnostic RetiredProjection(ProjectionDeclarationSyntax projection, ParsedModule module) =>
         VariantDomains.TryModuleSyntax(module) is { } syntax
             ? RetiredProjection(projection, syntax)
             : RetiredProjectionDiagnostic(
@@ -1491,7 +1490,7 @@ public static class TransitionAnalyzer
         };
 
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null) =>
+        ParsedModule module, SymbolTable symbols, IReadOnlyList<ParsedModule>? allModules = null) =>
         CheckGovernedFieldWrites(
             module,
             symbols,
@@ -1500,7 +1499,7 @@ public static class TransitionAnalyzer
                 : ModuleAnalysis.Build(module, allModules));
 
     internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
-        ModuleDecl module, SymbolTable symbols, ModuleAnalysis analysis) =>
+        ParsedModule module, SymbolTable symbols, ModuleAnalysis analysis) =>
         CheckGovernedFieldWrites(HirBinder.BindOver(module, analysis));
 
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
@@ -2590,13 +2589,13 @@ public static class TransitionAnalyzer
     }
 
     public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null) =>
+        ParsedModule module, SymbolTable symbols, IReadOnlyList<ParsedModule>? allModules = null) =>
         CheckMatchExhaustiveness(
             module, symbols, allModules,
             ModuleAnalysis.Build(module, allModules ?? [module]));
 
     internal static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules,
+        ParsedModule module, SymbolTable symbols, IReadOnlyList<ParsedModule>? allModules,
         ModuleAnalysis analysis)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));

@@ -1,7 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -29,7 +28,7 @@ internal sealed class EquivalenceChecker(
     private readonly IEquivalenceProver _prover = prover ?? new SmtEquivalenceProver();
     private readonly Func<EquivalenceAssessment>? _sampleOverride = sampleOverride;
 
-    public EquivalenceAssessment Check(ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules,
+    public EquivalenceAssessment Check(ParsedModule originalModule, IReadOnlyList<ParsedModule> allModules,
         MutationVariant variant, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(originalModule);
@@ -55,7 +54,7 @@ internal sealed class EquivalenceChecker(
             ? assessment with { EvidenceKind = null }
             : assessment;
 
-    private EquivalenceAssessment CheckCore(ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules,
+    private EquivalenceAssessment CheckCore(ParsedModule originalModule, IReadOnlyList<ParsedModule> allModules,
         MutationVariant variant, CancellationToken cancellationToken)
     {
         var assessment = _prover.Check(originalModule, allModules, variant, cancellationToken);
@@ -75,8 +74,8 @@ internal sealed class EquivalenceChecker(
         return checkedAssessment with { Arguments = null, ArgumentsComplete = false };
     }
 
-    private EquivalenceAssessment SampleRefusal(EquivalenceAssessment assessment, ModuleDecl originalModule,
-        IReadOnlyList<ModuleDecl> allModules, MutationVariant variant, CancellationToken cancellationToken)
+    private EquivalenceAssessment SampleRefusal(EquivalenceAssessment assessment, ParsedModule originalModule,
+        IReadOnlyList<ParsedModule> allModules, MutationVariant variant, CancellationToken cancellationToken)
     {
         var (pair, tainted) = Prepare(originalModule, allModules, variant);
         if (tainted) return EquivalenceAssessment.Refused(DiagnosticCodes.ProofTaintedByExtern, "extern-tainted equivalence has only the row oracle");
@@ -103,8 +102,8 @@ internal sealed class EquivalenceChecker(
         };
     }
 
-    private EquivalenceAssessment CrossCheckProof(EquivalenceAssessment assessment, ModuleDecl originalModule,
-        IReadOnlyList<ModuleDecl> allModules, MutationVariant variant, CancellationToken cancellationToken)
+    private EquivalenceAssessment CrossCheckProof(EquivalenceAssessment assessment, ParsedModule originalModule,
+        IReadOnlyList<ParsedModule> allModules, MutationVariant variant, CancellationToken cancellationToken)
     {
         var (pair, _) = Prepare(originalModule, allModules, variant);
         if (pair is null) return assessment;
@@ -121,8 +120,8 @@ internal sealed class EquivalenceChecker(
             : assessment with { Sampling = sampled.Sampling, EvidenceKind = null };
     }
 
-    private EquivalenceAssessment CrossCheckDisproof(EquivalenceAssessment assessment, ModuleDecl originalModule,
-        IReadOnlyList<ModuleDecl> allModules, MutationVariant variant, CancellationToken cancellationToken)
+    private EquivalenceAssessment CrossCheckDisproof(EquivalenceAssessment assessment, ParsedModule originalModule,
+        IReadOnlyList<ParsedModule> allModules, MutationVariant variant, CancellationToken cancellationToken)
     {
         var (pair, _) = Prepare(originalModule, allModules, variant);
         if (pair is null) return EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation,
@@ -313,7 +312,7 @@ internal sealed class EquivalenceChecker(
         return null;
     }
 
-    private static (Pair? Pair, bool Tainted) Prepare(ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules,
+    private static (Pair? Pair, bool Tainted) Prepare(ParsedModule originalModule, IReadOnlyList<ParsedModule> allModules,
         MutationVariant variant)
     {
         if (variant.SubjectKind is not (MutationSubjectKind.Unknown or MutationSubjectKind.Function or MutationSubjectKind.TypeAlias))
@@ -387,11 +386,11 @@ internal sealed class EquivalenceChecker(
     private sealed record Pair(BoundFunctionDecl Original, BoundFunctionDecl Candidate, BoundModule OriginalHir,
         BoundModule CandidateHir, IReadOnlyList<BoundLiteral> Literals, string? AliasOwner);
 
-    internal static ModuleDecl[] ImportClosureOf(ModuleDecl root, IReadOnlyList<ModuleDecl> allModules)
+    internal static ParsedModule[] ImportClosureOf(ParsedModule root, IReadOnlyList<ParsedModule> allModules)
     {
         var moduleLookup = ModuleVisibility.BuildModuleLookup(allModules);
         var closureNames = new HashSet<string>(StringComparer.Ordinal) { root.Name };
-        var queue = new Queue<ModuleDecl>();
+        var queue = new Queue<ParsedModule>();
         queue.Enqueue(root);
         while (queue.Count > 0)
         {
@@ -411,7 +410,7 @@ internal sealed class EquivalenceChecker(
         return allModules.Where(m => closureNames.Contains(m.Name)).ToArray();
     }
 
-    private static IEnumerable<BoundLiteral> Literals(BoundModule rootHir, ModuleDecl[] modules, string target)
+    private static IEnumerable<BoundLiteral> Literals(BoundModule rootHir, ParsedModule[] modules, string target)
     {
         var graph = CallGraph.Build(modules);
         var reached = new HashSet<string>(StringComparer.Ordinal);
