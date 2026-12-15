@@ -762,7 +762,7 @@ public sealed partial class Parser
 
         var next = Peek();
         if (next.Kind is TokenKind.Arrow or TokenKind.Comma or TokenKind.RParen or TokenKind.RBrace
-            or TokenKind.Colon or TokenKind.RBracket or TokenKind.Pipe)
+            or TokenKind.Colon or TokenKind.RBracket)
             return true;
 
         // `Case when when ... =>`: decide in O(1) whether the second `when` continues a guard
@@ -802,7 +802,7 @@ public sealed partial class Parser
             var after = NextNonNewlineToken(closeIdx + 1);
             if (after.Kind == TokenKind.Identifier && after.Value == "when")
                 return true;
-            return after.Kind is TokenKind.Arrow or TokenKind.Pipe
+            return after.Kind == TokenKind.Arrow
                 && HasTopLevelPayloadMarker(_pos + 1, closeIdx, delimiters);
         }
 
@@ -812,7 +812,7 @@ public sealed partial class Parser
             if (closeIdx <= 0)
                 return false;
             var after = NextNonNewlineToken(closeIdx + 1);
-            return after.Kind is TokenKind.Arrow or TokenKind.Pipe
+            return after.Kind == TokenKind.Arrow
                 || (after.Kind == TokenKind.Identifier && after.Value == "when");
         }
 

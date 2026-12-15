@@ -426,7 +426,7 @@ internal sealed partial class TreeDocBuilder
             var target = afterArrow is null or { Kind: SyntaxKind.UnchangedTarget }
                 ? T("unchanged")
                 : ParenIf(afterArrow, Prec(afterArrow) < PostfixLevel
-                    || FirstEmittedToken(afterArrow) is { Kind: TokenKind.Identifier, Value: "unchanged" });
+                    || FirstEmittedToken(afterArrow) is { Kind: TokenKind.Identifier, Value: "unchanged" or "with" });
             head = Doc.Concat(source, T(" => "), target);
         }
         if (arrow.ChildNode(SyntaxKind.GuardClause) is { } guard)

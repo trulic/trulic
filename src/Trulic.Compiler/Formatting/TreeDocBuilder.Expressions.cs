@@ -348,19 +348,10 @@ internal sealed partial class TreeDocBuilder
         var unwrapped = Unwrap(pattern);
         if (IsRedacted(unwrapped))
             return T(DocRedaction.Placeholder);
-        if (unwrapped.Kind == SyntaxKind.BinaryPattern
-            && unwrapped.ChildTokens().Any(t => t.Kind == TokenKind.Pipe))
-        {
-            var parts = unwrapped.ChildNodes().ToList();
-            return Doc.Concat(
-                BuildArmPattern(parts[0], hasGuard: false),
-                T(" | "),
-                BuildArmPattern(parts[1], hasGuard));
-        }
         if (!hasGuard
             && unwrapped.Kind == SyntaxKind.BoundCasePattern
             && unwrapped.ChildToken(TokenKind.Identifier)?.Value == "when"
-            && unwrapped.ChildNode(SyntaxKind.ArgumentList) is { } args
+            && EmittedBindingPayload(unwrapped).Args is { } args
             && !ArgListHasPayloadMarker(args))
         {
             return Doc.Concat(T("("), BuildPattern(unwrapped), T(")"));
@@ -368,24 +359,41 @@ internal sealed partial class TreeDocBuilder
         return BuildPattern(pattern);
     }
 
+    private static (SyntaxNode? Args, SyntaxNode? Fields) EmittedBindingPayload(SyntaxNode binding)
+    {
+        if (binding.ChildNode(SyntaxKind.ArgumentList) is { } args)
+            return (args, null);
+        if (binding.ChildNode(SyntaxKind.ConstructFieldList) is { } fields)
+            return (null, fields);
+        var head = Unwrap(binding.ChildNodes().First());
+        if (head.Kind is SyntaxKind.CasePayloadPattern or SyntaxKind.CallExpression)
+            return (head.ChildNodes().Last(), null);
+        if (head.Kind is SyntaxKind.RecordPattern or SyntaxKind.ConstructExpression
+            && head.ChildNode(SyntaxKind.TypeReference) is not null)
+            return (null, head.ChildNode(SyntaxKind.ConstructFieldList));
+        return (null, null);
+    }
+
     private static bool ArgListHasPayloadMarker(SyntaxNode argList)
     {
         var items = argList.ChildNodes().ToList();
-        if (items.Count != 1)
+        if (items.Count > 1)
             return true;
+        if (items.Count == 0)
+            return false;
         var single = Unwrap(items[0]);
-        return single.Kind is SyntaxKind.ComparisonPattern or SyntaxKind.WildcardPattern or SyntaxKind.FieldAssignment;
+        return single.Kind is SyntaxKind.ComparisonPattern or SyntaxKind.WildcardPattern or SyntaxKind.FieldAssignment
+            || IsLeadingOperatorPattern(single);
     }
 
     private static bool EndsWithUnpayloadedWhenBinder(SyntaxNode pattern)
     {
         var unwrapped = Unwrap(pattern);
-        if (unwrapped.Kind == SyntaxKind.BinaryPattern)
-            return EndsWithUnpayloadedWhenBinder(unwrapped.ChildNodes().Last());
-        return unwrapped.Kind == SyntaxKind.BoundCasePattern
-            && unwrapped.ChildToken(TokenKind.Identifier)?.Value == "when"
-            && unwrapped.ChildNode(SyntaxKind.ArgumentList) is null
-            && unwrapped.ChildNode(SyntaxKind.ConstructFieldList) is null;
+        if (unwrapped.Kind != SyntaxKind.BoundCasePattern
+            || unwrapped.ChildToken(TokenKind.Identifier)?.Value != "when")
+            return false;
+        var (args, fields) = EmittedBindingPayload(unwrapped);
+        return args is null && fields is null;
     }
 
     private SyntaxToken? FirstEmittedToken(SyntaxNode node)

@@ -737,6 +737,49 @@ public sealed class ContextualKeywordsAndTernaryTests
               };
             }
 
+            pure PayloadFirstWhen(c: Choice, gate: Boolean, x: Integer): Integer
+              verify "payload-first when binders format idempotently and stay binders" {
+                (Choice.Card(10), false, 0) == 1
+                (Choice.Ready, false, 0) == 0
+              }
+            {
+              return match c {
+                Choice.Card(gate) when => 1
+                _ => 0
+              };
+            }
+
+            pure HoistedPayloadWithGuardAndLeadingOp(c: Choice): Integer
+              verify "hoisted payload with guard and leading comparison pattern format idempotently" {
+                (Choice.Card(-2)) == 2
+                (Choice.Card(6)) == 3
+                (Choice.Card(1)) == 4
+                (Choice.Ready) == 0
+              }
+            {
+              return match c {
+                Choice.Card(x) when when (-x > 0) => 2
+                Choice.Card when(_ > 5) => 3
+                Choice.Card { Amount: x } when when (-x < 0) => 4
+                _ => 0
+              };
+            }
+
+            union Lot {
+              Empty
+              Parked(Slot: Integer)
+
+              transitions {
+                init Empty
+                SetWith(with: Lot): Empty => (with)
+                SetUnchanged(unchanged: Lot): Empty => (unchanged)
+                verify "transition targets named with and unchanged keep parens" {
+                  SetWith(Lot.Empty, Lot.Parked(1)) == Lot.Parked(1)
+                  SetUnchanged(Lot.Empty, Lot.Parked(2)) == Lot.Parked(2)
+                }
+              }
+            }
+
             pure EchoNot(not: Integer): Integer
               verify "concrete" {
                 (1) == 1
@@ -753,6 +796,11 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.Contains("(Choice.Card when(gate)) => 1", formatted, StringComparison.Ordinal);
         Assert.Contains("Choice.Ready when when (-x > 0) => 2", formatted, StringComparison.Ordinal);
         Assert.Contains("Choice.Ready when when ([1] == xs) => 3", formatted, StringComparison.Ordinal);
+        Assert.Contains("Choice.Card when(x) when -x > 0 => 2", formatted, StringComparison.Ordinal);
+        Assert.Contains("Choice.Card when(> 5) => 3", formatted, StringComparison.Ordinal);
+        Assert.Contains("Choice.Card when { Amount: x } when -x < 0 => 4", formatted, StringComparison.Ordinal);
+        Assert.Contains("Empty => (with)", formatted, StringComparison.Ordinal);
+        Assert.Contains("Empty => (unchanged)", formatted, StringComparison.Ordinal);
         Assert.Contains("(not) is (not)", formatted, StringComparison.Ordinal);
         Assert.Equal(formatted, Formatter.Format(formatted).Output!);
 
@@ -760,6 +808,13 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
         var analysis = SemanticAnalyzer.Analyze([mod!]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        // Empty-arg `(Choice.Ready when()) => 1` also keeps parens so re-parse stays valid.
+        const string emptyArgSource = "module Probe.EmptyWhenArg\nunion Choice { Ready }\npure F(c: Choice): Integer { return match c { (Choice.Ready when()) => 1 }; }";
+        var emptyFormatted = Formatter.Format(emptyArgSource).Output!;
+        Assert.Contains("(Choice.Ready when()) => 1", emptyFormatted, StringComparison.Ordinal);
+        Assert.Equal(emptyFormatted, Formatter.Format(emptyFormatted).Output!);
+        Assert.DoesNotContain(TrulicParser.TryParse(emptyFormatted).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
     [Fact]

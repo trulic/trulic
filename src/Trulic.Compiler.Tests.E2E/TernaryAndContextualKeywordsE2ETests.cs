@@ -161,7 +161,7 @@ public sealed class TernaryAndContextualKeywordsE2ETests
               }
             {
               return match c {
-                (Choice.Card when(gate)) => 1
+                Choice.Card(gate) when => 1
                 Choice.Ready when when (-x > 0) => 2
                 _ => 0
               };
