@@ -55,7 +55,7 @@ const KEYWORDS = `
 `;
 
 const DECLARATION_SWITCH = `
-    private AstNode? ParseDeclaration()
+    private void ParseDeclaration()
     {
         var doc = ParseDocComments();
         switch (Kind)
@@ -124,7 +124,7 @@ const FILE_HEADER = `
         }
     }
 
-    private ImportDecl ParseImportDecl()
+    private void ParseImportDecl()
     {
         if (Kind == TokenKind.Verify) { }
     }
