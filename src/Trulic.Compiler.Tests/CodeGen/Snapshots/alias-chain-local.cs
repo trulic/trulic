@@ -10,6 +10,8 @@ using Trulic.Runtime.Internal;
 namespace Snapshot.AliasChainLocal;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Valid)]
 public readonly record struct Mid : global::System.IComparable<Mid>
 {
     private readonly Status __value;
@@ -54,8 +56,9 @@ public readonly record struct Mid : global::System.IComparable<Mid>
 
     public override string ToString() => global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value) ?? "";
 
-    public static global::Trulic.Runtime.ParseResult<Mid> Parse(object? input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Mid>> ParseDraft(object? input) => global::Trulic.Runtime.Draft.Parse<Mid>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Mid> Parse(object? input) => input is global::Trulic.Runtime.Input<Mid> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Mid> Parse(global::Trulic.Runtime.Input<Mid>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Mid> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Mid>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Mid> ParseAt(object? input, string path, bool draft)
     {
@@ -80,6 +83,8 @@ using Trulic.Runtime.Internal;
 namespace Snapshot.AliasChainLocal;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Valid)]
 public readonly record struct Public : global::System.IComparable<Public>
 {
     private readonly Mid __value;
@@ -126,8 +131,9 @@ public readonly record struct Public : global::System.IComparable<Public>
 
     public override string ToString() => global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value) ?? "";
 
-    public static global::Trulic.Runtime.ParseResult<Public> Parse(object? input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Public>> ParseDraft(object? input) => global::Trulic.Runtime.Draft.Parse<Public>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Public> Parse(object? input) => input is global::Trulic.Runtime.Input<Public> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Public> Parse(global::Trulic.Runtime.Input<Public>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Public> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Public>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Public> ParseAt(object? input, string path, bool draft)
     {
@@ -152,6 +158,7 @@ using Trulic.Runtime.Internal;
 namespace Snapshot.AliasChainLocal;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6StatusWireForm))]
 public abstract record Status : global::System.IComparable<Status>
 {
@@ -164,10 +171,12 @@ public abstract record Status : global::System.IComparable<Status>
     /// </summary>
     public static class Variants
     {
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6Status5DraftCaseWireForm))]
         public sealed record Draft() : Status, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6Status6ActiveCaseWireForm))]
         public sealed record Active(long Level) : Status, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Active? other)
@@ -229,8 +238,9 @@ public abstract record Status : global::System.IComparable<Status>
     public static readonly Status Draft = new Variants.Draft();
     public static Status Active(long level) => new Variants.Active(level);
 
-    public static global::Trulic.Runtime.ParseResult<Status> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Status>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Status>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Status> Parse(object? input) => input is global::Trulic.Runtime.Input<Status> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Status> Parse(global::Trulic.Runtime.Input<Status>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Status> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Status>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Status> ParseAt(object? input, string path, bool draft)
     {
@@ -250,6 +260,7 @@ public abstract record Status : global::System.IComparable<Status>
                 long Level = default!;
                 bool __present_Level = map.TryGetValue("Level", out object? __raw_Level);
                 if (__TrulicParseSupport.IsNull(__raw_Level)) { if (!draft || __present_Level) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Level"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_Level, out long __hv_Level)) { Level = __hv_Level; }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_Level, out long __v_0)) { Level = __v_0; _ = true; }
@@ -269,10 +280,19 @@ internal sealed class __Trulic6StatusWireForm : global::System.Text.Json.Seriali
 {
     public override global::Snapshot.AliasChainLocal.Status Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Snapshot.AliasChainLocal.Status> parsed = global::Snapshot.AliasChainLocal.Status.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.AliasChainLocal.Status> parsed;
+        try
+        {
+            parsed = global::Snapshot.AliasChainLocal.Status.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a Status");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Status", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.AliasChainLocal.Status value, global::System.Text.Json.JsonSerializerOptions options)
@@ -282,6 +302,7 @@ internal sealed class __Trulic6StatusWireForm : global::System.Text.Json.Seriali
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.AliasChainLocal.Status value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Status");
         writer.WriteStartObject();
         switch (value)
         {
@@ -294,6 +315,125 @@ internal sealed class __Trulic6StatusWireForm : global::System.Text.Json.Seriali
                 writer.WriteNumberValue(__w1.Level);
                 break;
         }
+        writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic6Status5DraftCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.AliasChainLocal.Status.Variants.Draft>
+{
+    public override global::Snapshot.AliasChainLocal.Status.Variants.Draft Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.AliasChainLocal.Status.Variants.Draft> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Status.Draft", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.AliasChainLocal.Status.Variants.Draft value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Status.Draft.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.AliasChainLocal.Status.Variants.Draft> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.AliasChainLocal.Status.Variants.Draft>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.AliasChainLocal.Status.Variants.Draft>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Snapshot.AliasChainLocal.Status.Variants.Draft>(new global::Snapshot.AliasChainLocal.Status.Variants.Draft());
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic6Status6ActiveCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.AliasChainLocal.Status.Variants.Active>
+{
+    public override global::Snapshot.AliasChainLocal.Status.Variants.Active Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.AliasChainLocal.Status.Variants.Active> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Status.Active", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.AliasChainLocal.Status.Variants.Active value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { writer.WriteStartObject(); writer.WritePropertyName("Level"); global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Level, options); writer.WriteEndObject(); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Status.Active.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.AliasChainLocal.Status.Variants.Active> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.AliasChainLocal.Status.Variants.Active>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.AliasChainLocal.Status.Variants.Active>(errors); }
+        long Level = default!;
+        bool __present_Level = map.TryGetValue("Level", out object? __raw_Level);
+        if (__TrulicParseSupport.IsNull(__raw_Level)) { if (!draft || __present_Level) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Level"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_Level, out long __hv_Level)) { Level = __hv_Level; }
+        else
+        {
+            if (__TrulicParseSupport.TryLong(__raw_Level, out long __v_0)) { Level = __v_0; _ = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Level"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Level)));
+        }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.AliasChainLocal.Status.Variants.Active>(new global::Snapshot.AliasChainLocal.Status.Variants.Active(Level)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.AliasChainLocal.Status.Variants.Active>(errors);
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Level" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.AliasChainLocal.Status.Variants.Active> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Level = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Level") : "Level");
+        if (root.TryGetProperty(__k_Level, out global::System.Text.Json.JsonElement __p_Level))
+        {
+            __map["Level"] = __p_Level;
+        }
+        global::Trulic.Runtime.ParseResult<global::Snapshot.AliasChainLocal.Status.Variants.Active> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = ParseCase(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.AliasChainLocal.Status.Variants.Active>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.AliasChainLocal.Status.Variants.Active value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Level = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Level") : "Level");
+        writer.WritePropertyName(__wprop_Level);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value.Level, options);
         writer.WriteEndObject();
     }
 }
@@ -350,6 +490,9 @@ internal static class __TrulicParseSupport
 
     internal static global::Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
         global::Trulic.Runtime.Internal.TrulicJson.BeginOperation(ReadCivilTime);
+
+    internal static global::Trulic.Runtime.ParseResult<__TArgument> ReadArgument<__TArgument>(object? raw, string path, global::System.Text.Json.JsonSerializerOptions options) =>
+        global::Trulic.Runtime.Internal.TrulicJson.ReadArgument<__TArgument>(raw, path, options, ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {

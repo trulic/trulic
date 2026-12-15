@@ -10,6 +10,7 @@ using Trulic.Runtime.Internal;
 namespace Test.ExprSnapshot;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class ExprSnapshotFunctions
 {
     public static long Calc(long a, long b, long c)
@@ -22,7 +23,7 @@ public static class ExprSnapshotFunctions
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(1, "b", b);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(2, "c", c);
-            __line = 15;
+            __line = 14;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, global::Trulic.Runtime.Internal.TrulicMath.AddInteger(a, global::Trulic.Runtime.Internal.TrulicMath.MultiplyInteger(b, c)));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -41,7 +42,7 @@ public static class ExprSnapshotFunctions
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "x", x);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(1, "lo", lo);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(2, "hi", hi);
-            __line = 23;
+            __line = 22;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((x >= lo) && (x <= hi)));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -58,7 +59,7 @@ public static class ExprSnapshotFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
-            __line = 31;
+            __line = 30;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(-(a)));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -76,7 +77,7 @@ public static class ExprSnapshotFunctions
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(1, "b", b);
-            __line = 39;
+            __line = 38;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, ((a > b) ? (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? a : default!) : (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? b : default!)));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -93,7 +94,7 @@ public static class ExprSnapshotFunctions
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<global::Trulic.Runtime.TrulicList<long>>(0, "items", items);
-            __line = 47;
+            __line = 46;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<global::Trulic.Runtime.TrulicList<long>>(__call, __stage, __line, global::Trulic.Runtime.TrulicList.From<long>(global::Trulic.Runtime.Internal.TrulicSequence.Elements<long>(items).Select<long, long>((long x) => global::Trulic.Runtime.Internal.TrulicMath.AddInteger(x, 1))));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

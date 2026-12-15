@@ -16,6 +16,8 @@ namespace Test.ExtensionReceiver;
 /// does not.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Valid)]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic10FahrenheitWireForm))]
 public readonly record struct Fahrenheit : global::System.IComparable<Fahrenheit>, global::Trulic.Runtime.Internal.IRechecked
 {
@@ -125,8 +127,9 @@ public readonly record struct Fahrenheit : global::System.IComparable<Fahrenheit
 
     public override string ToString() => global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value) ?? "";
 
-    public static global::Trulic.Runtime.ParseResult<Fahrenheit> Parse(object? input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Fahrenheit>> ParseDraft(object? input) => global::Trulic.Runtime.Draft.Parse<Fahrenheit>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Fahrenheit> Parse(object? input) => input is global::Trulic.Runtime.Input<Fahrenheit> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Fahrenheit> Parse(global::Trulic.Runtime.Input<Fahrenheit>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Fahrenheit> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Fahrenheit>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Fahrenheit> ParseAt(object? input, string path, bool draft)
     {
@@ -143,15 +146,31 @@ internal sealed class __Trulic10FahrenheitWireForm : global::System.Text.Json.Se
 {
     public override global::Test.ExtensionReceiver.Fahrenheit Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Test.ExtensionReceiver.Fahrenheit> parsed = global::Test.ExtensionReceiver.Fahrenheit.ParseAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        global::Trulic.Runtime.ParseResult<global::Test.ExtensionReceiver.Fahrenheit> parsed;
+        try
+        {
+            parsed = global::Test.ExtensionReceiver.Fahrenheit.ParseAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a Fahrenheit");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Fahrenheit", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.ExtensionReceiver.Fahrenheit value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        writer.WriteNumberValue(value.Value);
+        try
+        {
+            writer.WriteNumberValue(value.Value);
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Fahrenheit.");
+        }
     }
 }
 
@@ -170,8 +189,10 @@ namespace Test.ExtensionReceiver;
 /// A user-declared shape: eligible as an extension receiver.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7ReadingWireForm))]
 public sealed record Reading(
-    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Reading7CelsiusForm))] decimal Celsius) : global::System.IComparable<Reading>
+    decimal Celsius) : global::System.IComparable<Reading>
 {
     public bool Equals(Reading? other)
     {
@@ -210,8 +231,9 @@ public sealed record Reading(
     private static Reading? __example_Freezing;
 
 
-    public static global::Trulic.Runtime.ParseResult<Reading> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Reading>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Reading>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Reading> Parse(object? input) => input is global::Trulic.Runtime.Input<Reading> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Reading> Parse(global::Trulic.Runtime.Input<Reading>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Reading> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Reading>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Reading> ParseAt(object? input, string path, bool draft)
     {
@@ -224,6 +246,7 @@ public sealed record Reading(
         bool __present_Celsius = map.TryGetValue("Celsius", out object? __raw_Celsius);
         bool __has_Celsius = __present_Celsius && !__TrulicParseSupport.IsNull(__raw_Celsius);
         if (!__has_Celsius) { if (!draft || __present_Celsius) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Celsius"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<decimal>(__raw_Celsius, out decimal __hv_Celsius)) { Celsius = __hv_Celsius; _ = true; }
         else
         {
             if (__TrulicParseSupport.TryDecimal(__raw_Celsius, out decimal __v_0)) { Celsius = __v_0; _ = true; }
@@ -234,33 +257,71 @@ public sealed record Reading(
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-internal sealed class __Trulic7Reading7CelsiusForm : global::System.Text.Json.Serialization.JsonConverter<decimal>
+internal sealed class __Trulic7ReadingWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.ExtensionReceiver.Reading>
 {
-    public override decimal Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    public override global::Test.ExtensionReceiver.Reading Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<decimal> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
-        if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a Reading.Celsius");
-    }
-
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, decimal value, global::System.Text.Json.JsonSerializerOptions options)
-    {
-        writer.WriteNumberValue(value);
-    }
-
-    internal static global::Trulic.Runtime.ParseResult<decimal> ParseValue(object? input, string path, bool draft)
-    {
-        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        decimal value = default!;
-        bool ok = false;
-        if (__TrulicParseSupport.IsNull(input)) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
-        else
+        global::Trulic.Runtime.ParseResult<global::Test.ExtensionReceiver.Reading> parsed;
+        try
         {
-            if (__TrulicParseSupport.TryDecimal(input, out decimal __v_0)) { value = __v_0; ok = true; }
-            else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Test.ExtensionReceiver.Reading.ParseAt(document.RootElement, "", false));
         }
-        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<decimal>(value) : global::Trulic.Runtime.ParseResult.Failure<decimal>(errors);
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Reading", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.ExtensionReceiver.Reading value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { __Write0(writer, value, options); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Reading.");
+        }
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Celsius" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Test.ExtensionReceiver.Reading> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Test.ExtensionReceiver.Reading.ParseAt(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Celsius = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Celsius") : "Celsius");
+        if (root.TryGetProperty(__k_Celsius, out global::System.Text.Json.JsonElement __p_Celsius))
+        {
+            __map["Celsius"] = __p_Celsius;
+        }
+        global::Trulic.Runtime.ParseResult<global::Test.ExtensionReceiver.Reading> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = global::Test.ExtensionReceiver.Reading.ParseAt(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Test.ExtensionReceiver.Reading>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Test.ExtensionReceiver.Reading value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Celsius = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Celsius") : "Celsius");
+        writer.WritePropertyName(__wprop_Celsius);
+        writer.WriteNumberValue(value.Celsius);
+        writer.WriteEndObject();
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.ExtensionReceiver.Reading value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("Celsius");
+        writer.WriteNumberValue(value.Celsius);
+        writer.WriteEndObject();
     }
 }
 
@@ -286,6 +347,7 @@ namespace Test.ExtensionReceiver;
 /// there is no receiver at all.</para>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class ExtensionReceiverFunctions
 {
     /// <summary>
@@ -439,6 +501,7 @@ namespace Test.ExtensionReceiver;
 /// Input binding facades — accept host primitives, validate, and call Trulic functions.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class ExtensionReceiverFunctionsFacade
 {
     public static global::Trulic.Runtime.Result<bool, string> IsBoiling(decimal temp)
@@ -502,6 +565,9 @@ internal static class __TrulicParseSupport
 
     internal static global::Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
         global::Trulic.Runtime.Internal.TrulicJson.BeginOperation(ReadCivilTime);
+
+    internal static global::Trulic.Runtime.ParseResult<__TArgument> ReadArgument<__TArgument>(object? raw, string path, global::System.Text.Json.JsonSerializerOptions options) =>
+        global::Trulic.Runtime.Internal.TrulicJson.ReadArgument<__TArgument>(raw, path, options, ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {

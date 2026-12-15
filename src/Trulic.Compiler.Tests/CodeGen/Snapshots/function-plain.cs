@@ -10,6 +10,7 @@ using Trulic.Runtime.Internal;
 namespace Snapshot.Functions;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class FunctionsFunctions
 {
     public static long Add(long a, long b)

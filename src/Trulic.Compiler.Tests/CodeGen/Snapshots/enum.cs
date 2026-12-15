@@ -12,6 +12,7 @@ namespace Snapshot.Enums;
 /// <summary>
 /// Where an order was placed.
 /// </summary>
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public enum Channel
 {
     /// <summary>
@@ -28,6 +29,7 @@ public enum Channel
 /// holds no members, so they live beside it.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class ChannelBoundary
 {
     /// <summary>The wire string of <paramref name="value"/>: its declared alias, else its member name.</summary>
@@ -50,8 +52,9 @@ public static class ChannelBoundary
         _ => global::Trulic.Runtime.Option.None<Channel>(),
     };
 
-    public static global::Trulic.Runtime.ParseResult<Channel> Parse(object? input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Channel>> ParseDraft(object? input) => global::Trulic.Runtime.Draft.Parse<Channel>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Channel> Parse(object? input) => input is global::Trulic.Runtime.Input<Channel> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Channel> Parse(global::Trulic.Runtime.Input<Channel>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Channel> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Channel>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Channel> ParseAt(object? input, string path, bool draft)
     {
@@ -102,6 +105,8 @@ using Trulic.Runtime.Internal;
 namespace Snapshot.Enums;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5OrderWireForm))]
 public sealed record Order(
     Channel Channel) : global::System.IComparable<Order>
 {
@@ -134,8 +139,9 @@ public sealed record Order(
         return 0;
     }
 
-    public static global::Trulic.Runtime.ParseResult<Order> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Order>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Order>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Order> Parse(object? input) => input is global::Trulic.Runtime.Input<Order> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Order> Parse(global::Trulic.Runtime.Input<Order>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Order> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Order>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Order> ParseAt(object? input, string path, bool draft)
     {
@@ -148,6 +154,7 @@ public sealed record Order(
         bool __present_Channel = map.TryGetValue("Channel", out object? __raw_Channel);
         bool __has_Channel = __present_Channel && !__TrulicParseSupport.IsNull(__raw_Channel);
         if (!__has_Channel) { if (!draft || __present_Channel) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Channel"), "MissingRequired")); }
+        else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Snapshot.Enums.Channel>(__raw_Channel, out global::Snapshot.Enums.Channel __hv_Channel)) { Channel = __hv_Channel; _ = true; }
         else
         {
             global::Trulic.Runtime.ParseResult<global::Snapshot.Enums.Channel> __r_0 = global::Snapshot.Enums.ChannelBoundary.ParseAt(__raw_Channel, __TrulicParseSupport.Combine(path, "Channel"), draft);
@@ -155,6 +162,80 @@ public sealed record Order(
             else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Order>(new Order(Channel)) : global::Trulic.Runtime.ParseResult.Failure<Order>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5OrderWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.Enums.Order>
+{
+    public override global::Snapshot.Enums.Order Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.Enums.Order> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Snapshot.Enums.Order.ParseAt(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Order", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Enums.Order value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else { __Write0(writer, value, options); }
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Order.");
+        }
+    }
+
+    private static readonly string[] __WireNames = new string[] { "Channel" };
+
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.Enums.Order> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Snapshot.Enums.Order.ParseAt(root, "", false);
+        global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
+        string __k_Channel = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Channel") : "Channel");
+        if (root.TryGetProperty(__k_Channel, out global::System.Text.Json.JsonElement __p_Channel))
+        {
+            __map["Channel"] = __p_Channel;
+        }
+        global::Trulic.Runtime.ParseResult<global::Snapshot.Enums.Order> __parsed;
+        using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
+            __parsed = global::Snapshot.Enums.Order.ParseAt(__map, "", false);
+        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
+            return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Enums.Order>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
+        return __parsed;
+    }
+
+    private static void WriteWithHostOptions(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Enums.Order value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        string __wprop_Channel = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Channel") : "Channel");
+        writer.WritePropertyName(__wprop_Channel);
+        __Write1(writer, value.Channel, options);
+        writer.WriteEndObject();
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Enums.Order value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("Channel");
+        __Write1(writer, value.Channel, options);
+        writer.WriteEndObject();
+    }
+
+    private static void __Write1(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Enums.Channel value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(global::Snapshot.Enums.ChannelBoundary.Format(value));
     }
 }
 
@@ -170,6 +251,7 @@ using Trulic.Runtime.Internal;
 namespace Snapshot.Enums;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class EnumsFunctions
 {
     public static string Label(this Order order)
@@ -256,6 +338,9 @@ internal static class __TrulicParseSupport
 
     internal static global::Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
         global::Trulic.Runtime.Internal.TrulicJson.BeginOperation(ReadCivilTime);
+
+    internal static global::Trulic.Runtime.ParseResult<__TArgument> ReadArgument<__TArgument>(object? raw, string path, global::System.Text.Json.JsonSerializerOptions options) =>
+        global::Trulic.Runtime.Internal.TrulicJson.ReadArgument<__TArgument>(raw, path, options, ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {

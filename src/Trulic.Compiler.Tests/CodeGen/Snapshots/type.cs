@@ -10,6 +10,8 @@ using Trulic.Runtime.Internal;
 namespace Snapshot.Types;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Valid)]
 public readonly record struct Currency : global::System.IComparable<Currency>, global::Trulic.Runtime.Internal.IStringAlias
 {
     private readonly string __value;
@@ -56,8 +58,9 @@ public readonly record struct Currency : global::System.IComparable<Currency>, g
 
     public override string ToString() => global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value) ?? "";
 
-    public static global::Trulic.Runtime.ParseResult<Currency> Parse(object? input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Currency>> ParseDraft(object? input) => global::Trulic.Runtime.Draft.Parse<Currency>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Currency> Parse(object? input) => input is global::Trulic.Runtime.Input<Currency> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Currency> Parse(global::Trulic.Runtime.Input<Currency>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Currency> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Currency>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Currency> ParseAt(object? input, string path, bool draft)
     {
@@ -80,6 +83,8 @@ using Trulic.Runtime.Internal;
 namespace Snapshot.Types;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::Trulic.Runtime.Internal.TrulicAliasDefaultAttribute(global::Trulic.Runtime.Internal.TrulicAliasDefaultKind.Valid)]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5MoneyWireForm))]
 public readonly record struct Money : global::System.IComparable<Money>, global::Trulic.Runtime.Internal.IRechecked
 {
@@ -189,8 +194,9 @@ public readonly record struct Money : global::System.IComparable<Money>, global:
 
     public override string ToString() => global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value) ?? "";
 
-    public static global::Trulic.Runtime.ParseResult<Money> Parse(object? input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Money>> ParseDraft(object? input) => global::Trulic.Runtime.Draft.Parse<Money>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<Money> Parse(object? input) => input is global::Trulic.Runtime.Input<Money> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<Money> Parse(global::Trulic.Runtime.Input<Money>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<Money> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Money>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<Money> ParseAt(object? input, string path, bool draft)
     {
@@ -207,15 +213,31 @@ internal sealed class __Trulic5MoneyWireForm : global::System.Text.Json.Serializ
 {
     public override global::Snapshot.Types.Money Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
+        int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Snapshot.Types.Money> parsed = global::Snapshot.Types.Money.ParseAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.Types.Money> parsed;
+        try
+        {
+            parsed = global::Snapshot.Types.Money.ParseAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a Money");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Money", parsed.Errors, __depth > 0);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Types.Money value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        writer.WriteNumberValue(value.Value);
+        try
+        {
+            writer.WriteNumberValue(value.Value);
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid Money.");
+        }
     }
 }
 
@@ -271,6 +293,9 @@ internal static class __TrulicParseSupport
 
     internal static global::Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
         global::Trulic.Runtime.Internal.TrulicJson.BeginOperation(ReadCivilTime);
+
+    internal static global::Trulic.Runtime.ParseResult<__TArgument> ReadArgument<__TArgument>(object? raw, string path, global::System.Text.Json.JsonSerializerOptions options) =>
+        global::Trulic.Runtime.Internal.TrulicJson.ReadArgument<__TArgument>(raw, path, options, ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {
