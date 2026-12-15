@@ -30,6 +30,8 @@ public sealed partial class Parser
 
     private bool _canFollowWithMatchGuard;
 
+    private int[]? _matchingDelimiters;
+
     private int _verifyBlockDepth;
 
     private string? _bindingPatternRole;

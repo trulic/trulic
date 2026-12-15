@@ -755,7 +755,9 @@ public sealed partial class Parser
                 return false;
             }
             if (afterSecond.Kind == TokenKind.Identifier
-                && afterSecond.Value is "is" or "with" or "rounded")
+                && ((afterSecond.Value == "with" && NextNonNewlineToken(_pos + 3).Kind == TokenKind.LBrace)
+                    || (afterSecond.Value == "rounded" && Peek(3).Kind == TokenKind.TypeIdentifier
+                        && Token.RoundingModes.ContainsKey(Peek(3).Value))))
             {
                 return false;
             }
@@ -765,23 +767,25 @@ public sealed partial class Parser
         if (!acceptsPayloadAfterBinder)
             return false;
 
-        // Top-level `Case when(...)` or `Case when { ... }`: scan balanced delimiters without
-        // recursive parsing so deeply nested match guards stay linear-time.
+        // Top-level `Case when(...)` or `Case when { ... }`: use a lazily cached delimiter map so
+        // deeply nested parenthesized guards stay strictly O(N) total across the file.
         if (next.Kind == TokenKind.LParen)
         {
-            var closeIdx = FindMatchingDelimiter(_pos + 1, TokenKind.RParen, out var hasPayloadMarker);
-            if (closeIdx < 0)
+            var delimiters = EnsureMatchingDelimiters();
+            var closeIdx = delimiters[_pos + 1];
+            if (closeIdx <= 0)
                 return false;
             var after = NextNonNewlineToken(closeIdx + 1);
             if (after.Kind == TokenKind.Identifier && after.Value == "when")
                 return true;
-            return after.Kind is TokenKind.Arrow or TokenKind.Pipe && hasPayloadMarker;
+            return after.Kind is TokenKind.Arrow or TokenKind.Pipe
+                && HasTopLevelPayloadMarker(_pos + 1, closeIdx, delimiters);
         }
 
         if (next.Kind == TokenKind.LBrace && LooksLikeConstructorBlockAt(_pos + 1))
         {
-            var closeIdx = FindMatchingDelimiter(_pos + 1, TokenKind.RBrace, out _);
-            if (closeIdx < 0)
+            var closeIdx = EnsureMatchingDelimiters()[_pos + 1];
+            if (closeIdx <= 0)
                 return false;
             var after = NextNonNewlineToken(closeIdx + 1);
             return after.Kind is TokenKind.Arrow or TokenKind.Pipe
@@ -791,44 +795,106 @@ public sealed partial class Parser
         return false;
     }
 
-    private int FindMatchingDelimiter(int openIdx, TokenKind closeKind, out bool hasPayloadMarker)
+    private int[] EnsureMatchingDelimiters()
     {
-        hasPayloadMarker = false;
-        var depth = 0;
+        if (_matchingDelimiters is not null)
+            return _matchingDelimiters;
+
+        var map = new int[_tokens.Count];
+        var stack = new Stack<int>();
+        for (var i = 0; i < _tokens.Count; i++)
+        {
+            var kind = _tokens[i].Kind;
+            if (kind is TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace)
+            {
+                stack.Push(i);
+            }
+            else if (kind is TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace && stack.Count > 0)
+            {
+                var open = stack.Peek();
+                if ((_tokens[open].Kind, kind) is (TokenKind.LParen, TokenKind.RParen)
+                    or (TokenKind.LBracket, TokenKind.RBracket)
+                    or (TokenKind.LBrace, TokenKind.RBrace))
+                {
+                    stack.Pop();
+                    map[open] = i;
+                }
+            }
+        }
+        _matchingDelimiters = map;
+        return map;
+    }
+
+    private bool HasTopLevelPayloadMarker(int openIdx, int closeIdx, int[] matchingDelimiters)
+    {
         var seenFirstInner = false;
-        var seenQuestionAtDepth1 = false;
-        for (var i = openIdx; i < _tokens.Count; i++)
+        var seenQuestion = false;
+        for (var i = openIdx + 1; i < closeIdx; i++)
         {
             var tok = _tokens[i];
+            if (tok.Kind == TokenKind.Newline)
+                continue;
             if (tok.Kind is TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace)
             {
-                depth++;
+                seenFirstInner = true;
+                var jump = matchingDelimiters[i];
+                if (jump > i && jump < closeIdx)
+                    i = jump;
                 continue;
             }
-            if (tok.Kind is TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace)
-            {
-                depth--;
-                if (depth == 0)
-                    return tok.Kind == closeKind ? i : -1;
-                continue;
-            }
-            if (depth != 1 || tok.Kind == TokenKind.Newline)
-                continue;
             if (!seenFirstInner)
             {
                 seenFirstInner = true;
                 if (tok.Kind is TokenKind.GreaterThan or TokenKind.GreaterEqual
                     or TokenKind.LessThan or TokenKind.LessEqual or TokenKind.Underscore)
                 {
-                    hasPayloadMarker = true;
+                    return true;
+                }
+            }
+            if (tok.Kind == TokenKind.LessThan && i > openIdx + 1 && IsTypeNameStart(_tokens[i - 1].Kind))
+            {
+                var genericEnd = TrySkipGenericTypeArgs(i, closeIdx);
+                if (genericEnd > i)
+                {
+                    i = genericEnd;
+                    continue;
                 }
             }
             if (tok.Kind == TokenKind.Comma)
-                hasPayloadMarker = true;
-            else if (tok.Kind == TokenKind.Question)
-                seenQuestionAtDepth1 = true;
-            else if (tok.Kind == TokenKind.Colon && !seenQuestionAtDepth1)
-                hasPayloadMarker = true;
+                return true;
+            if (tok.Kind == TokenKind.Question)
+                seenQuestion = true;
+            else if (tok.Kind == TokenKind.Colon && !seenQuestion)
+                return true;
+        }
+        return false;
+    }
+
+    private int TrySkipGenericTypeArgs(int ltIdx, int limit)
+    {
+        var angleDepth = 0;
+        for (var i = ltIdx; i < limit; i++)
+        {
+            var kind = _tokens[i].Kind;
+            if (kind == TokenKind.LessThan)
+            {
+                angleDepth++;
+            }
+            else if (kind == TokenKind.GreaterThan)
+            {
+                angleDepth--;
+                if (angleDepth == 0)
+                {
+                    var after = NextNonNewlineToken(i + 1);
+                    return after.Kind is TokenKind.LBrace or TokenKind.Dot or TokenKind.LParen ? i : -1;
+                }
+            }
+            else if (kind is not (TokenKind.TypeIdentifier or TokenKind.Option or TokenKind.Result
+                or TokenKind.List or TokenKind.Map or TokenKind.Identifier or TokenKind.Dot
+                or TokenKind.Comma or TokenKind.Newline))
+            {
+                return -1;
+            }
         }
         return -1;
     }

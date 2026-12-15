@@ -335,7 +335,7 @@ public static class Lexer
             }
 
             if (c == '.' && StartsFractionDigits(source, pos + 1)
-                && !PrevTokenEndsPrimary(tokens, tokenStart))
+                && !PrevTokenEndsPrimary(tokens))
             {
                 int startCol = col;
                 pos++;
@@ -585,18 +585,17 @@ public static class Lexer
         return true;
     }
 
-    private static bool PrevTokenEndsPrimary(List<Token> tokens, int dotStart)
+    private static bool PrevTokenEndsPrimary(List<Token> tokens)
     {
         for (int i = tokens.Count - 1; i >= 0; i--)
         {
             var prev = tokens[i];
             if (prev.Kind == TokenKind.Newline)
                 continue;
-            // Contextual clause/operator keywords followed by whitespace open an expression or
-            // literal position (`rounded HalfUp by .05`, `check .5 > 0`, `x is not .5`), while
-            // adjacent `by.5` stays member access.
-            if (prev.Kind == TokenKind.Identifier && prev.End < dotStart
-                && prev.Value is "by" or "check" or "when" or "where" or "is" or "not" or "from" or "in" or "and" or "or")
+            // Contextual clause/operator keywords open an expression or literal position
+            // (`rounded HalfUp by .05`, `by.05`, `check .5 > 0`, `x is.5`, `x is not .5`).
+            if (prev.Kind == TokenKind.Identifier
+                && prev.Value is "by" or "check" or "when" or "where" or "is" or "not" or "from")
             {
                 return false;
             }

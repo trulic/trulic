@@ -780,9 +780,11 @@ modes (`Ceiling`, `Floor`, `HalfUp`, `HalfDown`, `HalfEven`, `Truncate`,
 `Away`) — is **contextual**. Outside its grammatical slot, a contextual word is
 an ordinary identifier: shapes may declare fields named `Floor` or `Ceiling`,
 enums may declare `Home` and `Away`, functions may take parameters named `to`,
-`by`, or `on`, and `it` names the subject only inside `verify` blocks. A
-module-level `rationale { … }` block still lexes raw prose before the first
-declaration.
+`by`, or `on`, and `it` names the subject only inside `verify` blocks. At the
+top level of a `match` arm, `Case when (expr) =>` parses as a match guard, so a
+single-payload whole-case binder named `when` needs a following `when` guard or
+a payload marker (`,`, `:`, `{ … }`, or `_`). A module-level `rationale { … }`
+block still lexes raw prose before the first declaration.
 
 **`self` names no binder.** `self` names the host, and `self.Field` reads the
 host's field wherever it is written (§3.6.1). So no binder takes the name: a

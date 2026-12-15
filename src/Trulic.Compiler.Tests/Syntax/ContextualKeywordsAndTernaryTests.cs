@@ -634,18 +634,28 @@ public sealed class ContextualKeywordsAndTernaryTests
               Card(Amount: Integer)
             }
 
-            pure ReadPayload(c: Choice, flag: Boolean): Integer
-              verify "top-level when binder with payload and ternary guard" {
-                (Choice.Card(5), false) == 5
-                (Choice.Card(0), false) == 0
-                (Choice.Ready, true) == 1
-                (Choice.Ready, false) == 0
+            pure ReadPayload(c: Choice, flag: Boolean, x: Integer, y: Integer, expected: Map<String, Boolean>,
+                rounded: Boolean, with: Boolean, is: Boolean): Integer
+              verify "top-level when binder with payload, parenthesized guards, and contextual guard vars" {
+                (Choice.Card(5), false, 0, 0, Map<String, Boolean> { "key": false }, false, false, false) == 5
+                (Choice.Card(0), false, 0, 0, Map<String, Boolean> { "key": false }, true, false, false) == 0
+                (Choice.Ready, true, 1, 2, Map<String, Boolean> { "key": true }, false, false, false) == 1
+                (Choice.Ready, false, 0, 0, Map<String, Boolean> { "key": false }, false, false, false) == 2
+                (Choice.Ready, false, 0, 0, Map<String, Boolean> { "key": true }, true, false, false) == 3
+                (Choice.Ready, false, 0, 0, Map<String, Boolean> { "key": true }, false, true, false) == 4
+                (Choice.Ready, false, 0, 0, Map<String, Boolean> { "key": true }, false, false, true) == 5
+                (Choice.Ready, false, 0, 0, Map<String, Boolean> { "key": true }, false, false, false) == 0
               }
             {
               return match c {
                 Choice.Card when(amount) when amount > 0 => when.Amount
                 Choice.Card when { Amount: amount } => when.Amount + amount
-                Choice.Ready when (flag ? true : false) => 1
+                Choice.Ready when ((x + y) > 0) => 1
+                Choice.Ready when (Map<String, Boolean> { "key": flag } == expected) => 2
+                Choice.Ready when when rounded => 3
+                Choice.Ready when when with => 4
+                Choice.Ready when when is => 5
+                Choice.Ready when (flag ? true : false) => 6
                 _ => 0
               };
             }
@@ -661,7 +671,7 @@ public sealed class ContextualKeywordsAndTernaryTests
     {
         var bare = "flag";
         var parenthesized = "flag";
-        for (var i = 0; i < 25; i++)
+        for (var i = 0; i < 200; i++)
         {
             bare = $"match c {{ Choice.Ready when {bare} => true, _ => false }}";
             parenthesized = $"match c {{ Choice.Ready when ({parenthesized}) => true, _ => false }}";
@@ -693,16 +703,18 @@ public sealed class ContextualKeywordsAndTernaryTests
 
             pure RoundStep(x: Rational): Rational
               check .5 > 0 rejects Bad.Fail
-              verify "rounds by .05" {
+              verify "rounds by .05 with and without space" {
                 (1.03) == 1.05
               }
             {
-              return x rounded HalfUp by .05;
+              let a = x rounded HalfUp by .05;
+              return a rounded HalfUp by.05;
             }
 
             pure GuardAndVerify(x: Rational): Rational
               verify "is and is not with leading dot" {
                 (.5) is .5
+                (.5) is.5
                 (1.0) is not .5
               }
               verify "where with leading dot" forall (v: Rational) where .5 < v {
@@ -710,7 +722,7 @@ public sealed class ContextualKeywordsAndTernaryTests
               }
             {
               return match x {
-                _ when .5 < x => 1.0
+                _ when.5 < x => 1.0
                 _ => .5
               };
             }
@@ -721,8 +733,8 @@ public sealed class ContextualKeywordsAndTernaryTests
         var analysis = SemanticAnalyzer.Analyze([module!]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
-        // Adjacent `by.5` without whitespace stays member access (Dot + IntegerLiteral), not a decimal.
-        var adjacent = Lexer.Tokenize("by.5").Tokens;
+        // Ordinary identifier followed by `.5` stays member access (Dot + IntegerLiteral), not a decimal.
+        var adjacent = Lexer.Tokenize("foo.5").Tokens;
         Assert.Equal(TokenKind.Identifier, adjacent[0].Kind);
         Assert.Equal(TokenKind.Dot, adjacent[1].Kind);
         Assert.Equal(TokenKind.IntegerLiteral, adjacent[2].Kind);
