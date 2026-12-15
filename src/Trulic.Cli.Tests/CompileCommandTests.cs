@@ -1046,9 +1046,9 @@ public sealed class CompileCommandTests
             // whole output is compared unwrapped.
             Assert.Equal(
                 "  WRN TRULIC4006: Diagnostic 'TRULIC3012' cannot be overridden (syntax, semantic, and soundness-floor diagnostics are locked). This override is ignored."
-                + "  ERR TRULIC3012 (1,1): extern module 'Test.Ext' binds implementation 'D.impl.cs', but no such file was found (looked in 'DIR'). "
+                + "  ERR TRULIC3012 D.trulic(1,1): extern module 'Test.Ext' binds implementation 'D.impl.cs', but no such file was found (looked in 'DIR'). "
                 + "The 'impl' path is resolved relative to the declaring .trulic file."
-                + $"Docs: 3 file(s) written to {Path.Combine("DIR", "docs", "generated")}."
+                + $"Docs: 2 file(s) written to {Path.Combine("DIR", "docs", "generated")}."
                 + "Build aborted due to compilation errors.",
                 Unwrapped(output).Replace(dir, "DIR", StringComparison.Ordinal));
         });

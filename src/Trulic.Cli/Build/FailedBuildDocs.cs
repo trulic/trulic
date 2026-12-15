@@ -122,7 +122,7 @@ internal static class FailedBuildDocs
                 unavailableNames.Add(displayName);
         }
 
-        // Map own parsed modules (resolved names from run.Modules) with their paths.
+        // Map own parsed modules (resolved names from run.Modules) with their paths and any bound extern impl files.
         var ownParsed = new List<(ModuleDecl Module, string Path, string RelFile)>();
         var moduleNameByCanonicalPath = new Dictionary<string, string>(ProjectFolders.Comparer);
         for (var i = 0; i < run.Modules.Count && i < run.ModulePaths.Count; i++)
@@ -133,6 +133,14 @@ internal static class FailedBuildDocs
                 continue;
             ownParsed.Add((module, path, Rel(path)));
             moduleNameByCanonicalPath.TryAdd(ProjectFolders.Canonical(path), module.Name);
+            if (module.ImplPaths.Count > 0 && Path.GetDirectoryName(Path.GetFullPath(path)) is { } baseDir)
+            {
+                foreach (var impl in module.ImplPaths)
+                {
+                    if (!Path.IsPathRooted(impl))
+                        moduleNameByCanonicalPath.TryAdd(ProjectFolders.Canonical(Path.Combine(baseDir, impl)), module.Name);
+                }
+            }
         }
 
         // Normalize all effective error diagnostics, remapping unparsed-file path keys to module names.

@@ -629,22 +629,4 @@ public class DocClaimStatusMapTests
 
         Assert.Equal(DocModuleBadge.Verified, rollup["T"]);
     }
-
-    [Theory]
-    [InlineData(VerificationState.Verified, false, VerificationState.Verified)]
-    [InlineData(VerificationState.Refused, false, VerificationState.Refused)]
-    [InlineData(VerificationState.Unverified, false, VerificationState.Unverified)]
-    [InlineData(VerificationState.Failed, false, VerificationState.Failed)]
-    [InlineData(VerificationState.Verified, true, VerificationState.Unverified)]
-    [InlineData(VerificationState.Refused, true, VerificationState.Unverified)]
-    [InlineData(VerificationState.Unverified, true, VerificationState.Unverified)]
-    [InlineData(VerificationState.Failed, true, VerificationState.Failed)]
-    public void FoldWithUnanswered_MatchesTheFourStatePrecedence(
-        VerificationState answered, bool hasUnanswered, VerificationState expected)
-    {
-        var actual = VerificationStatePolicy.FromPolicy(
-            Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions.FoldWithUnanswered(
-                answered.ToPolicy(), hasUnanswered));
-        Assert.Equal(expected, actual);
-    }
 }

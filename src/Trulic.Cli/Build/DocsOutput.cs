@@ -21,6 +21,9 @@ internal sealed record WorkspaceMemberRun(
     IReadOnlyList<FunctionCoverage>? Coverage,
     DocBuildStatus? BuildStatus = null);
 
+/// <summary>One workspace-level diagnostic finding, carrying structured duplicate-module identity for TRULIC2060.</summary>
+internal sealed record WorkspaceFinding(Diagnostic Diagnostic, string? SourceFile, string? DuplicateModule = null);
+
 /// <summary>One workspace member's contribution to the workspace docs: either a completed run, a partial failed
 /// build, or a config-aborted member.</summary>
 internal sealed record WorkspaceMemberDocsInput(
@@ -92,7 +95,7 @@ internal static class DocsOutput
     public static DocsWritten WriteWorkspace(
         TrulicRoot workspace,
         IReadOnlyList<WorkspaceMemberDocsInput> members,
-        IReadOnlyList<(Diagnostic Diagnostic, string? SourceFile)> workspaceErrors,
+        IReadOnlyList<WorkspaceFinding> workspaceErrors,
         int proofErrors,
         bool verified,
         CancellationToken cancellationToken)
@@ -173,21 +176,11 @@ internal static class DocsOutput
         {
             var redaction = new DocDiagnosticRedaction([]);
             allReasons.Add("workspace errors");
-            foreach (var (diag, file) in workspaceErrors)
+            foreach (var finding in workspaceErrors)
             {
-                allDiagnostics.Add(redaction.ToDocDiagnostic(diag, moduleName: null, file));
-                if (diag.Code == DiagnosticCodes.DuplicateModule)
-                {
-                    var marker = "both declare the module '";
-                    var at = diag.Message.IndexOf(marker, StringComparison.Ordinal);
-                    if (at >= 0)
-                    {
-                        var start = at + marker.Length;
-                        var end = diag.Message.IndexOf('\'', start);
-                        if (end > start)
-                            duplicateModuleNames.Add(diag.Message[start..end]);
-                    }
-                }
+                allDiagnostics.Add(redaction.ToDocDiagnostic(finding.Diagnostic, moduleName: null, finding.SourceFile));
+                if (finding.DuplicateModule is { Length: > 0 } duplicate)
+                    duplicateModuleNames.Add(duplicate);
             }
         }
 

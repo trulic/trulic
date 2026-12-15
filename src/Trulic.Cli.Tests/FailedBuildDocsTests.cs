@@ -436,4 +436,81 @@ public sealed class FailedBuildDocsTests : IDisposable
             Assert.Equal(previousReadme, File.ReadAllText(Path.Combine(generated, "README.md")));
         }
     }
+
+    [Fact]
+    public void ExecutionAbort_MissingExternImpl_MarksExternInvalid_BlocksDependent_AndRendersNeighbor()
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Ext.trulic"), """
+            extern module Demo.Ext impl "Ext.impl.cs"
+
+            union ExtKind {
+              Fast
+              Slow
+            }
+
+            public extern Run(x: Integer): Integer
+              because "host implementation"
+              verify "runs" {
+                (1) == 1
+              }
+            """);
+        File.WriteAllText(Path.Combine(root, "Consumer.trulic"), """
+            module Demo.Consumer
+
+            import Demo.Ext
+
+            pure IsFast(kind: ExtKind): Boolean
+              verify "fast" {
+                (ExtKind.Fast) == true
+                (ExtKind.Slow) == false
+              }
+            {
+              return match kind {
+                Fast => true
+                Slow => false
+              };
+            }
+            """);
+        File.WriteAllText(Path.Combine(root, "App.trulic"), """
+            module Demo.App
+
+            pure Double(x: Integer): Integer
+              verify "doubles" {
+                (2) == 4
+              }
+            {
+              return x * 2;
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC3012", output, StringComparison.Ordinal);
+
+        Assert.Equal(["Demo.App.md", "README.md", "docs.json", "index.html"], GeneratedEntries(root));
+
+        var jsonText = ReadGenerated(root, "docs.json");
+        AssertConformsToSchema(jsonText);
+        using var json = JsonDocument.Parse(jsonText);
+        var build = json.RootElement.GetProperty("build");
+        Assert.Equal("failed", build.GetProperty("outcome").GetString());
+
+        var unavailable = build.GetProperty("unavailableModules").EnumerateArray()
+            .ToDictionary(m => m.GetProperty("name").GetString()!, m => m, StringComparer.Ordinal);
+        Assert.Equal(["Demo.Consumer", "Demo.Ext"], unavailable.Keys.Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal("invalid", unavailable["Demo.Ext"].GetProperty("kind").GetString());
+        Assert.Equal("Ext.trulic", unavailable["Demo.Ext"].GetProperty("file").GetString());
+        Assert.Equal("blocked", unavailable["Demo.Consumer"].GetProperty("kind").GetString());
+        Assert.Equal(["Demo.Ext"], unavailable["Demo.Consumer"].GetProperty("blockedBy").EnumerateArray().Select(s => s.GetString()!).ToArray());
+
+        var diag = Assert.Single(build.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("TRULIC3012", diag.GetProperty("code").GetString());
+        Assert.Equal("Demo.Ext", diag.GetProperty("module").GetString());
+        Assert.Equal("Ext.trulic", diag.GetProperty("file").GetString());
+
+        var rendered = Assert.Single(json.RootElement.GetProperty("modules").EnumerateArray());
+        Assert.Equal("Demo.App", rendered.GetProperty("name").GetString());
+        Assert.Equal("notRun", rendered.GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("result").GetProperty("kind").GetString());
+    }
 }

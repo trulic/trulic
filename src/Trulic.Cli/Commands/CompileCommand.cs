@@ -131,8 +131,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         var errors = 0;
         var proofErrors = 0;
         var found = WorkspaceFindings(workspace, runs);
-        foreach (var (diag, file) in found)
-            DiagnosticOutput.WriteDiagnosticLine(diag, file);
+        foreach (var finding in found)
+            DiagnosticOutput.WriteDiagnosticLine(finding.Diagnostic, finding.SourceFile);
         var workspaceErrors = found.Where(f => f.Diagnostic.Severity == DiagnosticSeverity.Error).ToList();
         errors += workspaceErrors.Count;
         // The language server opened in the workspace folder reads every member's mutation results there. A
@@ -151,7 +151,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             new AbortReport(
                 "workspace errors",
                 first.SourceFile ?? workspace.ConfigPath,
-                ResultOutput.AbortLines(workspaceErrors),
+                ResultOutput.AbortLines(workspaceErrors.Select(f => (f.Diagnostic, f.SourceFile))),
                 first.Diagnostic.Location.Line,
                 first.Diagnostic.Location.Column).Write(reports);
         }
@@ -198,10 +198,10 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
     /// <summary>What a workspace checks across its members (ADR-0050): one module name is one file across the
     /// members and the projects they reference, since the docs and the language server know a module by its name;
     /// and the members link each tracker prefix one way, since the docs have one requirements index.</summary>
-    private static List<(Diagnostic Diagnostic, string? SourceFile)> WorkspaceFindings(
+    private static List<WorkspaceFinding> WorkspaceFindings(
         TrulicRoot workspace, IReadOnlyList<WorkspaceMemberRun> runs)
     {
-        var found = new List<(Diagnostic, string?)>();
+        var found = new List<WorkspaceFinding>();
         string Shown(string path) => Path.GetRelativePath(workspace.Directory, path).Replace('\\', '/');
 
         var declaredIn = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -221,11 +221,14 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 // A folder link names one file by two paths.
                 if (ProjectFolders.SamePath(ProjectFolders.Canonical(first), ProjectFolders.Canonical(path)) || !reported.Add(name))
                     continue;
-                found.Add((new Diagnostic(
-                    DiagnosticCodes.DuplicateModule,
-                    $"'{Shown(first)}' and '{Shown(path)}' both declare the module '{name}'. A module name is unique in a workspace and in the projects its members reference.",
-                    DiagnosticSeverity.Error,
-                    modules[i].Location), Shown(path)));
+                found.Add(new WorkspaceFinding(
+                    new Diagnostic(
+                        DiagnosticCodes.DuplicateModule,
+                        $"'{Shown(first)}' and '{Shown(path)}' both declare the module '{name}'. A module name is unique in a workspace and in the projects its members reference.",
+                        DiagnosticSeverity.Error,
+                        modules[i].Location),
+                    Shown(path),
+                    DuplicateModule: name));
             }
         }
 
@@ -248,7 +251,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                     DiagnosticSeverity.Error,
                     new Trulic.Compiler.Syntax.SourceLocation(0, 0));
                 if (TrulicProjectConfigLoader.TryApplyOverride(conflict, workspace.Config, out var configured))
-                    found.Add((configured, Shown(run.Project.ConfigPath)));
+                    found.Add(new WorkspaceFinding(configured, Shown(run.Project.ConfigPath)));
             }
         }
         return found;
@@ -380,12 +383,15 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         sw.Stop();
 
         var attributed = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, config)
-            .Select(m => new AttributedDiagnostic(
-                m.ModuleName,
-                m.Diagnostic,
-                m.ModuleName is not null && run.ModuleFiles.TryGetValue(m.ModuleName, out var f)
-                    ? Path.GetRelativePath(displayRoot, f)
-                    : null))
+            .Select(m =>
+            {
+                string? sourceFile = null;
+                if (m.ModuleName is not null && run.ModuleFiles.TryGetValue(m.ModuleName, out var f))
+                    sourceFile = Path.GetRelativePath(displayRoot, f);
+                else if (m.Diagnostic.SourceFile is { Length: > 0 } diagFile)
+                    sourceFile = Path.IsPathRooted(diagFile) ? Path.GetRelativePath(displayRoot, diagFile) : diagFile;
+                return new AttributedDiagnostic(m.ModuleName, m.Diagnostic, sourceFile);
+            })
             .ToList();
         foreach (var item in attributed)
             DiagnosticOutput.WriteDiagnosticLine(item.Diagnostic, item.SourceFile);
