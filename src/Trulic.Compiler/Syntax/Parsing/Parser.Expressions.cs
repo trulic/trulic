@@ -88,7 +88,7 @@ public sealed partial class Parser
         if (condRounded is { } cr)
         {
             throw AmbiguousRoundedOperand(cr, question,
-                $"write `({SpellExprSlice(condStart, condEnd)}) ? … : …`");
+                $"write `({SourceSlice(condStart, condEnd)}) ? … : …`");
         }
 
         var thenStart = _pos;
@@ -99,7 +99,7 @@ public sealed partial class Parser
         if (thenRounded is { } tr)
         {
             throw AmbiguousRoundedOperand(tr, question,
-                $"write `… ? ({SpellExprSlice(thenStart, thenEnd)}) : …`");
+                $"write `… ? ({SourceSlice(thenStart, thenEnd)}) : …`");
         }
 
         var colon = Expect(TokenKind.Colon, "between the true and false branches of the `? :` conditional",
@@ -112,25 +112,13 @@ public sealed partial class Parser
             throw UnparenthesizedNestedTernary(Current);
         if (elseRounded is { } er)
         {
-            var elseSlice = SpellExprSlice(elseStart, elseEnd);
-            var roundedView = ParseSliceView(
-                elseStart, elseEnd, static p => _ = p.ParseExpr(), _armPatternDepth, _patternContextDepth)
-                as RoundedExpressionSyntax;
-            string help;
-            if (roundedView is not null)
-            {
-                var rawOperand = roundedView.Operand;
-                while (rawOperand is ParenthesizedExpressionSyntax paren)
-                    rawOperand = paren.Expression;
-                var operandText = SyntaxSpelling.Spell(roundedView.Operand);
-                if (rawOperand is RoundedExpressionSyntax or TernaryExpressionSyntax)
-                    operandText = $"({operandText})";
-                help = $"parenthesize to say which you mean: `({SpellExprSlice(condStart, condEnd)} ? {SpellExprSlice(thenStart, thenEnd)} : {operandText}) {RoundingSuffix(roundedView)}` rounds the selected value; `… ? … : ({SyntaxSpelling.Spell(roundedView)})` rounds only the false branch";
-            }
-            else
-            {
-                help = $"write `… ? … : ({elseSlice})`";
-            }
+            var condSlice = SourceSlice(condStart, condEnd);
+            var thenSlice = SourceSlice(thenStart, thenEnd);
+            var elseSlice = SourceSlice(elseStart, elseEnd);
+            var roundedIdx = FindTokenIndex(elseStart, elseEnd, er);
+            var help = roundedIdx > elseStart
+                ? $"parenthesize to say which you mean: `({condSlice} ? {thenSlice} : {SourceSlice(elseStart, roundedIdx)}) {SourceSlice(roundedIdx, elseEnd)}` rounds the selected value; `{condSlice} ? {thenSlice} : ({elseSlice})` rounds only the false branch"
+                : $"write `{condSlice} ? {thenSlice} : ({elseSlice})`";
             throw AmbiguousRoundedOperand(er, colon, help);
         }
 
@@ -257,7 +245,7 @@ public sealed partial class Parser
             if (leftRounded is { } lr)
             {
                 throw AmbiguousRoundedOperand(lr, op,
-                    $"write `({SpellExprSlice(leftStart, leftEnd)}) {op.Value} …`");
+                    $"write `({SourceSlice(leftStart, leftEnd)}) {op.Value} …`");
             }
             var rightStart = _pos;
             _ = ParseMulDivRounded(out var rightRounded);
@@ -265,13 +253,15 @@ public sealed partial class Parser
             if (rightRounded is { } rr)
             {
                 var whole = op.Value == "+" ? "sum" : "difference";
-                var head = SpellExprSlice(leftStart, leftEnd);
-                var roundedView = ParseSliceView(
-                    rightStart, rightEnd, static p => _ = p.ParseExpr(), _armPatternDepth, _patternContextDepth)
-                    as RoundedExpressionSyntax;
-                var operandText = SyntaxSpelling.Spell(roundedView?.Operand);
-                var suffix = roundedView is not null ? RoundingSuffix(roundedView) : string.Empty;
-                var wholeRight = SyntaxSpelling.Spell(roundedView);
+                var head = SourceSlice(leftStart, leftEnd);
+                var roundedIdx = FindTokenIndex(rightStart, rightEnd, rr);
+                var operandText = roundedIdx > rightStart
+                    ? SourceSlice(rightStart, roundedIdx)
+                    : SourceSlice(rightStart, rightEnd);
+                var suffix = roundedIdx > rightStart
+                    ? SourceSlice(roundedIdx, rightEnd)
+                    : string.Empty;
+                var wholeRight = SourceSlice(rightStart, rightEnd);
                 throw AmbiguousRoundedOperand(rr, op,
                     $"write `({head} {op.Value} {operandText}) {suffix}` "
                     + $"to round the {whole}, or `{head} {op.Value} ({wholeRight})` "
@@ -285,10 +275,30 @@ public sealed partial class Parser
         return left;
     }
 
-    private static string RoundingSuffix(RoundedExpressionSyntax rounded) =>
-        rounded.Increment is LiteralExpressionSyntax literal
-            ? $"rounded {rounded.RoundingMode} by {literal.RawValue}"
-            : $"rounded {rounded.RoundingMode} to {rounded.DecimalPlaces}";
+    private string SourceSlice(int startPos, int endPos)
+    {
+        while (startPos < endPos && _tokens[startPos].Kind == TokenKind.Newline)
+            startPos++;
+        while (endPos > startPos && _tokens[endPos - 1].Kind == TokenKind.Newline)
+            endPos--;
+        if (startPos >= endPos)
+            return string.Empty;
+        var first = _tokens[startPos];
+        var last = _tokens[endPos - 1];
+        if (first.Start >= 0 && last.End >= first.Start && last.End <= _source.Length)
+            return _source.Substring(first.Start, last.End - first.Start).Trim();
+        return SpellExprSlice(startPos, endPos);
+    }
+
+    private int FindTokenIndex(int startPos, int endPos, Token target)
+    {
+        for (var i = endPos - 1; i >= startPos; i--)
+        {
+            if (_tokens[i].Start == target.Start && _tokens[i].End == target.End)
+                return i;
+        }
+        return -1;
+    }
 
     private ParseFailureException AmbiguousRoundedOperand(Token rounded, Token op, string help) =>
         Error(

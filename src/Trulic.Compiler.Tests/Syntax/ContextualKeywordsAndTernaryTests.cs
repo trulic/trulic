@@ -817,27 +817,105 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.DoesNotContain(TrulicParser.TryParse(emptyFormatted).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
-    [Fact]
-    public void TernaryRoundedHelpSuggestion_SplitsAtOuterRoundedAndReparsesCleanly()
+    [Theory]
+    [InlineData(
+        "flag ? 0.25 : (x rounded HalfUp to 2) rounded HalfUp to 1",
+        "(flag ? 0.25 : (x rounded HalfUp to 2)) rounded HalfUp to 1",
+        "flag ? 0.25 : ((x rounded HalfUp to 2) rounded HalfUp to 1)")]
+    [InlineData(
+        "(flag ? true : false) ? 0.25 : x rounded HalfUp to 1",
+        "((flag ? true : false) ? 0.25 : x) rounded HalfUp to 1",
+        "(flag ? true : false) ? 0.25 : (x rounded HalfUp to 1)")]
+    [InlineData(
+        "flag ? (y rounded HalfUp to 2) : x rounded HalfUp to 1",
+        "(flag ? (y rounded HalfUp to 2) : x) rounded HalfUp to 1",
+        "flag ? (y rounded HalfUp to 2) : (x rounded HalfUp to 1)")]
+    [InlineData(
+        "flag ? (flag ? 0.25 : 0.50) : x rounded HalfUp to 1",
+        "(flag ? (flag ? 0.25 : 0.50) : x) rounded HalfUp to 1",
+        "flag ? (flag ? 0.25 : 0.50) : (x rounded HalfUp to 1)")]
+    [InlineData(
+        "flag ? if (flag) { 0.25 } else { 0.50 } : x rounded HalfUp to 1",
+        "(flag ? if (flag) { 0.25 } else { 0.50 } : x) rounded HalfUp to 1",
+        "flag ? if (flag) { 0.25 } else { 0.50 } : (x rounded HalfUp to 1)")]
+    [InlineData(
+        "(flag ? 0.25 : y) + x rounded HalfUp to 2",
+        "((flag ? 0.25 : y) + x) rounded HalfUp to 2",
+        "(flag ? 0.25 : y) + (x rounded HalfUp to 2)")]
+    [InlineData(
+        "y - (flag ? 0.25 : x) rounded HalfUp to 1",
+        "(y - (flag ? 0.25 : x)) rounded HalfUp to 1",
+        "y - ((flag ? 0.25 : x) rounded HalfUp to 1)")]
+    public void AmbiguousRoundedHelpSuggestions_PreserveParensAndReparseCleanly(
+        string expr, string expectedWhole, string expectedBranch)
     {
-        const string bad = """
-            module Probe.NestedRoundedTernary
-            pure F(flag: Boolean, x: Rational): Rational {
-              return flag ? 0.25 : (x rounded HalfUp to 2) rounded HalfUp to 1;
-            }
-            """;
-
+        var bad = $"module Probe.RoundedSuggestions\npure F(flag: Boolean, x: Rational, y: Rational): Rational {{ return {expr}; }}";
         var (_, diags) = TrulicParser.TryParse(bad);
         var err = Assert.Single(diags, d => d.Code == DiagnosticCodes.AmbiguousRoundedOperand);
         Assert.NotNull(err.Help);
-        var firstBacktick = err.Help!.IndexOf('`');
-        var secondBacktick = err.Help.IndexOf('`', firstBacktick + 1);
-        var wholeSuggestion = err.Help[(firstBacktick + 1)..secondBacktick];
-        Assert.Equal("(flag ? 0.25 : (x rounded HalfUp to 2)) rounded HalfUp to 1", wholeSuggestion);
 
-        var repaired = $"module Probe.NestedRoundedTernary\npure F(flag: Boolean, x: Rational): Rational {{ return {wholeSuggestion}; }}";
-        var (_, repairedDiags) = TrulicParser.TryParse(repaired);
-        Assert.DoesNotContain(repairedDiags, d => d.Severity == DiagnosticSeverity.Error);
+        var suggestions = new List<string>();
+        var idx = 0;
+        while ((idx = err.Help!.IndexOf('`', idx)) >= 0)
+        {
+            var end = err.Help.IndexOf('`', idx + 1);
+            Assert.True(end > idx);
+            suggestions.Add(err.Help[(idx + 1)..end]);
+            idx = end + 1;
+        }
+
+        Assert.Equal([expectedWhole, expectedBranch], suggestions);
+        foreach (var suggestion in suggestions)
+        {
+            var repaired = $"module Probe.RoundedSuggestions\npure F(flag: Boolean, x: Rational, y: Rational): Rational {{ return {suggestion}; }}";
+            var (_, repairedDiags) = TrulicParser.TryParse(repaired);
+            Assert.DoesNotContain(repairedDiags, d => d.Severity == DiagnosticSeverity.Error);
+        }
+    }
+
+    [Fact]
+    public void LabelledCheckWithRejectsParameter_ParsesAndFormatsCleanly()
+    {
+        const string source = """
+            module Probe.LabelledCheckRejects
+
+            error Bad {
+              Fail
+            }
+
+            pure Allow(rejects: Boolean): Boolean
+              check "allowed" (rejects) rejects Bad.Fail
+              check "equals" rejects == true rejects Bad.Fail
+              verify "ok" {
+                (true) == true
+                (false) rejects Bad.Fail
+              }
+            {
+              return rejects;
+            }
+            """;
+
+        var (mod, parseDiags) = TrulicParser.TryParse(source);
+        Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
+        var analysis = SemanticAnalyzer.Analyze([mod!]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        var formatted = Formatter.Format(source).Output!;
+        Assert.Equal(formatted, Formatter.Format(formatted).Output!);
+        var (reparsed, reparseDiags) = TrulicParser.TryParse(formatted);
+        Assert.DoesNotContain(reparseDiags, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([reparsed!]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        // Truly missing condition after label still reports the targeted label diagnostic.
+        var (_, missingCondDiags) = TrulicParser.TryParse("""
+            module Probe.MissingLabelCond
+            error Bad { Fail }
+            pure F(): Integer
+              check "allowed" rejects Bad.Fail
+            { return 1; }
+            """);
+        var missingErr = Assert.Single(missingCondDiags, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("expected a condition after the check label `allowed`", missingErr.Message, StringComparison.Ordinal);
     }
 
     [Fact]

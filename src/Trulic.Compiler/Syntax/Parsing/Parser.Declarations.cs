@@ -631,7 +631,13 @@ public sealed partial class Parser
         if (Kind == TokenKind.StringLiteral && !StringContinuesAsCondition(Peek()))
             label = Advance().Value;
 
-        if (label is not null && IsContextual("rejects"))
+        if (label is not null && IsContextual("rejects")
+            && !Probe(() =>
+            {
+                _ = ParseExpr();
+                SkipNewlines();
+                return IsContextual("rejects");
+            }))
         {
             throw Error(
                 $"expected a condition after the check label `{label}`, found {DescribeActual(Current)}",
