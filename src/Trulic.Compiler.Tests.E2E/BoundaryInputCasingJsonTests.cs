@@ -602,6 +602,27 @@ public sealed class BoundaryInputCasingJsonTests
                         if ((ex.Path ?? "").Contains("nested-key-999", StringComparison.Ordinal) || ex.Message.Contains("nested-key-999", StringComparison.Ordinal))
                             throw new Exception($"Nested map key leaked in JsonException: path={ex.Path} msg={ex.Message}");
                     }
+                    try
+                    {
+                        JsonSerializer.Deserialize<NestedSecretHolder>("{\"bag\":{\"entries\":{\"camel-key-777\":\"bad\"}}}", new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+                        throw new Exception("Expected JsonException for NestedSecretHolder under CamelCase");
+                    }
+                    catch (JsonException ex)
+                    {
+                        if ((ex.Path ?? "").Contains("camel-key-777", StringComparison.Ordinal) || ex.Message.Contains("camel-key-777", StringComparison.Ordinal))
+                            throw new Exception($"Nested map key leaked under CamelCase: path={ex.Path} msg={ex.Message}");
+                    }
+
+                    // Option alias inside generic container (GenericBox<MaybeCount>) round-trips Some and None
+                    var boxNone = JsonSerializer.Deserialize<GenericBox<MaybeCount>>("{\"V\":null,\"Count\":1}")!;
+                    if (!boxNone.V.Value.IsNone || boxNone.Count != 1 || JsonSerializer.Serialize(boxNone) != "{\"V\":null,\"Count\":1}")
+                        throw new Exception("GenericBox<MaybeCount> None round-trip failed");
+                    var boxSome = JsonSerializer.Deserialize<GenericBox<MaybeCount>>("{\"V\":7,\"Count\":2}")!;
+                    if (!boxSome.V.Value.IsSome || boxSome.V.Value.Value != 7 || JsonSerializer.Serialize(boxSome) != "{\"V\":7,\"Count\":2}")
+                        throw new Exception("GenericBox<MaybeCount> Some round-trip failed");
+                    var boxNoneInput = JsonSerializer.Deserialize<Input<GenericBox<MaybeCount>>>("{\"V\":null,\"Count\":1}")!;
+                    if (!boxNoneInput.IsValid || !boxNoneInput.Parse().IsSuccess || !boxNoneInput.Parse().Value.V.Value.IsNone)
+                        throw new Exception("Input<GenericBox<MaybeCount>> null failed");
 
                     // P2-11: partial Input<T> over record-base alias defers alias check on omitted fields
                     var pairInput = JsonSerializer.Deserialize<Input<PositivePair>>("{}")!;

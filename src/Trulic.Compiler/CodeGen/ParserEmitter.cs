@@ -365,10 +365,29 @@ public static class ParserEmitter
             return;
         }
 
+        var isTypeParam = field.Type.Arity == 0 && typeParams.Contains(field.Type.Head);
         var presentVar = "__present_" + field.Name;
         sb.AppendLine($"{ind}bool {presentVar} = map.TryGetValue({Quote(wireName)}, out object? {rawVar});");
         sb.AppendLine($"{ind}bool __has_{field.Name} = {presentVar} && !{NullExpr(rawVar)};");
-        sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ if (!draft || {presentVar}) errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"MissingRequired\")); }}");
+        if (isTypeParam)
+        {
+            sb.AppendLine($"{ind}if (!__has_{field.Name})");
+            sb.AppendLine($"{ind}{{");
+            sb.AppendLine($"{ind}    if ({EmittedTypeNames.TrulicJson}.AllowsNullArgument<{csType}>())");
+            sb.AppendLine($"{ind}    {{");
+            sb.AppendLine($"{ind}        if (!draft || {presentVar})");
+            sb.AppendLine($"{ind}        {{");
+            EmitParseValue(sb, ind + "            ", $"({presentVar} ? {rawVar} : null)", pathExpr, field.Type, local,
+                registry, typeParams, render, redact, okFlag: ok, ctr);
+            sb.AppendLine($"{ind}        }}");
+            sb.AppendLine($"{ind}    }}");
+            sb.AppendLine($"{ind}    else if (!draft || {presentVar}) errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"MissingRequired\"));");
+            sb.AppendLine($"{ind}}}");
+        }
+        else
+        {
+            sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ if (!draft || {presentVar}) errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"MissingRequired\")); }}");
+        }
         sb.AppendLine($"{ind}else if ({EmittedTypeNames.TrulicJson}.TryUnwrapHostValue<{csType}>({rawVar}, out {csType} __hv_{field.Name})) {{ {local} = __hv_{field.Name}; {ok} = true; }}");
         sb.AppendLine($"{ind}else");
         sb.AppendLine($"{ind}{{");
@@ -534,6 +553,14 @@ public static class ParserEmitter
         {
             EmitParseValue(sb, ind + "        ", $"__list{t}[__i{t}]", $"__elemPath{t}", elem, $"__elem{t}", registry, typeParams, render, redact, $"__elemOk{t}", ctr);
         }
+        else if (elem.Arity == 0 && typeParams.Contains(elem.Head))
+        {
+            sb.AppendLine($"{ind}        if ({NullExpr($"__list{t}[__i{t}]")} && !{EmittedTypeNames.TrulicJson}.AllowsNullArgument<{elemCs}>()) errors.Add(new {EmittedTypeNames.ParseError}(__elemPath{t}, \"MissingRequired\"));");
+            sb.AppendLine($"{ind}        else");
+            sb.AppendLine($"{ind}        {{");
+            EmitParseValue(sb, ind + "            ", $"__list{t}[__i{t}]", $"__elemPath{t}", elem, $"__elem{t}", registry, typeParams, render, redact, $"__elemOk{t}", ctr);
+            sb.AppendLine($"{ind}        }}");
+        }
         else
         {
             sb.AppendLine($"{ind}        if ({NullExpr($"__list{t}[__i{t}]")}){NullElementBranch(elem, render, $"__elem{t}", $"__elemOk{t}", "__elemPath" + t)}");
@@ -584,6 +611,14 @@ public static class ParserEmitter
         if (registry.IsOptionAlias(valType))
         {
             EmitParseValue(sb, ind + "        ", $"__rawVal{t}", $"__entryPath{t}", valType, $"__val{t}", registry, typeParams, render, redact, $"__valOk{t}", ctr);
+        }
+        else if (valType.Arity == 0 && typeParams.Contains(valType.Head))
+        {
+            sb.AppendLine($"{ind}        if ({NullExpr($"__rawVal{t}")} && !{EmittedTypeNames.TrulicJson}.AllowsNullArgument<{valCs}>()) errors.Add(new {EmittedTypeNames.ParseError}(__entryPath{t}, \"MissingRequired\"));");
+            sb.AppendLine($"{ind}        else");
+            sb.AppendLine($"{ind}        {{");
+            EmitParseValue(sb, ind + "            ", $"__rawVal{t}", $"__entryPath{t}", valType, $"__val{t}", registry, typeParams, render, redact, $"__valOk{t}", ctr);
+            sb.AppendLine($"{ind}        }}");
         }
         else
         {

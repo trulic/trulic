@@ -522,13 +522,25 @@ public sealed record Holder<T>(
         T Item = default!;
         bool __present_Item = map.TryGetValue("Item", out object? __raw_Item);
         bool __has_Item = __present_Item && !__TrulicParseSupport.IsNull(__raw_Item);
-        if (!__has_Item) { if (!draft || __present_Item) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Item"), "MissingRequired")); }
+        if (!__has_Item)
+        {
+            if (global::Trulic.Runtime.Internal.TrulicJson.AllowsNullArgument<T>())
+            {
+                if (!draft || __present_Item)
+                {
+                    global::Trulic.Runtime.ParseResult<T> __r_0 = __parse_T((__present_Item ? __raw_Item : null), __TrulicParseSupport.Combine(path, "Item"), draft);
+                    if (__r_0.IsSuccess) { Item = __r_0.Value; _ = true; }
+                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                }
+            }
+            else if (!draft || __present_Item) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Item"), "MissingRequired"));
+        }
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<T>(__raw_Item, out T __hv_Item)) { Item = __hv_Item; _ = true; }
         else
         {
-            global::Trulic.Runtime.ParseResult<T> __r_0 = __parse_T(__raw_Item, __TrulicParseSupport.Combine(path, "Item"), draft);
-            if (__r_0.IsSuccess) { Item = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            global::Trulic.Runtime.ParseResult<T> __r_1 = __parse_T(__raw_Item, __TrulicParseSupport.Combine(path, "Item"), draft);
+            if (__r_1.IsSuccess) { Item = __r_1.Value; _ = true; }
+            else foreach (global::Trulic.Runtime.ParseError __e_1 in __r_1.Errors) errors.Add(__e_1);
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Holder<T>>(new Holder<T>(Item)) : global::Trulic.Runtime.ParseResult.Failure<Holder<T>>(errors);
     }

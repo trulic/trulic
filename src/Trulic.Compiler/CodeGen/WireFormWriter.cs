@@ -110,16 +110,17 @@ internal static class WireFormWriter
             if (field.Type.Type is { } ft)
             {
                 var fieldCs = registry.Render(ft, substitute);
+                var redactArg = registry.ShouldRedact(field.Tags) ? ", redact: true" : "";
                 if (AcceptsHostConverterField(ft, registry.Analysis))
                 {
                     sb.AppendLine($"            if (options.Converters.Count > 0 && {EmittedTypeNames.TrulicJson}.TryGetHostConverter(options, typeof({fieldCs}), out {EmittedFrameworkTypeNames.JsonConverterOf}? __hc_{field.Name}))");
-                    sb.AppendLine($"                __map[{wireLit}] = {EmittedTypeNames.TrulicJson}.WrapHostValue<{fieldCs}>({EmittedTypeNames.TrulicJson}.ReadWithHostConverter<{fieldCs}>({propVar}, __hc_{field.Name}!, options, {keyVar}, false));");
+                    sb.AppendLine($"                __map[{wireLit}] = {EmittedTypeNames.TrulicJson}.WrapHostValue<{fieldCs}>({EmittedTypeNames.TrulicJson}.ReadWithHostConverter<{fieldCs}>({propVar}, __hc_{field.Name}!, options, {keyVar}, false{redactArg}));");
                     sb.AppendLine($"            else __map[{wireLit}] = {propVar};");
                 }
                 else if (IsDirectTrulicRecord(ft, registry.Analysis))
                 {
                     sb.AppendLine($"            if ({propVar}.ValueKind == {EmittedFrameworkTypeNames.JsonValueKind}.Null) __map[{wireLit}] = {propVar};");
-                    sb.AppendLine($"            else __map[{wireLit}] = {EmittedTypeNames.TrulicJson}.WrapHostValue<{fieldCs}>({EmittedTypeNames.TrulicJson}.ReadDirectRecord<{fieldCs}>({propVar}, options, {keyVar}));");
+                    sb.AppendLine($"            else __map[{wireLit}] = {EmittedTypeNames.TrulicJson}.WrapHostValue<{fieldCs}>({EmittedTypeNames.TrulicJson}.ReadDirectRecord<{fieldCs}>({propVar}, options, {keyVar}{redactArg}));");
                 }
                 else
                 {
@@ -512,11 +513,11 @@ internal static class WireFormWriter
         var constrained = AliasDefaultClassifier.ChainHasChecks(alias, registry.Analysis);
         var hasParser = ReadingOf(alias, registry.Analysis).ParserReads
             || BoundaryParserTypeAnalyzer.HasBoundaryParser(decl.Base, registry.Analysis);
-        if (!(ReadingOf(alias, registry.Analysis).ReadsTime || IsConstrainedScalar(alias, registry.Analysis) || (constrained && hasParser)))
+        var isOptionBase = registry.Analysis.ResolveBaseType(alias)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" } };
+        if (!(ReadingOf(alias, registry.Analysis).ReadsTime || IsConstrainedScalar(alias, registry.Analysis) || ((constrained || isOptionBase) && hasParser)))
             return null;
         var name = ConverterName([decl.Name], "WireForm");
         var self = registry.Render(alias);
-        var isOptionBase = registry.Analysis.ResolveBaseType(alias)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" } };
         var writers = new Writers(registry);
         var classes = new StringBuilder();
         EmitConverterClass(
@@ -528,7 +529,8 @@ internal static class WireFormWriter
             writers.Write(baseType, "value.Value"),
             writers,
             handleNull: isOptionBase,
-            guardAliasWrite: constrained);
+            guardAliasWrite: constrained,
+            isValueType: true);
         return ($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}))]", classes.ToString());
     }
 
@@ -539,7 +541,7 @@ internal static class WireFormWriter
     private static void EmitConverterClass(
         StringBuilder sb, string className, string self, string parseCall, string errorLabel,
         string writeStatement, Writers writers, Action<StringBuilder>? extraMembers = null, bool handleNull = false,
-        bool guardAliasWrite = false)
+        bool guardAliasWrite = false, bool isValueType = false)
     {
         sb.AppendLine();
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
@@ -558,7 +560,7 @@ internal static class WireFormWriter
         sb.AppendLine();
         sb.AppendLine($"    public override void Write({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {self} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
         sb.AppendLine("    {");
-        if (handleNull && !guardAliasWrite)
+        if (handleNull && !isValueType)
             sb.AppendLine($"        if (value is null) throw new {EmittedFrameworkTypeNames.JsonException}(\"not a {errorLabel}\");");
         if (guardAliasWrite)
         {

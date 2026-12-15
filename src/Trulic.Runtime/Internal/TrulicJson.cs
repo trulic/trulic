@@ -92,6 +92,32 @@ public static partial class TrulicJson
         return remapped ?? errors;
     }
 
+    private static readonly byte[] NullUtf8 = [(byte)'n', (byte)'u', (byte)'l', (byte)'l'];
+
+    /// <summary>True when <typeparamref name="T"/> is <see cref="Option{T}"/> or an alias over it and accepts JSON null.</summary>
+    public static bool AllowsNullArgument<T>() => NullArgumentInfo<T>.Allowed;
+
+    private static class NullArgumentInfo<T>
+    {
+        public static readonly bool Allowed = Compute(typeof(T));
+
+        private static bool Compute(Type type)
+        {
+            while (true)
+            {
+                if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Option<>))
+                    return true;
+                if (!type.IsValueType)
+                    return false;
+                var valProp = type.GetProperty("Value", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                var parseMethod = type.GetMethod("Parse", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null, [typeof(object)], null);
+                if (valProp is null || parseMethod is null || valProp.PropertyType == type)
+                    return false;
+                type = valProp.PropertyType;
+            }
+        }
+    }
+
     /// <summary>Deserializes a generic type argument from JSON, rebasing nested boundary and list-element paths.</summary>
     public static ParseResult<TArgument> ReadArgument<TArgument>(object? raw, string path, JsonSerializerOptions options, bool civilTime)
     {
@@ -104,7 +130,9 @@ public static partial class TrulicJson
             {
                 TArgument? value = raw is JsonElement element
                     ? JsonSerializer.Deserialize<TArgument>(element, exact)
-                    : JsonSerializer.Deserialize<TArgument>(JsonSerializer.SerializeToUtf8Bytes<object?>(raw, exact), exact);
+                    : raw is null
+                        ? JsonSerializer.Deserialize<TArgument>(NullUtf8, exact)
+                        : JsonSerializer.Deserialize<TArgument>(JsonSerializer.SerializeToUtf8Bytes<object?>(raw, exact), exact);
                 if (value is not null)
                     return ParseResult.Success(value);
             }
@@ -130,7 +158,7 @@ public static partial class TrulicJson
         catch (NotSupportedException)
         {
         }
-        return ParseResult.Failure<TArgument>(new ParseError(path, "InvalidFormat"));
+        return ParseResult.Failure<TArgument>(new ParseError(path, TrulicParseSupport.IsNull(raw) ? "MissingRequired" : "InvalidFormat"));
     }
 
     private static bool TryGetArrayElementType(Type type, out Type? elementType)
@@ -361,7 +389,7 @@ public static partial class TrulicJson
     }
 
     /// <summary>Reads a field value through an explicit host converter while enforcing required non-nullness and field path.</summary>
-    public static T ReadWithHostConverter<T>(JsonElement element, JsonConverter converter, JsonSerializerOptions options, string propertyName, bool allowNull)
+    public static T ReadWithHostConverter<T>(JsonElement element, JsonConverter converter, JsonSerializerOptions options, string propertyName, bool allowNull, bool redact = false)
     {
         var jsonPath = "$." + propertyName;
         if (!allowNull && element.ValueKind == JsonValueKind.Null)
@@ -382,7 +410,7 @@ public static partial class TrulicJson
         }
         catch (JsonException ex)
         {
-            throw WithPropertyPath(ex, propertyName);
+            throw redact ? RedactJsonException(ex, propertyName) : WithPropertyPath(ex, propertyName);
         }
         if (!allowNull && value is null)
             throw new JsonException($"null is not allowed at '{propertyName}'", jsonPath, lineNumber: null, bytePositionInLine: null);
@@ -411,7 +439,7 @@ public static partial class TrulicJson
     }
 
     /// <summary>Reads a nested Trulic record under host options and rebases any <see cref="JsonException"/> path.</summary>
-    public static T ReadDirectRecord<T>(JsonElement element, JsonSerializerOptions options, string propertyName)
+    public static T ReadDirectRecord<T>(JsonElement element, JsonSerializerOptions options, string propertyName, bool redact = false)
     {
         _nestedBoundaryReadDepth++;
         try
@@ -423,12 +451,29 @@ public static partial class TrulicJson
         }
         catch (JsonException ex)
         {
-            throw WithPropertyPath(ex, propertyName);
+            throw redact ? RedactJsonException(ex, propertyName) : WithPropertyPath(ex, propertyName);
         }
         finally
         {
             _nestedBoundaryReadDepth--;
         }
+    }
+
+    private static JsonException RedactJsonException(JsonException ex, string propertyName)
+    {
+        if (ParseFailureErrors.TryGetValue(ex, out var errors) && errors.Count > 0)
+        {
+            var redacted = new ParseError[errors.Count];
+            for (var i = 0; i < errors.Count; i++)
+                redacted[i] = TrulicParseSupport.Redact(errors[i]);
+            var rebased = RebaseErrors(propertyName, redacted);
+            return (JsonException)ThrowParseFailure(propertyName, rebased, nestedInHost: false);
+        }
+        var combined = CombineJsonPath("$." + propertyName, ex.Path);
+        var mapKeyIdx = combined.IndexOf("[\"", StringComparison.Ordinal);
+        if (mapKeyIdx >= 0)
+            combined = combined.Substring(0, mapKeyIdx);
+        return new JsonException($"Invalid value at '{combined}'", combined, lineNumber: null, bytePositionInLine: null);
     }
 
     /// <summary>Writes a nested Trulic record under host options and rebases any <see cref="JsonException"/> path.</summary>

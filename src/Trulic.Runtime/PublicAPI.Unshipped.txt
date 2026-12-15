@@ -504,6 +504,7 @@ Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation.CivilTimeOperation() -> vo
 static Trulic.Runtime.Internal.TrulicJson.WriteInteger(System.Text.Json.Utf8JsonWriter! writer, long value, System.Text.Json.JsonSerializerOptions! options, bool listElement = false) -> void
 static Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure(string! label, System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>! errors, bool nestedInHost = false) -> System.Exception!
 static Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>! errors, System.Text.Json.JsonNamingPolicy? policy, string![]! declaredWireNames) -> System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>!
+static Trulic.Runtime.Internal.TrulicJson.AllowsNullArgument<T>() -> bool
 static Trulic.Runtime.Internal.TrulicJson.ReadArgument<TArgument>(object? raw, string! path, System.Text.Json.JsonSerializerOptions! options, bool civilTime) -> Trulic.Runtime.ParseResult<TArgument>
 static Trulic.Runtime.Internal.TrulicJson.TryGetParseErrors(System.Text.Json.JsonException! exception, out System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>! errors) -> bool
 static Trulic.Runtime.Internal.TrulicJson.RebaseErrors(string! prefixPath, System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>! errors) -> System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>!
@@ -517,9 +518,9 @@ Trulic.Runtime.Internal.TrulicJson.HostValue<T>
 static Trulic.Runtime.Internal.TrulicJson.WrapHostValue<T>(T value) -> object!
 static Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<T>(object? raw, out T value) -> bool
 static Trulic.Runtime.Internal.TrulicJson.TryGetHostConverter(System.Text.Json.JsonSerializerOptions! options, System.Type! type, out System.Text.Json.Serialization.JsonConverter? converter) -> bool
-static Trulic.Runtime.Internal.TrulicJson.ReadWithHostConverter<T>(System.Text.Json.JsonElement element, System.Text.Json.Serialization.JsonConverter! converter, System.Text.Json.JsonSerializerOptions! options, string! propertyName, bool allowNull) -> T
+static Trulic.Runtime.Internal.TrulicJson.ReadWithHostConverter<T>(System.Text.Json.JsonElement element, System.Text.Json.Serialization.JsonConverter! converter, System.Text.Json.JsonSerializerOptions! options, string! propertyName, bool allowNull, bool redact = false) -> T
 static Trulic.Runtime.Internal.TrulicJson.WriteWithHostConverter<T>(System.Text.Json.Utf8JsonWriter! writer, T value, System.Text.Json.Serialization.JsonConverter! converter, System.Text.Json.JsonSerializerOptions! options, string! propertyName) -> void
-static Trulic.Runtime.Internal.TrulicJson.ReadDirectRecord<T>(System.Text.Json.JsonElement element, System.Text.Json.JsonSerializerOptions! options, string! propertyName) -> T
+static Trulic.Runtime.Internal.TrulicJson.ReadDirectRecord<T>(System.Text.Json.JsonElement element, System.Text.Json.JsonSerializerOptions! options, string! propertyName, bool redact = false) -> T
 static Trulic.Runtime.Internal.TrulicJson.WriteDirectRecord<T>(System.Text.Json.Utf8JsonWriter! writer, T value, System.Text.Json.JsonSerializerOptions! options, string! propertyName) -> void
 Trulic.Runtime.Internal.TrulicParseSupport
 static Trulic.Runtime.Internal.TrulicParseSupport.AsList(object? raw, out System.Collections.Generic.IReadOnlyList<object?>! list) -> bool
