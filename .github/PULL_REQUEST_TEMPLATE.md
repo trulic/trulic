@@ -33,8 +33,7 @@ the Problem section, as specified in AGENTS.md ("Pull requests").
 ## Test plan
 
 <!--
-A maximum of five lines. For a regression fix, name the test that proves the
-fix, and say that it failed before the fix. For another edit, name the check
+For a regression fix, name the test that proves the fix, and say that it failed before the fix. For another edit, name the check
 that fits it. Name each check that CI does not run, and each gap.
 Suite counts and logs stay in the validation record: CI runs them again.
 AGENTS.md ("Writing for people") states the rule.
@@ -46,6 +45,5 @@ gate, or review covers, or write "Nothing known" after you looked.
 ## Notes for reviewers
 
 <!--
-A maximum of five lines. Name what the reviewer must check or decide: a
-trade-off, a deferred item and its issue, a known limit, or a question.
+Name what the reviewer must check or decide: a trade-off, a deferred item and its issue, a known limit, or a question.
 -->

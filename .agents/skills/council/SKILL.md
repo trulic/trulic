@@ -25,7 +25,7 @@ Bring in three delegates to help with the user's request, usually for review
 or feedback. Use one strong model from each of three different providers, at
 high reasoning effort. If the user's instructions name council members, use
 those. Otherwise prefer Claude, Codex, and Antigravity when reachable. Use
-Gemini 4 Neon for Antigravity and the latest flagship for each other provider.
+the latest flagship for each provider.
 
 In T3 Code, use `orchestrator_capabilities` to resolve the models and their
 effort options. Use `delegate_task` to start one delegate per model in parallel.

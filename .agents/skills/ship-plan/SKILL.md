@@ -23,7 +23,7 @@ Build a complete picture before planning.
 
 Before writing the plan, use the [grilling](../grilling/SKILL.md) skill to walk the user through every direction or decision that the issues and code leave open: design choices, public-contract or soundness changes, scope boundaries, which related issues to include, merge mode, and the reviewer, plus personas or council where the work calls for them (see [Choose the reviewer](#choose-the-reviewer) and [Personas and council](#personas-and-council)). Give a recommendation with each question.
 
-Ask everything here, together, so the build can run without interruptions. If nothing is open, say so and move on.
+Settle everything in this phase, one question at a time, so the build can run without interruptions. If nothing is open, say so and move on.
 
 ## 3. Plan few, large PRs
 
@@ -50,7 +50,7 @@ Before starting an item, check native issue status and open PRs using [Work alre
 - Change the code that owns the behavior. Reuse existing functions, types, and conventions.
 - Follow `AGENTS.md`.
 - Run focused checks while iterating. Check each process exit code and confirm that the expected tests ran.
-- Bugs you find in code the PR already touches, or that share a root cause with the plan: fix them in the PR and list them in its body. Bugs elsewhere: collect them for [handoff](#file-what-does-not-ship).
+- Bugs you find in code the PR already touches, or that share a root cause with the plan: fix them in the PR and list them in its body, even when `main` already has them. A ship request brings these into scope, so this overrides the "file what `main` already has" rule in `AGENTS.md`. Bugs elsewhere: collect them for [handoff](#file-what-does-not-ship).
 
 ### Track performance
 
@@ -69,7 +69,7 @@ Every substantive PR gets an independent review, following [references/review.md
 
 This skill runs on many models, so ask the user which reviewer to use during the up-front decisions, unless the request already names one. Recommend a strong model from a different provider than the session's.
 
-- **Local** — a delegate on a named model and reasoning effort, such as `sol` at `high`. Models: `astra`, `sol`, `fable`, `opus`, or `neon`. Efforts: what the model offers, typically `low`, `medium`, `high`, `xhigh`, or `max`. The user may also name the provider, as in "codex (sol high)". In T3 Code, call `orchestrator_capabilities` to resolve the name to a provider and model, then run it with `delegate_task`, passing the effort in `target.options`. If the model or effort is not available, say so and ask again. Use the same model and effort for every round. The review runs on the local branch before the PR is published.
+- **Local** — a delegate on a named model and reasoning effort, such as `sol` at `high`: any model that `orchestrator_capabilities` lists, at an effort that model offers. The user may also name the provider, as in "codex (sol high)". In T3 Code, call `orchestrator_capabilities` to resolve the name to a provider and model, then run it with `delegate_task`, passing the effort in `target.options`. If the model or effort is not available, say so and ask again. Use the same model and effort for every round. The review runs on the local branch before the PR is published.
 - **Cloud** — a review on the GitHub PR: **Copilot** (request it as a PR reviewer) or **Codex** (post a PR comment `@codex review`). The review runs on the pushed draft PR.
 
 ### Review loop
@@ -106,7 +106,7 @@ After a local review, add one line to the PR body above the closing references (
 GitHub Actions runs full CI on every push to a published PR, so get the head right locally first and aim for one CI run per PR.
 
 1. **Rebase** onto `origin/main` if needed.
-2. **Run the local CI gate** on the final head in Release (`-c Release`). Check `.github/workflows/` (`dotnet-tests.yml`, `extension.yml`) and run the `pull_request` jobs that apply to this OS and the touched surfaces (`suites`, `e2e`, plus `benchmark-smoke`, `extension`, and docs/baseline checks when their inputs changed). CI covers the other operating systems.
+2. **Run the local CI gate** on the final head in Release (`-c Release`). Check `.github/workflows/` (`dotnet-tests.yml`, `extension.yml`) and run the `pull_request` jobs that apply to this OS and the touched surfaces (`unit-tests`, `e2e-tests`, `lsp-tests`, `cli-tests`, `verification-tests`, plus `dogfood`, `benchmark-smoke`, `extension`, and docs/baseline checks when their inputs changed). CI covers the other operating systems.
 3. **Open the PR.** With a local reviewer, open it ready for review. With a cloud reviewer, open it as a draft (CI skips most jobs on drafts), run the [review loop](#review-loop) there, and mark it ready once the reviewer approves.
 4. **Wait for CI with `watch_pull_request`** in T3 Code. Unwatch before handing off or asking the user something.
 5. **Fix CI failures** by reproducing locally and pushing one batched fix. Retry a confirmed infrastructure failure once. Rebase only for conflicts or overlapping changes.
