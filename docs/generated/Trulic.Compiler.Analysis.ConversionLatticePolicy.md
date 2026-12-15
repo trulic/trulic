@@ -60,17 +60,17 @@ widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs 
 ```trulic
 {
     if (value == slot) {
-        return Step.Identity;
+        return Step.Identity
     }
-    let valueRank = RankOf(value);
-    let slotRank = RankOf(slot);
+    let valueRank = RankOf(value)
+    let slotRank = RankOf(slot)
     if (valueRank == 0 || slotRank == 0) {
-        return Step.Refused;
+        return Step.Refused
     }
     if (valueRank > slotRank) {
-        return Step.Refused;
+        return Step.Refused
     }
-    return Step.Widen;
+    return Step.Widen
 }
 ```
 
@@ -174,17 +174,17 @@ it is on (#1120). An empty name is no join.
 ```trulic
 {
     if (left == right) {
-        return left;
+        return left
     }
-    let leftRank = RankOf(left);
-    let rightRank = RankOf(right);
+    let leftRank = RankOf(left)
+    let rightRank = RankOf(right)
     if (leftRank == 0 || rightRank == 0) {
-        return "";
+        return ""
     }
     if (leftRank < rightRank) {
-        return right;
+        return right
     }
-    return left;
+    return left
 }
 ```
 
@@ -221,12 +221,12 @@ that names each candidate.
 ```trulic
 {
     if (candidates == 0) {
-        return JoinOutcome.NoCandidate;
+        return JoinOutcome.NoCandidate
     }
     if (candidates == 1) {
-        return JoinOutcome.Joined;
+        return JoinOutcome.Joined
     }
-    return JoinOutcome.Ambiguous;
+    return JoinOutcome.Ambiguous
 }
 ```
 
@@ -262,15 +262,15 @@ case is the value's own type.
 ```trulic
 {
     if (ownType > 0) {
-        return CaseFit.OwnType;
+        return CaseFit.OwnType
     }
     if (converting == 0) {
-        return CaseFit.NoCase;
+        return CaseFit.NoCase
     }
     if (converting == 1) {
-        return CaseFit.Converted;
+        return CaseFit.Converted
     }
-    return CaseFit.Ambiguous;
+    return CaseFit.Ambiguous
 }
 ```
 

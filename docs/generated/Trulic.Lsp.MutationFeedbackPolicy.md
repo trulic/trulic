@@ -28,10 +28,10 @@ tier. A running build measuring the declaration outranks every live state
 ```trulic
 {
     if (hasBuildCurrent) {
-        return FeedbackDisplay.BuildCurrent;
+        return FeedbackDisplay.BuildCurrent
     }
     if (buildMeasuringNow) {
-        return FeedbackDisplay.BuildMeasuring;
+        return FeedbackDisplay.BuildMeasuring
     }
     return match liveState {
         Current => FeedbackDisplay.LiveCurrent
@@ -42,8 +42,8 @@ tier. A running build measuring the declaration outranks every live state
         UnavailableClosureErrors => FeedbackDisplay.UnavailableClosureErrors
         UnavailableOwnRowsFailed => FeedbackDisplay.UnavailableOwnRowsFailed
         UnavailableCheckFailed => FeedbackDisplay.UnavailableCheckFailed
-        Unmeasured => if (hasBuildStale) { FeedbackDisplay.Pending } else { FeedbackDisplay.Absent }
-    };
+        Unmeasured => hasBuildStale ? FeedbackDisplay.Pending : FeedbackDisplay.Absent
+    }
 }
 ```
 
@@ -89,18 +89,18 @@ Workspace-level blockers take precedence over closure and row blockers.
 ```trulic
 {
     if (!hasRoot) {
-        return AdmissionKind.UnavailableNoRoot;
+        return AdmissionKind.UnavailableNoRoot
     }
     if (folderModuleNames) {
-        return AdmissionKind.UnavailableFolderModuleNames;
+        return AdmissionKind.UnavailableFolderModuleNames
     }
     if (hasClosureErrors) {
-        return AdmissionKind.UnavailableClosureErrors;
+        return AdmissionKind.UnavailableClosureErrors
     }
     if (ownRowsFailed) {
-        return AdmissionKind.UnavailableOwnRowsFailed;
+        return AdmissionKind.UnavailableOwnRowsFailed
     }
-    return AdmissionKind.Admit;
+    return AdmissionKind.Admit
 }
 ```
 
@@ -138,14 +138,14 @@ because host scopes compile the whole system uncached.
 {
     if (hasHostCode) {
         if (inEditedFile) {
-            return SchedulePriority.EditedHost;
+            return SchedulePriority.EditedHost
         }
-        return SchedulePriority.AffectedHost;
+        return SchedulePriority.AffectedHost
     }
     if (inEditedFile) {
-        return SchedulePriority.EditedPure;
+        return SchedulePriority.EditedPure
     }
-    return SchedulePriority.AffectedPure;
+    return SchedulePriority.AffectedPure
 }
 ```
 

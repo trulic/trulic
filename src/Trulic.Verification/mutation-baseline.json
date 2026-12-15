@@ -84,7 +84,7 @@
       ]
     },
     "Trulic.Verification.CoveragePolicy.EvidenceOf": {
-      "Logic": "bd1fa36c0f1852ff",
+      "Logic": "097d6bb36daefc63",
       "Rows": "e7d8053fca9e0177",
       "Verdicts": {
         "Variants": 15,
@@ -356,8 +356,8 @@
           "Owners": [
             "Trulic.Verification.CoveragePolicy.EvidenceOf"
           ],
-          "Op": "ConditionNegation",
-          "Edit": "if (dead) -> if (!dead)",
+          "Op": "GuardDeletion",
+          "Edit": "if (dead) { … } -> (removed)",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -410,7 +410,7 @@
           "Sampling": null,
           "OracleRows": 32,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 1,
+          "ExecutedRows": 32,
           "SiteReached": true,
           "InDenominator": true
         }
@@ -956,7 +956,7 @@
             "Trulic.Verification.MutationPolicy.ApplyProofTier"
           ],
           "Op": "ConditionNegation",
-          "Edit": "if (proofDistinguishes) -> if (!proofDistinguishes)",
+          "Edit": "proofDistinguishes ? … -> !proofDistinguishes ? …",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -1076,7 +1076,7 @@
       ]
     },
     "Trulic.Verification.MutationPolicy.Classify": {
-      "Logic": "d3b0ff9ac55d09b0",
+      "Logic": "db95c9d433f75b31",
       "Rows": "162a86afa5c9ad68",
       "Verdicts": {
         "Variants": 7,
@@ -1159,8 +1159,8 @@
           "Owners": [
             "Trulic.Verification.MutationPolicy.Classify"
           ],
-          "Op": "ConditionNegation",
-          "Edit": "if (oracleEmpty) -> if (!oracleEmpty)",
+          "Op": "GuardDeletion",
+          "Edit": "if (oracleEmpty) { … } -> (removed)",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -1760,11 +1760,11 @@
       ]
     },
     "Trulic.Verification.MutationPolicy.MutateMeasurementLoss": {
-      "Logic": "33b1a5ddc56344e1",
+      "Logic": "ade21f2feb773cf6",
       "Rows": "c25f9eb622c6c4a3",
       "Verdicts": {
-        "Variants": 12,
-        "ByRow": 12,
+        "Variants": 13,
+        "ByRow": 13,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -1927,6 +1927,27 @@
           "Owners": [
             "Trulic.Verification.MutationPolicy.MutateMeasurementLoss"
           ],
+          "Op": "GuardDeletion",
+          "Edit": "if (noIndependentOracle > 0 && denominator == 0) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.MutateMeasurementLoss",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.MutateMeasurementLoss"
+          ],
           "Op": "BooleanConnectiveSwap",
           "Edit": "&& -> ||",
           "Occurrence": 1,
@@ -2023,7 +2044,7 @@
           "Sampling": null,
           "OracleRows": 7,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 3,
+          "ExecutedRows": 7,
           "SiteReached": true,
           "InDenominator": true
         }

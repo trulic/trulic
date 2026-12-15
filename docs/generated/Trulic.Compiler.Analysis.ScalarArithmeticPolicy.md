@@ -158,9 +158,9 @@ The type a sum, difference or product over two numbers denotes.
 ```trulic
 {
     if (left == NumericKind.Decimal || right == NumericKind.Decimal) {
-        return ArithmeticResult.Denotes("Rational");
+        return ArithmeticResult.Denotes("Rational")
     }
-    return ArithmeticResult.Denotes("Integer");
+    return ArithmeticResult.Denotes("Integer")
 }
 ```
 
@@ -192,9 +192,9 @@ Boolean for an ordering, refused for every other operator.
 ```trulic
 {
     if (IsOrderingOperator(op)) {
-        return ArithmeticResult.Denotes("Boolean");
+        return ArithmeticResult.Denotes("Boolean")
     }
-    return ArithmeticResult.Refused;
+    return ArithmeticResult.Refused
 }
 ```
 
@@ -228,9 +228,9 @@ by code point (section 3.1.2, ADR-0032). There is no String - String.
 ```trulic
 {
     if (op == "+") {
-        return ArithmeticResult.Denotes("String");
+        return ArithmeticResult.Denotes("String")
     }
-    return OrderingResult(op);
+    return OrderingResult(op)
 }
 ```
 
@@ -360,11 +360,11 @@ decision-table encoder cannot read refuses its reachability claims (#751).
     if (IsOrderingOperator(op)) {
         if (left == right) {
             if (OrdersOnTimeline(left)) {
-                return ArithmeticResult.Denotes("Boolean");
+                return ArithmeticResult.Denotes("Boolean")
             }
         }
     }
-    return ArithmeticResult.Refused;
+    return ArithmeticResult.Refused
 }
 ```
 

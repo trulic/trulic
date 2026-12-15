@@ -46,19 +46,34 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 **Uses capabilities:** `Moment`
 
-**Rule:** cases of `order.Status`
+**Rule:**
 
-| case | result | shown by |
-|---|---|---|
-| `Draft` | `{ emit OrderEvent.OrderSubmitted { OrderId: order.Id, CustomerId: order.CustomerId, At: Moment, }; return order with { Status: OrderStatus.Submitted }; }` | ["Submit emits OrderSubmitted", row 1](Examples.EventsAndProjections.md#/functions/SubmitOrder/verify/1/row/1) |
-| `_` | `reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Submitted" }` | ["Submitting an order that is not a draft is refused", row 1](Examples.EventsAndProjections.md#/functions/SubmitOrder/verify/2/row/1) |
+<details><summary>Source</summary>
+
+```trulic
+{
+    match order.Status {
+        Draft => {
+            emit OrderEvent.OrderSubmitted {
+                OrderId: order.Id
+                CustomerId: order.CustomerId
+                At: Moment
+            }
+            return order with { Status: OrderStatus.Submitted }
+        }
+        _ => reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Submitted" }
+    }
+}
+```
+
+</details>
 
 **Verified behaviors:**
 
 - **Submit emits OrderSubmitted** _[verified]_ — listed examples checked
-  - <a id="/functions/SubmitOrder/verify/1/row/1"></a>`(Order.Draft, Moment: "2026-01-20T12:00:00Z")` == Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }]
+  - `(Order.Draft, Moment: "2026-01-20T12:00:00Z")` == Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }]
 - **Submitting an order that is not a draft is refused** _[verified]_ — listed examples checked
-  - <a id="/functions/SubmitOrder/verify/2/row/1"></a>`(Order.Submitted, Moment: "2026-01-20T12:00:00Z")` rejects OrderError.InvalidStateTransition
+  - `(Order.Submitted, Moment: "2026-01-20T12:00:00Z")` rejects OrderError.InvalidStateTransition
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

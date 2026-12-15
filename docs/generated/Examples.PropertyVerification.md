@@ -92,9 +92,9 @@ quantify over a type that isn't a parameter of the function.
 ```trulic
 {
     if (n < 0) {
-        return 0 - n;
+        return 0 - n
     } else {
-        return n;
+        return n
     }
 }
 ```

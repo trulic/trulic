@@ -32,12 +32,12 @@ equality, and it must reach the aliases the unwrapped values still hold.
 ```trulic
 {
     if (!comparable) {
-        return AliasAdvice.NoEquality;
+        return AliasAdvice.NoEquality
     }
     if (inside) {
-        return if (elements) { AliasAdvice.UnwrapContainedAndElements } else { AliasAdvice.UnwrapContained };
+        return elements ? AliasAdvice.UnwrapContainedAndElements : AliasAdvice.UnwrapContained
     }
-    return if (elements) { AliasAdvice.UnwrapOperandsAndElements } else { AliasAdvice.UnwrapOperands };
+    return elements ? AliasAdvice.UnwrapOperandsAndElements : AliasAdvice.UnwrapOperands
 }
 ```
 
@@ -71,9 +71,9 @@ container the alias renames, or at the operands.
 ```trulic
 {
     if (inside) {
-        return AliasAdvice.UnwrapContainedBase;
+        return AliasAdvice.UnwrapContainedBase
     }
-    return if (container) { AliasAdvice.UnwrapContainerAlias } else { AliasAdvice.UnwrapBase };
+    return container ? AliasAdvice.UnwrapContainerAlias : AliasAdvice.UnwrapBase
 }
 ```
 
@@ -106,9 +106,9 @@ to the target alias.
 ```trulic
 {
     if (!converts) {
-        return AliasAdvice.UseExpected;
+        return AliasAdvice.UseExpected
     }
-    return if (sourceAlias) { AliasAdvice.UseOrRevalidate } else { AliasAdvice.UseOrValidate };
+    return sourceAlias ? AliasAdvice.UseOrRevalidate : AliasAdvice.UseOrValidate
 }
 ```
 
@@ -141,9 +141,9 @@ parameter's alias, and must reach the alias elements the argument holds.
 ```trulic
 {
     if (!converts) {
-        return AliasAdvice.PassExpected;
+        return AliasAdvice.PassExpected
     }
-    return if (elements) { AliasAdvice.PassOrRevalidateElements } else { AliasAdvice.PassOrRevalidate };
+    return elements ? AliasAdvice.PassOrRevalidateElements : AliasAdvice.PassOrRevalidate
 }
 ```
 

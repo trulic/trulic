@@ -60,9 +60,9 @@ rows of its own than it owes has nothing guarding it.
 ```trulic
 {
     if (ownHappyPaths < OwnRowsOwed(isPublic)) {
-        return HappyPathObligation.MissingHappyPath;
+        return HappyPathObligation.MissingHappyPath
     }
-    return HappyPathObligation.Satisfied;
+    return HappyPathObligation.Satisfied
 }
 ```
 
@@ -97,9 +97,9 @@ regardless of visibility or the number of rows that ran the body.
 ```trulic
 {
     if (untakenOutcomes > 0) {
-        return HappyPathObligation.UntakenOutcomes(untakenOutcomes);
+        return HappyPathObligation.UntakenOutcomes(untakenOutcomes)
     }
-    return HappyPathObligation.Satisfied;
+    return HappyPathObligation.Satisfied
 }
 ```
 

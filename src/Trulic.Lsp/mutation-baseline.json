@@ -1388,7 +1388,7 @@
             "Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback"
           ],
           "Op": "ConditionNegation",
-          "Edit": "if (hasBuildStale) -> if (!hasBuildStale)",
+          "Edit": "hasBuildStale ? … -> !hasBuildStale ? …",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
