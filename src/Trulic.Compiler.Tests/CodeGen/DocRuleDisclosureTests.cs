@@ -272,7 +272,7 @@ public partial class DocRuleDisclosureTests
                 at => Table(at, (Shown("1"), Hidden), (Shown("_"), Shown("2")))),
             (Protection.FieldRead, Form.Cases) => ("return match u.Pin {\n    9137 => 1\n    _ => 2\n  }",
                 at => Cases(at, Shown("u.Pin"), (Hidden, null, Shown("1")), (Shown("_"), null, Shown("2")))),
-            (Protection.FieldRead, _) => ("if (u.Pin == 9137) {\n    return 1\n  }\n  return 2", _ => Source(Hidden)),
+            (Protection.FieldRead, _) => ("let k = 9137\n  if (u.Pin == k) {\n    return 1\n  }\n  return 2", _ => Source(Hidden)),
 
             (Protection.HiddenCall, Form.Formula) => ("return Token(x) == 9137", _ => Formula(Hidden)),
             (Protection.HiddenCall, Form.Conditional) => ("return Token(x) == 9137 ? 1 : 2",
