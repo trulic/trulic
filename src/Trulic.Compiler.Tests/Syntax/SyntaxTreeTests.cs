@@ -255,7 +255,6 @@ public class SyntaxTreeTests
                 Equals =
                 LiteralExpression
                   IntegerLiteral 1
-                Semicolon ;
               Newline \n
               ReturnStatement
                 Return return
@@ -316,7 +315,6 @@ public class SyntaxTreeTests
                   Comma ,
                   Newline \n
                   RBrace }
-                Semicolon ;
               Newline \n
               RBrace }
 

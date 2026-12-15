@@ -169,7 +169,7 @@ public class FormatterCommentTests
     public void AStringLiteral_KeepsItsText_NextToAMultilineComment()
     {
         var literal = "\"\uE000\uE100" + new string('\uE001', 7) + "\"";
-        var source = "module M\n\nshape S {\n    A: Integer  /* C\nD */\n}\n\npure F(): String\n{\n    return " + literal + ";\n}\n";
+        var source = "module M\n\nshape S {\n    A: Integer  /* C\nD */\n}\n\npure F(): String\n{\n    return " + literal + "\n}\n";
 
         var output = Formatter.FormatOrThrow(source);
 

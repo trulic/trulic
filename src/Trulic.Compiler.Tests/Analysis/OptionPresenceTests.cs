@@ -28,18 +28,18 @@ public sealed class OptionPresenceTests
     /// <summary>Each body in which a guard proves the read holds a value:
     /// no TRULIC2186, and no other error.</summary>
     [Theory]
-    [InlineData("if (o != None) { return o.Value; }\n  return 0;")]
-    [InlineData("if (None != o) { return o.Value; }\n  return 0;")]
-    [InlineData("if (o == None) { return 0; }\n  return o.Value;")]
-    [InlineData("if (o == None) { return 0; } else { return o.Value; }")]
-    [InlineData("if (o == Some(3)) { return o.Value; }\n  return 0;")]
-    [InlineData("return if (o != None) { o.Value } else { 0 };")]
-    [InlineData("return if (o != None && o.Value > 0) { 1 } else { 0 };")]
-    [InlineData("return if (o == None || o.Value > 0) { 1 } else { 0 };")]
-    [InlineData("if (b.O == None) { return 0; }\n  return b.O.Value;")]
-    [InlineData("if (b.Xs.Head == None) { return 0; }\n  return b.Xs.Head.Value;")]
-    [InlineData("if (o == None) { return 0; }\n  let n = o;\n  return n.Value;")]
-    [InlineData("let s = Some(2);\n  return s.Value;")]
+    [InlineData("if (o != None) { return o.Value }\n  return 0")]
+    [InlineData("if (None != o) { return o.Value }\n  return 0")]
+    [InlineData("if (o == None) { return 0 }\n  return o.Value")]
+    [InlineData("if (o == None) { return 0 } else { return o.Value }")]
+    [InlineData("if (o == Some(3)) { return o.Value }\n  return 0")]
+    [InlineData("return o != None ? o.Value : 0")]
+    [InlineData("return o != None && o.Value > 0 ? 1 : 0")]
+    [InlineData("return o == None || o.Value > 0 ? 1 : 0")]
+    [InlineData("if (b.O == None) { return 0 }\n  return b.O.Value")]
+    [InlineData("if (b.Xs.Head == None) { return 0 }\n  return b.Xs.Head.Value")]
+    [InlineData("if (o == None) { return 0 }\n  let n = o\n  return n.Value")]
+    [InlineData("let s = Some(2)\n  return s.Value")]
     public void AGuardedValue_IsAccepted(string body) =>
         Assert.Empty(Errors(Prelude + $$"""
             pure Read(b: Box, o: Option<Integer>): Integer {
@@ -50,16 +50,16 @@ public sealed class OptionPresenceTests
     /// <summary>Each body in which no guard proves the read holds a value:
     /// TRULIC2186 at the member.</summary>
     [Theory]
-    [InlineData("return o.Value;", 11, 12)]
-    [InlineData("if (o != None) { return 0; }\n  return o.Value;", 12, 12)]
-    [InlineData("if (o == None) { return o.Value; }\n  return 0;", 11, 29)]
-    [InlineData("if (p != None) { return o.Value; }\n  return 0;", 11, 29)]
-    [InlineData("return if (o != None || p != None) { o.Value } else { 0 };", 11, 42)]
-    [InlineData("if (o == Some(3) || o == None) { return o.Value; }\n  return 0;", 11, 45)]
-    [InlineData("return b.O.Value;", 11, 14)]
-    [InlineData("return b.Xs.Head.Value;", 11, 20)]
-    [InlineData("return Id(o).Value;", 11, 16)]
-    [InlineData("if (o == None) { return 0; }\n  let o = p;\n  return o.Value;", 13, 12)]
+    [InlineData("return o.Value", 11, 12)]
+    [InlineData("if (o != None) { return 0 }\n  return o.Value", 12, 12)]
+    [InlineData("if (o == None) { return o.Value }\n  return 0", 11, 29)]
+    [InlineData("if (p != None) { return o.Value }\n  return 0", 11, 29)]
+    [InlineData("return o != None || p != None ? o.Value : 0", 11, 37)]
+    [InlineData("if (o == Some(3) || o == None) { return o.Value }\n  return 0", 11, 45)]
+    [InlineData("return b.O.Value", 11, 14)]
+    [InlineData("return b.Xs.Head.Value", 11, 20)]
+    [InlineData("return Id(o).Value", 11, 16)]
+    [InlineData("if (o == None) { return 0 }\n  let o = p\n  return o.Value", 13, 12)]
     public void AnUnguardedValue_IsRefusedAtTheMember(string body, int line, int column)
     {
         var diagnostic = Assert.Single(Errors(Prelude + $$"""

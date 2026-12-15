@@ -2460,9 +2460,9 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void Table_InIfExpressionBranch_ShadowedRow_ProducesTRULIC2013()
+    public void Table_InConditionalBranch_ShadowedRow_ProducesTRULIC2013()
     {
-        // #498 case 1: an if-expression branch (IfExpr) was likewise invisible.
+        // #498 case 1: a conditional branch was likewise invisible.
         var diags = TableRules("""
             module Test.Table
             pure Price(cond: Boolean, flag: Boolean): String {
@@ -2474,7 +2474,7 @@ public class TransitionAnalyzerTests
             """);
         var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnreachableTableRow);
         Assert.Contains("row 2", warning.Message);
-        Assert.Equal(6, warning.Location.Line);
+        Assert.Equal(5, warning.Location.Line);
     }
 
     [Fact]

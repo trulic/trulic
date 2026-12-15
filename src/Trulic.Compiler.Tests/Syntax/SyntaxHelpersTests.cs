@@ -120,7 +120,7 @@ public sealed class SyntaxHelpersTests
         var cstFn = ModuleSyntax.Of(tree)!.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         var cstReturned = SyntaxBlockReturn.ReturnedExpressions(cstFn.Body!).ToList();
 
-        Assert.Equal(3, cstReturned.Count);
+        Assert.Equal(4, cstReturned.Count);
         Assert.Equal("k + 1", SyntaxSpelling.Spell(cstReturned[0].Expr));
         Assert.Equal(["k"], cstReturned[0].LetsCrossed);
         Assert.Empty(cstReturned[0].ArmsCrossed);
@@ -129,9 +129,14 @@ public sealed class SyntaxHelpersTests
         Assert.Equal(["k", "y"], cstReturned[1].LetsCrossed);
         Assert.Single(cstReturned[1].ArmsCrossed);
 
-        Assert.Equal("2", SyntaxSpelling.Spell(cstReturned[2].Expr));
+        // A `return` that is the whole body of a statement arm leaves the function, as one in a block arm does.
+        Assert.Equal("0", SyntaxSpelling.Spell(cstReturned[2].Expr));
         Assert.Equal(["k"], cstReturned[2].LetsCrossed);
-        Assert.Empty(cstReturned[2].ArmsCrossed);
+        Assert.Single(cstReturned[2].ArmsCrossed);
+
+        Assert.Equal("2", SyntaxSpelling.Spell(cstReturned[3].Expr));
+        Assert.Equal(["k"], cstReturned[3].LetsCrossed);
+        Assert.Empty(cstReturned[3].ArmsCrossed);
     }
 
     [Fact]

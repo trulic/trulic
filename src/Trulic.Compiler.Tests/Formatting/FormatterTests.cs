@@ -97,7 +97,7 @@ public class FormatterTests
     [Fact]
     public void APathInARecordPattern_OnItsOwnLines_KeepsItsLines()
     {
-        const string source = "module M\n\npure F(b: Box): Integer\n{\n  return match b {\n    Box {\n      In.A: 1,\n      A: 2,\n      In.B: 3,\n    } => 1\n    _ => 0\n  }\n}\n";
+        const string source = "module M\n\npure F(b: Box): Integer\n{\n  return match b {\n    Box {\n      In.A: 1\n      A: 2\n      In.B: 3\n    } => 1\n    _ => 0\n  }\n}\n";
         Assert.Equal(source, Fmt(source));
         Assert.Equal(source, Fmt(Fmt(source)));
     }
@@ -306,17 +306,6 @@ public class FormatterTests
     }
 
     [Fact]
-    public void TrailingComma_ForcesOnePerLineBreak_EvenWhenItWouldFit()
-    {
-        var src = "module M\nshape S { A: Integer }\npure F(s: S): S\n  verify \"v\" { (S.X) is { A: 1, } }\n{ return s }\n";
-        var output = Fmt(src);
-        Assert.Equal(
-            "module M\n\nshape S {\n  A: Integer\n}\n\npure F(s: S): S\n  verify \"v\" {\n    (S.X) is {\n      A: 1,\n    }\n  }\n{\n  return s\n}\n",
-            output,
-            StringComparer.Ordinal);
-    }
-
-    [Fact]
     public void NoTrailingComma_StaysInlineWhenItFits()
     {
         var src = "module M\nshape S { A: Integer }\npure F(s: S): S\n  verify \"v\" { (S.X) is { A: 1 } }\n{ return s }\n";
@@ -451,7 +440,7 @@ public class FormatterTests
         Assert.Equal(
             "module M\n\nimport A\nimport Z\n\n// c\n"
             + "pure F(aaaaaaaaaa: Integer, bbbbbbbbbb: Integer, cccccccccc: Integer, dddddddddd: Integer): Integer\n"
-            + "{\n  return aaaaaaaaaa;\n}\n",
+            + "{\n  return aaaaaaaaaa\n}\n",
             once,
             StringComparer.Ordinal);
     }
@@ -509,7 +498,7 @@ public class FormatterTests
             "module M\nprojection L handles E rejects Err { init { X: 0 }\nwhen A(e) { return state } }\n");
         Assert.Equal(
             "module M\n\nprojection L handles E rejects Err {\n  init {\n    X: 0,\n  }\n\n"
-            + "  when A(e) {\n    return state;\n  }\n}\n",
+            + "  when A(e) {\n    return state\n  }\n}\n",
             output,
             StringComparer.Ordinal);
     }
@@ -521,7 +510,7 @@ public class FormatterTests
             "module M\nprojection L handles E { init { X: 0 }\nwhen A(e) { return state } }\n");
         Assert.Equal(
             "module M\n\nprojection L handles E {\n  init {\n    X: 0,\n  }\n\n"
-            + "  when A(e) {\n    return state;\n  }\n}\n",
+            + "  when A(e) {\n    return state\n  }\n}\n",
             output,
             StringComparer.Ordinal);
     }

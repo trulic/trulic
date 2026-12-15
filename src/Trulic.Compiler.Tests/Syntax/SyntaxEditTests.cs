@@ -150,13 +150,13 @@ public class SyntaxEditTests
 
         var edited = Edit(tree, SyntaxEdits.Remove(Statement(tree, "b")));
 
-        Assert.Equal(Module.Replace("  let b = 2;\n", "").ReplaceLineEndings(lineBreak), edited);
+        Assert.Equal(Module.Replace("  let b = 2\n", "").ReplaceLineEndings(lineBreak), edited);
     }
 
     [Fact]
     public void A_statement_that_shares_its_line_goes_alone()
     {
-        var tree = Parse(Module.Replace("let a = 1;\n  let b = 2;", "let a = 1; let b = 2;"));
+        var tree = Parse(Module.Replace("let a = 1\n  let b = 2", "let a = 1; let b = 2"));
 
         var edited = Edit(tree, SyntaxEdits.Remove(Statement(tree, "b")));
 
@@ -164,12 +164,12 @@ public class SyntaxEditTests
     }
 
     [Theory]
-    [InlineData("let b = /* two */ 2;")]
-    [InlineData("let b = 2; // two")]
-    [InlineData("/* two */ let b = 2;")]
+    [InlineData("let b = /* two */ 2")]
+    [InlineData("let b = 2 // two")]
+    [InlineData("/* two */ let b = 2")]
     public void A_removal_refuses_a_comment_on_the_lines_it_would_change(string statement)
     {
-        var tree = Parse(Module.Replace("let b = 2;", statement));
+        var tree = Parse(Module.Replace("let b = 2", statement));
 
         Assert.Null(SyntaxEdits.Remove(Statement(tree, "b")));
         Assert.Null(SyntaxEdits.RemoveLines([Statement(tree, "a"), Statement(tree, "b")]));
@@ -189,11 +189,11 @@ public class SyntaxEditTests
     [Fact]
     public void A_comment_on_the_line_above_stays()
     {
-        var tree = Parse(Module.Replace("  let b = 2;", "  // about b\n  let b = 2;"));
+        var tree = Parse(Module.Replace("  let b = 2", "  // about b\n  let b = 2"));
 
         var edited = Edit(tree, SyntaxEdits.Remove(Statement(tree, "b")));
 
-        Assert.Contains("  let a = 1;\n  // about b\n\n  let c = 3;", edited);
+        Assert.Contains("  let a = 1\n  // about b\n\n  let c = 3", edited);
     }
 
     [Theory]
@@ -204,7 +204,7 @@ public class SyntaxEditTests
 
         var edited = Edit(tree, SyntaxEdits.RemoveLines([Statement(tree, "b"), Statement(tree, "c")]));
 
-        Assert.Equal(Module.Replace("  let b = 2;\n\n  let c = 3;\n", "").ReplaceLineEndings(lineBreak), edited);
+        Assert.Equal(Module.Replace("  let b = 2\n\n  let c = 3\n", "").ReplaceLineEndings(lineBreak), edited);
         Assert.Null(SyntaxEdits.RemoveLines([Statement(tree, "a"), Statement(tree, "c")]));
     }
 

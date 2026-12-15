@@ -64,11 +64,11 @@ public class PositionalCaseHelpTests
         """;
 
     /// <summary>The record literal keeps each argument and a whole-case binder
-    /// as written: an <c>if</c> argument, a grouped one, and <c>rect</c> in
+    /// as written: a <c>?:</c> argument, a grouped one, and <c>rect</c> in
     /// <c>Rect rect(w, h)</c>. The help writes the same literal, which parses
     /// and analyzes in the call's place.</summary>
     [Theory]
-    [InlineData("Rect(if (n > 0) { n } else { 0 }, 2)", "Rect { W: if (n > 0) { n } else { 0 }, H: 2 }")]
+    [InlineData("Rect(n > 0 ? n : 0, 2)", "Rect { W: n > 0 ? n : 0, H: 2 }")]
     [InlineData("Rect((n + 1) * 2, n)", "Rect { W: (n + 1) * 2, H: n }")]
     [InlineData("Fig.Rect((n + 1) * 2, n)", "Fig.Rect { W: (n + 1) * 2, H: n }")]
     [InlineData("Rect rect(w, h)", "Rect rect { W: w, H: h }")]

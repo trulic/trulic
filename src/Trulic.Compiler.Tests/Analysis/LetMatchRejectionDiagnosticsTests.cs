@@ -68,7 +68,7 @@ public sealed class LetMatchRejectionDiagnosticsTests
     [InlineData("n.Risky()")]
     public void BareRejectionArm_OverLetFromRejectingReceiverCall_ExplainsPropagation(string call)
     {
-        var source = IssueReproducer.Replace("let r = Risky(n);", $"let r = {call};", StringComparison.Ordinal);
+        var source = IssueReproducer.Replace("let r = Risky(n)", $"let r = {call}", StringComparison.Ordinal);
         var armError = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
             d => d.Code == DiagnosticCodes.ForeignUnionVariantPattern);
 
@@ -324,7 +324,7 @@ public sealed class LetMatchRejectionDiagnosticsTests
     {
         var result = LetMatchRejectionRewriter.Rewrite(IssueReproducer);
         Assert.Equal(1, result.Applied);
-        Assert.DoesNotContain("let r = Risky(n);", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("let r = Risky(n)", result.Output, StringComparison.Ordinal);
         Assert.Contains("return match Risky(n) {", result.Output, StringComparison.Ordinal);
 
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(result.Output)]).Diagnostics

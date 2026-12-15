@@ -943,10 +943,6 @@ public sealed class ContextualKeywordsAndTernaryTests
         "(flag ? (flag ? 0.25 : 0.50) : x) rounded HalfUp to 1",
         "flag ? (flag ? 0.25 : 0.50) : (x rounded HalfUp to 1)")]
     [InlineData(
-        "flag ? if (flag) { 0.25 } else { 0.50 } : x rounded HalfUp to 1",
-        "(flag ? if (flag) { 0.25 } else { 0.50 } : x) rounded HalfUp to 1",
-        "flag ? if (flag) { 0.25 } else { 0.50 } : (x rounded HalfUp to 1)")]
-    [InlineData(
         "(flag ? 0.25 : y) + x rounded HalfUp to 2",
         "((flag ? 0.25 : y) + x) rounded HalfUp to 2",
         "(flag ? 0.25 : y) + (x rounded HalfUp to 2)")]

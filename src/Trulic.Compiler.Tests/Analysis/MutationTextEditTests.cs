@@ -40,20 +40,20 @@ public class MutationTextEditTests
 
         Assert.Equal(
         [
-            "BooleanConnectiveSwap || -> &&: return a && (b && c);",
-            "BooleanConnectiveSwap && -> ||: return a || (b || c);",
+            "BooleanConnectiveSwap || -> &&: return a && (b && c)",
+            "BooleanConnectiveSwap && -> ||: return a || (b || c)",
             "CheckOperandDrop x >= 0 -> true: check true rejects Negative",
             "RelationalSwap >= -> >: check x > 0 rejects Negative",
-            "ParameterTransposition (a: Boolean, b: Boolean) -> (b: Boolean, a: Boolean): return b || a && c;",
-            "ParameterTransposition (b: Boolean, c: Boolean) -> (c: Boolean, b: Boolean): return a || c && b;",
-            "RoundingModeFlip HalfUp -> HalfDown: return x * 2.0 rounded HalfDown to 2;",
-            "RoundingDigitStep to 2 -> to 1: return x * 2.0 rounded HalfUp to 1;",
-            "RoundingDigitStep to 2 -> to 3: return x * 2.0 rounded HalfUp to 3;",
-            "ArithmeticSwap * -> /: return x / 2.0 rounded HalfUp to 2;",
-            "ArithmeticSwap - -> +: return a + x * 2;",
+            "ParameterTransposition (a: Boolean, b: Boolean) -> (b: Boolean, a: Boolean): return b || a && c",
+            "ParameterTransposition (b: Boolean, c: Boolean) -> (c: Boolean, b: Boolean): return a || c && b",
+            "RoundingModeFlip HalfUp -> HalfDown: return x * 2.0 rounded HalfDown to 2",
+            "RoundingDigitStep to 2 -> to 1: return x * 2.0 rounded HalfUp to 1",
+            "RoundingDigitStep to 2 -> to 3: return x * 2.0 rounded HalfUp to 3",
+            "ArithmeticSwap * -> /: return x / 2.0 rounded HalfUp to 2",
+            "ArithmeticSwap - -> +: return a + x * 2",
             // `/` would make an Integer product a Rational, so `*` steps to `+`, which binds less tightly.
-            "ArithmeticSwap * -> +: return a - (x + 2);",
-            "ParameterTransposition (a: Integer, x: Integer) -> (x: Integer, a: Integer): return x - a * 2;",
+            "ArithmeticSwap * -> +: return a - (x + 2)",
+            "ParameterTransposition (a: Integer, x: Integer) -> (x: Integer, a: Integer): return x - a * 2",
         ], variants);
     }
 
@@ -163,7 +163,7 @@ public class MutationTextEditTests
 
         var swap = Assert.Single(MutationVariantGenerator.Generate(source), v => v.Original == "*" && v.Replacement == "/");
 
-        Assert.Contains("return x/ /* scale */2.0;", swap.Edit!.Text, StringComparison.Ordinal);
+        Assert.Contains("return x/ /* scale */2.0", swap.Edit!.Text, StringComparison.Ordinal);
         var function = Assert.IsType<FunctionDeclarationSyntax>(Assert.Single(swap.Module.Declarations));
         Assert.Equal("/", Assert.IsType<BinaryExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(Assert.Single(function.Body!.Statements)).Value).Operator);
     }
@@ -267,7 +267,7 @@ public class MutationTextEditTests
             new(new MutationSource(source), module, edit.Declaration, edit.Part, changes, edit.Intended);
 
         var bare = Edit(Write(0, 1, "Ready"), Write(9, 5, "a"));
-        Assert.Contains("return (Ready).Choose((a));", bare.Text, StringComparison.Ordinal);
+        Assert.Contains("return (Ready).Choose((a))", bare.Text, StringComparison.Ordinal);
         Assert.Null(AstShape.Difference(edit.Apply(), bare.Apply()));
 
         var other = Edit(Write(9, 5, "Pending"));
@@ -363,7 +363,7 @@ public class MutationTextEditTests
 
         var swap = Assert.Single(MutationVariantGenerator.Generate(source), v => v.Original == "*" && v.Replacement == "/");
 
-        Assert.Contains("return x / 1.0 rounded HalfUp to 1;", swap.Edit!.Text, StringComparison.Ordinal);
+        Assert.Contains("return x / 1.0 rounded HalfUp to 1", swap.Edit!.Text, StringComparison.Ordinal);
         var function = Assert.IsType<FunctionDeclarationSyntax>(Assert.Single(swap.Module.Declarations));
         var rounded = Assert.IsType<RoundedExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(Assert.Single(function.Body!.Statements)).Value);
         Assert.Equal("/", Assert.IsType<BinaryExpressionSyntax>(rounded.Operand).Operator);

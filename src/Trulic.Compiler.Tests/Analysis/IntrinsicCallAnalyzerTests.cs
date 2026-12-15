@@ -130,7 +130,7 @@ public sealed class IntrinsicCallAnalyzerTests
     [InlineData("Holder.Sample.Xs.get(0).Value.Head", "Holder.Sample.Xs.get(…).Value")]
     [InlineData("xs.map(x => x).Reverse.Head.Value.Head", "xs.map(…).Reverse.Head.Value")]
     [InlineData("Holder.Sample.Xs.map(x => x).Head.Value.Head", "Holder.Sample.Xs.map(…).Head.Value")]
-    [InlineData("(if (b) { xs } else { xs }).Head.Value.Head", "if (…).Head.Value")]
+    [InlineData("(b ? xs : xs).Head.Value.Head", "… ? … : ….Head.Value")]
     public void ACallResultReceiver_IsNamedAsWrittenOnEachShape(string expression, string described)
     {
         var diagnostic = Assert.Single(ReceiverErrors($$"""
@@ -466,10 +466,10 @@ public sealed class IntrinsicCallAnalyzerTests
             {
                 Assert.Equal("TRULIC2132", argument.Code);
                 Assert.Equal(
-                    "`startsWith` on a `String` takes a `String` argument, and `if (…)` has type `Integer`.",
+                    "`startsWith` on a `String` takes a `String` argument, and `… ? … : …` has type `Integer`.",
                     argument.Message);
                 Assert.Equal(new SourceLocation(12, 29), argument.Location);
-                Assert.Equal(26, argument.Length);
+                Assert.Equal(12, argument.Length);
             },
             branches =>
             {
@@ -477,12 +477,12 @@ public sealed class IntrinsicCallAnalyzerTests
                 // kinds has no type at all; the host refused it (#1216).
                 Assert.Equal("TRULIC2115", branches.Code);
                 Assert.Equal(
-                    "The branches of this `if` give `String` and `Integer`, which have no common type: "
+                    "The branches of this `? :` give `String` and `Integer`, which have no common type: "
                     + "`String` and `Integer` are different types, and neither converts to the other. "
                     + "Nothing here states the type the value fills. "
                     + "Make every branch give one type, or state the type, as `let v: T = …` does.",
                     branches.Message);
-                Assert.Equal(new SourceLocation(25, 47), branches.Location);
+                Assert.Equal(new SourceLocation(25, 35), branches.Location);
             },
             hole =>
             {
@@ -490,7 +490,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 // no element type, so the typing pass refuses it (#1241).
                 Assert.Equal("TRULIC2157", hole.Code);
                 Assert.Equal("the type of `[]` cannot be inferred here", hole.Message);
-                Assert.Equal(new SourceLocation(18, 47), hole.Location);
+                Assert.Equal(new SourceLocation(18, 35), hole.Location);
             });
     }
 

@@ -524,14 +524,6 @@ public class ParserErrorPathTests
     // -------------------------------------------------------------------------
 
     [Fact]
-    public void ListLiteral_NewlineBeforeClosingBracket_Fails()
-    {
-        // Matches the previous parser: list elements and `]` must not be
-        // separated by a bare newline.
-        ParseErrors(WrapInFunction("  return [1\n];"));
-    }
-
-    [Fact]
     public void Table_Empty_FailsWithRowHelp()
     {
         var errors = ParseErrors(WrapInFunction("  return table (a) { };"));

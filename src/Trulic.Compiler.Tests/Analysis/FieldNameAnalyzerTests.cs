@@ -49,7 +49,7 @@ public class FieldNameAnalyzerTests
     [InlineData("Lines[0]: Inner { A: 1, B: 2 }, Lines[1].A: 2")]
     [InlineData("Lines[0]: Inner { A: 1, B: 2 }, Lines[1]: Inner { A: 1, B: 2 }")]
     [InlineData("Lines[i.Qty].A: 1, Lines[i.Qty + 0].A: 2")]
-    [InlineData("Lines[if (i.Qty > 0) { 0 } else { 1 }].A: 1, Lines[if (i.Qty > 0) { 1 } else { 0 }].A: 2")]
+    [InlineData("Lines[i.Qty > 0 ? 0 : 1].A: 1, Lines[i.Qty > 0 ? 1 : 0].A: 2")]
     public void PathsThatSetDifferentFields_AreNoRepeat(string update)
     {
         Assert.Empty(FieldDiagnostics(Copy(update)));

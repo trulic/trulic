@@ -661,7 +661,7 @@ public class LogicHasherTests
         var withHelper = GradeHashes(Graded.Replace("(20) == 1", "(Threshold()) == 1", StringComparison.Ordinal));
         var helperEdited = GradeHashes(Graded
             .Replace("(20) == 1", "(Threshold()) == 1", StringComparison.Ordinal)
-            .Replace("return 10;", "return 11;", StringComparison.Ordinal));
+            .Replace("return 10", "return 11", StringComparison.Ordinal));
 
         Assert.Equal(before.Logic, withHelper.Logic);
         Assert.Equal(withHelper.Logic, helperEdited.Logic);
@@ -924,7 +924,7 @@ public class LogicHasherTests
     [Theory]
     [InlineData("value > 0", "value >= 0", "Probe.Hash.Amount", "Probe.Hash.Line,Probe.Hash.Total")]
     [InlineData("attempts < 3", "attempts < 4", "Probe.Hash.Stage", "")]
-    [InlineData("return 1;", "return 3;", "Probe.Hash.Band", "Probe.Hash.Total")]
+    [InlineData("return 1\n", "return 3\n", "Probe.Hash.Band", "Probe.Hash.Total")]
     [InlineData("Note: \"made\"", "Note: \"built\"", "Probe.Hash.Total", "")]
     [InlineData("TooLarge\n  GaveUp", "TooLarge\n  GaveUp\n  Lost", "Probe.Hash.StepError", "Probe.Hash.Amount,Probe.Hash.Line,Probe.Hash.Stage,Probe.Hash.Total")]
     public void ALogicEdit_MovesTheHashOfItsDeclarationAndItsDependents(string from, string to, string edited, string dependents)

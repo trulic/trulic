@@ -141,7 +141,7 @@ public class SourceFixLineBreakTests
 
         Assert.Equal(1, result.Applied);
         Assert.Equal(
-            source.Replace("  let r = Risky(n);\n  return match r {", "  return match Risky(n) {").ReplaceLineEndings(lineBreak),
+            source.Replace("  let r = Risky(n)\n  return match r {", "  return match Risky(n) {").ReplaceLineEndings(lineBreak),
             result.Output);
     }
 }

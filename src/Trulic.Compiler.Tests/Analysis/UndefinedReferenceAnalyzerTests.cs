@@ -1748,7 +1748,7 @@ public class UndefinedReferenceAnalyzerTests
 
     [Theory]
     [InlineData("n")]
-    [InlineData("if (true) { n } else { 0 }")]
+    [InlineData("true ? n : 0")]
     [InlineData("[n].Head.Value")]
     public void ConstructExpectation_CannotReadAFunctionParameter(string value)
     {
@@ -1775,17 +1775,17 @@ public class UndefinedReferenceAnalyzerTests
     {
         var roots = new Dictionary<string, string>
         {
-            ["verify input"] = "pure F(n: Integer): Integer verify \"row\" { ({v}) == 1 } { return n; }",
-            ["equality expectation"] = "pure F(n: Integer): Integer verify \"row\" { (1) == {v} } { return n; }",
-            ["construct expectation"] = "pure F(n: Integer): Holder verify \"row\" { (1) == Holder { V: {v} } } { return Holder { V: n }; }",
-            ["field expectation"] = "pure F(n: Integer): Holder verify \"row\" { (1) is { V: {v} } } { return Holder { V: n }; }",
-            ["subject predicate"] = "pure F(n: Integer): Holder verify \"row\" { (1) is { V > {v} && V < 10 } } { return Holder { V: n }; }",
+            ["verify input"] = "pure F(n: Integer): Integer verify \"row\" { ({v}) == 1 } { return n }",
+            ["equality expectation"] = "pure F(n: Integer): Integer verify \"row\" { (1) == {v} } { return n }",
+            ["construct expectation"] = "pure F(n: Integer): Holder verify \"row\" { (1) == Holder { V: {v} } } { return Holder { V: n } }",
+            ["field expectation"] = "pure F(n: Integer): Holder verify \"row\" { (1) is { V: {v} } } { return Holder { V: n } }",
+            ["subject predicate"] = "pure F(n: Integer): Holder verify \"row\" { (1) is { V > {v} && V < 10 } } { return Holder { V: n } }",
             ["example value"] = "shape Other {\n  V: Integer\n  example E {\n    V: {v}\n  }\n}",
             ["tag argument"] = "shape Tagged { @Flag(V: {v}) V: Integer }",
         };
         var data = new TheoryData<string, string, int, int>();
         foreach (var root in roots)
-        foreach (var value in new[] { "unboundNumber", "Some(unboundNumber).Value", "if (true) { unboundNumber } else { 0 }" })
+        foreach (var value in new[] { "unboundNumber", "Some(unboundNumber).Value", "(true ? unboundNumber : 0)" })
         {
             var before = root.Value[..root.Value.IndexOf("{v}", StringComparison.Ordinal)];
             data.Add(root.Key, root.Value.Replace("{v}", value, StringComparison.Ordinal),

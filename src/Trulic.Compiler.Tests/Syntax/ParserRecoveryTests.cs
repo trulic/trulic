@@ -53,7 +53,7 @@ public class ParserRecoveryTests
 
             pure Add(a: Integer, b: Integer): Integer
             {
-              return a + b
+              let s = a + b return s
             }
 
             union Status {
@@ -98,9 +98,8 @@ public class ParserRecoveryTests
 
             pure Calc(x: Integer): Integer
             {
-              let y = x + 1
-              let z = y * 2
-              return z;
+              let y = x + 1 let z = y * 2
+              let w = z + 1 return w
             }
             """);
 
@@ -183,24 +182,6 @@ public class ParserRecoveryTests
     }
 
     [Fact]
-    public void MissingSemicolon_LocationPointsAfterTheExpression_NotAtNextLine()
-    {
-        var errors = ParseErrors("""
-            module Test.Loc
-
-            pure Add(a: Integer, b: Integer): Integer
-            {
-              return a + b
-            }
-            """);
-
-        var error = Assert.Single(errors);
-        // The cause is at line 5 (end of `return a + b`), not line 6 (`}`).
-        Assert.Equal(5, error.Location.Line);
-        Assert.Equal(15, error.Location.Column); // one past `b`
-    }
-
-    [Fact]
     public void AllErrors_HavePopulatedLocations()
     {
         var errors = ParseErrors("""
@@ -227,19 +208,19 @@ public class ParserRecoveryTests
     // =========================================================================
 
     [Fact]
-    public void MissingSemicolon_CarriesAddSemicolonHelp()
+    public void MissingStatementSeparator_CarriesLineBreakOrSemicolonHelp()
     {
         var errors = ParseErrors("""
             module Test.Help
 
             pure Add(a: Integer, b: Integer): Integer
             {
-              return a + b
+              let s = a + b return s
             }
             """);
 
         var error = Assert.Single(errors);
-        Assert.Equal("add a semicolon", error.Help);
+        Assert.Equal("put the next statement on its own line, or separate statements on one line with `;`", error.Help);
         Assert.Contains("`;`", error.Label);
     }
 

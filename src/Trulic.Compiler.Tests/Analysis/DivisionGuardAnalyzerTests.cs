@@ -220,14 +220,14 @@ public class DivisionGuardAnalyzerTests
     [Fact]
     public void GuardThatFallsThrough_DoesNotEstablishNonZero()
     {
-        // A guard whose then-block yields a value or is empty does not diverge,
+        // A guard whose then-block only binds a value or is empty does not diverge,
         // so `b != 0` is not established for the division that follows.
         var diags = Analyze("""
             module Test.Div
             pure Trailing(a: Integer, b: Integer): Rational
               rejects MathError
             {
-              if (b == 0) { return a }
+              if (b == 0) { let c = a }
               return a / b
             }
             pure Empty(a: Integer, b: Integer): Rational

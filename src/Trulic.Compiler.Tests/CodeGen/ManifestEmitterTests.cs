@@ -594,7 +594,7 @@ public class ManifestEmitterTests
     [InlineData("index", "", "Tags[0] > 0.00", "__value.Tags")]
     [InlineData("call-arg", "", "Tags.contains(Amount)", "__value.Amount")]
     [InlineData("list-literal", "", "[Amount].Length > 0", "__value.Amount")]
-    [InlineData("if-expression", "", "(if (Flag) { Amount } else { 0.00 }) > 1.00", "__value.Amount")]
+    [InlineData("ternary", "", "(Flag ? Amount : 0.00) > 1.00", "__value.Amount")]
     [InlineData("rounded-division", "", "Amount / Count rounded HalfUp to 2 > 1.00", "__value.Count")]
     [InlineData("lambda-body", "", "Tags.filter(x => x > Amount).Length > 0", "__value.Amount")]
     [InlineData("function-call-arg", "pure Pos(d: Decimal): Boolean { return d > 0.00 }", "Pos(Amount)", "__value.Amount")]

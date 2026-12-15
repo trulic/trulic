@@ -138,10 +138,10 @@ public class TyperTests
     }
 
     [Theory]
-    [InlineData("if (n > 0) { k } else { n }", "Integer")]
-    [InlineData("if (n > 0) { k } else { d }", "Decimal")]
+    [InlineData("n > 0 ? k : n", "Integer")]
+    [InlineData("n > 0 ? k : d", "Decimal")]
     [InlineData("match o { Some(j) => j, None => n }", "Integer")]
-    [InlineData("if (n > 0) { d } else { k }", "Decimal")]
+    [InlineData("n > 0 ? d : k", "Decimal")]
     public void BranchesNoSlotTypes_JoinAtTheWiderNumber(string branch, string joined)
     {
         var result = Analyze($$"""
@@ -621,12 +621,12 @@ public class TyperTests
     }
 
     /// <summary>An alias beside its base joins at the base (§3.7.5), so an
-    /// <c>if</c> of a <c>Count</c> and an <c>Integer</c> is an
+    /// <c>?:</c> of a <c>Count</c> and an <c>Integer</c> is an
     /// <c>Integer</c> and its comparison with a constant is legal; the alias
     /// beside a constant on its own is still TRULIC2094.</summary>
     [Theory]
-    [InlineData("(if (p) { c } else { n }) == 3", "Integer", false)]
-    [InlineData("(if (p) { c } else { c }) == 3", "Count", true)]
+    [InlineData("(p ? c : n) == 3", "Integer", false)]
+    [InlineData("(p ? c : c) == 3", "Count", true)]
     public void AnAliasBesideItsBase_JoinsAtTheBase(string comparison, string join, bool refused)
     {
         var module = TrulicParser.Parse($$"""
@@ -1543,7 +1543,7 @@ public class TyperTests
     }
 
     [Theory]
-    [InlineData("if (c) { w } else { n }", "the branches of this `if` share no type")]
+    [InlineData("c ? w : n", "the branches of this `? :` conditional share no type")]
     [InlineData("match c { true => w, false => n }", "the arms of this `match` share no type")]
     public void BranchesThatShareNoType_AreOneErrorAtTheBranch(string branch, string message)
     {
@@ -1603,14 +1603,14 @@ public class TyperTests
     }
 
     /// <summary>
-    /// #857: a sum types from both operands. A shift fed by an <c>if</c> over
+    /// #857: a sum types from both operands. A shift fed by a <c>?:</c> over
     /// two instants is an <c>Instant</c>; with an operand that names nothing
     /// the sum has no type, and the one error is at that operand, never a
     /// type guessed from the other operand (the removed
     /// <c>ResolveDeclaredType</c> answered <c>Duration</c>).
     /// </summary>
     [Theory]
-    [InlineData("(if (a <= b) { a } else { b }) + (b - a)", "Instant", null)]
+    [InlineData("(a <= b ? a : b) + (b - a)", "Instant", null)]
     [InlineData("nowhere + (b - a)", "Error", "Value 'nowhere' is not defined")]
     public void ASum_TypesFromBothOperands(string sum, string type, string? hole)
     {
