@@ -365,6 +365,12 @@ public sealed class ContextualKeywordsAndTernaryTests
         const string source = """
             module Probe.MultilineAndBacktickDocs
 
+            rationale {
+            ~~~text `note`
+            *literal*
+            ~~~
+            }
+
             pure Multiline(flag: Boolean, x: Integer): String
               verify "branches" {
                 (true, 0) == "zero"
@@ -444,6 +450,8 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.Contains("<td><code>\"a`b`c\"</code></td>", html, StringComparison.Ordinal);
         Assert.Contains("<h3><code>pure InlineTable</code>", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<code>\"a</code>b<code>c\"</code>", html, StringComparison.Ordinal);
+        Assert.Contains("<pre class=\"code\" data-lang=\"text\">\n*literal*\n</pre>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<em>literal</em>", html, StringComparison.Ordinal);
     }
 
     [Fact]

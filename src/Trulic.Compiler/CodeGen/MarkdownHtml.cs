@@ -15,7 +15,9 @@ internal static class MarkdownHtml
     private static readonly Regex ListItem = new(@"^( *)([-*+]|\d+[.)])\s+(.*)$", RegexOptions.CultureInvariant);
     private static readonly Regex TableSeparator = new(@"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$", RegexOptions.CultureInvariant);
     private static readonly Regex Anchor = new(@"\G<a id=""([^""<>]*)""></a>", RegexOptions.CultureInvariant);
-    private static readonly Regex Fence = new(@"^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)[^`]*$", RegexOptions.CultureInvariant);
+    private static readonly Regex Fence = new(
+        @"^ {0,3}(?:(?<marker>`{3,})\s*(?<lang>[^`\s]*)[^`]*|(?<marker>~{3,})\s*(?<lang>\S*).*)$",
+        RegexOptions.CultureInvariant);
 
     internal const string SourceOpen = "<details><summary>Source</summary>";
 
@@ -58,8 +60,8 @@ internal static class MarkdownHtml
             var fence = Fence.Match(line);
             if (fence.Success)
             {
-                var marker = fence.Groups[1].Value;
-                var language = fence.Groups[2].Value;
+                var marker = fence.Groups["marker"].Value;
+                var language = fence.Groups["lang"].Value;
                 var body = new List<string>();
                 i++;
                 while (i < end && !lines[i].TrimStart().StartsWith(marker, StringComparison.Ordinal))
@@ -176,7 +178,7 @@ internal static class MarkdownHtml
         var open = NextText(start);
         if (open >= end || Fence.Match(lines[open]) is not { Success: true } fence)
             return null;
-        var marker = fence.Groups[1].Value;
+        var marker = fence.Groups["marker"].Value;
         var closing = open + 1;
         while (closing < end && !lines[closing].TrimStart().StartsWith(marker, StringComparison.Ordinal))
             closing++;
