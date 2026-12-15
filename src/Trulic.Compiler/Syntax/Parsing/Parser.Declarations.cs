@@ -1837,6 +1837,8 @@ public sealed partial class Parser
                 Current,
                 help: "bindings name function parameters or fresh variables: `forall (n: Integer)`");
         }
+        if (Current.Value == "it")
+            throw ItCannotBeBinderError(Current);
         Advance();
 
         if (Kind == TokenKind.Colon)

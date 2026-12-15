@@ -775,6 +775,8 @@ public static class DivisionGuardAnalyzer
             BoundFieldReference { WrittenWithSelf: true } field => field.Name,
             BoundPath { Parts: ["self", _, ..] } path => string.Join(".", path.Parts.Skip(1)),
             BoundMemberAccess member when HirBinder.Unwrap(member.Object) is BoundReference { Name: "self" } => member.Member,
+            BoundConditional cond when cond.Syntax.Kind == SyntaxKind.TernaryExpression =>
+                $"{FormatWithoutSelf(cond.Condition)} ? {FormatWithoutSelf(cond.Then)} : {FormatWithoutSelf(cond.Else)}",
             BoundConditional cond => $"if ({FormatWithoutSelf(cond.Condition)}) {{ {FormatWithoutSelf(cond.Then)} }} else {{ {FormatWithoutSelf(cond.Else)} }}",
             _ => Mutation.AstShape.Format(StripSelf(unwrapped)),
         };

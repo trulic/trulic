@@ -300,6 +300,10 @@ public abstract class ConditionalExpressionSyntax : ExpressionSyntax
     public abstract SyntaxView? ThenBranch { get; }
 
     public abstract SyntaxView? ElseBranch { get; }
+
+    /// <summary>The unique token location that keys this conditional's decision site
+    /// (<c>if</c> for an <c>if</c>-expression, <c>?</c> for a ternary).</summary>
+    public virtual SourceLocation DecisionLocation => Location;
 }
 
 /// <summary><c>if (c) { a } else { b }</c>.</summary>
@@ -329,6 +333,9 @@ public sealed class TernaryExpressionSyntax : ConditionalExpressionSyntax
     public override SyntaxView? ThenBranch => ValueAt(1);
 
     public override SyntaxView? ElseBranch => ValueAt(2);
+
+    public override SourceLocation DecisionLocation =>
+        Token(TokenKind.Question)?.Location ?? Location;
 }
 
 /// <summary><c>match subject { arms }</c>.</summary>

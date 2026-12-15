@@ -192,7 +192,10 @@ internal sealed partial class TreeDocBuilder
             var first = row.ChildNodes().First();
             inputs = Expr(first);
             if (row.ChildNode(SyntaxKind.VerifyFromClause) is { } from)
-                inputs = Doc.Concat(inputs, T(" from "), Expr(from.ChildNodes().Single()));
+            {
+                var seed = from.ChildNodes().Single();
+                inputs = Doc.Concat(inputs, T(" from "), ParenIf(seed, Prec(seed) < PostfixLevel));
+            }
         }
 
         return Doc.Concat(inputs, T(" "), BuildExpectation(row.ChildNodes().Last()));
@@ -407,7 +410,9 @@ internal sealed partial class TreeDocBuilder
         }
         else
         {
-            var target = afterArrow is null or { Kind: SyntaxKind.UnchangedTarget } ? T("unchanged") : Expr(afterArrow);
+            var target = afterArrow is null or { Kind: SyntaxKind.UnchangedTarget }
+                ? T("unchanged")
+                : ParenIf(afterArrow, Prec(afterArrow) < PostfixLevel);
             head = Doc.Concat(source, T(" => "), target);
         }
         if (arrow.ChildNode(SyntaxKind.GuardClause) is { } guard)

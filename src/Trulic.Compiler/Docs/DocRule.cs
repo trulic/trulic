@@ -4,7 +4,7 @@ using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.Docs;
 
-[Description("The rule a function's body states: one formula, a decision table, the cases of a match, or the source of any other body.")]
+[Description("The rule a function's body states: one formula, a conditional, a decision table, the cases of a match, or the source of any other body.")]
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(Formula), "formula")]
 [JsonDerivedType(typeof(Conditional), "conditional")]

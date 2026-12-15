@@ -194,7 +194,9 @@ internal static class SyntaxSpelling
                     MemberAccess(member.Object?.Node, member.MemberName);
                     break;
                 case IndexExpressionSyntax index:
-                    Add(index.Collection);
+                    var collection = Through(index.Collection?.Node);
+                    Parenthesized(collection, BinaryOperator(collection) is not null || IsUnary(collection) || collection?.Kind is
+                        SyntaxKind.RoundedExpression or SyntaxKind.WithExpression or SyntaxKind.TernaryExpression or SyntaxKind.LambdaExpression);
                     Add("[");
                     Add(index.Index);
                     Add("]");

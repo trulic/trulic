@@ -660,6 +660,14 @@ describe("P10 — a rounding clause broken across lines and contextual rounding 
     const all = tokens("  return x > 0 ? x : 0;");
     expect(scopeOf(all, "?")).toBe("keyword.operator.ternary.trulic");
   });
+
+  it("leaves `it` and `where` uncoloured as ordinary identifiers in function bodies", () => {
+    const itTokens = tokens("pure F(it: Integer): Integer {\n  return it;\n}");
+    expect(allScopesOn(itTokens, "it")).not.toContain("variable.language.subject.trulic");
+
+    const whereTokens = tokens("pure G(where: Integer): Integer {\n  return where;\n}");
+    expect(allScopesOn(whereTokens, "where").filter((s) => s.startsWith("keyword."))).toEqual([]);
+  });
 });
 
 describe("P11 — built-in error names", () => {

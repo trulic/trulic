@@ -69,6 +69,22 @@ public sealed partial class Parser
         var condEnd = _pos;
         OpenAt(start, SyntaxKind.TernaryExpression);
         var question = Advance(); // ?
+        if (Kind == TokenKind.Question)
+        {
+            throw Error(
+                "`??` is not an operator in Trulic",
+                question,
+                label: "unsupported `??` operator",
+                help: "Trulic models optional values with `Option<T>`; handle `Some(v)` and `None` with `match`");
+        }
+        if (Kind == TokenKind.Dot)
+        {
+            throw Error(
+                "`?.` is not an operator in Trulic",
+                question,
+                label: "unsupported `?.` operator",
+                help: "Trulic models optional values with `Option<T>`; unwrap with `match` instead of optional chaining");
+        }
         if (condRounded is { } cr)
         {
             throw AmbiguousRoundedOperand(cr, question,
@@ -96,8 +112,12 @@ public sealed partial class Parser
             throw UnparenthesizedNestedTernary(Current);
         if (elseRounded is { } er)
         {
-            throw AmbiguousRoundedOperand(er, colon,
-                $"write `… ? … : ({SpellExprSlice(elseStart, elseEnd)})`");
+            var elseSlice = SpellExprSlice(elseStart, elseEnd);
+            var roundedOffset = elseSlice.IndexOf(" rounded ", StringComparison.Ordinal);
+            var help = roundedOffset > 0
+                ? $"parenthesize to say which you mean: `({SpellExprSlice(condStart, condEnd)} ? {SpellExprSlice(thenStart, thenEnd)} : {elseSlice[..roundedOffset]}){elseSlice[roundedOffset..]}` rounds the selected value; `… ? … : ({elseSlice})` rounds only the false branch"
+                : $"write `… ? … : ({elseSlice})`";
+            throw AmbiguousRoundedOperand(er, colon, help);
         }
 
         CloseNode();
@@ -521,6 +541,8 @@ public sealed partial class Parser
     {
         if ((IsAnyName(Kind) || Kind == TokenKind.Underscore) && Peek().Kind == TokenKind.Arrow)
         {
+            if (_verifyBlockDepth > 0 && Current.Value == "it")
+                throw ItCannotBeBinderError(Current);
             using var node = Node(SyntaxKind.LambdaExpression);
             Advance();
             Advance(); // =>
@@ -679,10 +701,11 @@ public sealed partial class Parser
     {
         if (_armPatternDepth == 0 || Kind != TokenKind.Identifier)
             return head;
-        // `Case when <guard> => ...`: `when` starts a match guard unless the next token closes the pattern or starts another `when`.
-        if (Current.Value == "when" && Peek().Kind is not (TokenKind.Arrow or TokenKind.Comma or TokenKind.RParen or TokenKind.RBrace)
-            && !IsContextual("when", offset: 1))
+        // `Case when <guard> => ...`: `when` starts a match guard unless it is clearly in binder position.
+        if (Current.Value == "when" && !IsWhenUsedAsPatternBinder(acceptsPayloadAfterBinder))
             return head;
+        if (_verifyBlockDepth > 0 && Current.Value == "it")
+            throw ItCannotBeBinderError(Current);
         OpenAt(start, SyntaxKind.BoundCasePattern);
         Advance(); // binder
         var validPayload = true;
@@ -703,6 +726,39 @@ public sealed partial class Parser
         return validPayload && head.BindingStateName is { } state
             ? ExprInfo.ForBindingState(state)
             : default;
+    }
+
+    private bool IsWhenUsedAsPatternBinder(bool acceptsPayloadAfterBinder)
+    {
+        var next = Peek();
+        if (next.Kind is TokenKind.Arrow or TokenKind.Comma or TokenKind.RParen or TokenKind.RBrace
+            or TokenKind.Colon or TokenKind.RBracket)
+            return true;
+        if (acceptsPayloadAfterBinder && next.Kind is TokenKind.LParen or TokenKind.LBrace)
+            return true;
+        if (!IsContextual("when", offset: 1))
+            return false;
+
+        // `Case when when <guard> =>`: only treat the first `when` as a binder when skipping both
+        // `when` tokens leaves a complete guard expression before `=>`.
+        return Probe(() =>
+        {
+            var savedArmDepth = _armPatternDepth;
+            var savedPatternDepth = _patternContextDepth;
+            try
+            {
+                _pos += 2;
+                _armPatternDepth = 0;
+                _patternContextDepth = 0;
+                _ = ParseExpr();
+                return Kind == TokenKind.Arrow;
+            }
+            finally
+            {
+                _armPatternDepth = savedArmDepth;
+                _patternContextDepth = savedPatternDepth;
+            }
+        });
     }
 
     private void ParseComparisonPattern()

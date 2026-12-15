@@ -394,6 +394,58 @@ public class SemanticTokensHandlerTests
         Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(15, "to", occurrence: 1));
     }
 
+    [Fact]
+    public void SymbolFinderAndCompletion_IgnoreContextualKeywordsAndHandleTernary()
+    {
+        const string source = """
+            module T.CtxLsp
+
+            shape Floor {
+              Level: Integer
+            }
+
+            pure Calc(flag: Boolean, a: Rational): Rational
+              verify "calc" {
+                (true, 5.00) == 2.50
+                (false, 5.00) == 0.00
+              }
+            {
+              return flag ? (a / 2 rounded Floor to 2) : 0.00;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///ctx-lsp.trulic", source);
+
+        // `Floor` on line 3 is the `shape Floor` declaration; `Floor` on line 13 after `rounded` is a keyword.
+        var shapeLine = source.Replace("\r\n", "\n").Split('\n');
+        var declCol = shapeLine[2].IndexOf("Floor", StringComparison.Ordinal) + 1;
+        var kwCol = shapeLine[12].IndexOf("Floor", StringComparison.Ordinal) + 1;
+        Assert.NotNull(SymbolFinder.FindSymbolAtPosition(workspace, "file:///ctx-lsp.trulic", 3, declCol));
+        Assert.Null(SymbolFinder.FindSymbolAtPosition(workspace, "file:///ctx-lsp.trulic", 13, kwCol));
+
+        // Hover on `impl` in an extern module header must not report module hover.
+        const string externMod = "extern module T.Host impl \"Host.impl.cs\"\npublic extern Ping(): Integer";
+        var extWorkspace = new TrulicWorkspace();
+        extWorkspace.OpenDocument("file:///ext.trulic", externMod);
+        var implCol = externMod.IndexOf("impl", StringComparison.Ordinal) + 1;
+        Assert.Null(HoverProvider.GetHover(extWorkspace, "file:///ext.trulic", 1, implCol));
+
+        // Completion after `?` and `:` in a ternary expression offers body completions (not top-level or type-only).
+        const string incompleteQ = "module T.Q\npure F(flag: Boolean): Integer {\n  return flag ? ";
+        var qWorkspace = new TrulicWorkspace();
+        qWorkspace.OpenDocument("file:///q.trulic", incompleteQ);
+        var qItems = CompletionProvider.GetCompletions(qWorkspace, "file:///q.trulic", 3, 17);
+        Assert.Contains(qItems, item => item.Label == "match");
+        Assert.DoesNotContain(qItems, item => item.Label == "module");
+
+        const string incompleteColon = "module T.C\npure F(flag: Boolean): Integer {\n  return flag ? 1 : ";
+        var cWorkspace = new TrulicWorkspace();
+        cWorkspace.OpenDocument("file:///c.trulic", incompleteColon);
+        var cItems = CompletionProvider.GetCompletions(cWorkspace, "file:///c.trulic", 3, 21);
+        Assert.Contains(cItems, item => item.Label == "match");
+        Assert.DoesNotContain(cItems, item => item.Label == "module");
+    }
+
     [Theory]
     [InlineData("in")]
     [InlineData("exists")]

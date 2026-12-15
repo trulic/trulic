@@ -230,7 +230,7 @@ public static class OutcomeObligationRule
                         _at.TryAdd((statement.Condition.Location, BranchSiteKind.Condition), statement.Condition);
                     break;
                 case BoundConditional conditional:
-                    _at.TryAdd((conditional.Location, BranchSiteKind.If), conditional);
+                    _at.TryAdd((conditional.DecisionLocation, BranchSiteKind.If), conditional);
                     if (HirBinder.Unwrap(conditional.Condition) is BoundBinary { Operator: "&&" or "||" })
                         _at.TryAdd((conditional.Condition.Location, BranchSiteKind.Condition), conditional.Condition);
                     break;

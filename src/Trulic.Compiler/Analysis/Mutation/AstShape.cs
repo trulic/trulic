@@ -566,6 +566,8 @@ internal static class AstShape
         var unwrapped = HirBinder.Unwrap(child);
         if (unwrapped is BoundRounded && parentPrec >= Precedence("+"))
             return $"({Format(unwrapped)})";
+        if (unwrapped is BoundConditional { View: Syntax.Views.TernaryExpressionSyntax } or BoundWith or BoundLambda)
+            return $"({Format(unwrapped)})";
         if (unwrapped is not BoundBinary childBin)
             return Format(unwrapped);
         var childPrec = Precedence(childBin.Operator);
@@ -578,7 +580,8 @@ internal static class AstShape
     {
         var operand = HirBinder.Unwrap(unary.Operand);
         var inner = Format(operand);
-        if (operand is BoundBinary or BoundRounded or BoundUnary)
+        if (operand is BoundBinary or BoundRounded or BoundUnary or BoundWith or BoundLambda
+            || operand is BoundConditional { View: Syntax.Views.TernaryExpressionSyntax })
             inner = $"({inner})";
         return $"{unary.Operator}{inner}";
     }
@@ -588,7 +591,8 @@ internal static class AstShape
         var operandNode = HirBinder.Unwrap(rounded.Operand);
         var operand = Format(operandNode);
         if (operandNode is BoundBinary bin && Precedence(bin.Operator) < Precedence("*")
-            || operandNode is BoundRounded)
+            || operandNode is BoundRounded or BoundWith or BoundLambda
+            || operandNode is BoundConditional { View: Syntax.Views.TernaryExpressionSyntax })
         {
             operand = $"({operand})";
         }

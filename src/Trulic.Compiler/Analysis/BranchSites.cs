@@ -52,7 +52,7 @@ public static class BranchSites
                 break;
 
             case ConditionalExpressionSyntax ifExpr:
-                sites.Add(new BranchSite(0, BranchKind.If, ifExpr.Location));
+                sites.Add(new BranchSite(0, BranchKind.If, ifExpr.DecisionLocation));
                 CollectFromCondition(ifExpr.Condition, sites, analysis);
                 CollectFromNode(ifExpr.ThenBranch, sites, analysis);
                 CollectFromNode(ifExpr.ElseBranch, sites, analysis);

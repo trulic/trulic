@@ -115,6 +115,8 @@ public sealed partial class Parser
 
         var name = Expect(TokenKind.Identifier, "after `let` to name the binding",
             help: "bindings are written `let name = value;`");
+        if (_verifyBlockDepth > 0 && name.Value == "it")
+            throw ItCannotBeBinderError(name);
 
         if (Kind == TokenKind.Colon)
         {
@@ -151,16 +153,14 @@ public sealed partial class Parser
 
     private void ParseExpressionStatement()
     {
-        if (IsContextual("check") && Peek().Kind is TokenKind.Identifier or TokenKind.TypeIdentifier
-            or TokenKind.StringLiteral or TokenKind.IntegerLiteral or TokenKind.DecimalLiteral
-            or TokenKind.True or TokenKind.False or TokenKind.Bang or TokenKind.Minus)
+        if (IsContextual("check") && !SpeculatesValidExpressionStatement())
         {
             throw Error(
                 $"expected a statement, found {DescribeActual(Current)}",
                 Current,
                 help: "`check` clauses appear after the function signature, before the body — they are not statements");
         }
-        if (IsContextual("rejects") && Peek().Kind == TokenKind.TypeIdentifier)
+        if (IsContextual("rejects") && !SpeculatesValidExpressionStatement())
         {
             throw Error(
                 $"expected a statement, found {DescribeActual(Current)}",
@@ -170,6 +170,13 @@ public sealed partial class Parser
         using var node = Node(SyntaxKind.ExpressionStatement);
         _ = ParseExpr();
     }
+
+    private bool SpeculatesValidExpressionStatement() =>
+        Probe(() =>
+        {
+            _ = ParseExpr();
+            return Kind is TokenKind.Semicolon or TokenKind.Newline or TokenKind.RBrace or TokenKind.Eof;
+        });
 
     private void ExpectElseBranch()
     {

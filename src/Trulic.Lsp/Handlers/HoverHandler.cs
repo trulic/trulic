@@ -152,8 +152,11 @@ public static class HoverProvider
         if (line != module.Location.Line)
             return false;
         var token = SymbolFinder.FindTokenAtPosition(snapshot.Tokens, line, column);
-        return token is { Kind: TokenKind.Identifier or TokenKind.TypeIdentifier }
-            && token.Column > module.Location.Column;
+        if (token is not { Kind: TokenKind.Identifier or TokenKind.TypeIdentifier }
+            || token.Column <= module.Location.Column)
+            return false;
+        var cstKind = snapshot.Tree?.FindToken(new SourceLocation(token.Line, token.Column))?.Kind;
+        return cstKind != TokenKind.ImplKeyword;
     }
 
     private static string FormatModule(string name, ModuleSyntax module)

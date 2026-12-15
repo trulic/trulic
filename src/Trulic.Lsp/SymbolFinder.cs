@@ -47,10 +47,16 @@ public static class SymbolFinder
         if (token is null)
             return null;
 
-        if (token.Kind == TokenKind.It
-            || (token.Kind == TokenKind.Identifier && token.Value == "it"
-                && snapshot.Tree?.FindToken(new SourceLocation(token.Line, token.Column))?.Kind == TokenKind.It))
+        var cstKind = snapshot.Tree?.FindToken(new SourceLocation(token.Line, token.Column))?.Kind;
+        if (token.Kind == TokenKind.It || cstKind == TokenKind.It)
             return ResolveSubject(snapshot, token.Kind == TokenKind.It ? token : token with { Kind = TokenKind.It });
+
+        // Retagged contextual keywords in keyword positions (e.g. `rounded Floor to 2`) are not symbols.
+        if (cstKind is { } kind
+            && kind is not (TokenKind.Identifier or TokenKind.TypeIdentifier)
+            && Token.ContextualKeywords.TryGetValue(token.Value, out var contextualKind)
+            && kind == contextualKind)
+            return null;
 
         // Only resolve type identifiers and regular identifiers
         if (token.Kind is not (TokenKind.TypeIdentifier or TokenKind.Identifier))

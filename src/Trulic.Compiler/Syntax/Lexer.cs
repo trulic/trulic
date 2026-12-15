@@ -23,6 +23,7 @@ public static class Lexer
         int bracketDepth = 0;
         bool seenModule = false;
         bool seenDeclaration = false;
+        bool inHeaderLine = false;
 
         while (pos < source.Length)
         {
@@ -44,6 +45,7 @@ public static class Lexer
                     pos++;
                 pos++;
                 RecordNewline(tokens, trivia, ref consecutiveNewlines, line, col, tokenStart, pos);
+                if (braceDepth == 0) inHeaderLine = false;
                 line++;
                 col = 1;
                 continue;
@@ -53,6 +55,7 @@ public static class Lexer
             if (c == '\n')
             {
                 RecordNewline(tokens, trivia, ref consecutiveNewlines, line, col, tokenStart, tokenStart + 1);
+                if (braceDepth == 0) inHeaderLine = false;
                 pos++;
                 line++;
                 col = 1;
@@ -386,8 +389,13 @@ public static class Lexer
                     if (keyword == TokenKind.Module)
                     {
                         seenModule = true;
+                        if (braceDepth == 0) inHeaderLine = true;
                     }
-                    else if (!seenDeclaration && braceDepth == 0 && parenDepth == 0 && bracketDepth == 0
+                    else if (keyword == TokenKind.Import)
+                    {
+                        if (braceDepth == 0) inHeaderLine = true;
+                    }
+                    else if (!seenDeclaration && !inHeaderLine && braceDepth == 0 && parenDepth == 0 && bracketDepth == 0
                         && IsDeclarationStartKeyword(keyword, seenModule))
                     {
                         seenDeclaration = true;
@@ -402,7 +410,7 @@ public static class Lexer
                     int tokenIndex = tokens.Count;
                     tokens.Add(new Token(TokenKind.Identifier, word, line, startCol, line, col) { Start = tokenStart, End = pos });
 
-                    if (!seenDeclaration && braceDepth == 0 && parenDepth == 0 && bracketDepth == 0)
+                    if (!seenDeclaration && !inHeaderLine && braceDepth == 0 && parenDepth == 0 && bracketDepth == 0)
                     {
                         if (word == "rationale")
                         {
@@ -483,7 +491,10 @@ public static class Lexer
                 switch (singleKind.Value)
                 {
                     case TokenKind.LBrace: braceDepth++; break;
-                    case TokenKind.RBrace: if (braceDepth > 0) braceDepth--; break;
+                    case TokenKind.RBrace:
+                        if (braceDepth > 0) braceDepth--;
+                        if (braceDepth == 0) inHeaderLine = false;
+                        break;
                     case TokenKind.LParen: parenDepth++; break;
                     case TokenKind.RParen: if (parenDepth > 0) parenDepth--; break;
                     case TokenKind.LBracket: bracketDepth++; break;

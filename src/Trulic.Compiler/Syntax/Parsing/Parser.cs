@@ -281,6 +281,13 @@ public sealed partial class Parser
         return tok.Kind == TokenKind.Identifier && tok.Value == word;
     }
 
+    private ParseFailureException ItCannotBeBinderError(Token at) =>
+        Error(
+            "`it` names the verification subject inside `verify` blocks and cannot be used as a binding name",
+            at,
+            label: "`it` is reserved for the subject inside `verify`",
+            help: "choose another binding name inside the `verify` block; `it` always refers to the subject under test");
+
     /// <summary>Opens a node of the lossless tree; disposing the scope closes it, and every node opened
     /// inside it, so a parse failure unwinding through a production still leaves the tree balanced.</summary>
     private NodeScope Node(SyntaxKind kind)
@@ -479,6 +486,26 @@ public sealed partial class Parser
         finally
         {
             _speculationDepth--;
+        }
+    }
+
+    /// <summary>Runs <paramref name="probe"/> speculatively without recording diagnostics, and always rewinds.</summary>
+    private bool Probe(Func<bool> probe)
+    {
+        var mark = Mark();
+        _speculationDepth++;
+        try
+        {
+            return probe();
+        }
+        catch (ParseFailureException)
+        {
+            return false;
+        }
+        finally
+        {
+            _speculationDepth--;
+            Reset(mark);
         }
     }
 

@@ -2863,7 +2863,7 @@
       }
     },
     "rule": {
-      "description": "The rule a function's body states: one formula, a decision table, the cases of a match, or the source of any other body.",
+      "description": "The rule a function's body states: one formula, a conditional, a decision table, the cases of a match, or the source of any other body.",
       "oneOf": [
         {
           "type": "object",

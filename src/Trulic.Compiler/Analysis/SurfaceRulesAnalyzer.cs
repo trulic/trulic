@@ -912,7 +912,7 @@ internal static class SurfaceRulesAnalyzer
 
         static string Spelled(BoundExpr value) => value switch
         {
-            BoundConditional => "an `if`",
+            BoundConditional cond => cond.Syntax.Kind == SyntaxKind.TernaryExpression ? "a `? :` conditional" : "an `if`",
             BoundMatch => "a `match`",
             BoundTable => "a `table`",
             _ => $"`{value.Spelling}`",

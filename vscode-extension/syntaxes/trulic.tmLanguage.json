@@ -683,6 +683,9 @@
           "include": "#keywords"
         },
         {
+          "include": "#verifySubject"
+        },
+        {
           "include": "#constants"
         },
         {
@@ -695,6 +698,11 @@
           "include": "#identTypes"
         }
       ]
+    },
+    "verifySubject": {
+      "comment": "The `it` verification subject is scoped only inside `verify` and `verify … forall` bodies, so ordinary parameters and locals named `it` stay uncoloured outside verify blocks.",
+      "name": "variable.language.subject.trulic",
+      "match": "\\b(it)\\b"
     },
     "verify": {
       "comment": "The rule scopes a verify header on one line: the keyword, a required escape-aware label, an optional `fulfills(...)` list, and the opening brace — `DocBuilder.BuildVerifyBlock` writes the label, the list and the brace, and `Parser.ParseVerifyHeader` reads them. Every other layout — a header over two lines, a block with no label — falls to `#keywords` and the LSP's semantic tokens.",
@@ -827,6 +835,9 @@
           "include": "#keywords"
         },
         {
+          "include": "#verifySubject"
+        },
+        {
           "include": "#constants"
         },
         {
@@ -902,6 +913,10 @@
           "include": "#keywords"
         },
         {
+          "name": "keyword.control.trulic",
+          "match": "\\b(where)\\b"
+        },
+        {
           "include": "#constants"
         },
         {
@@ -935,6 +950,9 @@
         },
         {
           "include": "#keywords"
+        },
+        {
+          "include": "#verifySubject"
         },
         {
           "include": "#constants"
@@ -1836,7 +1854,7 @@
         },
         {
           "name": "keyword.control.trulic",
-          "match": "\\b(if|else|match|table|return|reject|rejects|check|because|forall|with|emit|emits|where)\\b"
+          "match": "\\b(if|else|match|table|return|reject|rejects|check|because|forall|with|emit|emits)\\b"
         },
         {
           "comment": "Exact grid quantization: `a / b rounded <Mode> to <places>` or `... by <increment>`",
@@ -1873,10 +1891,6 @@
         {
           "name": "keyword.other.trulic",
           "match": "\\b(let|using|as|is|propagates|blocks|tagged|not)\\b"
-        },
-        {
-          "name": "variable.language.subject.trulic",
-          "match": "\\b(it)\\b"
         },
         {
           "name": "storage.modifier.trulic",

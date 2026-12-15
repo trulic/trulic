@@ -72,7 +72,8 @@ internal sealed partial class CoreLowerer
                 return new CoreNone(origin, type);
             case BoundConditional conditional:
                 return new CoreConditional(
-                    origin, type, LowerExpr(conditional.Condition), LowerExpr(conditional.Then), LowerExpr(conditional.Else));
+                    origin with { Location = conditional.DecisionLocation }, type,
+                    LowerExpr(conditional.Condition), LowerExpr(conditional.Then), LowerExpr(conditional.Else));
             case BoundList list:
                 return new CoreListLiteral(origin, type, [.. list.Elements.Select(LowerExpr)]);
             case BoundLambda lambda:

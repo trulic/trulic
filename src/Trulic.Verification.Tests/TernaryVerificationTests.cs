@@ -139,4 +139,70 @@ public sealed class TernaryVerificationTests : IDisposable
         Assert.Equal(0, strongReport.IndistinguishableCount);
         Assert.True(strongReport.DistinguishedCount > 0);
     }
+
+    [Fact]
+    public void LeadingIfInsideTernaryCondition_DoesNotShareOutcomeKeyWithOuterTernary()
+    {
+        var uncovered = Run("""
+            module Probe.TernaryKeyCollision
+
+            pure Decide(n: Integer): Integer
+              verify "takes both inner-if branches but never the outer else" {
+                (1) == 1
+                (0) == 1
+              }
+            {
+              return if (n > 0) { true } else { n == 0 } ? 1 : 0;
+            }
+            """);
+
+        var finding = Assert.Single(uncovered.Diagnostics, d => d.Code == DiagnosticCodes.UntakenOutcome);
+        Assert.Contains("else branch", finding.Message, StringComparison.Ordinal);
+
+        var covered = Run("""
+            module Probe.TernaryKeyCollisionCovered
+
+            pure Decide(n: Integer): Integer
+              verify "covers all branches" {
+                (1) == 1
+                (0) == 1
+                (-1) == 0
+              }
+            {
+              return if (n > 0) { true } else { n == 0 } ? 1 : 0;
+            }
+            """);
+
+        Assert.DoesNotContain(covered.Diagnostics, d => d.Code == DiagnosticCodes.UntakenOutcome);
+    }
+
+    [Fact]
+    public void MutationReplaceWithEquality_ParenthesizesTernaryArgumentWithoutCrashing()
+    {
+        var path = Path.Combine(_dir, "TernaryIntrinsicMut.trulic");
+        File.WriteAllText(path, """
+            module Probe.TernaryIntrinsicMut
+
+            pure MatchesPrefix(flag: Boolean, s: String): Boolean
+              verify "covers prefix and equality distinction" {
+                (true, "alpha") == true
+                (true, "a") == true
+                (true, "beta") == false
+                (false, "beta") == true
+                (false, "b") == true
+                (false, "alpha") == false
+              }
+            {
+              return s.startsWith(flag ? "a" : "b");
+            }
+            """);
+
+        var baseline = MutationBaseline.Run([path]);
+        Assert.True(baseline.IsOk, baseline.IsError ? baseline.Error.ToString() : "");
+
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline.Value);
+        Assert.True(report.Variants.Count > 0);
+        Assert.Equal(0, report.IndistinguishableCount);
+    }
 }

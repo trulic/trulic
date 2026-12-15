@@ -307,9 +307,9 @@ public sealed class ContextualKeywordsAndTernaryTests
 
         var outcomes = new DocOutcomeEvidence[]
         {
-            new(new DocOutcomeId("Probe.ConditionalDocs.Discount", ternary.Location.Line, ternary.Location.Column, BranchSiteKind.If, 1),
+            new(new DocOutcomeId("Probe.ConditionalDocs.Discount", ternary.DecisionLocation.Line, ternary.DecisionLocation.Column, BranchSiteKind.If, 1),
                 DocCoverageKind.ByExample, true, [new DocEvidenceReference("Probe.ConditionalDocs.Discount", "Discount_tiers_Case1", DocEvidenceReferenceKind.Row)]),
-            new(new DocOutcomeId("Probe.ConditionalDocs.Discount", ternary.Location.Line, ternary.Location.Column, BranchSiteKind.If, 0),
+            new(new DocOutcomeId("Probe.ConditionalDocs.Discount", ternary.DecisionLocation.Line, ternary.DecisionLocation.Column, BranchSiteKind.If, 0),
                 DocCoverageKind.ByExample, true, [new DocEvidenceReference("Probe.ConditionalDocs.Discount", "Discount_tiers_Case2", DocEvidenceReferenceKind.Row)]),
         };
         var owner = new DocOwnerEvidence(2, DocCoverageCounts.Of(outcomes), null, outcomes, null);
@@ -357,5 +357,287 @@ public sealed class ContextualKeywordsAndTernaryTests
             "");
         Assert.Contains("<th>when</th>", html, StringComparison.Ordinal);
         Assert.Contains("<em>otherwise</em>", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ContextualWordsInModuleAndImportPaths_PreserveRationaleAndImportLists()
+    {
+        const string lib = """
+            module Probe.rationale
+
+            shape Item {
+              Value: Integer
+            }
+            """;
+        const string consumer = """
+            module Probe.tag
+
+            import Probe.rationale { Item }
+
+            rationale {
+              A module whose path ends in `tag` and imports from `rationale` still parses its rationale block.
+            }
+
+            pure ValueOf(item: Item): Integer
+              verify "reads item" {
+                (Item { Value: 7 }) == 7
+              }
+            {
+              return item.Value;
+            }
+            """;
+
+        var (libMod, libDiags) = TrulicParser.TryParse(lib);
+        var (conMod, conDiags) = TrulicParser.TryParse(consumer);
+        Assert.DoesNotContain(libDiags, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(conDiags, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.NotNull(conMod!.Rationale);
+        Assert.Contains("rationale block", conMod.Rationale!.Text, StringComparison.Ordinal);
+
+        var analysis = SemanticAnalyzer.Analyze([libMod!, conMod]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void CheckIdentifierInExpressionStatementsAndArms_AllowsMinusWithAndRounded()
+    {
+        const string source = """
+            module Probe.CheckExpr
+
+            shape Box {
+              A: Integer
+            }
+
+            pure Sub(check: Integer): Integer
+              verify "subtracts from check" {
+                (5) == 4
+              }
+            {
+              return match check {
+                0 => 0
+                _ => check - 1
+              };
+            }
+
+            pure Update(check: Box): Box
+              verify "updates check with" {
+                (Box { A: 1 }) == Box { A: 2 }
+              }
+            {
+              return match check {
+                _ => check with { A: 2 }
+              };
+            }
+
+            pure Round(check: Rational): Rational
+              verify "rounds check" {
+                (1.56) == 1.5
+              }
+            {
+              return match check {
+                _ => check rounded Floor to 1
+              };
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
+        var analysis = SemanticAnalyzer.Analyze([module!]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        var formatted = Formatter.Format(source).Output!;
+        Assert.Equal(formatted, Formatter.Format(formatted).Output!);
+        Assert.DoesNotContain(TrulicParser.TryParse(formatted).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void WhenIdentifierInMatchPatternsAndGuards_DisambiguatesBinderFromGuard()
+    {
+        const string source = """
+            module Probe.WhenPatterns
+
+            union Choice {
+              Ready
+              Card(Amount: Integer)
+            }
+
+            pure GuardStartsWithWhen(c: Choice, when: Boolean): Integer
+              verify "guards starting with when" {
+                (Choice.Ready, true) == 1
+                (Choice.Ready, false) == 0
+                (Choice.Card(5), true) == 5
+              }
+            {
+              return match c {
+                Choice.Ready when when => 1
+                Choice.Card(when) when when > 0 => when
+                _ => 0
+              };
+            }
+
+            pure BinderNamedWhen(c: Choice): Integer
+              verify "binds whole case as when" {
+                (Choice.Ready) == 1
+                (Choice.Card(2)) == 2
+              }
+            {
+              return match c {
+                Choice.Ready when => 1
+                Choice.Card(n) => n
+              };
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
+        var analysis = SemanticAnalyzer.Analyze([module!]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData("""verify "bad" forall (it: Integer) { () == it }""")]
+    [InlineData("""verify "bad" forall (xs: List<Integer>) { it() == (xs.all(it => it > 0) ? 5 : 0) }""")]
+    [InlineData("""verify "bad" { () == match Some(1) { Some(it) => it, None => 0 } }""")]
+    [InlineData("""verify "bad" { () == match Some(1) { Some it => 1, None => 0 } }""")]
+    public void BindingNamedItInsideVerifyBlock_IsRejected(string verifyBlock)
+    {
+        var source = $$"""
+            module Probe.ItBinder
+
+            pure Limit(): Integer
+              {{verifyBlock}}
+            {
+              return 5;
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        var allDiags = parseDiags.ToList();
+        if (module is not null)
+            allDiags.AddRange(SemanticAnalyzer.Analyze([module]).Diagnostics);
+        Assert.Contains(allDiags, d => d.Severity == DiagnosticSeverity.Error
+            && (d.Message.Contains("`it`", StringComparison.Ordinal) || d.Code == DiagnosticCodes.PatternOperandNotConstant));
+    }
+
+    [Fact]
+    public void NamedVerifyArgumentNamedIt_IsAccepted()
+    {
+        const string source = """
+            module Probe.ItNamedArg
+
+            pure Echo(it: Integer): Integer
+              verify "named arg it" {
+                (it: 7) == 7
+              }
+            {
+              return it;
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
+        var analysis = SemanticAnalyzer.Analyze([module!]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void Formatter_PreservesParensAroundTernaryInTransitionTargetAndFactSeed()
+    {
+        const string source = """
+            module Probe.TransitionTernary
+
+            union Status {
+              Empty
+              Parked(Slot: Integer)
+
+              transitions {
+                init Empty
+                Park(flag: Boolean): Empty => (flag ? Parked(1) : Parked(9))
+                verify "park" {
+                  Park(Status.Empty, true) == Status.Parked(1)
+                  Park(Status.Empty, false) == Status.Parked(9)
+                }
+              }
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
+
+        var formatted = Formatter.Format(source).Output!;
+        Assert.Contains("Empty => (flag ? Parked(1) : Parked(9))", formatted, StringComparison.Ordinal);
+        Assert.Equal(formatted, Formatter.Format(formatted).Output!);
+        Assert.DoesNotContain(TrulicParser.TryParse(formatted).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void SyntaxSpellingAndDocBoundSpelling_PreserveIndexParensAndSpellRedactedTernaries()
+    {
+        const string source = """
+            module Probe.SpellingTernary
+
+            tag Secret propagates blocks [Logging]
+
+            shape Vault {
+              @Secret
+              Pin: Integer
+            }
+
+            pure PickItem(flag: Boolean, xs: List<Integer>, ys: List<Integer>): Integer
+              verify "indexed ternary" {
+                (true, [1], [2]) == (true ? [1] : [2])[0]
+              }
+            {
+              return (flag ? xs : ys)[0];
+            }
+
+            pure Reveal(flag: Boolean, v: Vault): Vault
+              verify "redacted ternary in row" {
+                (true, Vault { Pin: 9137 }) == (true ? Vault { Pin: 9137 } : Vault { Pin: 0 })
+                (false, Vault { Pin: 9137 }) == Vault { Pin: 0 }
+              }
+            {
+              return flag ? v : Vault { Pin: 0 };
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
+        var pickFn = module!.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "PickItem");
+        var indexExpr = Assert.IsType<ReturnStatementSyntax>(pickFn.Body!.Statements.Single()).Value!;
+        Assert.Equal("(flag ? xs : ys)[0]", SyntaxSpelling.Spell(indexExpr.Node));
+
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var system = DocSystemBuilder.Build([module], analysis).System;
+        var docMod = Assert.Single(system.Modules);
+        var revealDoc = docMod.Functions.Single(f => f.Name == "Reveal");
+        var firstRow = revealDoc.Verifications.Single().Assertions[0];
+        var expectedShown = Assert.IsType<DocValue.Shown>(Assert.IsType<DocExpected.Compares>(firstRow.Expected).Value).Text;
+        Assert.Equal("true ? Vault { Pin: [redacted] } : Vault { Pin: [redacted] }", expectedShown);
+        Assert.DoesNotContain("<IfExpr>", expectedShown, StringComparison.Ordinal);
+        Assert.DoesNotContain("9137", DocumentationJsonEmitter.Emit(system), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RoundedElseBranchHelp_OffersBothParenthesizations_AndQuestionOperatorsGetTargetedHelp()
+    {
+        const string roundedSource = """
+            module Probe.RoundedHelp
+
+            pure F(vip: Boolean, total: Rational): Rational {
+              return vip ? total * 0.8 : total * 0.95 rounded HalfUp to 2;
+            }
+            """;
+        var (_, roundedDiags) = TrulicParser.TryParse(roundedSource);
+        var d1012 = Assert.Single(roundedDiags, d => d.Code == DiagnosticCodes.AmbiguousRoundedOperand);
+        Assert.Contains("(vip ? total * 0.8 : total * 0.95) rounded HalfUp to 2", d1012.Help, StringComparison.Ordinal);
+        Assert.Contains("(total * 0.95 rounded HalfUp to 2)", d1012.Help, StringComparison.Ordinal);
+
+        var (_, nullCoalesce) = TrulicParser.TryParse("module Probe.Q\npure F(a: Integer, b: Integer): Integer { return a ?? b; }");
+        Assert.Contains(nullCoalesce, d => d.Message.Contains("`??`", StringComparison.Ordinal) && d.Help!.Contains("Option<T>", StringComparison.Ordinal));
+
+        var (_, optChain) = TrulicParser.TryParse("module Probe.Q\npure F(a: Integer): Integer { return a?.B; }");
+        Assert.Contains(optChain, d => d.Message.Contains("`?.`", StringComparison.Ordinal) && d.Help!.Contains("Option<T>", StringComparison.Ordinal));
     }
 }

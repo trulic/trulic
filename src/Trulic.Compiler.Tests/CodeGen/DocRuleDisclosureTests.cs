@@ -369,7 +369,7 @@ public partial class DocRuleDisclosureTests
     {
         var site = form switch
         {
-            Form.Conditional => "return ",
+            Form.Conditional => "?",
             Form.Table => "table (x)",
             Form.Cases => "match ",
             _ => null,
@@ -379,8 +379,6 @@ public partial class DocRuleDisclosureTests
         {
             var index = source.IndexOf("pure Rule", StringComparison.Ordinal);
             index = source.IndexOf(site, index, StringComparison.Ordinal);
-            if (form == Form.Conditional)
-                index += "return ".Length;
             var before = source[..index];
             at = (before.Count(c => c == '\n') + 1, index - (before.LastIndexOf('\n') + 1) + 1);
         }
@@ -621,6 +619,7 @@ public partial class DocRuleDisclosureTests
         var body = form switch
         {
             Form.Formula => $"return {call};",
+            Form.Conditional => $"return x > 0 ? {call} : 0;",
             Form.Table => $"return table (x) {{\n  (1) => {call}\n  (_) => 0\n}};",
             Form.Cases => $"return match x {{\n  1 => {call}\n  _ => 0\n}};",
             _ => $"let v = {call}; return v;",
@@ -648,14 +647,26 @@ public partial class DocRuleDisclosureTests
         using var parsed = JsonDocument.Parse(json);
         var actual = parsed.RootElement.GetProperty("modules")[system.Modules.Count - 1].GetProperty("functions").EnumerateArray()
             .Single(f => f.GetProperty("name").GetString() == "Rule").GetProperty("rule");
-        var site = form == Form.Table ? "table (x)" : "match x";
+        var site = form switch
+        {
+            Form.Conditional => "?",
+            Form.Table => "table (x)",
+            _ => "match x",
+        };
         var index = caller.IndexOf(site, StringComparison.Ordinal);
         var line = index < 0 ? 0 : caller[..index].Count(c => c == '\n') + 1;
         var column = index < 0 ? 0 : index - caller.LastIndexOf('\n', index);
-        string Outcome(int ordinal) => $"{{\"owner\":\"Scope.Caller.Rule\",\"line\":{line},\"column\":{column},\"kind\":\"{(form == Form.Table ? "Table" : "Match")}\",\"ordinal\":{ordinal}}}";
+        var outcomeKind = form switch
+        {
+            Form.Conditional => "If",
+            Form.Table => "Table",
+            _ => "Match",
+        };
+        string Outcome(int ordinal) => $"{{\"owner\":\"Scope.Caller.Rule\",\"line\":{line},\"column\":{column},\"kind\":\"{outcomeKind}\",\"ordinal\":{ordinal}}}";
         var expected = form switch
         {
             Form.Formula => $"{{\"kind\":\"formula\",\"text\":{Shown(shown)}}}",
+            Form.Conditional => $"{{\"kind\":\"conditional\",\"condition\":{Shown("x > 0")},\"then\":{Shown(shown)},\"else\":{Shown("0")},\"thenOutcome\":{Outcome(1)},\"elseOutcome\":{Outcome(0)}}}",
             Form.Table => $"{{\"kind\":\"table\",\"columns\":[{Shown("x")}],\"rows\":[{{\"cells\":[{Shown("1")}],\"result\":{Shown(shown)},\"outcome\":{Outcome(0)}}},{{\"cells\":[{Shown("_")}],\"result\":{Shown("0")},\"outcome\":{Outcome(1)}}}]}}",
             Form.Cases => $"{{\"kind\":\"cases\",\"subject\":{Shown("x")},\"arms\":[{{\"pattern\":{Shown("1")},\"result\":{Shown(shown)},\"outcome\":{Outcome(0)}}},{{\"pattern\":{Shown("_")},\"result\":{Shown("0")},\"outcome\":{Outcome(1)}}}]}}",
             _ => $"{{\"kind\":\"source\",\"body\":{Shown("{\n    let v = " + shown + ";\n    return v;\n}")}}}",

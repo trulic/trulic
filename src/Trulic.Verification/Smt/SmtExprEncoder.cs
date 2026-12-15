@@ -1124,7 +1124,7 @@ internal sealed class SmtExprEncoder
         Expr thenE;
         try
         {
-            OutcomeEntered?.Invoke(OutcomeKey.At(ife.Location, BranchSiteKind.If, 1), null, []);
+            OutcomeEntered?.Invoke(OutcomeKey.At(ife.DecisionLocation, BranchSiteKind.If, 1), null, []);
             thenE = Encode(ife.Then, env);
         }
         finally { PopPathGuard(); }
@@ -1133,7 +1133,7 @@ internal sealed class SmtExprEncoder
         Expr elseE;
         try
         {
-            OutcomeEntered?.Invoke(OutcomeKey.At(ife.Location, BranchSiteKind.If, 0), null, []);
+            OutcomeEntered?.Invoke(OutcomeKey.At(ife.DecisionLocation, BranchSiteKind.If, 0), null, []);
             elseE = Encode(ife.Else, env);
         }
         finally { PopPathGuard(); }

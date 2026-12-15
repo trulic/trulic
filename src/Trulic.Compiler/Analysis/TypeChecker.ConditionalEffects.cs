@@ -408,7 +408,9 @@ public sealed partial class TypeChecker
 
     private static string PositionName(BoundNode parent, BoundNode child) => parent switch
     {
-        BoundConditional => "an `if` expression branch",
+        BoundConditional cond => cond.Syntax.Kind == SyntaxKind.TernaryExpression
+            ? "a `? :` conditional branch"
+            : "an `if` expression branch",
         BoundMatch match when match.Arms.Any(arm => ReferenceEquals(arm.Guard, child)) => "a match guard",
         BoundMatch => "a `match` expression arm",
         BoundBinary chain => $"the right operand of `{chain.Operator}`",

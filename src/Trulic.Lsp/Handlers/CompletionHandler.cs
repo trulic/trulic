@@ -157,9 +157,13 @@ public static class CompletionProvider
             && prevToken.Kind != TokenKind.Dot)
             return CompletionContext.TransitionsBody;
 
-        // Colon and Dot are unambiguous from the token alone
+        // Colon is a type annotation unless it separates the branches of a `? :` ternary expression.
         if (prevToken.Kind == TokenKind.Colon)
+        {
+            if (IsTernaryColon(tokens, line, column))
+                return CompletionContext.FunctionBody;
             return CompletionContext.TypePosition;
+        }
         if (prevToken.Kind == TokenKind.Dot)
             return CompletionContext.MemberAccess;
 
@@ -183,10 +187,37 @@ public static class CompletionProvider
         {
             TokenKind.LBrace or TokenKind.Return or TokenKind.Let or
             TokenKind.If or TokenKind.Else or TokenKind.Emit or
-            TokenKind.Reject or TokenKind.EqualEqual or TokenKind.NotEqual
+            TokenKind.Reject or TokenKind.EqualEqual or TokenKind.NotEqual or
+            TokenKind.Question
                 => CompletionContext.FunctionBody,
             _ => CompletionContext.TopLevel,
         };
+    }
+
+    private static bool IsTernaryColon(IReadOnlyList<Token> tokens, int line, int column)
+    {
+        var depth = 0;
+        for (var i = tokens.Count - 1; i >= 0; i--)
+        {
+            var tok = tokens[i];
+            if (tok.Kind == TokenKind.Eof || tok.Line > line || (tok.Line == line && tok.Column >= column))
+                continue;
+            if (tok.Line < line)
+                return false;
+            if (tok.Kind is TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace)
+                depth++;
+            else if (tok.Kind is TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace)
+            {
+                if (depth == 0)
+                    return false;
+                depth--;
+            }
+            else if (depth == 0 && tok.Kind == TokenKind.Question)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>The transitions block at the position, with the name and the cases of the union whose states it

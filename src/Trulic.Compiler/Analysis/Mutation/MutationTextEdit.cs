@@ -1064,8 +1064,9 @@ internal sealed class MutationSource
     /// <summary>The text of <paramref name="node"/> as an operand of an operator of <paramref name="precedence"/>: in
     /// parentheses when it is a bare operation that binds no more tightly.</summary>
     public string Operand(SyntaxNode node, int precedence) =>
-        node.Kind == SyntaxKind.BinaryExpression && new BinaryExpressionSyntax(node).Operator is { } op
-            && Precedence(op) <= precedence
+        (node.Kind == SyntaxKind.BinaryExpression && new BinaryExpressionSyntax(node).Operator is { } op
+            && Precedence(op) <= precedence)
+        || (precedence > 0 && node.Kind is SyntaxKind.TernaryExpression or SyntaxKind.WithExpression or SyntaxKind.LambdaExpression)
             ? $"({Text(node)})"
             : Text(node);
 
