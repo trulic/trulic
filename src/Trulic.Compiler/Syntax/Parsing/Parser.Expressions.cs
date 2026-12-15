@@ -718,9 +718,12 @@ public sealed partial class Parser
                 return ExprInfo.LeafBinder;
 
             case TokenKind.If:
+                var ifToken = Current;
+                // Consumed so recovery skips the branches instead of reparsing them as an `if` statement.
+                Advance();
                 throw Error(
                     "`if` is a statement and cannot be used as an expression",
-                    Current,
+                    ifToken,
                     label: "`if` cannot appear in an expression",
                     help: "use `condition ? whenTrue : whenFalse` for a conditional value, or move `if` to a statement");
 

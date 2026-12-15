@@ -384,12 +384,12 @@ public class ExpressionParserTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void IfInExpressionPosition_PointsToTheConditionalOperator()
+    public void IfInExpressionPosition_IsOneErrorThatPointsToTheConditionalOperator()
     {
         var (_, diagnostics) = TrulicParser.TryParse(
             "module Test.If\npure F(a: Integer, b: Integer): Integer {\n  return if (a > b) { a } else { b }\n}");
 
-        var reported = diagnostics.First(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var reported = Assert.Single(diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
         Assert.Equal("`if` is a statement and cannot be used as an expression", reported.Message);
         Assert.Equal((3, 10), (reported.Location.Line, reported.Location.Column));
         Assert.Equal(

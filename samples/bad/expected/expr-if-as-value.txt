@@ -5,19 +5,3 @@ error[TRULIC1001]: `if` is a statement and cannot be used as an expression
   |          ^^ `if` cannot appear in an expression
   |
 help: use `condition ? whenTrue : whenFalse` for a conditional value, or move `if` to a statement
-
-error[TRULIC1001]: expected a statement (`let`, `return`, `reject`, `emit`, `if`, or `match`), found `a`
-  --> expr-if-as-value.trulic:5:23
-  |
-5 |   return if (a > b) { a } else { b }
-  |                       ^ expected a statement here
-  |
-help: blocks contain only statements; write `return <value>` to return a value
-
-error[TRULIC1001]: expected a statement (`let`, `return`, `reject`, `emit`, `if`, or `match`), found `b`
-  --> expr-if-as-value.trulic:5:34
-  |
-5 |   return if (a > b) { a } else { b }
-  |                                  ^ expected a statement here
-  |
-help: blocks contain only statements; write `return <value>` to return a value
