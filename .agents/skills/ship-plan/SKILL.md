@@ -25,6 +25,8 @@ Before writing the plan, use the [grilling](../grilling/SKILL.md) skill to walk 
 
 Settle everything in this phase, one question at a time, so the build can run without interruptions. If nothing is open, say so and move on.
 
+Keep each answer after the conversation ends. A decision that [Decision records](../../../AGENTS.md#decision-records) asks an ADR for becomes an ADR in the PR that implements it, with the options and the user's reason. Put each other decision in the PR body.
+
 ## 3. Plan few, large PRs
 
 Bigger PRs carry more context — for the builder, the reviewer, and the reader. Aim for as few PRs as the work allows.
@@ -49,6 +51,7 @@ Before starting an item, check native issue status and open PRs using [Work alre
 
 - Change the code that owns the behavior. Reuse existing functions, types, and conventions.
 - Follow `AGENTS.md`.
+- When the code forces a design choice that the up-front decisions did not cover, bring a genuine design choice to the user as [Review](#5-review) says. Record each such decision as [step 2](#2-settle-decisions-with-the-user) says.
 - Run focused checks while iterating. Check each process exit code and confirm that the expected tests ran.
 - Bugs you find in code the PR already touches, or that share a root cause with the plan: fix them in the PR and list them in its body, even when `main` already has them. A ship request brings these into scope, so this overrides the "file what `main` already has" rule in `AGENTS.md`. Bugs elsewhere: collect them for [handoff](#file-what-does-not-ship).
 
