@@ -320,6 +320,34 @@ public sealed class Net11PackagedConsumerTests
             var warnCheck = DotnetCli.Run("build -c Release --tl:off -v:normal --no-incremental", warnOverrideDir);
             Assert.True(warnCheck.ExitCode == 0, warnCheck.Output);
             Assert.Matches(@"/warnaserror\+:[^\s']*CS0168[^\s']*CS9057", warnCheck.Output);
+
+            // An older C# compiler override (e.g. Roslyn 5.9 via CscToolPath/CscToolExe) must fail before CoreCompile
+            // even when CS9057 is suppressed via NoWarn or demoted via WarningsNotAsErrors.
+            var oldCscToolDir = Path.Combine(workDir, "old-csc");
+            Directory.CreateDirectory(oldCscToolDir);
+            string oldCscExe;
+            if (OperatingSystem.IsWindows())
+            {
+                oldCscExe = "oldcsc.cmd";
+                File.WriteAllText(Path.Combine(oldCscToolDir, oldCscExe), "@echo 5.9.0-1.26570.119\r\n");
+            }
+            else
+            {
+                oldCscExe = "oldcsc.sh";
+                var scriptPath = Path.Combine(oldCscToolDir, oldCscExe);
+                File.WriteAllText(scriptPath, "#!/usr/bin/env sh\necho '5.9.0-1.26570.119'\n");
+                File.SetUnixFileMode(
+                    scriptPath,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                    | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+                    | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+            }
+
+            var suppressedOldCsc = DotnetCli.Run(
+                $"build -c Release --no-incremental -p:UseSharedCompilation=false -p:CscToolPath=\"{oldCscToolDir}\" -p:CscToolExe={oldCscExe} -p:NoWarn=CS9057 -p:WarningsNotAsErrors=CS9057 -p:TreatWarningsAsErrors=true",
+                warnOverrideDir);
+            Assert.True(suppressedOldCsc.ExitCode != 0, "Expected older compiler override to fail even with NoWarn=CS9057:\n" + suppressedOldCsc.Output);
+            Assert.Contains("requires Roslyn 5.12.0 or later", suppressedOldCsc.Output, StringComparison.Ordinal);
         }
         finally
         {

@@ -163,6 +163,37 @@
            Text="Trulic.SourceGenerator requires TargetFramework net11.0 or later (found '$(TargetFramework)'). Retarget the project to net11.0 or later." />
     <Error Condition="'$(_TrulicLangVersionSupported)' != 'true'"
            Text="Trulic.SourceGenerator requires C# 15 or later (found LangVersion '$(LangVersion)'). Set &lt;LangVersion&gt; to 15 or remove the older pin." />
+
+    <!-- When a project overrides the C# compiler (e.g. Microsoft.Net.Compilers.Toolset or CscToolPath/CscToolExe),
+         verify the compiler version directly before CoreCompile so NoWarn/WarningsNotAsErrors on CS9057 cannot
+         bypass the generator silently (ADR-0054). -->
+    <PropertyGroup Condition="'$(CscToolPath)' != '' or '$(CscToolExe)' != ''">
+      <_TrulicDefaultCscExe Condition="'$(OS)' == 'Windows_NT'">csc.exe</_TrulicDefaultCscExe>
+      <_TrulicDefaultCscExe Condition="'$(OS)' != 'Windows_NT'">csc</_TrulicDefaultCscExe>
+      <_TrulicCscExeName>$(CscToolExe)</_TrulicCscExeName>
+      <_TrulicCscExeName Condition="'$(_TrulicCscExeName)' == ''">$(_TrulicDefaultCscExe)</_TrulicCscExeName>
+      <_TrulicCscFullPath Condition="'$(CscToolPath)' != ''">$([System.IO.Path]::Combine('$(CscToolPath)', '$(_TrulicCscExeName)'))</_TrulicCscFullPath>
+      <_TrulicCscFullPath Condition="'$(CscToolPath)' == ''">$(_TrulicCscExeName)</_TrulicCscFullPath>
+      <_TrulicCscFullPath Condition="'$(CscToolPath)' != '' and '$(CscToolExe)' == '' and !Exists('$(_TrulicCscFullPath)') and Exists('$([System.IO.Path]::Combine(`$(CscToolPath)`, `csc.dll`))')">$([System.IO.Path]::Combine('$(CscToolPath)', 'csc.dll'))</_TrulicCscFullPath>
+      <_TrulicDotnetHost>$(DOTNET_HOST_PATH)</_TrulicDotnetHost>
+      <_TrulicDotnetHost Condition="'$(_TrulicDotnetHost)' == ''">dotnet</_TrulicDotnetHost>
+      <_TrulicCscVersionCmd Condition="$([System.String]::Copy('$(_TrulicCscFullPath)').EndsWith('.dll', System.StringComparison.OrdinalIgnoreCase))">"$(_TrulicDotnetHost)" "$(_TrulicCscFullPath)" -version</_TrulicCscVersionCmd>
+      <_TrulicCscVersionCmd Condition="'$(_TrulicCscVersionCmd)' == ''">"$(_TrulicCscFullPath)" -version</_TrulicCscVersionCmd>
+    </PropertyGroup>
+    <Exec Condition="'$(CscToolPath)' != '' or '$(CscToolExe)' != ''"
+          Command="$(_TrulicCscVersionCmd)"
+          ConsoleToMSBuild="true"
+          IgnoreExitCode="true"
+          StandardOutputImportance="low"
+          StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_TrulicCscVersionOutput" />
+      <Output TaskParameter="ExitCode" PropertyName="_TrulicCscVersionExitCode" />
+    </Exec>
+    <PropertyGroup Condition="'$(CscToolPath)' != '' or '$(CscToolExe)' != ''">
+      <_TrulicCscVersion>$([System.Text.RegularExpressions.Regex]::Match('$(_TrulicCscVersionOutput)', '[0-9]+\.[0-9]+(\.[0-9]+)?').Value)</_TrulicCscVersion>
+    </PropertyGroup>
+    <Error Condition="('$(CscToolPath)' != '' or '$(CscToolExe)' != '') and ('$(_TrulicCscVersionExitCode)' != '0' or '$(_TrulicCscVersion)' == '' or $([MSBuild]::VersionLessThan('$(_TrulicCscVersion)', '5.12.0')))"
+           Text="Trulic.SourceGenerator requires Roslyn 5.12.0 or later (found compiler version '$(_TrulicCscVersion)' via CscToolPath='$(CscToolPath)' CscToolExe='$(CscToolExe)'). Upgrade the C# compiler toolset to 5.12.0 or later." />
   </Target>
 
   <!-- Every build that imports these props, with or without a trulic.json. -->
