@@ -92,6 +92,10 @@ blockquote { margin: 0 0 16px; padding: 2px 16px; background: var(--wash); borde
 .chip { display: inline-block; padding: 0 8px; border: 1px solid var(--trust-line); border-radius: 999px; background: var(--trust-bg); color: var(--trust); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
 .chip.sampled, .chip.sampledequivalence { background: var(--info-bg); border-color: var(--info-line); color: var(--info); }
 .chip.contextualdefault { background: var(--cap-bg); border-color: var(--cap-line); color: var(--cap); }
+.build-banner { margin: 0 0 12px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--bad-mid); background: var(--bad-bg); color: var(--bad); font-size: 13px; }
+.build-alert { margin: 0 0 20px; padding: 12px 16px; border-radius: 8px; border: 1px solid var(--bad-mid); border-left: 4px solid var(--bad); background: var(--bad-bg); color: var(--bad); }
+.build-alert p { margin: 0; }
+.build-alert ul { margin: 8px 0 0; padding-left: 20px; }
 .hidden { display: none !important; }
 @media (max-width: 760px) { body { display: block; } #sidebar { position: static; width: auto; height: auto; } main { padding: 16px; } }
 </style>
@@ -241,7 +245,7 @@ blockquote { margin: 0 0 16px; padding: 2px 16px; background: var(--wash); borde
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 921 outcomes · 918 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 901; mutation: 1042 variants · 954 by rows · 7 by defect · 49 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 923 outcomes · 920 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 903; mutation: 1045 variants · 956 by rows · 7 by defect · 49 by analysis · 22 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Trulic.Compiler.Analysis.AliasHelpPolicy" class="page module">
 <h1>Module: Trulic.Compiler.Analysis.AliasHelpPolicy</h1>
@@ -4253,10 +4257,10 @@ block-level status: failed &gt; unverified &gt; refused &gt; verified.</p>
 <tr><th>case</th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Failed</code></td><td><code>3</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/SeverityRank/verify/1/row/1">"Precedence ranks", row 1</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/1">"Worst outcome wins", row 1</a></td></tr>
-<tr><td><code>Unverified</code></td><td><code>2</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/SeverityRank/verify/1/row/2">"Precedence ranks", row 2</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/2">"Worst outcome wins", row 2</a></td></tr>
-<tr><td><code>Refused</code></td><td><code>1</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/SeverityRank/verify/1/row/3">"Precedence ranks", row 3</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/2">"Worst outcome wins", row 2</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/3">"Worst outcome wins", row 3</a></td></tr>
-<tr><td><code>Verified</code></td><td><code>0</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/SeverityRank/verify/1/row/4">"Precedence ranks", row 4</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/1">"Worst outcome wins", row 1</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/3">"Worst outcome wins", row 3</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/4">"Worst outcome wins", row 4</a></td></tr>
+<tr><td><code>Failed</code></td><td><code>3</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/8">"Unanswered claim contributes Unverified", row 8</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/SeverityRank/verify/1/row/1">"Precedence ranks", row 1</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/1">"Worst outcome wins", row 1</a></td></tr>
+<tr><td><code>Unverified</code></td><td><code>2</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/5">"Unanswered claim contributes Unverified", row 5</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/6">"Unanswered claim contributes Unverified", row 6</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/7">"Unanswered claim contributes Unverified", row 7</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/8">"Unanswered claim contributes Unverified", row 8</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/SeverityRank/verify/1/row/2">"Precedence ranks", row 2</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/2">"Worst outcome wins", row 2</a></td></tr>
+<tr><td><code>Refused</code></td><td><code>1</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/6">"Unanswered claim contributes Unverified", row 6</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/SeverityRank/verify/1/row/3">"Precedence ranks", row 3</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/2">"Worst outcome wins", row 2</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/3">"Worst outcome wins", row 3</a></td></tr>
+<tr><td><code>Verified</code></td><td><code>0</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/5">"Unanswered claim contributes Unverified", row 5</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/SeverityRank/verify/1/row/4">"Precedence ranks", row 4</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/1">"Worst outcome wins", row 1</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/3">"Worst outcome wins", row 3</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/4">"Worst outcome wins", row 4</a></td></tr>
 </tbody>
 </table>
 <p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Verification.VerificationPolicy/declarations/function/576f7273744f66">Trulic.Verification.VerificationPolicy.WorstOf</a></p>
@@ -4280,6 +4284,7 @@ block-level status: failed &gt; unverified &gt; refused &gt; verified.</p>
 <p>Fold two outcomes into the one that dominates the block badge.</p>
 <p><strong>Rule:</strong> <code>if (SeverityRank(a) &gt;= SeverityRank(b)) { a } else { b }</code></p>
 <p><strong>Calls:</strong> <a href="#m-Trulic.Verification.VerificationPolicy/declarations/function/536576657269747952616e6b">Trulic.Verification.VerificationPolicy.SeverityRank</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Verification.VerificationPolicy/declarations/function/466f6c6457697468556e616e737765726564">Trulic.Verification.VerificationPolicy.FoldWithUnanswered</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Worst outcome wins</strong> <span class="badge verified">verified</span> — listed examples checked
@@ -4293,6 +4298,33 @@ block-level status: failed &gt; unverified &gt; refused &gt; verified.</p>
 </ul>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · CC 2</p>
 <p><strong>Mutation:</strong> 2 variants · 2 equivalent (Z3)</p>
+</div>
+<div class="decl" id="d-Trulic.Verification.VerificationPolicy.FoldWithUnanswered" data-name="foldwithunanswered">
+<p><a id="m-Trulic.Verification.VerificationPolicy/declarations/function/466f6c6457697468556e616e737765726564"></a></p>
+<h3><code>pure FoldWithUnanswered</code>(answered: <a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/566572696669636174696f6e5374617465">VerificationState</a>, hasUnanswered: <code>Boolean</code>): <a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/566572696669636174696f6e5374617465">VerificationState</a></h3>
+<p>Fold a module's answered worst outcome with whether the module also
+declares a claim the run never answered (ADR-0002, #930, #940). An
+unanswered claim contributes Unverified, so Failed still dominates while
+Verified and Refused cannot hide an unanswered claim.</p>
+<p><strong>Rule:</strong> <code>if (hasUnanswered) { WorstOf(answered, VerificationState.Unverified) } else { answered }</code></p>
+<p><strong>Calls:</strong> <a href="#m-Trulic.Verification.VerificationPolicy/declarations/function/576f7273744f66">Trulic.Verification.VerificationPolicy.WorstOf</a></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Unanswered claim contributes Unverified</strong> <span class="badge verified">verified</span> — listed examples checked
+<ul>
+<li><code>(answered: VerificationState.Verified, hasUnanswered: false)</code> == VerificationState.Verified</li>
+<li><code>(answered: VerificationState.Refused, hasUnanswered: false)</code> == VerificationState.Refused</li>
+<li><code>(answered: VerificationState.Unverified, hasUnanswered: false)</code> == VerificationState.Unverified</li>
+<li><code>(answered: VerificationState.Failed, hasUnanswered: false)</code> == VerificationState.Failed</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/5"></a><code>(answered: VerificationState.Verified, hasUnanswered: true)</code> == VerificationState.Unverified</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/6"></a><code>(answered: VerificationState.Refused, hasUnanswered: true)</code> == VerificationState.Unverified</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/7"></a><code>(answered: VerificationState.Unverified, hasUnanswered: true)</code> == VerificationState.Unverified</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/8"></a><code>(answered: VerificationState.Failed, hasUnanswered: true)</code> == VerificationState.Failed</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · CC 2</p>
+<p><strong>Mutation:</strong> 3 variants · 2 by rows · 1 equivalent (Z3)</p>
 </div>
 <div class="decl" id="d-Trulic.Verification.VerificationPolicy.ProofOutcomeState" data-name="proofoutcomestate">
 <p><a id="m-Trulic.Verification.VerificationPolicy/declarations/function/50726f6f664f7574636f6d655374617465"></a></p>
@@ -4764,8 +4796,8 @@ UNSAT-dead one, and a variant only a callee raises from either.</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 86 outcomes · 86 by rows · CC 83</p>
-<p><strong>Mutation:</strong> 84 variants · 82 by rows · 2 equivalent (Z3)</p>
+<p><strong>Evidence:</strong> 88 outcomes · 88 by rows · CC 85</p>
+<p><strong>Mutation:</strong> 87 variants · 84 by rows · 3 equivalent (Z3)</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

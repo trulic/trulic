@@ -26,6 +26,8 @@ public sealed record DocRunFacts
     public IReadOnlyDictionary<string, DocOwnerFigures>? OwnerFigures { get; init; }
 
     public DocEvidenceReport? Evidence { get; init; }
+
+    public DocBuildStatus? BuildStatus { get; init; }
 }
 
 public sealed record DocClaimRun(
@@ -122,8 +124,30 @@ public static partial class DocSystemBuilder
             [.. GovernanceViews.BuildRequirements(pages, module => TransitionTargets.EnteredCasesOf(module.Analysis)).Select(entry => Requirement(entry, built))],
             // A tag a referenced project declares still propagates through this project's functions.
             [.. GovernanceViews.BuildTagGovernance(pages, compiled).Select(TagGovernance)],
-            context.Config.Trackers);
+            context.Config.Trackers)
+        {
+            Build = context.Run.BuildStatus,
+        };
         return new DocBuild(system, diagnostics) { Linked = linked };
+    }
+
+    /// <summary>A documentation model for a failed build that produced no analyzable modules: diagnostics and
+    /// unavailable modules alone.</summary>
+    public static DocSystem FailedWithoutModel(DocBuildStatus status, TrulicProjectConfig? config = null)
+    {
+        if (status is null) throw new ArgumentNullException(nameof(status));
+        return new DocSystem(
+            DocSystem.ArtifactVersion,
+            DocSystem.ExactNumericModel,
+            Evidence: null,
+            Modules: [],
+            ReferenceIndex: [],
+            Requirements: [],
+            TagGovernance: [],
+            Trackers: (config ?? TrulicProjectConfig.Empty).Trackers)
+        {
+            Build = status,
+        };
     }
 
     private static List<DocReferenceEdge> ReferenceIndex(IEnumerable<DocModule> built) =>

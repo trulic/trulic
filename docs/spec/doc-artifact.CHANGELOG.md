@@ -18,6 +18,11 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.45 — Build outcome, diagnostics, and unavailable modules on failed builds (#939)
+
+- Add the optional `build` object to the root artifact (`outcome`: `passed` or `failed`, and on failure optional `reasons`, `diagnostics`, and `unavailableModules`). `trulic compile` always sets `build` so readers and tools can separate the build outcome from per-claim verdicts and confirm whether a documentation set came from a passing build.
+- On a failed build, `build.diagnostics` lists the error diagnostics of that attempt (with protected values redacted), and `build.unavailableModules` lists each module that could not be analyzed (`invalid` for its own parse or analysis errors, `blocked` with `blockedBy` naming the unavailable dependencies that prevented analysis). When no valid module model is available, `modules` is empty and `build` carries the diagnostics alone.
+
 ## 0.44 — The member that declares a module (#1650)
 
 - Add the optional `project` to each module. The docs that a workspace compile writes (ADR-0050) set it to the folder of the member that declares the module, relative to the workspace, with `/` between segments. The docs of one project do not have it.

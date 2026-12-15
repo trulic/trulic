@@ -27,6 +27,8 @@ public static class DocumentationHtmlEmitter
         if (mermaidScript is null) throw new ArgumentNullException(nameof(mermaidScript));
 
         var modules = docs.Modules;
+        var failed = docs.Build is { Outcome: DocBuildOutcome.Failed } buildStatus ? buildStatus : null;
+        var noModel = failed is not null && modules.Count == 0;
         var tags = TagsByDeclaration(docs);
         var requirements = RequirementsByDeclaration(docs);
         var usedIds = new HashSet<string>(StringComparer.Ordinal);
@@ -57,7 +59,7 @@ public static class DocumentationHtmlEmitter
         Line("<meta charset=\"utf-8\">");
         Line("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
         Line("<meta name=\"generator\" content=\"trulic compile\">");
-        Line("<title>Documentation</title>");
+        Line(failed is not null ? "<title>Build failed — Documentation</title>" : "<title>Documentation</title>");
         Line("<style>");
         sb.Append(Styles);
         Line("</style>");
@@ -65,6 +67,8 @@ public static class DocumentationHtmlEmitter
         Line("<body>");
         Line("<nav id=\"sidebar\">");
         Line("<div class=\"brand\">" + Mark + "<span>Documentation</span></div>");
+        if (failed is not null)
+            Line("<div class=\"build-banner\" role=\"alert\"><strong>Build failed</strong> — does not authorize release</div>");
         Line("<div class=\"filter\">");
         Line("<input id=\"filter\" type=\"search\" placeholder=\"Filter\" aria-label=\"Filter declarations\" autocomplete=\"off\">");
         Line($"<span class=\"help\" tabindex=\"0\" title=\"{MarkdownHtml.Attribute(FilterHelp)}\">?</span>");
@@ -72,12 +76,36 @@ public static class DocumentationHtmlEmitter
         Line("</div>");
         Line("<ul>");
         foreach (var page in pages)
-            Line($"<li><a href=\"#{MarkdownHtml.Attribute(page.Id)}\">{Dot(modules, page)}{MarkdownHtml.Text(page.Title)}</a></li>");
-        foreach (var (id, title) in AggregateSections)
-            Line($"<li><a href=\"#{id}\">{title}</a></li>");
+            Line($"<li><a href=\"#{MarkdownHtml.Attribute(page.Id)}\">{Dot(docs, modules, page)}{MarkdownHtml.Text(page.Title)}</a></li>");
+        if (failed is not null)
+        {
+            foreach (var unavailable in failed.UnavailableModules)
+            {
+                var statusLabel = unavailable.Kind == DocUnavailableKind.Blocked ? "blocked" : "invalid";
+                Line($"<li><a href=\"#index\"><span class=\"status failed\" role=\"img\" aria-label=\"{statusLabel}\" title=\"{statusLabel}\"></span>{MarkdownHtml.Text(unavailable.Name)} ({statusLabel})</a></li>");
+            }
+        }
+        if (!noModel)
+        {
+            foreach (var (id, title) in AggregateSections)
+                Line($"<li><a href=\"#{id}\">{title}</a></li>");
+        }
         Line("</ul>");
         Line("</nav>");
         Line("<main>");
+        if (failed is not null)
+        {
+            Line("<div class=\"build-alert\" role=\"alert\">");
+            Line("<p><strong>Build failed</strong> — this documentation reflects a failed <code>trulic compile</code> attempt and does not authorize release.</p>");
+            if (failed.Reasons.Count > 0)
+            {
+                Line("<ul>");
+                foreach (var reason in failed.Reasons)
+                    Line($"<li>{MarkdownHtml.Text(reason)}</li>");
+                Line("</ul>");
+            }
+            Line("</div>");
+        }
 
         foreach (var page in pages)
         {
@@ -94,10 +122,13 @@ public static class DocumentationHtmlEmitter
             Line("</section>");
         }
 
-        WriteTrustReport(Line, docs);
-        WriteSampledEquivalences(Line, modules);
-        WriteExternJustifications(Line, modules);
-        WriteObligationMap(Line, modules);
+        if (!noModel)
+        {
+            WriteTrustReport(Line, docs);
+            WriteSampledEquivalences(Line, modules);
+            WriteExternJustifications(Line, modules);
+            WriteObligationMap(Line, modules);
+        }
 
         Line("</main>");
         Line("<script>");
@@ -137,8 +168,16 @@ public static class DocumentationHtmlEmitter
             : $"<em>[{MarkdownHtml.Text(label)}]</em>";
     }
 
-    private static string Dot(IReadOnlyList<DocModule> modules, HtmlDocPage page)
+    private static string Dot(DocSystem docs, IReadOnlyList<DocModule> modules, HtmlDocPage page)
     {
+        if (docs.Build is { Outcome: DocBuildOutcome.Failed } failed)
+        {
+            if (page.Id == "index")
+                return "<span class=\"status failed\" role=\"img\" aria-label=\"build failed\" title=\"build failed\"></span>";
+            if (page.Module is not null
+                && failed.Diagnostics.Any(d => string.Equals(d.Module, page.Module, StringComparison.Ordinal)))
+                return "<span class=\"status failed\" role=\"img\" aria-label=\"build failed\" title=\"build failed\"></span>";
+        }
         if (page.Module is null || modules.FirstOrDefault(m => m.Name == page.Module)?.Badge is not { } badge)
             return "";
         var label = DocumentationMarkdownEmitter.BadgeText(badge);
@@ -491,6 +530,10 @@ public static class DocumentationHtmlEmitter
         .chip { display: inline-block; padding: 0 8px; border: 1px solid var(--trust-line); border-radius: 999px; background: var(--trust-bg); color: var(--trust); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
         .chip.sampled, .chip.sampledequivalence { background: var(--info-bg); border-color: var(--info-line); color: var(--info); }
         .chip.contextualdefault { background: var(--cap-bg); border-color: var(--cap-line); color: var(--cap); }
+        .build-banner { margin: 0 0 12px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--bad-mid); background: var(--bad-bg); color: var(--bad); font-size: 13px; }
+        .build-alert { margin: 0 0 20px; padding: 12px 16px; border-radius: 8px; border: 1px solid var(--bad-mid); border-left: 4px solid var(--bad); background: var(--bad-bg); color: var(--bad); }
+        .build-alert p { margin: 0; }
+        .build-alert ul { margin: 8px 0 0; padding-left: 20px; }
         .hidden { display: none !important; }
         @media (max-width: 760px) { body { display: block; } #sidebar { position: static; width: auto; height: auto; } main { padding: 16px; } }
 

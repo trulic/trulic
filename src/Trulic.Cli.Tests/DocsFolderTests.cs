@@ -303,10 +303,12 @@ public sealed class DocsFolderTests : IDisposable
             var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
 
             Assert.Equal(1, exit);
-            // A long temp path wraps at the console width; joined, the line is whole.
+            // A long temp path wraps at the console width; collapse line breaks before matching prose.
+            var joined = System.Text.RegularExpressions.Regex.Replace(output, @"\s+", " ");
             Assert.Contains(
-                $"Error: could not write the docs into {generated}: a file in it is open",
-                output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
+                $"Error: could not write the docs into {generated}: a file in it is open. "
+                + "The previous docs in this folder were not replaced and are stale.",
+                joined,
                 StringComparison.Ordinal);
             Assert.DoesNotContain("Docs: ", output, StringComparison.Ordinal);
             Assert.Equal("the previous build's index", File.ReadAllText(Path.Combine(generated, "README.md")));

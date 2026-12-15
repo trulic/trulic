@@ -625,14 +625,19 @@ public static class VerifyRunner
     }
 }
 
-/// <summary>A source file of a run: its module when it parses, and the diagnostics of the parse.</summary>
-internal sealed record ParsedSource(string Path, SourceModule? Source, IReadOnlyList<CompilerDiagnostic> Diagnostics)
+/// <summary>A source file of a run: its module when it parses, its lossless tree, and the diagnostics of the parse.</summary>
+internal sealed record ParsedSource(
+    string Path,
+    SourceModule? Source,
+    IReadOnlyList<CompilerDiagnostic> Diagnostics)
 {
+    public Trulic.Compiler.Syntax.Tree.SyntaxTree? Tree { get; init; }
+
     public ModuleDecl? Module => Source?.Module;
 
     public static ParsedSource Parse(string path, string text)
     {
-        var (source, diagnostics) = SourceModule.TryParse(text, path);
-        return new ParsedSource(path, source, diagnostics);
+        var (source, diagnostics, tree) = SourceModule.TryParseWithTree(text, path);
+        return new ParsedSource(path, source, diagnostics) { Tree = tree };
     }
 }

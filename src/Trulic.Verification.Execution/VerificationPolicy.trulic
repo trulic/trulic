@@ -282,6 +282,25 @@ pure WorstOf(a: VerificationState, b: VerificationState): VerificationState
   return if (SeverityRank(a) >= SeverityRank(b)) { a } else { b };
 }
 
+/// Fold a module's answered worst outcome with whether the module also
+/// declares a claim the run never answered (ADR-0002, #930, #940). An
+/// unanswered claim contributes Unverified, so Failed still dominates while
+/// Verified and Refused cannot hide an unanswered claim.
+pure FoldWithUnanswered(answered: VerificationState, hasUnanswered: Boolean): VerificationState
+  verify "Unanswered claim contributes Unverified" {
+    (answered: VerificationState.Verified, hasUnanswered: false) == VerificationState.Verified
+    (answered: VerificationState.Refused, hasUnanswered: false) == VerificationState.Refused
+    (answered: VerificationState.Unverified, hasUnanswered: false) == VerificationState.Unverified
+    (answered: VerificationState.Failed, hasUnanswered: false) == VerificationState.Failed
+    (answered: VerificationState.Verified, hasUnanswered: true) == VerificationState.Unverified
+    (answered: VerificationState.Refused, hasUnanswered: true) == VerificationState.Unverified
+    (answered: VerificationState.Unverified, hasUnanswered: true) == VerificationState.Unverified
+    (answered: VerificationState.Failed, hasUnanswered: true) == VerificationState.Failed
+  }
+{
+  return if (hasUnanswered) { WorstOf(answered, VerificationState.Unverified) } else { answered };
+}
+
 /// Map a proof-discharge engine outcome onto the four-state model.
 /// ExternTainted is exactly Unverified's documented meaning (ADR-0002):
 /// the claim is not discharged and never will be by this route.

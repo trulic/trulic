@@ -24,9 +24,13 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.44";
+    public const string ArtifactVersion = "0.45";
 
     public const string ExactNumericModel = "exact-rational-v1";
+
+    [DocOptional]
+    [Description("The outcome of the `trulic compile` attempt that produced this documentation set, reported separately from per-claim verdicts. Present when written by a build.")]
+    public DocBuildStatus? Build { get; init; }
 }
 
 public sealed record DocModule(

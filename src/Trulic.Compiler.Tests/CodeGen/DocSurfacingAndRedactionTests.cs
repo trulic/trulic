@@ -592,6 +592,7 @@ public class DocSurfacingAndRedactionTests
     [InlineData("[User { Pin: 987654, N: 20 }][0].N", "[User { Pin: [redacted], N: 20 }][0].N", 20)]
     public void CompositeRows_RedactTaggedFields_InBothDocFormats(string input, string redacted, int expected)
     {
+        var expectedText = expected.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var source = $$"""
             module Test.Fields
             tag Secret propagates blocks [Logging]
@@ -604,20 +605,20 @@ public class DocSurfacingAndRedactionTests
               verify "read" { (User { Pin: 1, N: 20 }) == 20 }
             { return u.N; }
             pure Login(n: Integer): Integer
-              verify "login" { ({{input}}) == {{expected}} }
+              verify "login" { ({{input}}) == {{expectedText}} }
             { return n; }
             """;
         var module = TrulicParser.Parse(source);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         var md = EmitMarkdown(source).ReplaceLineEndings("\n");
-        Assert.Equal(["  - `User { Pin: [redacted], N: 20 }` == 20", "  - `" + redacted + "` == " + expected], md.Split('\n').Where(l => l.StartsWith("  - `", StringComparison.Ordinal)).ToArray());
+        Assert.Equal(["  - `User { Pin: [redacted], N: 20 }` == 20", "  - `" + redacted + "` == " + expectedText], md.Split('\n').Where(l => l.StartsWith("  - `", StringComparison.Ordinal)).ToArray());
         using var doc = JsonDocument.Parse(EmitJson(source));
         var login = doc.RootElement.GetProperty("modules")[0].GetProperty("functions").EnumerateArray().Single(f => f.GetProperty("name").GetString() == "Login");
         var row = login.GetProperty("verifications")[0].GetProperty("assertions")[0];
         Assert.Equal(JsonSerializer.Serialize(new
         {
             inputs = new[] { new { value = new { kind = "shown", text = redacted, type = "Integer" } } }, inputTypes = new[] { "Integer" },
-            expected = new { kind = "compares", op = "==", value = new { kind = "shown", text = expected.ToString(System.Globalization.CultureInfo.InvariantCulture), type = "Integer" } },
+            expected = new { kind = "compares", op = "==", value = new { kind = "shown", text = expectedText, type = "Integer" } },
             inferred = new[] { new { value = redacted, type = "Integer" } },
         }), JsonSerializer.Serialize(row));
         Assert.DoesNotContain("987654", md, StringComparison.Ordinal);

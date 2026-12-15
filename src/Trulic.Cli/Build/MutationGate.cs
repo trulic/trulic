@@ -10,7 +10,10 @@ using Trulic.Verification.Mutation;
 
 namespace Trulic.Cli.Build;
 
-internal sealed record MutationGateResult(int Errors, IReadOnlyDictionary<string, MutationRatchet.Entry>? Evidence);
+internal sealed record MutationGateResult(
+    int Errors,
+    IReadOnlyDictionary<string, MutationRatchet.Entry>? Evidence,
+    IReadOnlyList<AttributedDiagnostic>? ErrorDiagnostics = null);
 
 internal static class MutationGate
 {
@@ -95,8 +98,28 @@ internal static class MutationGate
                 return new MutationGateResult(0, null);
         }
 
+        var errorDiagnostics = new List<AttributedDiagnostic>();
+        var moduleByCanonicalFile = new Dictionary<string, string>(ProjectFolders.Comparer);
+        for (var i = 0; i < run.Modules.Count && i < run.ModulePaths.Count; i++)
+            moduleByCanonicalFile.TryAdd(ProjectFolders.Canonical(run.ModulePaths[i]), run.Modules[i].Name);
+
         foreach (var emitted in outcome.Diagnostics ?? [])
-            DiagnosticOutput.WriteDiagnosticLine(emitted.Diagnostic, Shown(emitted.SourceFile));
+        {
+            var shown = Shown(emitted.SourceFile);
+            DiagnosticOutput.WriteDiagnosticLine(emitted.Diagnostic, shown);
+            if (emitted.Diagnostic.Severity == DiagnosticSeverity.Error)
+            {
+                string? moduleName = null;
+                if (emitted.SourceFile is not null)
+                {
+                    var full = Path.IsPathRooted(emitted.SourceFile)
+                        ? emitted.SourceFile
+                        : Path.GetFullPath(Path.Combine(system.Directory, emitted.SourceFile));
+                    moduleByCanonicalFile.TryGetValue(ProjectFolders.Canonical(full), out moduleName);
+                }
+                errorDiagnostics.Add(new AttributedDiagnostic(moduleName, emitted.Diagnostic, shown));
+            }
+        }
 
         if (outcome.LossMessage is not null)
             AnsiConsole.MarkupLine($"[red]{Markup.Escape(outcome.LossMessage)}[/]");
@@ -132,7 +155,7 @@ internal static class MutationGate
             },
             display?.Slowest() ?? []));
 
-        return new MutationGateResult(outcome.Errors, outcome.Evidence);
+        return new MutationGateResult(outcome.Errors, outcome.Evidence, errorDiagnostics);
     }
 
     internal static string StepSummary(

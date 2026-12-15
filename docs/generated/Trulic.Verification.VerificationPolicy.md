@@ -292,10 +292,10 @@ block-level status: failed > unverified > refused > verified.
 
 | case | result | shown by |
 |---|---|---|
-| `Failed` | `3` | ["Precedence ranks", row 1](Trulic.Verification.VerificationPolicy.md#/functions/SeverityRank/verify/1/row/1), ["Worst outcome wins", row 1](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/1) |
-| `Unverified` | `2` | ["Precedence ranks", row 2](Trulic.Verification.VerificationPolicy.md#/functions/SeverityRank/verify/1/row/2), ["Worst outcome wins", row 2](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/2) |
-| `Refused` | `1` | ["Precedence ranks", row 3](Trulic.Verification.VerificationPolicy.md#/functions/SeverityRank/verify/1/row/3), ["Worst outcome wins", row 2](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/2), ["Worst outcome wins", row 3](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/3) |
-| `Verified` | `0` | ["Precedence ranks", row 4](Trulic.Verification.VerificationPolicy.md#/functions/SeverityRank/verify/1/row/4), ["Worst outcome wins", row 1](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/1), ["Worst outcome wins", row 3](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/3), ["Worst outcome wins", row 4](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/4) |
+| `Failed` | `3` | ["Unanswered claim contributes Unverified", row 8](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/8), ["Precedence ranks", row 1](Trulic.Verification.VerificationPolicy.md#/functions/SeverityRank/verify/1/row/1), ["Worst outcome wins", row 1](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/1) |
+| `Unverified` | `2` | ["Unanswered claim contributes Unverified", row 5](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/5), ["Unanswered claim contributes Unverified", row 6](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/6), ["Unanswered claim contributes Unverified", row 7](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/7), ["Unanswered claim contributes Unverified", row 8](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/8), ["Precedence ranks", row 2](Trulic.Verification.VerificationPolicy.md#/functions/SeverityRank/verify/1/row/2), ["Worst outcome wins", row 2](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/2) |
+| `Refused` | `1` | ["Unanswered claim contributes Unverified", row 6](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/6), ["Precedence ranks", row 3](Trulic.Verification.VerificationPolicy.md#/functions/SeverityRank/verify/1/row/3), ["Worst outcome wins", row 2](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/2), ["Worst outcome wins", row 3](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/3) |
+| `Verified` | `0` | ["Unanswered claim contributes Unverified", row 5](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/5), ["Precedence ranks", row 4](Trulic.Verification.VerificationPolicy.md#/functions/SeverityRank/verify/1/row/4), ["Worst outcome wins", row 1](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/1), ["Worst outcome wins", row 3](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/3), ["Worst outcome wins", row 4](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/4) |
 
 **Called by Trulic functions:** [Trulic.Verification.VerificationPolicy.WorstOf](Trulic.Verification.VerificationPolicy.md#/declarations/function/576f7273744f66)
 
@@ -321,6 +321,8 @@ Fold two outcomes into the one that dominates the block badge.
 
 **Calls:** [Trulic.Verification.VerificationPolicy.SeverityRank](Trulic.Verification.VerificationPolicy.md#/declarations/function/536576657269747952616e6b)
 
+**Called by Trulic functions:** [Trulic.Verification.VerificationPolicy.FoldWithUnanswered](Trulic.Verification.VerificationPolicy.md#/declarations/function/466f6c6457697468556e616e737765726564)
+
 **Verified behaviors:**
 
 - **Worst outcome wins** _[verified]_ — listed examples checked
@@ -332,6 +334,35 @@ Fold two outcomes into the one that dominates the block badge.
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
 **Mutation:** 2 variants · 2 equivalent (Z3)
+
+<a id="/declarations/function/466f6c6457697468556e616e737765726564"></a>
+
+### `pure FoldWithUnanswered`(answered: [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465), hasUnanswered: `Boolean`): [VerificationState](Trulic.Verification.VerificationPolicy.md#/declarations/union/566572696669636174696f6e5374617465)
+
+Fold a module's answered worst outcome with whether the module also
+declares a claim the run never answered (ADR-0002, #930, #940). An
+unanswered claim contributes Unverified, so Failed still dominates while
+Verified and Refused cannot hide an unanswered claim.
+
+**Rule:** `if (hasUnanswered) { WorstOf(answered, VerificationState.Unverified) } else { answered }`
+
+**Calls:** [Trulic.Verification.VerificationPolicy.WorstOf](Trulic.Verification.VerificationPolicy.md#/declarations/function/576f7273744f66)
+
+**Verified behaviors:**
+
+- **Unanswered claim contributes Unverified** _[verified]_ — listed examples checked
+  - `(answered: VerificationState.Verified, hasUnanswered: false)` == VerificationState.Verified
+  - `(answered: VerificationState.Refused, hasUnanswered: false)` == VerificationState.Refused
+  - `(answered: VerificationState.Unverified, hasUnanswered: false)` == VerificationState.Unverified
+  - `(answered: VerificationState.Failed, hasUnanswered: false)` == VerificationState.Failed
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/5"></a>`(answered: VerificationState.Verified, hasUnanswered: true)` == VerificationState.Unverified
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/6"></a>`(answered: VerificationState.Refused, hasUnanswered: true)` == VerificationState.Unverified
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/7"></a>`(answered: VerificationState.Unverified, hasUnanswered: true)` == VerificationState.Unverified
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/8"></a>`(answered: VerificationState.Failed, hasUnanswered: true)` == VerificationState.Failed
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 3 variants · 2 by rows · 1 equivalent (Z3)
 
 <a id="/declarations/function/50726f6f664f7574636f6d655374617465"></a>
 
@@ -795,9 +826,9 @@ The badge a claim's outcome renders as in the docs (#407, #922, #1392).
 
 ## Module evidence
 
-**Evidence:** 86 outcomes · 86 by rows · CC 83
+**Evidence:** 88 outcomes · 88 by rows · CC 85
 
-**Mutation:** 84 variants · 82 by rows · 2 equivalent (Z3)
+**Mutation:** 87 variants · 84 by rows · 3 equivalent (Z3)
 
 ## Trust
 

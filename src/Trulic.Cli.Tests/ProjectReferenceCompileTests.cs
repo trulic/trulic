@@ -606,7 +606,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     }
 
     [Fact]
-    public void TwoMembersThatDeclareOneModule_FailTheWorkspaceBuild_AndWriteNoDocs_AndNoMergedMutationResults()
+    public void TwoMembersThatDeclareOneModule_FailTheWorkspaceBuild_RefreshFailedDocs_AndWriteNoMergedMutationResults()
     {
         Write("trulic.json", """{ "projects": ["Lib", "Copy"] }""");
         Write("Lib/trulic.json", "{}");
@@ -620,7 +620,10 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         Assert.Contains(
             "TRULIC2060 Copy/Money.trulic(1,1): 'Lib/Money.trulic' and 'Copy/Money.trulic' both declare the module 'Lib.Money'.",
             ErrorLines(output).Replace('\\', '/'), StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(_root, "docs")));
+        var readme = File.ReadAllText(Generated("README.md"));
+        Assert.Contains("Build failed", readme, StringComparison.Ordinal);
+        Assert.Contains("TRULIC2060", readme, StringComparison.Ordinal);
+        Assert.False(File.Exists(Generated("Lib.Money.md")));
         // Each member measured its own Lib.Money.Add; the workspace folder holds neither as the one it names.
         Assert.True(File.Exists(Path.Combine(_root, "Lib", ".trulic", "mutation-results.json")), output);
         Assert.False(File.Exists(Path.Combine(_root, ".trulic", "mutation-results.json")));
@@ -648,7 +651,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     }
 
     [Fact]
-    public void AMemberThatDoesNotCompile_WritesTheAbortReport_AndNoDocs()
+    public void AMemberThatDoesNotCompile_WritesTheAbortReport_AndRefreshesFailedWorkspaceDocs()
     {
         Workspace();
         Write("Lib/Broken.trulic", "module Lib.Broken\n\npure F(: Integer\n");
@@ -658,7 +661,11 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Contains("Member aborted due to compilation errors.", output, StringComparison.Ordinal);
         Assert.Contains("compilation errors", File.ReadAllText(Path.Combine(_root, "out", "junit.xml")), StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(_root, "docs")));
+        var readme = File.ReadAllText(Generated("README.md"));
+        Assert.Contains("Build failed", readme, StringComparison.Ordinal);
+        Assert.Contains("Lib.Broken", readme, StringComparison.Ordinal);
+        Assert.True(File.Exists(Generated("Lib.Money.md")));
+        Assert.False(File.Exists(Generated("Lib.Broken.md")));
     }
 
     [Fact]
@@ -772,7 +779,9 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             "TRULIC4021 App/trulic.json: The members 'Lib' and 'App' link the tracker 'GH' to different URLs.",
             ErrorLines(output).Replace('\\', '/'), StringComparison.Ordinal);
         Assert.Contains("TRULIC4021", File.ReadAllText(Path.Combine(_root, "out", "junit.xml")), StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(_root, "docs")));
+        var readme = File.ReadAllText(Generated("README.md"));
+        Assert.Contains("Build failed", readme, StringComparison.Ordinal);
+        Assert.Contains("TRULIC4021", readme, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -792,7 +801,9 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         Assert.Contains(
             "ERR TRULIC2060 Other/Money.trulic(1,1): '../Ext/Money.trulic' and 'Other/Money.trulic' both declare the module 'Lib.Money'.",
             ErrorLines(output).Replace('\\', '/'), StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(_root, "ws", "docs")));
+        var readme = File.ReadAllText(Path.Combine(_root, "ws", "docs", "generated", "README.md"));
+        Assert.Contains("Build failed", readme, StringComparison.Ordinal);
+        Assert.Contains("TRULIC2060", readme, StringComparison.Ordinal);
     }
 
     [Fact]

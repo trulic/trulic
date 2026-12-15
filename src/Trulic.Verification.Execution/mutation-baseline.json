@@ -1009,6 +1009,114 @@
         }
       ]
     },
+    "Trulic.Verification.VerificationPolicy.FoldWithUnanswered": {
+      "Logic": "7e731c0eb5d0b6f1",
+      "Rows": "d094e6159d7e4283",
+      "Verdicts": {
+        "Variants": 3,
+        "ByRow": 2,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 1,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.FoldWithUnanswered",
+          "Owners": [
+            "Trulic.Verification.VerificationPolicy.FoldWithUnanswered"
+          ],
+          "Op": "ConditionNegation",
+          "Edit": "if (hasUnanswered) -> if (!hasUnanswered)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 8,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 8,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.FoldWithUnanswered",
+          "Owners": [
+            "Trulic.Verification.VerificationPolicy.FoldWithUnanswered"
+          ],
+          "Op": "ArgumentTransposition",
+          "Edit": "WorstOf(answered, VerificationState.Unverified) -> WorstOf(VerificationState.Unverified, answered)",
+          "Occurrence": 1,
+          "Verdict": "EquivalentProved",
+          "Equivalence": "Proved",
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": {
+            "Seed": 1285,
+            "Requested": 1000,
+            "Attempted": 1000,
+            "Compared": 1000,
+            "Excluded": 0,
+            "Lost": 0,
+            "RequiredBoundaryCases": 8,
+            "BoundariesComplete": true,
+            "BoundaryInputs": [
+              "answered = Verified, hasUnanswered = False",
+              "answered = Verified, hasUnanswered = False",
+              "answered = Failed, hasUnanswered = False",
+              "answered = Unverified, hasUnanswered = False",
+              "answered = Refused, hasUnanswered = False",
+              "answered = Verified, hasUnanswered = False",
+              "answered = Verified, hasUnanswered = False",
+              "answered = Verified, hasUnanswered = True"
+            ],
+            "InputDigest": "952635b7e1e8e45b72a3e416cc53c8fd04ca65fa0321ee8fbb1cf10238c936de",
+            "ParameterDomains": [
+              "answered: VerificationState",
+              "hasUnanswered: Boolean"
+            ],
+            "Limitation": null,
+            "ProverDiagnosticCode": null,
+            "ProverCause": null
+          },
+          "OracleRows": 8,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": false
+        },
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.FoldWithUnanswered",
+          "Owners": [
+            "Trulic.Verification.VerificationPolicy.FoldWithUnanswered"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "VerificationState.Unverified -> VerificationState.Refused",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 8,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
     "Trulic.Verification.VerificationPolicy.ForallDocBadge": {
       "Logic": "817ecf1ee9973a13",
       "Rows": "61ea45669325dbaf",
@@ -1831,7 +1939,7 @@
     },
     "Trulic.Verification.VerificationPolicy.SeverityRank": {
       "Logic": "2992360aae465b1f",
-      "Rows": "b559e515a1ca95ac",
+      "Rows": "0e518a7478adb74a",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1942,7 +2050,7 @@
     },
     "Trulic.Verification.VerificationPolicy.VerificationState": {
       "Logic": "776faf8672230742",
-      "Rows": "40aebb3464d2e7e3",
+      "Rows": "1071b48d9592280d",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2250,7 +2358,7 @@
     },
     "Trulic.Verification.VerificationPolicy.WorstOf": {
       "Logic": "5a466a03294450ca",
-      "Rows": "748c9b40cad5b03b",
+      "Rows": "b9104a37de760dcb",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 0,
@@ -2307,9 +2415,9 @@
             "ProverDiagnosticCode": null,
             "ProverCause": null
           },
-          "OracleRows": 4,
+          "OracleRows": 12,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 12,
           "SiteReached": true,
           "InDenominator": false
         },
@@ -2356,9 +2464,9 @@
             "ProverDiagnosticCode": null,
             "ProverCause": null
           },
-          "OracleRows": 4,
+          "OracleRows": 12,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 12,
           "SiteReached": true,
           "InDenominator": false
         }
