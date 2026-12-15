@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using Trulic.Compiler.Ast;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 

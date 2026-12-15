@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis.Mutation;
 
@@ -296,7 +298,11 @@ internal static class MutationVariantGenerator
                     Visit(ifStmt.Condition);
                     Visit(ifStmt.Then);
                     if (ifStmt.Else is { } elseBlock)
+                    {
+                        if (elseBlock.Synthesized)
+                            ctx.ElseIfOwners[elseBlock] = ifStmt;
                         Visit(elseBlock);
+                    }
                     break;
                 case BoundExpressionStatement exprStmt:
                     Visit(exprStmt.Expression);
@@ -629,18 +635,17 @@ internal static class MutationVariantGenerator
                 if (receiverType is null) return null;
                 return new ResolvedIntrinsic(ma.Member, receiverExpr, receiverType, call.Arguments, Called: true);
             }
-            if (call.WrittenCallPath is { Count: >= 2 } parts)
+            if (call.WrittenCallPath is { Count: >= 2 } parts
+                && call.View is CallExpressionSyntax { Target: QualifiedNameExpressionSyntax dotted })
             {
                 var memberName = parts[parts.Count - 1];
                 var prefixCount = parts.Count - 1;
-                var dotted = (QualifiedIdentifierExpr)((CallExpr)call.Syntax).Target;
-                var prefixSyntax = MemberCallAnalyzer.PrefixSyntax(dotted, prefixCount);
                 var receiverType = IntrinsicReceivers.DottedReceiverOf(dotted, analysis)
                     ?? call.ReceiverType
                     ?? (callee is BoundMemberAccess dma ? dma.Object.Type : null)
                     ?? (callee is BoundPath { Symbol: BoundMemberSymbol { Owner: { } owner } } ? owner : null)
                     ?? ctx.BoundModule.PathPrefixTypeOf(dotted, prefixCount)
-                    ?? MemberCallAnalyzer.FallbackRead(prefixSyntax, scope, analysis);
+                    ?? MemberCallAnalyzer.FallbackReadPath(parts.Take(prefixCount).ToList(), dotted.Location, scope, analysis);
                 if (receiverType is null) return null;
                 var receiverExpr = SynthesizeDottedPrefix(parts, prefixCount, receiverType);
                 return new ResolvedIntrinsic(memberName, receiverExpr, receiverType, call.Arguments, Called: true);
@@ -656,16 +661,15 @@ internal static class MutationVariantGenerator
             return new ResolvedIntrinsic(access.Member, receiverExpr, receiverType, ImmutableArray<BoundExpr>.Empty, Called: false);
         }
 
-        if (node is BoundPath { Parts.Length: >= 2 } path)
+        if (node is BoundPath { Parts.Length: >= 2 } path
+            && path.View is QualifiedNameExpressionSyntax dottedPath)
         {
             var memberName = path.Parts[path.Parts.Length - 1];
             var prefixCount = path.Parts.Length - 1;
-            var dotted = (QualifiedIdentifierExpr)path.Syntax;
-            var prefixSyntax = MemberCallAnalyzer.PrefixSyntax(dotted, prefixCount);
-            var receiverType = IntrinsicReceivers.DottedReceiverOf(dotted, analysis)
+            var receiverType = IntrinsicReceivers.DottedReceiverOf(dottedPath, analysis)
                 ?? (path.Symbol is BoundMemberSymbol { Owner: { } owner } ? owner : null)
                 ?? ctx.BoundModule.PathPrefixTypeOf(path, prefixCount)
-                ?? MemberCallAnalyzer.FallbackRead(prefixSyntax, scope, analysis);
+                ?? MemberCallAnalyzer.FallbackReadPath(path.Parts.Take(prefixCount).ToList(), path.Location, scope, analysis);
             if (receiverType is null) return null;
             var receiverExpr = SynthesizeDottedPrefix(path.Parts, prefixCount, receiverType);
             return new ResolvedIntrinsic(memberName, receiverExpr, receiverType, ImmutableArray<BoundExpr>.Empty, Called: false);
@@ -737,11 +741,12 @@ internal static class MutationVariantGenerator
             var slot = slots[i];
             var value = argumentTypes[i];
             if (slot is null || value is null) return;
-            var argSyntax = HirBinder.Unwrap(resolved.Arguments[i]).Syntax;
+            var argNode = HirBinder.Unwrap(resolved.Arguments[i]);
+            var argView = argNode.View;
             var conv = ConversionLattice.Spelling(
-                    analysis.Facts.ConversionChecked(argSyntax, value, slot)
+                    analysis.Facts.ConversionChecked(argNode.Syntax, value, slot)
                     ?? ConversionLattice.Between(value, slot, analysis), value, slot, analysis)
-                ?? (IntrinsicCallSignatures.ConstantSpellsSlot(argSyntax, slot, analysis)
+                ?? (argView is not null && IntrinsicCallSignatures.ConstantSpellsSlot(argView, slot, analysis)
                     ? ConversionLattice.Spelling(Conversion.None.Instance, slot, slot, analysis)
                     : null);
             if (conv is null) return;
@@ -772,7 +777,7 @@ internal static class MutationVariantGenerator
             IntrinsicMutationKind.ReverseResult =>
                 new BoundMemberAccess(Synthesis.NoSyntax, null, node, "Reverse", null) { Synthesized = true },
             IntrinsicMutationKind.ReverseReceiver
-                when node is BoundCall joined && (receiverExpr.Synthesized || !ListBuilders.AlwaysEmpty(receiverExpr.Syntax)) =>
+                when node is BoundCall joined && (receiverExpr.View is not { } receiverView || !ListBuilders.AlwaysEmpty(receiverView)) =>
                 joined with
                 {
                     Syntax = Synthesis.NoSyntax,
@@ -845,13 +850,13 @@ internal static class MutationVariantGenerator
     {
         if (HirBinder.Unwrap(lambda.Body).Type is { } known)
             return known;
-        if (lambda.Syntax is not LambdaExpr written)
+        if (lambda.View is not LambdaExpressionSyntax { Body: { } body })
             return null;
         var lambdaScope = scope is null
             ? new Dictionary<string, string>(StringComparer.Ordinal)
             : MemberCallAnalyzer.ScopeNames(scope);
         lambdaScope[lambda.Parameter] = HirReader.ScopeName(parameterType);
-        var lambdaTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        var lambdaTypes = new Dictionary<string, WrittenType>(StringComparer.Ordinal);
         if (scope is not null)
             foreach (var pair in scope.Types)
                 lambdaTypes[pair.Key] = pair.Value;
@@ -864,7 +869,7 @@ internal static class MutationVariantGenerator
         var binders = scope is null
             ? new HashSet<string>(StringComparer.Ordinal) { lambda.Parameter }
             : new HashSet<string>(scope.Binders, StringComparer.Ordinal) { lambda.Parameter };
-        return HirReader.After.Read(written.Body, lambdaScope, lambdaTypes, lambdaBoundTypes, hir.Analysis, binders);
+        return HirReader.After.Read(body, lambdaScope, lambdaTypes, lambdaBoundTypes, hir.Analysis, binders);
     }
 
     private static BoundExpr? RenameMember(BoundExpr node, string replacement)
@@ -1138,10 +1143,18 @@ internal static class MutationVariantGenerator
         {
             if (block.Statements[i] is not BoundIf { Else: null } guard) continue;
             var statements = block.Statements.RemoveAt(i);
-            Emit(ctx, block, block with { Syntax = Synthesis.NoSyntax, Synthesized = true, Statements = statements },
+            var editedBlock = block with { Syntax = Synthesis.NoSyntax, Synthesized = true, Statements = statements };
+            BoundNode target = block;
+            BoundNode intended = editedBlock;
+            if (block.Synthesized && ctx.ElseIfOwners.TryGetValue(block, out var ownerIf))
+            {
+                target = ownerIf;
+                intended = ownerIf with { Syntax = Synthesis.NoSyntax, Synthesized = true, Else = editedBlock };
+            }
+            Emit(ctx, target, intended,
                 MutationOp.GuardDeletion, targetFqn,
                 $"if ({AstShape.Format(HirBinder.Unwrap(guard.Condition))}) {{ … }}", "(removed)",
-                guard.Location, guard.End, edit: source => source.Remove(block, guard));
+                guard.Location, guard.End, edit: source => source.Remove(guard));
         }
     }
 
@@ -1208,7 +1221,7 @@ internal static class MutationVariantGenerator
 
         for (var i = 0; i + 1 < written.Count; i++)
         {
-            if (!TypeRef.StructurallyEquals(callee.Parameters[i].Type.Written, callee.Parameters[i + 1].Type.Written))
+            if (!callee.Parameters[i].Type.StructurallyEquals(callee.Parameters[i + 1].Type))
                 continue;
             if (string.Equals(
                     LogicHasher.HirStructureFormOf(written[i]), LogicHasher.HirStructureFormOf(written[i + 1]),
@@ -1265,7 +1278,7 @@ internal static class MutationVariantGenerator
         {
             var first = function.Parameters[i];
             var second = function.Parameters[i + 1];
-            if (!TypeRef.StructurallyEquals(first.Type.Written, second.Type.Written)) continue;
+            if (!first.Type.StructurallyEquals(second.Type)) continue;
             if (Shadows(function.Body, first.Name, second.Name)) continue;
 
             var reads = new List<BoundParameterReference>();
@@ -1421,7 +1434,7 @@ internal static class MutationVariantGenerator
     private readonly struct VariantReference
     {
         public VariantReference(
-            VariantDomain domain, string variantName, IReadOnlyList<FieldDecl> payload,
+            VariantDomain domain, string variantName, IReadOnlyList<VariantField> payload,
             ReferenceShape shape, HashSet<string> declaredNames)
         {
             Domain = domain;
@@ -1433,7 +1446,7 @@ internal static class MutationVariantGenerator
 
         public VariantDomain Domain { get; }
         public string VariantName { get; }
-        public IReadOnlyList<FieldDecl> Payload { get; }
+        public IReadOnlyList<VariantField> Payload { get; }
         public ReferenceShape Shape { get; }
         public HashSet<string> DeclaredNames { get; }
     }
@@ -1450,7 +1463,7 @@ internal static class MutationVariantGenerator
         {
             case BoundPath { Parts.Length: >= 2 } path:
                 head = path.Parts[0];
-                ownerName = WrittenOwners.PatternUnionOwner(path.Syntax, ctx.Analysis);
+                ownerName = path.View is { } pathView ? WrittenOwners.PatternUnionOwner(pathView, ctx.Analysis) : null;
                 variantName = path.Parts[path.Parts.Length - 1];
                 shape = ReferenceShape.ValueOnly;
                 break;
@@ -1464,7 +1477,7 @@ internal static class MutationVariantGenerator
                 break;
             case BoundCall call when call.WrittenCallPath is { Count: >= 2 } parts:
                 head = parts[0];
-                ownerName = WrittenOwners.PatternUnionOwner(call.Syntax, ctx.Analysis);
+                ownerName = call.View is { } callView ? WrittenOwners.PatternUnionOwner(callView, ctx.Analysis) : null;
                 variantName = parts[parts.Count - 1];
                 shape = ReferenceShape.Positional;
                 break;
@@ -1481,7 +1494,7 @@ internal static class MutationVariantGenerator
                 var parts = ctor.Written.Head.Split('.');
                 if (parts.Length < 2) return null; // a bare construction names a shape, not a variant
                 head = parts[0];
-                ownerName = WrittenOwners.PatternUnionOwner(ctor.Syntax, ctx.Analysis);
+                ownerName = ctor.View is { } ctorView ? WrittenOwners.PatternUnionOwner(ctorView, ctx.Analysis) : null;
                 variantName = parts[parts.Length - 1];
                 shape = ReferenceShape.Named;
                 break;
@@ -1490,7 +1503,7 @@ internal static class MutationVariantGenerator
                 return null;
         }
 
-        if (WrittenOwners.PatternOwnerPrefix(node.Syntax, ctx.Analysis) is not null) return null;
+        if (node.View is { } nodeView && WrittenOwners.PatternOwnerPrefix(nodeView, ctx.Analysis) is not null) return null;
 
         if (scope is not null && MemberCallAnalyzer.HasInScope(scope, head)) return null;
         if (ctx.BoundNames.Contains(head)) return null;
@@ -1519,7 +1532,7 @@ internal static class MutationVariantGenerator
     }
 
     private static bool DefinesAliasRejection(BoundDecl declaration, BoundExpr rejectsExpr) =>
-        declaration is BoundTypeAliasDecl && RejectionForms.Resolve(rejectsExpr.Syntax) is { Owner: null };
+        declaration is BoundTypeAliasDecl && RejectionForms.Resolve(rejectsExpr) is { Owner: null };
 
     private static VariantDomain? SingleDomainNamed(Context ctx, string ownerName)
     {
@@ -1601,7 +1614,7 @@ internal static class MutationVariantGenerator
     }
 
     private static bool PayloadSignaturesMatch(
-        IReadOnlyList<FieldDecl> original, IReadOnlyList<FieldDecl> candidate, ReferenceShape shape)
+        IReadOnlyList<VariantField> original, IReadOnlyList<VariantField> candidate, ReferenceShape shape)
     {
         if (original.Count != candidate.Count) return false;
         switch (shape)
@@ -1610,20 +1623,20 @@ internal static class MutationVariantGenerator
                 return original.Count == 0;
             case ReferenceShape.Positional:
                 for (var i = 0; i < original.Count; i++)
-                    if (!TypeRef.StructurallyEquals(original[i].Type, candidate[i].Type))
+                    if (!original[i].Type.Name.Equals(candidate[i].Type.Name))
                         return false;
                 return true;
             case ReferenceShape.Named:
                 foreach (var field in original)
                 {
-                    FieldDecl? match = null;
+                    VariantField? match = null;
                     foreach (var c in candidate)
                     {
                         if (!string.Equals(c.Name, field.Name, StringComparison.Ordinal)) continue;
                         match = c;
                         break;
                     }
-                    if (match is null || !TypeRef.StructurallyEquals(field.Type, match.Type))
+                    if (match is null || !field.Type.Name.Equals(match.Type.Name))
                         return false;
                 }
                 return true;
@@ -1672,9 +1685,7 @@ internal static class MutationVariantGenerator
             }
             case BoundRecord ctor:
             {
-                var originalTypeName = ctor.Written.Synthesized
-                    ? ctor.Written.Type?.Name ?? TypeName.Simple("")
-                    : TypeName.Of(ctor.Written.Written);
+                var originalTypeName = ctor.Written.TypeName;
                 var parts = originalTypeName.Head.Split('.');
                 if (parts.Length < 2) return null;
                 parts[parts.Length - 1] = newName;
@@ -1872,13 +1883,13 @@ internal static class MutationVariantGenerator
         return new MutationEditedPart.Transitions();
     }
 
-    internal static MutationSubjectKind SubjectKindOf(AstNode declaration) => declaration switch
+    internal static MutationSubjectKind SubjectKindOf(DeclarationSyntax declaration) => declaration switch
     {
-        FunctionDecl => MutationSubjectKind.Function,
-        TypeAliasDecl => MutationSubjectKind.TypeAlias,
-        ShapeDecl => MutationSubjectKind.Shape,
-        EntityDecl => MutationSubjectKind.Entity,
-        UnionDecl => MutationSubjectKind.Union,
+        FunctionDeclarationSyntax => MutationSubjectKind.Function,
+        TypeAliasDeclarationSyntax => MutationSubjectKind.TypeAlias,
+        ShapeDeclarationSyntax => MutationSubjectKind.Shape,
+        EntityDeclarationSyntax => MutationSubjectKind.Entity,
+        UnionDeclarationSyntax => MutationSubjectKind.Union,
         _ => MutationSubjectKind.Unknown,
     };
 
@@ -1903,12 +1914,20 @@ internal static class MutationVariantGenerator
             foreach (var m in allModules)
             {
                 if (!string.Equals(m.Name, import.Module, StringComparison.Ordinal)) continue;
-                foreach (var decl in m.Declarations)
-                    if (decl is FunctionDecl fn) names.Add(fn.Name);
+                if (VariantDomains.TryModuleSyntax(m) is { } syntax)
+                    foreach (var decl in syntax.Declarations)
+                        if (decl is FunctionDeclarationSyntax { Name: { } name }) names.Add(name);
                 break;
             }
         }
         return names;
+    }
+
+    private sealed class BlockByReference : IEqualityComparer<BoundBlock>
+    {
+        public static readonly BlockByReference Instance = new();
+        public bool Equals(BoundBlock? x, BoundBlock? y) => ReferenceEquals(x, y);
+        public int GetHashCode(BoundBlock obj) => RuntimeHelpers.GetHashCode(obj);
     }
 
     private sealed class Context
@@ -1916,6 +1935,8 @@ internal static class MutationVariantGenerator
         public MutationSubjectKind SubjectKind { get; set; }
 
         public HashSet<BoundNode> Claimed { get; set; } = new(SameSyntax.Instance);
+
+        public Dictionary<BoundBlock, BoundIf> ElseIfOwners { get; } = new(BlockByReference.Instance);
 
         /// <summary>The parameters and locals of the declaration in hand (<see cref="LocalNamesOf"/>).</summary>
         public HashSet<string> LocalNames { get; set; } = new(StringComparer.Ordinal);
@@ -1927,7 +1948,7 @@ internal static class MutationVariantGenerator
 
         public ModuleDecl WrittenModule => BoundModule.Syntax;
 
-        public AstNode WrittenDeclaration => Declaration!.Syntax;
+        public SyntaxNode WrittenDeclaration => Declaration!.Syntax;
 
         public string ModuleName => BoundModule.Name;
 

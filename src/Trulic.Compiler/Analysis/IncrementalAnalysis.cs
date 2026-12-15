@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
+using System.Text;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -104,26 +105,15 @@ internal sealed class IncrementalAnalysis
             return "the analysis rewrites a module of the program";
         foreach (var module in written)
         {
-            if (TryModuleSyntax(module) is { } syntax)
+            if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
+                return $"{module.Name} has no syntax tree";
+            foreach (var declaration in syntax.Declarations)
             {
-                foreach (var declaration in syntax.Declarations)
-                {
-                    if (declaration is ProjectionDeclarationSyntax or TagDeclarationSyntax)
-                        return $"{module.Name} declares a projection or a tag";
-                    if (TransitionOwnership.BlockOf(declaration) is not null)
-                        return $"{module.Name} declares transitions";
-                    if (ContainsKind(declaration.Node.Green, SyntaxKind.EmitStatement))
-                        return $"{module.Name} emits events";
-                }
-                continue;
-            }
-            foreach (var declaration in module.Declarations)
-            {
-                if (declaration is ProjectionDecl or TagDecl)
+                if (declaration is ProjectionDeclarationSyntax or TagDeclarationSyntax)
                     return $"{module.Name} declares a projection or a tag";
                 if (TransitionOwnership.BlockOf(declaration) is not null)
                     return $"{module.Name} declares transitions";
-                if (Contains<EmitStatement>(declaration))
+                if (ContainsKind(declaration.Node.Green, SyntaxKind.EmitStatement))
                     return $"{module.Name} emits events";
             }
         }
@@ -163,71 +153,39 @@ internal sealed class IncrementalAnalysis
             return null;
         }
         var written = _written[moduleIndex];
-        var writtenSyntax = TryModuleSyntax(written);
-        var changedSyntax = TryModuleSyntax(changed);
-        int declarationIndex;
-        SourceLocation changedStart;
-        SourceLocation changedEnd;
-        if (writtenSyntax is not null && changedSyntax is not null)
+        var writtenSyntax = VariantDomains.TryModuleSyntax(written);
+        var changedSyntax = VariantDomains.TryModuleSyntax(changed);
+        if (writtenSyntax is null || changedSyntax is null || changed.SyntaxTree is null)
         {
-            declarationIndex = ChangedFunction(written, writtenSyntax, changed, changedSyntax, out fullBecause);
-            if (declarationIndex < 0)
-                return null;
-            var changedFn = (FunctionDeclarationSyntax)changedSyntax.Declarations[declarationIndex];
-            if (_entryRaising[moduleIndex].Value is { } raising)
-            {
-                fullBecause = $"{changed.Name}.{raising} raises a kind at its entry";
-                return null;
-            }
-            if (ContainsKind(changedFn.Node.Green, SyntaxKind.EmitStatement))
-            {
-                // The program's event unions and emitting functions come from the baseline, where no module emits.
-                fullBecause = "the change emits events";
-                return null;
-            }
-            if (_calls.Value.IntroducesCycle(changed.Name, changedFn))
-            {
-                fullBecause = "the change closes a call cycle";
-                return null;
-            }
-            changedStart = changedFn.Location;
-            changedEnd = changedFn.End;
-        }
-        else
-        {
-            declarationIndex = ChangedFunction(written, changed, out fullBecause);
-            if (declarationIndex < 0)
-                return null;
-            var function = (FunctionDecl)changed.Declarations[declarationIndex];
-            if (_entryRaising[moduleIndex].Value is { } raising)
-            {
-                fullBecause = $"{changed.Name}.{raising} raises a kind at its entry";
-                return null;
-            }
-            if (Contains<EmitStatement>(function))
-            {
-                // The program's event unions and emitting functions come from the baseline, where no module emits.
-                fullBecause = "the change emits events";
-                return null;
-            }
-            if (function.End is null)
-            {
-                fullBecause = "the changed function has no end position";
-                return null;
-            }
-            if (_calls.Value.IntroducesCycle(changed.Name, function))
-            {
-                fullBecause = "the change closes a call cycle";
-                return null;
-            }
-            changedStart = function.Location;
-            changedEnd = function.End;
+            fullBecause = "the changed module has no syntax tree";
+            return null;
         }
 
-        var skeleton = changed with
+        var declarationIndex = ChangedFunction(written, writtenSyntax, changed, changedSyntax, out fullBecause);
+        if (declarationIndex < 0)
+            return null;
+        var changedFn = (FunctionDeclarationSyntax)changedSyntax.Declarations[declarationIndex];
+        if (_entryRaising[moduleIndex].Value is { } raising)
         {
-            Declarations = [.. changed.Declarations.Select((declaration, k) => k == declarationIndex ? declaration : Signature(declaration))],
-        };
+            fullBecause = $"{changed.Name}.{raising} raises a kind at its entry";
+            return null;
+        }
+        if (ContainsKind(changedFn.Node.Green, SyntaxKind.EmitStatement))
+        {
+            // The program's event unions and emitting functions come from the baseline, where no module emits.
+            fullBecause = "the change emits events";
+            return null;
+        }
+        if (_calls.Value.IntroducesCycle(changed.Name, changedFn))
+        {
+            fullBecause = "the change closes a call cycle";
+            return null;
+        }
+        var changedStart = changedFn.Location;
+        var changedEnd = changedFn.End;
+
+        var skeletonTree = BuildSkeletonTree(changed.SyntaxTree, declarationIndex);
+        var skeleton = changed with { SyntaxTree = skeletonTree };
         var program = _baseline.Modules.ToArray();
         program[moduleIndex] = skeleton;
         var analysis = SemanticAnalyzer.AnalyzeChange(program, _config, new Change(this, moduleIndex, declarationIndex));
@@ -272,7 +230,9 @@ internal sealed class IncrementalAnalysis
     internal ModuleAnalysisSet AnalysesWith(IReadOnlyList<ModuleDecl> program, Change change)
     {
         var skeleton = program[change.ModuleIndex];
-        var function = (FunctionDecl)skeleton.Declarations[change.DeclarationIndex];
+        var skeletonSyntax = VariantDomains.TryModuleSyntax(skeleton)
+            ?? throw new InvalidOperationException("The skeleton module has no syntax tree.");
+        var function = (FunctionDeclarationSyntax)skeletonSyntax.Declarations[change.DeclarationIndex];
         var analysis = _baseline.Analyses!.For(_baseline.Modules[change.ModuleIndex]).WithSingleFunction(skeleton, program, function);
         return ModuleAnalysisSet.Compose(
             program,
@@ -369,13 +329,135 @@ internal sealed class IncrementalAnalysis
         return true;
     }
 
-    private static ModuleSyntax? TryModuleSyntax(ModuleDecl module) =>
-        module.SyntaxTree is { } tree
-        && (tree.Module is null
-            || (ReferenceEquals(module.Declarations, tree.Module.Declarations)
-                && ReferenceEquals(module.Imports, tree.Module.Imports)))
-            ? ModuleSyntax.Of(tree)
-            : null;
+    /// <summary>Builds a skeleton syntax tree that keeps only the declaration at <paramref name="keptDeclarationIndex"/>
+    /// intact and strips sibling function bodies/checks/verify blocks and sibling alias verify blocks while preserving
+    /// every token offset and full text.</summary>
+    internal static SyntaxTree BuildSkeletonTree(SyntaxTree source, int keptDeclarationIndex)
+    {
+        var rootChildren = source.Green.Children;
+        var newRootChildren = new GreenElement[rootChildren.Length];
+        for (var i = 0; i < rootChildren.Length; i++)
+        {
+            if (rootChildren[i] is GreenNode { Kind: SyntaxKind.Module } moduleNode)
+                newRootChildren[i] = StripModuleGreen(moduleNode, keptDeclarationIndex);
+            else
+                newRootChildren[i] = rootChildren[i];
+        }
+        return new SyntaxTree(source.Text, new GreenNode(source.Green.Kind, newRootChildren), source.Diagnostics);
+    }
+
+    private static GreenNode StripModuleGreen(GreenNode moduleNode, int keptDeclarationIndex)
+    {
+        var children = moduleNode.Children;
+        var updated = new GreenElement[children.Length];
+        var declIndex = 0;
+        for (var i = 0; i < children.Length; i++)
+        {
+            if (children[i] is GreenNode child && IsDeclarationKind(child.Kind))
+            {
+                updated[i] = declIndex == keptDeclarationIndex ? child : StripDeclarationGreen(child);
+                declIndex++;
+            }
+            else
+            {
+                updated[i] = children[i];
+            }
+        }
+        return new GreenNode(moduleNode.Kind, updated);
+    }
+
+    private static bool IsDeclarationKind(SyntaxKind kind) => kind is
+        SyntaxKind.TypeAliasDeclaration or SyntaxKind.TraitDeclaration or SyntaxKind.UnionDeclaration
+        or SyntaxKind.EnumDeclaration or SyntaxKind.ErrorDeclaration or SyntaxKind.ShapeDeclaration
+        or SyntaxKind.EntityDeclaration or SyntaxKind.FunctionDeclaration or SyntaxKind.TagDeclaration
+        or SyntaxKind.ProjectionDeclaration;
+
+    private static GreenNode StripDeclarationGreen(GreenNode declaration)
+    {
+        if (declaration.Kind is not (SyntaxKind.FunctionDeclaration or SyntaxKind.TypeAliasDeclaration))
+            return declaration;
+
+        var kept = new List<GreenElement>(declaration.Children.Length);
+        StringBuilder? pending = null;
+        foreach (var child in declaration.Children)
+        {
+            var strip = child is GreenNode node && (declaration.Kind == SyntaxKind.FunctionDeclaration
+                ? node.Kind is SyntaxKind.Block or SyntaxKind.CheckClause or SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock
+                : node.Kind == SyntaxKind.VerifyBlock);
+            if (strip)
+            {
+                pending ??= new StringBuilder();
+                child.WriteTo(pending, leading: true, trailing: true);
+                continue;
+            }
+
+            if (pending is { Length: > 0 })
+            {
+                var trivia = new GreenTrivia(SyntaxTriviaKind.Whitespace, pending.ToString());
+                pending.Clear();
+                if (!TryAttachTrailing(kept, trivia))
+                    kept.Add(AttachLeading(child, trivia));
+                else
+                    kept.Add(child);
+            }
+            else
+            {
+                kept.Add(child);
+            }
+        }
+
+        if (pending is { Length: > 0 })
+            TryAttachTrailing(kept, new GreenTrivia(SyntaxTriviaKind.Whitespace, pending.ToString()));
+
+        return new GreenNode(declaration.Kind, [.. kept]);
+    }
+
+    private static bool TryAttachTrailing(List<GreenElement> kept, GreenTrivia trivia)
+    {
+        for (var i = kept.Count - 1; i >= 0; i--)
+        {
+            if (kept[i].HasToken)
+            {
+                kept[i] = AttachTrailing(kept[i], trivia);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static GreenElement AttachTrailing(GreenElement element, GreenTrivia trivia)
+    {
+        if (element is GreenToken token)
+            return new GreenToken(token.Kind, token.Text, token.Value, token.Leading, [.. token.Trailing, trivia]);
+        var node = (GreenNode)element;
+        var children = (GreenElement[])node.Children.Clone();
+        for (var i = children.Length - 1; i >= 0; i--)
+        {
+            if (children[i].HasToken)
+            {
+                children[i] = AttachTrailing(children[i], trivia);
+                break;
+            }
+        }
+        return new GreenNode(node.Kind, children);
+    }
+
+    private static GreenElement AttachLeading(GreenElement element, GreenTrivia trivia)
+    {
+        if (element is GreenToken token)
+            return new GreenToken(token.Kind, token.Text, token.Value, [trivia, .. token.Leading], token.Trailing);
+        var node = (GreenNode)element;
+        var children = (GreenElement[])node.Children.Clone();
+        for (var i = 0; i < children.Length; i++)
+        {
+            if (children[i].HasToken)
+            {
+                children[i] = AttachLeading(children[i], trivia);
+                break;
+            }
+        }
+        return new GreenNode(node.Kind, children);
+    }
 
     private static bool ContainsKind(GreenNode node, SyntaxKind kind)
     {
@@ -385,89 +467,6 @@ internal sealed class IncrementalAnalysis
         for (var i = 0; i < children.Length; i++)
         {
             if (children[i] is GreenNode child && ContainsKind(child, kind))
-                return true;
-        }
-        return false;
-    }
-
-    /// <summary>The index of the one function declaration that differs between <paramref name="written"/> and
-    /// <paramref name="changed"/>, or -1 with the reason when the change is anything else.</summary>
-    private static int ChangedFunction(ModuleDecl written, ModuleDecl changed, out string? fullBecause)
-    {
-        fullBecause = null;
-        if (!string.Equals(written.Name, changed.Name, StringComparison.Ordinal)
-            || written.IsExtern != changed.IsExtern
-            || !written.Imports.SequenceEqual(changed.Imports)
-            || !written.ImplPaths.SequenceEqual(changed.ImplPaths, StringComparer.Ordinal)
-            || written.Declarations.Count != changed.Declarations.Count)
-        {
-            fullBecause = "the change reaches the module's header or declaration list";
-            return -1;
-        }
-        var index = -1;
-        for (var k = 0; k < written.Declarations.Count; k++)
-        {
-            if (ReferenceEquals(written.Declarations[k], changed.Declarations[k]))
-                continue;
-            if (index >= 0)
-            {
-                fullBecause = "the change reaches more than one declaration";
-                return -1;
-            }
-            index = k;
-        }
-        if (index < 0)
-        {
-            fullBecause = "the change leaves every declaration as it was";
-            return -1;
-        }
-        if (written.Declarations[index] is not FunctionDecl before || changed.Declarations[index] is not FunctionDecl after)
-        {
-            fullBecause = "the change is not to a function";
-            return -1;
-        }
-        if (!string.Equals(before.Name, after.Name, StringComparison.Ordinal)
-            || before.Kind != after.Kind
-            || before.Visibility != after.Visibility
-            || !Equals(before.ReturnType, after.ReturnType)
-            || !Equals(before.Rejects, after.Rejects)
-            || !before.MoreRejects.SequenceEqual(after.MoreRejects)
-            || !before.Params.SequenceEqual(after.Params)
-            || !before.Capabilities.SequenceEqual(after.Capabilities, StringComparer.Ordinal)
-            || !before.ReturnTags.SequenceEqual(after.ReturnTags)
-            || !before.Fulfills.SequenceEqual(after.Fulfills, StringComparer.Ordinal)
-            || !string.Equals(before.Because, after.Because, StringComparison.Ordinal)
-            || !ReferenceEquals(before.VerifyBlocks, after.VerifyBlocks)
-            || !ReferenceEquals(before.ForallBlocks, after.ForallBlocks))
-        {
-            fullBecause = "the change reaches the function's signature or its verify blocks";
-            return -1;
-        }
-        return index;
-    }
-
-    /// <summary>A declaration reduced to what another declaration's analysis reads of it: a function keeps its
-    /// signature, and no declaration keeps its verify blocks.</summary>
-    private static AstNode Signature(AstNode declaration) => declaration switch
-    {
-        FunctionDecl function => function with
-        {
-            Body = null,
-            Checks = [],
-            VerifyBlocks = [],
-            ForallBlocks = [],
-        },
-        TypeAliasDecl alias => alias with { VerifyBlocks = [] },
-        _ => declaration,
-    };
-
-    private static bool Contains<T>(AstNode node) where T : AstNode
-    {
-        if (node is T)
-            return true;
-        foreach (var child in AstWalk.Children(node))
-        {
-            if (Contains<T>(child))
                 return true;
         }
         return false;

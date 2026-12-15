@@ -1,10 +1,11 @@
 using BenchmarkDotNet.Attributes;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
-using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Benchmarks;
 
@@ -25,8 +26,9 @@ public class BindingPipelineBenchmarks
         _orders = Read("examples", "Orders.trulic");
         var parserAnalyzed = Analyze(_parser);
         var parser = parserAnalyzed.Modules.Single();
-        var basket = parserAnalyzed.Hir.Single().DeclarationsOf<BoundShapeDecl>().Single(shape => shape.Name == "Basket");
-        if (parser.Name != "Snapshot.Parsers" || parser.Imports.Count != 0 || basket.Checks.Length != 2
+        var parserHir = parserAnalyzed.Hir.Single();
+        var basket = parserHir.DeclarationsOf<BoundShapeDecl>().Single(shape => shape.Name == "Basket");
+        if (parser.Name != "Snapshot.Parsers" || parserHir.Imports.Length != 0 || basket.Checks.Length != 2
             || !basket.Fields.Select(field => field.Name).SequenceEqual(
                 ["Owner", "Lines", "Labels", "Note", "Pay", "PlacedAt", "Count", "Capacity"], StringComparer.Ordinal))
             throw new InvalidOperationException("Parser snapshot binding population changed.");
@@ -34,8 +36,9 @@ public class BindingPipelineBenchmarks
 
         var ordersAnalyzed = Analyze(_orders);
         var orders = ordersAnalyzed.Modules.Single();
-        var order = ordersAnalyzed.Hir.Single().DeclarationsOf<BoundEntityDecl>().Single(entity => entity.Name == "Order");
-        if (orders.Name != "Commerce.Orders" || orders.Imports.Count != 0
+        var ordersHir = ordersAnalyzed.Hir.Single();
+        var order = ordersHir.DeclarationsOf<BoundEntityDecl>().Single(entity => entity.Name == "Order");
+        if (orders.Name != "Commerce.Orders" || ordersHir.Imports.Length != 0
             || !order.Fields.Select(field => field.Name).SequenceEqual(["Id", "Total", "DueAt", "Status"], StringComparer.Ordinal)
             || order.Transitions is not { Entries.Length: 3 } transitions
             || !transitions.Entries.Select(entry => entry.Name).SequenceEqual(["Pay", "Ship", "Cancel"], StringComparer.Ordinal)
@@ -88,7 +91,7 @@ public class BindingPipelineBenchmarks
     private static void AssertRoots(ModuleDecl module, BoundRecordDecl declaration,
         (CodeRootKind Kind, int Width, int Count)[] expected)
     {
-        var roots = CodeRootEnumerator.Enumerate(module, declaration.Syntax).ToArray();
+        var roots = CodeRootEnumerator.Enumerate(module, (DeclarationSyntax)declaration.View!).ToArray();
         if (roots.Length != expected.Sum(group => group.Count)
             || expected.Any(group => roots.Count(root => root.Kind == group.Kind
                 && root.Scope.Count == group.Width && root.Types?.Count == group.Width) != group.Count))

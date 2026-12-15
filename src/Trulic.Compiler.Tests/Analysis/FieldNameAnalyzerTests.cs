@@ -463,34 +463,38 @@ public class FieldNameAnalyzerTests
     /// </summary>
     private static readonly (string Site, string Source)[] TagSites =
     [
-        ("ShapeDecl.Tags", "@Level(N: 1, N: 2)\nshape S1 {\n  A: Integer\n}"),
-        ("ShapeDecl.Fields", "shape S2 {\n  @Level(N: 1, N: 2)\n  A: Integer\n}"),
-        ("EntityDecl.Tags", "@Level(N: 1, N: 2)\nentity E1 {\n  Id: Integer\n}"),
-        ("EntityDecl.Fields", "entity E2 {\n  @Level(N: 1, N: 2)\n  Id: Integer\n}"),
-        ("UnionVariant.Fields", "union U1 {\n  A(@Level(N: 1, N: 2) X: Integer)\n}"),
-        ("TraitDecl.Fields", "trait T1 {\n  @Level(N: 1, N: 2)\n  X: Integer\n}"),
-        ("TagDecl.Fields", "tag Other {\n  @Level(N: 1, N: 2)\n  X: Integer\n}"),
-        ("FunctionDecl.Params", "pure P1(n: @Level(N: 1, N: 2) Integer): Integer {\n  return n;\n}"),
-        ("FunctionDecl.ReturnTags", "pure P2(n: Integer): @Level(N: 1, N: 2) Integer {\n  return n;\n}"),
-        ("VerifyExpectation.TaggedWith", "pure P3(n: Integer): Integer\n  verify \"v\" { (1) is 1 tagged [@Level(N: 1, N: 2)] }\n{\n  return n;\n}"),
-        ("TransitionEntry.Params", "union St {\n  Draft\n  Done\n}\n\nshape H1 {\n  Status: St\n\n  transitions on Status {\n    Go(a: @Level(N: 1, N: 2) Integer) { Draft => Done }\n  }\n}"),
+        ("BoundShapeDecl.Tags", "@Level(N: 1, N: 2)\nshape S1 {\n  A: Integer\n}"),
+        ("BoundShapeDecl.Fields", "shape S2 {\n  @Level(N: 1, N: 2)\n  A: Integer\n}"),
+        ("BoundEntityDecl.Tags", "@Level(N: 1, N: 2)\nentity E1 {\n  Id: Integer\n}"),
+        ("BoundEntityDecl.Fields", "entity E2 {\n  @Level(N: 1, N: 2)\n  Id: Integer\n}"),
+        ("BoundVariant.Fields", "union U1 {\n  A(@Level(N: 1, N: 2) X: Integer)\n}"),
+        ("BoundTraitDecl.Fields", "trait T1 {\n  @Level(N: 1, N: 2)\n  X: Integer\n}"),
+        ("BoundTagDecl.Fields", "tag Other {\n  @Level(N: 1, N: 2)\n  X: Integer\n}"),
+        ("BoundFunctionDecl.Parameters", "pure P1(n: @Level(N: 1, N: 2) Integer): Integer {\n  return n;\n}"),
+        ("BoundFunctionDecl.ReturnTags", "pure P2(n: Integer): @Level(N: 1, N: 2) Integer {\n  return n;\n}"),
+        ("BoundExpectation.TaggedWith", "pure P3(n: Integer): Integer\n  verify \"v\" { (1) is 1 tagged [@Level(N: 1, N: 2)] }\n{\n  return n;\n}"),
+        ("BoundTransitionEntry.Parameters", "union St {\n  Draft\n  Done\n}\n\nshape H1 {\n  Status: St\n\n  transitions on Status {\n    Go(a: @Level(N: 1, N: 2) Integer) { Draft => Done }\n  }\n}"),
     ];
 
-    /// <summary>The sites above are every property of the tree that holds
+    /// <summary>The sites above are every property of the HIR tree that holds
     /// tags, found by reflection, so a new place to write a tag fails here
     /// until it has a site.</summary>
     [Fact]
     public void TagSites_AreEveryPropertyThatHoldsTags()
     {
-        static bool ListOf(Type type, Type element) =>
-            type == element || type.IsGenericType && type.GetGenericArguments() is [var e] && e == element;
-        var sites = typeof(Trulic.Compiler.Ast.AstNode).Assembly.GetTypes()
-            .Where(t => t.IsSubclassOf(typeof(Trulic.Compiler.Ast.AstNode)))
+        static bool ListOf(Type type, Type element)
+        {
+            var unwrapped = Nullable.GetUnderlyingType(type) ?? type;
+            return unwrapped == element
+                || unwrapped.IsGenericType && unwrapped.GetGenericArguments() is [var e] && e == element;
+        }
+        var sites = typeof(Trulic.Compiler.Hir.BoundNode).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && t.IsSubclassOf(typeof(Trulic.Compiler.Hir.BoundNode)))
             .SelectMany(t => t.GetProperties().Select(p => (Type: t, Property: p)))
-            .Where(tp => tp.Type != typeof(Trulic.Compiler.Ast.FieldDecl) && tp.Type != typeof(Trulic.Compiler.Ast.ParamDecl))
-            .Where(tp => ListOf(tp.Property.PropertyType, typeof(Trulic.Compiler.Ast.TagApplication))
-                || ListOf(tp.Property.PropertyType, typeof(Trulic.Compiler.Ast.FieldDecl))
-                || ListOf(tp.Property.PropertyType, typeof(Trulic.Compiler.Ast.ParamDecl)))
+            .Where(tp => tp.Type != typeof(Trulic.Compiler.Hir.BoundField) && tp.Type != typeof(Trulic.Compiler.Hir.BoundParameter))
+            .Where(tp => ListOf(tp.Property.PropertyType, typeof(Trulic.Compiler.Hir.BoundTag))
+                || ListOf(tp.Property.PropertyType, typeof(Trulic.Compiler.Hir.BoundField))
+                || ListOf(tp.Property.PropertyType, typeof(Trulic.Compiler.Hir.BoundParameter)))
             .Select(tp => $"{tp.Type.Name}.{tp.Property.Name}")
             .Distinct()
             .Order(StringComparer.Ordinal)

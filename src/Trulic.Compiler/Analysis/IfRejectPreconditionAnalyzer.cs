@@ -1,13 +1,13 @@
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -54,7 +54,9 @@ public static class IfRejectPreconditionAnalyzer
         return findings;
     }
 
-    private static bool Refused(IReadOnlyList<Diagnostic> errors, List<AstNode> changed, AstNode? inlinedHead) =>
+    private static readonly Dictionary<string, string> EmptyBindings = new(0, System.StringComparer.Ordinal);
+
+    private static bool Refused(IReadOnlyList<Diagnostic> errors, List<SyntaxNode> changed, SyntaxNode? inlinedHead) =>
         errors.Any(d => !(inlinedHead?.Location == d.Location && d.Code == DiagnosticCodes.ClosedRejectionSetViolation)
             && changed.Any(node => RejectionHeads.ContainsLocation(node, d.Location)));
 
@@ -164,15 +166,21 @@ public static class IfRejectPreconditionAnalyzer
                 ifs.Location);
         }
 
-        var substitution = new Dictionary<string, AstNode>(System.StringComparer.Ordinal);
+        if (SyntaxView.Of(ifs.Syntax) is not IfStatementSyntax guardSyntax
+            || SyntaxView.Of(ifs.Condition.Syntax) is not { } rawCondition
+            || SyntaxView.Of(reject.Error.Syntax) is not { } errorView)
+            return null;
+
+        var bindingViews = new Dictionary<string, SyntaxView>(System.StringComparer.Ordinal);
+        var bindingTexts = new Dictionary<string, string>(System.StringComparer.Ordinal);
         foreach (var let in lets)
         {
-            if (substitution.ContainsKey(let.Name))
+            if (bindingViews.ContainsKey(let.Name) || SyntaxView.Of(let.Value.Syntax) is not { } valueView)
                 return null;
-            substitution[let.Name] = let.Value.Syntax;
+            bindingViews[let.Name] = valueView;
+            bindingTexts[let.Name] = RawText(valueView.Node);
         }
-        var inlinedCondition = Substitute(ifs.Condition.Syntax, substitution);
-        var inlinedError = Substitute(reject.Error.Syntax, substitution);
+
         var unwrappedReject = HirBinder.Unwrap(reject.Error);
         var initializer = unwrappedReject is BoundLocalReference local
             ? lets.FirstOrDefault(let => let.Name == local.Name)
@@ -182,30 +190,33 @@ public static class IfRejectPreconditionAnalyzer
         if (!RejectionHeads.FitsCheckHead(initializer?.Value ?? reject.Error, func, hir.Analysis)
             || Refused(errors, toRemove, initializer is null ? null : reject.Error.Syntax))
             return null;
-        if (lets.Count > 0)
+
+        if (lets.Count > 0
+            && (HasRemainingLet(rawCondition, bindingViews, letNames)
+                || HasRemainingLet(errorView, bindingViews, letNames)))
+            return null;
+
+        var condition = UnwrapParens(rawCondition);
+        var condBindings = bindingTexts;
+        if (condition is NameExpressionSyntax { Name: { } condName }
+            && bindingViews.TryGetValue(condName, out var boundCondition))
         {
-            var unbound = new UnboundHir(null);
-            var remaining = new HashSet<string>(
-                CollectIdentifiers(unbound.Expression(inlinedCondition))
-                    .Concat(CollectIdentifiers(unbound.Expression(inlinedError))),
-                System.StringComparer.Ordinal);
-            if (lets.Any(l => remaining.Contains(l.Name)))
-                return null;
+            condition = UnwrapParens(boundCondition);
+            condBindings = EmptyBindings;
         }
 
-        var negated = Negate(inlinedCondition);
-        var syntaxMap = hir.Syntax.SyntaxTree?.AstMap;
-        if (inlinedCondition is BinaryExpr { Operator: "&&" or "||" })
+        var checkText = RenderCheck(condition, condBindings, errorView, bindingTexts);
+        if (condition is BinaryExpressionSyntax { Operator: "&&" or "||" })
         {
             return Advisory(
                 DiagnosticCodes.CompoundIfRejectShouldBePrecondition,
-                $"this compound `if`-reject can be expressed as a precondition: `check {RenderCheck(negated, inlinedError, syntaxMap)}`",
+                $"this compound `if`-reject can be expressed as a precondition: `check {checkText}`",
                 ifs.Location);
         }
 
-        var newCheck = new CheckClause(Label: null, negated, inlinedError, Because: null, ifs.Location);
-        var rewrite = new PreconditionRewrite(func.Written, (IfStatement)ifs.Syntax, toRemove, newCheck);
-        var checkText = RenderCheck(negated, inlinedError, syntaxMap);
+        var rewrite = func.WrittenSyntax is { } funcSyntax
+            ? new PreconditionRewrite(funcSyntax, guardSyntax, toRemove, checkText)
+            : null;
         var code = lets.Count > 0
             ? DiagnosticCodes.LetBoundIfRejectShouldBePrecondition
             : DiagnosticCodes.IfRejectShouldBePrecondition;
@@ -244,7 +255,7 @@ public static class IfRejectPreconditionAnalyzer
             && CanInlineInitializer(conditional.Then, hir, analyses, allowCalls)
             && CanInlineInitializer(conditional.Else, hir, analyses, allowCalls),
         BoundBlock { Statements.IsEmpty: true, Result: { } trailing } => CanInlineInitializer(trailing, hir, analyses, allowCalls),
-        BoundRecord construct when hir.Analysis.ConstructType(construct.Written.Written) is { } type
+        BoundRecord construct when hir.Analysis.ConstructType(construct.Written.WrittenType) is { } type
             && UncheckedFields(hir.Analysis.DeclarationOf(type)?.Declaration) is { } fields
             && construct.Fields.Length == fields.Count =>
             construct.Fields.All(field => CanInlineInitializer(field.Value, hir, analyses, allowCalls)),
@@ -252,10 +263,9 @@ public static class IfRejectPreconditionAnalyzer
         _ => false,
     };
 
-    private static IReadOnlyList<FieldDecl>? UncheckedFields(AstNode? declaration) => declaration switch
+    private static IReadOnlyList<FieldDeclarationSyntax>? UncheckedFields(SyntaxView? declaration) => declaration switch
     {
-        ShapeDecl { Checks.Count: 0 } shape => shape.Fields,
-        EntityDecl { Checks.Count: 0 } entity => entity.Fields,
+        RecordDeclarationSyntax { Checks.Count: 0 } record => record.Fields,
         _ => null,
     };
 
@@ -263,10 +273,10 @@ public static class IfRejectPreconditionAnalyzer
     {
         var analysis = hir.Analysis;
         var (callee, owner) = GuardCallee(call, analysis);
-        if (callee is not { Kind: FunctionKind.Pure, Checks.Count: 0, Capabilities.Count: 0,
-                Body: { Statements: [ReturnStatement returns], TrailingExpr: null } }
+        if (callee is not { FunctionKind: FunctionKind.Pure, Checks.Count: 0, Capabilities.Count: 0,
+                Body: { Statements: [ReturnStatementSyntax { Value: { } returnValue }], TrailingExpr: null } }
             || ExternContracts.GetEffectiveRejects(callee) is not null
-            || (owner is not null && analysis.FunctionEmits(owner, callee.Name))
+            || (owner is not null && callee.Name is { } calleeName && analysis.FunctionEmits(owner, calleeName))
             || call.Arguments.Any(argument => !CanInlineInitializer(argument, hir, analyses, allowCalls: false))
             || call.Receiver is { } receiver
                 && !CanInlineInitializer(receiver, hir, analyses, allowCalls: false)
@@ -276,7 +286,7 @@ public static class IfRejectPreconditionAnalyzer
         var ownerModule = owner is not null && owner != analysis.Module.Name && analysis.ModuleNamed(owner) is { } module
             ? HirBinder.BindOver(module, analyses.For(module))
             : hir;
-        return ownerModule.Expression(returns.Value) is { } boundReturn
+        return ownerModule.Expression(returnValue.Node) is { } boundReturn
             && CanMoveInitializer(boundReturn, ownerModule, analyses, allowCalls: false);
     }
 
@@ -284,20 +294,22 @@ public static class IfRejectPreconditionAnalyzer
         System.Lazy<TemporalRejectionSites.Sites> conversions)
     {
         var analysis = hir.Analysis;
-        if (call.Syntax is CallExpr written && conversions.Value.ByNode.ContainsKey(written))
+        if (SyntaxView.Of(call.Syntax) is CallExpressionSyntax written && conversions.Value.ByNode.ContainsKey(written))
             return true;
         var (callee, owner) = GuardCallee(call, analysis);
         if (callee is not null)
             return ExternContracts.GetEffectiveRejects(callee) is not null
-                || (owner is not null && analysis.FunctionEmits(owner, callee.Name));
+                || (owner is not null && callee.Name is { } calleeName && analysis.FunctionEmits(owner, calleeName));
         return analysis.CallEmits(call.Callee.Syntax);
     }
 
-    private static (FunctionDecl? Function, string? Owner) GuardCallee(BoundCall call, ModuleAnalysis analysis)
+    private static (FunctionDeclarationSyntax? Function, string? Owner) GuardCallee(BoundCall call, ModuleAnalysis analysis)
     {
         if (call.Target is BoundDeclarationSymbol declaration)
-            return (analysis.ModuleNamed(declaration.Module)?.Declarations.OfType<FunctionDecl>()
-                .FirstOrDefault(function => function.Name == declaration.Name), declaration.Module);
+            return (analysis.ModuleNamed(declaration.Module) is { } targetModule
+                ? VariantDomains.TryModuleSyntax(targetModule)?.Declarations.OfType<FunctionDeclarationSyntax>()
+                    .FirstOrDefault(function => function.Name == declaration.Name)
+                : null, declaration.Module);
 
         var receiverName = HirBinder.Unwrap(call.Callee) switch
         {
@@ -325,49 +337,86 @@ public static class IfRejectPreconditionAnalyzer
         },
         Rewrite: null);
 
-    private static string RenderCheck(AstNode condition, AstNode error, AstSyntaxMap? map) =>
-        $"{FormatExpr(condition, map)} rejects {FormatExpr(error, map)}";
-
-    private static string FormatExpr(AstNode node, AstSyntaxMap? map) =>
-        map is not null && map.NodeOf(node) is { } syntax && !map.IsDesugared(node)
-            ? Formatter.FormatExpressionNode(syntax)
-            : Formatter.FormatExpression(SpellSubstituted(node, map));
-
-    private static string SpellSubstituted(AstNode node, AstSyntaxMap? map)
+    private static string RenderCheck(
+        SyntaxView condition, Dictionary<string, string> condBindings,
+        SyntaxView error, Dictionary<string, string> errorBindings)
     {
-        if (map is not null && map.NodeOf(node) is { } syntax && !map.IsDesugared(node))
-            return Formatter.FormatExpressionNode(syntax);
-        return node switch
+        string conditionText;
+        if (condition is BinaryExpressionSyntax { Left: { } left, Right: { } right, Operator: { } op }
+            && Flip(op) is { } flipped)
         {
-            BinaryExpr b => $"({SpellSubstituted(b.Left, map)}) {b.Operator} ({SpellSubstituted(b.Right, map)})",
-            UnaryExpr u => $"{u.Operator}({SpellSubstituted(u.Operand, map)})",
-            MemberAccessExpr m => $"({SpellSubstituted(m.Object, map)}).{m.MemberName}",
-            IndexExpr ix => $"({SpellSubstituted(ix.Collection, map)})[{SpellSubstituted(ix.Index, map)}]",
-            CallExpr c => $"({SpellSubstituted(c.Target, map)})({string.Join(", ", c.Arguments.Select(a => SpellSubstituted(a, map)))})",
-            RoundedExpr r => $"({SpellSubstituted(r.Operand, map)}) rounded {r.RoundingMode}"
-                + (r.Increment is not null
-                    ? $" by {SpellSubstituted(r.Increment, map)}"
-                    : $" to {r.DecimalPlaces.ToString(CultureInfo.InvariantCulture)}"),
-            SomeExpr { NoPayload: true } => "Some",
-            SomeExpr s => $"Some({SpellSubstituted(s.Value, map)})",
-            ListExpr list => "[" + string.Join(", ", list.Elements.Select(e => SpellSubstituted(e, map))) + (list.TrailingComma ? ",]" : "]"),
-            WithExpr w => $"({SpellSubstituted(w.Base, map)}) with {{ "
-                + string.Join(", ", w.Assignments.Select(a => SpellSubstituted(a, map)))
-                + (w.TrailingComma ? ", }" : " }"),
-            ConstructExpr ce => (ce.Type.Name.Length == 0 ? "" : ce.Type.Format() + " ")
-                + SpellConstructFields(ce, map),
-            FieldAssignment fa => (fa.Key is { } key ? SpellSubstituted(key, map) : string.Join(".", fa.Path))
-                + ": " + SpellSubstituted(fa.Value, map),
-            _ => TrulicExpressionFormatter.Format(node),
-        };
+            conditionText = $"({SubstituteText(left, condBindings)}) {flipped} ({SubstituteText(right, condBindings)})";
+        }
+        else if (condition is UnaryExpressionSyntax { Operator: "!", Operand: { } operand })
+        {
+            conditionText = SubstituteText(operand, condBindings);
+        }
+        else
+        {
+            conditionText = $"!({SubstituteText(condition, condBindings)})";
+        }
+
+        var errorText = SubstituteText(error, errorBindings);
+        return $"{Formatter.FormatExpression(conditionText)} rejects {Formatter.FormatExpression(errorText)}";
     }
 
-    private static string SpellConstructFields(ConstructExpr ce, AstSyntaxMap? map)
+    private static SyntaxView UnwrapParens(SyntaxView view)
     {
-        var written = ce.WrittenAssignments ?? ce.Assignments;
-        if (written.Count == 0)
-            return "{}";
-        return "{ " + string.Join(", ", written.Select(a => SpellSubstituted(a, map))) + (ce.TrailingComma ? ", }" : " }");
+        while (view is ParenthesizedExpressionSyntax { Expression: { } inner })
+            view = inner;
+        return view;
+    }
+
+    private static string RawText(SyntaxNode node) =>
+        node.Tree.Text.Substring(node.Span.Start, node.Span.Length);
+
+    private static string SubstituteText(SyntaxView expr, Dictionary<string, string> bindings)
+    {
+        var baseSpan = expr.Node.Span;
+        var text = expr.Node.Tree.Text.Substring(baseSpan.Start, baseSpan.Length);
+        if (bindings.Count == 0)
+            return text;
+        var changes = new List<TextChange>();
+        CollectSubstitutions(expr, baseSpan.Start, bindings, changes);
+        return changes.Count == 0 ? text : TextChange.Apply(text, changes);
+    }
+
+    private static void CollectSubstitutions(
+        SyntaxView view, int baseOffset, Dictionary<string, string> bindings, List<TextChange> changes)
+    {
+        if (view is NameExpressionSyntax { Name: { } name } && bindings.TryGetValue(name, out var replacement))
+        {
+            var span = view.Node.Span;
+            changes.Add(new TextChange(new SourceSpan(span.Start - baseOffset, span.Length), "(" + replacement + ")"));
+            return;
+        }
+        foreach (var child in SyntaxWalk.Children(view))
+            CollectSubstitutions(child, baseOffset, bindings, changes);
+    }
+
+    private static bool HasRemainingLet(
+        SyntaxView view, Dictionary<string, SyntaxView> bindings, HashSet<string> letNames)
+    {
+        if (view is NameExpressionSyntax { Name: { } name })
+        {
+            if (bindings.TryGetValue(name, out var replacement))
+                return ContainsAnyLetName(replacement, letNames);
+            return letNames.Contains(name);
+        }
+        foreach (var child in SyntaxWalk.Children(view))
+            if (HasRemainingLet(child, bindings, letNames))
+                return true;
+        return false;
+    }
+
+    private static bool ContainsAnyLetName(SyntaxView view, HashSet<string> letNames)
+    {
+        if (view is NameExpressionSyntax { Name: { } name } && letNames.Contains(name))
+            return true;
+        foreach (var child in SyntaxWalk.Children(view))
+            if (ContainsAnyLetName(child, letNames))
+                return true;
+        return false;
     }
 
     private static bool TrySingleReject(BoundBlock block, out BoundReject reject)
@@ -383,14 +432,6 @@ public static class IfRejectPreconditionAnalyzer
         return false;
     }
 
-    private static AstNode Negate(AstNode condition) => condition switch
-    {
-        BinaryExpr b when Flip(b.Operator) is { } flipped =>
-            b with { Operator = flipped },
-        UnaryExpr { Operator: "!" } u => u.Operand,
-        _ => new UnaryExpr("!", condition, condition.Location),
-    };
-
     private static string? Flip(string op) => op switch
     {
         ">=" => "<",
@@ -401,53 +442,6 @@ public static class IfRejectPreconditionAnalyzer
         "!=" => "==",
         _ => null,
     };
-
-    private static AstNode Substitute(AstNode node, Dictionary<string, AstNode> bindings)
-    {
-        if (bindings.Count == 0)
-            return node;
-
-        switch (node)
-        {
-            case IdentifierExpr id when bindings.TryGetValue(id.Name, out var value):
-                return value;
-            case BinaryExpr b:
-                return b with { Left = Substitute(b.Left, bindings), Right = Substitute(b.Right, bindings) };
-            case UnaryExpr u:
-                return u with { Operand = Substitute(u.Operand, bindings) };
-            case MemberAccessExpr m:
-                return m with { Object = Substitute(m.Object, bindings) };
-            case IndexExpr ix:
-                return ix with { Collection = Substitute(ix.Collection, bindings), Index = Substitute(ix.Index, bindings) };
-            case CallExpr c:
-                return c with
-                {
-                    Target = Substitute(c.Target, bindings),
-                    Arguments = c.Arguments.Select(a => Substitute(a, bindings)).ToList(),
-                };
-            case RoundedExpr rounded:
-                return rounded with { Operand = Substitute(rounded.Operand, bindings) };
-            case SomeExpr some:
-                return some with { Value = Substitute(some.Value, bindings) };
-            case ListExpr list:
-                return list with { Elements = list.Elements.Select(e => Substitute(e, bindings)).ToList() };
-            case WithExpr w:
-                return w with
-                {
-                    Base = Substitute(w.Base, bindings),
-                    Assignments = w.Assignments.Select(a => Substitute(a, bindings)).ToList(),
-                };
-            case ConstructExpr ce:
-                return ce with
-                {
-                    Assignments = ce.Assignments.Select(a => (FieldAssignment)Substitute(a, bindings)).ToList(),
-                };
-            case FieldAssignment fa:
-                return fa with { Value = Substitute(fa.Value, bindings) };
-            default:
-                return node;
-        }
-    }
 
     /// <summary>The function each receiver call under <paramref name="node"/> applies, such as <c>Twice</c> in
     /// <c>n.Twice()</c>: a root of the condition, as the head of <c>Twice(n)</c> is.</summary>
@@ -532,7 +526,7 @@ public static class IfRejectPreconditionAnalyzer
 }
 
 public sealed record PreconditionRewrite(
-    FunctionDecl Function,
-    IfStatement Guard,
-    IReadOnlyList<AstNode> StatementsToRemove,
-    CheckClause NewCheck);
+    FunctionDeclarationSyntax Function,
+    IfStatementSyntax Guard,
+    IReadOnlyList<SyntaxNode> StatementsToRemove,
+    string CheckText);

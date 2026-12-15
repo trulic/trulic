@@ -168,35 +168,23 @@ public static class CallerRows
     }
 
     private static string? TryFormatVerifyRow(
-        BoundModule module, BoundVerifyRow row, VerifyRowOwner owner, HashSet<AstNode>? redacted)
+        BoundModule module, BoundVerifyRow row, VerifyRowOwner owner, HashSet<SyntaxNode>? redacted)
     {
-        if (module.Syntax.SyntaxTree?.AstMap is not { } map || row.Synthesized)
+        if (row.Synthesized || ReferenceEquals(row.Syntax, Synthesis.NoSyntax))
             return null;
-        if (map.NodeOf(row.Syntax) is not { } syntax || map.IsDesugared(row.Syntax))
+        if (redacted is { Count: > 0 } && redacted.Contains(Synthesis.NoSyntax))
             return null;
-        HashSet<SyntaxNode>? redactedSyntax = null;
-        if (redacted is { Count: > 0 })
-        {
-            redactedSyntax = new HashSet<SyntaxNode>();
-            foreach (var item in redacted)
-            {
-                if (map.NodeOf(item) is not { } itemSyntax || map.IsDesugared(item))
-                    return null;
-                redactedSyntax.Add(itemSyntax);
-            }
-        }
-        return Formatter.FormatVerifyRowNode(syntax, owner, redactedSyntax);
+        return Formatter.FormatVerifyRowNode(row.Syntax, owner, redacted);
     }
 
     private static string FormatVerifyRowFallback(
-        BoundModule module, BoundVerifyRow row, VerifyRowOwner owner, HashSet<AstNode>? redacted)
+        BoundModule module, BoundVerifyRow row, VerifyRowOwner owner, HashSet<SyntaxNode>? redacted)
     {
-        var map = module.Syntax.SyntaxTree?.AstMap;
         string FormatInput(BoundRowInput input) => HirBinder.Unwrap(input.Value) switch
         {
             BoundFieldInit { IsMapEntry: false } named =>
-                $"{string.Join(".", named.Path)}: {FormatFallbackExpr(named.Value, map, redacted)}",
-            _ => FormatFallbackExpr(input.Value, map, redacted),
+                $"{string.Join(".", named.Path)}: {FormatFallbackExpr(named.Value, redacted)}",
+            _ => FormatFallbackExpr(input.Value, redacted),
         };
 
         string inputs;
@@ -206,9 +194,9 @@ public static class CallerRows
         }
         else
         {
-            inputs = row.Inputs.Length > 0 ? FormatFallbackExpr(row.Inputs[0].Value, map, redacted) : "()";
+            inputs = row.Inputs.Length > 0 ? FormatFallbackExpr(row.Inputs[0].Value, redacted) : "()";
             if (row.HasFromState && row.Inputs.Length > 1)
-                inputs += " from " + FormatFallbackExpr(row.Inputs[1].Value, map, redacted);
+                inputs += " from " + FormatFallbackExpr(row.Inputs[1].Value, redacted);
         }
 
         var expected = row.Expectation;
@@ -217,69 +205,59 @@ public static class CallerRows
         {
             var renderedItems = items.Select(item =>
                 item.Field is { } field
-                    ? $"{string.Join(".", field.Path)}: {FormatFallbackExpr(field.Value, map, redacted)}"
+                    ? $"{string.Join(".", field.Path)}: {FormatFallbackExpr(field.Value, redacted)}"
                     : item.Predicate is { } predicate
                         ? IsRedacted(predicate, redacted)
                             ? DocRedaction.Placeholder
-                            : FormatFallbackExpr(predicate, map, redacted)
+                            : FormatFallbackExpr(predicate, redacted)
                         : DocRedaction.Placeholder);
             expectation = "is { " + string.Join(", ", renderedItems) + " }";
         }
         else if (expected.TaggedWith is { } tags)
         {
-            expectation = "is " + FormatFallbackExpr(expected.Equality!, map, redacted)
+            expectation = "is " + FormatFallbackExpr(expected.Equality!, redacted)
                 + (expected.NotTagged ? " not" : "") + " tagged ["
                 + string.Join(", ", tags.Select(t => "@" + t.Name)) + "]";
         }
         else if (expected.Rejects is { } rejects)
         {
-            expectation = "rejects " + FormatFallbackExpr(rejects, map, redacted);
+            expectation = "rejects " + FormatFallbackExpr(rejects, redacted);
         }
         else if (expected.Emits is { } emits)
         {
-            expectation = "== " + FormatFallbackExpr(expected.Equality!, map, redacted)
-                + " emits [" + string.Join(", ", emits.Select(v => FormatFallbackExpr(v, map, redacted))) + "]";
+            expectation = "== " + FormatFallbackExpr(expected.Equality!, redacted)
+                + " emits [" + string.Join(", ", emits.Select(v => FormatFallbackExpr(v, redacted))) + "]";
         }
         else
         {
             var keyword = expected.SpelledIs
                 ? expected.Comparison == "!=" ? "is not" : "is"
                 : expected.Comparison;
-            expectation = $"{keyword} {FormatFallbackExpr(expected.Equality!, map, redacted)}";
+            expectation = $"{keyword} {FormatFallbackExpr(expected.Equality!, redacted)}";
         }
 
         return Formatter.FormatVerifyRow(inputs + " " + expectation, owner);
     }
 
-    private static bool IsRedacted(BoundExpr expr, HashSet<AstNode>? redacted) =>
+    private static bool IsRedacted(BoundExpr expr, HashSet<SyntaxNode>? redacted) =>
         redacted is not null && (redacted.Contains(expr.Syntax) || redacted.Contains(HirBinder.Unwrap(expr).Syntax));
 
-    private static string FormatFallbackExpr(BoundExpr expr, AstSyntaxMap? map, HashSet<AstNode>? redacted)
+    private static string FormatFallbackExpr(BoundExpr expr, HashSet<SyntaxNode>? redacted)
     {
         if (IsRedacted(expr, redacted))
             return DocRedaction.Placeholder;
         var unwrapped = HirBinder.Unwrap(expr);
-        if (map is not null && !unwrapped.Synthesized
-            && map.NodeOf(unwrapped.Syntax) is { } syntax && !map.IsDesugared(unwrapped.Syntax))
+        if (!unwrapped.Synthesized && !ReferenceEquals(unwrapped.Syntax, Synthesis.NoSyntax))
         {
             if (redacted is not { Count: > 0 })
-                return Formatter.FormatExpressionNode(syntax);
-            var redactedSyntax = new HashSet<SyntaxNode>();
-            var allMapped = true;
-            foreach (var item in redacted)
-            {
-                if (map.NodeOf(item) is { } itemSyntax && !map.IsDesugared(item))
-                    redactedSyntax.Add(itemSyntax);
-                else
-                    allMapped = false;
-            }
-            if (allMapped)
-                return Formatter.FormatExpressionNode(syntax, redacted: redactedSyntax);
+                return Formatter.FormatExpressionNode(unwrapped.Syntax);
+            if (!redacted.Contains(Synthesis.NoSyntax))
+                return Formatter.FormatExpressionNode(unwrapped.Syntax, redacted: redacted);
         }
         return unwrapped.Synthesized
             ? AstShape.Format(unwrapped)
             : redacted is { Count: > 0 }
-                ? DocBoundSpelling.Format(unwrapped, redacted, map)
+                ? DocBoundSpelling.Format(unwrapped, redacted)
                 : unwrapped.Spelling;
     }
 

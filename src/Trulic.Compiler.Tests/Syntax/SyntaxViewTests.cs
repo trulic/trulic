@@ -1,65 +1,37 @@
-using System.Collections;
-using System.Reflection;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Syntax;
 
-/// <summary>The typed views of the lossless tree read what the Ast records hold: for every Ast node of a
-/// valid module that the parser did not make up, each accessor of its view gives the same child nodes,
-/// names, values and location as the record's field.</summary>
+/// <summary>The typed views of the lossless syntax tree expose each construct's parts, names, values,
+/// and locations directly from CST nodes, and never throw on recovered trees.</summary>
 public class SyntaxViewTests
 {
     [Fact]
-    public void Every_written_ast_node_reads_the_same_through_its_view()
+    public void Every_construct_and_corpus_module_exposes_views_without_throwing()
     {
-        var diff = new Differ();
         var modules = 0;
-        foreach (var (name, source) in SyntaxTreeTests.Corpus())
+        var views = 0;
+        foreach (var (_, source) in SyntaxTreeTests.Corpus().Concat(Constructs()))
         {
             var (module, _, tree) = TrulicParser.TryParseWithTree(source);
             if (module is null)
                 continue;
             modules++;
-            diff.Module(name, tree.AstMap!);
-            foreach (var node in Reachable(module))
-                diff.Compare(node);
+            foreach (var node in tree.Root.DescendantNodes())
+            {
+                if (SyntaxView.Of(node) is not { } view)
+                    continue;
+                views++;
+                _ = view.Location;
+                _ = view.End;
+                _ = view.WrittenLocation;
+            }
         }
         Assert.True(modules > 200, $"only {modules} valid modules");
-        Assert.True(diff.Written > 25000, $"only {diff.Written} written nodes");
-        foreach (var (name, source) in Constructs())
-        {
-            var (module, diagnostics, tree) = TrulicParser.TryParseWithTree(source);
-            Assert.True(module is not null, name + ": " + string.Join("\n", diagnostics.Select(d => d.Message)));
-            diff.Module(name, tree.AstMap!);
-            foreach (var node in Reachable(module))
-                diff.Compare(node);
-        }
-
-        // Every record of `Ast/`, compared through its view.
-        Assert.Equal(
-            typeof(AstNode).Assembly.GetTypes()
-                .Where(t => t.IsSubclassOf(typeof(AstNode)) && !t.IsAbstract && t.Namespace == typeof(AstNode).Namespace).Select(t => t.Name)
-                .OrderBy(n => n, StringComparer.Ordinal),
-            diff.Types.Keys);
-        Assert.True(diff.Accessors > 100000, $"only {diff.Accessors} accessors compared");
-        Assert.True(diff.Mismatches.Count == 0, string.Join("\n", diff.Mismatches));
-        Assert.Equal(
-            [
-                "BinaryExpr in BinaryExpr.Left: the view gives the written FieldComparisonExpectation",
-                "BinaryExpr in BinaryExpr.Right: the view gives the written FieldComparisonExpectation",
-                "BindingPattern in MatchArm.Pattern: the view gives the written NamePattern",
-                "LiteralExpr: the view gives the sign and the parenthesized number apart",
-                "NeverTransitionEntry.End: the Ast ends the last claim of a `forbidden { … }` block at its `}`",
-                "TypeRef in BindingPattern.Case: the view gives the written CasePattern",
-                "VerifyPatternItem.Field: the view gives the written path and value",
-                "VerifyPatternItem.Predicate: the view gives the written field comparison",
-                "VerifyPatternItem.Predicate: the view gives the written nested items, which the Ast joins with `&&`",
-            ],
-            diff.Documented.Keys);
+        Assert.True(views > 25000, $"only {views} views visited");
     }
 
     [Fact]
@@ -183,7 +155,7 @@ public class SyntaxViewTests
               }
             }
             """.Replace("\r\n", "\n"));
-        var union = Assert.IsType<UnionDeclarationSyntax>(SyntaxView.Of(tree.AstMap!.NodeOf(module!.Declarations[1])));
+        var union = Assert.IsType<UnionDeclarationSyntax>(module!.Declarations[1]);
         var block = union.Transitions!;
 
         var hold = Assert.Single(block.Entries[0].Arrows);
@@ -214,7 +186,7 @@ public class SyntaxViewTests
               Name: String
             }
             """.Replace("\r\n", "\n"));
-        var shape = Assert.IsType<ShapeDeclarationSyntax>(SyntaxView.Of(tree.AstMap!.NodeOf(module!.Declarations[1])));
+        var shape = Assert.IsType<ShapeDeclarationSyntax>(module!.Declarations[1]);
 
         Assert.Equal("A customer.\nTwo lines.", shape.Doc!.Text);
         Assert.Equal("Pii", Assert.Single(shape.Tags).Name);
@@ -332,26 +304,24 @@ public class SyntaxViewTests
             """.Replace("\r\n", "\n"));
         var syntax = ModuleSyntax.Of(tree)!;
         var fn = Assert.IsType<FunctionDeclarationSyntax>(syntax.Declarations[2]);
-        var fnAst = Assert.IsType<FunctionDecl>(module!.Declarations[2]);
         var ext = Assert.IsType<FunctionDeclarationSyntax>(syntax.Declarations[3]);
-        var extAst = Assert.IsType<FunctionDecl>(module.Declarations[3]);
 
         Assert.Equal(["E1", "E2"], fn.RejectsChannels.Select(t => t.Name));
         Assert.Equal("E1", fn.Rejects?.Name);
         Assert.Equal(["E2"], fn.MoreRejects.Select(t => t.Name));
-        Assert.Equal(fnAst.RejectsClauseLocation, fn.RejectsClauseLocation);
-        Assert.Equal(fnAst.CapabilitiesClauseLocation, fn.CapabilitiesClauseLocation);
-        Assert.Equal(fnAst.FulfillsClauseLocation, fn.FulfillsClauseLocation);
+        Assert.Equal(new SourceLocation(7, 3), fn.RejectsClauseLocation);
+        Assert.Equal(new SourceLocation(8, 3), fn.CapabilitiesClauseLocation);
+        Assert.Equal(new SourceLocation(9, 3), fn.FulfillsClauseLocation);
         Assert.Null(fn.BecauseClauseLocation);
-        Assert.Equal(fnAst.Params[0].NameEnd, fn.Params[0].NameEnd);
+        Assert.Equal(fn.Params[0].NameToken!.EndLocation, fn.Params[0].NameEnd);
         Assert.NotNull(fn.Checks[0].BecauseClauseLocation);
-        Assert.Equal(extAst.BecauseClauseLocation, ext.BecauseClauseLocation);
+        Assert.Equal(new SourceLocation(16, 3), ext.BecauseClauseLocation);
     }
 
     [Fact]
-    public void Enum_effective_discriminants_and_wire_strings_match_ast()
+    public void Enum_effective_discriminants_and_wire_strings_match_written_enum()
     {
-        var (module, _, tree) = TrulicParser.TryParseWithTree("""
+        var (_, _, tree) = TrulicParser.TryParseWithTree("""
             module M
 
             enum Status {
@@ -361,11 +331,10 @@ public class SyntaxViewTests
             }
             """.Replace("\r\n", "\n"));
         var en = Assert.IsType<EnumDeclarationSyntax>(ModuleSyntax.Of(tree)!.Declarations[0]);
-        var enAst = Assert.IsType<EnumDecl>(module!.Declarations[0]);
 
-        Assert.Equal(EnumDecl.MaxDiscriminant, EnumDeclarationSyntax.MaxDiscriminant);
+        Assert.Equal(int.MaxValue, EnumDeclarationSyntax.MaxDiscriminant);
         Assert.Equal(
-            enAst.EffectiveDiscriminants().Select(p => ((string?)p.Member.Name, p.Value, (string?)p.Member.WireString)),
+            [("Pending", 10L, "pending"), ("Active", 11L, "Active"), ("Closed", 99L, "Closed")],
             en.EffectiveDiscriminants().Select(p => (p.Member.Name, p.Value, p.Member.WireString)));
     }
 
@@ -403,12 +372,11 @@ public class SyntaxViewTests
         Assert.Empty(diags);
         var syntax = ModuleSyntax.Of(tree)!;
         var order = Assert.IsType<ShapeDeclarationSyntax>(syntax.Declarations[2]);
-        var orderAst = Assert.IsType<ShapeDecl>(module!.Declarations[2]);
         var impl = Assert.Single(order.ImplementBlocks);
         var mapping = Assert.Single(impl.Mappings);
         Assert.Equal("HasCity", impl.TraitNameToken?.Value);
         Assert.Equal("City", mapping.TraitFieldToken?.Value);
-        Assert.Equal(orderAst.ImplementBlocks[0].Mappings[0].Location, mapping.Location);
+        Assert.Equal(new SourceLocation(14, 5), mapping.Location);
         Assert.Equal(["Home", "City"], mapping.SourcePathTokens.Select(t => t.Value));
 
         var fn = Assert.IsType<FunctionDeclarationSyntax>(syntax.Declarations[4]);
@@ -549,25 +517,22 @@ public class SyntaxViewTests
         var syntax = ModuleSyntax.Of(tree)!;
 
         var union = Assert.IsType<UnionDeclarationSyntax>(syntax.Declarations[2]);
-        var unionAst = Assert.IsType<UnionDecl>(module!.Declarations[2]);
         var transitions = union.Transitions!;
-        var transitionsAst = unionAst.Transitions!;
-        Assert.Equal(transitionsAst.InitLocation, transitions.InitLocation);
+        Assert.Equal(new SourceLocation(15, 5), transitions.InitLocation);
         Assert.NotNull(transitions.CapabilitiesClauseLocation);
         Assert.Equal("Draft", transitions.StartState);
         Assert.Equal("Draft", transitions.StartStateOf(null));
         Assert.Equal(transitions.Entries[0], transitions.EntryNamed("Publish"));
         Assert.Null(transitions.EntryNamed("Missing"));
-        Assert.Equal(transitionsAst.Entries[0].OpeningBraceLocation, transitions.Entries[0].OpeningBraceLocation);
+        Assert.Equal(new SourceLocation(16, 13), transitions.Entries[0].OpeningBraceLocation);
         Assert.Equal(["Draft"], transitions.Entries[0].Arrows[0].SourceVariants);
 
         var fact = Assert.Single(Assert.Single(transitions.Handles).Facts);
-        var factAst = Assert.Single(Assert.Single(transitionsAst.Handles).Facts);
         Assert.Equal("Ping", fact.Name);
-        Assert.Equal(factAst.OpeningBraceLocation, fact.OpeningBraceLocation);
+        Assert.Equal(new SourceLocation(20, 12), fact.OpeningBraceLocation);
 
         var never = Assert.Single(transitions.Never);
-        Assert.Equal(transitionsAst.Never[0].HeaderLocation, never.HeaderLocation);
+        Assert.Equal(new SourceLocation(24, 5), never.HeaderLocation);
 
         var transRow = Assert.Single(Assert.Single(transitions.VerifyBlocks).Assertions);
         var head = transRow.TransitionHead();
@@ -576,15 +541,14 @@ public class SyntaxViewTests
         Assert.NotEqual(head.Arguments[0].Location, head.Arguments[0].WrittenLocation);
 
         var fn = Assert.IsType<FunctionDeclarationSyntax>(syntax.Declarations[3]);
-        var fnAst = Assert.IsType<FunctionDecl>(module.Declarations[3]);
         var row = Assert.Single(fn.VerifyBlocks[0].Assertions);
-        Assert.Equal(fnAst.VerifyBlocks[0].Assertions[0].Inputs[0].WrittenLocation, row.Inputs[0].WrittenLocation);
+        Assert.NotNull(row.Inputs[0].WrittenLocation);
+        Assert.NotEqual(row.Inputs[0].Location, row.Inputs[0].WrittenLocation);
         Assert.True(Assert.IsType<FieldAssignmentSyntax>(row.Inputs[1]).IsLabeledInput);
 
         var forall = Assert.Single(fn.ForallBlocks);
-        var forallAst = Assert.Single(fnAst.ForallBlocks);
-        Assert.Equal(forallAst.OpeningBraceLocation, forall.OpeningBraceLocation);
-        Assert.Equal(forallAst.Bindings[0].NameEnd, forall.Bindings[0].NameEnd);
+        Assert.Equal(new SourceLocation(35, 36), forall.OpeningBraceLocation);
+        Assert.Equal(forall.Bindings[0].NameToken!.EndLocation, forall.Bindings[0].NameEnd);
 
         var proj = Assert.IsType<ProjectionDeclarationSyntax>(syntax.Declarations[4]);
         Assert.NotNull(proj.InitLocation);
@@ -772,751 +736,9 @@ public class SyntaxViewTests
         // The function starts on line 3, so a test can name its locations.
         var source = ("module M\n\n" + declaration + "\n\nshape Order {\n  Lines: List<Line>\n}\n\nshape Line {\n  Qty: Integer\n}\n")
             .Replace("\r\n", "\n");
-        var (module, _, tree) = TrulicParser.TryParseWithTree(source);
+        var (module, _, _) = TrulicParser.TryParseWithTree(source);
         Assert.NotNull(module);
-        return Assert.IsType<FunctionDeclarationSyntax>(SyntaxView.Of(tree.AstMap!.NodeOf(module.Declarations[0])));
+        return Assert.IsType<FunctionDeclarationSyntax>(module.Declarations[0]);
     }
 
-    /// <summary>Compares each Ast node with its view, and counts what it compares and what differs.</summary>
-    private sealed class Differ
-    {
-        private string _module = "";
-        private AstSyntaxMap _map = null!;
-        private string _type = "";
-        private AstNode _node = null!;
-
-        public int Written { get; private set; }
-
-        public int Accessors { get; private set; }
-
-        public SortedDictionary<string, int> Types { get; } = new(StringComparer.Ordinal);
-
-        public SortedDictionary<string, int> Documented { get; } = new(StringComparer.Ordinal);
-
-        public List<string> Mismatches { get; } = [];
-
-        public void Module(string name, AstSyntaxMap map) => (_module, _map) = (name, map);
-
-        public void Compare(AstNode node)
-        {
-            if (_map.NodeOf(node) is not { } syntax || _map.IsDesugared(node))
-                return;
-            (_type, _node) = (node.GetType().Name, node);
-            Written++;
-            Types[_type] = Types.TryGetValue(_type, out var count) ? count + 1 : 1;
-            if (SyntaxView.Of(syntax) is not { } view)
-            {
-                Fail("view", $"no view of {syntax.Kind}");
-                return;
-            }
-            Value("Location", node.Location, view.Location);
-            Value("WrittenLocation", node.WrittenLocation, view.WrittenLocation);
-            if (node is NeverTransitionEntry && syntax.Parent?.Kind == SyntaxKind.NeverBlock && !Equals(node.End, view.End))
-                Document("NeverTransitionEntry.End: the Ast ends the last claim of a `forbidden { … }` block at its `}`");
-            else if (node.End is { } end)
-                Value("End", end, view.End);
-            Fields(node, view);
-        }
-
-        private void Fields(AstNode node, SyntaxView view)
-        {
-            switch (node, view)
-            {
-                case (LiteralExpr l, LiteralExpressionSyntax v):
-                    Value("Kind", l.Kind, v.LiteralKind);
-                    Value("RawValue", l.RawValue, v.RawValue);
-                    break;
-                case (LiteralExpr l, LiteralPatternSyntax v):
-                    Value("Kind", l.Kind, v.LiteralKind);
-                    Value("RawValue", l.RawValue, v.RawValue);
-                    break;
-                case (LiteralExpr l, UnaryPatternSyntax v):
-                    Document("LiteralExpr: the view gives the sign and the parenthesized number apart");
-                    Value("RawValue", l.RawValue, v.Operator + ((LiteralPatternSyntax)v.Operand!).RawValue);
-                    Value("FoldedSignedLiteral", (l.Kind, l.RawValue), v.FoldedSignedLiteral);
-                    break;
-                case (IdentifierExpr i, NameExpressionSyntax v):
-                    Value("Name", i.Name, v.Name);
-                    break;
-                case (IdentifierExpr i, NamePatternSyntax v):
-                    Value("Name", i.Name, v.Name);
-                    break;
-                case (IdentifierExpr i, WildcardPatternSyntax v):
-                    Value("Name", i.Name, v.Name);
-                    break;
-                case (IdentifierExpr i, CasePatternSyntax v):
-                    Value("Name", i.Name, v.Name);
-                    break;
-                case (QualifiedIdentifierExpr q, QualifiedNameExpressionSyntax v):
-                    Strings("Parts", q.Parts, v.Parts);
-                    Nodes("HeadTypeArguments", q.HeadTypeArguments, v.HeadTypeArguments);
-                    Value("Spelling", q.Spelling(), v.Spelling());
-                    if (q.PartSpans is { } qSpans)
-                        Value("PartSpans", qSpans.SequenceEqual(v.PartSpans), true);
-                    break;
-                case (QualifiedIdentifierExpr q, CasePatternSyntax v):
-                    Strings("Parts", q.Parts, v.Parts);
-                    Nodes("HeadTypeArguments", q.HeadTypeArguments, v.HeadTypeArguments);
-                    Value("Spelling", q.Spelling(), v.Spelling());
-                    if (q.PartSpans is { } cSpans)
-                        Value("PartSpans", cSpans.SequenceEqual(v.PartSpans), true);
-                    break;
-                case (ItExpr, ItExpressionSyntax):
-                    break;
-                case (BinaryExpr b, BinaryExpressionSyntax v):
-                    Child("Left", b.Left, v.Left);
-                    Value("Operator", b.Operator, v.Operator);
-                    Child("Right", b.Right, v.Right);
-                    break;
-                case (BinaryExpr b, BinaryPatternSyntax v):
-                    Child("Left", b.Left, v.Left);
-                    Value("Operator", b.Operator, v.Operator);
-                    Child("Right", b.Right, v.Right);
-                    break;
-                case (BinaryExpr b, ComparisonPatternSyntax v):
-                    Value("Operator", b.Operator, v.Operator);
-                    Child("Right", b.Right, v.Right);
-                    break;
-                case (UnaryExpr u, UnaryExpressionSyntax v):
-                    Value("Operator", u.Operator, v.Operator);
-                    Child("Operand", u.Operand, v.Operand);
-                    break;
-                case (UnaryExpr u, UnaryPatternSyntax v):
-                    Value("Operator", u.Operator, v.Operator);
-                    Child("Operand", u.Operand, v.Operand);
-                    break;
-                case (CallExpr c, CallExpressionSyntax v):
-                    Child("Target", c.Target, v.Target);
-                    Nodes("Arguments", c.Arguments, v.Arguments);
-                    break;
-                case (CallExpr c, CasePayloadPatternSyntax v):
-                    Child("Target", c.Target, v.Target);
-                    Nodes("Arguments", c.Arguments, v.Arguments);
-                    break;
-                case (MemberAccessExpr m, MemberAccessExpressionSyntax v):
-                    Child("Object", m.Object, v.Object);
-                    Value("MemberName", m.MemberName, v.MemberName);
-                    Value("MemberSpan", m.MemberSpan, v.MemberSpan);
-                    Value("MemberLocation", m.MemberSpan?.Start, v.MemberLocation);
-                    break;
-                case (MemberAccessExpr m, MemberAccessPatternSyntax v):
-                    Child("Object", m.Object, v.Object);
-                    Value("MemberName", m.MemberName, v.MemberName);
-                    Value("MemberSpan", m.MemberSpan, v.MemberSpan);
-                    Value("MemberLocation", m.MemberSpan?.Start, v.MemberLocation);
-                    break;
-                case (IndexExpr i, IndexExpressionSyntax v):
-                    Child("Collection", i.Collection, v.Collection);
-                    Child("Index", i.Index, v.Index);
-                    break;
-                case (FieldAssignment f, FieldAssignmentSyntax v):
-                    Strings("Path", f.Path, v.Path);
-                    if (f.PartSpans is { } fSpans)
-                        Value("PartSpans", fSpans.SequenceEqual(v.PartSpans), true);
-                    Child("Key", f.Key, v.Key);
-                    Child("Value", f.Value, v.Value);
-                    Value("IsMapEntry", f.IsMapEntry, v.IsMapEntry);
-                    break;
-                case (PathSegment p, PathSegmentSyntax v):
-                    Value("FieldName", p.FieldName, v.FieldName);
-                    Child("Index", p.Index, v.Index);
-                    break;
-                case (IndexedFieldAssignment f, IndexedFieldAssignmentSyntax v):
-                    Nodes("Segments", f.Segments, v.Segments);
-                    Child("Value", f.Value, v.Value);
-                    break;
-                case (WithExpr w, WithExpressionSyntax v):
-                    Child("Base", w.Base, v.Base);
-                    Nodes("Assignments", w.Assignments, v.Assignments);
-                    Value("TrailingComma", w.TrailingComma, v.TrailingComma);
-                    break;
-                case (MatchExpr m, MatchExpressionSyntax v):
-                    Child("Subject", m.Subject, v.Subject);
-                    Nodes("Arms", m.Arms, v.Arms);
-                    break;
-                case (MatchArm a, MatchArmSyntax v):
-                    Child("Pattern", a.Pattern, v.Pattern);
-                    Child("Guard", a.Guard, v.Guard);
-                    Child("Body", a.Body, v.Body);
-                    break;
-                case (TableExpr t, TableExpressionSyntax v):
-                    Nodes("InputVars", t.InputVars, v.InputVars);
-                    Nodes("Rows", t.Rows, v.Rows);
-                    break;
-                case (TableRow r, TableRowSyntax v):
-                    Nodes("Patterns", r.Patterns, v.Patterns);
-                    Child("Result", r.Result, v.Result);
-                    break;
-                case (ConstructExpr c, ConstructExpressionSyntax v):
-                    Child("Type", c.Bare ? null : c.Type, v.Type);
-                    Nodes("Assignments", c.WrittenAssignments ?? c.Assignments, v.Assignments);
-                    Value("TrailingComma", c.TrailingComma, v.TrailingComma);
-                    Value("Bare", c.Bare, v.Bare);
-                    break;
-                case (ConstructExpr c, RecordPatternSyntax v):
-                    Child("Type", c.Bare ? null : c.Type, v.Type);
-                    Nodes("Fields", c.WrittenAssignments ?? c.Assignments, v.Fields);
-                    Value("TrailingComma", c.TrailingComma, v.TrailingComma);
-                    Value("Bare", c.Bare, v.Bare);
-                    break;
-                case (SomeExpr s, SomeExpressionSyntax v):
-                    Child("Value", s.Value, v.Value);
-                    break;
-                case (SomeExpr s, SomePatternSyntax v):
-                    Child("Value", s.NoPayload ? null : s.Value, v.Value);
-                    Value("NoPayload", s.NoPayload, v.NoPayload);
-                    break;
-                case (NoneExpr, NoneExpressionSyntax or NonePatternSyntax):
-                    break;
-                case (BindingPattern b, BoundCasePatternSyntax v):
-                    Value("Name", b.Name.Name, v.Name);
-                    switch (b.Case)
-                    {
-                        case CallExpr call when _map.IsDesugared(call):
-                            Child("Case", call.Target, v.Case);
-                            Nodes("Arguments", call.Arguments, v.Arguments);
-                            break;
-                        case ConstructExpr construct when _map.IsDesugared(construct):
-                            // `Box<Integer> whole { … }`: the Ast takes the type out of the written type case.
-                            Child("Case", construct.Type, v.Case is TypeCasePatternSyntax typeCase ? typeCase.Type : v.Case);
-                            Nodes("Fields", construct.WrittenAssignments ?? construct.Assignments, v.Fields);
-                            Value("TrailingComma", construct.TrailingComma, v.TrailingComma);
-                            break;
-                        default:
-                            Child("Case", b.Case, v.Case);
-                            break;
-                    }
-                    break;
-                case (TypeCasePattern t, TypeCasePatternSyntax v):
-                    Child("Type", t.Type, v.Type);
-                    break;
-                case (IfExpr i, IfExpressionSyntax v):
-                    Child("Condition", i.Condition, v.Condition);
-                    Child("ThenBranch", i.ThenBranch, v.ThenBranch);
-                    Child("ElseBranch", i.ElseBranch, v.ElseBranch);
-                    Value("IsElseIf", i.IsElseIf, v.IsElseIf);
-                    break;
-                case (ListExpr l, ListExpressionSyntax v):
-                    Nodes("Elements", l.Elements, v.Elements);
-                    Value("TrailingComma", l.TrailingComma, v.TrailingComma);
-                    break;
-                case (ListExpr l, ListPatternSyntax v):
-                    Nodes("Elements", l.Elements, v.Elements);
-                    Value("TrailingComma", l.TrailingComma, v.TrailingComma);
-                    break;
-                case (ListExpr l, VerifyFactSequenceSyntax v):
-                    Nodes("Elements", l.Elements, v.Elements);
-                    Value("TrailingComma", l.TrailingComma, v.TrailingComma);
-                    break;
-                case (LambdaExpr l, LambdaExpressionSyntax v):
-                    Value("Parameter", l.Parameter, v.Parameter);
-                    Child("Body", l.Body, v.Body);
-                    break;
-                case (RoundedExpr r, RoundedExpressionSyntax v):
-                    Child("Operand", r.Operand, v.Operand);
-                    Value("RoundingMode", r.RoundingMode, v.RoundingMode);
-                    Value("DecimalPlaces", r.DecimalPlaces, v.DecimalPlaces);
-                    Child("Increment", r.Increment, v.Increment);
-                    break;
-
-                case (LetStatement l, LetStatementSyntax v):
-                    Value("Name", l.Name, v.Name);
-                    Child("TypeAnnotation", l.TypeAnnotation, v.TypeAnnotation);
-                    Child("Value", l.Value, v.Value);
-                    break;
-                case (ReturnStatement r, ReturnStatementSyntax v):
-                    Child("Value", r.Value, v.Value);
-                    break;
-                case (RejectStatement r, RejectStatementSyntax v):
-                    Child("Error", r.Error, v.Error);
-                    break;
-                case (EmitStatement e, EmitStatementSyntax v):
-                    Child("Event", e.Event, v.Event);
-                    break;
-                case (ExprStatement e, ExpressionStatementSyntax v):
-                    Child("Expression", e.Expression, v.Expression);
-                    break;
-                case (IfStatement i, IfStatementSyntax v):
-                    Child("Condition", i.Condition, v.Condition);
-                    Child("ThenBlock", i.ThenBlock, v.ThenBlock);
-                    if (i.ElseBlock is { IsElseIf: true } elseIf)
-                        Child("ElseBlock", elseIf.Statements[0], v.ElseIf);
-                    else
-                        Child("ElseBlock", i.ElseBlock, v.ElseBlock);
-                    break;
-                case (Block b, BlockSyntax v):
-                    Nodes("Statements", b.Statements, v.Statements);
-                    Child("TrailingExpr", b.TrailingExpr, v.TrailingExpr);
-                    break;
-                case (TypeRef t, TypeReferenceSyntax v):
-                    Value("Name", t.Name, v.Name);
-                    Nodes("TypeArgs", t.TypeArgs, v.TypeArgs);
-                    break;
-
-                case (ModuleDecl m, ModuleSyntax v):
-                    Value("Name", m.Name, v.Name);
-                    Value("IsExtern", m.IsExtern, v.IsExtern);
-                    Strings("ImplPaths", m.ImplPaths, v.ImplPaths);
-                    Nodes("Imports", m.Imports, v.Imports);
-                    Nodes("Declarations", m.Declarations, v.Declarations);
-                    Child("Rationale", m.Rationale, v.Rationale);
-                    break;
-                case (ImportDecl i, ImportSyntax v):
-                    Value("ModulePath", i.ModulePath, v.ModulePath);
-                    Value("Alias", i.Alias, v.Alias);
-                    Strings("TypeList", i.TypeList, v.TypeList);
-                    break;
-                case (RationaleBlock r, RationaleSyntax v):
-                    Value("Text", r.Text, v.Text);
-                    break;
-                case (DocComment d, DocCommentSyntax v):
-                    Value("Text", d.Text, v.Text);
-                    break;
-                case (TypeAliasDecl t, TypeAliasDeclarationSyntax v):
-                    Declaration(t.Name, t.Doc, t.Visibility, v);
-                    Child("BaseType", t.BaseType, v.BaseType);
-                    Nodes("Checks", t.Checks, v.Checks);
-                    Nodes("VerifyBlocks", t.VerifyBlocks, v.VerifyBlocks);
-                    break;
-                case (ShapeDecl s, ShapeDeclarationSyntax v):
-                    Declaration(s.Name, s.Doc, s.Visibility, v);
-                    Record(s.TypeParams, s.TraitImpls, s.Fields, s.Checks, s.Transitions, s.Examples, s.Tags, s.ImplementBlocks, v);
-                    break;
-                case (EntityDecl e, EntityDeclarationSyntax v):
-                    Declaration(e.Name, e.Doc, e.Visibility, v);
-                    Record(e.TypeParams, e.TraitImpls, e.Fields, e.Checks, e.Transitions, e.Examples, e.Tags, e.ImplementBlocks, v);
-                    Strings("ExplicitIdentityFields", e.ExplicitIdentityFields, v.ExplicitIdentityFields);
-                    break;
-                case (UnionDecl u, UnionDeclarationSyntax v):
-                    Declaration(u.Name, u.Doc, u.Visibility, v);
-                    Strings("TypeParams", u.TypeParams, v.TypeParams);
-                    Nodes("Variants", u.Variants, v.Variants);
-                    Nodes("TypeCases", u.TypeCases, v.TypeCases);
-                    Child("Transitions", u.Transitions, v.Transitions);
-                    break;
-                case (UnionVariant u, UnionVariantSyntax v):
-                    Value("Name", u.Name, v.Name);
-                    Nodes("Fields", u.Fields, v.Fields);
-                    Child("Doc", u.Doc, v.Doc);
-                    break;
-                case (ErrorDecl e, ErrorDeclarationSyntax v):
-                    Declaration(e.Name, e.Doc, e.Visibility, v);
-                    Nodes("Variants", e.Variants, v.Variants);
-                    break;
-                case (EnumDecl e, EnumDeclarationSyntax v):
-                    Declaration(e.Name, e.Doc, e.Visibility, v);
-                    Nodes("Members", e.Members, v.Members);
-                    Strings(
-                        "EffectiveDiscriminants",
-                        e.EffectiveDiscriminants().Select(p => $"{p.Member.Name}={p.Value}"),
-                        v.EffectiveDiscriminants().Select(p => $"{p.Member.Name}={p.Value}"));
-                    break;
-                case (EnumMember m, EnumMemberSyntax v):
-                    Value("Name", m.Name, v.Name);
-                    Value("Discriminant", m.Discriminant, v.Discriminant);
-                    Value("Alias", m.Alias, v.Alias);
-                    Value("WireString", m.WireString, v.WireString);
-                    Child("Doc", m.Doc, v.Doc);
-                    break;
-                case (TraitDecl t, TraitDeclarationSyntax v):
-                    Declaration(t.Name, t.Doc, t.Visibility, v);
-                    Nodes("Fields", t.Fields, v.Fields);
-                    break;
-                case (FieldDecl f, FieldDeclarationSyntax v):
-                    Value("Name", f.Name, v.Name);
-                    Child("Type", f.Type, v.Type);
-                    Nodes("Tags", f.Tags, v.Tags);
-                    Child("Doc", f.Doc, v.Doc);
-                    Value("Default", f.Default, null);
-                    break;
-                case (ParamDecl p, ParameterSyntax v):
-                    Value("Name", p.Name, v.Name);
-                    Value("NameEnd", p.NameEnd, v.NameEnd);
-                    Child("Type", p.Type, v.Type);
-                    Nodes("Tags", p.Tags, v.Tags);
-                    break;
-                case (FunctionDecl f, FunctionDeclarationSyntax v):
-                    Declaration(f.Name, f.Doc, f.Visibility, v);
-                    Value("Kind", f.Kind, v.FunctionKind);
-                    Nodes("Params", f.Params, v.Params);
-                    Child("ReturnType", f.ReturnType, v.ReturnType);
-                    Nodes("ReturnTags", f.ReturnTags, v.ReturnTags);
-                    Child("Rejects", f.Rejects, v.Rejects);
-                    Nodes("MoreRejects", f.MoreRejects, v.MoreRejects);
-                    Nodes("RejectsChannels", f.RejectsChannels, v.RejectsChannels);
-                    Value("RejectsClauseLocation", f.RejectsClauseLocation, v.RejectsClauseLocation);
-                    Strings("Capabilities", f.Capabilities, v.Capabilities);
-                    Value("CapabilitiesClauseLocation", f.CapabilitiesClauseLocation, v.CapabilitiesClauseLocation);
-                    Nodes("Checks", f.Checks, v.Checks);
-                    Nodes("VerifyBlocks", f.VerifyBlocks, v.VerifyBlocks);
-                    Nodes("ForallBlocks", f.ForallBlocks, v.ForallBlocks);
-                    Child("Body", f.Body, v.Body);
-                    Strings("Fulfills", f.Fulfills, v.Fulfills);
-                    Value("FulfillsClauseLocation", f.FulfillsClauseLocation, v.FulfillsClauseLocation);
-                    Value("Because", f.Because, v.Because);
-                    Value("BecauseClauseLocation", f.BecauseClauseLocation, v.BecauseClauseLocation);
-                    break;
-                case (TagDecl t, TagDeclarationSyntax v):
-                    Value("Name", t.Name, v.Name);
-                    Value("Propagates", t.Propagates, v.Propagates);
-                    Strings("Blocks", t.Blocks, v.Blocks);
-                    Nodes("Fields", t.Fields, v.Fields);
-                    break;
-                case (TagApplication t, TagApplicationSyntax v):
-                    Value("Name", t.Name, v.Name);
-                    Nodes("Args", t.Args, v.Args);
-                    break;
-                case (CheckClause c, CheckClauseSyntax v):
-                    Value("Label", c.Label, v.Label);
-                    Child("Condition", c.Condition, v.Condition);
-                    Child("RejectsExpr", c.RejectsExpr, v.RejectsExpr);
-                    Value("Because", c.Because, v.Because);
-                    break;
-                case (ImplementBlock i, ImplementBlockSyntax v):
-                    Value("TraitName", i.TraitName, v.TraitName);
-                    Nodes("Mappings", i.Mappings, v.Mappings);
-                    break;
-                case (FieldAliasMapping f, FieldAliasMappingSyntax v):
-                    Value("TraitField", f.TraitField, v.TraitField);
-                    Strings("SourcePath", f.SourcePath, v.SourcePath);
-                    break;
-                case (ExampleBlock e, ExampleBlockSyntax v):
-                    Value("Name", e.Name, v.Name);
-                    Nodes("Assignments", e.Assignments, v.Assignments);
-                    Child("Doc", e.Doc, v.Doc);
-                    Child("Type", e.Type, v.Type);
-                    break;
-                case (ProjectionDecl p, ProjectionDeclarationSyntax v):
-                    Value("Name", p.Name, v.Name);
-                    Child("EventUnion", p.EventUnion, v.EventUnion);
-                    Child("Rejects", p.Rejects, v.Rejects);
-                    Nodes("InitBlock", ((ConstructExpr)p.InitBlock.TrailingExpr!).Assignments, v.Init);
-                    Nodes("Handlers", p.Handlers, v.Handlers);
-                    Nodes("VerifyBlocks", p.VerifyBlocks, v.VerifyBlocks);
-                    break;
-                case (WhenHandler w, WhenHandlerSyntax v):
-                    Value("EventVariantName", w.EventVariantName, v.EventVariantName);
-                    Value("BindingName", w.BindingName, v.BindingName);
-                    Child("Body", w.Body, v.Body);
-                    break;
-
-                case (VerifyBlock b, VerifyBlockSyntax v):
-                    Value("Name", b.Name, v.Name);
-                    Nodes("Assertions", b.Assertions, v.Assertions);
-                    Strings("Fulfills", b.Fulfills, v.Fulfills);
-                    Child("Doc", b.Doc, v.Doc);
-                    break;
-                case (ForallBlock f, ForallBlockSyntax v):
-                    Value("Name", f.Name, v.Name);
-                    Nodes("Bindings", f.Bindings, v.Bindings);
-                    Child("Where", f.Where, v.Where);
-                    Nodes("Assertions", f.Assertions, v.Assertions);
-                    Strings("Fulfills", f.Fulfills, v.Fulfills);
-                    Value("OpeningBraceLocation", f.OpeningBraceLocation, v.OpeningBraceLocation);
-                    break;
-                case (ForallBinding b, ForallBindingSyntax v):
-                    Value("Name", b.Name, v.Name);
-                    Value("NameEnd", b.NameEnd, v.NameEnd);
-                    Child("Type", b.Type, v.Type);
-                    break;
-                case (VerifyAssertion a, VerifyRowSyntax v):
-                    Nodes("Inputs", a.Inputs, v.Inputs);
-                    Child("Expected", a.Expected, v.Expected);
-                    Value("SubjectExplicit", a.SubjectExplicit, v.SubjectExplicit);
-                    Value("StartsFromState", a.StartsFromState, v.StartsFromState);
-                    Child("TransitionHead", a.TransitionHead(), v.TransitionHead());
-                    break;
-                case (VerifyExpectation e, VerifyExpectationSyntax v):
-                    Child("EqualityValue", e.EqualityValue, v.EqualityValue);
-                    Nodes("PatternItems", e.PatternItems, v.PatternItems);
-                    Child("RejectsValue", e.RejectsValue, v.RejectsValue);
-                    Nodes("EmitsValues", e.EmitsValues, v.EmitsValues);
-                    Nodes("TaggedWith", e.TaggedWith, v.TaggedWith);
-                    Value("ComparisonOp", e.ComparisonOp, v.ComparisonOp);
-                    Value("TrailingComma", e.TrailingComma, v.TrailingComma);
-                    Value("NotTagged", e.NotTagged, v.NotTagged);
-                    Value("SpelledIs", e.SpelledIs, v.SpelledIs);
-                    break;
-                case (VerifyPatternItem p, FieldExpectationSyntax v):
-                    Value("ColonBound", p.ColonBound, v.ColonBound);
-                    Strings("BoundPath", p.BoundPath, v.BoundPath);
-                    if (p.BoundPathSpans is { } bSpans)
-                        Value("BoundPathSpans", v.BoundPathSpans is not null && bSpans.SequenceEqual(v.BoundPathSpans), true);
-                    else
-                        Value("BoundPathSpans is null", true, v.BoundPathSpans is null);
-                    // Each written form gives exactly one of Value and Predicate.
-                    Value("Field is present", p.Field is not null, v.Value is not null);
-                    Value("Predicate is present", p.Predicate is not null, v.Predicate is not null);
-                    if (p.Field is { } field)
-                    {
-                        Document("VerifyPatternItem.Field: the view gives the written path and value");
-                        Strings("Field.Path", field.Path, v.Path);
-                        Child("Field.Value", field.Value, v.Value);
-                    }
-                    else if (v.Predicate is NestedFieldExpectationSyntax nested)
-                    {
-                        Document("VerifyPatternItem.Predicate: the view gives the written nested items, which the Ast joins with `&&`");
-                        Nested(p.Predicate!, v.Path!, nested);
-                    }
-                    else if (p.Predicate is { } predicate && _map.IsDesugared(predicate))
-                    {
-                        Document("VerifyPatternItem.Predicate: the view gives the written field comparison");
-                        Value("Predicate", _map.NodeOf(predicate), v.Predicate?.Node);
-                    }
-                    else
-                    {
-                        Child("Predicate", p.Predicate, v.Predicate);
-                    }
-                    if (v.BoundPath is { } bound)
-                        Chain(p.Predicate!, bound, v.Predicate);
-                    break;
-
-                case (TransitionsBlock t, TransitionsBlockSyntax v):
-                    Value("TargetField", t.TargetField, v.TargetField);
-                    Strings("Capabilities", t.Capabilities, v.Capabilities);
-                    Nodes("Entries", t.Entries, v.Entries);
-                    Nodes("Never", t.Never, v.Never);
-                    Nodes("VerifyBlocks", t.VerifyBlocks, v.VerifyBlocks);
-                    Nodes("ForallBlocks", t.ForallBlocks, v.ForallBlocks);
-                    Value("InitState", t.InitState, v.InitState);
-                    Value("InitLocation", t.InitLocation, v.InitLocation);
-                    Nodes("InitRecord", t.InitRecord, v.InitRecord);
-                    Value("StartState", t.StartState, v.StartState);
-                    Nodes("Handles", t.Handles, v.Handles);
-                    Value("WholeRecord", t.WholeRecord, v.WholeRecord);
-                    break;
-                case (HandlesGroup h, FactGroupSyntax v):
-                    Child("Union", h.Union, v.Union);
-                    Nodes("Facts", h.Facts, v.Facts);
-                    break;
-                case (TransitionEntry e, TransitionSyntax v):
-                    Value("Name", e.Name, v.Name);
-                    Nodes("Params", e.Params, v.Params);
-                    Value("EmptyParens", e.EmptyParens, v.EmptyParens);
-                    Nodes("Arrows", e.Arrows, v.Arrows);
-                    Value("IsCreation", e.IsCreation, v.IsCreation);
-                    Child("Clauses", e.Clauses, v.Clauses);
-                    Value("StatedRationale", e.StatedRationale, v.StatedRationale);
-                    Child("OtherwiseRejects", e.OtherwiseRejects, v.OtherwiseRejects);
-                    Value("OtherwiseLocation", e.OtherwiseLocation, v.OtherwiseLocation);
-                    Value("OpeningBraceLocation", e.OpeningBraceLocation, v.OpeningBraceLocation);
-                    Child("Doc", e.Doc, v.Doc);
-                    break;
-                case (TransitionEntry e, FactSyntax v):
-                    Value("Name", e.Name, v.Name);
-                    Child("HeadPattern", e.HeadPattern, v.HeadPattern);
-                    Value("Binding", e.Binding, v.Binding);
-                    Nodes("Arrows", e.Arrows, v.Arrows);
-                    Value("OpeningBraceLocation", e.OpeningBraceLocation, v.OpeningBraceLocation);
-                    Child("Doc", e.Doc, v.Doc);
-                    break;
-                case (TransitionArrow a, TransitionArrowSyntax v):
-                    Strings("SourceVariants", a.SourceVariants, v.SourceVariants);
-                    if (a.SourcePatterns is { } patterns)
-                        Nodes("SourcePatterns", patterns, v.Sources);
-                    Value("FromInit", a.FromInit, v.FromInit);
-                    Value("FromAny", a.FromAny, v.FromAny);
-                    Child("TargetVariant", a.TargetVariant, v.TargetVariant);
-                    Value("IsUnchanged", a.IsUnchanged, v.IsUnchanged);
-                    Value("TargetOmitted", a.TargetOmitted, v.TargetOmitted);
-                    Child("Guard", a.Guard, v.Guard);
-                    Nodes("Checks", a.Checks, v.Checks);
-                    Nodes("WithUpdates", a.WithUpdates, v.WithUpdates);
-                    Value("WithTrailingComma", a.WithTrailingComma, v.WithTrailingComma);
-                    Value("EmptyWith", a.EmptyWith, v.EmptyWith);
-                    Strings("Fulfills", a.Fulfills, v.Fulfills);
-                    Value("StatedRationale", a.StatedRationale, v.StatedRationale);
-                    break;
-                case (NeverTransitionEntry n, NeverClaimSyntax v):
-                    Strings("SourceVariants", n.SourceVariants, v.SourceVariants);
-                    Value("FromInit", n.FromInit, v.FromInit);
-                    Value("TargetVariant", n.TargetVariant, v.TargetVariant);
-                    Value("Because", n.Because, v.Because);
-                    Value("HeaderLocation", n.HeaderLocation, v.HeaderLocation);
-                    Value("Ever", n.Ever, v.Ever);
-                    Value("RetiredKeyword", n.RetiredKeyword, v.RetiredKeyword);
-                    break;
-                default:
-                    Fail("view", $"{view.GetType().Name} is not compared");
-                    break;
-            }
-        }
-
-        // The parser lowers `Path: { A: 1, B: > 2 }` to `Path.A == 1 && Path.B > 2`, joined from the left.
-        // Compare each written item with the part of the conjunction that it became.
-        private void Nested(AstNode conjunction, IReadOnlyList<string> path, NestedFieldExpectationSyntax view)
-        {
-            var items = view.Items;
-            var parts = new AstNode[items.Count];
-            for (var i = items.Count - 1; i > 0; i--)
-            {
-                if (conjunction is not BinaryExpr { Operator: "&&" } and)
-                {
-                    Fail("Nested", $"{Describe(conjunction)} is not a conjunction of {items.Count} items");
-                    return;
-                }
-                (parts[i], conjunction) = (and.Right, and.Left);
-            }
-            parts[0] = conjunction;
-            for (var i = 0; i < items.Count; i++)
-            {
-                var item = items[i];
-                var full = path.Concat(item.Path ?? []).ToList();
-                Value("Nested.Field is present", parts[i] is BinaryExpr { Operator: "==", Left: IdentifierExpr or QualifiedIdentifierExpr } && item.Value is not null, item.Value is not null);
-                if (item.Value is not null)
-                {
-                    var equality = (BinaryExpr)parts[i];
-                    Strings("Nested.Path", PathOf(equality.Left), full);
-                    Child("Nested.Value", equality.Right, item.Value);
-                    Value("Nested.Predicate", null, item.Predicate);
-                }
-                else if (item.Predicate is NestedFieldExpectationSyntax inner)
-                {
-                    Nested(parts[i], full, inner);
-                }
-                else
-                {
-                    Value("Nested.Predicate", _map.NodeOf(parts[i]), item.Predicate?.Node);
-                    Chain(parts[i], full, item.Predicate);
-                }
-            }
-        }
-
-        // The parser lowers each comparison `> 0` of a chain to `Path > 0` over a made-up read of the field.
-        private void Chain(AstNode ast, IReadOnlyList<string> path, SyntaxView? view)
-        {
-            switch (ast, view)
-            {
-                case (BinaryExpr b, BinaryPatternSyntax chain):
-                    Value("Chain.Operator", b.Operator, chain.Operator);
-                    Chain(b.Left, path, chain.Left);
-                    Chain(b.Right, path, chain.Right);
-                    break;
-                case (BinaryExpr b, FieldComparisonExpectationSyntax comparison):
-                    Strings("Comparison.Path", PathOf(b.Left), path);
-                    Value("Comparison.Operator", b.Operator, comparison.Operator);
-                    Child("Comparison.Right", b.Right, comparison.Right);
-                    break;
-                default:
-                    // A later operand of a chain can be a plain value: `> 0 && x`.
-                    Child("Chain operand", ast, view);
-                    break;
-            }
-        }
-
-        private static IReadOnlyList<string> PathOf(AstNode path) => path switch
-        {
-            IdentifierExpr id => [id.Name],
-            QualifiedIdentifierExpr q => q.Parts,
-            _ => [],
-        };
-
-        private void Declaration(string name, DocComment? doc, Visibility visibility, DeclarationSyntax view)
-        {
-            Value("Name", name, view.Name);
-            Child("Doc", doc, view.Doc);
-            Value("Visibility", visibility, view.Visibility);
-        }
-
-        private void Record(
-            IReadOnlyList<string> typeParams, IReadOnlyList<TypeRef> traits, IReadOnlyList<FieldDecl> fields,
-            IReadOnlyList<CheckClause> checks, TransitionsBlock? transitions, IReadOnlyList<ExampleBlock> examples,
-            IReadOnlyList<TagApplication> tags, IReadOnlyList<ImplementBlock> implementBlocks, RecordDeclarationSyntax view)
-        {
-            Strings("TypeParams", typeParams, view.TypeParams);
-            Nodes("TraitImpls", traits, view.TraitImpls);
-            Nodes("Fields", fields, view.Fields);
-            Nodes("Checks", checks, view.Checks);
-            Child("Transitions", transitions, view.Transitions);
-            Nodes("Examples", examples, view.Examples);
-            Nodes("Tags", tags, view.Tags);
-            Nodes("ImplementBlocks", implementBlocks, view.ImplementBlocks);
-        }
-
-        /// <summary>The view's child is the Ast child's syntax: its own node, or for a child the parser made
-        /// up, the node it came from.</summary>
-        private void Child(string field, AstNode? ast, SyntaxView? view)
-        {
-            Accessors++;
-            if (ast is not null && _map.IsDesugared(ast))
-                Document($"{ast.GetType().Name} in {_type}.{field}: the view gives the written {_map.NodeOf(ast)!.Kind}");
-            if (!ReferenceEquals(ast is null ? null : _map.NodeOf(ast), view?.Node))
-                Fail(field, $"{Describe(ast)} vs {view?.Kind.ToString() ?? "null"} {view}");
-        }
-
-        private void Nodes(string field, IEnumerable<AstNode>? ast, IEnumerable<SyntaxView>? view)
-        {
-            var left = ast?.ToList();
-            var right = view?.ToList();
-            // An absent clause (null) and a written empty list (`emits []`) are different.
-            Value(field + " is present", left is not null, right is not null);
-            if (left is null || right is null || left.Count != right.Count)
-            {
-                Accessors++;
-                if (left?.Count is not (null or 0) || right?.Count is not (null or 0))
-                    Fail(field, $"{left?.Count.ToString() ?? "null"} vs {right?.Count.ToString() ?? "null"} items");
-                return;
-            }
-            for (var i = 0; i < left.Count; i++)
-                Child($"{field}[]", left[i], right[i]);
-        }
-
-        private void Strings(string field, IEnumerable<string>? ast, IEnumerable<string?>? view)
-        {
-            Accessors++;
-            var left = ast is null ? "null" : string.Join("|", ast);
-            var right = view is null ? "null" : string.Join("|", view);
-            if (left != right)
-                Fail(field, $"[{left}] vs [{right}]");
-        }
-
-        private void Value(string field, object? ast, object? view)
-        {
-            Accessors++;
-            if (!Equals(ast, view))
-                Fail(field, $"{ast ?? "null"} vs {view ?? "null"}");
-        }
-
-        private void Document(string difference) =>
-            Documented[difference] = Documented.TryGetValue(difference, out var count) ? count + 1 : 1;
-
-        private void Fail(string field, string detail)
-        {
-            if (Mismatches.Count < 60)
-                Mismatches.Add($"{_module}: {_type}.{field} at {_node.Location.Line}:{_node.Location.Column}: {detail}");
-        }
-
-        private string Describe(AstNode? node) =>
-            node is null ? "null" : $"{node.GetType().Name} at {node.Location.Line}:{node.Location.Column} ({_map.NodeOf(node)?.Kind.ToString() ?? "unmapped"})";
-    }
-
-    internal static IEnumerable<AstNode> Reachable(AstNode root)
-    {
-        var seen = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
-        var stack = new Stack<AstNode>();
-        stack.Push(root);
-        while (stack.Count > 0)
-        {
-            var node = stack.Pop();
-            if (!seen.Add(node))
-                continue;
-            yield return node;
-            foreach (var property in node.GetType().GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
-            {
-                if (!property.CanWrite || property.GetIndexParameters().Length > 0)
-                    continue;
-                switch (property.GetValue(node))
-                {
-                    case AstNode child:
-                        stack.Push(child);
-                        break;
-                    case IEnumerable items and not string:
-                        foreach (var item in items)
-                            if (item is AstNode child)
-                                stack.Push(child);
-                        break;
-                }
-            }
-        }
-    }
 }

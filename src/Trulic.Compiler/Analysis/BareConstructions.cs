@@ -1,6 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -25,23 +29,23 @@ internal static class BareConstructions
         return resolved;
     }
 
-    internal static string? TypeOf(ConstructExpr construct, ModuleDecl module, ModuleAnalysis analysis) =>
+    internal static string? TypeOf(ConstructExpressionSyntax construct, ModuleDecl module, ModuleAnalysis analysis) =>
         analysis.Facts.TypeOf(construct) is { } type
         && analysis.DeclarationOf(type) is { } declaration
-        && declaration.Declaration switch { ShapeDecl shape => shape.Name, EntityDecl entity => entity.Name, _ => null } is { } name
+        && declaration.Declaration is RecordDeclarationSyntax { Name: { } name }
             ? Spelling(module, declaration.Module.Name, name)
             : null;
 
-    private static IEnumerable<AstNode> Roots(ModuleDecl module) =>
+    private static IEnumerable<SyntaxView> Roots(ModuleDecl module) =>
         ExpressionRootEnumerator.EmittedRoots(module)
             .Concat(ExpressionRootEnumerator.ClaimRoots(module))
             .Select(root => root.Node);
 
-    private static IEnumerable<ConstructExpr> Bare(AstNode node)
+    private static IEnumerable<ConstructExpressionSyntax> Bare(SyntaxView node)
     {
-        if (node is ConstructExpr { Bare: true, Type.Name.Length: 0 } construct)
+        if (node is ConstructExpressionSyntax { Bare: true } construct)
             yield return construct;
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in SyntaxWalk.Children(node))
             foreach (var found in Bare(child))
                 yield return found;
     }
@@ -50,14 +54,17 @@ internal static class BareConstructions
     {
         if (string.Equals(owner, module.Name, StringComparison.Ordinal))
             return name;
-        foreach (var import in module.Imports)
+        if (VariantDomains.TryModuleSyntax(module) is { } syntax)
         {
-            if (!string.Equals(import.ModulePath, owner, StringComparison.Ordinal))
-                continue;
-            if (import.Alias is not null)
-                return $"{import.Alias}.{name}";
-            if (import.TypeList.Count == 0 || import.TypeList.Contains(name))
-                return name;
+            foreach (var import in syntax.Imports)
+            {
+                if (!string.Equals(import.ModulePath, owner, StringComparison.Ordinal))
+                    continue;
+                if (import.Alias is not null)
+                    return $"{import.Alias}.{name}";
+                if (import.TypeList.Count == 0 || import.TypeList.Contains(name))
+                    return name;
+            }
         }
         return $"{owner}.{name}";
     }

@@ -5,96 +5,78 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
 internal static class TransitionFacts
 {
-    internal static IReadOnlyList<(TransitionEntry Fact, TransitionArrow Arrow)> ArrowsOf(HandlesGroup group, string variant) =>
-        [.. group.Facts
-            .Where(fact => string.Equals(fact.Name, variant, StringComparison.Ordinal))
-            .SelectMany(fact => fact.Arrows.Select(arrow => (fact, arrow)))];
-
     internal static IReadOnlyList<(BoundTransitionEntry Fact, BoundTransitionArrow Arrow)> ArrowsOf(BoundHandlesGroup group, string variant) =>
         [.. group.Facts
             .Where(fact => string.Equals(fact.Name, variant, StringComparison.Ordinal))
             .SelectMany(fact => fact.Arrows.Select(arrow => (fact, arrow)))];
 
-    internal static IReadOnlyList<(Syntax.Views.FactSyntax Fact, Syntax.Views.TransitionArrowSyntax Arrow)> ArrowsOf(
-        Syntax.Views.FactGroupSyntax group, string variant) =>
+    internal static IReadOnlyList<(FactSyntax Fact, TransitionArrowSyntax Arrow)> ArrowsOf(
+        FactGroupSyntax group, string variant) =>
         [.. group.Facts
             .Where(fact => string.Equals(TransitionPatterns.StateName(fact.HeadPattern), variant, StringComparison.Ordinal))
             .SelectMany(fact => fact.Arrows.Select(arrow => (fact, arrow)))];
 
-    internal static IReadOnlyList<string> StatesOf(UnionDecl union) =>
-        [.. UnionCases.Of(union).Select(variant => variant.Name)];
-
     internal static IReadOnlyList<string> StatesOf(BoundUnionDecl union) =>
         [.. union.TypeCases.Select(typeCase => typeCase.CaseName), .. union.Variants.Select(variant => variant.Name)];
 
-    internal static IReadOnlyList<string> StatesOf(Syntax.Views.UnionDeclarationSyntax union) =>
+    internal static IReadOnlyList<string> StatesOf(UnionDeclarationSyntax union) =>
         UnionCases.NamesOf(union);
 
     /// <summary>Whether <paramref name="state"/> is a type case, not a variant, of the union
     /// <paramref name="union"/> resolves to.</summary>
     internal static bool IsTypeCase(SymbolEntry? union, string state) =>
-        union?.Declaration is UnionDecl declared
-        && !declared.Variants.Any(variant => variant.Name == state)
-        && StatesOf(declared).Contains(state);
+        IsTypeCase(union?.Syntax as UnionDeclarationSyntax, state);
 
     internal static bool IsTypeCase(BoundUnionDecl? union, string state) =>
         union is not null
         && !union.Variants.Any(variant => variant.Name == state)
         && union.TypeCases.Any(typeCase => typeCase.CaseName == state);
 
-    internal static bool IsTypeCase(Syntax.Views.UnionDeclarationSyntax? union, string state) =>
+    internal static bool IsTypeCase(UnionDeclarationSyntax? union, string state) =>
         union is not null
         && !union.Variants.Any(variant => variant.Name == state)
-        && union.TypeCases.Any(typeCase => UnionCases.NameOf(TypeName.Of(typeCase)) == state);
-
-    internal static IReadOnlyList<string> VariantsNamed(HandlesGroup group) =>
-        [.. group.Facts.Select(fact => fact.Name).Distinct(StringComparer.Ordinal)];
+        && union.TypeCases.Any(typeCase => UnionCases.NameOf(typeCase) == state);
 
     internal static IReadOnlyList<string> VariantsNamed(BoundHandlesGroup group) =>
         [.. group.Facts.Select(fact => fact.Name).Distinct(StringComparer.Ordinal)];
 
-    internal static IReadOnlyList<string> VariantsNamed(Syntax.Views.FactGroupSyntax group) =>
+    internal static IReadOnlyList<string> VariantsNamed(FactGroupSyntax group) =>
         [.. group.Facts.Select(fact => TransitionPatterns.StateName(fact.HeadPattern)).OfType<string>().Distinct(StringComparer.Ordinal)];
-
-    internal static bool Leaves(TransitionArrow arrow, string? state) =>
-        arrow.FromAny || (state is not null && arrow.SourceVariants.Contains(state, StringComparer.Ordinal));
 
     internal static bool Leaves(BoundTransitionArrow arrow, string? state) =>
         arrow.FromAny || (state is not null && arrow.Sources.Contains(state, StringComparer.Ordinal));
 
-    internal static bool Leaves(Syntax.Views.TransitionArrowSyntax arrow, string? state) =>
+    internal static bool Leaves(TransitionArrowSyntax arrow, string? state) =>
         arrow.FromAny || (state is not null && TransitionPatterns.SourceStates(arrow).Contains(state, StringComparer.Ordinal));
-
-    internal static ListExpr? SequenceOf(VerifyAssertion assertion) =>
-        assertion.Inputs.Count == (assertion.StartsFromState ? 2 : 1) && assertion.Inputs[0] is ListExpr sequence ? sequence : null;
 
     internal static BoundList? SequenceOf(BoundVerifyRow row) =>
         row.Inputs.Length == (row.StartsFromState ? 2 : 1) && HirBinder.Unwrap(row.Inputs[0].Value) is BoundList sequence ? sequence : null;
 
-    internal static Syntax.Views.VerifyFactSequenceSyntax? SequenceOf(Syntax.Views.VerifyRowSyntax row) =>
-        row.Inputs.Count == (row.StartsFromState ? 2 : 1) && row.Inputs[0] is Syntax.Views.VerifyFactSequenceSyntax sequence ? sequence : null;
-
-    internal static AstNode? FromStateOf(VerifyAssertion assertion) =>
-        assertion.StartsFromState && SequenceOf(assertion) is not null ? assertion.Inputs[1] : null;
+    internal static VerifyFactSequenceSyntax? SequenceOf(VerifyRowSyntax row) =>
+        row.Inputs.Count == (row.StartsFromState ? 2 : 1) && row.Inputs[0] is VerifyFactSequenceSyntax sequence ? sequence : null;
 
     internal static BoundExpr? FromStateOf(BoundVerifyRow row) =>
         row.StartsFromState && SequenceOf(row) is not null ? row.Inputs[1].Value : null;
 
-    internal static Syntax.Views.SyntaxView? FromStateOf(Syntax.Views.VerifyRowSyntax row) =>
+    internal static SyntaxView? FromStateOf(VerifyRowSyntax row) =>
         row.StartsFromState && SequenceOf(row) is not null ? row.Inputs[1] : null;
 
-    internal static TypeRef? FromStateType(string declName, IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions) =>
+    internal static WrittenType? FromStateType(string declName, IReadOnlyList<FieldDeclarationSyntax> fields, TransitionsBlockSyntax transitions) =>
         transitions.WholeRecord ? null
-        : transitions.TargetField is { } governed ? fields.FirstOrDefault(field => field.Name == governed)?.Type
-        : TypeRef.Simple(declName);
+        : transitions.TargetField is { } governed
+            ? fields.FirstOrDefault(field => string.Equals(field.Name, governed, StringComparison.Ordinal))?.Type is { } t
+                ? WrittenType.Of(t)
+                : null
+        : WrittenType.Simple(declName);
 
-    internal static TypeRef? ExpectedValueType(string declName, IReadOnlyList<string> typeParams) =>
-        typeParams.Count > 0 ? null : TypeRef.Simple(declName);
+    internal static WrittenType? ExpectedValueType(string declName, IReadOnlyList<string> typeParams) =>
+        typeParams.Count > 0 ? null : WrittenType.Simple(declName);
 
     internal static string ExpectedValuePosition(string declName) =>
         $"the expected value of a verify row on '{declName}'";
@@ -102,8 +84,8 @@ internal static class TransitionFacts
     internal static string FromStatePosition(string declName) =>
         $"the state a row of facts of '{declName}' folds from";
 
-    internal static HandlesGroup? GroupOf(
-        TransitionsBlock transitions, ListExpr sequence, ModuleAnalysis? analysis, Func<string, UnionDecl?>? unionNamed = null)
+    internal static FactGroupSyntax? GroupOf(
+        TransitionsBlockSyntax transitions, VerifyFactSequenceSyntax sequence, ModuleAnalysis? analysis, Func<string, UnionDeclarationSyntax?>? unionNamed = null)
     {
         if (transitions.Handles.Count == 1)
             return transitions.Handles[0];
@@ -115,28 +97,29 @@ internal static class TransitionFacts
                 : Binding.WrittenOwners.PatternUnionOwner(first, analysis);
         var named = owner is null
             ? null
-            : transitions.Handles.FirstOrDefault(group => string.Equals(group.Union.Name, owner, StringComparison.Ordinal));
+            : transitions.Handles.FirstOrDefault(group => string.Equals(group.Union?.Name, owner, StringComparison.Ordinal));
         if (named is not null || unionNamed is null
             || sequence.Elements.Count == 0 || SpelledCase(sequence.Elements[0]) is not { } held)
             return named;
         var holding = transitions.Handles
-            .Where(group => unionNamed(group.Union.Name) is { } union
+            .Where(group => group.Union?.Name is { } unionName
+                && unionNamed(unionName) is { } union
                 && union.TypeCases.Any(t => string.Equals(UnionCases.NameOf(t), held, StringComparison.Ordinal)))
             .ToList();
         return holding.Count == 1 ? holding[0] : null;
     }
 
     internal static BoundHandlesGroup? GroupOf(
-        BoundTransitions transitions, BoundList sequence, ModuleAnalysis? analysis, Func<string, UnionDecl?>? unionNamed = null)
+        BoundTransitions transitions, BoundList sequence, ModuleAnalysis? analysis, Func<string, UnionDeclarationSyntax?>? unionNamed = null)
     {
         if (transitions.Handles.Length == 1)
             return transitions.Handles[0];
         var first = sequence.Elements.Length > 0 ? sequence.Elements[0] : null;
-        var owner = first is null
+        var owner = first?.View is not { } firstView
             ? null
-            : analysis?.BindPatternQualifier(first.Syntax) is { } qualifier
+            : analysis?.BindPatternQualifier(firstView) is { } qualifier
                 ? (analysis.ResolveBaseType(qualifier)?.Base.Identity as BoundTypeIdentity.Declared)?.Name
-                : Binding.WrittenOwners.PatternUnionOwner(first.Syntax, analysis);
+                : Binding.WrittenOwners.PatternUnionOwner(firstView, analysis);
         var named = owner is null
             ? null
             : transitions.Handles.FirstOrDefault(group => string.Equals(group.Union.Head, owner, StringComparison.Ordinal));
@@ -150,14 +133,14 @@ internal static class TransitionFacts
         return holding.Count == 1 ? holding[0] : null;
     }
 
-    internal static string? SpelledCase(AstNode value) => value switch
+    internal static string? SpelledCase(SyntaxView value) => value switch
     {
-        ConstructExpr { Type: { TypeArgs.Count: 0 } held } => held.Name,
-        LiteralExpr { Kind: LiteralKind.Integer } => "Integer",
-        LiteralExpr { Kind: LiteralKind.Decimal } => "Decimal",
-        LiteralExpr { Kind: LiteralKind.String } => "String",
-        LiteralExpr { Kind: LiteralKind.Boolean } => "Boolean",
-        ListExpr { Elements: [var first, ..] } when SpelledCase(first) is { } item => $"List<{item}>",
+        ConstructExpressionSyntax { Type: { TypeArgs.Count: 0, Name: { } held } } => held,
+        LiteralExpressionSyntax { LiteralKind: LiteralKind.Integer } => "Integer",
+        LiteralExpressionSyntax { LiteralKind: LiteralKind.Decimal } => "Decimal",
+        LiteralExpressionSyntax { LiteralKind: LiteralKind.String } => "String",
+        LiteralExpressionSyntax { LiteralKind: LiteralKind.Boolean } => "Boolean",
+        ListExpressionSyntax { Elements: [var first, ..] } when SpelledCase(first) is { } item => $"List<{item}>",
         _ => null,
     };
 
@@ -172,16 +155,16 @@ internal static class TransitionFacts
         _ => null,
     };
 
-    internal static Func<string, UnionDecl?> UnionsIn(ModuleAnalysis analysis) =>
-        name => analysis.BindType(TypeRef.Simple(name)) is { } bound
-            && analysis.ResolvedDeclarationOf(bound)?.Declaration is UnionDecl union
+    internal static Func<string, UnionDeclarationSyntax?> UnionsIn(ModuleAnalysis analysis) =>
+        name => analysis.BindType(WrittenType.Simple(name)) is { } bound
+            && analysis.ResolvedDeclarationOf(bound)?.Declaration is UnionDeclarationSyntax union
                 ? union
                 : null;
 
-    internal static Func<string, UnionDecl?> UnionsIn(SymbolTable symbols) =>
-        name => symbols.ResolveType(name)?.Declaration as UnionDecl;
+    internal static Func<string, UnionDeclarationSyntax?> UnionsIn(SymbolTable symbols) =>
+        name => symbols.ResolveType(name)?.Syntax as UnionDeclarationSyntax;
 
-    internal static Func<string, UnionDecl?> UnionsIn(ModuleDecl module, IEnumerable<ModuleDecl> modules)
+    internal static Func<string, UnionDeclarationSyntax?> UnionsIn(ModuleDecl module, IEnumerable<ModuleDecl> modules)
     {
         var lookup = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
         foreach (var m in modules.Prepend(module))
@@ -189,60 +172,74 @@ internal static class TransitionFacts
         return name => TransitionOwnership.UnionNamed(module, name, lookup)?.Union;
     }
 
-    internal static Func<string, IReadOnlyList<FieldDecl>?> RecordFieldsIn(ModuleDecl module, IEnumerable<ModuleDecl> modules)
+    internal static Func<string, IReadOnlyList<VariantField>?> RecordFieldsIn(ModuleDecl module, IEnumerable<ModuleDecl> modules)
     {
         var byType = RecordFieldsByTypeIn(module, modules);
-        return name => byType(TypeRef.Simple(name));
+        return name => byType(WrittenType.Simple(name));
     }
 
-    internal static Func<TypeRef, IReadOnlyList<FieldDecl>?> RecordFieldsByTypeIn(ModuleDecl module, IEnumerable<ModuleDecl> modules)
+    internal static Func<WrittenType, IReadOnlyList<VariantField>?> RecordFieldsByTypeIn(ModuleDecl module, IEnumerable<ModuleDecl> modules)
     {
         var lookup = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
         foreach (var m in modules.Prepend(module))
             if (!lookup.ContainsKey(m.Name)) lookup[m.Name] = m;
         return type =>
         {
-            var simple = type.Name.Contains('.') ? type.Name[(type.Name.LastIndexOf('.') + 1)..] : type.Name;
-            var decl = VariantDomains.TypeDeclaringModule(module, simple, lookup)?.Declarations
-                .FirstOrDefault(d => VariantDomains.DeclaredTypeName(d) == simple);
-            var (typeParams, fields) = decl switch
-            {
-                ShapeDecl shape => (shape.TypeParams, shape.Fields),
-                EntityDecl entity => (entity.TypeParams, entity.Fields),
-                _ => ((IReadOnlyList<string>?)null, (IReadOnlyList<FieldDecl>?)null),
-            };
-            if (fields is null || typeParams is null || typeParams.Count == 0 || type.TypeArgs.Count != typeParams.Count)
+            var dot = type.Head.LastIndexOf('.');
+            var simple = dot >= 0 ? type.Head.Substring(dot + 1) : type.Head;
+            var declaring = VariantDomains.TypeDeclaringModule(module, simple, lookup);
+            var decl = declaring is not null && VariantDomains.TryModuleSyntax(declaring) is { } syntax
+                ? syntax.Declarations.FirstOrDefault(d => string.Equals(VariantDomains.DeclaredTypeName(d), simple, StringComparison.Ordinal))
+                : null;
+            if (decl is not RecordDeclarationSyntax record)
+                return null;
+            var fields = record.Fields.Select(VariantField.Of).ToArray();
+            var typeParams = record.TypeParams;
+            if (typeParams.Count == 0 || type.Arguments.Count != typeParams.Count)
                 return fields;
-            var subst = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+            var subst = new Dictionary<string, WrittenType>(StringComparer.Ordinal);
             for (var i = 0; i < typeParams.Count; i++)
-                subst[typeParams[i]] = type.TypeArgs[i];
-            return [.. fields.Select(f => f with { Type = SubstituteTypeRef(f.Type, subst) })];
+                subst[typeParams[i]] = type.Arguments[i];
+            return [.. fields.Select(f => f with { Type = SubstituteWrittenType(f.Type, subst) })];
         };
     }
 
-    private static TypeRef SubstituteTypeRef(TypeRef type, IReadOnlyDictionary<string, TypeRef> subst)
+    private static WrittenType SubstituteWrittenType(WrittenType type, Dictionary<string, WrittenType> subst)
     {
-        if (type.TypeArgs.Count == 0 && subst.TryGetValue(type.Name, out var replacement))
+        if (type.Name.Arguments.Count == 0 && subst.TryGetValue(type.Head, out var replacement))
             return replacement;
-        if (type.TypeArgs.Count == 0)
+        if (type.Name.Arguments.Count == 0)
             return type;
-        return type with { TypeArgs = [.. type.TypeArgs.Select(arg => SubstituteTypeRef(arg, subst))] };
+        var substituted = SubstituteTypeName(type.Name, subst);
+        return substituted.Equals(type.Name) ? type : WrittenType.Of(substituted, type.Location);
     }
 
-    internal static bool HasSeed(TransitionsBlock block) =>
-        block.InitRecord is not null || (block.TargetField is null && !block.WholeRecord && block.InitState is not null);
+    private static TypeName SubstituteTypeName(TypeName name, Dictionary<string, WrittenType> subst)
+    {
+        if (name.Arguments.Count == 0)
+            return subst.TryGetValue(name.Head, out var replacement) ? replacement.Name : name;
+        var changed = false;
+        var args = new TypeName[name.Arguments.Count];
+        for (var i = 0; i < name.Arguments.Count; i++)
+        {
+            args[i] = SubstituteTypeName(name.Arguments[i], subst);
+            if (!ReferenceEquals(args[i], name.Arguments[i]))
+                changed = true;
+        }
+        return changed ? new TypeName(name.Head, args) : name;
+    }
 
     internal static bool HasSeed(BoundTransitions block) =>
         block.InitRecord is not null || (block.TargetField is null && !block.WholeRecord && block.InitState is not null);
 
-    internal static bool HasSeed(Syntax.Views.TransitionsBlockSyntax block) =>
+    internal static bool HasSeed(TransitionsBlockSyntax block) =>
         block.InitRecord is not null || (block.TargetField is null && !block.WholeRecord && block.InitState is not null);
 
-    private static Diagnostic? Unseeded(string declKind, string declName, TransitionsBlock transitions)
+    private static Diagnostic? Unseeded(string declKind, string declName, TransitionsBlockSyntax transitions, bool decorating)
     {
         if (transitions.TargetField is not { } field || transitions.Handles.Count == 0 || transitions.InitRecord is not null)
             return null;
-        if (transitions.InitState is { } state && !transitions.Decorating)
+        if (transitions.InitState is { } state && !decorating)
             return new Diagnostic(
                 DiagnosticCodes.InvalidTransitionState,
                 $"`init {state}` in the `transitions on {field}` block of {declKind} '{declName}' is its start state only, " +
@@ -264,8 +261,8 @@ internal static class TransitionFacts
     }
 
     private static IEnumerable<Diagnostic> SequenceRows(
-        string declKind, string declName, TransitionsBlock transitions, bool seedRefused,
-        ModuleAnalysis analysis, Func<string, UnionDecl?> unionNamed)
+        string declKind, string declName, TransitionsBlockSyntax transitions, bool seedRefused,
+        ModuleAnalysis analysis, Func<string, UnionDeclarationSyntax?> unionNamed)
     {
         foreach (var assertion in transitions.VerifyBlocks.SelectMany(block => block.Assertions))
         {
@@ -310,14 +307,14 @@ internal static class TransitionFacts
     }
 
     internal static IEnumerable<Diagnostic> Diagnose(
-        string declKind, string declName, IReadOnlyList<string> typeParams, TransitionsBlock transitions,
+        string declKind, string declName, IReadOnlyList<string> typeParams, TransitionsBlockSyntax transitions,
         IReadOnlyList<string>? states, SymbolTable symbols, ModuleAnalysis analysis)
     {
         if (typeParams.Count > 0)
             foreach (var group in transitions.Handles)
                 yield return new Diagnostic(
                     DiagnosticCodes.InvalidTransitionState,
-                    $"the `{group.Union.Format()}` facts in {declKind} '{declName}', which is generic in " +
+                    $"the `{group.Union?.Format() ?? ""}` facts in {declKind} '{declName}', which is generic in " +
                         $"{string.Join(", ", typeParams.Select(p => $"`{p}`"))}: a generic owner's block has no `Apply` or `Replay`, " +
                         "since its type arguments are the host's to name per call, and a row of facts names none",
                     DiagnosticSeverity.Error,
@@ -325,28 +322,32 @@ internal static class TransitionFacts
                 {
                     Help = "handle the facts in a block whose owner is not generic",
                 };
-        var unseeded = Unseeded(declKind, declName, transitions);
+        var decorating = analysis.TransitionFold.OfBlock(transitions) is { Refused: false };
+        var unseeded = Unseeded(declKind, declName, transitions, decorating);
         if (unseeded is not null)
             yield return unseeded;
         foreach (var diagnostic in SequenceRows(declKind, declName, transitions, seedRefused: unseeded is not null, analysis, UnionsIn(symbols)))
             yield return diagnostic;
-        var commands = new HashSet<string>(transitions.Entries.Select(entry => entry.Name), StringComparer.Ordinal);
+        var commands = new HashSet<string>(transitions.Entries.Select(entry => entry.Name).OfType<string>(), StringComparer.Ordinal);
         foreach (var entry in transitions.Entries)
-            if (symbols.ResolveType(entry.Name)?.Declaration is UnionDecl named)
+            if (entry.Name is { } entryName && symbols.ResolveType(entryName)?.Syntax is UnionDeclarationSyntax named)
                 yield return new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
-                    $"transition '{entry.Name}' in {declKind} '{declName}' is named after union '{named.Name}'; " +
+                    $"transition '{entryName}' in {declKind} '{declName}' is named after union '{named.Name}'; " +
                         "a member named after a union is that union's fact group",
                     DiagnosticSeverity.Error,
                     entry.Location)
                 {
-                    Help = $"rename the transition, or write the facts it takes as `{entry.Name} {{ Variant: From => To }}`",
+                    Help = $"rename the transition, or write the facts it takes as `{entryName} {{ Variant: From => To }}`",
                 };
-        object UnionOf(HandlesGroup group) =>
-            symbols.ResolveType(group.Union.Name)?.Declaration as UnionDecl as object ?? group.Union.Name;
+        object UnionOf(FactGroupSyntax group)
+        {
+            var unionName = group.Union?.Name ?? "";
+            return symbols.ResolveType(unionName)?.Syntax as UnionDeclarationSyntax as object ?? unionName;
+        }
         static bool Same(object a, object b) =>
-            ReferenceEquals(a, b) || (a is string x && b is string y && string.Equals(x, y, StringComparison.Ordinal));
-        var heads = new List<(object Union, HandlesGroup First)>();
+            Equals(a, b) || (a is string x && b is string y && string.Equals(x, y, StringComparison.Ordinal));
+        var heads = new List<(object Union, FactGroupSyntax First)>();
         foreach (var group in transitions.Handles)
         {
             var union = UnionOf(group);
@@ -359,7 +360,7 @@ internal static class TransitionFacts
             var first = heads[earlier].First.Location;
             yield return new Diagnostic(
                 DiagnosticCodes.DuplicateDeclaration,
-                $"a second group of union '{(union as UnionDecl)?.Name ?? group.Union.Name}' in {declKind} '{declName}', " +
+                $"a second group of union '{(union as UnionDeclarationSyntax)?.Name ?? group.Union?.Name ?? ""}' in {declKind} '{declName}', " +
                     $"whose first is at {first.Line}:{first.Column}; a block names a union's group once",
                 DiagnosticSeverity.Error,
                 group.Location)
@@ -369,21 +370,23 @@ internal static class TransitionFacts
         }
         foreach (var group in transitions.Handles)
         {
-            var union = symbols.ResolveType(group.Union.Name)?.Declaration as UnionDecl;
+            var groupUnionName = group.Union?.Name ?? "";
+            var union = symbols.ResolveType(groupUnionName)?.Syntax as UnionDeclarationSyntax;
             var declared = union is null ? null : new HashSet<string>(StatesOf(union), StringComparer.Ordinal);
             foreach (var fact in group.Facts)
             {
-                if (declared is not null && !declared.Contains(fact.Name))
+                var factName = fact.Name ?? "";
+                if (declared is not null && !declared.Contains(factName))
                     yield return new Diagnostic(
                         DiagnosticCodes.InvalidTransitionState,
-                        $"the `{group.Union.Name}` facts in {declKind} '{declName}' name '{fact.Name}', " +
+                        $"the `{groupUnionName}` facts in {declKind} '{declName}' name '{factName}', " +
                             $"which is not a variant of union '{union!.Name}'",
                         DiagnosticSeverity.Error,
                         fact.Location);
-                if (commands.Contains(fact.Name))
+                if (commands.Contains(factName))
                     yield return new Diagnostic(
                         DiagnosticCodes.DuplicateDeclaration,
-                        $"'{fact.Name}' in {declKind} '{declName}' is both a transition and a fact of `{group.Union.Name}`; " +
+                        $"'{factName}' in {declKind} '{declName}' is both a transition and a fact of `{groupUnionName}`; " +
                             "a command is refused where it is not allowed and a fact never is, so one name cannot be both",
                         DiagnosticSeverity.Error,
                         fact.Location)
@@ -395,21 +398,22 @@ internal static class TransitionFacts
                     if (arrow.FromInit)
                         yield return new Diagnostic(
                             DiagnosticCodes.InvalidTransitionState,
-                            $"fact '{fact.Name}' in {declKind} '{declName}' leaves `init`, but a fact moves a state that exists; " +
+                            $"fact '{factName}' in {declKind} '{declName}' leaves `init`, but a fact moves a state that exists; " +
                                 "a creation arrow is a transition's",
                             DiagnosticSeverity.Error,
                             arrow.Location);
                     foreach (var check in arrow.Checks)
                     {
-                        if (RejectionForms.Resolve(check.RejectsExpr) is not { Owner: null } bare
-                            || TransitionRejections.ReadsAValue(check.RejectsExpr, analysis.Facts))
+                        if (check.RejectsExpr is not { } rejects
+                            || RejectionForms.Resolve(rejects) is not { Owner: null } bare
+                            || TransitionRejections.ReadsAValue(rejects, analysis.Facts))
                             continue;
                         yield return new Diagnostic(
                             DiagnosticCodes.ProjectionRejectionWithoutContract,
-                            $"fact '{fact.Name}' in {declKind} '{declName}' rejects '{bare.Variant}', which names no error union; " +
+                            $"fact '{factName}' in {declKind} '{declName}' rejects '{bare.Variant}', which names no error union; " +
                                 "a fact is refused only through its own `check … rejects E.Member`",
                             DiagnosticSeverity.Error,
-                            check.RejectsExpr.Location)
+                            rejects.Location)
                         {
                             Help = $"name the error union the member belongs to, `rejects SomeError.{bare.Variant}`, or drop the check",
                         };
@@ -423,9 +427,9 @@ internal static class TransitionFacts
                     if (arrow.FromInit)
                         continue;
                     var taken = TransitionChains.FactArmSources(group, variant, arrow, states);
-                    var dead = arrow.FromAny
-                        ? taken.Count == 0 ? ["`_`"] : []
-                        : arrow.SourceVariants.Except(taken, StringComparer.Ordinal).Select(source => $"'{source}'").ToList();
+                    List<string> dead = arrow.FromAny
+                        ? (taken.Count == 0 ? ["`_`"] : [])
+                        : TransitionPatterns.SourceStates(arrow).Except(taken, StringComparer.Ordinal).Select(source => $"'{source}'").ToList();
                     if (dead.Count == 0)
                         continue;
                     yield return new Diagnostic(
@@ -454,14 +458,14 @@ internal static class TransitionFacts
                     : $" in state{(open.Count == 1 ? "" : "s")} {string.Join(", ", open.Select(s => $"'{s}'"))}";
                 yield return new Diagnostic(
                     DiagnosticCodes.NonExhaustiveProjection,
-                    $"{Capitalized(declKind)} '{declName}' does not handle fact '{variant}' of '{group.Union.Name}'{where}: " +
+                    $"{Capitalized(declKind)} '{declName}' does not handle fact '{variant}' of '{groupUnionName}'{where}: " +
                         "a fact has already happened, so it cannot be refused, and every state must take it",
                     DiagnosticSeverity.Error,
-                    group.Union.Location)
+                    group.Union?.Location ?? group.Location)
                 {
                     Help = (arrows.Count == 0
-                        ? $"add `{variant}: _ => unchanged` to the `{group.Union.Name}` group to take it and change nothing"
-                        : $"close the chain with an unguarded arrow, or add `{variant}: _ => unchanged` after it in the `{group.Union.Name}` group")
+                        ? $"add `{variant}: _ => unchanged` to the `{groupUnionName}` group to take it and change nothing"
+                        : $"close the chain with an unguarded arrow, or add `{variant}: _ => unchanged` after it in the `{groupUnionName}` group")
                         + "; to reject it instead, give it an arrow with `check … rejects SomeError.Member`",
                 };
             }
@@ -495,7 +499,7 @@ internal static class TransitionFacts
 
     private static IEnumerable<Diagnostic> SequenceRows(
         string declKind, string declName, BoundTransitions transitions, bool seedRefused,
-        ModuleAnalysis analysis, Func<string, UnionDecl?> unionNamed)
+        ModuleAnalysis analysis, Func<string, UnionDeclarationSyntax?> unionNamed)
     {
         foreach (var row in transitions.Verify.SelectMany(block => block.Rows))
         {
@@ -561,7 +565,7 @@ internal static class TransitionFacts
             yield return diagnostic;
         var commands = new HashSet<string>(transitions.Entries.Select(entry => entry.Name), StringComparer.Ordinal);
         foreach (var entry in transitions.Entries)
-            if (symbols.ResolveType(entry.Name)?.Declaration is UnionDecl named)
+            if (symbols.ResolveType(entry.Name)?.Syntax is UnionDeclarationSyntax named)
                 yield return new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
                     $"transition '{entry.Name}' in {declKind} '{declName}' is named after union '{named.Name}'; " +
@@ -572,9 +576,9 @@ internal static class TransitionFacts
                     Help = $"rename the transition, or write the facts it takes as `{entry.Name} {{ Variant: From => To }}`",
                 };
         object UnionOf(BoundHandlesGroup group) =>
-            symbols.ResolveType(group.Union.Head)?.Declaration as UnionDecl as object ?? group.Union.Head;
+            symbols.ResolveType(group.Union.Head)?.Syntax as UnionDeclarationSyntax as object ?? group.Union.Head;
         static bool Same(object a, object b) =>
-            ReferenceEquals(a, b) || (a is string x && b is string y && string.Equals(x, y, StringComparison.Ordinal));
+            Equals(a, b) || (a is string x && b is string y && string.Equals(x, y, StringComparison.Ordinal));
         var heads = new List<(object Union, BoundHandlesGroup First)>();
         foreach (var group in transitions.Handles)
         {
@@ -588,7 +592,7 @@ internal static class TransitionFacts
             var first = heads[earlier].First.Location;
             yield return new Diagnostic(
                 DiagnosticCodes.DuplicateDeclaration,
-                $"a second group of union '{(union as UnionDecl)?.Name ?? group.Union.Head}' in {declKind} '{declName}', " +
+                $"a second group of union '{(union as UnionDeclarationSyntax)?.Name ?? group.Union.Head}' in {declKind} '{declName}', " +
                     $"whose first is at {first.Line}:{first.Column}; a block names a union's group once",
                 DiagnosticSeverity.Error,
                 group.Location)
@@ -598,7 +602,7 @@ internal static class TransitionFacts
         }
         foreach (var group in transitions.Handles)
         {
-            var union = symbols.ResolveType(group.Union.Head)?.Declaration as UnionDecl;
+            var union = symbols.ResolveType(group.Union.Head)?.Syntax as UnionDeclarationSyntax;
             var declared = union is null ? null : new HashSet<string>(StatesOf(union), StringComparer.Ordinal);
             foreach (var fact in group.Facts)
             {
@@ -630,7 +634,7 @@ internal static class TransitionFacts
                             arrow.Location);
                     foreach (var check in arrow.Checks)
                     {
-                        if (RejectionForms.Resolve(check.Rejects.Syntax) is not { Owner: null } bare
+                        if (RejectionForms.Resolve(check.Rejects) is not { Owner: null } bare
                             || TransitionRejections.ReadsAValue(check.Rejects))
                             continue;
                         yield return new Diagnostic(
@@ -698,5 +702,5 @@ internal static class TransitionFacts
     }
 
     private static string Capitalized(string kind) =>
-        kind.Length == 0 ? kind : char.ToUpperInvariant(kind[0]) + kind[1..];
+        kind.Length == 0 ? kind : char.ToUpperInvariant(kind[0]) + kind.Substring(1);
 }

@@ -1,5 +1,4 @@
-using System.Collections.Generic;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -13,8 +12,8 @@ internal enum RowSlotKind
 }
 
 internal sealed record RowSlot(
-    AstNode Input,
-    TypeRef? Declared,
+    SyntaxView Input,
+    WrittenType? Declared,
     BoundType? Type,
     string Name,
     RowSlotKind Kind)

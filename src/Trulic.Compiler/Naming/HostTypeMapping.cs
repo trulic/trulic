@@ -1,5 +1,3 @@
-using Trulic.Compiler.Ast;
-
 namespace Trulic.Compiler.Naming;
 
 /// <summary>The host C# type each Trulic built-in type emits as.</summary>
@@ -111,19 +109,6 @@ public static class HostTypeMapping
         "Collation" => EmittedTypeNames.Collation,
         _ => "object"
     };
-
-    /// <summary>The C# spelling of <paramref name="typeRef"/> read from its written form, with no binding:
-    /// a built-in container spells as its runtime type, a trait as its interface, and any other name as
-    /// <paramref name="mapType"/> maps it.</summary>
-    public static string SpellType(
-        TypeRef typeRef, EmitContext? context = null, Func<string, string?>? qualifyUserHead = null,
-        Func<TypeRef, string>? recurse = null, Func<string, string>? mapType = null)
-    {
-        if (recurse is null)
-            return SpellType(Analysis.TypeName.Of(typeRef), context, qualifyUserHead, recurse: null, mapType);
-        var arguments = typeRef.TypeArgs.Count == 0 ? Array.Empty<string>() : typeRef.TypeArgs.Select(recurse).ToArray();
-        return SpellType(typeRef.Name, arguments, context, qualifyUserHead, mapType);
-    }
 
     /// <summary>The C# spelling of <paramref name="type"/> read from its written head and type arguments, with no
     /// binding: a built-in container spells as its runtime type, a trait as its interface, and any other name as

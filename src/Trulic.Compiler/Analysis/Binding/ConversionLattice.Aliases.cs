@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -32,8 +31,8 @@ internal static partial class ConversionLattice
     {
         if (ModuleAnalysis.SameType(value, slot) || !seen.Add(Key(value) + " at " + Key(slot)))
             return null;
-        if (analysis.DeclarationOf(value)?.Declaration is TypeAliasDecl
-            && analysis.DeclarationOf(slot)?.Declaration is TypeAliasDecl
+        if (analysis.DeclarationOf(value)?.Kind == TypeDeclarationKind.Alias
+            && analysis.DeclarationOf(slot)?.Kind == TypeDeclarationKind.Alias
             && analysis.ResolveBaseType(value)?.Base is { } valueBase
             && analysis.ResolveBaseType(slot)?.Base is { } slotBase
             && ModuleAnalysis.SameType(valueBase, slotBase)

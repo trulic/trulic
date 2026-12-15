@@ -1,6 +1,9 @@
+using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -18,7 +21,7 @@ internal static class BareVariants
         var injection = analysis.VariantInjectionScope();
         var resolved = new Dictionary<SourceLocation, BareVariantValue>();
 
-        void Visit(AstNode node)
+        void Visit(SyntaxView node)
         {
             var slot = slotted.Contains(node.Location);
             if ((slot || !heads.Contains(node.Location))
@@ -31,9 +34,9 @@ internal static class BareVariants
                     resolved[key] = new BareVariantValue(name, union, slot);
             }
             // A call's target is the variant name of the call, not a value.
-            var children = node is CallExpr { Target: IdentifierExpr target }
-                ? AstWalk.EvaluatedChildren(node).Where(child => !ReferenceEquals(child, target))
-                : AstWalk.EvaluatedChildren(node);
+            var children = node is CallExpressionSyntax { Target: NameExpressionSyntax target }
+                ? SyntaxWalk.EvaluatedChildren(node).Where(child => !ReferenceEquals(child.Node, target.Node))
+                : SyntaxWalk.EvaluatedChildren(node);
             foreach (var child in children)
                 Visit(child);
         }
@@ -44,14 +47,15 @@ internal static class BareVariants
     }
 
     private static VariantDomain? Union(
-        AstNode value, string name, ModuleAnalysis analysis, VariantDomains.InjectionScope injection)
+        SyntaxView value, string name, ModuleAnalysis analysis, VariantDomains.InjectionScope injection)
     {
         var typed = analysis.Facts;
         var owner = value switch
         {
-            IdentifierExpr id => (typed.SymbolOf(id) as Symbol.Variant)?.Owner,
-            CallExpr { Target: IdentifierExpr target } => (typed.SymbolOf(target) as Symbol.Variant)?.Owner,
-            ConstructExpr construct when analysis.ConstructType(construct.Type) is null => typed.TypeOf(construct),
+            NameExpressionSyntax id => (typed.SymbolOf(id) as Symbol.Variant)?.Owner,
+            CallExpressionSyntax { Target: NameExpressionSyntax target } => (typed.SymbolOf(target) as Symbol.Variant)?.Owner,
+            ConstructExpressionSyntax { Bare: false, Type: { } ctorType } construct when analysis.ConstructType(ctorType) is null =>
+                typed.TypeOf(construct),
             _ => null,
         };
         if (owner is null || typed.TypeOf(value) is null)

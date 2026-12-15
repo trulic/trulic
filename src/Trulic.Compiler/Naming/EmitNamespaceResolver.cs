@@ -1,12 +1,13 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Naming;
 
 public static class EmitNamespaceResolver
 {
     public static string Resolve(ModuleDecl module, TrulicProjectConfig? config) =>
-        Resolve(module.Name, module.IsExtern, config);
+        Resolve(module.Name, module.SyntaxTree is { } tree && ModuleSyntax.Of(tree)?.IsExtern == true, config);
 
     internal static string Resolve(Hir.BoundModule module, TrulicProjectConfig? config) =>
         Resolve(module.Name, module.IsExtern, config);

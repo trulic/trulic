@@ -1,5 +1,6 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -50,8 +51,12 @@ internal sealed record BoundType
     public IReadOnlyList<BoundType> TypeArguments { get; init; }
 
     /// <summary>A type bound from the written <paramref name="type"/>, spelled and placed as it is written.</summary>
-    public static BoundType Of(TypeRef type, BoundTypeIdentity identity, IReadOnlyList<BoundType> typeArguments) =>
+    public static BoundType Of(TypeReferenceSyntax type, BoundTypeIdentity identity, IReadOnlyList<BoundType> typeArguments) =>
         new(TypeName.Of(type), type.Location, identity, typeArguments);
+
+    /// <summary>A type bound from the written <paramref name="type"/>, spelled and placed as it is written.</summary>
+    public static BoundType Of(WrittenType type, BoundTypeIdentity identity, IReadOnlyList<BoundType> typeArguments) =>
+        new(type.Name, type.Location, identity, typeArguments);
 
     /// <summary>A type the compiler makes: <paramref name="head"/> over <paramref name="typeArguments"/>, at
     /// <paramref name="location"/>.</summary>
@@ -111,71 +116,58 @@ internal enum TypeDeclarationKind
     Trait,
 }
 
-/// <summary>The declaration a declared type names, in the module that declares it. A reader outside
-/// <c>Analysis/</c> reads its facts, not <see cref="Declaration"/>, which stays the written node until <c>Ast/</c>
-/// goes (#1651).</summary>
+/// <summary>The declaration a declared type names, in the module that declares it.</summary>
 internal sealed record BoundTypeDeclaration(
     ModuleDecl Module,
-    AstNode Declaration,
+    DeclarationSyntax Declaration,
     int Arity)
 {
     public TypeDeclarationKind Kind => Declaration switch
     {
-        TypeAliasDecl => TypeDeclarationKind.Alias,
-        ShapeDecl => TypeDeclarationKind.Shape,
-        EntityDecl => TypeDeclarationKind.Entity,
-        UnionDecl => TypeDeclarationKind.Union,
-        ErrorDecl => TypeDeclarationKind.Error,
-        EnumDecl => TypeDeclarationKind.Enum,
-        TraitDecl => TypeDeclarationKind.Trait,
+        TypeAliasDeclarationSyntax => TypeDeclarationKind.Alias,
+        ShapeDeclarationSyntax => TypeDeclarationKind.Shape,
+        EntityDeclarationSyntax => TypeDeclarationKind.Entity,
+        UnionDeclarationSyntax => TypeDeclarationKind.Union,
+        ErrorDeclarationSyntax => TypeDeclarationKind.Error,
+        EnumDeclarationSyntax => TypeDeclarationKind.Enum,
+        TraitDeclarationSyntax => TypeDeclarationKind.Trait,
         _ => throw new InvalidOperationException($"{Declaration.GetType().Name} declares no type"),
     };
 
     /// <summary>A shape or an entity.</summary>
-    public bool IsRecord => Declaration is ShapeDecl or EntityDecl;
+    public bool IsRecord => Declaration is RecordDeclarationSyntax;
 
-    public string Name => LogicHasher.DeclName(Declaration) ?? string.Empty;
+    public string Name => Declaration.Name ?? string.Empty;
 
     /// <summary>The name of the module that declares the type.</summary>
     public string ModuleName => Module.Name;
 
     /// <summary>Another module can import the declaration.</summary>
-    public bool IsImportable => VisibilityRules.IsImportable(Declaration);
+    public bool IsImportable => Declaration.Visibility.IsImportable();
 
-    public Visibility Visibility => Declaration switch
-    {
-        TypeAliasDecl alias => alias.Visibility,
-        ShapeDecl shape => shape.Visibility,
-        EntityDecl entity => entity.Visibility,
-        UnionDecl union => union.Visibility,
-        ErrorDecl error => error.Visibility,
-        EnumDecl @enum => @enum.Visibility,
-        TraitDecl trait => trait.Visibility,
-        _ => Visibility.Public,
-    };
+    public Visibility Visibility => Declaration.Visibility;
 
     /// <summary>The number of type cases a union lists; zero for any other declaration.</summary>
-    public int TypeCaseCount => Declaration is UnionDecl union ? union.TypeCases.Count : 0;
+    public int TypeCaseCount => Declaration is UnionDeclarationSyntax union ? union.TypeCases.Count : 0;
 
     /// <summary>The fields of a shape, an entity or a trait, by name, in declaration order; empty for any other
     /// declaration.</summary>
     public IReadOnlyList<string> FieldNames => Declaration switch
     {
-        ShapeDecl shape => [.. shape.Fields.Select(declared => declared.Name)],
-        EntityDecl entity => [.. entity.Fields.Select(declared => declared.Name)],
-        TraitDecl trait => [.. trait.Fields.Select(declared => declared.Name)],
+        RecordDeclarationSyntax record => [.. record.Fields.Select(declared => declared.Name ?? string.Empty)],
+        TraitDeclarationSyntax trait => [.. trait.Fields.Select(declared => declared.Name ?? string.Empty)],
         _ => [],
     };
 
     /// <summary>The name each type case of a union is read by, in declaration order; empty for any other declaration.</summary>
     public IReadOnlyList<string> TypeCaseNames =>
-        Declaration is UnionDecl union ? [.. union.TypeCases.Select(UnionCases.NameOf)] : [];
+        Declaration is UnionDeclarationSyntax union ? [.. union.TypeCases.Select(UnionCases.NameOf)] : [];
 
     /// <summary>The cases of a union or an error, by name, in declaration order; empty for any other declaration.</summary>
     public IReadOnlyList<string> CaseNames => Declaration switch
     {
-        UnionDecl union => [.. union.Variants.Select(variant => variant.Name)],
-        ErrorDecl error => [.. error.Variants.Select(variant => variant.Name)],
+        UnionDeclarationSyntax union => [.. union.Variants.Select(variant => variant.Name ?? string.Empty)],
+        ErrorDeclarationSyntax error => [.. error.Variants.Select(variant => variant.Name ?? string.Empty)],
         _ => [],
     };
 
@@ -184,21 +176,23 @@ internal sealed record BoundTypeDeclaration(
     public IReadOnlyList<string>? CaseFieldNames(string caseName) =>
         (Declaration switch
         {
-            UnionDecl union => union.Variants,
-            ErrorDecl error => error.Variants,
+            UnionDeclarationSyntax union => union.Variants,
+            ErrorDeclarationSyntax error => error.Variants,
             _ => null,
         })?.FirstOrDefault(variant => string.Equals(variant.Name, caseName, StringComparison.Ordinal)) is { } found
-            ? [.. found.Fields.Select(declared => declared.Name)]
+            ? [.. found.Fields.Select(declared => declared.Name ?? string.Empty)]
             : null;
 
     /// <summary>The checks an alias, a shape or an entity runs, as a checked type; null for a record without checks and
     /// for any other declaration.</summary>
-    public CheckedType? Checked => Declaration is TypeAliasDecl alias ? CheckedType.Of(alias) : CheckedType.OfRecord(Declaration);
+    public CheckedType? Checked => Declaration is TypeAliasDeclarationSyntax alias
+        ? CheckedType.Of(alias)
+        : CheckedType.OfRecord(Declaration);
 
     /// <summary>The declaration runs at least one check.</summary>
     public bool HasChecks => Checked is { Checks.Count: > 0 };
 
     /// <summary>The capabilities the <c>transitions</c> block of a union states; empty for any other declaration.</summary>
     public IReadOnlyList<string> TransitionCapabilities =>
-        Declaration is UnionDecl { Transitions: { } block } ? block.Capabilities : [];
+        Declaration is UnionDeclarationSyntax { Transitions: { } block } ? block.Capabilities : [];
 }

@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Mutation;
 
@@ -40,8 +41,16 @@ internal static class DocEvidenceEntries
                     owned is null ? null : DocMutationCounts.Of(owned), outcomes, owned);
             }
             var moduleOutcomes = sourceOwners.SelectMany(owner => owners[owner.Target].Outcomes).ToArray();
-            var complete = mutations is not null && module.Declarations.Select(LogicHasher.DeclName).OfType<string>()
-                .All(name => mutations.ContainsKey(module.Name + "." + name));
+            var complete = mutations is not null
+                && module.SyntaxTree is { } tree
+                && ModuleSyntax.Of(tree) is { } syntax
+                && syntax.Declarations
+                    .Where(declaration => declaration is FunctionDeclarationSyntax or ShapeDeclarationSyntax
+                        or EntityDeclarationSyntax or UnionDeclarationSyntax or EnumDeclarationSyntax
+                        or ErrorDeclarationSyntax or TraitDeclarationSyntax or TypeAliasDeclarationSyntax)
+                    .Select(declaration => declaration.Name)
+                    .OfType<string>()
+                    .All(name => mutations.ContainsKey(module.Name + "." + name));
             modules[module.Name] = new DocOwnerEvidence(sourceOwners.Sum(owner => owner.Cc), DocCoverageCounts.Of(moduleOutcomes),
                 !complete || variants is null ? null : DocMutationCounts.Of(variants), moduleOutcomes, variants);
         }

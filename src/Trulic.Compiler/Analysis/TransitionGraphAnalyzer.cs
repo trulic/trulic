@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -47,32 +49,33 @@ public static class TransitionGraphAnalyzer
             : [];
 
     public static IReadOnlyList<Diagnostic> Analyze(
-        ShapeDecl shape, SymbolTable symbols, Func<AstNode, string?>? entered = null)
+        ShapeDeclarationSyntax shape, SymbolTable symbols, Func<SyntaxNode, string?>? entered = null)
     {
         var analysis = symbols.BuildModuleAnalysis();
         var hir = HirBinder.BindOver(analysis.Module, analysis);
-        var bound = hir.DeclarationsOf<BoundShapeDecl>().FirstOrDefault(s => ReferenceEquals(s.Syntax, shape))
+        var bound = hir.DeclarationsOf<BoundShapeDecl>().FirstOrDefault(s => ReferenceEquals(s.Syntax, shape.Node))
             ?? (BoundShapeDecl)HirBinder.BindDeclarationsOver(analysis.Module, analysis, [shape])[0];
         return Analyze(bound, hir, entered is null ? null : expr => entered(expr.Syntax));
     }
 
     public static IReadOnlyList<Diagnostic> Analyze(
-        EntityDecl entity, SymbolTable symbols, Func<AstNode, string?>? entered = null)
+        EntityDeclarationSyntax entity, SymbolTable symbols, Func<SyntaxNode, string?>? entered = null)
     {
         var analysis = symbols.BuildModuleAnalysis();
         var hir = HirBinder.BindOver(analysis.Module, analysis);
-        var bound = hir.DeclarationsOf<BoundEntityDecl>().FirstOrDefault(e => ReferenceEquals(e.Syntax, entity))
+        var bound = hir.DeclarationsOf<BoundEntityDecl>().FirstOrDefault(e => ReferenceEquals(e.Syntax, entity.Node))
             ?? (BoundEntityDecl)HirBinder.BindDeclarationsOver(analysis.Module, analysis, [entity])[0];
         return Analyze(bound, hir, entered is null ? null : expr => entered(expr.Syntax));
     }
 
-    public static IReadOnlyList<Diagnostic> Analyze(UnionDecl union, Func<AstNode, string?>? entered = null)
+    public static IReadOnlyList<Diagnostic> Analyze(UnionDeclarationSyntax union, Func<SyntaxNode, string?>? entered = null)
     {
         if (union.Transitions is null)
             return [];
-        var module = new ModuleDecl("", [], [union], null, union.Location);
+        var module = SourceModule.Parse(union.Node.Tree.Text).Module;
         var hir = HirBinder.Bind([module])[0];
-        var bound = hir.DeclarationsOf<BoundUnionDecl>().First();
+        var bound = hir.DeclarationsOf<BoundUnionDecl>().FirstOrDefault(u => string.Equals(u.Name, union.Name, StringComparison.Ordinal))
+            ?? hir.DeclarationsOf<BoundUnionDecl>().First();
         return Analyze(bound, entered is null ? null : expr => entered(expr.Syntax));
     }
 
@@ -95,10 +98,10 @@ public static class TransitionGraphAnalyzer
             ?? hir.BindWritten(targetField.Type)
             ?? hir.Analysis.BindTypeNamed(targetField.Type.Head, targetField.Type.Location);
         if (fieldType is null
-            || hir.Analysis.DeclarationOf(fieldType) is not { Declaration: UnionDecl unionSyntax, Module: var unionModule })
+            || hir.Analysis.DeclarationOf(fieldType) is not { Declaration: UnionDeclarationSyntax unionSyntax, Module: var unionModule })
             return [];
 
-        var stateUnion = hir.Declaring(unionModule).Declaration<BoundUnionDecl>(unionSyntax.Name);
+        var stateUnion = hir.Declaring(unionModule).Declaration<BoundUnionDecl>(unionSyntax.Name ?? "");
         if (stateUnion is null)
             return [];
 

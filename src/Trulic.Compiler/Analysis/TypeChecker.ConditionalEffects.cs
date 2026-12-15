@@ -2,10 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -50,7 +51,7 @@ public sealed partial class TypeChecker
     }
 
     private void RefuseEffectfulCallsInSpecification(
-        BoundDecl decl, BoundModule hir, Dictionary<string, FunctionDecl> functionsByName)
+        BoundDecl decl, BoundModule hir, Dictionary<string, FunctionDeclarationSyntax> functionsByName)
     {
         var name = decl switch
         {
@@ -145,7 +146,7 @@ public sealed partial class TypeChecker
 
     private void RefuseEffectfulCallsInValue(
         BoundNode node, string host, string position, BoundFunctionDecl? underTest, BoundModule hir,
-        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool inVerifyRow,
+        Dictionary<string, FunctionDeclarationSyntax> functionsByName, bool matchSubject, bool inVerifyRow,
         bool unhandledMatchSubject = false)
     {
         var unwrapped = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
@@ -182,7 +183,7 @@ public sealed partial class TypeChecker
 
     private bool CallsTheFunctionUnderTest(
         BoundNode node, BoundFunctionDecl? applied, BoundFunctionDecl? underTest, BoundModule hir,
-        Dictionary<string, FunctionDecl> functionsByName) =>
+        Dictionary<string, FunctionDeclarationSyntax> functionsByName) =>
         applied is not null
         || (underTest is not null && node is BoundCall call && CallSiteOf(call, hir) is { } site
             && ResolveCallee(site.Qualifier, site.Name, functionsByName, out var declaringModule) is { } callee
@@ -191,7 +192,7 @@ public sealed partial class TypeChecker
 
     private void RefuseEffectfulCallsInTransitionChecks(
         BoundTransitions? transitions, string owner, BoundModule hir,
-        Dictionary<string, FunctionDecl> functionsByName)
+        Dictionary<string, FunctionDeclarationSyntax> functionsByName)
     {
         if (transitions is null) return;
         var calls = TransitionTargets.CallsBy(hir);
@@ -217,7 +218,7 @@ public sealed partial class TypeChecker
 
     private void RefuseEffectfulCallsInArrow(
         BoundTransitionArrow arrow, string host, BoundModule hir,
-        Dictionary<string, FunctionDecl> functionsByName, Func<BoundExpr, bool> calls)
+        Dictionary<string, FunctionDeclarationSyntax> functionsByName, Func<BoundExpr, bool> calls)
     {
         if (arrow.Guard is { } guard)
             RefuseEffectfulCallsInCheck(guard, null, anyRejection: true,
@@ -248,7 +249,7 @@ public sealed partial class TypeChecker
 
     private void RefuseEffectfulCallsInChecks(
         ImmutableArray<BoundCheck> checks, BoundFunctionDecl? caller, string host, BoundModule hir,
-        Dictionary<string, FunctionDecl> functionsByName)
+        Dictionary<string, FunctionDeclarationSyntax> functionsByName)
     {
         foreach (var check in checks)
         {
@@ -259,7 +260,7 @@ public sealed partial class TypeChecker
 
     private void RefuseEffectfulCallsInCheck(
         BoundNode node, BoundFunctionDecl? caller, bool anyRejection, string host, BoundModule hir,
-        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject,
+        Dictionary<string, FunctionDeclarationSyntax> functionsByName, bool matchSubject,
         string clause = "a `check` clause", string why = PreconditionWhy, bool unhandledMatchSubject = false)
     {
         var unwrapped = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
@@ -285,7 +286,7 @@ public sealed partial class TypeChecker
 
     private void WalkStatementContext(
         BoundBlock block, BoundFunctionDecl? caller, string host, BoundModule hir,
-        Dictionary<string, FunctionDecl> functionsByName)
+        Dictionary<string, FunctionDeclarationSyntax> functionsByName)
     {
         foreach (var statement in block.Statements)
             WalkStatement(statement, caller, host, hir, functionsByName);
@@ -295,7 +296,7 @@ public sealed partial class TypeChecker
 
     private void WalkStatement(
         BoundNode statement, BoundFunctionDecl? caller, string host, BoundModule hir,
-        Dictionary<string, FunctionDecl> functionsByName)
+        Dictionary<string, FunctionDeclarationSyntax> functionsByName)
     {
         var unwrapped = statement is BoundExpr expr ? HirBinder.Unwrap(expr) : statement;
         switch (unwrapped)
@@ -330,7 +331,7 @@ public sealed partial class TypeChecker
 
     private void WalkStatementMatch(
         BoundMatch match, BoundFunctionDecl? caller, string host, BoundModule hir,
-        Dictionary<string, FunctionDecl> functionsByName)
+        Dictionary<string, FunctionDeclarationSyntax> functionsByName)
     {
         Walk(match.Subject, null, caller, host, hir, functionsByName,
             matchSubject: match.Handled is not null);
@@ -344,7 +345,7 @@ public sealed partial class TypeChecker
 
     private void Walk(
         BoundNode node, string? position, BoundFunctionDecl? caller, string host, BoundModule hir,
-        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject = false)
+        Dictionary<string, FunctionDeclarationSyntax> functionsByName, bool matchSubject = false)
     {
         var unwrapped = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
         if (unwrapped is BoundCall call && position is not null)
@@ -420,11 +421,11 @@ public sealed partial class TypeChecker
 
     private CallEffect? EffectOf(
         BoundNode node, BoundFunctionDecl? caller, BoundModule hir,
-        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool anyRejection = false,
+        Dictionary<string, FunctionDeclarationSyntax> functionsByName, bool matchSubject, bool anyRejection = false,
         BoundFunctionDecl? applied = null, bool handlesEmits = false)
     {
         var unwrapped = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
-        if (unwrapped is BoundCall { Syntax: CallExpr conversion } && _conversions is not null && _conversions.TryGetValue(conversion, out var member))
+        if (unwrapped is BoundCall { View: CallExpressionSyntax conversion } && _conversions is not null && _conversions.TryGetValue(conversion, out var member))
         {
             return !matchSubject
                    && (anyRejection
@@ -435,28 +436,26 @@ public sealed partial class TypeChecker
         }
 
         var callerRejects = caller?.EffectiveRejects?.Head;
-        FunctionDecl? callee = null;
+        FunctionDeclarationSyntax? callee = null;
         string calleeName;
         string? calleeRejects;
         string? declaringModule;
         string written;
-        AstNode? spelling = null;
+        SyntaxNode? spelling = null;
         if (applied is not null)
         {
             calleeName = applied.Name;
             calleeRejects = applied.EffectiveRejects?.Head;
             declaringModule = hir.Name;
             written = "it";
-            // CallEmits matches a spelling by name, so the function's own name answers for it.
-            spelling = new IdentifierExpr(applied.Name, unwrapped.Location);
         }
         else if (unwrapped is BoundCall call && CallSiteOf(call, hir) is { } site)
         {
             callee = ResolveCallee(site.Qualifier, site.Name, functionsByName, out declaringModule);
             if (callee is null)
                 return null;
-            calleeName = callee.Name;
-            calleeRejects = ExternContracts.GetEffectiveRejects(callee)?.Name;
+            calleeName = callee.Name ?? "";
+            calleeRejects = ExternContracts.GetEffectiveRejects(callee)?.Head;
             written = site.Qualifier is null ? site.Name : site.Qualifier + "." + site.Name;
             if (!site.OnReceiver) spelling = HirBinder.Unwrap(call.Callee).Syntax;
         }

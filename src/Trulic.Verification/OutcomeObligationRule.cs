@@ -206,14 +206,11 @@ public static class OutcomeObligationRule
 
     private sealed class Decisions
     {
-        private readonly AstSyntaxMap? _syntaxMap;
         private readonly Dictionary<(SourceLocation, BranchSiteKind), BoundNode> _at = new();
-
-        private Decisions(AstSyntaxMap? syntaxMap) => _syntaxMap = syntaxMap;
 
         public static Decisions Of(BoundCheckOwner fn, BoundModule hir)
         {
-            var decisions = new Decisions(hir.Syntax.SyntaxTree?.AstMap);
+            var decisions = new Decisions();
             foreach (var check in fn.Checks)
             {
                 decisions._at.TryAdd((check.Condition.Location, BranchSiteKind.Check), check.Condition);
@@ -288,36 +285,33 @@ public static class OutcomeObligationRule
             }
         }
 
-        private string Condition(BoundExpr condition) => $"`if ({FormatExpr(condition)})`";
+        private static string Condition(BoundExpr condition) => $"`if ({FormatExpr(condition)})`";
 
-        private string FormatMatchArm(BoundMatchArm arm)
+        private static string FormatMatchArm(BoundMatchArm arm)
         {
-            if (_syntaxMap is { } map && !arm.Synthesized
-                && map.NodeOf(arm.Syntax) is { } syntax && !map.IsDesugared(arm.Syntax))
-                return Formatter.FormatMatchArmNode(syntax);
+            if (!arm.Synthesized && !ReferenceEquals(arm.Syntax, Synthesis.NoSyntax))
+                return Formatter.FormatMatchArmNode(arm.Syntax);
             var guard = arm.Guard is null ? "" : " when " + FormatExpr(arm.Guard);
             if (arm.Body is BoundBlock { Form: BoundBlockForm.Block })
                 return $"{FormatPattern(arm.Pattern)}{guard} => {{ … }}";
             return Formatter.FormatMatchArm($"{FormatPattern(arm.Pattern)}{guard} => {FormatExpr(arm.Body)}");
         }
 
-        private string FormatTableRow(BoundTableRow row)
+        private static string FormatTableRow(BoundTableRow row)
         {
-            if (_syntaxMap is { } map && !row.Synthesized
-                && map.NodeOf(row.Syntax) is { } syntax && !map.IsDesugared(row.Syntax))
-                return Formatter.FormatTableRowNode(syntax);
+            if (!row.Synthesized && !ReferenceEquals(row.Syntax, Synthesis.NoSyntax))
+                return Formatter.FormatTableRowNode(row.Syntax);
             return Formatter.FormatTableRow($"({string.Join(", ", row.Patterns.Select(FormatPattern))}) => {FormatExpr(row.Result)}");
         }
 
-        private string FormatPattern(BoundPattern pattern)
+        private static string FormatPattern(BoundPattern pattern)
         {
-            if (_syntaxMap is { } map && !pattern.Synthesized
-                && map.NodeOf(pattern.Syntax) is { } syntax && !map.IsDesugared(pattern.Syntax))
-                return Formatter.FormatPatternNode(syntax);
+            if (!pattern.Synthesized && !ReferenceEquals(pattern.Syntax, Synthesis.NoSyntax))
+                return Formatter.FormatPatternNode(pattern.Syntax);
             return Formatter.FormatPattern(AstShape.Format(pattern));
         }
 
-        private string FormatExpr(BoundExpr node)
+        private static string FormatExpr(BoundExpr node)
         {
             if (IsSimpleScalarExpr(node))
             {
@@ -326,9 +320,8 @@ public static class OutcomeObligationRule
                     return spelled;
             }
             var unwrapped = HirBinder.Unwrap(node);
-            if (_syntaxMap is { } map && !unwrapped.Synthesized
-                && map.NodeOf(unwrapped.Syntax) is { } syntax && !map.IsDesugared(unwrapped.Syntax))
-                return Formatter.FormatExpressionNode(syntax);
+            if (!unwrapped.Synthesized && !ReferenceEquals(unwrapped.Syntax, Synthesis.NoSyntax))
+                return Formatter.FormatExpressionNode(unwrapped.Syntax);
             return Formatter.FormatExpression(AstShape.Format(node));
         }
 

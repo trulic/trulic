@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -65,16 +67,16 @@ public static class ForeignVariantPatternAnalyzer
         return diagnostics;
     }
 
-    internal static IReadOnlyDictionary<AstNode, VariantDomain> SubjectUnions(
+    internal static IReadOnlyDictionary<SyntaxNode, VariantDomain> SubjectUnions(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
         ModuleAnalysis analysis) =>
         SubjectUnions(HirBinder.BindOver(module, analysis), symbols);
 
-    internal static IReadOnlyDictionary<AstNode, VariantDomain> SubjectUnions(
+    internal static IReadOnlyDictionary<SyntaxNode, VariantDomain> SubjectUnions(
         BoundModule hir, SymbolTable symbols)
     {
         var analysis = hir.Analysis;
-        var unions = new Dictionary<AstNode, VariantDomain>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        var unions = new Dictionary<SyntaxNode, VariantDomain>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
         var moduleLookup = analysis.ModuleLookup;
         var injectionScope = analysis.VariantInjectionScope();
         foreach (var root in TransitionAnalyzer.AllHirRoots(hir))
@@ -128,7 +130,7 @@ public static class ForeignVariantPatternAnalyzer
                 continue;
 
             var name = declaration.Name;
-            var owner = analysis.BindType(TypeRef.Simple(name, declaration.Location));
+            var owner = analysis.BindType(WrittenType.Simple(name, declaration.Location));
             var state = owner is null ? null
                 : transitions.TargetField is { } field ? analysis.MemberTypeOf(owner, field)
                 : declaration is BoundUnionDecl ? owner
@@ -186,7 +188,7 @@ public static class ForeignVariantPatternAnalyzer
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         string consumingModule,
         VariantDomains.InjectionScope injectionScope,
-        Dictionary<string, FunctionDecl> functions,
+        Dictionary<string, FunctionDeclarationSyntax> functions,
         TemporalRejectionSites.Sites temporal,
         List<Diagnostic> diagnostics)
     {
@@ -195,7 +197,8 @@ public static class ForeignVariantPatternAnalyzer
         var binders = scope?.Binders ?? EmptyBinders;
         IReadOnlyList<BoundMatchArm> arms = match.Arms;
 
-        if (TemporalRejectionSites.InitializerOf(match.Subject.Syntax, analysis.Facts) is CallExpr call
+        if (SyntaxView.Of(match.Subject.Syntax) is { } subjectView
+            && TemporalRejectionSites.InitializerOf(subjectView, analysis.Facts) is CallExpressionSyntax call
             && temporal.Decisions.TryGetValue(call, out var decision)
             && decision.NarrowedBy is { } constructor)
         {
@@ -231,7 +234,8 @@ public static class ForeignVariantPatternAnalyzer
                 });
             }
             var checkable = remaining.Where(arm =>
-                WrittenOwners.PatternOwnerPrefix(arm.Pattern.Syntax, analysis) is null
+                arm.Pattern.View is not { } patternView
+                || WrittenOwners.PatternOwnerPrefix(patternView, analysis) is null
                 || analysis.BindPatternQualifier(arm.Pattern.Syntax) is not null).ToList();
             if (checkable.Count == 0) return;
             arms = checkable;
@@ -349,7 +353,7 @@ public static class ForeignVariantPatternAnalyzer
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         string consumingModule,
         VariantDomains.InjectionScope injectionScope,
-        Dictionary<string, FunctionDecl> functions,
+        Dictionary<string, FunctionDeclarationSyntax> functions,
         TemporalRejectionSites.Sites temporal,
         List<Diagnostic> diagnostics)
     {
@@ -421,7 +425,7 @@ public static class ForeignVariantPatternAnalyzer
 
         var isRejection = BoundModule.SymbolOf(cased) switch
         {
-            BoundVariantSymbol variant => analysis.ResolvedDeclarationOf(variant.Owner)?.Declaration is ErrorDecl,
+            BoundVariantSymbol variant => analysis.ResolvedDeclarationOf(variant.Owner)?.Kind == TypeDeclarationKind.Error,
             BoundMemberSymbol { Owner: null, ExampleOwner: null } =>
                 analysis.BindPatternQualifier(cased.Syntax) is { } owner
                 && analysis.DeclaresInlineRejection(owner, parts[parts.Count - 1]),
@@ -441,8 +445,8 @@ public static class ForeignVariantPatternAnalyzer
         Dictionary<string, string> scopeNames,
         ModuleAnalysis analysis,
         SymbolTable symbols,
-        Dictionary<string, FunctionDecl> functions,
-        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
+        Dictionary<string, FunctionDeclarationSyntax> functions,
+        IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> conversions,
         VariantDomains.InjectionScope injectionScope)
     {
         if (MayReject(subjectExpr, scope, scopeNames, analysis, symbols, functions, conversions))
@@ -833,7 +837,7 @@ public static class ForeignVariantPatternAnalyzer
                 BoundTypeIdentity.BuiltIn { Name: "Result" } => false,
                 BoundTypeIdentity.BuiltIn => true,
                 BoundTypeIdentity.Declared =>
-                    analysis.DeclarationOf(resolved)?.Declaration is ShapeDecl or EntityDecl,
+                    analysis.DeclarationOf(resolved)?.Declaration is RecordDeclarationSyntax,
                 _ => false,
             };
             return (null, declaresNoVariants ? bound : null);
@@ -850,13 +854,13 @@ public static class ForeignVariantPatternAnalyzer
 
     /// <summary>Whether <paramref name="subject"/> calls a member of its receiver's type, not a declared function the
     /// receiver is the first argument of.</summary>
-    private static bool IsMemberCall(AstNode subject, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
-        subject is CallExpr call && analysis.ReceiverCallOf(call) is null
-        && (call.Target is MemberAccessExpr
-            || call.Target is QualifiedIdentifierExpr { Parts.Count: >= 2 } path && scope.ContainsKey(path.Parts[0]));
+    private static bool IsMemberCall(SyntaxView? subject, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        subject is CallExpressionSyntax call && analysis.ReceiverCallOf(call) is null
+        && (call.Target is MemberAccessExpressionSyntax
+            || call.Target is QualifiedNameExpressionSyntax { Parts.Count: >= 2 } path && scope.ContainsKey(path.Parts[0]));
 
     private static bool IsMemberCall(BoundExpr subject, Dictionary<string, string> scope, ModuleAnalysis analysis) =>
-        IsMemberCall(subject.Syntax, scope, analysis);
+        IsMemberCall(SyntaxView.Of(subject.Syntax), scope, analysis);
 
     private static bool MayReject(
         BoundExpr subject,
@@ -864,14 +868,14 @@ public static class ForeignVariantPatternAnalyzer
         Dictionary<string, string> scopeNames,
         ModuleAnalysis analysis,
         SymbolTable symbols,
-        Dictionary<string, FunctionDecl> functions,
-        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+        Dictionary<string, FunctionDeclarationSyntax> functions,
+        IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> conversions)
     {
         var unwrapped = HirBinder.Unwrap(subject);
         if (unwrapped is not (BoundCall or BoundIt))
             return false;
         if (unwrapped is BoundCall boundCall && IsMemberCall(boundCall, scopeNames, analysis))
-            return boundCall.Syntax is CallExpr call && conversions.ContainsKey(call);
+            return SyntaxView.Of(boundCall.Syntax) is CallExpressionSyntax call && conversions.ContainsKey(call);
         var (qualifier, name) = CalleeNameOf(unwrapped, analysis, functions);
         return name is null
             || RejectionSites.ResolveCallee(qualifier, name, symbols, functions) is not { } callee
@@ -881,8 +885,8 @@ public static class ForeignVariantPatternAnalyzer
     }
 
     internal sealed record LetRejectionOrigin(
-        LetStatement Binding,
-        CallExpr Call,
+        LetStatementSyntax Binding,
+        CallExpressionSyntax Call,
         string CalleeDescription,
         IReadOnlyList<VariantDomain> Owners,
         string? NoHandlingReason)
@@ -897,22 +901,22 @@ public static class ForeignVariantPatternAnalyzer
         BoundExpr subject,
         IReadOnlyDictionary<string, string> scope,
         SymbolTable symbols,
-        IReadOnlyDictionary<string, FunctionDecl> functions,
-        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
+        IReadOnlyDictionary<string, FunctionDeclarationSyntax> functions,
+        IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> conversions,
         ModuleAnalysis analysis)
     {
         var unwrapped = HirBinder.Unwrap(subject);
         if (unwrapped.WrittenName is null || unwrapped.Synthesized)
             return null;
-        LetStatement? binding = null;
-        var current = unwrapped.Syntax;
-        var visited = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
-        while (current is IdentifierExpr && visited.Add(current) && analysis.Facts.LetReadBy(current) is { } letStmt)
+        LetStatementSyntax? binding = null;
+        SyntaxView? current = SyntaxView.Of(unwrapped.Syntax);
+        var visited = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+        while (current is NameExpressionSyntax && visited.Add(current.Node) && analysis.Facts.LetReadBy(current) is { } letStmt)
         {
             binding = letStmt;
             current = letStmt.Value;
         }
-        if (binding is null || current is not CallExpr initCall)
+        if (binding is null || current is not CallExpressionSyntax initCall)
             return null;
 
         if (conversions.TryGetValue(initCall, out var member)
@@ -927,8 +931,9 @@ public static class ForeignVariantPatternAnalyzer
         if (IsMemberCall(initCall, scope, analysis))
             return null;
 
-        if (analysis.AliasCall(initCall.Target) is { } plan
-            && analysis.DeclarationOf(plan.AliasType) is { Declaration: TypeAliasDecl alias } decl
+        if (initCall.Target is { } initTarget
+            && analysis.AliasCall(initTarget) is { } plan
+            && analysis.DeclarationOf(plan.AliasType) is { Declaration: TypeAliasDeclarationSyntax alias } decl
             && AliasRejectionKinds.HandledOwners(alias, decl.Module, analysis) is { Count: > 0 } aliasOwners)
         {
             return new LetRejectionOrigin(
@@ -989,7 +994,7 @@ public static class ForeignVariantPatternAnalyzer
         else if (node is BoundRecordPattern { Head: { } recordHead } && recordHead.Head.LastIndexOf('.') is var dot and > 0)
         {
             owner = analysis.ConstructType(
-                new TypeRef(recordHead.Head[..dot], [], recordHead.Location));
+                WrittenType.Simple(recordHead.Head[..dot], recordHead.Location));
         }
         else
         {
@@ -1002,7 +1007,7 @@ public static class ForeignVariantPatternAnalyzer
             && owners.Any(o => string.Equals(o.Name, domain.Name, StringComparison.Ordinal)
                 && string.Equals(o.DeclaringModule, domain.DeclaringModule, StringComparison.Ordinal)))
             return true;
-        return analysis.DeclarationOf(owner) is { Declaration: TypeAliasDecl alias } decl
+        return analysis.DeclarationOf(owner) is { Declaration: TypeAliasDeclarationSyntax alias } decl
             && owners.Any(o => o.IsAliasRejection
                 && string.Equals(o.Name, alias.Name, StringComparison.Ordinal)
                 && string.Equals(o.DeclaringModule, decl.Module.Name, StringComparison.Ordinal));
@@ -1014,8 +1019,8 @@ public static class ForeignVariantPatternAnalyzer
             BoundExpr subject,
             Dictionary<string, string> scope,
             SymbolTable symbols,
-            Dictionary<string, FunctionDecl> functions,
-            IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
+            Dictionary<string, FunctionDeclarationSyntax> functions,
+            IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> conversions,
             ModuleAnalysis analysis)
         {
             var unwrapped = HirBinder.Unwrap(subject);
@@ -1050,23 +1055,23 @@ public static class ForeignVariantPatternAnalyzer
     }
 
     private static (string? Qualifier, string? Name) CalleeNameOf(
-        BoundExpr subject, ModuleAnalysis analysis, Dictionary<string, FunctionDecl> functions) =>
-        CalleeNameOf(subject.Syntax, analysis, functions);
+        BoundExpr subject, ModuleAnalysis analysis, Dictionary<string, FunctionDeclarationSyntax> functions) =>
+        SyntaxView.Of(subject.Syntax) is { } view ? CalleeNameOf(view, analysis, functions) : (null, null);
 
     private static (string? Qualifier, string? Name) CalleeNameOf(
-        AstNode subject, ModuleAnalysis analysis, IReadOnlyDictionary<string, FunctionDecl> functions)
+        SyntaxView subject, ModuleAnalysis analysis, IReadOnlyDictionary<string, FunctionDeclarationSyntax> functions)
     {
-        var target = subject is CallExpr call ? call.Target : subject;
-        var underTest = target is ItExpr && analysis.Facts.SymbolOf(target) is Symbol.Declaration declaration
+        var target = subject is CallExpressionSyntax call ? call.Target : subject;
+        var underTest = target is ItExpressionSyntax && analysis.Facts.SymbolOf(target) is Symbol.Declaration declaration
             && functions.TryGetValue(declaration.Name, out var function) ? function : null;
         if (SubjectApplications.AppliedFunction(subject, underTest) is { } applied)
             return (null, applied.Name);
-        if (subject is CallExpr receiverCall && RejectionSites.CallSiteOf(receiverCall, analysis) is { OnReceiver: true } site)
+        if (subject is CallExpressionSyntax receiverCall && RejectionSites.CallSiteOf(receiverCall, analysis) is { OnReceiver: true } site)
             return (site.Qualifier, site.Name);
         return target switch
         {
-            IdentifierExpr id => (null, id.Name),
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path =>
+            NameExpressionSyntax { Name: { } name } => (null, name),
+            QualifiedNameExpressionSyntax { Parts.Count: >= 2 } path =>
                 (string.Join(".", path.Parts.Take(path.Parts.Count - 1)), path.Parts[path.Parts.Count - 1]),
             _ => (null, null),
         };
@@ -1079,8 +1084,8 @@ public static class ForeignVariantPatternAnalyzer
             string.Join(".", parts),
         BoundRecordPattern { Head: { } head }
             when head.Head.LastIndexOf('.') is var dot and > 0
-                 && analysis.ConstructType(head.Written) is null
-                 && analysis.ConstructType(new TypeRef(head.Head[..dot], [], head.Location)) is { } owner
+                 && analysis.ConstructType(head.WrittenType) is null
+                 && analysis.ConstructType(WrittenType.Simple(head.Head[..dot], head.Location)) is { } owner
                  && analysis.VariantDomainOf(owner, analysis.VariantInjectionScope()) is { } domain
                  && domain.Declares(head.Head[(dot + 1)..]) =>
             head.Head,
@@ -1089,7 +1094,7 @@ public static class ForeignVariantPatternAnalyzer
 
     private static bool BraceCaseHead(BoundRecordPattern record, ModuleAnalysis analysis, SymbolTable symbols) =>
         record.Head is { } head && head.Head.Length > 0 && head.Head.IndexOf('.') < 0
-        && analysis.ConstructType(head.Written) is null
+        && analysis.ConstructType(head.WrittenType) is null
         && UnionsDeclaring(head.Head, symbols).Count > 0;
 
     private static SortedSet<string> UnionsDeclaring(string member, SymbolTable symbols)
@@ -1301,7 +1306,7 @@ public static class ForeignVariantPatternAnalyzer
     private static void CheckSubPatterns(
         BoundPattern pattern,
         string variant,
-        IReadOnlyList<FieldDecl> payload,
+        IReadOnlyList<VariantField> payload,
         SymbolTable symbols,
         ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope,
@@ -1310,7 +1315,7 @@ public static class ForeignVariantPatternAnalyzer
         ISet<string> binders,
         CallCause? cause = null)
     {
-        void Check(BoundPattern subPattern, FieldDecl? field)
+        void Check(BoundPattern subPattern, VariantField? field)
         {
             if (field is not null && (subPattern.Slot ?? analysis.BindType(field.Type)) is { } fieldType)
                 CheckSubPattern(

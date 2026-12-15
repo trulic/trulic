@@ -1,9 +1,11 @@
 using System.Linq;
-using Trulic.Compiler.Ast;
-using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -98,14 +100,14 @@ public sealed class SemanticAnalyzer
             || (config.Diagnostics.TryGetValue(DiagnosticCodes.IfRejectChainShouldBePreconditions, out var s4) && s4 == Config.ConfigSeverityOverride.Error));
 
     internal static bool ParamsAreSameTypePermutation(
-        IReadOnlyList<ParamDecl> a, IReadOnlyList<ParamDecl> b, out bool permuted)
+        IReadOnlyList<ParameterSyntax> a, IReadOnlyList<ParameterSyntax> b, out bool permuted)
     {
         permuted = false;
         if (a.Count != b.Count) return false;
         var exact = true;
         for (var i = 0; i < a.Count; i++)
         {
-            if (!Equals(a[i], b[i]))
+            if (!SameParameter(a[i], b[i]))
             {
                 exact = false;
                 break;
@@ -114,21 +116,56 @@ public sealed class SemanticAnalyzer
         if (exact) return true;
         permuted = true;
 
-        var byName = new Dictionary<string, ParamDecl>(a.Count, System.StringComparer.Ordinal);
+        var byName = new Dictionary<string, ParameterSyntax>(a.Count, System.StringComparer.Ordinal);
         for (var i = 0; i < a.Count; i++)
         {
-            if (!Equals(a[i].Type, b[i].Type) || !a[i].Tags.SequenceEqual(b[i].Tags))
+            if (a[i].Name is not { } nameA
+                || !SameTokens(a[i].Type?.Node, b[i].Type?.Node)
+                || !SameTagLists(a[i].Tags, b[i].Tags))
                 return false;
-            byName[a[i].Name] = a[i];
+            byName[nameA] = a[i];
         }
         for (var i = 0; i < b.Count; i++)
         {
-            if (!byName.TryGetValue(b[i].Name, out var orig)
-                || !Equals(orig.Type, b[i].Type)
-                || !orig.Tags.SequenceEqual(b[i].Tags))
+            if (b[i].Name is not { } nameB
+                || !byName.TryGetValue(nameB, out var orig)
+                || !SameTokens(orig.Type?.Node, b[i].Type?.Node)
+                || !SameTagLists(orig.Tags, b[i].Tags))
                 return false;
         }
         return true;
+
+        static bool SameParameter(ParameterSyntax left, ParameterSyntax right) =>
+            string.Equals(left.Name, right.Name, System.StringComparison.Ordinal)
+            && SameTokens(left.Type?.Node, right.Type?.Node)
+            && SameTagLists(left.Tags, right.Tags);
+
+        static bool SameTagLists(IReadOnlyList<TagApplicationSyntax> left, IReadOnlyList<TagApplicationSyntax> right)
+        {
+            if (left.Count != right.Count) return false;
+            for (var i = 0; i < left.Count; i++)
+                if (!SameTokens(left[i].Node, right[i].Node))
+                    return false;
+            return true;
+        }
+
+        static bool SameTokens(SyntaxNode? left, SyntaxNode? right)
+        {
+            if (ReferenceEquals(left, right)) return true;
+            if (left is null || right is null) return false;
+            using var le = left.DescendantTokens().GetEnumerator();
+            using var re = right.DescendantTokens().GetEnumerator();
+            while (true)
+            {
+                var lm = le.MoveNext();
+                var rm = re.MoveNext();
+                if (lm != rm) return false;
+                if (!lm) return true;
+                if (le.Current.Kind != re.Current.Kind
+                    || !string.Equals(le.Current.Text, re.Current.Text, System.StringComparison.Ordinal))
+                    return false;
+            }
+        }
     }
 
     private static AnalysisResult AnalyzeCore(
@@ -137,7 +174,7 @@ public sealed class SemanticAnalyzer
         IncrementalAnalysis.Change? change = null, ProjectBoundaries? projects = null)
     {
         var moduleDiagnostics = new List<ModuleDiagnostic>();
-        var deferredRejectionErrors = new List<(int Index, ModuleDiagnostic Report, AstNode Head)>();
+        var deferredRejectionErrors = new List<(int Index, ModuleDiagnostic Report, SyntaxNode Head)>();
         var deferredRejectionHeads = new HashSet<(string Module, SourceLocation Location)>();
 
         // An incremental analysis (ADR-0049) runs these same steps, in this order, over a program where only the
@@ -147,7 +184,7 @@ public sealed class SemanticAnalyzer
         IReadOnlyList<ModuleDecl> Targets() => change is null ? modules : [modules[change.ModuleIndex]];
 
         void AddModuleDiagnostics(string moduleName, IEnumerable<Diagnostic> newDiagnostics,
-            IReadOnlyDictionary<Diagnostic, AstNode>? deferred = null)
+            IReadOnlyDictionary<Diagnostic, SyntaxNode>? deferred = null)
         {
             foreach (var diagnostic in newDiagnostics)
             {
@@ -187,8 +224,9 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.TableRowWidths(module));
 
         foreach (var module in Targets())
-            AddModuleDiagnostics(module.Name, module.Declarations.OfType<ProjectionDecl>()
-                .Select(projection => TransitionAnalyzer.RetiredProjection(projection, module)));
+            if (VariantDomains.TryModuleSyntax(module) is { } moduleSyntax)
+                AddModuleDiagnostics(module.Name, moduleSyntax.Declarations.OfType<ProjectionDeclarationSyntax>()
+                    .Select(projection => TransitionAnalyzer.RetiredProjection(projection, module)));
 
         foreach (var module in Targets())
             AddModuleDiagnostics(module.Name, RetiredFactBindings.Decide(module, modules));
@@ -267,13 +305,14 @@ public sealed class SemanticAnalyzer
             {
                 var table = tables[module.Name];
                 var diagsBefore = table.Diagnostics.Count;
+                var moduleImports = VariantDomains.TryModuleSyntax(module)?.Imports ?? [];
 
-                foreach (var import in module.Imports)
+                foreach (var import in moduleImports)
                 {
                     if (string.Equals(import.ModulePath, module.Name, System.StringComparison.Ordinal))
                         continue;
 
-                    if (tables.TryGetValue(import.ModulePath, out var sourceTable))
+                    if (import.ModulePath is { } importPath && tables.TryGetValue(importPath, out var sourceTable))
                     {
                         table.ImportFrom(sourceTable, import);
                     }
@@ -352,7 +391,7 @@ public sealed class SemanticAnalyzer
         // Phase 3: type checking
         if (TargetIndices().Count >= 4)
         {
-            var typeCheckResults = new (IReadOnlyList<Diagnostic> Diagnostics, Dictionary<Diagnostic, AstNode> Deferred)[modules.Count];
+            var typeCheckResults = new (IReadOnlyList<Diagnostic> Diagnostics, Dictionary<Diagnostic, SyntaxNode> Deferred)[modules.Count];
             System.Threading.Tasks.Parallel.ForEach(TargetIndices(), i =>
             {
                 var checker = new TypeChecker(
@@ -448,14 +487,13 @@ public sealed class SemanticAnalyzer
 
         foreach (var i in TargetIndices())
         {
-            var analysis = writtenAnalyses.For(modules[i]);
             AddModuleDiagnostics(
                 inputs[i].Name,
-                HostMemberNameAnalyzer.Analyze(hir[i], governedUnions, check => RejectionForms.DeclaredOwner(check, analysis)));
+                HostMemberNameAnalyzer.Analyze(hir[i], governedUnions));
         }
 
         foreach (var i in TargetIndices())
-            if (inputs[i].Declarations.OfType<FunctionDecl>().Any(f => f.ForallBlocks.Count > 0))
+            if (VariantDomains.TryModuleSyntax(inputs[i])?.Declarations.OfType<FunctionDeclarationSyntax>().Any(f => f.ForallBlocks.Count > 0) == true)
                 AddModuleDiagnostics(inputs[i].Name, SurfaceRulesAnalyzer.ForallBindings(hir[i]));
 
         HashSet<string> eventUnions;
@@ -560,7 +598,7 @@ public sealed class SemanticAnalyzer
         var sourceErrors = moduleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error
             && d.Diagnostic.Code != DiagnosticCodes.DeadContractMember)
             .ToLookup(d => d.ModuleName, d => d.Diagnostic);
-        var typingErrors = new List<(string ModuleName, Diagnostic Diagnostic, AstNode? BranchJoin)>();
+        var typingErrors = new List<(string ModuleName, Diagnostic Diagnostic, SyntaxNode? BranchJoin)>();
         foreach (var module in Targets())
         {
             var reported = sourceErrors[module.Name].Concat(typingErrors
@@ -571,24 +609,31 @@ public sealed class SemanticAnalyzer
                 .Select(hole => (module.Name, hole.Diagnostic, hole.BranchJoin)));
         }
 
-        var replacedJoins = new List<AstNode>();
+        var replacedJoins = new List<SyntaxView>();
         if (deferredRejectionErrors.Count > 0)
         {
             var typingByModule = typingErrors.ToLookup(error => (string?)error.ModuleName);
             for (var i = deferredRejectionErrors.Count - 1; i >= 0; i--)
             {
                 var (index, report, head) = deferredRejectionErrors[i];
+                var headView = SyntaxView.Of(head);
                 if (sourceErrors[report.ModuleName].Any(error => RejectionHeads.ContainsLocation(head, error.Location))
                     || typingByModule[report.ModuleName].Any(error =>
                         RejectionHeads.ContainsLocation(head, error.Diagnostic.Location)
-                        && (error.BranchJoin is not { } join || !ResultFlow.Reaches(head, join))))
+                        && (error.BranchJoin is not { } join
+                            || headView is null
+                            || SyntaxView.Of(join) is not { } joinView
+                            || !ResultFlow.Reaches(headView, joinView))))
                     continue;
                 moduleDiagnostics.Insert(index, report);
-                replacedJoins.Add(head);
+                if (headView is not null)
+                    replacedJoins.Add(headView);
             }
         }
         foreach (var (moduleName, diagnostic, branchJoin) in typingErrors)
-            if (branchJoin is null || !replacedJoins.Any(head => ResultFlow.Reaches(head, branchJoin)))
+            if (branchJoin is null
+                || SyntaxView.Of(branchJoin) is not { } branchJoinView
+                || !replacedJoins.Any(head => ResultFlow.Reaches(head, branchJoinView)))
                 AddModuleDiagnostics(moduleName, [diagnostic]);
         foreach (var moduleIndex in TargetIndices())
             AddModuleDiagnostics(modules[moduleIndex].Name, slotOwnerArray[moduleIndex].AfterTyping);
@@ -662,21 +707,18 @@ public sealed class SemanticAnalyzer
     }
 
     private static bool HasTypeUnion(ModuleDecl module) =>
-        module.Declarations.OfType<UnionDecl>().Any(u => u.TypeCases.Count > 0);
+        VariantDomains.TryModuleSyntax(module)?.Declarations.OfType<UnionDeclarationSyntax>().Any(u => u.TypeCases.Count > 0) == true;
 
     private static bool HasMultiTraitRecord(ModuleDecl module) =>
-        module.Declarations.Any(d => d switch
-        {
-            ShapeDecl s => s.TraitImpls.Count >= 2,
-            EntityDecl e => e.TraitImpls.Count >= 2,
-            _ => false,
-        });
+        VariantDomains.TryModuleSyntax(module)?.Declarations.OfType<RecordDeclarationSyntax>().Any(r => r.TraitImpls.Count >= 2) == true;
 
     private static bool HasVerifyOrForallRows(ModuleDecl module)
     {
-        foreach (var decl in module.Declarations)
+        if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
+            return false;
+        foreach (var decl in syntax.Declarations)
         {
-            if (decl is FunctionDecl fn
+            if (decl is FunctionDeclarationSyntax fn
                 && (fn.VerifyBlocks.Any(b => b.Assertions.Count > 0) || fn.ForallBlocks.Any(b => b.Assertions.Count > 0)))
                 return true;
             if (TransitionOwnership.BlockOf(decl) is { } transitions
@@ -688,16 +730,18 @@ public sealed class SemanticAnalyzer
     }
 
     private static string? FindMovedModule(
-        Ast.ImportDecl import,
+        ImportSyntax import,
         IReadOnlyList<ModuleDecl> modules,
         Dictionary<string, SymbolTable> tables)
     {
-        var leaf = import.ModulePath.Split('.')[^1];
+        if (import.ModulePath is not { } modulePath)
+            return null;
+        var leaf = modulePath.Split('.')[^1];
 
         string? best = null;
         foreach (var module in modules)
         {
-            if (string.Equals(module.Name, import.ModulePath, System.StringComparison.Ordinal))
+            if (string.Equals(module.Name, modulePath, System.StringComparison.Ordinal))
                 continue;
             if (!string.Equals(module.Name.Split('.')[^1], leaf, System.StringComparison.Ordinal))
                 continue;

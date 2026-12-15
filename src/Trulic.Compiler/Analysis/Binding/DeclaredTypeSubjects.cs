@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Trulic.Compiler.Ast;
+using System.Linq;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -79,7 +79,7 @@ internal static class DeclaredTypeSubjects
                     builtIn.Name,
                     resolved.TypeArguments.Count == 0 ? KindOf(builtIn.Name, true, null) : TerminalKind.Other);
             case BoundTypeIdentity.Declared declared:
-                var declaration = analysis.DeclarationOf(resolved)?.Declaration;
+                var declaration = analysis.DeclarationOf(resolved);
                 return declaration is null
                     ? null
                     : Terminal(
@@ -90,10 +90,10 @@ internal static class DeclaredTypeSubjects
         }
     }
 
-    private static TerminalKind KindOf(string name, bool isBuiltIn, AstNode? declaration) =>
+    private static TerminalKind KindOf(string name, bool isBuiltIn, BoundTypeDeclaration? declaration) =>
         isBuiltIn
             ? SymbolTable.BuiltInTypeNames.Contains(name) ? TerminalKind.BuiltInScalar : TerminalKind.Other
-            : declaration is ShapeDecl or EntityDecl
+            : declaration is { IsRecord: true }
                 ? TerminalKind.Aggregate
                 : TerminalKind.Other;
 

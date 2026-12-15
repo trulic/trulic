@@ -3,22 +3,19 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis.Mutation;
 
 /// <summary>A mutation variant written as an edit of the module's text (ADR 0051): the changes to the text, and the
-/// part of a declaration they edit. <see cref="Apply"/> parses the edited text and gives the original module with
-/// that part taken from the new parse.</summary>
-/// <remarks>The variant keeps every declaration but the edited one, and every field of that declaration but the
-/// edited part, so the analysis of a variant still finds the unchanged declarations and verify blocks of the
-/// original, as it does for a variant that rewrites the Ast. This graft goes when the variant is a
-/// <see cref="SourceModule"/> that the build analyzes as it analyzes any module (#1651).</remarks>
+/// part of a declaration they edit. <see cref="Apply"/> parses the edited text and gives the freshly parsed module
+/// with the original module's resolved identity metadata preserved.</summary>
 internal sealed class MutationTextEdit
 {
     private readonly MutationSource _source;
@@ -28,7 +25,7 @@ internal sealed class MutationTextEdit
     /// <param name="intended">Each node the changes replace, with the <see cref="BoundNode"/> the operator means in its
     /// place: the HIR its label spells. The new parse must read so (<see cref="Apply"/>).</param>
     internal MutationTextEdit(
-        MutationSource source, ModuleDecl module, AstNode declaration, MutationEditedPart part,
+        MutationSource source, ModuleDecl module, SyntaxNode declaration, MutationEditedPart part,
         IReadOnlyList<TextChange> changes, IReadOnlyList<(BoundNode Target, BoundNode Intended)> intended)
     {
         _source = source;
@@ -48,7 +45,7 @@ internal sealed class MutationTextEdit
     public ModuleDecl Module { get; }
 
     /// <summary>The declaration of <see cref="Module"/> that holds the edit.</summary>
-    public AstNode Declaration { get; }
+    public SyntaxNode Declaration { get; }
 
     public MutationEditedPart Part { get; }
 
@@ -68,15 +65,11 @@ internal sealed class MutationTextEdit
     /// measured as the program its label names, or not at all.</summary>
     public ModuleDecl Apply()
     {
-        var resolved = _resolved.Value;
-        var grafted = Part.Graft(Declaration, resolved.Declaration, this);
-        var declarations = new List<AstNode>(Module.Declarations.Count);
-        foreach (var declaration in Module.Declarations)
-            declarations.Add(ReferenceEquals(declaration, Declaration) ? grafted : declaration);
-        return Module with { Declarations = declarations };
+        var parsed = _resolved.Value.ParsedModule;
+        return parsed with { Name = Module.Name, ImplPaths = Module.ImplPaths };
     }
 
-    private sealed record Resolved(IReadOnlyList<TextChange> Changes, string Text, AstNode Declaration);
+    private sealed record Resolved(IReadOnlyList<TextChange> Changes, string Text, ModuleDecl ParsedModule);
 
     // The operator's changes, spaced; failing that, with each change that writes a whole value in parentheses. The
     // first whose parse reads as intended is the edit.
@@ -91,25 +84,26 @@ internal sealed class MutationTextEdit
         {
             var changes = _source.Separated(candidate);
             var text = TextChange.Apply(Source.Text, changes);
-            var (declaration, failure) = TryParseDeclaration(text);
+            var (parsed, declaration, failure) = TryParseDeclaration(text);
             failure ??= Misread(written, declaration!);
             if (failure is null)
-                return new Resolved(changes, text, declaration!);
+                return new Resolved(changes, text, parsed!);
             first ??= failure;
         }
+        var location = SyntaxView.Of(Declaration)?.Location ?? Declaration.Location;
         throw new InvalidOperationException(
-            $"The mutation edit of {Module.Name} at {Declaration.Location.Line}:{Declaration.Location.Column} {first}.");
+            $"The mutation edit of {Module.Name} at {location.Line}:{location.Column} {first}.");
     }
 
     // Where the new parse reads otherwise than intended, or null. Both sides are lifted to untyped HIR for the edited
     // part alone and walked in lockstep via HirWalk.
-    private string? Misread(AstNode written, AstNode edited)
+    private string? Misread(DeclarationSyntax written, DeclarationSyntax edited)
     {
         var writtenPart = Part.Bind(written);
         var editedPart = Part.Bind(edited);
         if (writtenPart is null || editedPart is null)
             return "loses the edited part";
-        var counterparts = new Dictionary<AstNode, BoundNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        var counterparts = new Dictionary<SyntaxNode, BoundNode>(ByReference.Instance);
         CollectCorrespondence(writtenPart, editedPart, counterparts);
         foreach (var (target, intended) in Intended)
         {
@@ -122,7 +116,7 @@ internal sealed class MutationTextEdit
     }
 
     private static void CollectCorrespondence(
-        BoundNode written, BoundNode edited, Dictionary<AstNode, BoundNode> counterparts)
+        BoundNode written, BoundNode edited, Dictionary<SyntaxNode, BoundNode> counterparts)
     {
         if (!written.Synthesized)
             counterparts[written.Syntax] = edited;
@@ -138,21 +132,39 @@ internal sealed class MutationTextEdit
             CollectCorrespondence(left[i], right[i], counterparts);
     }
 
-    private (AstNode? Declaration, string? Failure) TryParseDeclaration(string text)
+    private (ModuleDecl? Parsed, DeclarationSyntax? Declaration, string? Failure) TryParseDeclaration(string text)
     {
         var (parsed, diagnostics) = TrulicParser.TryParseByGrammar(text);
         if (parsed is null)
-            return (null, $"does not parse: {diagnostics.FirstOrDefault(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)?.Message}");
+            return (null, null, $"does not parse: {diagnostics.FirstOrDefault(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)?.Message}");
         return DeclarationAt(parsed) is { } declaration
-            ? (declaration, null)
-            : (null, "loses the declaration");
+            ? (parsed, declaration, null)
+            : (null, null, "loses the declaration");
     }
 
     /// <summary>The declaration of <paramref name="module"/> of the kind of <see cref="Declaration"/> that starts
     /// where it starts.</summary>
-    internal AstNode? DeclarationAt(ModuleDecl module) =>
-        module.Declarations.FirstOrDefault(d =>
-            d.GetType() == Declaration.GetType() && Equals(d.Location, Declaration.Location));
+    internal DeclarationSyntax? DeclarationAt(ModuleDecl module)
+    {
+        if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
+            return null;
+        var kind = Declaration.Kind;
+        var location = SyntaxView.Of(Declaration)?.Location ?? Declaration.Location;
+        var declarations = syntax.Declarations;
+        for (var i = 0; i < declarations.Count; i++)
+        {
+            if (declarations[i].Kind == kind && Equals(declarations[i].Location, location))
+                return declarations[i];
+        }
+        return null;
+    }
+
+    private sealed class ByReference : IEqualityComparer<SyntaxNode>
+    {
+        public static readonly ByReference Instance = new();
+        public bool Equals(SyntaxNode? x, SyntaxNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(SyntaxNode obj) => RuntimeHelpers.GetHashCode(obj);
+    }
 }
 
 /// <summary>The part of a declaration that a text edit changes: a function's body, one of the declaration's own
@@ -163,147 +175,580 @@ internal abstract record MutationEditedPart
     {
     }
 
-    /// <summary><paramref name="original"/> with this part taken from <paramref name="edited"/>, the declaration
-    /// where it starts in a parse of the text of <paramref name="edit"/>.</summary>
-    public abstract AstNode Graft(AstNode original, AstNode edited, MutationTextEdit edit);
-
     /// <summary>Binds this part of <paramref name="declaration"/> to untyped HIR for structural comparison against the
     /// operator's intended <see cref="BoundNode"/>, or null when the declaration does not carry this part.</summary>
-    public abstract BoundNode? Bind(AstNode declaration);
+    public abstract BoundNode? Bind(DeclarationSyntax declaration);
 
     public sealed record Body : MutationEditedPart
     {
-        public override AstNode Graft(AstNode original, AstNode edited, MutationTextEdit edit) =>
-            ((FunctionDecl)original) with { Body = ((FunctionDecl)edited).Body, End = edited.End };
-
-        public override BoundNode? Bind(AstNode declaration) =>
-            declaration is FunctionDecl { Body: { } body } ? new UnboundHir(null).Block(body) : null;
+        public override BoundNode? Bind(DeclarationSyntax declaration) =>
+            declaration is FunctionDeclarationSyntax { Body: { } body } ? StructuralHir.Block(body) : null;
     }
 
     public sealed record Check(int Index) : MutationEditedPart
     {
-        public override AstNode Graft(AstNode original, AstNode edited, MutationTextEdit edit) => original switch
+        public override BoundNode? Bind(DeclarationSyntax declaration)
         {
-            FunctionDecl function => function with { Checks = With(function.Checks, ((FunctionDecl)edited).Checks), End = edited.End },
-            TypeAliasDecl alias => alias with { Checks = With(alias.Checks, ((TypeAliasDecl)edited).Checks), End = edited.End },
-            ShapeDecl shape => shape with { Checks = With(shape.Checks, ((ShapeDecl)edited).Checks), End = edited.End },
-            EntityDecl entity => entity with { Checks = With(entity.Checks, ((EntityDecl)edited).Checks), End = edited.End },
-            _ => throw new InvalidOperationException($"A {original.GetType().Name} has no check clauses."),
-        };
-
-        public override BoundNode? Bind(AstNode declaration)
-        {
-            var checks = declaration switch
+            IReadOnlyList<CheckClauseSyntax>? checks = declaration switch
             {
-                FunctionDecl function => function.Checks,
-                TypeAliasDecl alias => alias.Checks,
-                ShapeDecl shape => shape.Checks,
-                EntityDecl entity => entity.Checks,
+                FunctionDeclarationSyntax function => function.Checks,
+                TypeAliasDeclarationSyntax alias => alias.Checks,
+                ShapeDeclarationSyntax shape => shape.Checks,
+                EntityDeclarationSyntax entity => entity.Checks,
                 _ => null,
             };
             return checks is not null && Index >= 0 && Index < checks.Count
-                ? new UnboundHir(null).Check(checks[Index])
+                ? StructuralHir.Check(checks[Index])
                 : null;
-        }
-
-        private List<CheckClause> With(IReadOnlyList<CheckClause> original, IReadOnlyList<CheckClause> edited)
-        {
-            if (edited.Count != original.Count)
-                throw new InvalidOperationException("The mutation edit changed the number of check clauses.");
-            var checks = original.ToList();
-            checks[Index] = edited[Index];
-            return checks;
         }
     }
 
-    /// <summary>The <c>transitions</c> block of a shape, entity or union. Its <c>verify</c> and <c>forall</c> blocks
-    /// stay the original ones so downstream references remain intact; a clause a decorating block adds is edited once,
-    /// where it is written, and the analysis of the variant folds the edited clause into each arrow
-    /// (<see cref="TransitionDecoration"/>).</summary>
+    /// <summary>The <c>transitions</c> block of a shape, entity or union.</summary>
     public sealed record Transitions : MutationEditedPart
     {
-        public override AstNode Graft(AstNode original, AstNode edited, MutationTextEdit edit) => original switch
-        {
-            ShapeDecl shape => shape with { Transitions = KeepBlocks(shape.Transitions!, ((ShapeDecl)edited).Transitions!), End = edited.End },
-            EntityDecl entity => entity with { Transitions = KeepBlocks(entity.Transitions!, ((EntityDecl)edited).Transitions!), End = edited.End },
-            UnionDecl union => union with { Transitions = KeepBlocks(union.Transitions!, ((UnionDecl)edited).Transitions!), End = edited.End },
-            _ => throw new InvalidOperationException($"A {original.GetType().Name} has no transitions block."),
-        };
-
-        public override BoundNode? Bind(AstNode declaration)
+        public override BoundNode? Bind(DeclarationSyntax declaration)
         {
             var block = declaration switch
             {
-                ShapeDecl shape => shape.Transitions,
-                EntityDecl entity => entity.Transitions,
-                UnionDecl union => union.Transitions,
+                ShapeDeclarationSyntax shape => shape.Transitions,
+                EntityDeclarationSyntax entity => entity.Transitions,
+                UnionDeclarationSyntax union => union.Transitions,
                 _ => null,
             };
-            if (block is null)
-                return null;
-            var unbound = new UnboundHir(null);
-            ImmutableArray<BoundFieldInit>? initRecord = block.InitRecord is null
-                ? null
-                : [.. block.InitRecord.Select(a => (BoundFieldInit)unbound.Expression(a))];
-            return new BoundTransitions(
-                block,
-                block.TargetField,
-                [.. block.Capabilities],
-                block.InitState,
-                initRecord,
-                [.. block.Entries.Select(e => BindEntry(unbound, e))],
-                ImmutableArray<BoundNeverTransition>.Empty,
-                [.. block.Handles.Select(g => new BoundHandlesGroup(
-                    g, unbound.TypeRef(g.Union), [.. g.Facts.Select(f => BindEntry(unbound, f))], null))],
-                ImmutableArray<BoundVerify>.Empty,
-                ImmutableArray<BoundForall>.Empty,
-                block.WholeRecord,
-                block.Decorated,
-                block.Decorating);
+            return block is null ? null : StructuralHir.Transitions(block);
         }
-
-        private static BoundTransitionEntry BindEntry(UnboundHir unbound, TransitionEntry entry) =>
-            new(
-                entry,
-                entry.Name,
-                ImmutableArray<BoundParameter>.Empty,
-                [.. entry.Arrows.Select(a => BindArrow(unbound, a))],
-                entry.Clauses is null ? null : BindArrow(unbound, entry.Clauses),
-                null,
-                null,
-                entry.OtherwiseRejects is null ? null : unbound.Expression(entry.OtherwiseRejects),
-                null,
-                entry.Binding);
-
-        private static BoundTransitionArrow BindArrow(UnboundHir unbound, TransitionArrow arrow) =>
-            new(
-                arrow,
-                [.. arrow.SourceVariants],
-                arrow.SourcePatterns is null ? ImmutableArray<BoundPattern>.Empty : [.. arrow.SourcePatterns.Select(unbound.Pattern)],
-                arrow.TargetVariant is null ? null : unbound.Expression(arrow.TargetVariant),
-                arrow.Guard is null ? null : unbound.Expression(arrow.Guard),
-                [.. arrow.Checks.Select(unbound.Check)],
-                [.. arrow.WithUpdates.Select(a => (BoundFieldInit)unbound.Expression(a))],
-                [.. arrow.Fulfills],
-                arrow.StatedRationale,
-                arrow.FromInit,
-                arrow.FromAny)
-            {
-                Inherited = arrow.Inherited,
-                ClauseCopy = arrow.ClauseCopy,
-            };
-
-        private static TransitionsBlock KeepBlocks(TransitionsBlock original, TransitionsBlock edited) =>
-            edited with { VerifyBlocks = original.VerifyBlocks, ForallBlocks = original.ForallBlocks };
     }
 }
 
-/// <summary>The text of the module the generator mutates, and the edits of it that the operators write. A site is
-/// found through the map between the Ast and the tree (<see cref="AstSyntaxMap"/>): a node that the parser made up
-/// has no text of its own, so an edit of it is null.</summary>
+/// <summary>Lifts a single CST declaration part into untyped HIR for structural verification of mutation edits without
+/// running semantic analysis over the module.</summary>
+internal static class StructuralHir
+{
+    internal static BoundBlock Block(BlockSyntax block) => new(
+        block.Node, null,
+        [.. block.Statements.Select(Statement)],
+        block.TrailingExpr is null ? null : Expression(block.TrailingExpr));
+
+    internal static BoundCheck Check(CheckClauseSyntax check) => new(
+        check.Node,
+        check.Label,
+        check.Condition is null ? MissingExpr(check.Location) : Expression(check.Condition),
+        check.RejectsExpr is null ? MissingExpr(check.Location) : Expression(check.RejectsExpr),
+        check.Because);
+
+    internal static BoundTransitions Transitions(TransitionsBlockSyntax block)
+    {
+        ImmutableArray<BoundFieldInit>? initRecord = block.InitRecord is null
+            ? null
+            : [.. block.InitRecord.Select(FieldInit)];
+        return new BoundTransitions(
+            block.Node,
+            block.TargetField,
+            [.. block.Capabilities],
+            block.InitState,
+            initRecord,
+            [.. block.Entries.Select(TransitionEntry)],
+            ImmutableArray<BoundNeverTransition>.Empty,
+            [.. block.Handles.Select(g => new BoundHandlesGroup(
+                g.Node,
+                g.Union is { } u ? TypeRef(u) : MissingTypeRef(g.Location),
+                [.. g.Facts.Select(FactEntry)],
+                null))],
+            ImmutableArray<BoundVerify>.Empty,
+            ImmutableArray<BoundForall>.Empty,
+            block.WholeRecord,
+            Decorated: false,
+            Decorating: false);
+    }
+
+    private static BoundTransitionEntry TransitionEntry(TransitionSyntax entry) => new(
+        entry.Node,
+        entry.Name ?? "",
+        ImmutableArray<BoundParameter>.Empty,
+        [.. entry.Arrows.Select(TransitionArrow)],
+        entry.Clauses is null ? null : TransitionArrow(entry.Clauses),
+        null,
+        null,
+        entry.OtherwiseRejects is null ? null : Expression(entry.OtherwiseRejects),
+        null,
+        null);
+
+    private static BoundTransitionEntry FactEntry(FactSyntax fact) => new(
+        fact.Node,
+        fact.Name ?? "",
+        ImmutableArray<BoundParameter>.Empty,
+        [.. fact.Arrows.Select(TransitionArrow)],
+        null,
+        null,
+        null,
+        null,
+        null,
+        fact.Binding);
+
+    private static BoundTransitionArrow TransitionArrow(TransitionArrowSyntax arrow)
+    {
+        var hasSourcePatterns = arrow.Sources.Any(p =>
+            p is not (NameExpressionSyntax or NamePatternSyntax or CasePatternSyntax { Parts.Count: 1 }));
+        ImmutableArray<BoundPattern> sourcePatterns = hasSourcePatterns
+            ? [.. arrow.Sources.Select(p => Pattern(p, topLevel: true))]
+            : ImmutableArray<BoundPattern>.Empty;
+        return new BoundTransitionArrow(
+            arrow.Node,
+            [.. arrow.SourceVariants],
+            sourcePatterns,
+            arrow.TargetVariant is null ? null : Expression(arrow.TargetVariant),
+            arrow.Guard is null ? null : Expression(arrow.Guard),
+            [.. arrow.Checks.Select(Check)],
+            [.. arrow.WithUpdates.Select(FieldInit)],
+            [.. arrow.Fulfills],
+            arrow.StatedRationale,
+            arrow.FromInit,
+            arrow.FromAny);
+    }
+
+    private static BoundTypeRef TypeRef(TypeReferenceSyntax type) => new(type.Node, null);
+
+    private static BoundFieldInit FieldInit(FieldAssignmentSyntax field) => new(
+        field.Node,
+        null,
+        [.. field.Path],
+        field.Key is null ? null : Expression(field.Key),
+        field.Value is null ? MissingExpr(field.Location) : Expression(field.Value));
+
+    private static BoundExpr Expression(SyntaxView node)
+    {
+        node = UnwrapParens(node);
+        var syntax = node.Node;
+        switch (node)
+        {
+            case LiteralExpressionSyntax literal:
+                return new BoundLiteral(syntax, null, literal.LiteralKind, literal.RawValue ?? "");
+            case LiteralPatternSyntax literalPat:
+                return new BoundLiteral(syntax, null, literalPat.LiteralKind, literalPat.RawValue ?? "");
+            case ItExpressionSyntax:
+                return new BoundIt(syntax, null, null);
+            case NameExpressionSyntax id:
+                return new BoundUnresolvedReference(syntax, null, id.Name ?? "");
+            case NamePatternSyntax idPat:
+                return new BoundUnresolvedReference(syntax, null, idPat.Name ?? "");
+            case WildcardPatternSyntax:
+                return new BoundUnresolvedReference(syntax, null, "_");
+            case CasePatternSyntax { Parts.Count: 1 } singleCase:
+                return new BoundUnresolvedReference(syntax, null, singleCase.Parts[0]);
+            case CasePatternSyntax { Parts.Count: > 1 } multiCase:
+                return new BoundPath(syntax, null, [.. multiCase.Parts], null, null);
+            case QualifiedNameExpressionSyntax { Parts: ["self", var field] }:
+                return new BoundFieldReference(syntax, null, field, new BoundFieldSymbol(field), WrittenWithSelf: true);
+            case QualifiedNameExpressionSyntax path:
+                return new BoundPath(syntax, null, [.. path.Parts], null, null);
+            case MemberAccessExpressionSyntax { Object: NameExpressionSyntax { Name: "self" } self } member:
+                return new BoundFieldReference(syntax, null, member.MemberName ?? "", new BoundFieldSymbol(member.MemberName ?? ""), WrittenWithSelf: true)
+                {
+                    SelfObject = Expression(self),
+                };
+            case MemberAccessExpressionSyntax member:
+                return new BoundMemberAccess(
+                    syntax, null,
+                    member.Object is null ? MissingExpr(member.Location) : Expression(member.Object),
+                    member.MemberName ?? "", null);
+            case MemberAccessPatternSyntax memberPat:
+                return new BoundMemberAccess(
+                    syntax, null,
+                    memberPat.Object is null ? MissingExpr(memberPat.Location) : Expression(memberPat.Object),
+                    memberPat.MemberName ?? "", null);
+            case BinaryExpressionSyntax binary:
+                return new BoundBinary(
+                    syntax, null,
+                    binary.Left is null ? MissingExpr(binary.Location) : Expression(binary.Left),
+                    binary.Operator ?? "",
+                    binary.Right is null ? MissingExpr(binary.Location) : Expression(binary.Right));
+            case BinaryPatternSyntax binaryPat:
+                return new BoundBinary(
+                    syntax, null,
+                    binaryPat.Left is null ? MissingExpr(binaryPat.Location) : Expression(binaryPat.Left),
+                    binaryPat.Operator ?? "",
+                    binaryPat.Right is null ? MissingExpr(binaryPat.Location) : Expression(binaryPat.Right));
+            case UnaryExpressionSyntax unary:
+                return new BoundUnary(
+                    syntax, null, unary.Operator ?? "",
+                    unary.Operand is null ? MissingExpr(unary.Location) : Expression(unary.Operand));
+            case UnaryPatternSyntax { FoldedSignedLiteral: { } folded }:
+                return new BoundLiteral(syntax, null, folded.Kind, folded.RawValue);
+            case UnaryPatternSyntax unaryPat:
+                return new BoundUnary(
+                    syntax, null, unaryPat.Operator ?? "",
+                    unaryPat.Operand is null ? MissingExpr(unaryPat.Location) : Expression(unaryPat.Operand));
+            case CallExpressionSyntax call:
+                return new BoundCall(
+                    syntax, null,
+                    call.Target is null ? MissingExpr(call.Location) : Expression(call.Target),
+                    [.. call.Arguments.Select(Expression)], null, null, null);
+            case IndexExpressionSyntax index:
+                return new BoundIndex(
+                    syntax, null,
+                    index.Collection is null ? MissingExpr(index.Location) : Expression(index.Collection),
+                    index.Index is null ? MissingExpr(index.Location) : Expression(index.Index));
+            case FieldAssignmentSyntax field:
+                return FieldInit(field);
+            case IndexedFieldAssignmentSyntax indexed:
+                return new BoundIndexedFieldUpdate(
+                    syntax, null,
+                    [.. indexed.Segments.Select(segment => new BoundPathSegment(
+                        segment.Node, segment.FieldName ?? "", segment.Index is null ? null : Expression(segment.Index)))],
+                    indexed.Value is null ? MissingExpr(indexed.Location) : Expression(indexed.Value));
+            case WithExpressionSyntax with:
+                return new BoundWith(
+                    syntax, null,
+                    with.Base is null ? MissingExpr(with.Location) : Expression(with.Base),
+                    [.. with.Assignments.Select(Expression)]);
+            case MatchExpressionSyntax match:
+                return new BoundMatch(
+                    syntax, null,
+                    match.Subject is null ? MissingExpr(match.Location) : Expression(match.Subject),
+                    [.. match.Arms.Select(arm => new BoundMatchArm(
+                        arm.Node,
+                        arm.Pattern is null ? MissingPattern(arm.Location) : Pattern(arm.Pattern, topLevel: true),
+                        arm.Guard is null ? null : Expression(arm.Guard),
+                        arm.Body is null ? MissingExpr(arm.Location) : Expression(arm.Body)))],
+                    MatchArmSubsumption.DecisionOf(match, null));
+            case TableExpressionSyntax table:
+                return new BoundTable(
+                    syntax, null,
+                    [.. table.InputVars.Select(Expression)],
+                    [.. table.Rows.Select(row => new BoundTableRow(
+                        row.Node,
+                        [.. row.Patterns.Select(p => Pattern(p, topLevel: true))],
+                        row.Result is null ? MissingExpr(row.Location) : Expression(row.Result)))]);
+            case ConstructExpressionSyntax { Type.Name: "Map" } map when map.Assignments.All(a => a.IsMapEntry):
+                return new BoundMap(syntax, null, TypeRef(map.Type!), [.. map.Assignments.Select(FieldInit)]);
+            case ConstructExpressionSyntax construct:
+                return new BoundRecord(
+                    syntax, null,
+                    construct.Type is { } t ? TypeRef(t) : MissingTypeRef(construct.Location),
+                    [.. construct.Assignments.Select(FieldInit)],
+                    construct.Bare);
+            case SomeExpressionSyntax some:
+                return new BoundSome(syntax, null, some.Value is null ? MissingExpr(some.Location) : Expression(some.Value));
+            case NoneExpressionSyntax:
+                return new BoundNone(syntax, null);
+            case IfExpressionSyntax conditional:
+                return new BoundConditional(
+                    syntax, null,
+                    conditional.Condition is null ? MissingExpr(conditional.Location) : Expression(conditional.Condition),
+                    conditional.ThenBranch is null ? MissingExpr(conditional.Location) : Expression(conditional.ThenBranch),
+                    conditional.ElseBranch is null ? MissingExpr(conditional.Location) : Expression(conditional.ElseBranch));
+            case ListExpressionSyntax list:
+                return new BoundList(syntax, null, [.. list.Elements.Select(Expression)]);
+            case ListPatternSyntax listPat:
+                return new BoundList(syntax, null, [.. listPat.Elements.Select(Expression)]);
+            case LambdaExpressionSyntax lambda:
+                return new BoundLambda(
+                    syntax, null, lambda.Parameter ?? "", null,
+                    lambda.Body is null ? MissingExpr(lambda.Location) : Expression(lambda.Body));
+            case RoundedExpressionSyntax rounded:
+                return new BoundRounded(
+                    syntax, null,
+                    rounded.Operand is null ? MissingExpr(rounded.Location) : Expression(rounded.Operand),
+                    rounded.RoundingMode ?? "", rounded.DecimalPlaces,
+                    rounded.Increment is null ? null : Expression(rounded.Increment));
+            case BlockSyntax block:
+                return Block(block);
+            case ExpressionStatementSyntax exprStmt:
+                return new BoundBlock(
+                    syntax, null, [],
+                    exprStmt.Expression is null ? MissingExpr(exprStmt.Location) : Expression(exprStmt.Expression));
+            case LetStatementSyntax or ReturnStatementSyntax or RejectStatementSyntax or EmitStatementSyntax or IfStatementSyntax:
+                return new BoundBlock(syntax, null, [Statement(node)], null);
+            default:
+                return new BoundErrorExpr(syntax, null, [.. SyntaxWalk.Children(node).Select(Expression)]);
+        }
+    }
+
+    private static BoundStmt Statement(SyntaxView statement) => statement switch
+    {
+        LetStatementSyntax let => new BoundLet(
+            let.Node, let.Name ?? "", let.TypeAnnotation is null ? null : TypeRef(let.TypeAnnotation),
+            let.Value is null ? MissingExpr(let.Location) : Expression(let.Value), null),
+        ReturnStatementSyntax @return => new BoundReturn(
+            @return.Node, @return.Value is null ? MissingExpr(@return.Location) : Expression(@return.Value)),
+        RejectStatementSyntax reject => new BoundReject(
+            reject.Node, reject.Error is null ? MissingExpr(reject.Location) : Expression(reject.Error)),
+        EmitStatementSyntax emit => new BoundEmit(
+            emit.Node, emit.Event is null ? MissingExpr(emit.Location) : Expression(emit.Event)),
+        IfStatementSyntax @if => new BoundIf(
+            @if.Node,
+            @if.Condition is null ? MissingExpr(@if.Location) : Expression(@if.Condition),
+            @if.ThenBlock is null ? EmptyBlock(@if.Location) : Block(@if.ThenBlock),
+            @if.ElseBlock is { } elseBlock
+                ? Block(elseBlock)
+                : @if.ElseIf is { } elseIf
+                    ? new BoundBlock(Synthesis.NoSyntax, null, [Statement(elseIf)], null)
+                    {
+                        Synthesized = true,
+                        SynthesizedAt = elseIf.Location,
+                        SynthesizedEnd = elseIf.End,
+                    }
+                    : null),
+        ExpressionStatementSyntax expression => new BoundExpressionStatement(
+            expression.Node, expression.Expression is null ? MissingExpr(expression.Location) : Expression(expression.Expression)),
+        _ => new BoundExpressionStatement(statement.Node, Expression(statement)),
+    };
+
+    private static BoundPattern Pattern(SyntaxView pattern, bool topLevel = false)
+    {
+        pattern = UnwrapParens(pattern);
+        var syntax = pattern.Node;
+        switch (pattern)
+        {
+            case WildcardPatternSyntax or NameExpressionSyntax { Name: "_" }:
+                return new BoundWildcardPattern(syntax, null, null);
+            case NamePatternSyntax { Name: { } topName } id when topLevel && topName != "_" && HirReader.IsValueName(topName):
+                return new BoundAsPattern(
+                    syntax, null, null,
+                    new BoundWildcardPattern(Synthesis.NoSyntax, null, null) { Synthesized = true, SynthesizedAt = id.Location },
+                    new BoundBinderPattern(Synthesis.NoSyntax, null, null, topName, null) { Synthesized = true, SynthesizedAt = id.Location, SynthesizedEnd = id.End });
+            case NameExpressionSyntax { Name: { } topExprName } exprId when topLevel && topExprName != "_" && HirReader.IsValueName(topExprName):
+                return new BoundAsPattern(
+                    syntax, null, null,
+                    new BoundWildcardPattern(Synthesis.NoSyntax, null, null) { Synthesized = true, SynthesizedAt = exprId.Location },
+                    new BoundBinderPattern(Synthesis.NoSyntax, null, null, topExprName, null) { Synthesized = true, SynthesizedAt = exprId.Location, SynthesizedEnd = exprId.End });
+            case NamePatternSyntax { Name: { } name } when HirReader.IsValueName(name):
+                return new BoundBinderPattern(syntax, null, null, name, null);
+            case NameExpressionSyntax { Name: { } exprName } when HirReader.IsValueName(exprName):
+                return new BoundBinderPattern(syntax, null, null, exprName, null);
+            case NamePatternSyntax { Name: { } caseName }:
+                return new BoundVariantPattern(syntax, null, null, caseName, null, null, []);
+            case NameExpressionSyntax { Name: { } exprCaseName }:
+                return new BoundVariantPattern(syntax, null, null, exprCaseName, null, null, []);
+            case CasePatternSyntax { Parts.Count: > 0 } casePat:
+                return new BoundVariantPattern(syntax, null, null, casePat.Parts[casePat.Parts.Count - 1], null, null, []);
+            case QualifiedNameExpressionSyntax { Parts.Count: > 0 } path:
+                return new BoundVariantPattern(syntax, null, null, path.Parts[path.Parts.Count - 1], null, null, []);
+            case CasePayloadPatternSyntax payload:
+                return new BoundVariantPattern(
+                    syntax, null, null,
+                    MatchArmSubsumption.VariantName(payload) ?? HirBinder.CaseName(payload.Target),
+                    null,
+                    payload.Target is null ? null : Expression(payload.Target),
+                    [.. payload.Arguments.Select(a => Pattern(a))]);
+            case CallExpressionSyntax call:
+                return new BoundVariantPattern(
+                    syntax, null, null,
+                    MatchArmSubsumption.VariantName(call) ?? HirBinder.CaseName(call.Target),
+                    null,
+                    call.Target is null ? null : Expression(call.Target),
+                    [.. call.Arguments.Select(a => Pattern(a))]);
+            case RecordPatternSyntax record:
+                return RecordPattern(
+                    syntax, record.Bare || record.Type is null ? null : TypeRef(record.Type), record.Fields);
+            case ConstructExpressionSyntax construct:
+                return RecordPattern(
+                    syntax, construct.Bare || construct.Type is null ? null : TypeRef(construct.Type), construct.Assignments);
+            case SomePatternSyntax some:
+                return new BoundSomePattern(
+                    syntax, null, null,
+                    some.Value is { } someVal ? Pattern(someVal) : MissingPattern(some.Location));
+            case SomeExpressionSyntax someExpr:
+                return new BoundSomePattern(
+                    syntax, null, null,
+                    someExpr.Value is { } someExprVal ? Pattern(someExprVal) : MissingPattern(someExpr.Location));
+            case NonePatternSyntax or NoneExpressionSyntax:
+                return new BoundNonePattern(syntax, null, null);
+            case LiteralPatternSyntax or LiteralExpressionSyntax
+                or UnaryPatternSyntax { FoldedSignedLiteral: not null }
+                or UnaryPatternSyntax { Operand: LiteralPatternSyntax }
+                or UnaryExpressionSyntax { Operand: LiteralExpressionSyntax }:
+                return new BoundLiteralPattern(syntax, null, null, Expression(pattern));
+            case ComparisonPatternSyntax comparison:
+                return new BoundComparisonPattern(
+                    syntax, null, null,
+                    new BoundUnresolvedReference(Synthesis.NoSyntax, null, "_") { Synthesized = true, SynthesizedAt = comparison.Location },
+                    comparison.Operator ?? "",
+                    comparison.Right is null ? MissingExpr(comparison.Location) : Expression(comparison.Right));
+            case BinaryPatternSyntax { Operator: ">" or ">=" or "<" or "<=" } cmp:
+                return new BoundComparisonPattern(
+                    syntax, null, null,
+                    cmp.Left is null ? MissingExpr(cmp.Location) : Expression(cmp.Left),
+                    cmp.Operator!,
+                    cmp.Right is null ? MissingExpr(cmp.Location) : Expression(cmp.Right));
+            case BinaryExpressionSyntax { Operator: ">" or ">=" or "<" or "<=" } cmp:
+                return new BoundComparisonPattern(
+                    syntax, null, null,
+                    cmp.Left is null ? MissingExpr(cmp.Location) : Expression(cmp.Left),
+                    cmp.Operator!,
+                    cmp.Right is null ? MissingExpr(cmp.Location) : Expression(cmp.Right));
+            case BoundCasePatternSyntax binding:
+                return BoundCasePattern(binding);
+            case TypeCasePatternSyntax typeCase:
+                return new BoundTypeCasePattern(
+                    syntax, null, null,
+                    typeCase.Type is { } writtenType ? TypeRef(writtenType) : MissingTypeRef(typeCase.Location));
+            default:
+                return new BoundValuePattern(syntax, null, null, Expression(pattern));
+        }
+    }
+
+    private static BoundAsPattern BoundCasePattern(BoundCasePatternSyntax binding)
+    {
+        var binder = new BoundBinderPattern(Synthesis.NoSyntax, null, null, binding.Name ?? "", null)
+        {
+            Synthesized = true,
+            SynthesizedAt = binding.NameLocation ?? binding.Location,
+            SynthesizedEnd = binding.NameSpan?.End,
+        };
+        if (binding.Arguments is { } boundArgs)
+        {
+            var inner = new BoundVariantPattern(
+                Synthesis.NoSyntax, null, null,
+                MatchArmSubsumption.VariantName(binding) ?? HirBinder.CaseName(binding.Case),
+                null,
+                binding.Case is null ? null : Expression(binding.Case),
+                [.. boundArgs.Select(a => Pattern(a))])
+            {
+                Synthesized = true,
+                SynthesizedAt = binding.Location,
+                SynthesizedEnd = binding.End,
+            };
+            return new BoundAsPattern(binding.Node, null, null, inner, binder);
+        }
+        if (binding.Fields is { } boundFields)
+        {
+            var inner = RecordPattern(Synthesis.NoSyntax, RecordHeadFromCase(binding.Case), boundFields) with
+            {
+                Synthesized = true,
+                SynthesizedAt = binding.Location,
+                SynthesizedEnd = binding.End,
+            };
+            return new BoundAsPattern(binding.Node, null, null, inner, binder);
+        }
+        var casePattern = binding.Case is null ? MissingPattern(binding.Location) : Pattern(binding.Case);
+        return new BoundAsPattern(binding.Node, null, null, casePattern, binder);
+    }
+
+    private static BoundTypeRef? RecordHeadFromCase(SyntaxView? caseView)
+    {
+        if (caseView is null)
+            return null;
+        if (caseView is TypeCasePatternSyntax { Type: { } type })
+            return TypeRef(type);
+        var spelled = caseView switch
+        {
+            CasePatternSyntax c => c.Spelling(),
+            NamePatternSyntax n => n.Name ?? "",
+            NameExpressionSyntax n => n.Name ?? "",
+            QualifiedNameExpressionSyntax q => q.Spelling(),
+            _ => "",
+        };
+        var boundType = spelled.Length > 0
+            ? BoundType.Named(TypeName.Simple(spelled), new BoundTypeIdentity.BuiltIn(spelled), [], caseView.Location)
+            : null;
+        return new BoundTypeRef(Synthesis.NoSyntax, boundType)
+        {
+            Synthesized = true,
+            SynthesizedAt = caseView.Location,
+            SynthesizedEnd = caseView.End,
+        };
+    }
+
+    private static BoundRecordPattern RecordPattern(
+        SyntaxNode syntax, BoundTypeRef? head, IReadOnlyList<FieldAssignmentSyntax> fields)
+    {
+        var hasDotted = false;
+        for (var i = 0; i < fields.Count; i++)
+        {
+            if (fields[i].Path.Count > 1)
+            {
+                hasDotted = true;
+                break;
+            }
+        }
+        if (!hasDotted)
+        {
+            return new BoundRecordPattern(
+                syntax, null, null, head,
+                [.. fields.Select(f => new BoundRecordPatternField(
+                    f.Node, [.. f.Path],
+                    f.Value is null ? MissingPattern(f.Location) : Pattern(f.Value)))]);
+        }
+
+        var items = fields.Select(f => (Field: f, Path: f.Path, Value: f.Value)).ToList();
+        return new BoundRecordPattern(syntax, null, null, head, BuildRecordPatternFields(items));
+    }
+
+    private static ImmutableArray<BoundRecordPatternField> BuildRecordPatternFields(
+        List<(FieldAssignmentSyntax Field, IReadOnlyList<string> Path, SyntaxView? Value)> items)
+    {
+        var result = ImmutableArray.CreateBuilder<BoundRecordPatternField>();
+        var seenHeads = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in items)
+        {
+            if (item.Path.Count < 2)
+            {
+                var valuePattern = item.Value is null ? MissingPattern(item.Field.Location) : Pattern(item.Value);
+                var boundField = item.Path.Count == item.Field.Path.Count
+                    ? new BoundRecordPatternField(item.Field.Node, [.. item.Path], valuePattern)
+                    : new BoundRecordPatternField(Synthesis.NoSyntax, [.. item.Path], valuePattern)
+                    {
+                        Synthesized = true,
+                        SynthesizedAt = item.Field.Location,
+                    };
+                result.Add(boundField);
+                continue;
+            }
+            var head = item.Path[0];
+            if (!seenHeads.Add(head))
+                continue;
+            var tails = new List<(FieldAssignmentSyntax Field, IReadOnlyList<string> Path, SyntaxView? Value)>();
+            foreach (var other in items)
+            {
+                if (other.Path.Count > 1 && string.Equals(other.Path[0], head, StringComparison.Ordinal))
+                    tails.Add((other.Field, other.Path.Skip(1).ToArray(), other.Value));
+            }
+            var nested = new BoundRecordPattern(Synthesis.NoSyntax, null, null, null, BuildRecordPatternFields(tails))
+            {
+                Synthesized = true,
+                SynthesizedAt = item.Field.Location,
+            };
+            result.Add(new BoundRecordPatternField(Synthesis.NoSyntax, [head], nested)
+            {
+                Synthesized = true,
+                SynthesizedAt = item.Field.Location,
+            });
+        }
+        return result.ToImmutable();
+    }
+
+    private static SyntaxView UnwrapParens(SyntaxView node)
+    {
+        while (true)
+        {
+            if (node is ParenthesizedExpressionSyntax { Expression: { } innerExpr })
+                node = innerExpr;
+            else if (node is ParenthesizedPatternSyntax { Pattern: { } innerPat })
+                node = innerPat;
+            else
+                return node;
+        }
+    }
+
+    private static BoundTypeRef MissingTypeRef(SourceLocation location) =>
+        new(Synthesis.NoSyntax, null) { Synthesized = true, SynthesizedAt = location };
+
+    private static BoundErrorExpr MissingExpr(SourceLocation location) =>
+        new(Synthesis.NoSyntax, null, []) { Synthesized = true, SynthesizedAt = location };
+
+    private static BoundBlock EmptyBlock(SourceLocation location) =>
+        new(Synthesis.NoSyntax, null, [], null) { Synthesized = true, SynthesizedAt = location };
+
+    private static BoundWildcardPattern MissingPattern(SourceLocation location) =>
+        new(Synthesis.NoSyntax, null, null) { Synthesized = true, SynthesizedAt = location };
+}
+
+/// <summary>The text of the module the generator mutates, and the edits of it that the operators write. A site's
+/// <see cref="BoundNode.Syntax"/> is its lossless CST node directly; a synthesized node has no text of its own, so an
+/// edit of it is null.</summary>
 internal sealed class MutationSource
 {
-    private readonly Lazy<AstSyntaxMap> _map;
     private readonly Lazy<IReadOnlyList<Token>> _tokens;
     private readonly Lazy<HashSet<SourceSpan>> _values;
 
@@ -311,23 +756,22 @@ internal sealed class MutationSource
     {
         Source = source;
         _values = new Lazy<HashSet<SourceSpan>>(() => Values(source.Tree));
-        _map = new Lazy<AstSyntaxMap>(() => AstSyntaxMap.Build(source.Module, source.Tree));
         _tokens = new Lazy<IReadOnlyList<Token>>(() => Lexer.Tokenize(source.Text).Tokens);
     }
 
     public SourceModule Source { get; }
 
-    /// <summary>True when a node of <paramref name="module"/> is a node of <see cref="Source"/>'s parse: the module
-    /// is that parse, or the analysis of it. A module parsed apart from the text shares no node with it, and no site
+    /// <summary>True when a node of <paramref name="module"/> is a node of <see cref="Source"/>'s tree: the module
+    /// is that parse, or the analysis of it. A module parsed apart from the text shares no tree with it, and no site
     /// of it would find its text.</summary>
     public bool Holds(BoundModule module)
     {
         if (module.Declarations.IsEmpty)
             return true;
         foreach (var node in module.AllNodes())
-            if (!node.Synthesized && (_map.Value.NodeOf(node.Syntax) is not null || _map.Value.IsDesugared(node.Syntax)))
-                return true;
-        return false;
+            if (!node.Synthesized)
+                return ReferenceEquals(node.Syntax.Tree, Source.Tree);
+        return ReferenceEquals(module.SyntaxTree, Source.Tree);
     }
 
     /// <summary><paramref name="changes"/> of <see cref="Source"/>, with a space where a change would join the text
@@ -478,19 +922,13 @@ internal sealed class MutationSource
     // A run of line ends lexes as one token, so a removed statement can merge two; a line end is not compared.
     private static bool Counts(Token token) => token.Kind is not (TokenKind.Eof or TokenKind.Newline);
 
-    /// <summary>The node <paramref name="node"/> was written as, or null when the parser made it up or it is not a
-    /// node of <see cref="Source"/>'s parse.</summary>
+    /// <summary>The node <paramref name="node"/> was written as, or null when it is synthesized or not a node of
+    /// <see cref="Source"/>'s tree.</summary>
     public SyntaxNode? Node(BoundNode node) =>
-        node.Synthesized ? null : Node(node.Syntax);
-
-    private SyntaxNode? Node(AstNode node) =>
-        _map.Value.IsDesugared(node) ? null : _map.Value.NodeOf(node);
+        !node.Synthesized && ReferenceEquals(node.Syntax.Tree, Source.Tree) ? node.Syntax : null;
 
     /// <summary>The node <paramref name="node"/> was written as, with the parentheses around it.</summary>
-    public SyntaxNode? Written(BoundNode node) =>
-        node.Synthesized ? null : Written(node.Syntax);
-
-    private SyntaxNode? Written(AstNode node)
+    public SyntaxNode? Written(BoundNode node)
     {
         var written = Node(node);
         while (written?.Parent is { Kind: SyntaxKind.ParenthesizedExpression or SyntaxKind.ParenthesizedPattern } parent
@@ -691,11 +1129,11 @@ internal sealed class MutationSource
             ? [SyntaxEdits.Replace(token, places.ToString(CultureInfo.InvariantCulture))]
             : null;
 
-    /// <summary>The edit that removes the statement <paramref name="statement"/> from <paramref name="block"/>. The
-    /// block of an <c>else if</c> is the inner <c>if</c> alone, so removing that leaves <c>else { }</c>.</summary>
-    public IReadOnlyList<TextChange>? Remove(BoundBlock block, BoundStmt statement) =>
+    /// <summary>The edit that removes the statement <paramref name="statement"/>. The body of an <c>else if</c> is
+    /// the inner <c>if</c> alone under an <c>else</c> clause, so removing that leaves <c>else { }</c>.</summary>
+    public IReadOnlyList<TextChange>? Remove(BoundStmt statement) =>
         Node(statement) is { } written
-            ? [new TextChange(written.Span, !block.Synthesized && _map.Value.IsDesugared(block.Syntax) ? "{ }" : "")]
+            ? [new TextChange(written.Span, written.Parent?.Kind == SyntaxKind.ElseClause ? "{ }" : "")]
             : null;
 
     /// <summary>The edit that removes the guard clause of <paramref name="arm"/> with the space before it.</summary>

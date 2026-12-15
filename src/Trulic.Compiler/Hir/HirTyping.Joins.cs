@@ -1,17 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Hir;
 
 internal sealed partial class HirTyping
 {
-    private static (AstNode Earlier, AstNode Other, ConversionLattice.SiblingPair Pair)? SiblingJoin(
-        List<(AstNode Leaf, BoundType Type)> results, ModuleAnalysis analysis)
+    private static (SyntaxView Earlier, SyntaxView Other, ConversionLattice.SiblingPair Pair)? SiblingJoin(
+        List<(SyntaxView Leaf, BoundType Type)> results, ModuleAnalysis analysis)
     {
         return ConversionLattice.SiblingsAmong(results.Select(result => result.Type).ToList(), analysis) is { } refusal
             ? (results[refusal.Earlier].Leaf, results[refusal.Other].Leaf, refusal.Pair)
@@ -25,11 +25,11 @@ internal sealed partial class HirTyping
             + "widen each source with a base-annotated `let` before joining them";
     }
 
-    private static BranchJoin Join(AstNode branch, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis)
+    private static BranchJoin Join(SyntaxView branch, Func<SyntaxView, BoundType?> typeOf, ModuleAnalysis analysis)
     {
         var leaves = ResultFlow.Leaves(branch).Select(Unwrap).ToList();
         var typed = new List<BoundType>();
-        var read = new List<(AstNode Leaf, BoundType Type)>();
+        var read = new List<(SyntaxView Leaf, BoundType Type)>();
         var (needsSlot, unknown) = (false, false);
         foreach (var leaf in leaves)
         {
@@ -39,7 +39,7 @@ internal sealed partial class HirTyping
                 read.Add((leaf, type));
                 continue;
             }
-            if (leaf is ListExpr or SomeExpr || IsNone(leaf))
+            if (leaf is ListExpressionSyntax or VerifyFactSequenceSyntax or SomeExpressionSyntax || IsNone(leaf))
             {
                 needsSlot = true;
                 if (BuilderType(leaf, typeOf, analysis, 0) is { } built)
@@ -86,16 +86,16 @@ internal sealed partial class HirTyping
     }
 
     private static BranchDisagreement? Disagreement(
-        AstNode branch, BranchJoin join, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis)
+        SyntaxView branch, BranchJoin join, Func<SyntaxView, BoundType?> typeOf, ModuleAnalysis analysis)
     {
         if (join.Agrees)
             return null;
-        var group = new List<(AstNode Node, BoundType Landed)>();
+        var group = new List<(SyntaxView Node, BoundType Landed)>();
         foreach (var result in ResultFlow.Results(branch))
         {
             var node = Unwrap(result.Node);
             var type = typeOf(node);
-            if (type is null && node is SomeExpr { Value: var payload } && typeOf(payload) is { } held)
+            if (type is null && node is SomeExpressionSyntax { Value: { } payload } && typeOf(payload) is { } held)
                 type = analysis.BuiltInType("Option", [held], held.Location);
             if (type is not null)
                 group.Add((result.Node, result.InBranch(type, analysis)));
@@ -121,7 +121,7 @@ internal sealed partial class HirTyping
                 return new BranchDisagreement(branch, group[i].Node, inside.Earlier, landed[i], element);
             }
         }
-        if (ResultFlow.Leaves(branch).Any(leaf => Unwrap(leaf) is ListExpr { Elements.Count: 0 }))
+        if (ResultFlow.Leaves(branch).Any(leaf => Unwrap(leaf) is ListExpressionSyntax { Elements.Count: 0 } or VerifyFactSequenceSyntax { Elements.Count: 0 }))
             return null;
         for (var i = 1; i < landed.Count; i++)
             for (var j = 0; j < i; j++)
@@ -148,8 +148,7 @@ internal sealed partial class HirTyping
         {
             var declared = analysis.ResolvedDeclarationOf(type)?.Declaration switch
             {
-                ShapeDecl shape => shape.TraitImpls,
-                EntityDecl entity => entity.TraitImpls,
+                RecordDeclarationSyntax record => record.TraitImpls,
                 _ => null,
             };
             if (declared is null)
@@ -169,10 +168,10 @@ internal sealed partial class HirTyping
         var unions = new List<BoundType>();
         var seen = new HashSet<BoundTypeIdentity>();
         foreach (var visible in analysis.VisibleModules)
-            foreach (var union in visible.Declarations.OfType<UnionDecl>())
+            foreach (var union in DeclarationsOf(visible).OfType<UnionDeclarationSyntax>())
             {
-                if (union.TypeCases.Count == 0 || union.TypeParams.Count > 0
-                    || analysis.BindType(TypeRef.Simple(union.Name)) is not { } bound
+                if (union.Name is not { } unionName || union.TypeCases.Count == 0 || union.TypeParams.Count > 0
+                    || analysis.BindType(WrittenType.Simple(unionName)) is not { } bound
                     || !seen.Add(bound.Identity))
                     continue;
                 if (types.All(type => ConversionLattice.TypeCaseFit(type, bound, analysis) is
@@ -182,30 +181,43 @@ internal sealed partial class HirTyping
         return unions;
     }
 
-    private static BoundType? BuilderType(AstNode result, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis, int depth)
+    private static BoundType? BuilderType(SyntaxView result, Func<SyntaxView, BoundType?> typeOf, ModuleAnalysis analysis, int depth)
     {
         var node = Unwrap(result);
         if (depth > 16 || ResultFlow.Branches(node))
             return null;
-        if (node is LiteralExpr { Kind: var kind } literal
+        if (node is LiteralExpressionSyntax { LiteralKind: var kind } literal
             && LiteralShapes.DefaultLiteralTypeName(kind) is { } name)
             return analysis.BuiltInType(name, literal.Location);
         if (typeOf(node) is { } type)
             return type;
-        if (node is SomeExpr some && BuilderType(some.Value, typeOf, analysis, depth + 1) is { } payload)
+        if (node is SomeExpressionSyntax { Value: { } someValue } && BuilderType(someValue, typeOf, analysis, depth + 1) is { } payload)
             return analysis.BuiltInType("Option", [payload], payload.Location);
-        if (node is ListExpr list
-            && list.Elements.Select(element => BuilderType(element, typeOf, analysis, depth + 1)).FirstOrDefault(element => element is not null) is { } item)
+        if ((node is ListExpressionSyntax list ? list.Elements : node is VerifyFactSequenceSyntax seq ? seq.Elements : null) is { } listElements
+            && listElements.Select(element => BuilderType(element, typeOf, analysis, depth + 1)).FirstOrDefault(element => element is not null) is { } item)
         {
             return analysis.BuiltInType("List", [item], item.Location);
         }
         return null;
     }
 
-    private static AstNode Unwrap(AstNode node) => node is ExprStatement { Expression: var inner } ? inner : node;
+    private static SyntaxView Unwrap(SyntaxView node)
+    {
+        while (true)
+        {
+            if (node is ExpressionStatementSyntax { Expression: { } inner })
+                node = inner;
+            else if (node is ParenthesizedExpressionSyntax { Expression: { } paren })
+                node = paren;
+            else if (node is ParenthesizedPatternSyntax { Pattern: { } parenPat })
+                node = parenPat;
+            else
+                return node;
+        }
+    }
 
-    internal static Dictionary<AstNode, BoundType?>? JoinTypes(
-        IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, BoundFacts typed, ModuleAnalysis analysis)
+    internal static Dictionary<SyntaxView, BoundType?>? JoinTypes(
+        IEnumerable<SyntaxView> results, Func<SyntaxView, BoundType?> typeOf, BoundFacts typed, ModuleAnalysis analysis)
     {
         if (JoinTypes(results, typeOf, typed, analysis, null, out var untyped) is not { } types) return null;
         foreach (var part in types.Keys.Where(part => types[part] is null && !untyped.Contains(part)).ToList())
@@ -213,15 +225,15 @@ internal sealed partial class HirTyping
         return types;
     }
 
-    private static Dictionary<AstNode, BoundType?>? JoinTypes(
-        IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, BoundFacts typed, ModuleAnalysis analysis,
-        IReadOnlyList<BoundType>? outer, out HashSet<AstNode> untyped)
+    private static Dictionary<SyntaxView, BoundType?>? JoinTypes(
+        IEnumerable<SyntaxView> results, Func<SyntaxView, BoundType?> typeOf, BoundFacts typed, ModuleAnalysis analysis,
+        IReadOnlyList<BoundType>? outer, out HashSet<SyntaxView> untyped)
     {
         var parts = results.Select(Unwrap).ToList();
-        var openParts = new HashSet<AstNode>(ByReference.Instance);
+        var openParts = new HashSet<SyntaxView>();
         untyped = openParts;
         if (!parts.Any(part => HoldsARefusal(part, typeOf, typed))) return null;
-        var types = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
+        var types = new Dictionary<SyntaxView, BoundType?>();
         foreach (var part in parts.Where(part => !HoldsARefusal(part, typeOf, typed)))
         {
             types[part] = typeOf(part);
@@ -233,7 +245,7 @@ internal sealed partial class HirTyping
                 [.. parts.Where(peer => types.ContainsKey(peer) && !openParts.Contains(peer)).Select(peer => types[peer]).OfType<BoundType>(), .. outer ?? []],
                 typeOf, typed, analysis);
         var refusedWithin = parts.Where(part => types[part] is null
-            && (part is ListExpr or SomeExpr || part is ConstructExpr map && Walker.OpenMap(map) || ResultFlow.Branches(part))
+            && (part is ListExpressionSyntax or VerifyFactSequenceSyntax or SomeExpressionSyntax || part is ConstructExpressionSyntax map && Walker.OpenMap(map) || ResultFlow.Branches(part))
             && HoldsARefusal(part, typeOf, typed)).ToList();
         var others = parts.Where(part => !openParts.Contains(part) && types[part] is not null).Select(part => types[part]!).ToList();
         var landing = others is [var first, ..] && others.All(other => ModuleAnalysis.SameType(other, first)) ? first : null;
@@ -247,24 +259,31 @@ internal sealed partial class HirTyping
         type.TypeArguments.Count == 0
             ? analysis.GenericUnionOf(type) is not null
               || analysis.ResolveBaseType(type)?.Base is { TypeArguments.Count: 0 } resolved
-                 && analysis.DeclarationOf(resolved) is { Arity: > 0, Declaration: Ast.ShapeDecl or Ast.EntityDecl }
+                 && analysis.DeclarationOf(resolved) is { Arity: > 0, Declaration: RecordDeclarationSyntax }
             : type.TypeArguments.Any(argument => OpenWithin(argument, analysis));
 
-    private static bool Empty(AstNode part) => part is ListExpr list ? list.Elements.All(element => Empty(Unwrap(element))) : IsNone(part);
+    private static bool Empty(SyntaxView part) => part switch
+    {
+        ListExpressionSyntax list => list.Elements.All(element => Empty(Unwrap(element))),
+        VerifyFactSequenceSyntax seq => seq.Elements.All(element => Empty(Unwrap(element))),
+        _ => IsNone(part),
+    };
 
-    private static bool HoldsARefusal(AstNode node, Func<AstNode, BoundType?> typeOf, BoundFacts typed) =>
+    private static bool HoldsARefusal(SyntaxView node, Func<SyntaxView, BoundType?> typeOf, BoundFacts typed) =>
         node switch
         {
-            ListExpr list => list.Elements.Any(element => HoldsARefusal(Unwrap(element), typeOf, typed)),
-            SomeExpr some => HoldsARefusal(Unwrap(some.Value), typeOf, typed),
-            ConstructExpr map when Walker.OpenMap(map) => map.Assignments.Any(entry =>
-                HoldsARefusal(Unwrap(entry.Key!), typeOf, typed) || HoldsARefusal(Unwrap(entry.Value), typeOf, typed)),
+            ListExpressionSyntax list => list.Elements.Any(element => HoldsARefusal(Unwrap(element), typeOf, typed)),
+            VerifyFactSequenceSyntax seq => seq.Elements.Any(element => HoldsARefusal(Unwrap(element), typeOf, typed)),
+            SomeExpressionSyntax { Value: { } someVal } => HoldsARefusal(Unwrap(someVal), typeOf, typed),
+            ConstructExpressionSyntax map when Walker.OpenMap(map) => map.Assignments.Any(entry =>
+                (entry.Key is { } key && HoldsARefusal(Unwrap(key), typeOf, typed))
+                || (entry.Value is { } val && HoldsARefusal(Unwrap(val), typeOf, typed))),
             _ when ResultFlow.Branches(node) => BranchResults(node).Any(result => HoldsARefusal(result, typeOf, typed)),
             _ => typeOf(node) is null && typed.RefusedInstance(node) is not null,
         };
 
     private static BoundType? JoinTypeOf(
-        AstNode node, IReadOnlyList<BoundType> peers, Func<AstNode, BoundType?> typeOf, BoundFacts typed, ModuleAnalysis analysis)
+        SyntaxView node, IReadOnlyList<BoundType> peers, Func<SyntaxView, BoundType?> typeOf, BoundFacts typed, ModuleAnalysis analysis)
     {
         if (typed.RefusedInstance(node) is var (agreeing, firstEvidence))
         {
@@ -276,41 +295,47 @@ internal sealed partial class HirTyping
         }
         if (ResultFlow.Branches(node))
             return Agreed(JoinTypes(BranchResults(node), typeOf, typed, analysis, peers, out _));
-        if (node is SomeExpr some)
-            return JoinTypeOf(Unwrap(some.Value), Inner(peers, "Option"), typeOf, typed, analysis) is { } payload
+        if (node is SomeExpressionSyntax { Value: { } someVal })
+            return JoinTypeOf(Unwrap(someVal), Inner(peers, "Option"), typeOf, typed, analysis) is { } payload
                 ? analysis.BuiltInType("Option", [payload], payload.Location)
                 : null;
-        if (node is ConstructExpr map && Walker.OpenMap(map))
+        if (node is ConstructExpressionSyntax map && Walker.OpenMap(map))
         {
             var mapPeers = peers.Where(peer => peer.Identity is BoundTypeIdentity.BuiltIn { Name: "Map" } && peer.TypeArguments.Count == 2).ToList();
-            BoundType? Side(IReadOnlyList<AstNode> parts, int argument)
+            BoundType? Side(IReadOnlyList<SyntaxView> parts, int argument)
             {
                 if (JoinTypes(parts, typeOf, typed, analysis, [.. mapPeers.Select(peer => peer.TypeArguments[argument])], out _) is { } joined)
                     return Agreed(joined);
                 var own = parts.Select(part => typeOf(Unwrap(part))).ToList();
                 return own is [{ } first, ..] && own.All(type => type is not null && ModuleAnalysis.SameType(type, first)) ? first : null;
             }
-            return Side([.. map.Assignments.Select(entry => (AstNode)entry.Key!)], 0) is { } key
-                && Side([.. map.Assignments.Select(entry => entry.Value)], 1) is { } value
+            return Side([.. map.Assignments.Select(entry => entry.Key).OfType<SyntaxView>()], 0) is { } key
+                && Side([.. map.Assignments.Select(entry => entry.Value).OfType<SyntaxView>()], 1) is { } value
                 ? analysis.BuiltInType("Map", [key, value], map.Location)
                 : null;
         }
-        return node is ListExpr list
-            && Agreed(JoinTypes(list.Elements, typeOf, typed, analysis, Inner(peers, "List"), out _)) is { } item
+        return (node is ListExpressionSyntax list ? list.Elements : node is VerifyFactSequenceSyntax seq ? seq.Elements : null) is { } listItems
+            && Agreed(JoinTypes(listItems, typeOf, typed, analysis, Inner(peers, "List"), out _)) is { } item
             ? analysis.BuiltInType("List", [item], item.Location)
             : null;
     }
 
-    internal static IEnumerable<AstNode> BranchResults(AstNode branch) => Unwrap(branch) switch
+    internal static IEnumerable<SyntaxView> BranchResults(SyntaxView branch) => Unwrap(branch) switch
     {
-        IfExpr conditional => [Unwrap(conditional.ThenBranch), Unwrap(conditional.ElseBranch)],
-        MatchExpr match => match.Arms.Select(arm => Unwrap(arm.Body)),
-        TableExpr table => table.Rows.Select(row => Unwrap(row.Result)),
-        Block { TrailingExpr: { } trailing } => [Unwrap(trailing)],
+        IfExpressionSyntax conditional => IfBranchResults(conditional),
+        MatchExpressionSyntax match => match.Arms.Select(arm => arm.Body).OfType<SyntaxView>().Select(Unwrap),
+        TableExpressionSyntax table => table.Rows.Select(row => row.Result).OfType<SyntaxView>().Select(Unwrap),
+        BlockSyntax { TrailingExpr: { } trailing } => [Unwrap(trailing)],
         _ => [],
     };
 
-    private static BoundType? Agreed(Dictionary<AstNode, BoundType?>? parts) =>
+    private static IEnumerable<SyntaxView> IfBranchResults(IfExpressionSyntax conditional)
+    {
+        if (conditional.ThenBranch is { } thenBranch) yield return Unwrap(thenBranch);
+        if (conditional.ElseBranch is { } elseBranch) yield return Unwrap(elseBranch);
+    }
+
+    private static BoundType? Agreed(Dictionary<SyntaxView, BoundType?>? parts) =>
         parts is { Count: > 0 } && parts.Values.First() is { } first
         && parts.Values.All(other => other is not null && ModuleAnalysis.SameType(other, first))
             ? first
@@ -321,14 +346,18 @@ internal sealed partial class HirTyping
                 && peer.TypeArguments.Count == 1)
             .Select(peer => peer.TypeArguments[0])];
 
-    private static bool IsNone(AstNode node) =>
-        node is NoneExpr or IdentifierExpr { Name: "None" } or LiteralExpr { Kind: LiteralKind.None };
+    private static bool IsNone(SyntaxView node) =>
+        node is NoneExpressionSyntax or NonePatternSyntax
+            or NameExpressionSyntax { Name: "None" } or NamePatternSyntax { Name: "None" }
+            or CasePatternSyntax { Parts: ["None"], HeadTypeArguments.Count: 0 }
+            or LiteralExpressionSyntax { LiteralKind: LiteralKind.None }
+            or LiteralPatternSyntax { LiteralKind: LiteralKind.None };
 
     private static bool HostJoins(IReadOnlyList<BoundType> types) =>
         types.All(type => type is { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 }
                           && ConversionLattice.IsNumeric(name));
 
-    private static bool Lands(AstNode result, BoundType join, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis, int depth)
+    private static bool Lands(SyntaxView result, BoundType join, Func<SyntaxView, BoundType?> typeOf, ModuleAnalysis analysis, int depth)
     {
         var node = Unwrap(result);
         if (depth > 16)
@@ -338,20 +367,20 @@ internal sealed partial class HirTyping
         var element = join is { Identity: BoundTypeIdentity.BuiltIn { Name: var container }, TypeArguments: [var argument] }
             ? (Container: container, Argument: argument)
             : (Container: (string?)null, Argument: (BoundType?)null);
-        if (node is SomeExpr some)
-            return element is ("Option", { } payload) && Lands(some.Value, payload, typeOf, analysis, depth + 1);
+        if (node is SomeExpressionSyntax { Value: { } someValue })
+            return element is ("Option", { } payload) && Lands(someValue, payload, typeOf, analysis, depth + 1);
         if (IsNone(node))
             return element.Container == "Option" || typeOf(node) is { } none && ConversionLattice.StoredLands(none, join, analysis);
-        if (node is ListExpr list)
-            return element is ("List", { } item) && list.Elements.All(part => Lands(part, item, typeOf, analysis, depth + 1));
-        if (node is ConstructExpr { Type: { Name: "Map", TypeArgs.Count: 0 } } map
+        if ((node is ListExpressionSyntax list ? list.Elements : node is VerifyFactSequenceSyntax seq ? seq.Elements : null) is { } listElems)
+            return element is ("List", { } item) && listElems.All(part => Lands(part, item, typeOf, analysis, depth + 1));
+        if (node is ConstructExpressionSyntax { Type: { Name: "Map", TypeArgs.Count: 0 } } map
             && map.Assignments.All(entry => entry.IsMapEntry))
         {
             return join is { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var key, var value] }
-                && map.Assignments.All(entry => Lands(entry.Key!, key, typeOf, analysis, depth + 1)
-                    && Lands(entry.Value, value, typeOf, analysis, depth + 1));
+                && map.Assignments.All(entry => entry.Key is { } entryKey && Lands(entryKey, key, typeOf, analysis, depth + 1)
+                    && entry.Value is { } entryVal && Lands(entryVal, value, typeOf, analysis, depth + 1));
         }
-        if (node is CallExpr { Arguments: [var repeated, _] } && ListBuilders.IsRepeat(node))
+        if (node is CallExpressionSyntax { Arguments: [var repeated, _] } && ListBuilders.IsRepeat(node))
             return element is ("List", { } item) && Lands(repeated, item, typeOf, analysis, depth + 1);
         if (ListBuilders.AddedTo(node) is var (receiver, added))
         {
@@ -361,7 +390,7 @@ internal sealed partial class HirTyping
         }
         if (WholeNumberConstants.Fold(node) is not null && NumberName(join) is not null)
             return true;
-        if (node is LiteralExpr { Kind: LiteralKind.Decimal } && NumberName(join) is { } fractional)
+        if (node is LiteralExpressionSyntax { LiteralKind: LiteralKind.Decimal } && NumberName(join) is { } fractional)
             return fractional is "Decimal" or "Rational";
         return typeOf(node) is not { } type || ConversionLattice.StoredLands(type, join, analysis);
     }

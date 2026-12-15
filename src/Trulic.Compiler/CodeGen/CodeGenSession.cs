@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -236,22 +236,8 @@ internal sealed class CommonEmitContext
     /// <summary>The C# spelling of a type written where no typed IR reaches, such as a hop of an alias chain:
     /// the type it binds to, else its written spelling.</summary>
     internal string ResolveWrittenType(
-        TypeRef typeRef, EmitContext? context = null, Func<string, string?>? qualifyUserHead = null)
-    {
-        if (_typeAnalysis?.BindType(typeRef) is { } bound)
-        {
-            return RenderBoundType(bound, moduleName =>
-                _typeNamespaces is not null
-                && _typeNamespaces.TryGetValue(moduleName, out var resolved)
-                    ? resolved
-                    : null,
-                _qualifyCurrentModuleTypes,
-                qualifyUserHead);
-        }
-
-        return HostTypeMapping.SpellType(
-            typeRef, context, qualifyUserHead, argument => ResolveWrittenType(argument, context, qualifyUserHead), MapType);
-    }
+        Analysis.WrittenType writtenType, EmitContext? context = null, Func<string, string?>? qualifyUserHead = null) =>
+        ResolveWrittenType(writtenType.Name, context, qualifyUserHead);
 
     internal string ResolveType(Analysis.BoundType bound) =>
         RenderBoundType(bound, moduleName =>

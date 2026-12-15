@@ -6,6 +6,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.CoreIr.Evaluation;
 
@@ -24,7 +25,7 @@ internal sealed class CoreJudge
     private readonly IReadOnlyList<ModuleDecl> _modules;
     private readonly Func<ModuleDecl, ModuleAnalysis> _analysisOf;
     private readonly Dictionary<ModuleDecl, BoundModule> _bound = new(CoreInterpreter.ReferenceComparer<ModuleDecl>.Instance);
-    private Dictionary<object, string>? _declaringModule;
+    private Dictionary<SyntaxNode, string>? _declaringModule;
 
     private CoreJudge(IReadOnlyList<ModuleDecl> modules, Func<ModuleDecl, ModuleAnalysis> analysisOf)
     {
@@ -157,9 +158,9 @@ internal sealed class CoreJudge
     private string DeclaringModule(BoundDecl declaration)
     {
         _declaringModule ??= _modules
-            .SelectMany(module => module.Declarations.Select(each => (Key: (object)each, module.Name)))
-            .GroupBy(pair => pair.Key, CoreInterpreter.ReferenceComparer<object>.Instance)
-            .ToDictionary(group => group.Key, group => group.First().Name, CoreInterpreter.ReferenceComparer<object>.Instance);
+            .SelectMany(module => module.Declarations.Select(each => (Key: each.Node, module.Name)))
+            .GroupBy(pair => pair.Key, CoreInterpreter.ReferenceComparer<SyntaxNode>.Instance)
+            .ToDictionary(group => group.Key, group => group.First().Name, CoreInterpreter.ReferenceComparer<SyntaxNode>.Instance);
         return _declaringModule.TryGetValue(declaration.Syntax, out var name)
             ? name
             : throw CoreInterpreter.Refuse("the declaration belongs to no module of the program");
@@ -202,7 +203,7 @@ internal sealed class CoreJudge
     private static CoreLiteral Placeholder(BoundNode at) => new(CoreOrigin.Of(at), null, LiteralKind.Integer, "0");
 
     private static CoreLiteral Placeholder(BoundModule at) =>
-        new(new CoreOrigin(at.Syntax.Location, at.Syntax.End), null, LiteralKind.Integer, "0");
+        new(new CoreOrigin(at.Syntax.Location, at.Syntax.Syntax.End), null, LiteralKind.Integer, "0");
 
     /// <summary>Runs one judgement. A refusal, a fault of the evaluator, an overflow, a value that fails a type it
     /// builds on the way, or a construct the lowering does not take is no answer: the landing is then the gate's, and

@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.MatchPatternPolicy;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
@@ -12,6 +11,7 @@ using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -43,7 +43,8 @@ internal static class SurfaceRulesAnalyzer
         foreach (var alias in hir.DeclarationsOf<BoundTypeAliasDecl>())
         {
             if (SymbolTable.IsBuiltInTypeName(alias.Name, includeErrorTypes: true)
-                || analysis.AliasCycleThrough(alias.Written) is not { } cycle)
+                || alias.WrittenSyntax is not { } aliasSyntax
+                || analysis.AliasCycleThrough(aliasSyntax) is not { } cycle)
                 continue;
             var path = string.Join(" → ", cycle.Select(hop => hop.Name.Head));
             yield return new Diagnostic(
@@ -347,8 +348,8 @@ internal static class SurfaceRulesAnalyzer
                     foreach (var c in alias.Checks) { FlagIt(c.Condition, false, diagnostics); FlagIt(c.Rejects, false, diagnostics); }
                     foreach (var row in alias.Verify.SelectMany(b => b.Rows)) FlagRow(row, false, diagnostics);
                     break;
-                case BoundUnknownDecl { Syntax: ExampleBlock ex }:
-                    foreach (var a in ex.Assignments) FlagIt(hir.Bind(a), false, diagnostics);
+                case BoundUnknownDecl unknown when SyntaxView.Of(unknown.Syntax) is ExampleBlockSyntax ex:
+                    foreach (var a in ex.Assignments) FlagIt(hir.Bind(a.Node), false, diagnostics);
                     break;
             }
         }
@@ -526,14 +527,14 @@ internal static class SurfaceRulesAnalyzer
             foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
             {
                 if (node is BoundRecord { Bare: false } aliased
-                    && analysis.ConstructType(aliased.Written.Written) is { } named
-                    && analysis.DeclarationOf(named)?.Declaration is TypeAliasDecl alias
-                    && analysis.ResolvedDeclarationOf(named)?.Declaration is ShapeDecl or EntityDecl
+                    && analysis.ConstructType(aliased.Written.WrittenType) is { } named
+                    && analysis.DeclarationOf(named)?.Declaration is TypeAliasDeclarationSyntax alias
+                    && analysis.ResolvedDeclarationOf(named)?.Kind is TypeDeclarationKind.Shape or TypeDeclarationKind.Entity
                     && analysis.ResolveBaseType(named)?.Base is { } built)
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.ConstructionThroughAlias,
-                        $"`{alias.Name}` is an alias of `{alias.BaseType.Format()}`, and a construction names the shape or "
+                        $"`{alias.Name}` is an alias of `{alias.BaseType?.Format()}`, and a construction names the shape or "
                         + $"entity it builds. Build the base and convert it: `{alias.Name}({built.Name.Format()} {{ ... }})`.",
                         DiagnosticSeverity.Error, aliased.Location));
                 }
@@ -626,7 +627,7 @@ internal static class SurfaceRulesAnalyzer
         value.TypeArguments.Count > 0
         && Equals(value.Identity, slot.Identity)
         && value.TypeArguments.Count == slot.TypeArguments.Count
-        && analysis.DeclarationOf(slot)?.Declaration is ShapeDecl or EntityDecl or UnionDecl
+        && analysis.DeclarationOf(slot)?.Kind is TypeDeclarationKind.Shape or TypeDeclarationKind.Entity or TypeDeclarationKind.Union
         && ArgumentsDisagree(value, slot);
 
     private static bool ArgumentsDisagree(BoundType value, BoundType slot)
@@ -652,7 +653,7 @@ internal static class SurfaceRulesAnalyzer
         {
             if (!seen.Add(alias.Name)
                 || SymbolTable.IsBuiltInTypeName(alias.Name, includeErrorTypes: true)
-                || analysis.AliasCycleThrough(alias.Written) is not null)
+                || (alias.WrittenSyntax is { } aliasSyntax && analysis.AliasCycleThrough(aliasSyntax) is not null))
                 continue;
             var head = analysis.BindTypeNamed(alias.Name, alias.Location);
             if (head is null) continue;
@@ -764,9 +765,8 @@ internal static class SurfaceRulesAnalyzer
                 : hir.Declaring(declared.Module);
             var targetName = declared.Declaration switch
             {
-                ShapeDecl s => s.Name,
-                EntityDecl e => e.Name,
-                UnionDecl u => u.Name,
+                RecordDeclarationSyntax r => r.Name,
+                UnionDeclarationSyntax u => u.Name,
                 _ => null,
             };
             if (targetName is null) return;
@@ -887,7 +887,7 @@ internal static class SurfaceRulesAnalyzer
             analysis.ResolveBaseType(type)?.Base is { } union
             && analysis.VariantDomainOf(union, analysis.VariantInjectionScope())
                 is { IsError: false, IsAliasRejection: false, DeclaringModule: not null } domain
-            && analysis.ResolvedDeclarationOf(union)?.Declaration is UnionDecl
+            && analysis.ResolvedDeclarationOf(union)?.Kind == TypeDeclarationKind.Union
                 ? domain
                 : null;
 
@@ -1013,10 +1013,10 @@ internal static class SurfaceRulesAnalyzer
             if (analysis.VariantDomainOf(slot, scope) is not { } domain) return null;
             foreach (var variant in domain.EffectiveVariants)
             {
-                var spelled = UnionCases.TypeOf(variant) is { } type ? type.Name.Split('.')[^1] : variant.Name;
+                var spelled = variant.TypeCase is { } type ? type.Head.Split('.')[^1] : variant.Name;
                 if (!MatchPatternPolicyFunctions.SpellsCase(binder, spelled)) continue;
                 var owner = domain.IsEnum ? CaseOwner.Member : domain.IsError ? CaseOwner.Kind
-                    : UnionCases.TypeOf(variant) is not null ? CaseOwner.TypeCase : CaseOwner.Variant;
+                    : variant.TypeCase is not null ? CaseOwner.TypeCase : CaseOwner.Variant;
                 return (owner, variant.Name);
             }
             return null;
@@ -1025,7 +1025,6 @@ internal static class SurfaceRulesAnalyzer
 
     internal static IEnumerable<Diagnostic> VerifyExpectations(BoundModule hir)
     {
-        var map = hir.Syntax.SyntaxTree?.AstMap;
         var patternLists = AllVerifyBlocks(hir)
             .SelectMany(b => b.Rows)
             .Where(r => r.Expectation.PatternItems is not null)
@@ -1036,10 +1035,10 @@ internal static class SurfaceRulesAnalyzer
         {
             for (var i = 0; i < items.Length; i++)
             {
-                if (ColonlessPath(items[i], map) is not { } fieldPath) continue;
-                var joins = i > 0 && FieldOf(items[i - 1], map) is { } before
+                if (ColonlessPath(items[i]) is not { } fieldPath) continue;
+                var joins = i > 0 && FieldOf(items[i - 1]) is { } before
                     && before.SequenceEqual(PathParts(fieldPath), StringComparer.Ordinal)
-                    && TakesAJoin(items[i - 1], before, map);
+                    && TakesAJoin(items[i - 1], before);
                 var path = fieldPath.WrittenPath is { } parts ? string.Join(".", parts) : fieldPath.WrittenName ?? "<field>";
                 var fixedForm = joins && items[i - 1].Predicate is { } prev
                     ? $"join it to the item before it, which compares '{path}' too: '{path}: {ConditionText(prev)} && {ComparisonText(items[i].Predicate!)}'"
@@ -1053,7 +1052,7 @@ internal static class SurfaceRulesAnalyzer
 
         foreach (var item in patternLists.SelectMany(items => items))
         {
-            var syntax = FieldExpectationOf(item, map);
+            var syntax = FieldExpectationOf(item);
             var (path, start, spanAt) = item switch
             {
                 { Field: { } field } => ((IReadOnlyList<string>?)field.Path, field.Location, (Func<int, NameSpan?>?)field.WrittenPartSpan),
@@ -1081,10 +1080,8 @@ internal static class SurfaceRulesAnalyzer
             }
         }
 
-        static FieldExpectationSyntax? FieldExpectationOf(BoundExpectationItem item, AstSyntaxMap? map) =>
-            map is not null && !item.Synthesized && map.NodeOf(item.Syntax) is { } node
-                ? SyntaxView.Of(node) as FieldExpectationSyntax
-                : null;
+        static FieldExpectationSyntax? FieldExpectationOf(BoundExpectationItem item) =>
+            !item.Synthesized ? SyntaxView.Of(item.Syntax) as FieldExpectationSyntax : null;
         static bool IsColonBound(BoundExpectationItem item, FieldExpectationSyntax? syntax) =>
             syntax?.ColonBound ?? (item.Field is not null || item.BoundPath is not null);
         static Func<int, NameSpan?>? BoundPathSpanAt(FieldExpectationSyntax? syntax)
@@ -1106,8 +1103,8 @@ internal static class SurfaceRulesAnalyzer
                 BoundUnionDecl { Transitions: { } t } => t.Verify,
                 _ => ImmutableArray<BoundVerify>.Empty,
             });
-        static BoundExpr? ColonlessPath(BoundExpectationItem item, AstSyntaxMap? map) =>
-            !IsColonBound(item, FieldExpectationOf(item, map))
+        static BoundExpr? ColonlessPath(BoundExpectationItem item) =>
+            !IsColonBound(item, FieldExpectationOf(item))
             && item.Predicate is { } predicate
             && HirBinder.Unwrap(predicate) is BoundBinary { Operator: "<" or ">" or "<=" or ">=" or "==" or "!=" } cmp
             && HirBinder.Unwrap(cmp.Left) is var left
@@ -1116,19 +1113,21 @@ internal static class SurfaceRulesAnalyzer
                 : null;
         static IReadOnlyList<string> PathParts(BoundExpr p) =>
             p.WrittenPath ?? (p.WrittenName is { } name ? new[] { name } : Array.Empty<string>());
-        static IReadOnlyList<string>? FieldOf(BoundExpectationItem item, AstSyntaxMap? map) =>
-            item.BoundPath is { } bp ? bp : (ColonlessPath(item, map) is { } p ? PathParts(p) : null);
-        static bool TakesAJoin(BoundExpectationItem item, IReadOnlyList<string> path, AstSyntaxMap? map)
+        static IReadOnlyList<string>? FieldOf(BoundExpectationItem item) =>
+            item.BoundPath is { } bp ? bp : (ColonlessPath(item) is { } p ? PathParts(p) : null);
+        static bool TakesAJoin(BoundExpectationItem item, IReadOnlyList<string> path)
         {
-            if (!IsColonBound(item, FieldExpectationOf(item, map))) return true;
+            if (!IsColonBound(item, FieldExpectationOf(item))) return true;
             return item.Predicate is { } pred && Comps(pred);
             bool Comps(BoundExpr p) => HirBinder.Unwrap(p) is BoundBinary { Operator: "&&" } c
                 ? Comps(c.Left) && Comps(c.Right)
                 : IsFieldComparison(p, path);
         }
+        static bool IsFieldComparisonOperator(string op) => op is "<" or "<=" or ">" or ">=" or "==" or "!=";
+        static bool IsChainOperator(string op) => op is "&&" or "||";
         static bool IsFieldComparison(BoundExpr p, IReadOnlyList<string> path) =>
             HirBinder.Unwrap(p) is BoundBinary b
-            && ComparisonPatterns.IsFieldComparisonOperator(b.Operator)
+            && IsFieldComparisonOperator(b.Operator)
             && HirBinder.Unwrap(b.Left) is var left
             && (left.WrittenPath is { } parts
                 ? parts.SequenceEqual(path, StringComparer.Ordinal)
@@ -1136,7 +1135,7 @@ internal static class SurfaceRulesAnalyzer
         static string ComparisonText(BoundExpr p) =>
             HirBinder.Unwrap(p) is BoundBinary cmp ? $"{cmp.Operator} {HirBinder.Unwrap(cmp.Right).Spelling}" : "…";
         static string ConditionText(BoundExpr p) =>
-            HirBinder.Unwrap(p) is BoundBinary c && ComparisonPatterns.IsChainOperator(c.Operator)
+            HirBinder.Unwrap(p) is BoundBinary c && IsChainOperator(c.Operator)
                 ? $"{ConditionText(c.Left)} {c.Operator} {ConditionText(c.Right)}"
                 : ComparisonText(p);
         static IEnumerable<Diagnostic> OldSpellingsIn(IReadOnlyList<string> path, SourceLocation start, int written, Func<int, NameSpan?>? spanAt)
@@ -1152,7 +1151,7 @@ internal static class SurfaceRulesAnalyzer
         static IEnumerable<(IReadOnlyList<string> Path, SourceLocation At, int Parent, BoundExpr? SpanSource)> NestedEntries(BoundExpr pred) =>
             HirBinder.Unwrap(pred) switch
             {
-                BoundBinary c when ComparisonPatterns.IsChainOperator(c.Operator) =>
+                BoundBinary c when IsChainOperator(c.Operator) =>
                     NestedEntries(c.Left).Concat(NestedEntries(c.Right)),
                 BoundBinary { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" } cmp
                     when HirBinder.Unwrap(cmp.Left) is var left

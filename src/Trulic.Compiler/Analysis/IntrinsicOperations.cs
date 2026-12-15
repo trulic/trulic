@@ -1,7 +1,11 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -10,8 +14,8 @@ internal static class IntrinsicOperations
     internal readonly record struct Site(SourceLocation Location, SourceLocation? End);
 
     internal sealed record Attempt(
-        MemberAccessExpr Member,
-        IReadOnlyList<AstNode> Arguments,
+        MemberAccessExpressionSyntax Member,
+        IReadOnlyList<SyntaxView> Arguments,
         bool Called,
         IReadOnlyList<IntrinsicCallSignature> Named,
         IntrinsicCallSignature? Signature,
@@ -100,26 +104,26 @@ internal static class IntrinsicOperations
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) =>
         Collect(module, ModuleAnalysis.Build(module, allModules));
 
-    private static bool IsCandidate(AstNode node) => node is
-        MemberAccessExpr
-        or QualifiedIdentifierExpr { Parts.Count: >= 2 }
-        or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
+    private static bool IsCandidate(SyntaxView node) => node is
+        MemberAccessExpressionSyntax
+        or QualifiedNameExpressionSyntax { Parts.Count: >= 2 }
+        or CallExpressionSyntax { Target: MemberAccessExpressionSyntax or QualifiedNameExpressionSyntax { Parts.Count: >= 2 } };
 
     public static Attempt? Resolve(BoundSite site, ModuleAnalysis analysis)
     {
         var (target, arguments, called) = site.Node switch
         {
-            CallExpr call => (call.Target, call.Arguments, true),
-            _ => (site.Node, (IReadOnlyList<AstNode>)Array.Empty<AstNode>(), false),
+            CallExpressionSyntax { Target: { } callTarget } call => (callTarget, call.Arguments, true),
+            _ => (site.Node, (IReadOnlyList<SyntaxView>)Array.Empty<SyntaxView>(), false),
         };
         var member = HirReader.After.ResolveMemberPath(target, site.Scope, site.Types, site.BoundTypes, analysis);
-        if (member is null) return null;
-        var named = IntrinsicCallSignatures.Named(member.MemberName);
-        var collection = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
+        if (member is null || member.MemberName is not { } memberName || member.Object is not { } obj) return null;
+        var named = IntrinsicCallSignatures.Named(memberName);
+        var collection = IntrinsicCallSignatures.CollectionOperation(memberName);
         if (named.Count == 0 && collection is null) return null;
         var receiver = IntrinsicReceivers.DottedReceiverOf(target, analysis) ?? HirReader.After.Read(
-            member.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-        if (receiver is not null && analysis.DeclaresMember(receiver, member.MemberName)) return null;
+            obj, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        if (receiver is not null && analysis.DeclaresMember(receiver, memberName)) return null;
         var signature = named.FirstOrDefault(candidate => candidate.Arity == arguments.Count);
         var resolvedReceiver = receiver is null || signature is null
             ? null

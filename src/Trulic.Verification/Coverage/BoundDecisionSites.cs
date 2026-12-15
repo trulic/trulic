@@ -101,7 +101,7 @@ internal sealed class BoundDecisionSites
             Visit(child);
     }
 
-    /// <summary>The children of <paramref name="node"/> a run evaluates, as <c>AstWalk.EvaluatedChildren</c> lists
+    /// <summary>The children of <paramref name="node"/> a run evaluates, as <c>SyntaxWalk.EvaluatedChildren</c> lists
     /// them: a <c>match</c> without its patterns and a table without its cells.</summary>
     internal static IEnumerable<BoundNode> EvaluatedChildren(BoundNode node)
     {

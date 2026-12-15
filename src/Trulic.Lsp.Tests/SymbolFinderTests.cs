@@ -277,7 +277,8 @@ public class SymbolFinderTests
         var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///test.trulic", 3, 11);
         Assert.NotNull(result);
         Assert.Equal("Integer", result.Symbol.Name);
-        Assert.IsType<BuiltInMarker>(result.Symbol.Declaration);
+        Assert.True(result.Symbol.IsBuiltIn);
+        Assert.Null(result.Symbol.Declaration);
     }
 
     private const string ModuleWithIt = """

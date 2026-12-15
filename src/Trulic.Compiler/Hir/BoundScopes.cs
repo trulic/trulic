@@ -1,10 +1,10 @@
-using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Hir;
 
@@ -12,8 +12,8 @@ namespace Trulic.Compiler.Hir;
 /// clauses are that module's own nodes, so the walk reached them.</summary>
 internal sealed class BoundScopes
 {
-    private readonly Dictionary<AstNode, BoundScope> _byNode = new(ByReference.Instance);
-    private readonly Dictionary<(Type Kind, SourceLocation Location, SourceLocation? End), BoundScope> _bySite = new();
+    private readonly Dictionary<SyntaxNode, BoundScope> _byNode = new(ByReference.Instance);
+    private readonly Dictionary<(SyntaxKind Kind, SourceLocation Location, SourceLocation? End), BoundScope> _bySite = new();
 
     private BoundScopes() { }
 
@@ -21,27 +21,35 @@ internal sealed class BoundScopes
     {
         var scopes = new BoundScopes();
         foreach (var root in ExpressionRootEnumerator.Enumerate(analysis.Module, analysis.BuiltOver))
-            foreach (var site in facts.ScopesOf(root.Node))
+            foreach (var site in facts.ScopesOf(root.Node.Node))
             {
                 var scope = new BoundScope(site.Types, site.BoundTypes, site.Binders);
-                if (!scopes._byNode.ContainsKey(site.Node))
-                    scopes._byNode[site.Node] = scope;
-                var key = (site.Node.GetType(), site.Node.Location, site.Node.End);
+                var syntax = site.Node.Node;
+                if (!scopes._byNode.ContainsKey(syntax))
+                    scopes._byNode[syntax] = scope;
+                var key = (syntax.Kind, site.Node.Location, site.Node.End);
                 if (!scopes._bySite.ContainsKey(key))
                     scopes._bySite[key] = scope;
             }
         return scopes;
     }
 
-    public BoundScope? At(AstNode node) =>
-        _byNode.TryGetValue(node, out var scope) ? scope
-        : _bySite.TryGetValue((node.GetType(), node.Location, node.End), out scope) ? scope
-        : null;
+    public BoundScope? At(SyntaxNode node)
+    {
+        if (_byNode.TryGetValue(node, out var scope))
+            return scope;
+        var view = SyntaxView.Of(node);
+        return _bySite.TryGetValue((node.Kind, view?.Location ?? node.Location, view?.End ?? node.EndLocation), out scope)
+            ? scope
+            : null;
+    }
 
-    private sealed class ByReference : IEqualityComparer<AstNode>
+    public BoundScope? At(SyntaxView view) => At(view.Node);
+
+    private sealed class ByReference : IEqualityComparer<SyntaxNode>
     {
         public static readonly ByReference Instance = new();
-        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
-        public int GetHashCode(AstNode obj) => RuntimeHelpers.GetHashCode(obj);
+        public bool Equals(SyntaxNode? x, SyntaxNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(SyntaxNode obj) => RuntimeHelpers.GetHashCode(obj);
     }
 }

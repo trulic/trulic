@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -82,10 +82,11 @@ public static class BuiltInConstructorAnalyzer
             {
                 var nameIsBound = site.Binders.Contains(owner.Name)
                     && !(site.Scope.TryGetValue(owner.Name, out var type) && type == owner.Name);
-                if (site.Node is MatchExpr match)
+                if (site.Node is MatchExpressionSyntax match)
                 {
                     foreach (var arm in match.Arms)
-                        RecordPattern(arm.Pattern, nameIsBound, site);
+                        if (arm.Pattern is { } pattern)
+                            RecordPattern(pattern, nameIsBound, site);
                     continue;
                 }
                 RecordSite(site.Node, nameIsBound, site);
@@ -93,19 +94,19 @@ public static class BuiltInConstructorAnalyzer
         }
         return facts;
 
-        void RecordPattern(AstNode node, bool nameIsBound, BoundSite site)
+        void RecordPattern(SyntaxView node, bool nameIsBound, BoundSite site)
         {
             if (IsSite(owner.Name, node))
                 RecordSite(node, nameIsBound, site);
-            foreach (var child in AstWalk.Children(node))
+            foreach (var child in SyntaxWalk.Children(node))
                 RecordPattern(child, nameIsBound, site);
         }
 
-        void RecordSite(AstNode node, bool nameIsBound, BoundSite site)
+        void RecordSite(SyntaxView node, bool nameIsBound, BoundSite site)
         {
             switch (node)
             {
-                case CallExpr { Target: QualifiedIdentifierExpr target } call:
+                case CallExpressionSyntax { Target: QualifiedNameExpressionSyntax target } call:
                 {
                     var twoReadings = ColorColorCalls.TwoReadings(
                         target, Binding.ScopeType.In(owner.Name, site.Types, site.BoundTypes),
@@ -115,27 +116,46 @@ public static class BuiltInConstructorAnalyzer
                         new SiteFact(nameIsBound, twoReadings, claimed);
                     break;
                 }
-                case QualifiedIdentifierExpr qid:
+                case CasePayloadPatternSyntax { Target: CasePatternSyntax } callPat:
+                    facts[new SiteKey(SiteKind.Call, callPat.Location, callPat.End)] =
+                        new SiteFact(nameIsBound, false, false);
+                    break;
+                case QualifiedNameExpressionSyntax qid:
                     facts[new SiteKey(SiteKind.QualifiedName, qid.Location, qid.End)] =
                         new SiteFact(nameIsBound, false, false);
                     break;
-                case MemberAccessExpr read:
+                case CasePatternSyntax patQid:
+                    facts[new SiteKey(SiteKind.QualifiedName, patQid.Location, patQid.End)] =
+                        new SiteFact(nameIsBound, false, false);
+                    break;
+                case MemberAccessExpressionSyntax read:
                     facts[new SiteKey(SiteKind.MemberAccess, read.Location, read.End)] =
+                        new SiteFact(nameIsBound, false, false);
+                    break;
+                case MemberAccessPatternSyntax readPat:
+                    facts[new SiteKey(SiteKind.MemberAccess, readPat.Location, readPat.End)] =
                         new SiteFact(nameIsBound, false, false);
                     break;
             }
         }
     }
 
-    private static bool IsSite(string owner, AstNode node) => node switch
+    private static bool IsSite(string owner, SyntaxView node) => node switch
     {
-        MatchExpr => true,
-        CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } target } =>
+        MatchExpressionSyntax => true,
+        CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts.Count: 2 } target } =>
             target.Parts[0] == owner,
-        QualifiedIdentifierExpr { Parts.Count: >= 2 } value => value.Parts[0] == owner,
-        MemberAccessExpr { Object: CallExpr { Target: QualifiedIdentifierExpr
+        CasePayloadPatternSyntax { Target: CasePatternSyntax { Parts.Count: 2 } target } =>
+            target.Parts[0] == owner,
+        QualifiedNameExpressionSyntax { Parts.Count: >= 2 } value => value.Parts[0] == owner,
+        CasePatternSyntax { Parts.Count: >= 2 } value => value.Parts[0] == owner,
+        MemberAccessExpressionSyntax { Object: CallExpressionSyntax { Target: QualifiedNameExpressionSyntax
             { Parts.Count: 2 } constructed } } => constructed.Parts[0] == owner,
-        MemberAccessExpr { Object: QualifiedIdentifierExpr { Parts.Count: >= 2 } path } =>
+        MemberAccessPatternSyntax { Object: CasePayloadPatternSyntax { Target: CasePatternSyntax
+            { Parts.Count: 2 } constructed } } => constructed.Parts[0] == owner,
+        MemberAccessExpressionSyntax { Object: QualifiedNameExpressionSyntax { Parts.Count: >= 2 } path } =>
+            path.Parts[0] == owner,
+        MemberAccessPatternSyntax { Object: CasePatternSyntax { Parts.Count: >= 2 } path } =>
             path.Parts[0] == owner,
         _ => false,
     };

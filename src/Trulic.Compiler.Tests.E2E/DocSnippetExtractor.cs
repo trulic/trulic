@@ -68,7 +68,7 @@ public sealed record DocSnippet(
     /// <summary>
     /// Whether the block declares any row. The kinds come from
     /// <see cref="RowBearingBlocks"/>, which derives them off
-    /// <see cref="Trulic.Compiler.Ast.FunctionDecl"/>. This
+    /// <see cref="Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax"/>. This
     /// population is what the execution gate is MEASURED against, so a kind it
     /// spans and this does not would leave that kind reported by neither.
     /// <para>

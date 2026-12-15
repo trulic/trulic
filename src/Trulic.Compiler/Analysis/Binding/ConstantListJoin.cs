@@ -1,6 +1,6 @@
 using System;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -17,7 +17,7 @@ internal static class ConstantListJoin
     private const string DefaultElement = "Integer";
 
     public static BoundType? Join(
-        AstNode left, AstNode right, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis)
+        SyntaxView left, SyntaxView right, Func<SyntaxView, BoundType?> typeOf, ModuleAnalysis analysis)
     {
         if (ShapeOf(left, typeOf) is not Wrap { Name: "List" } leftShape
             || ShapeOf(right, typeOf) is not Wrap { Name: "List" } rightShape
@@ -28,17 +28,19 @@ internal static class ConstantListJoin
         return Fill(joined, left.Location, analysis);
     }
 
-    private static Shape? ShapeOf(AstNode node, Func<AstNode, BoundType?> typeOf)
+    private static Shape? ShapeOf(SyntaxView node, Func<SyntaxView, BoundType?> typeOf)
     {
         if (typeOf(node) is { } type)
             return FromType(type);
         switch (node)
         {
-            case NoneExpr or IdentifierExpr { Name: "None" } or LiteralExpr { Kind: LiteralKind.None }:
+            case ParenthesizedExpressionSyntax { Expression: { } inner }:
+                return ShapeOf(inner, typeOf);
+            case NoneExpressionSyntax or NameExpressionSyntax { Name: "None" } or LiteralExpressionSyntax { LiteralKind: LiteralKind.None }:
                 return new Wrap("Option", new Hole());
-            case SomeExpr some:
-                return ShapeOf(some.Value, typeOf) is { } payload ? new Wrap("Option", payload) : null;
-            case ListExpr list:
+            case SomeExpressionSyntax { Value: { } val }:
+                return ShapeOf(val, typeOf) is { } payload ? new Wrap("Option", payload) : null;
+            case ListExpressionSyntax list:
             {
                 Shape? element = new Hole();
                 foreach (var item in list.Elements)
@@ -49,25 +51,25 @@ internal static class ConstantListJoin
                 }
                 return element is null ? null : new Wrap("List", element);
             }
-            case ExprStatement statement:
-                return ShapeOf(statement.Expression, typeOf);
-            case IfExpr conditional:
-                return ShapeOf(conditional.ThenBranch, typeOf) is { } thenShape
-                    && ShapeOf(conditional.ElseBranch, typeOf) is { } elseShape
+            case ExpressionStatementSyntax { Expression: { } expr }:
+                return ShapeOf(expr, typeOf);
+            case IfExpressionSyntax { ThenBranch: { } thenBranch, ElseBranch: { } elseBranch }:
+                return ShapeOf(thenBranch, typeOf) is { } thenShape
+                    && ShapeOf(elseBranch, typeOf) is { } elseShape
                     ? Join(thenShape, elseShape)
                     : null;
-            case MatchExpr match:
+            case MatchExpressionSyntax match:
             {
                 Shape? joined = new Hole();
                 foreach (var arm in match.Arms)
                 {
-                    if (joined is null || ShapeOf(arm.Body, typeOf) is not { } armShape)
+                    if (joined is null || arm.Body is not { } body || ShapeOf(body, typeOf) is not { } armShape)
                         return null;
                     joined = Join(joined, armShape);
                 }
                 return joined;
             }
-            case CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] }, Arguments.Count: 2 } repeat:
+            case CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts: ["List", "Repeat"] }, Arguments.Count: 2 } repeat:
                 return ShapeOf(repeat.Arguments[0], typeOf) is { } repeated ? new Wrap("List", repeated) : null;
             default:
                 return null;

@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Parsing;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -266,7 +268,7 @@ public static class UndefinedReferenceAnalyzer
                     entryScope[param.Name] = param.Type.Head;
                 foreach (var capability in capabilities)
                     if (Capabilities.DeclaredType(capability) is { } capType)
-                        entryScope[capability] = capType.Name;
+                        entryScope[capability] = capType.Head;
                 foreach (var node in ArrowNodes(clauses))
                     yield return new EvaluatedRoot(node, entryScope);
             }
@@ -279,7 +281,7 @@ public static class UndefinedReferenceAnalyzer
                 entryScope[param.Name] = param.Type.Head;
             foreach (var capability in capabilities)
                 if (Capabilities.DeclaredType(capability) is { } capType)
-                    entryScope[capability] = capType.Name;
+                    entryScope[capability] = capType.Head;
 
             foreach (var arrow in entry.Arrows)
                 foreach (var node in ArrowNodes(arrow))
@@ -472,7 +474,7 @@ public static class UndefinedReferenceAnalyzer
             switch (decl)
             {
                 case BoundTypeAliasDecl alias:
-                    var aliasSubject = new BoundTypeRef(TypeRef.Simple(alias.Name, alias.Location), null);
+                    var aliasSubject = SynthesizedSubject(hir.Name, alias.Name, alias.Location);
                     foreach (var verify in alias.Verify)
                         foreach (var root in RowValueRoots(
                             verify.Rows, [], transitionRows: false, wholeRecord: false,
@@ -495,7 +497,7 @@ public static class UndefinedReferenceAnalyzer
                 case BoundRecordDecl record:
                     if (record.Transitions is { } recordTransitions)
                     {
-                        var recordSubject = new BoundTypeRef(TypeRef.Simple(record.Name, record.Location), null);
+                        var recordSubject = SynthesizedSubject(hir.Name, record.Name, record.Location);
                         foreach (var verify in recordTransitions.Verify)
                             foreach (var root in RowValueRoots(
                                 verify.Rows, [], transitionRows: true, wholeRecord: recordTransitions.WholeRecord,
@@ -515,7 +517,7 @@ public static class UndefinedReferenceAnalyzer
                     break;
 
                 case BoundUnionDecl { Transitions: { } unionTransitions } union:
-                    var unionSubject = new BoundTypeRef(TypeRef.Simple(union.Name, union.Location), null);
+                    var unionSubject = SynthesizedSubject(hir.Name, union.Name, union.Location);
                     foreach (var verify in unionTransitions.Verify)
                         foreach (var root in RowValueRoots(
                             verify.Rows, [], transitionRows: true, wholeRecord: unionTransitions.WholeRecord,
@@ -548,8 +550,8 @@ public static class UndefinedReferenceAnalyzer
         {
             var (transitions, host) = decl switch
             {
-                BoundRecordDecl record => (record.Transitions, new BoundTypeRef(TypeRef.Simple(record.Name, record.Location), null)),
-                BoundUnionDecl union => (union.Transitions, new BoundTypeRef(TypeRef.Simple(union.Name, union.Location), null)),
+                BoundRecordDecl record => (record.Transitions, SynthesizedSubject(hir.Name, record.Name, record.Location)),
+                BoundUnionDecl union => (union.Transitions, SynthesizedSubject(hir.Name, union.Name, union.Location)),
                 _ => (null, null),
             };
             if (transitions is null || host is null)
@@ -616,6 +618,13 @@ public static class UndefinedReferenceAnalyzer
         }
     }
 
+    private static BoundTypeRef SynthesizedSubject(string moduleName, string typeName, SourceLocation location) =>
+        new(Synthesis.NoSyntax, BoundType.Made(typeName, new BoundTypeIdentity.Declared(moduleName, typeName), [], location))
+        {
+            Synthesized = true,
+            SynthesizedAt = location,
+        };
+
     private static void RefuseBareBuiltInCalls(
         BoundModule hir,
         ModuleAnalysis analysis,
@@ -641,8 +650,7 @@ public static class UndefinedReferenceAnalyzer
                 || IsScalarLiteralConstructor(call, analysis))
                 continue;
 
-            if (context.Symbols.ResolveType(targetName, includeErrorTypes: true)?.Declaration
-                is not BuiltInMarker)
+            if (context.Symbols.ResolveType(targetName, includeErrorTypes: true)?.IsBuiltIn != true)
                 continue;
 
             context.Diagnostics.Add(new Diagnostic(
@@ -669,7 +677,7 @@ public static class UndefinedReferenceAnalyzer
         foreach (var import in hir.Imports)
             qualifiers.UnionWith(import.Qualifiers);
         var captured = new HashSet<(string, string)>(
-            TransitionAnalyzer.CapturingParameters(analysis.Module, analysis).Select(p => (p.Name, p.Type.Name)));
+            TransitionAnalyzer.CapturingParameters(analysis.Module, analysis).Select(p => (p.Name ?? "", p.Type?.Name ?? "")));
         foreach (var root in EmittedRoots(hir))
         foreach (var node in EvaluatedNodes(root.Node))
         {
@@ -705,11 +713,11 @@ public static class UndefinedReferenceAnalyzer
             }
 
             var qualifier = string.Join(".", parts.Take(parts.Count - 1));
-            var targetSyntax = callee.Syntax as QualifiedIdentifierExpr;
+            var targetSyntax = !callee.Synthesized ? SyntaxView.Of(callee.Syntax) as QualifiedNameExpressionSyntax : null;
             if (!qualifiers.Contains(qualifier)
                 || context.IsTypeName(head)
-                || targetSyntax is not null && (analysis.NamesAFunction(targetSyntax)
-                    || analysis.NamesOnlyAPrivateFunction(targetSyntax)
+                || targetSyntax is not null && (analysis.NamesAFunction(parts)
+                    || analysis.NamesOnlyAPrivateFunction(parts)
                     || analysis.AliasCall(targetSyntax, scope?.Binders ?? EmptyBinders) is not null))
                 continue;
 
@@ -1014,7 +1022,7 @@ public static class UndefinedReferenceAnalyzer
             ColorColorCalls.StaticMember.Value => $"the built-in value '{head}.{member}'",
             _ => $"the variant '{member}' of '{head}'",
         };
-        var takesMore = analysis.CallParameterSlots(new IdentifierExpr(member, callee.Location)) is { Count: > 1 };
+        var takesMore = analysis.CallParameterSlots(SyntheticName(member)) is { Count: > 1 };
         var arguments = takesMore ? $"{head}, …" : head;
         return new Diagnostic(
             DiagnosticCodes.ColorColorCallAmbiguity,
@@ -1035,8 +1043,18 @@ public static class UndefinedReferenceAnalyzer
                 ? new(path.Location.Line, path.Location.Column + parts.Take(index).Sum(part => part.Length + 1))
                 : path.Location;
 
+    private static NameExpressionSyntax SyntheticName(string name)
+    {
+        var token = new GreenToken(
+            name.Length > 0 && char.IsUpper(name[0]) ? TokenKind.TypeIdentifier : TokenKind.Identifier,
+            name, name, null, null);
+        var green = new GreenNode(SyntaxKind.NameExpression, [token]);
+        var tree = new SyntaxTree(name, green, []);
+        return (NameExpressionSyntax)SyntaxView.Of(tree.Root)!;
+    }
+
     private static SourceLocation MemberLocation(BoundExpr member) =>
-        member.Syntax is MemberAccessExpr access
+        !member.Synthesized && SyntaxView.Of(member.Syntax) is MemberAccessExpressionSyntax access
             ? MemberSpellings.NameLocation(access)
             : member.Location;
 
@@ -1067,7 +1085,7 @@ public static class UndefinedReferenceAnalyzer
             _hiddenBaseHeads ??= CollectHiddenBaseHeads(Symbols, ModuleLookup, Hir.Name);
 
         public HashSet<string> ModuleHeads => _moduleHeads ??= new HashSet<string>(
-            Module.Imports.SelectMany(ImportBindings.QualifiersOf).Select(q => q.Split('.')[0])
+            Hir.Imports.SelectMany(import => import.Qualifiers).Select(q => q.Split('.')[0])
                 .Append(Hir.Name.Split('.')[0]),
             StringComparer.Ordinal);
 
@@ -1104,7 +1122,7 @@ public static class UndefinedReferenceAnalyzer
             var heads = new Dictionary<string, List<(string, string?)>>(StringComparer.Ordinal);
             foreach (var entry in symbols.AllTypes)
             {
-                if (entry.Declaration is not TypeAliasDecl
+                if (entry.Syntax is not TypeAliasDeclarationSyntax
                     || VariantDomains.DomainThroughAliases(entry.Name, symbols, moduleLookup, moduleName, out _) is not { } domain)
                     continue;
                 if (!heads.TryGetValue(domain.Name, out var aliases))
@@ -1128,26 +1146,27 @@ public static class UndefinedReferenceAnalyzer
 
             foreach (var entry in includeValueBindings ? symbols.AllTypes : [])
             {
-                var fields = entry.Declaration switch
+                var fields = entry.Syntax switch
                 {
-                    ShapeDecl s => s.Fields,
-                    EntityDecl e => e.Fields,
-                    TraitDecl t => t.Fields,
+                    RecordDeclarationSyntax r => r.Fields,
+                    TraitDeclarationSyntax t => t.Fields,
                     _ => null,
                 };
                 if (fields is null)
                     continue;
                 foreach (var field in fields)
-                    heads.Add(field.Name);
+                    if (field.Name is { } fieldName)
+                        heads.Add(fieldName);
             }
 
             foreach (var entry in symbols.AllTypes)
             {
-                if (entry.Declaration is not TypeAliasDecl alias)
+                if (entry.Syntax is not TypeAliasDeclarationSyntax alias)
                     continue;
-                Collect(alias.BaseType);
+                if (alias.BaseType is { } baseType)
+                    Collect(TypeName.Of(baseType));
                 foreach (var hop in VariantDomains.AliasBaseChain(entry.Name, module, moduleLookup))
-                    Collect(hop.Base);
+                    Collect(hop.Base.Name);
                 var domain = VariantDomains.DomainThroughAliases(
                     entry.Name, symbols, moduleLookup, module.Name, out var terminal);
                 if (domain is not null)
@@ -1156,16 +1175,20 @@ public static class UndefinedReferenceAnalyzer
                     heads.Add(ended.Name);
             }
 
-            void Collect(TypeRef type) =>
-                HostTypeMapping.SpellType(type, context: null, head =>
-                {
-                    heads.Add(head);
-                    return null;
-                });
+            void Collect(TypeName type)
+            {
+                if (type.Head.Length > 0)
+                    heads.Add(type.Head);
+                foreach (var arg in type.Arguments)
+                    Collect(arg);
+            }
 
-            foreach (var import in module.Imports)
-                foreach (var qualifier in ImportBindings.QualifiersOf(import))
-                    heads.Add(qualifier.Split('.')[0]);
+            if (VariantDomains.TryModuleSyntax(module) is { } modSyntax)
+            {
+                foreach (var import in modSyntax.Imports)
+                    foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                        heads.Add(qualifier.Split('.')[0]);
+            }
 
             heads.Add(module.Name.Split('.')[0]);
 
@@ -1340,17 +1363,17 @@ public static class UndefinedReferenceAnalyzer
         Context context)
     {
         var receiverType = TypeName.Simple(hostName);
-        var traitRefs = new List<TypeRef>(hostTraits.Length);
+        var traitRefs = new List<TypeName>(hostTraits.Length);
         foreach (var trait in hostTraits)
-            traitRefs.Add(trait.TypeName.SpelledAt(trait.Location));
+            traitRefs.Add(trait.TypeName);
 
         var members = new Dictionary<string, ReceiverResolution.ReceiverMember>(StringComparer.Ordinal);
         foreach (var field in fields)
             members[field.Name] = AddMember(members, field.Name, ReceiverResolution.ReceiverMember.Field);
         foreach (var entry in context.Symbols.AllFunctions)
-            if (entry.Declaration is FunctionDecl function
+            if (entry.Syntax is FunctionDeclarationSyntax { Name: { } fnName } function
                 && ReceiverResolution.ResolvesOnReceiver(function, receiverType, traitRefs, context.EmitContext))
-                members[function.Name] = AddMember(members, function.Name, ReceiverResolution.ReceiverMember.Function);
+                members[fnName] = AddMember(members, fnName, ReceiverResolution.ReceiverMember.Function);
         return members;
 
         static ReceiverResolution.ReceiverMember AddMember(

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -13,9 +13,9 @@ internal static class SubjectApplications
 {
     /// <summary>The function <paramref name="node"/> applies: <paramref name="underTest"/> for <c>it(…)</c>, and for a
     /// bare <c>it</c> over a function that takes no arguments; null otherwise.</summary>
-    internal static FunctionDecl? AppliedFunction(AstNode node, FunctionDecl? underTest) =>
+    internal static FunctionDeclarationSyntax? AppliedFunction(SyntaxView node, FunctionDeclarationSyntax? underTest) =>
         underTest is not null
-        && (node is CallExpr { Target: ItExpr } || (node is ItExpr && underTest.Params.Count == 0))
+        && (node is CallExpressionSyntax { Target: ItExpressionSyntax } || (node is ItExpressionSyntax && underTest.Params.Count == 0))
             ? underTest
             : null;
 

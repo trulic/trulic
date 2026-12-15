@@ -5,10 +5,10 @@ using System.Linq;
 using System.Numerics;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.IntegerRangePolicy;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Hir;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 

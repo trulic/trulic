@@ -1,6 +1,6 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Policy = Trulic.Compiler.Analysis.ConversionLatticePolicy;
 
 namespace Trulic.Compiler.Analysis.Binding;
@@ -132,7 +132,7 @@ internal static partial class ConversionLattice
         && value.Identity is BoundTypeIdentity.Declared
         && Equals(value.Identity, slot.Identity)
         && value.TypeArguments.Count == slot.TypeArguments.Count
-        && analysis.DeclarationOf(value)?.Declaration is ShapeDecl or EntityDecl or UnionDecl;
+        && analysis.DeclarationOf(value)?.Kind is TypeDeclarationKind.Shape or TypeDeclarationKind.Entity or TypeDeclarationKind.Union;
 
     private static bool WidensAsATypeArgument(Conversion? conversion) => conversion switch
     {

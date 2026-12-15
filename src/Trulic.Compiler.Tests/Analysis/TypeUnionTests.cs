@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -51,10 +52,10 @@ public class TypeUnionTests
     private static BoundFacts Table(AnalysisResult result) =>
         result.Analyses!.For(result.Analyses.Modules.Single(m => m.Name == "Test.Pay")).Facts;
 
-    private static IEnumerable<AstNode> Nodes(AstNode node)
+    private static IEnumerable<SyntaxView> Nodes(SyntaxView node)
     {
         yield return node;
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in SyntaxWalk.Children(node))
             foreach (var descendant in Nodes(child))
                 yield return descendant;
     }
@@ -178,11 +179,11 @@ public class TypeUnionTests
             && d.Code != DiagnosticCodes.MissingHappyPathVerification).ToList();
         Assert.True(errors.Count == 0, Render(errors));
         var typed = Table(result);
-        var lets = typed.Module.Declarations.OfType<FunctionDecl>()
-            .SelectMany(f => Nodes(f.Body!)).OfType<LetStatement>().ToList();
+        var lets = typed.Module.Declarations.OfType<FunctionDeclarationSyntax>()
+            .SelectMany(f => Nodes(f.Body!)).OfType<LetStatementSyntax>().ToList();
         Assert.Equal(2, lets.Count);
-        Assert.Equal("String", Assert.IsType<Conversion.ToCase>(typed.ConversionAt(lets[0].Value)).Case);
-        Assert.Equal("Email", Assert.IsType<Conversion.ToCase>(typed.ConversionAt(lets[1].Value)).Case);
+        Assert.Equal("String", Assert.IsType<Conversion.ToCase>(typed.ConversionAt(lets[0].Value!)).Case);
+        Assert.Equal("Email", Assert.IsType<Conversion.ToCase>(typed.ConversionAt(lets[1].Value!)).Case);
     }
 
     [Fact]
@@ -709,9 +710,9 @@ public class TypeUnionTests
         var errors = result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error
             && d.Code != DiagnosticCodes.MissingHappyPathVerification).ToList();
         Assert.True(errors.Count == 0, Render(errors));
-        var let = Table(result).Module.Declarations.OfType<FunctionDecl>()
-            .SelectMany(f => Nodes(f.Body!)).OfType<LetStatement>().Single();
-        Assert.Equal("Pay", Table(result).TypeOf(let.Value)!.Name.Head);
+        var let = Table(result).Module.Declarations.OfType<FunctionDeclarationSyntax>()
+            .SelectMany(f => Nodes(f.Body!)).OfType<LetStatementSyntax>().Single();
+        Assert.Equal("Pay", Table(result).TypeOf(let.Value!)!.Name.Head);
     }
 
     [Fact]
@@ -935,7 +936,7 @@ public class TypeUnionTests
             }
 
             union Held<T>(List<T>, Map<T, T>, Card)
-            """).Declarations.OfType<UnionDecl>().Single();
+            """).Declarations.OfType<UnionDeclarationSyntax>().Single();
 
         Assert.Equal(names, UnionCases.Spells(union.TypeCases[caseIndex], spelled, union.TypeParams));
     }

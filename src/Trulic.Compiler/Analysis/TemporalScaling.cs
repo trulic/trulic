@@ -1,7 +1,8 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -18,7 +19,7 @@ public static class TemporalScaling
         {
             foreach (var site in HirReader.After.Collect(root, analysis, IsCandidate))
             {
-                var binary = (BinaryExpr)site.Node;
+                var binary = (BinaryExpressionSyntax)site.Node;
                 var (left, right) = HirReader.After.OperandBaseTypes(
                     binary, site.Scope, analysis);
                 if (TemporalArithmetic.Classify("*", left, right)
@@ -36,6 +37,6 @@ public static class TemporalScaling
     private const string Swapped =
         "System.TimeSpan.FromTicks(checked(({1}).Ticks * ({0})))";
 
-    private static bool IsCandidate(AstNode node) =>
-        node is BinaryExpr { Operator: "*" };
+    private static bool IsCandidate(SyntaxView node) =>
+        node is BinaryExpressionSyntax { Operator: "*" };
 }

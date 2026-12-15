@@ -1,16 +1,23 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
 internal static class LandingSites
 {
-    internal readonly record struct Landing(AstNode Node, CheckedType Type, ModuleDecl Declaring)
+    internal readonly record struct Landing(SyntaxNode Node, CheckedType Type, ModuleDecl Declaring)
     {
         public string Module => Declaring.Name;
     }
 
-    public static IReadOnlyList<Landing> InFunction(FunctionDecl fn, ModuleAnalysis analysis)
+    public static IReadOnlyList<Landing> InFunction(FunctionDeclarationSyntax fn, ModuleAnalysis analysis)
     {
         var landings = new List<Landing>();
         foreach (var check in fn.Checks)
@@ -19,8 +26,8 @@ internal static class LandingSites
         return landings;
     }
 
-    public static IReadOnlyList<(TypeAliasDecl Alias, ModuleDecl Declaring)> ConversionLandingsAt(
-        AstNode node, ModuleAnalysis analysis)
+    public static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)> ConversionLandingsAt(
+        SyntaxView node, ModuleAnalysis analysis)
     {
         var typed = analysis.Facts;
         if (typed.IsOperand(node) || typed.IsOwnTypeSeed(node) || typed.IsMappedResult(node))
@@ -57,9 +64,13 @@ internal static class LandingSites
         return Checked(conversion.TargetLandings, analysis);
     }
 
-    private static string? ConstructedContainerName(AstNode node) =>
+    public static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)> ConversionLandingsAt(
+        SyntaxNode node, ModuleAnalysis analysis) =>
+        SyntaxView.Of(node) is { } view ? ConversionLandingsAt(view, analysis) : [];
+
+    private static string? ConstructedContainerName(SyntaxView node) =>
         Binding.ListBuilders.Builds(node) ? "List"
-        : node is SomeExpr ? "Option"
+        : node is SomeExpressionSyntax ? "Option"
         : null;
 
     private static IReadOnlyList<BoundType> CaseLandings(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
@@ -69,9 +80,10 @@ internal static class LandingSites
             ? spelled.TargetLandings
             : [];
 
-    internal static BoundTypeConversion? LiteralTypedAsAlias(AstNode node, ModuleAnalysis analysis)
+    internal static BoundTypeConversion? LiteralTypedAsAlias(SyntaxView node, ModuleAnalysis analysis)
     {
-        if (node is not (ListExpr or NoneExpr or SomeExpr or ConstructExpr { Type.Name: "Map" or "Set" or "List" })
+        if (node is not (ListExpressionSyntax or NoneExpressionSyntax or SomeExpressionSyntax
+                or ConstructExpressionSyntax { Type.Name: "Map" or "Set" or "List" })
             || analysis.Facts.IsOperand(node)
             || analysis.Facts.SlotAt(node) is not { } slot
             || analysis.Facts.TypeOf(node) is not { } type
@@ -82,10 +94,13 @@ internal static class LandingSites
             new Binding.Conversion.ToAlias(resolution.AliasHops), resolution.Base, type, analysis);
     }
 
-    internal static IReadOnlyList<(TypeAliasDecl Alias, ModuleDecl Declaring)> StoredContainerLandingsAt(
-        AstNode node, ModuleAnalysis analysis)
+    internal static BoundTypeConversion? LiteralTypedAsAlias(SyntaxNode node, ModuleAnalysis analysis) =>
+        SyntaxView.Of(node) is { } view ? LiteralTypedAsAlias(view, analysis) : null;
+
+    internal static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)> StoredContainerLandingsAt(
+        SyntaxView node, ModuleAnalysis analysis)
     {
-        var found = new List<(TypeAliasDecl, ModuleDecl)>();
+        var found = new List<(TypeAliasDeclarationSyntax, ModuleDecl)>();
         if (StoredContainerAt(node, analysis) is not ({ } source, { } slot))
             return found;
         var visited = new HashSet<string>(StringComparer.Ordinal);
@@ -115,16 +130,20 @@ internal static class LandingSites
         }
     }
 
-    private static (BoundType Source, BoundType Slot)? StoredContainerAt(AstNode node, ModuleAnalysis analysis)
+    internal static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)> StoredContainerLandingsAt(
+        SyntaxNode node, ModuleAnalysis analysis) =>
+        SyntaxView.Of(node) is { } view ? StoredContainerLandingsAt(view, analysis) : [];
+
+    private static (BoundType Source, BoundType Slot)? StoredContainerAt(SyntaxView node, ModuleAnalysis analysis)
     {
-        if (node is SomeExpr or NoneExpr || Binding.ListBuilders.Builds(node)
-            || node is ConstructExpr { Type: { Name: "Set" } or { Name: "Map" or "List", TypeArgs.Count: 0 } }
+        if (node is SomeExpressionSyntax or NoneExpressionSyntax || Binding.ListBuilders.Builds(node)
+            || node is ConstructExpressionSyntax { Type: { Name: "Set" } or { Name: "Map" or "List", TypeArgs.Count: 0 } }
             || analysis.Facts.IsOperand(node) || analysis.Facts.IsOwnTypeSeed(node)
             || analysis.Facts.IsMappedResult(node)
             || (analysis.Facts.SlotAt(node) ?? analysis.Facts.MisfitSlotAt(node)) is not { } slot
             || analysis.Facts.TypeOf(node) is not { } source
             || Binding.ResultFlow.ElementCallbackBody(node) is null
-               && analysis.Facts.ResultsAt(node, slot, analysis).Any(result => !ReferenceEquals(result.Node, node)))
+               && analysis.Facts.ResultsAt(node, slot, analysis).Any(result => !ReferenceEquals(result.Node.Node, node.Node)))
             return null;
         return (source, slot);
     }
@@ -149,37 +168,44 @@ internal static class LandingSites
         && !ModuleAnalysis.SameType(from, to)
         && Binding.ConversionLattice.IsGenericInstancePair(from, to, analysis);
 
-    private static List<(TypeAliasDecl, ModuleDecl)> Checked(IReadOnlyList<BoundType> landings, ModuleAnalysis analysis)
+    private static List<(TypeAliasDeclarationSyntax, ModuleDecl)> Checked(IReadOnlyList<BoundType> landings, ModuleAnalysis analysis)
     {
-        var found = new List<(TypeAliasDecl, ModuleDecl)>();
+        var found = new List<(TypeAliasDeclarationSyntax, ModuleDecl)>();
         foreach (var landing in landings)
-            if (analysis.DeclarationOf(landing) is { Declaration: TypeAliasDecl { Checks.Count: > 0 } alias } declaration)
+            if (analysis.DeclarationOf(landing) is { Declaration: TypeAliasDeclarationSyntax { Checks.Count: > 0 } alias } declaration)
                 found.Add((alias, declaration.Module));
         return found;
     }
 
-    public static IReadOnlyList<(TypeAliasDecl Alias, ModuleDecl Declaring)> LandingsAt(
-        AstNode node, ModuleAnalysis analysis)
+    public static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)> LandingsAt(
+        SyntaxView node, ModuleAnalysis analysis)
     {
-        var found = new List<(TypeAliasDecl, ModuleDecl)>(ConversionLandingsAt(node, analysis));
+        var found = new List<(TypeAliasDeclarationSyntax, ModuleDecl)>(ConversionLandingsAt(node, analysis));
         if (AliasCalled(node, analysis) is { } called)
             found.Add(called);
         return found;
     }
 
-    public static (TypeAliasDecl Alias, ModuleDecl Declaring)? AliasCalled(AstNode node, ModuleAnalysis analysis) =>
-        node is CallExpr { Arguments.Count: 1 } call
-        && analysis.AliasCall(call.Target) is { } plan
-        && analysis.DeclarationOf(plan.AliasType) is { Declaration: TypeAliasDecl { Checks.Count: > 0 } called } declaration
+    public static IReadOnlyList<(TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)> LandingsAt(
+        SyntaxNode node, ModuleAnalysis analysis) =>
+        SyntaxView.Of(node) is { } view ? LandingsAt(view, analysis) : [];
+
+    public static (TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)? AliasCalled(SyntaxView node, ModuleAnalysis analysis) =>
+        node is CallExpressionSyntax { Arguments.Count: 1, Target: { } target }
+        && analysis.AliasCall(target) is { } plan
+        && analysis.DeclarationOf(plan.AliasType) is { Declaration: TypeAliasDeclarationSyntax { Checks.Count: > 0 } called } declaration
             ? (called, declaration.Module)
             : null;
 
-    public static (CheckedType Record, ModuleDecl Declaring)? RecordLandingAt(AstNode node, ModuleAnalysis analysis)
+    public static (TypeAliasDeclarationSyntax Alias, ModuleDecl Declaring)? AliasCalled(SyntaxNode node, ModuleAnalysis analysis) =>
+        SyntaxView.Of(node) is { } view ? AliasCalled(view, analysis) : null;
+
+    public static (CheckedType Record, ModuleDecl Declaring)? RecordLandingAt(SyntaxView node, ModuleAnalysis analysis)
     {
         var built = node switch
         {
-            ConstructExpr construct => analysis.Facts.TypeOf(construct),
-            WithExpr with => analysis.Facts.TypeOf(with.Base),
+            ConstructExpressionSyntax construct => analysis.Facts.TypeOf(construct),
+            WithExpressionSyntax { Base: { } withBase } => analysis.Facts.TypeOf(withBase),
             _ => null,
         };
         return built is not null
@@ -189,50 +215,84 @@ internal static class LandingSites
                 : null;
     }
 
-    internal readonly record struct Rebuilt(WithExpr Value, CheckedType Record, ModuleDecl Declaring);
+    public static (CheckedType Record, ModuleDecl Declaring)? RecordLandingAt(SyntaxNode node, ModuleAnalysis analysis) =>
+        SyntaxView.Of(node) is { } view ? RecordLandingAt(view, analysis) : null;
 
-    public static IReadOnlyList<Rebuilt> RebuiltAt(AstNode node, ModuleAnalysis analysis) =>
-        node is WithExpr with && analysis.Facts.TypeOf(with.Base) is { } type
-            ? RebuiltBy(with.Assignments, (name, at) => Member(with.Base, name, at),
+    internal readonly record struct Rebuilt(BoundWith Value, CheckedType Record, ModuleDecl Declaring);
+
+    public static IReadOnlyList<Rebuilt> RebuiltAt(BoundWith with, ModuleAnalysis analysis)
+    {
+        var baseExpr = HirBinder.Unwrap(with.Base);
+        var type = baseExpr.Type ?? (baseExpr.Synthesized ? null : analysis.Facts.TypeOf(baseExpr.Syntax));
+        return type is not null
+            ? RebuiltBy(with.Updates,
+                (name, at, fieldType) => Member(with.Base, name, fieldType, at),
                 name => analysis.MemberTypeOf(type, name), analysis)
             : [];
+    }
+
+    public static IReadOnlyList<Rebuilt> RebuiltAt(SyntaxView node, BoundModule hir) =>
+        node is WithExpressionSyntax with && HirBinder.Unwrap(hir.Bind(with.Node)) is BoundWith boundWith
+            ? RebuiltAt(boundWith, hir.Analysis)
+            : [];
+
+    public static IReadOnlyList<Rebuilt> RebuiltAt(SyntaxNode node, BoundModule hir) =>
+        SyntaxView.Of(node) is { } view ? RebuiltAt(view, hir) : [];
 
     public static IReadOnlyList<Rebuilt> RebuiltByArrowUpdate(
-        AstNode value, AstNode host, ISet<string>? hostFields, ModuleAnalysis analysis)
+        SyntaxNode value, BoundRecordDecl host, ISet<string>? hostFields, ModuleAnalysis analysis)
     {
-        var (fields, transitions) = host switch
-        {
-            ShapeDecl shape => (shape.Fields, shape.Transitions),
-            EntityDecl entity => (entity.Fields, entity.Transitions),
-            _ => ((IReadOnlyList<FieldDecl>?)null, (TransitionsBlock?)null),
-        };
-        if (fields is null || transitions is null)
+        if (host.Transitions is not { } transitions)
             return [];
         var update = transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts))
             .SelectMany(entry => entry.Arrows)
-            .SelectMany(arrow => arrow.WithUpdates)
-            .FirstOrDefault(u => ReferenceEquals(u.Value, value));
-        return update is { Path.Count: > 1 }
-            ? RebuiltByArrow([update], fields, analysis,
+            .SelectMany(arrow => arrow.Updates)
+            .FirstOrDefault(u => ReferenceEquals(u.Value.Syntax, value)
+                || ReferenceEquals(HirBinder.Unwrap(u.Value).Syntax, value));
+        return update is { Path.Length: > 1 }
+            ? RebuiltByArrow([update], host.Fields, analysis,
                 name => hostFields is null || hostFields.Contains(name))
             : [];
     }
 
+    public static IReadOnlyList<Rebuilt> RebuiltByArrowUpdate(
+        SyntaxView value, BoundRecordDecl host, ISet<string>? hostFields, ModuleAnalysis analysis) =>
+        RebuiltByArrowUpdate(value.Node, host, hostFields, analysis);
+
+    public static IReadOnlyList<Rebuilt> RebuiltByArrowUpdate(
+        SyntaxNode value, RecordDeclarationSyntax host, ISet<string>? hostFields, BoundModule hir) =>
+        hir.Node(host.Node) is BoundRecordDecl record
+            ? RebuiltByArrowUpdate(value, record, hostFields, hir.Analysis)
+            : [];
+
     public static IReadOnlyList<Rebuilt> RebuiltByArrow(
-        IEnumerable<FieldAssignment> updates, IReadOnlyList<FieldDecl> fields, ModuleAnalysis analysis,
+        IEnumerable<BoundFieldInit> updates, IReadOnlyList<BoundField> fields, ModuleAnalysis analysis,
         Func<string, bool>? bare = null) =>
         RebuiltBy(updates,
-            (name, at) => bare is null || bare(name)
-                ? new IdentifierExpr(name, at)
-                : new MemberAccessExpr(new IdentifierExpr("self", at), name, at),
+            (name, at, type) => bare is null || bare(name)
+                ? new BoundFieldReference(Synthesis.NoSyntax, type, name, new BoundFieldSymbol(name), WrittenWithSelf: false)
+                {
+                    Synthesized = true,
+                    SynthesizedAt = at,
+                }
+                : new BoundFieldReference(Synthesis.NoSyntax, type, name, new BoundFieldSymbol(name), WrittenWithSelf: true)
+                {
+                    Synthesized = true,
+                    SynthesizedAt = at,
+                    SelfObject = new BoundUnresolvedReference(Synthesis.NoSyntax, null, "self")
+                    {
+                        Synthesized = true,
+                        SynthesizedAt = at,
+                    },
+                },
             name => fields.FirstOrDefault(f => f.Name == name) is { } field ? TryBind(field.Type, analysis) : null,
             analysis);
 
-    private static BoundType? TryBind(TypeRef type, ModuleAnalysis analysis)
+    private static BoundType? TryBind(BoundTypeRef type, ModuleAnalysis analysis)
     {
         try
         {
-            return analysis.BindType(type);
+            return type.Bind(analysis);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -241,30 +301,36 @@ internal static class LandingSites
     }
 
     public static IReadOnlyList<Rebuilt> RebuiltBy(
-        IEnumerable<AstNode> assignments,
-        Func<string, SourceLocation, AstNode> readField,
+        IEnumerable<BoundExpr> assignments,
+        Func<string, SourceLocation, BoundType, BoundExpr> readField,
         Func<string, BoundType?> fieldType,
         ModuleAnalysis analysis)
     {
         var found = new List<Rebuilt>();
-        foreach (var assignment in assignments)
+        foreach (var raw in assignments)
         {
+            var assignment = HirBinder.Unwrap(raw);
             var (segments, value) = assignment switch
             {
-                FieldAssignment { Path.Count: > 1 } nested => (
-                    nested.Path.Select(name => new PathSegment(name, null, nested.Location)).ToList(), nested.Value),
-                IndexedFieldAssignment { Segments.Count: > 1 } indexed => (indexed.Segments.ToList(), indexed.Value),
-                _ => ((List<PathSegment>?)null, (AstNode?)null),
+                BoundFieldInit { Path.Length: > 1 } nested => (
+                    nested.Path.Select(name => new BoundPathSegment(Synthesis.NoSyntax, name, null)
+                    {
+                        Synthesized = true,
+                        SynthesizedAt = nested.Location,
+                    }).ToList(),
+                    nested.Value),
+                BoundIndexedFieldUpdate { Segments.Length: > 1 } indexed => (indexed.Segments.ToList(), indexed.Value),
+                _ => ((List<BoundPathSegment>?)null, (BoundExpr?)null),
             };
-            if (segments is null || value is null || fieldType(segments[0].FieldName) is not { } type)
+            if (segments is null || value is null || fieldType(segments[0].Field) is not { } type)
                 continue;
-            Field(readField(segments[0].FieldName, segments[0].Location), type, segments, 0, value, analysis, found);
+            Field(readField(segments[0].Field, segments[0].Location, type), type, segments, 0, value, analysis, found);
         }
         return found;
     }
 
-    private static AstNode? Field(
-        AstNode field, BoundType type, List<PathSegment> segments, int at, AstNode value,
+    private static BoundExpr? Field(
+        BoundExpr field, BoundType type, List<BoundPathSegment> segments, int at, BoundExpr value,
         ModuleAnalysis analysis, List<Rebuilt> found)
     {
         var segment = segments[at];
@@ -273,28 +339,59 @@ internal static class LandingSites
         if (segment.Index is null)
             return Record(field, type, segments, at + 1, value, segment.Location, analysis, found);
         if (ElementOf(type, analysis) is { } element)
-            Record(new IndexExpr(field, segment.Index, segment.Location), element, segments, at + 1, value,
-                segment.Location, analysis, found);
+            Record(
+                new BoundIndex(Synthesis.NoSyntax, element, field, segment.Index)
+                {
+                    Synthesized = true,
+                    SynthesizedAt = segment.Location,
+                },
+                element, segments, at + 1, value, segment.Location, analysis, found);
         return null;
     }
 
-    private static WithExpr Record(
-        AstNode record, BoundType type, List<PathSegment> segments, int at, AstNode value, SourceLocation location,
+    private static BoundWith Record(
+        BoundExpr record, BoundType type, List<BoundPathSegment> segments, int at, BoundExpr value, SourceLocation location,
         ModuleAnalysis analysis, List<Rebuilt> found)
     {
         var resolved = analysis.ResolveBaseType(type)?.Base ?? type;
         var next = segments[at];
-        var set = analysis.MemberTypeOf(resolved, next.FieldName) is { } nextType
-            ? Field(Member(record, next.FieldName, next.Location), nextType, segments, at, value, analysis, found)
+        var set = analysis.MemberTypeOf(resolved, next.Field) is { } nextType
+            ? Field(Member(record, next.Field, nextType, next.Location), nextType, segments, at, value, analysis, found)
             : null;
-        AstNode assignment;
+        BoundExpr assignment;
         if (set is not null)
-            assignment = new FieldAssignment([next.FieldName], set, location);
+        {
+            assignment = new BoundFieldInit(Synthesis.NoSyntax, set.Type, ImmutableArray.Create(next.Field), null, set)
+            {
+                Synthesized = true,
+                SynthesizedAt = location,
+            };
+        }
         else if (segments.Skip(at).All(segment => segment.Index is null))
-            assignment = new FieldAssignment(segments.Skip(at).Select(segment => segment.FieldName).ToList(), value, location);
+        {
+            assignment = new BoundFieldInit(
+                Synthesis.NoSyntax, value.Type,
+                segments.Skip(at).Select(segment => segment.Field).ToImmutableArray(), null, value)
+            {
+                Synthesized = true,
+                SynthesizedAt = location,
+            };
+        }
         else
-            assignment = new IndexedFieldAssignment(segments.Skip(at).ToList(), value, location);
-        var built = new WithExpr(record, [assignment], location);
+        {
+            assignment = new BoundIndexedFieldUpdate(
+                Synthesis.NoSyntax, value.Type,
+                segments.Skip(at).ToImmutableArray(), value)
+            {
+                Synthesized = true,
+                SynthesizedAt = location,
+            };
+        }
+        var built = new BoundWith(Synthesis.NoSyntax, resolved, record, ImmutableArray.Create(assignment))
+        {
+            Synthesized = true,
+            SynthesizedAt = location,
+        };
         if (analysis.DeclarationOf(resolved) is { } declaration
             && CheckedType.OfRecord(declaration.Declaration) is { } checkedRecord)
             found.Add(new Rebuilt(built, checkedRecord, declaration.Module));
@@ -309,14 +406,36 @@ internal static class LandingSites
             _ => null,
         };
 
-    private static AstNode Member(AstNode receiver, string name, SourceLocation location) => receiver switch
+    private static BoundExpr Member(BoundExpr receiver, string name, BoundType? type, SourceLocation location)
     {
-        IdentifierExpr id => new QualifiedIdentifierExpr([id.Name, name], id.Location),
-        QualifiedIdentifierExpr dotted => new QualifiedIdentifierExpr([.. dotted.Parts, name], dotted.Location),
-        _ => new MemberAccessExpr(receiver, name, location),
-    };
+        var unwrapped = HirBinder.Unwrap(receiver);
+        if (unwrapped.WrittenName is { } head)
+        {
+            return new BoundPath(Synthesis.NoSyntax, type, ImmutableArray.Create(head, name),
+                (unwrapped as BoundReference)?.Symbol, null)
+            {
+                Synthesized = true,
+                SynthesizedAt = receiver.Location,
+            };
+        }
+        if (unwrapped.WrittenPath is { } dotted)
+        {
+            return new BoundPath(Synthesis.NoSyntax, type, [.. dotted, name],
+                (unwrapped as BoundPath)?.Head, null)
+            {
+                Synthesized = true,
+                SynthesizedAt = receiver.Location,
+            };
+        }
+        return new BoundMemberAccess(Synthesis.NoSyntax, type, receiver, name,
+            new BoundMemberSymbol(receiver.Type, name, null))
+        {
+            Synthesized = true,
+            SynthesizedAt = location,
+        };
+    }
 
-    public static IReadOnlyList<(CheckedType Type, ModuleDecl Declaring)> TypesAt(AstNode node, ModuleAnalysis analysis)
+    public static IReadOnlyList<(CheckedType Type, ModuleDecl Declaring)> TypesAt(SyntaxView node, ModuleAnalysis analysis)
     {
         var found = new List<(CheckedType, ModuleDecl)>();
         foreach (var (alias, declaring) in LandingsAt(node, analysis))
@@ -326,7 +445,10 @@ internal static class LandingSites
         return found;
     }
 
-    public static IReadOnlyList<Landing> In(AstNode? root, ModuleAnalysis analysis, bool includeStoredElements = false)
+    public static IReadOnlyList<(CheckedType Type, ModuleDecl Declaring)> TypesAt(SyntaxNode node, ModuleAnalysis analysis) =>
+        SyntaxView.Of(node) is { } view ? TypesAt(view, analysis) : [];
+
+    public static IReadOnlyList<Landing> In(SyntaxView? root, ModuleAnalysis analysis, bool includeStoredElements = false)
     {
         var landings = new List<Landing>();
         if (root is null)
@@ -334,33 +456,36 @@ internal static class LandingSites
         Walk(root);
         return landings;
 
-        void Walk(AstNode node)
+        void Walk(SyntaxView node)
         {
-            if (node is LambdaExpr)
+            if (node is LambdaExpressionSyntax)
                 return;
             if (!IsHandledMatch(node, analysis))
                 foreach (var (type, declaring) in TypesAt(node, analysis))
-                    Add(node, type, declaring);
+                    Add(node.Node, type, declaring);
             if (includeStoredElements)
                 foreach (var (alias, declaring) in StoredContainerLandingsAt(node, analysis))
-                    Add(node, CheckedType.Of(alias), declaring);
+                    Add(node.Node, CheckedType.Of(alias), declaring);
             foreach (var child in Children(node, analysis))
                 Walk(child);
         }
 
-        void Add(AstNode node, CheckedType type, ModuleDecl declaring)
+        void Add(SyntaxNode node, CheckedType type, ModuleDecl declaring)
         {
             if (!landings.Any(l => ReferenceEquals(l.Node, node) && l.Type.Equals(type)))
                 landings.Add(new Landing(node, type, declaring));
         }
     }
 
-    public static IEnumerable<AstNode> Children(AstNode node, ModuleAnalysis analysis)
+    public static IReadOnlyList<Landing> In(SyntaxNode? root, ModuleAnalysis analysis, bool includeStoredElements = false) =>
+        In(SyntaxView.Of(root), analysis, includeStoredElements);
+
+    public static IEnumerable<SyntaxView> Children(SyntaxView node, ModuleAnalysis analysis)
     {
-        var subject = IsHandledMatch(node, analysis) ? ((MatchExpr)node).Subject as CallExpr : null;
-        foreach (var child in AstWalk.EvaluatedChildren(node))
+        var subject = IsHandledMatch(node, analysis) ? ((MatchExpressionSyntax)node).Subject as CallExpressionSyntax : null;
+        foreach (var child in SyntaxWalk.EvaluatedChildren(node))
         {
-            if (subject is not null && ReferenceEquals(child, subject))
+            if (subject is not null && ReferenceEquals(child.Node, subject.Node))
             {
                 foreach (var argument in subject.Arguments)
                     yield return argument;
@@ -370,12 +495,16 @@ internal static class LandingSites
         }
     }
 
-    public static bool IsHandledMatch(AstNode node, ModuleAnalysis analysis) =>
-        node is MatchExpr { Subject: CallExpr subject } && IsHandledAliasCall(subject, analysis);
+    public static bool IsHandledMatch(SyntaxView node, ModuleAnalysis analysis) =>
+        node is MatchExpressionSyntax { Subject: CallExpressionSyntax subject } && IsHandledAliasCall(subject, analysis);
 
-    public static bool IsHandledAliasCall(CallExpr call, ModuleAnalysis analysis) =>
+    public static bool IsHandledMatch(SyntaxNode node, ModuleAnalysis analysis) =>
+        SyntaxView.Of(node) is { } view && IsHandledMatch(view, analysis);
+
+    public static bool IsHandledAliasCall(CallExpressionSyntax call, ModuleAnalysis analysis) =>
         call.Arguments.Count == 1
-        && analysis.AliasCall(call.Target) is { } plan
-        && analysis.DeclarationOf(plan.AliasType) is { Declaration: TypeAliasDecl alias } declaration
+        && call.Target is { } target
+        && analysis.AliasCall(target) is { } plan
+        && analysis.DeclarationOf(plan.AliasType) is { Declaration: TypeAliasDeclarationSyntax alias } declaration
         && AliasRejectionKinds.HandledOwners(alias, declaration.Module, analysis) is not null;
 }

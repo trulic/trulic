@@ -10,12 +10,12 @@ namespace Trulic.Compiler.Analysis;
 
 internal static class ExternContracts
 {
-    private static readonly TypeRef ExternFaultType = TypeRef.Simple("ExternFault");
+    private static readonly WrittenType ExternFaultType = WrittenType.Simple("ExternFault");
 
-    internal static TypeRef? GetEffectiveRejects(FunctionDecl func)
+    internal static WrittenType? GetEffectiveRejects(FunctionDeclarationSyntax func)
     {
-        if (func.Kind != FunctionKind.Extern)
-            return func.Rejects;
+        if (func.FunctionKind != FunctionKind.Extern)
+            return func.Rejects is { } rejects ? WrittenType.Of(rejects) : null;
 
         if (TryGetExternResultErrorType(func, out var errorType))
             return errorType;
@@ -31,7 +31,7 @@ internal static class ExternContracts
         if (TryGetExternResultTypeArgs(func, out _, out var errorType) && errorType?.Name is { } name)
             return name;
 
-        return ExternFaultType.Name;
+        return ExternFaultType.Head;
     }
 
     /// <summary>The name of the error type each function of <paramref name="modules"/> that rejects rejects with, by
@@ -55,48 +55,45 @@ internal static class ExternContracts
         var rejecting = new Dictionary<string, string>();
         foreach (var module in modules)
         {
-            if (TryModuleSyntax(module) is { } syntax)
-            {
-                foreach (var function in syntax.Declarations.OfType<FunctionDeclarationSyntax>())
-                    if (function.Name is { } name
-                        && GetEffectiveRejectsName(function) is { } rejects
-                        && !rejecting.ContainsKey(name))
-                        rejecting[name] = rejects;
-            }
-            else
-            {
-                foreach (var function in module.Declarations.OfType<FunctionDecl>())
-                    if (GetEffectiveRejects(function) is { } rejects && !rejecting.ContainsKey(function.Name))
-                        rejecting[function.Name] = rejects.Name;
-            }
+            if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
+                continue;
+            foreach (var function in syntax.Declarations.OfType<FunctionDeclarationSyntax>())
+                if (function.Name is { } name
+                    && GetEffectiveRejectsName(function) is { } rejects
+                    && !rejecting.ContainsKey(name))
+                    rejecting[name] = rejects;
         }
         return rejecting;
     }
 
-    internal static bool WritesResult(FunctionDecl func) =>
-        func.Kind == FunctionKind.Extern && TryGetExternResultTypeArgs(func, out _, out _);
+    internal static bool WritesResult(FunctionDeclarationSyntax func) =>
+        func.FunctionKind == FunctionKind.Extern && TryGetExternResultTypeArgs(func, out _, out _);
 
-    internal static bool ReturnsResult(FunctionDecl func) =>
-        func.Rejects is not null || func.Kind == FunctionKind.Extern;
+    internal static bool ReturnsResult(FunctionDeclarationSyntax func) =>
+        func.Rejects is not null || func.FunctionKind == FunctionKind.Extern;
 
-    internal static TypeRef GetSuccessType(FunctionDecl func)
+    internal static WrittenType GetSuccessType(FunctionDeclarationSyntax func)
     {
-        if (TryGetExternResultTypeArgs(func, out var successType, out _))
-            return successType;
+        if (TryGetExternResultTypeArgs(func, out var successType, out _) && successType is not null)
+            return WrittenType.Of(successType);
 
-        return func.ReturnType;
+        return func.ReturnType is { } ret
+            ? WrittenType.Of(ret)
+            : WrittenType.Simple("", func.Location);
     }
 
     internal static (string Module, string Name)? InjectedError(
-        ModuleDecl externModule, FunctionDecl func, Func<string, ModuleDecl?> moduleByName)
+        ModuleDecl externModule, FunctionDeclarationSyntax func, Func<string, ModuleDecl?> moduleByName)
     {
         if (externModule is null) throw new ArgumentNullException(nameof(externModule));
         if (func is null) throw new ArgumentNullException(nameof(func));
         if (moduleByName is null) throw new ArgumentNullException(nameof(moduleByName));
-        if (func.Kind != FunctionKind.Extern || !TryGetExternResultTypeArgs(func, out _, out var errorType))
+        if (func.FunctionKind != FunctionKind.Extern
+            || !TryGetExternResultTypeArgs(func, out _, out var errorType)
+            || errorType?.Name is not { Length: > 0 } errorName)
             return null;
 
-        return InjectedErrorForSpelling(externModule, errorType.Name, moduleByName);
+        return InjectedErrorForSpelling(externModule, errorName, moduleByName);
     }
 
     internal static (string Module, string Name)? InjectedError(
@@ -121,28 +118,17 @@ internal static class ExternContracts
 
         if (qualifier is null && DeclaresError(externModule, name))
             return (externModule.Name, name);
-        if (TryModuleSyntax(externModule) is { } externSyntax)
-        {
-            foreach (var import in externSyntax.Imports)
-            {
-                if (import.ModulePath is not { } path)
-                    continue;
-                if (qualifier is null
-                    ? import.TypeList.Count > 0 && !import.TypeList.Contains(name, StringComparer.Ordinal)
-                    : !QualifiersOf(import, path).Contains(qualifier, StringComparer.Ordinal))
-                    continue;
-                if (moduleByName(path) is { } source && DeclaresError(source, name))
-                    return (source.Name, name);
-            }
+        if (VariantDomains.TryModuleSyntax(externModule) is not { } externSyntax)
             return null;
-        }
-        foreach (var import in externModule.Imports)
+        foreach (var import in externSyntax.Imports)
         {
+            if (import.ModulePath is not { } path)
+                continue;
             if (qualifier is null
                 ? import.TypeList.Count > 0 && !import.TypeList.Contains(name, StringComparer.Ordinal)
                 : !ImportBindings.QualifiersOf(import).Contains(qualifier, StringComparer.Ordinal))
                 continue;
-            if (moduleByName(import.ModulePath) is { } source && DeclaresError(source, name))
+            if (moduleByName(path) is { } source && DeclaresError(source, name))
                 return (source.Name, name);
         }
         return null;
@@ -163,7 +149,7 @@ internal static class ExternContracts
                 continue;
             if (qualifier is null
                 ? import.TypeList.Count > 0 && !import.TypeList.Contains(name, StringComparer.Ordinal)
-                : !QualifiersOf(import, path).Contains(qualifier, StringComparer.Ordinal))
+                : !ImportBindings.QualifiersOf(import).Contains(qualifier, StringComparer.Ordinal))
                 continue;
             if (byName.TryGetValue(path, out var source) && DeclaresError(source, name))
                 return (source.Name ?? "", name);
@@ -205,29 +191,20 @@ internal static class ExternContracts
         var injected = new HashSet<(string, string)>();
         foreach (var module in list)
         {
-            if (TryModuleSyntax(module) is { } syntax)
-            {
-                foreach (var func in syntax.Declarations.OfType<FunctionDeclarationSyntax>())
-                    if (func.FunctionKind == FunctionKind.Extern
-                        && TryGetExternResultTypeArgs(func, out _, out var errorType)
-                        && errorType?.Name is { } errorName
-                        && InjectedErrorForSpelling(module, errorName, Lookup) is { } target)
-                        injected.Add(target);
-            }
-            else
-            {
-                foreach (var func in module.Declarations.OfType<FunctionDecl>())
-                    if (InjectedError(module, func, Lookup) is { } target)
-                        injected.Add(target);
-            }
+            if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
+                continue;
+            foreach (var func in syntax.Declarations.OfType<FunctionDeclarationSyntax>())
+                if (func.FunctionKind == FunctionKind.Extern
+                    && TryGetExternResultTypeArgs(func, out _, out var errorType)
+                    && errorType?.Name is { } errorName
+                    && InjectedErrorForSpelling(module, errorName, Lookup) is { } target)
+                    injected.Add(target);
         }
         return injected;
     }
 
     private static bool DeclaresError(ModuleDecl module, string name) =>
-        TryModuleSyntax(module) is { } syntax
-            ? DeclaresError(syntax, name)
-            : module.Declarations.Any(d => d is ErrorDecl e && string.Equals(e.Name, name, StringComparison.Ordinal));
+        VariantDomains.TryModuleSyntax(module) is { } syntax && DeclaresError(syntax, name);
 
     private static bool DeclaresError(ModuleSyntax syntax, string name)
     {
@@ -238,35 +215,10 @@ internal static class ExternContracts
         return false;
     }
 
-    internal static List<string> QualifiersOf(ImportSyntax import, string modulePath)
-    {
-        var qualifiers = new List<string>(3);
-        void Add(string? spelling)
-        {
-            if (!string.IsNullOrEmpty(spelling)
-                && !qualifiers.Contains(spelling!, StringComparer.Ordinal))
-                qualifiers.Add(spelling!);
-        }
-
-        Add(import.Alias);
-        var dot = modulePath.LastIndexOf('.');
-        Add(dot < 0 ? modulePath : modulePath.Substring(dot + 1));
-        Add(modulePath);
-        return qualifiers;
-    }
-
-    private static ModuleSyntax? TryModuleSyntax(ModuleDecl module) =>
-        module.SyntaxTree is { } tree
-        && (tree.Module is null
-            || (ReferenceEquals(module.Declarations, tree.Module.Declarations)
-                && ReferenceEquals(module.Imports, tree.Module.Imports)))
-            ? ModuleSyntax.Of(tree)
-            : null;
-
-    internal static IReadOnlyList<UnionVariant> GetEffectiveErrorVariants(
+    internal static IReadOnlyList<VariantCase> GetEffectiveErrorVariants(
         string declaringModule,
         string errorTypeName,
-        IReadOnlyList<UnionVariant> declaredVariants,
+        IReadOnlyList<VariantCase> declaredVariants,
         HashSet<(string Module, string Name)> injected)
     {
         var variants = declaredVariants.ToList();
@@ -279,7 +231,7 @@ internal static class ExternContracts
     internal static HashSet<string> GetEffectiveErrorVariantNames(
         string declaringModule,
         string errorTypeName,
-        IReadOnlyList<UnionVariant> declaredVariants,
+        IReadOnlyList<VariantCase> declaredVariants,
         HashSet<(string Module, string Name)> injected) =>
         [.. GetEffectiveErrorVariants(declaringModule, errorTypeName, declaredVariants, injected).Select(v => v.Name)];
 
@@ -287,14 +239,17 @@ internal static class ExternContracts
         string declaringModule, string errorTypeName, HashSet<(string Module, string Name)> injected)
     {
         if (injected is null) throw new ArgumentNullException(nameof(injected));
-        return string.Equals(errorTypeName, ExternFaultType.Name, StringComparison.Ordinal)
+        return string.Equals(errorTypeName, ExternFaultType.Head, StringComparison.Ordinal)
             || injected.Contains((declaringModule, errorTypeName));
     }
 
-    internal static bool TryGetExternResultErrorType(FunctionDecl func, out TypeRef errorType)
+    internal static bool TryGetExternResultErrorType(FunctionDeclarationSyntax func, out WrittenType errorType)
     {
-        if (TryGetExternResultTypeArgs(func, out _, out errorType))
+        if (TryGetExternResultTypeArgs(func, out _, out var errorSyntax) && errorSyntax is not null)
+        {
+            errorType = WrittenType.Of(errorSyntax);
             return true;
+        }
 
         errorType = ExternFaultType;
         return false;
@@ -316,28 +271,13 @@ internal static class ExternContracts
         return false;
     }
 
-    private static bool TryGetExternResultTypeArgs(FunctionDecl func, out TypeRef successType, out TypeRef errorType)
-    {
-        if (func.Kind == FunctionKind.Extern
-            && func.ReturnType is { Name: "Result", TypeArgs: { Count: 2 } args })
-        {
-            successType = args[0];
-            errorType = args[1];
-            return true;
-        }
-
-        successType = func.ReturnType;
-        errorType = ExternFaultType;
-        return false;
-    }
-
-    internal static UnionVariant BuildUnexpectedVariant() =>
+    internal static VariantCase BuildUnexpectedVariant() =>
         new(
             "Unexpected",
             [
-                new FieldDecl("Extern", TypeRef.Simple("String"), [], null, null, new SourceLocation(0, 0)),
-                new FieldDecl("ExceptionType", TypeRef.Simple("String"), [], null, null, new SourceLocation(0, 0)),
-                new FieldDecl("Detail", TypeRef.Simple("String"), [], null, null, new SourceLocation(0, 0))
+                new VariantField("Extern", WrittenType.Simple("String"), [], null, new SourceLocation(0, 0)),
+                new VariantField("ExceptionType", WrittenType.Simple("String"), [], null, new SourceLocation(0, 0)),
+                new VariantField("Detail", WrittenType.Simple("String"), [], null, new SourceLocation(0, 0)),
             ],
             null,
             new SourceLocation(0, 0));

@@ -2,7 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Hir;
 
@@ -21,8 +22,9 @@ internal static class HirInferredTypes
             .Where(l => !l.Synthesized && l.Annotation is not null && l.Type is not null)
             .OrderBy(l => l.Location.Line).ThenBy(l => l.Location.Column))
         {
-            var without = analysis.TypedWithout(let.Written);
-            if (without.TypeOf(let.Written) is { } inferred && ModuleAnalysis.SameType(inferred, let.Type!)
+            if (let.WrittenSyntax is not { } written) continue;
+            var without = analysis.TypedWithout(written);
+            if (without.TypeOf(written) is { } inferred && ModuleAnalysis.SameType(inferred, let.Type!)
                 && without.Diagnostics.Count() <= holes)
                 yield return new RedundantLetAnnotation(let.Location, let.Annotation!.TypeName.Format());
         }
@@ -32,27 +34,37 @@ internal static class HirInferredTypes
     /// arguments, a case or example under a non-generic owner, or a list or <c>Some</c> of such values.</summary>
     public static bool SpellsItsType(BoundExpr written, BoundExpr value) => SpellsItsType(written.Syntax, value);
 
-    public static bool SpellsItsType(AstNode written, BoundExpr value)
+    public static bool SpellsItsType(SyntaxNode written, BoundExpr value) =>
+        SyntaxView.Of(written) is { } view && SpellsItsType(view, value);
+
+    public static bool SpellsItsType(SyntaxView written, BoundExpr value)
     {
+        while (written is ParenthesizedExpressionSyntax { Expression: { } inner })
+            written = inner;
         value = HirBinder.Unwrap(value);
         return written switch
         {
-            LiteralExpr => true,
-            UnaryExpr { Operand: LiteralExpr } => true,
-            ConstructExpr { Bare: false } construct =>
-                value.Type is { } type && type.TypeArguments.Count == construct.Type.TypeArgs.Count,
-            QualifiedIdentifierExpr or MemberAccessExpr => NamesItsOwner(value) || QualifiedByItsType(written, value),
-            CallExpr { Target: QualifiedIdentifierExpr or MemberAccessExpr } =>
+            LiteralExpressionSyntax => true,
+            UnaryExpressionSyntax { Operand: LiteralExpressionSyntax } => true,
+            ConstructExpressionSyntax { Bare: false, Type: { } writtenType } =>
+                value.Type is { } type && type.TypeArguments.Count == writtenType.TypeArgs.Count,
+            QualifiedNameExpressionSyntax or MemberAccessExpressionSyntax => NamesItsOwner(value) || QualifiedByItsType(written, value),
+            CallExpressionSyntax { Target: QualifiedNameExpressionSyntax or MemberAccessExpressionSyntax } =>
                 (value is BoundCall call && NamesItsOwner(HirBinder.Unwrap(call.Callee))) || QualifiedByItsType(written, value),
-            ListExpr { Elements.Count: > 0 } list => value is BoundList typedList
+            ListExpressionSyntax { Elements.Count: > 0 } list => value is BoundList typedList
                 && typedList.Elements.Length == list.Elements.Count
                 && value.Type is { Name.Head: "List", TypeArguments: [var element] }
                 && list.Elements.Select((item, i) => (item, HirBinder.Unwrap(typedList.Elements[i])))
                     .All(pair => SpellsItsType(pair.item, pair.Item2) && Holds(pair.Item2, element)),
-            SomeExpr some => value is BoundSome typedSome
+            VerifyFactSequenceSyntax { Elements.Count: > 0 } sequence => value is BoundList typedFacts
+                && typedFacts.Elements.Length == sequence.Elements.Count
+                && value.Type is { Name.Head: "List", TypeArguments: [var element] }
+                && sequence.Elements.Select((item, i) => (item, HirBinder.Unwrap(typedFacts.Elements[i])))
+                    .All(pair => SpellsItsType(pair.item, pair.Item2) && Holds(pair.Item2, element)),
+            SomeExpressionSyntax { Value: { } someValue } => value is BoundSome typedSome
                 && value.Type is { Name.Head: "Option", TypeArguments: [var payload] }
-                && SpellsItsType(some.Value, typedSome.Value) && Holds(HirBinder.Unwrap(typedSome.Value), payload),
-            WithExpr with => value is BoundWith typedWith && SpellsItsType(with.Base, typedWith.Base),
+                && SpellsItsType(someValue, typedSome.Value) && Holds(HirBinder.Unwrap(typedSome.Value), payload),
+            WithExpressionSyntax { Base: { } withBase } => value is BoundWith typedWith && SpellsItsType(withBase, typedWith.Base),
             _ => false,
         };
     }
@@ -60,13 +72,13 @@ internal static class HirInferredTypes
     private static bool Holds(BoundExpr value, BoundType type) =>
         value.Type is { } own && ModuleAnalysis.SameType(own, type);
 
-    private static bool QualifiedByItsType(AstNode written, BoundExpr value)
+    private static bool QualifiedByItsType(SyntaxView written, BoundExpr value)
     {
-        var head = written is CallExpr { Target: var target } ? target : written;
+        var head = written is CallExpressionSyntax { Target: { } target } ? target : written;
         var owner = head switch
         {
-            QualifiedIdentifierExpr qualified when qualified.Parts.Count == 2 => qualified.Parts[0],
-            MemberAccessExpr { Object: IdentifierExpr { Name: var name } } => name,
+            QualifiedNameExpressionSyntax qualified when qualified.Parts.Count == 2 => qualified.Parts[0],
+            MemberAccessExpressionSyntax { Object: NameExpressionSyntax { Name: { } name } } => name,
             _ => null,
         };
         return owner is not null && value.Type is { TypeArguments.Count: 0 } type

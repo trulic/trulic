@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -248,8 +250,8 @@ public static class IntrinsicReceivers
         {
             foreach (var site in HirReader.After.Collect(root, analysis, IsCandidate))
             {
-                if (site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr } call)
-                    callTargets.Add(new BytesMembers.Site(call.Target.Location, call.Target.End));
+                if (site.Node is CallExpressionSyntax { Target: (MemberAccessExpressionSyntax or QualifiedNameExpressionSyntax) and var callTarget })
+                    callTargets.Add(new BytesMembers.Site(callTarget.Location, callTarget.End));
                 Record(site.Node, site.Scope, site.Types, site.BoundTypes, analysis, sites);
             }
         }
@@ -257,15 +259,15 @@ public static class IntrinsicReceivers
         return sites;
     }
 
-    private static bool IsCandidate(AstNode node) =>
-        node is MemberAccessExpr
-            or QualifiedIdentifierExpr { Parts.Count: >= 2 }
-            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
+    private static bool IsCandidate(SyntaxView node) =>
+        node is MemberAccessExpressionSyntax
+            or QualifiedNameExpressionSyntax { Parts.Count: >= 2 }
+            or CallExpressionSyntax { Target: MemberAccessExpressionSyntax or QualifiedNameExpressionSyntax { Parts.Count: >= 2 } };
 
     internal static bool WouldRefuse(
-        AstNode node,
+        SyntaxView node,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
@@ -276,16 +278,17 @@ public static class IntrinsicReceivers
     }
 
     private static void Record(
-        AstNode node,
+        SyntaxView node,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         Dictionary<BytesMembers.Site, Refusal> sites)
     {
-        var called = node is CallExpr;
-        var target = node is CallExpr call ? call.Target : node;
-        if (target is QualifiedIdentifierExpr { Parts.Count: > 2 } longer)
+        var called = node is CallExpressionSyntax;
+        var target = node is CallExpressionSyntax call ? call.Target : node;
+        if (target is null) return;
+        if (target is QualifiedNameExpressionSyntax { Parts.Count: > 2 } longer)
         {
             var members = PathMembers(longer).ToList();
             var parenless = called ? members.Count - 1 : members.Count;
@@ -297,20 +300,20 @@ public static class IntrinsicReceivers
             if (!called) return;
         }
         var spelled = BytesMembers.AsMemberPath(target, scope)
-            ?? (target is QualifiedIdentifierExpr { Parts.Count: > 2 } path ? PathMembers(path).LastOrDefault() : null);
+            ?? (target is QualifiedNameExpressionSyntax { Parts.Count: > 2 } path ? PathMembers(path).LastOrDefault() : null);
         if (spelled is null) return;
         RecordMember(node, spelled, called, scope, types, boundTypes, analysis, sites, DottedReceiverOf(target, analysis));
     }
 
     /// <summary>The value the receiver of the dotted name <paramref name="target"/> holds as the typing reads it, such
     /// as the <c>String</c> an option holds where a presence test guards <c>N.Length</c>; null for another target.</summary>
-    internal static BoundType? DottedReceiverOf(AstNode target, ModuleAnalysis analysis) =>
-        target is QualifiedIdentifierExpr dotted && !analysis.IsTyping
+    internal static BoundType? DottedReceiverOf(SyntaxView target, ModuleAnalysis analysis) =>
+        target is QualifiedNameExpressionSyntax dotted && !analysis.IsTyping
         && analysis.Facts.SymbolOf(dotted) is Symbol.Member { Owner: { } read }
             ? read
             : null;
 
-    private static IEnumerable<MemberAccessExpr> PathMembers(QualifiedIdentifierExpr path)
+    private static IEnumerable<MemberAccessExpressionSyntax> PathMembers(QualifiedNameExpressionSyntax path)
     {
         var builtIn = SymbolTable.IsBuiltInTypeName(path.Parts[0]);
         var rendered = false;
@@ -318,30 +321,27 @@ public static class IntrinsicReceivers
         {
             rendered |= IntrinsicMemberCalls.UniversalProjection(path.Parts[i - 1]);
             if (builtIn && !rendered) continue;
-            var receiver = path.Prefix(i);
-            yield return new MemberAccessExpr(receiver, path.Parts[i], path.Location)
-            {
-                End = path.End, MemberSpan = path.PartSpan(i),
-            };
+            yield return BytesMembers.Segment(path, i);
         }
     }
 
     private static void RecordMember(
-        AstNode node,
-        MemberAccessExpr spelled,
+        SyntaxView node,
+        MemberAccessExpressionSyntax spelled,
         bool called,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         Dictionary<BytesMembers.Site, Refusal> sites,
         BoundType? owner = null)
     {
-        if (!IntrinsicMemberCalls.IsReserved(spelled.MemberName)) return;
-        if (IntrinsicMemberCalls.UniversalProjection(spelled.MemberName)) return;
-        if (called && TemporalMembers.CallNames.Contains(spelled.MemberName)) return;
+        if (spelled.MemberName is not { } memberName || spelled.Object is not { } obj) return;
+        if (!IntrinsicMemberCalls.IsReserved(memberName)) return;
+        if (IntrinsicMemberCalls.UniversalProjection(memberName)) return;
+        if (called && TemporalMembers.CallNames.Contains(memberName)) return;
 
-        if (spelled.Object is QualifiedIdentifierExpr { Parts.Count: >= 1 } path
+        if (obj is QualifiedNameExpressionSyntax { Parts.Count: >= 1 } path
             && !scope.ContainsKey(path.Parts[0])
             && SymbolTable.IsBuiltInTypeName(path.Parts[0])
             && !path.Parts.Skip(1).Any(IntrinsicMemberCalls.UniversalProjection))
@@ -349,19 +349,19 @@ public static class IntrinsicReceivers
             return;
         }
 
-        if (ReceiverKind(spelled.Object, scope, types, boundTypes, analysis, owner) is not { } receiver) return;
-        if (Carries(receiver.Kind, spelled.MemberName)) return;
+        if (ReceiverKind(obj, scope, types, boundTypes, analysis, owner) is not { } receiver) return;
+        if (Carries(receiver.Kind, memberName)) return;
 
         sites[new BytesMembers.Site(node.Location, node.End)] =
-            new Refusal(spelled.MemberName, receiver.Kind, receiver.Declared);
+            new Refusal(memberName, receiver.Kind, receiver.Declared);
     }
 
     internal readonly record struct Receiver(string Kind, string Declared);
 
     private static Receiver? ReceiverKind(
-        AstNode receiver,
+        SyntaxView receiver,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         BoundType? owner = null)

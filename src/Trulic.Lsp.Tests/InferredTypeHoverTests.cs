@@ -1,3 +1,4 @@
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Lsp.Handlers;
 
 namespace Trulic.Lsp.Tests;
@@ -16,30 +17,31 @@ public class InferredTypeHoverTests
     /// cursor at a character the node owns, and the type the hover shows.</summary>
     public static TheoryData<string, string, string> ExpressionKinds() => new()
     {
-        { nameof(LiteralExpr), "let v = ‸42;", "Integer" },
-        { nameof(IdentifierExpr), "let v = ‸n;", "Integer" },
-        { nameof(QualifiedIdentifierExpr), "let v = Status.‸Pending;", "Status" },
-        { nameof(BinaryExpr), "let v = n ‸+ 1;", "Integer" },
-        { nameof(UnaryExpr), "let v = ‸-n;", "Integer" },
-        { nameof(CallExpr), "let v = xs.any‸(x => x.Amount > 0.0);", "Boolean" },
-        { nameof(MemberAccessExpr), "let v = m‸.Amount;", "Decimal" },
-        { nameof(WithExpr), "let v = m ‸with { Amount: 2.5 };", "Money" },
-        { nameof(MatchExpr), "let v = ‸match s {\n    Pending => 1\n    Done => 2\n  };", "Integer" },
-        { nameof(TableExpr), "let v = ‸table (n) {\n    (0) => \"zero\"\n    (_) => \"some\"\n  };", "String" },
-        { nameof(ConstructExpr), "let v = Money ‸{ Amount: 1.5, Currency: \"SEK\" };", "Money" },
-        { nameof(SomeExpr), "let v = ‸Some(n);", "Option<Integer>" },
-        { nameof(NoneExpr), "let v: Option<Integer> = ‸None;", "Option<Integer>" },
-        { nameof(IfExpr), "let v = ‸if (n > 0) { 1 } else { 2 };", "Integer" },
-        { nameof(ListExpr), "let v = ‸[n, 2];", "List<Integer>" },
-        { nameof(LambdaExpr), "let v = xs.sum(x ‸=> x.Amount);", "(x: Money) => Decimal" },
-        { nameof(RoundedExpr), "let v = 1.0 / 3.0 ‸rounded HalfUp to 2;", "Rational" },
+        { nameof(LiteralExpressionSyntax), "let v = ‸42;", "Integer" },
+        { nameof(NameExpressionSyntax), "let v = ‸n;", "Integer" },
+        { nameof(QualifiedNameExpressionSyntax), "let v = Status.‸Pending;", "Status" },
+        { nameof(BinaryExpressionSyntax), "let v = n ‸+ 1;", "Integer" },
+        { nameof(UnaryExpressionSyntax), "let v = ‸-n;", "Integer" },
+        { nameof(CallExpressionSyntax), "let v = xs.any‸(x => x.Amount > 0.0);", "Boolean" },
+        { nameof(MemberAccessExpressionSyntax), "let v = m‸.Amount;", "Decimal" },
+        { nameof(WithExpressionSyntax), "let v = m ‸with { Amount: 2.5 };", "Money" },
+        { nameof(MatchExpressionSyntax), "let v = ‸match s {\n    Pending => 1\n    Done => 2\n  };", "Integer" },
+        { nameof(TableExpressionSyntax), "let v = ‸table (n) {\n    (0) => \"zero\"\n    (_) => \"some\"\n  };", "String" },
+        { nameof(ConstructExpressionSyntax), "let v = Money ‸{ Amount: 1.5, Currency: \"SEK\" };", "Money" },
+        { nameof(SomeExpressionSyntax), "let v = ‸Some(n);", "Option<Integer>" },
+        { nameof(NoneExpressionSyntax), "let v: Option<Integer> = ‸None;", "Option<Integer>" },
+        { nameof(IfExpressionSyntax), "let v = ‸if (n > 0) { 1 } else { 2 };", "Integer" },
+        { nameof(ListExpressionSyntax), "let v = ‸[n, 2];", "List<Integer>" },
+        { nameof(LambdaExpressionSyntax), "let v = xs.sum(x ‸=> x.Amount);", "(x: Money) => Decimal" },
+        { nameof(RoundedExpressionSyntax), "let v = 1.0 / 3.0 ‸rounded HalfUp to 2;", "Rational" },
     };
 
     /// <summary>The kinds a hover cannot show a type for, each with why.</summary>
     private static readonly Dictionary<string, string> NotHovered = new(StringComparer.Ordinal)
     {
-        [nameof(ItExpr)] = "`it` names the subject function: its hover is the function's signature",
-        [nameof(IndexExpr)] = "no value has an index form: the typing pass reports TRULIC2157 at one",
+        [nameof(ItExpressionSyntax)] = "`it` names the subject function: its hover is the function's signature",
+        [nameof(IndexExpressionSyntax)] = "no value has an index form: the typing pass reports TRULIC2157 at one",
+        [nameof(ParenthesizedExpressionSyntax)] = "parentheses unwrap to their inner expression: hover shows the inner expression's type",
     };
 
     [Theory]
@@ -54,14 +56,13 @@ public class InferredTypeHoverTests
         Assert.Equal($"```trulic\n{type}\n```", hover.Markdown);
     }
 
-    /// <summary>Every expression kind the AST has is a row of the grid, or is
+    /// <summary>Every expression kind the syntax tree has is a row of the grid, or is
     /// named with the reason a hover shows no type for it.</summary>
     [Fact]
     public void TheGrid_CoversEveryExpressionKind()
     {
-        var kinds = typeof(AstNode).Assembly.GetTypes()
-            .Where(type => type.Namespace == typeof(AstNode).Namespace && !type.IsAbstract
-                && typeof(AstNode).IsAssignableFrom(type) && type.Name.EndsWith("Expr", StringComparison.Ordinal))
+        var kinds = typeof(ExpressionSyntax).Assembly.GetTypes()
+            .Where(type => !type.IsAbstract && typeof(ExpressionSyntax).IsAssignableFrom(type))
             .Select(type => type.Name)
             .Order(StringComparer.Ordinal)
             .ToList();

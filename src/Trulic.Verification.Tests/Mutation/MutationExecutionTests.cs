@@ -429,7 +429,7 @@ public sealed class MutationExecutionTests : IDisposable
     public void AScopeOf_TakesTheImportersOfTheModule_AndEverythingTheyImport()
     {
         static ModuleDecl M(string name, params string[] imports) =>
-            new(name, [.. imports.Select(i => new ImportDecl(i, null, [], new SourceLocation(1, 1)))], [], null, new SourceLocation(1, 1));
+            TrulicParser.Parse($"module {name}\n{string.Concat(imports.Select(i => $"import {i}\n"))}");
         // A <- B <- C -> F, A <- D, E alone.
         List<ModuleDecl> modules = [M("A"), M("B", "A"), M("C", "B", "F"), M("D", "A"), M("E"), M("F")];
 

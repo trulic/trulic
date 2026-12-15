@@ -9,6 +9,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Verification.Smt;
 
@@ -115,11 +116,13 @@ internal static partial class LandingProofGenerator
     {
         var values = arrow.Arrow.Updates.Select(u => u.Value.Syntax).ToList();
         var targetSyntax = arrow.Arrow.Target?.Syntax;
-        foreach (var root in CodeRootEnumerator.Enumerate(hir.Syntax, arrow.Host.Syntax, hir.Analysis.BuiltOver))
+        if (SyntaxView.Of(arrow.Host.Syntax) is not DeclarationSyntax hostDecl)
+            return null;
+        foreach (var root in CodeRootEnumerator.Enumerate(hir.Syntax, hostDecl, hir.Analysis.BuiltOver))
         {
-            if (root.Kind == CodeRootKind.TransitionWithUpdate && values.Any(v => ReferenceEquals(v, root.Node)))
+            if (root.Kind == CodeRootKind.TransitionWithUpdate && values.Any(v => ReferenceEquals(v, root.Node.Node)))
                 return root;
-            if (root.Kind == CodeRootKind.TransitionTarget && targetSyntax is not null && ReferenceEquals(root.Node, targetSyntax))
+            if (root.Kind == CodeRootKind.TransitionTarget && targetSyntax is not null && ReferenceEquals(root.Node.Node, targetSyntax))
                 return root;
         }
         return null;

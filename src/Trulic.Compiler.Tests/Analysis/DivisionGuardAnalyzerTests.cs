@@ -4,7 +4,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.Tests.Formatting;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -1470,12 +1470,13 @@ public class DivisionGuardAnalyzerTests
         foreach (SharedRootPosition position in Enum.GetValues<SharedRootPosition>())
         {
             var module = TrulicParser.Parse(SharedRootFixture(position, "0.0"));
-            var division = Assert.Single(FormatterCorpus.Walk(module).OfType<BinaryExpr>(),
+            var division = Assert.Single(
+                module.SyntaxTree.Root.DescendantNodes().Select(SyntaxView.Of).OfType<BinaryExpressionSyntax>(),
                 binary => binary.Operator == "/");
 
             var owners = ExpressionRootEnumerator.Enumerate(module)
-                .Count(root => FormatterCorpus.Walk(root.Node)
-                    .Any(node => ReferenceEquals(node, division)));
+                .Count(root => root.Node.Node.DescendantNodes().Prepend(root.Node.Node)
+                    .Any(node => ReferenceEquals(node, division.Node)));
 
             Assert.True(owners == 1,
                 $"{position} belongs to {owners} expression roots; expected exactly one.");
@@ -1498,21 +1499,21 @@ public class DivisionGuardAnalyzerTests
     public void EveryEmittedTagArgumentRoute_IsAnExpressionRoot()
     {
         var module = TrulicParser.Parse(TagArgumentRouteFixture("0.0"));
-        var shape = module.Declarations.OfType<ShapeDecl>().Single(d => d.Name == "ShapeOwner");
-        var entity = module.Declarations.OfType<EntityDecl>().Single(d => d.Name == "EntityOwner");
-        var shapeTransition = module.Declarations.OfType<ShapeDecl>()
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single(d => d.Name == "ShapeOwner");
+        var entity = module.Declarations.OfType<EntityDeclarationSyntax>().Single(d => d.Name == "EntityOwner");
+        var shapeTransition = module.Declarations.OfType<ShapeDeclarationSyntax>()
             .Single(d => d.Name == "ShapeTransitionOwner");
-        var entityTransition = module.Declarations.OfType<EntityDecl>()
+        var entityTransition = module.Declarations.OfType<EntityDeclarationSyntax>()
             .Single(d => d.Name == "EntityTransitionOwner");
-        var function = module.Declarations.OfType<FunctionDecl>().Single();
+        var function = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
 
-        var expected = new AstNode[]
+        var expected = new SyntaxView[]
         {
-            shape.Fields.Single().Tags.Single().Args.Single().Value,
-            entity.Fields.Single(f => f.Name == "Amount").Tags.Single().Args.Single().Value,
-            function.Params.Single().Tags.Single().Args.Single().Value,
-            shapeTransition.Transitions!.Entries.Single().Params.Single().Tags.Single().Args.Single().Value,
-            entityTransition.Transitions!.Entries.Single().Params.Single().Tags.Single().Args.Single().Value,
+            shape.Fields.Single().Tags.Single().Args.Single().Value!,
+            entity.Fields.Single(f => f.Name == "Amount").Tags.Single().Args.Single().Value!,
+            function.Params.Single().Tags.Single().Args.Single().Value!,
+            shapeTransition.Transitions!.Entries.Single().Params.Single().Tags.Single().Args.Single().Value!,
+            entityTransition.Transitions!.Entries.Single().Params.Single().Tags.Single().Args.Single().Value!,
         };
         Assert.Equal(5, expected.Length);
 

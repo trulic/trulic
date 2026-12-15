@@ -30,13 +30,12 @@ internal static class RestatedGuards
 
     public static HashSet<string> HoldingConditions(IEnumerable<PathGuard> guards)
     {
-        var unbound = new UnboundHir(null);
         var holding = new HashSet<string>(StringComparer.Ordinal);
         foreach (var guard in guards)
         {
             if (guard.SubjectVar is not null || guard.RowPatterns is not null || guard.CompanionGuard is not null)
                 continue;
-            var expr = HirBinder.Unwrap(unbound.Expression(guard.Node));
+            var expr = HirBinder.Unwrap(OptionPresence.LiftExpression(guard.Node));
             if (!guard.Negated)
                 foreach (var conjunct in Conjuncts(expr))
                     holding.Add(AstShape.Format(conjunct));
@@ -49,7 +48,6 @@ internal static class RestatedGuards
 
     public static Dictionary<string, List<BoundExpr>> HoldingNodes(IEnumerable<PathGuard> guards)
     {
-        var unbound = new UnboundHir(null);
         var holding = new Dictionary<string, List<BoundExpr>>(StringComparer.Ordinal);
         void Add(BoundExpr conjunct)
         {
@@ -62,7 +60,7 @@ internal static class RestatedGuards
         {
             if (guard.SubjectVar is not null || guard.RowPatterns is not null || guard.CompanionGuard is not null)
                 continue;
-            var expr = HirBinder.Unwrap(unbound.Expression(guard.Node));
+            var expr = HirBinder.Unwrap(OptionPresence.LiftExpression(guard.Node));
             if (!guard.Negated)
                 foreach (var conjunct in Conjuncts(expr))
                     Add(conjunct);

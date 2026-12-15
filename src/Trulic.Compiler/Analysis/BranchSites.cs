@@ -1,6 +1,6 @@
 using System.Collections.Generic;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -23,7 +23,7 @@ public sealed record BranchSite(int Id, BranchKind Kind, SourceLocation Location
 
 public static class BranchSites
 {
-    internal static IEnumerable<BranchSite> Enumerate(FunctionDecl func, ModuleAnalysis analysis)
+    internal static IEnumerable<BranchSite> Enumerate(FunctionDeclarationSyntax func, ModuleAnalysis analysis)
     {
         if (func.Body is null) yield break;
 
@@ -36,26 +36,29 @@ public static class BranchSites
         }
     }
 
-    private static void CollectFromNode(AstNode node, List<BranchSite> sites, ModuleAnalysis analysis)
+    private static void CollectFromNode(SyntaxView? node, List<BranchSite> sites, ModuleAnalysis analysis)
     {
+        if (node is null) return;
         switch (node)
         {
-            case IfStatement ifStmt:
+            case IfStatementSyntax ifStmt:
                 sites.Add(new BranchSite(0, BranchKind.If, ifStmt.Location));
                 CollectFromCondition(ifStmt.Condition, sites, analysis);
                 CollectFromNode(ifStmt.ThenBlock, sites, analysis);
                 if (ifStmt.ElseBlock is not null)
                     CollectFromNode(ifStmt.ElseBlock, sites, analysis);
+                else if (ifStmt.ElseIf is not null)
+                    CollectFromNode(ifStmt.ElseIf, sites, analysis);
                 break;
 
-            case IfExpr ifExpr:
+            case IfExpressionSyntax ifExpr:
                 sites.Add(new BranchSite(0, BranchKind.If, ifExpr.Location));
                 CollectFromCondition(ifExpr.Condition, sites, analysis);
                 CollectFromNode(ifExpr.ThenBranch, sites, analysis);
                 CollectFromNode(ifExpr.ElseBranch, sites, analysis);
                 break;
 
-            case MatchExpr matchExpr:
+            case MatchExpressionSyntax matchExpr:
                 var liveArms = MatchArmSubsumption.LiveArms(matchExpr, analysis);
                 for (int i = 0; i < liveArms.Count - 1; i++)
                 {
@@ -73,7 +76,7 @@ public static class BranchSites
                 }
                 break;
 
-            case TableExpr table:
+            case TableExpressionSyntax table:
                 foreach (var iv in table.InputVars)
                     CollectFromNode(iv, sites, analysis);
                 foreach (var (row, _) in MatchArmSubsumption.LiveRows(table, analysis))
@@ -85,16 +88,17 @@ public static class BranchSites
 
             default:
                 // Every other node introduces no site of its own.
-                foreach (var child in AstWalk.EvaluatedChildren(node))
+                foreach (var child in SyntaxWalk.EvaluatedChildren(node))
                     CollectFromNode(child, sites, analysis);
                 break;
         }
     }
 
     private static void CollectFromCondition(
-        AstNode condition, List<BranchSite> sites, ModuleAnalysis analysis)
+        SyntaxView? condition, List<BranchSite> sites, ModuleAnalysis analysis)
     {
-        if (condition is BinaryExpr bin
+        if (condition is null) return;
+        if (condition is BinaryExpressionSyntax bin
             && (bin.Operator == "&&" || bin.Operator == "||"))
         {
             sites.Add(new BranchSite(

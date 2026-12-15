@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis.Binding;
@@ -19,20 +18,20 @@ internal static partial class ConversionLattice
 
     internal sealed record Mismatch(Misfit Kind, BoundTypeDeclaration Value, BoundTypeDeclaration Slot)
     {
-        public bool ValueIsATrait => Value.Declaration is TraitDecl;
+        public bool ValueIsATrait => Value.Kind == TypeDeclarationKind.Trait;
 
-        public bool IsTraitBesideAShape => ValueIsATrait && Slot.Declaration is ShapeDecl;
+        public bool IsTraitBesideAShape => ValueIsATrait && Slot.Kind == TypeDeclarationKind.Shape;
 
-        public bool ValueHasVariants => Value.Declaration is UnionDecl or EnumDecl or ErrorDecl;
+        public bool ValueHasVariants => Value.Kind is TypeDeclarationKind.Union or TypeDeclarationKind.Enum or TypeDeclarationKind.Error;
 
-        public bool SlotHasVariants => Slot.Declaration is UnionDecl or EnumDecl or ErrorDecl;
+        public bool SlotHasVariants => Slot.Kind is TypeDeclarationKind.Union or TypeDeclarationKind.Enum or TypeDeclarationKind.Error;
 
         public (string Value, string Slot) Names()
         {
-            var value = NameOf(Value.Declaration);
-            var slot = NameOf(Slot.Declaration);
-            return string.Equals(value, slot, System.StringComparison.Ordinal)
-                ? ($"{Value.Module.Name}.{value}", $"{Slot.Module.Name}.{slot}")
+            var value = Value.Name;
+            var slot = Slot.Name;
+            return string.Equals(value, slot, StringComparison.Ordinal)
+                ? ($"{Value.ModuleName}.{value}", $"{Slot.ModuleName}.{slot}")
                 : (value, slot);
         }
     }
@@ -73,12 +72,12 @@ internal static partial class ConversionLattice
             var second = Judge(valueSecond, slotSecond, analysis, seen, resultArms);
             return first is null || second is { IsTraitBesideAShape: true } ? second : first;
         }
-        if (analysis.DeclarationOf(valueBase) is not { Declaration: ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl or TraitDecl } valueDeclaration
-            || analysis.DeclarationOf(slotBase) is not { Declaration: ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl } slotDeclaration)
+        if (analysis.DeclarationOf(valueBase) is not { Kind: TypeDeclarationKind.Shape or TypeDeclarationKind.Entity or TypeDeclarationKind.Union or TypeDeclarationKind.Enum or TypeDeclarationKind.Error or TypeDeclarationKind.Trait } valueDeclaration
+            || analysis.DeclarationOf(slotBase) is not { Kind: TypeDeclarationKind.Shape or TypeDeclarationKind.Entity or TypeDeclarationKind.Union or TypeDeclarationKind.Enum or TypeDeclarationKind.Error } slotDeclaration)
         {
             return null;
         }
-        if (!ReferenceEquals(valueDeclaration.Declaration, slotDeclaration.Declaration))
+        if (!Equals(valueDeclaration.Declaration, slotDeclaration.Declaration))
             return ElementCase(value, slot, analysis) is null
                 ? new Mismatch(Misfit.Declaration, valueDeclaration, slotDeclaration)
                 : null;
@@ -189,7 +188,7 @@ internal static partial class ConversionLattice
     public static bool IsDeclaredKind(BoundType type, ModuleAnalysis analysis) =>
         type.Identity is BoundTypeIdentity.Declared { Name: var name }
         && !SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true)
-        && analysis.DeclarationOf(type)?.Declaration is ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl or TraitDecl;
+        && analysis.DeclarationOf(type)?.Kind is TypeDeclarationKind.Shape or TypeDeclarationKind.Entity or TypeDeclarationKind.Union or TypeDeclarationKind.Enum or TypeDeclarationKind.Error or TypeDeclarationKind.Trait;
 
     public static bool IsJudgedBuiltIn(BoundType type) =>
         type.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
@@ -199,16 +198,4 @@ internal static partial class ConversionLattice
         type.TypeArguments.Count == 0
             ? type.Identity.ToString()
             : $"{type.Identity}<{string.Join(", ", type.TypeArguments.Select(Key))}>";
-
-    private static string NameOf(AstNode declaration) => declaration switch
-    {
-        TypeAliasDecl alias => alias.Name,
-        ShapeDecl shape => shape.Name,
-        EntityDecl entity => entity.Name,
-        UnionDecl union => union.Name,
-        EnumDecl e => e.Name,
-        ErrorDecl error => error.Name,
-        TraitDecl trait => trait.Name,
-        _ => string.Empty,
-    };
 }

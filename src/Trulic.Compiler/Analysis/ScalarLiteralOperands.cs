@@ -1,9 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -12,7 +13,7 @@ public static class ScalarLiteralOperands
     private static readonly HashSet<string> Operators =
         new(System.StringComparer.Ordinal) { "==", "!=", "<", "<=", ">", ">=" };
 
-    public readonly record struct TargetTypedLiteral(LiteralExpr Literal, string TypeName);
+    public readonly record struct TargetTypedLiteral(LiteralExpressionSyntax Literal, string TypeName);
 
     internal static IReadOnlyList<TargetTypedLiteral> Collect(
         ModuleDecl module, ModuleAnalysis analysis)
@@ -26,7 +27,7 @@ public static class ScalarLiteralOperands
         {
             foreach (var site in HirReader.After.Collect(root, analysis, IsCandidate))
             {
-                if (site.Node is not BinaryExpr binary) continue;
+                if (site.Node is not BinaryExpressionSyntax binary) continue;
                 if (HirReader.After.TargetTypedLiteralOperand(
                         binary, site.Scope, site.Types, site.BoundTypes, analysis,
                         site.Binders) is not { } hit)
@@ -95,8 +96,8 @@ public static class ScalarLiteralOperands
             IntrinsicOperations.Collect(module, analysis));
     }
 
-    private static bool IsCandidate(AstNode node) =>
-        node is BinaryExpr binary && Operators.Contains(binary.Operator);
+    private static bool IsCandidate(SyntaxView node) =>
+        node is BinaryExpressionSyntax { Operator: { } op } && Operators.Contains(op);
 
     internal static bool IsTargetTypingOperator(string op) => Operators.Contains(op);
 }

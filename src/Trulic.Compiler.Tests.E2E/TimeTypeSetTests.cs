@@ -589,7 +589,7 @@ public class TimeTypeSetTests
 
         // A kind whose fixture is a legal program must be wholly clean. The
         // rows above cannot then pass by being broken for another reason.
-        if (kind == "TypeAliasDecl")
+        if (kind == "TypeAliasDeclarationSyntax")
             Assert.Contains(DiagnosticCodes.DuplicateDeclaration, codes);
         else if (CleanKinds.Contains(kind))
             Assert.Empty(codes);
@@ -609,12 +609,12 @@ public class TimeTypeSetTests
     /// </summary>
     private static readonly HashSet<string> CleanKinds = new(StringComparer.Ordinal)
     {
-        "FunctionDecl", "FunctionDecl.Rejects", "FunctionDecl.Generic",
+        "FunctionDeclarationSyntax", "FunctionDeclarationSyntax.Rejects", "FunctionDeclarationSyntax.Generic",
     };
 
     /// <summary>
     /// One fixture per declaration kind that can bind a scalar's NAME, keyed by
-    /// the AST record that carries it. The function rows are sub-shapes of one
+    /// the syntax view that carries it. The function rows are sub-shapes of one
     /// kind, and each is a separate route by which
     /// <c>CallReturnTypeName</c> declines.
     /// <para>
@@ -626,13 +626,13 @@ public class TimeTypeSetTests
     private static readonly Dictionary<string, string> DeclarationFixtures =
         new(StringComparer.Ordinal)
         {
-            ["FunctionDecl"] = """
+            ["FunctionDeclarationSyntax"] = """
                 pure {T}(t: String): String { return t; }
                 pure F(): String { return {T}("nope"); }
                 """,
             // Result-shaped, so no return type indexes for it. The caller
             // declares the same rejection, which auto-propagates.
-            ["FunctionDecl.Rejects"] = """
+            ["FunctionDeclarationSyntax.Rejects"] = """
                 error TextError { Bad(Text: String) }
                 pure {T}(t: String): String
                   rejects TextError
@@ -645,46 +645,46 @@ public class TimeTypeSetTests
                   rejects TextError
                 { return {T}("nope"); }
                 """,
-            ["FunctionDecl.Generic"] = """
+            ["FunctionDeclarationSyntax.Generic"] = """
                 pure {T}(t: String): Option<String> { return Some(t); }
                 pure F(): Option<String> { return {T}("nope"); }
                 """,
             // The alias owns the call, so the literal rule leaves it to the
             // binder's validating alias-call plan.
-            ["TypeAliasDecl"] = """
+            ["TypeAliasDeclarationSyntax"] = """
                 type {T}: String
                 pure F(): {T} { return {T}("nope"); }
                 """,
-            ["ShapeDecl"] = """
+            ["ShapeDeclarationSyntax"] = """
                 shape {T} { Label: String }
                 pure F(s: {T}): String { return s.Label; }
                 """,
-            ["EntityDecl"] = """
+            ["EntityDeclarationSyntax"] = """
                 entity {T}(Id) { Id: String }
                 pure F(e: {T}): String { return e.Id; }
                 """,
-            ["UnionDecl"] = """
+            ["UnionDeclarationSyntax"] = """
                 union {T} {
                   Held
                   Released
                 }
                 pure F(u: {T}): Boolean { return u == {T}.Held; }
                 """,
-            ["EnumDecl"] = """
+            ["EnumDeclarationSyntax"] = """
                 enum {T} {
                   Held
                   Released
                 }
                 pure F(u: {T}): Boolean { return u == {T}.Held; }
                 """,
-            ["ErrorDecl"] = """
+            ["ErrorDeclarationSyntax"] = """
                 error {T} { Bad(Text: String) }
                 pure F(t: String): String
                   rejects {T}
                   check t.Length > 0 rejects {T}.Bad(t)
                 { return t; }
                 """,
-            ["TraitDecl"] = """
+            ["TraitDeclarationSyntax"] = """
                 trait {T} { Label: String }
                 shape Holder { Label: String }
                 pure F(h: Holder): String { return h.Label; }
@@ -699,22 +699,18 @@ public class TimeTypeSetTests
     private static readonly Dictionary<string, string> DeclarationKindsWithNoFixture =
         new(StringComparer.Ordinal)
         {
-            ["ModuleDecl"] = "a module path, not a name a call can take",
-            ["FieldDecl"] = "a member of a shape or entity, never module-level",
-            ["ParamDecl"] = "a parameter, never module-level",
-            ["ProjectionDecl"] = "names a projection over an event union; no bare call binds it",
-            ["TagDecl"] = "written `@Tag(…)`, so a bare call never resolves to it",
+            ["ProjectionDeclarationSyntax"] = "names a projection over an event union; no bare call binds it",
+            ["TagDeclarationSyntax"] = "written `@Tag(…)`, so a bare call never resolves to it",
         };
 
     /// <summary>
-    /// The declaration kinds the AST HAS, read off the assembly. A record that
-    /// carries a <c>string Name</c> can bind a scalar's name. So it belongs to
-    /// one of the two tables above.
+    /// The declaration kinds the syntax tree HAS, read off the assembly. A
+    /// declaration that carries a <c>string? Name</c> can bind a scalar's name.
+    /// So it belongs to one of the two tables above.
     /// </summary>
     private static string[] NamedDeclarationKinds() =>
-        typeof(Trulic.Compiler.Ast.ModuleDecl).Assembly.GetTypes()
-            .Where(t => t.Namespace == "Trulic.Compiler.Ast")
-            .Where(t => !t.IsAbstract && t.Name.EndsWith("Decl", StringComparison.Ordinal))
+        typeof(Trulic.Compiler.Syntax.Views.DeclarationSyntax).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && typeof(Trulic.Compiler.Syntax.Views.DeclarationSyntax).IsAssignableFrom(t))
             .Where(t => t.GetProperty("Name")?.PropertyType == typeof(string))
             .Select(t => t.Name)
             .OrderBy(n => n, StringComparer.Ordinal)

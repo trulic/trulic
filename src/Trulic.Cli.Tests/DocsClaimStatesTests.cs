@@ -212,10 +212,10 @@ public sealed class DocsClaimStatesTests : IDisposable
     {
         var target = Module + ".Same";
         var module = run.Modules.Single();
-        var function = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single(f => f.Name == "Same");
+        var function = module.Declarations.OfType<Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single(f => f.Name == "Same");
         var verify = function.VerifyBlocks.ToDictionary(
-            block => block.Name, block => block.Assertions.Select(a => (a.Location.Line, a.Location.Column)).ToHashSet());
-        var forall = function.ForallBlocks.ToDictionary(block => block.Name, block => (block.Location.Line, block.Location.Column));
+            block => block.Name!, block => block.Assertions.Select(a => (a.Location.Line, a.Location.Column)).ToHashSet());
+        var forall = function.ForallBlocks.ToDictionary(block => block.Name!, block => (block.Location.Line, block.Location.Column));
 
         bool In(VerificationResult row, string block) =>
             verify.TryGetValue(block, out var rows) ? rows.Contains((row.Line, row.Column)) : forall[block] == (row.Line, row.Column);

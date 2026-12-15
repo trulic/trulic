@@ -10,6 +10,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Xunit;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -19,7 +20,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// hoisted ahead of its statement, unwrapped once, and read where it stood.
 /// Two grids and the execution facts.
 /// <list type="number">
-///   <item>Every CONDITIONAL position <c>AstWalk.ConditionalEdges</c> names —
+///   <item>Every CONDITIONAL position <c>SyntaxWalk.ConditionalEdges</c> names —
 ///   an if-expression branch, a match-expression arm and guard, the right
 ///   operand of <c>&amp;&amp;</c> and <c>||</c>, a lambda body, a
 ///   decision-table row — refuses the call with exactly one
@@ -1045,7 +1046,7 @@ public class CallSiteEffectLoweringE2ETests
 
     /// <summary>
     /// The refusal's position list and the hoist's skip list are one list:
-    /// <see cref="AstWalk.ConditionalEdges"/>. A kind added to the walk with a
+    /// <see cref="SyntaxWalk.ConditionalEdges"/>. A kind added to the walk with a
     /// conditional edge fails here until the grid carries a cell for it.
     /// </summary>
     [Fact]
@@ -1054,20 +1055,20 @@ public class CallSiteEffectLoweringE2ETests
         var module = TrulicParser.Parse(Program(rejects: false,
             new("all", string.Join("\n  ", Positions.Where(p => p.Conditional).Select(p => p.Body)), 0, 0, true)));
         var kinds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+        foreach (var function in module.Declarations.OfType<FunctionDeclarationSyntax>())
             foreach (var node in Descend(function.Body!))
-                foreach (var (_, conditional) in AstWalk.ConditionalEdges(node))
+                foreach (var (_, conditional) in SyntaxWalk.ConditionalEdges(node))
                     if (conditional) kinds.Add(node.GetType().Name);
 
         Assert.Equal(
-            ["BinaryExpr", "IfExpr", "LambdaExpr", "MatchExpr", "TableExpr"],
+            ["BinaryExpressionSyntax", "IfExpressionSyntax", "LambdaExpressionSyntax", "MatchExpressionSyntax", "TableExpressionSyntax"],
             kinds.OrderBy(k => k, StringComparer.Ordinal).ToArray());
     }
 
-    private static IEnumerable<AstNode> Descend(AstNode node)
+    private static IEnumerable<SyntaxView> Descend(SyntaxView node)
     {
         yield return node;
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in SyntaxWalk.Children(node))
             foreach (var descendant in Descend(child))
                 yield return descendant;
     }

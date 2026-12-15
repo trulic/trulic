@@ -5,6 +5,8 @@ using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.CodeGen;
 
@@ -108,8 +110,8 @@ public class DocumentationJsonEmitterTests
         var owner = ModuleAnalysis.Build(modules[^1], modules);
         var refuses = route is "owner" or "owner-private" or "local" || (!clean && rightBase == "String");
         Assert.Equal(refuses ? null : api == "base" ? "Integer" : "Item", api == "base"
-            ? owner.MemberBaseTypeName("Added", "Value") : owner.MemberDeclaredTypeRef("Added", "Value")?.Name);
-        var field = modules.SelectMany(m => m.Declarations.OfType<UnionDecl>()).Single().Variants.Single().Fields.Single().Type;
+            ? owner.MemberBaseTypeName("Added", "Value") : owner.MemberDeclaredTypeRef("Added", "Value")?.Head);
+        var field = modules.SelectMany(m => m.Declarations.OfType<UnionDeclarationSyntax>()).Single().Variants.Single().Fields.Single().Type!;
         var identity = route switch {
             "owner" or "owner-private" => ownerReverse ? "Audit.Text" : "Audit.Number",
             "private-callers" => "Audit.Number",
@@ -132,8 +134,8 @@ public class DocumentationJsonEmitterTests
         var owner = ModuleAnalysis.Build(modules[^1], modules);
         var checks = owner.MemberAliasChecks("Added", "Value");
         Assert.Equal(((string?)null, (string?)null, "0:"),
-            (owner.MemberBaseTypeName("Added", "Value"), owner.MemberDeclaredTypeRef("Added", "Value")?.Name,
-                checks.Count + ":" + string.Join(",", checks.Select(c => Assert.IsType<BinaryExpr>(c.Condition).Operator))));
+            (owner.MemberBaseTypeName("Added", "Value"), owner.MemberDeclaredTypeRef("Added", "Value")?.Head,
+                checks.Count + ":" + string.Join(",", checks.Select(c => Assert.IsType<BinaryExpressionSyntax>(c.Condition).Operator))));
     }
 
     public static IEnumerable<object[]> ImportedAliasFields()
@@ -158,8 +160,8 @@ public class DocumentationJsonEmitterTests
         var owner = ModuleAnalysis.Build(modules[2], modules);
         var agrees = hidden || rightBase == "Integer";
         Assert.Equal(agrees ? "Integer" : null, owner.MemberBaseTypeName("Added", "Value"));
-        Assert.Equal(agrees ? "Item" : null, owner.MemberDeclaredTypeRef("Added", "Value")?.Name);
-        var field = modules[0].Declarations.OfType<UnionDecl>().Single().Variants.Single().Fields.Single().Type;
+        Assert.Equal(agrees ? "Item" : null, owner.MemberDeclaredTypeRef("Added", "Value")?.Head);
+        var field = modules[0].Declarations.OfType<UnionDeclarationSyntax>().Single().Variants.Single().Fields.Single().Type!;
         Assert.Equal(new BoundTypeIdentity.Declared("Links.Left", "Item"), owner.BindType(field)?.Identity);
     }
 
@@ -541,8 +543,8 @@ public class DocumentationJsonEmitterTests
         var analysis = SemanticAnalyzer.Analyze(modules);
         Assert.Empty(analysis.Diagnostics);
         var use = modules.Single(m => m.Name == "Links.Use");
-        var type = variant ? use.Declarations.OfType<UnionDecl>().Single().Variants.Single().Fields.Single().Type
-            : use.Declarations.OfType<ShapeDecl>().Single().Fields.Single().Type;
+        var type = variant ? use.Declarations.OfType<UnionDeclarationSyntax>().Single().Variants.Single().Fields.Single().Type!
+            : use.Declarations.OfType<ShapeDeclarationSyntax>().Single().Fields.Single().Type!;
         var owner = ModuleAnalysis.Build(use, modules);
         Assert.Equal(new BoundTypeIdentity.Declared("Links.Right", "Item"), owner.BindType(type)?.Identity);
         Assert.Equal(alias ? "String" : "Item", owner.BaseTypeName(type));
@@ -575,7 +577,7 @@ public class DocumentationJsonEmitterTests
         var analysis = SemanticAnalyzer.Analyze(modules);
         Assert.Equal(["TRULIC2176"], analysis.Diagnostics.Select(d => d.Code));
         var use = modules[1];
-        var type = use.Declarations.OfType<ShapeDecl>().Single().Fields.Single().Type;
+        var type = use.Declarations.OfType<ShapeDeclarationSyntax>().Single().Fields.Single().Type!;
         var owner = ModuleAnalysis.Build(use, modules);
         Assert.Equal(new BoundTypeIdentity.Declared("Links.Left", "Item"), owner.BindType(type)?.Identity);
         Assert.Null(owner.VisibleTypeIdentity(type));
@@ -593,7 +595,7 @@ public class DocumentationJsonEmitterTests
             "module Links.Use\nimport Links.Left\nimport Links.Right\nshape Box { Value: Item }"
         }.Select(TrulicParser.Parse).ToList();
         Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
-        var type = modules[2].Declarations.OfType<ShapeDecl>().Single().Fields.Single().Type;
+        var type = modules[2].Declarations.OfType<ShapeDeclarationSyntax>().Single().Fields.Single().Type!;
         var owner = ModuleAnalysis.Build(modules[2], modules);
         Assert.True(VariantDomains.ResolveTypeOwnership(modules[2], "Item", ModuleVisibility.BuildModuleLookup(modules)).IsContested);
         Assert.Equal(new BoundTypeIdentity.Declared("Links.Left", "Item"), owner.BindType(type)?.Identity);
@@ -741,7 +743,7 @@ public class DocumentationJsonEmitterTests
         }.Select(TrulicParser.Parse).ToList();
         Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
         var owner = ModuleAnalysis.Build(modules[2], modules);
-        Assert.Equal(["Integer"], VariantDomains.AliasBaseChain("Item", modules[2], ModuleVisibility.BuildModuleLookup(modules)).Select(hop => hop.Base.Name));
+        Assert.Equal(["Integer"], VariantDomains.AliasBaseChain("Item", modules[2], ModuleVisibility.BuildModuleLookup(modules)).Select(hop => hop.Base.Head));
         Assert.True(owner.IsAliasName("Item"));
         Assert.True(owner.AliasChainContains("Item", "Integer"));
         Assert.Empty(owner.CollectInheritedChecks("Item"));
@@ -759,7 +761,7 @@ public class DocumentationJsonEmitterTests
         }.Select(TrulicParser.Parse).ToList();
         Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
         var owner = ModuleAnalysis.Build(modules[2], modules);
-        Assert.Equal(new BoundTypeIdentity.Declared("Links.Left", "Item"), owner.BindType(modules[2].Declarations.OfType<TypeAliasDecl>().Single().BaseType)?.Identity);
+        Assert.Equal(new BoundTypeIdentity.Declared("Links.Left", "Item"), owner.BindType(modules[2].Declarations.OfType<TypeAliasDeclarationSyntax>().Single().BaseType!)?.Identity);
         Assert.True(owner.AliasChainContains("Wrapper", "Item"));
         Assert.Null(owner.MemberBaseTypeName("Added", "Value"));
         Assert.Null(owner.MemberDeclaredTypeRef("Added", "Value"));
@@ -792,7 +794,7 @@ public class DocumentationJsonEmitterTests
         }.Select(TrulicParser.Parse).ToList();
         var analysis = SemanticAnalyzer.Analyze(modules);
         Assert.Equal(["TRULIC2003", "TRULIC2003", "TRULIC2082"], analysis.Diagnostics.Select(d => d.Code));
-        var type = modules[2].Declarations.OfType<ShapeDecl>().Single().Fields.Single().Type;
+        var type = modules[2].Declarations.OfType<ShapeDeclarationSyntax>().Single().Fields.Single().Type!;
         Assert.Equal(new BoundTypeIdentity.Declared("Links.Left", "Integer"), ModuleAnalysis.Build(modules[2], modules).BindType(type)?.Identity);
         var model = DocSystemBuilder.Build(modules, analysis).System;
         Assert.Empty(model.ReferenceIndex);
@@ -885,10 +887,19 @@ public class DocumentationJsonEmitterTests
         var source = TrulicParser.Parse("module Links.Names\nshape A { Value: Integer }\nshape B { Value: Integer }\nshape C { Value: Integer }\nshape Box { One: A, Two: B, Three: C }");
         var names = new Dictionary<string, string> { ["A"] = "a/b", ["B"] = "a-b", ["C"] = "Å" };
         // Punctuation names are a synthetic partial-model control, not source syntax.
-        source = source with { Declarations = source.Declarations.Select(d => d is ShapeDecl shape
-            ? shape with { Name = names.TryGetValue(shape.Name, out var renamed) ? renamed : shape.Name,
-                Fields = shape.Fields.Select(f => names.TryGetValue(f.Type.Name, out var name)
-                    ? f with { Type = TypeRef.Simple(name) } : f).ToList() } : d).ToList() };
+        GreenElement Rewrite(GreenElement element) => element switch
+        {
+            GreenToken token when token.Kind == TokenKind.TypeIdentifier && names.TryGetValue(token.Value, out var renamed)
+                => new GreenToken(token.Kind, renamed, renamed, token.Leading, token.Trailing),
+            GreenNode node => new GreenNode(node.Kind, [.. node.Children.Select(Rewrite)]),
+            _ => element,
+        };
+        var rewrittenGreen = (GreenNode)Rewrite(source.SyntaxTree.Green);
+        var rewrittenText = new System.Text.StringBuilder();
+        rewrittenGreen.WriteTo(rewrittenText, leading: true, trailing: true);
+        var rewrittenTree = new SyntaxTree(rewrittenText.ToString(), rewrittenGreen, []);
+        source = new ModuleDecl(source.Name, rewrittenTree, source.Location, source.IsExtern);
+        rewrittenTree.Module = source;
         var model = DocSystemBuilder.Build([source]).System;
         var module = model.Modules.Single();
         Assert.Equal(["/declarations/shape/426f78", "/declarations/shape/612d62", "/declarations/shape/612f62", "/declarations/shape/c385"], module.DeclarationLinks.Select(d => d.Target.Anchor));
@@ -1131,7 +1142,7 @@ public class DocumentationJsonEmitterTests
             """;
         var module = TrulicParser.Parse(src);
         var result = SemanticAnalyzer.Analyze([module]);
-        var proof = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single();
+        var proof = module.Declarations.OfType<FunctionDeclarationSyntax>().Single().ForallBlocks.Single();
         var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Forall,
             proof.Location.Line, proof.Location.Column);
 
@@ -3242,7 +3253,7 @@ public class DocumentationJsonEmitterTests
         var module = TrulicParser.Parse(source);
         // Use CommonEmitter directly so we test the XML-doc path without
         // depending on the full C# code-gen pipeline.
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         var xml = Trulic.Compiler.CodeGen.CommonEmitter.EmitFunctionXmlDoc(
             func.Doc, indent: "    ");
 
@@ -3647,7 +3658,7 @@ public class DocumentationJsonEmitterTests
               }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
-        var block = module.Declarations.OfType<TypeAliasDecl>().Single().VerifyBlocks.Single();
+        var block = module.Declarations.OfType<TypeAliasDeclarationSyntax>().Single().VerifyBlocks.Single();
         var key = DocVerificationStatus.KeyFor(CheckOwners.CheckTarget("Demo.Alias", "Positive"),
             DocVerificationStatus.Verify, block.Location.Line, block.Location.Column);
 

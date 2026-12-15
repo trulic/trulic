@@ -1537,7 +1537,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
             var current = pending.Pop();
             foreach (var imp in current.Imports)
             {
-                if (byName.TryGetValue(imp.ModulePath, out var imported) && reachable.Add(imported.Name))
+                if (imp.ModulePath is { } modulePath && byName.TryGetValue(modulePath, out var imported) && reachable.Add(imported.Name))
                     pending.Push(imported);
             }
         }
@@ -1690,10 +1690,10 @@ internal sealed class LiveMutationCoordinator : IDisposable
                 if (errored.Contains(module.Name))
                 {
                     foreach (var imp in module.Imports)
-                        if (moduleNames.Contains(imp.ModulePath))
-                            added |= errored.Add(imp.ModulePath);
+                        if (imp.ModulePath is { } modulePath && moduleNames.Contains(modulePath))
+                            added |= errored.Add(modulePath);
                 }
-                else if (module.Imports.Any(imp => errored.Contains(imp.ModulePath)))
+                else if (module.Imports.Any(imp => imp.ModulePath is { } modulePath && errored.Contains(modulePath)))
                 {
                     added |= errored.Add(module.Name);
                 }

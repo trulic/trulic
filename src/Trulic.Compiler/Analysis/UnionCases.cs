@@ -2,52 +2,59 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
 internal static class UnionCases
 {
-    private static readonly ConditionalWeakTable<UnionDecl, IReadOnlyList<UnionVariant>> CasesOf = new();
-    private static readonly ConditionalWeakTable<UnionVariant, TypeRef> TypeCases = new();
+    private static readonly ConditionalWeakTable<UnionDeclarationSyntax, IReadOnlyList<VariantCase>> CasesOf = new();
 
-    public static IReadOnlyList<UnionVariant> Of(UnionDecl union) =>
-        union.TypeCases.Count == 0 ? union.Variants : CasesOf.GetValue(union, Build);
+    /// <summary>The effective cases of <paramref name="union"/>: its type cases first, then its declared variants.</summary>
+    public static IReadOnlyList<VariantCase> Of(UnionDeclarationSyntax union) =>
+        CasesOf.GetValue(union, Build);
 
-    /// <summary>The names of the cases <see cref="Of(UnionDecl)"/> gives for the union written as
+    /// <summary>The names of the cases <see cref="Of(UnionDeclarationSyntax)"/> gives for the union written as
     /// <paramref name="union"/>: its type cases first, then its variants.</summary>
-    public static IReadOnlyList<string> NamesOf(Syntax.Views.UnionDeclarationSyntax union) =>
+    public static IReadOnlyList<string> NamesOf(UnionDeclarationSyntax union) =>
         [.. union.TypeCases.Select(type => NameOf(TypeName.Of(type))), .. union.Variants.Select(variant => variant.Name ?? "")];
 
-    public static TypeRef? TypeOf(UnionVariant variant) =>
-        TypeCases.TryGetValue(variant, out var type) ? type : null;
-
-    private static IReadOnlyList<UnionVariant> Build(UnionDecl union)
+    private static IReadOnlyList<VariantCase> Build(UnionDeclarationSyntax union)
     {
-        var cases = new List<UnionVariant>(union.TypeCases.Count + union.Variants.Count);
-        foreach (var type in union.TypeCases)
-        {
-            var standIn = new UnionVariant(NameOf(type), [], null, type.Location);
-            TypeCases.Add(standIn, type);
-            cases.Add(standIn);
-        }
-        cases.AddRange(union.Variants);
+        var typeCases = union.TypeCases;
+        var variants = union.Variants;
+        if (typeCases.Count == 0 && variants.Count == 0)
+            return [];
+        var cases = new VariantCase[typeCases.Count + variants.Count];
+        for (var i = 0; i < typeCases.Count; i++)
+            cases[i] = VariantCase.OfTypeCase(typeCases[i]);
+        for (var i = 0; i < variants.Count; i++)
+            cases[typeCases.Count + i] = VariantCase.Of(variants[i]);
         return cases;
     }
 
-    public static string NameOf(TypeRef type) => NameOf(TypeName.Of(type));
+    public static string NameOf(TypeReferenceSyntax type) => NameOf(TypeName.Of(type));
+
+    public static string NameOf(WrittenType type) => NameOf(type.Name);
 
     /// <summary>The name of the case a type spelled <paramref name="type"/> is: its spelling with the qualifier left
     /// off the head and off each argument.</summary>
     public static string NameOf(TypeName type)
     {
-        var name = type.Head.Split('.')[^1];
+        var dot = type.Head.LastIndexOf('.');
+        var name = dot >= 0 ? type.Head.Substring(dot + 1) : type.Head;
         return type.Arguments.Count == 0
             ? name
             : $"{name}<{string.Join(", ", type.Arguments.Select(NameOf))}>";
     }
 
-    public static bool Spells(TypeRef declared, string spelled, IReadOnlyCollection<string> typeParameters)
+    public static bool Spells(WrittenType declared, string spelled, IReadOnlyCollection<string> typeParameters) =>
+        Spells(declared.Name, spelled, typeParameters);
+
+    public static bool Spells(TypeReferenceSyntax declared, string spelled, IReadOnlyCollection<string> typeParameters) =>
+        Spells(TypeName.Of(declared), spelled, typeParameters);
+
+    public static bool Spells(TypeName declared, string spelled, IReadOnlyCollection<string> typeParameters)
     {
         var position = 0;
         return ParseSpelling(spelled, ref position) is { } tree
@@ -66,7 +73,7 @@ internal static class UnionCases
         var start = position;
         while (position < text.Length && text[position] is not ('<' or '>' or ','))
             position++;
-        var name = text[start..position].Trim();
+        var name = text.Substring(start, position - start).Trim();
         if (name.Length == 0)
             return null;
         var arguments = new List<Spelling>();
@@ -88,23 +95,24 @@ internal static class UnionCases
     }
 
     private static bool Fits(
-        TypeRef declared, Spelling spelled, IReadOnlyCollection<string> typeParameters, Dictionary<string, string> bound)
+        TypeName declared, Spelling spelled, IReadOnlyCollection<string> typeParameters, Dictionary<string, string> bound)
     {
-        if (declared.TypeArgs.Count == 0 && typeParameters.Contains(declared.Name))
+        if (declared.Arguments.Count == 0 && typeParameters.Contains(declared.Head))
         {
             var text = spelled.ToString();
-            if (bound.TryGetValue(declared.Name, out var earlier))
+            if (bound.TryGetValue(declared.Head, out var earlier))
                 return string.Equals(earlier, text, StringComparison.Ordinal);
-            bound[declared.Name] = text;
+            bound[declared.Head] = text;
             return true;
         }
-        if (!string.Equals(declared.Name.Split('.')[^1], spelled.Name, StringComparison.Ordinal)
-            || declared.TypeArgs.Count != spelled.Arguments.Count)
+        var dot = declared.Head.LastIndexOf('.');
+        var head = dot >= 0 ? declared.Head.Substring(dot + 1) : declared.Head;
+        if (!string.Equals(head, spelled.Name, StringComparison.Ordinal)
+            || declared.Arguments.Count != spelled.Arguments.Count)
             return false;
-        for (var i = 0; i < declared.TypeArgs.Count; i++)
-            if (!Fits(declared.TypeArgs[i], spelled.Arguments[i], typeParameters, bound))
+        for (var i = 0; i < declared.Arguments.Count; i++)
+            if (!Fits(declared.Arguments[i], spelled.Arguments[i], typeParameters, bound))
                 return false;
         return true;
     }
-
 }

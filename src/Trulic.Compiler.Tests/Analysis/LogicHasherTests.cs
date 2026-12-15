@@ -1,8 +1,10 @@
 using System.Text;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -18,8 +20,8 @@ public class LogicHasherTests
     private static List<ModuleDecl> Parse(params string[] sources) =>
         sources.Select(TrulicParser.Parse).ToList();
 
-    private static FunctionDecl Function(ModuleDecl module, string name) =>
-        module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == name);
+    private static FunctionDeclarationSyntax Function(ModuleDecl module, string name) =>
+        module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == name);
 
     private static BoundFunctionDecl BoundFunction(ModuleDecl module, string name) =>
         HirBinder.Bind([module])[0].DeclarationsOf<BoundFunctionDecl>().Single(f => f.Name == name);
@@ -212,12 +214,12 @@ public class LogicHasherTests
             }
             """)[0];
 
-        var astFn = Function(module, "Evaluate");
-        var unboundFn = new UnboundHir(null).Function(astFn);
+        var syntaxFn = Function(module, "Evaluate");
+        var unboundBody = StructuralHir.Block(syntaxFn.Body!);
         var boundFn = BoundFunction(module, "Evaluate");
 
-        Assert.Equal(LogicHasher.HirStructureFormOf(unboundFn), LogicHasher.HirStructureFormOf(boundFn));
-        Assert.Equal(LogicHasher.HirStructureHash(unboundFn), LogicHasher.HirStructureHash(boundFn));
+        Assert.Equal(LogicHasher.HirStructureFormOf(unboundBody), LogicHasher.HirStructureFormOf(boundFn.Body!));
+        Assert.Equal(LogicHasher.HirStructureHash(unboundBody), LogicHasher.HirStructureHash(boundFn.Body!));
     }
 
     // ----- ComputeTargetHashes -----
@@ -1038,7 +1040,8 @@ public class LogicHasherTests
             return null;
         }
         T Empty<T>(Type kind) => (T)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(kind);
-        var none = new Trulic.Compiler.Hir.BoundNone(module, null);
+        var syntaxRoot = module.SyntaxTree.Root;
+        var none = new Trulic.Compiler.Hir.BoundNone(syntaxRoot, null);
 
         var nodeKinds = kinds.Where(kind => !kind.IsAbstract && kind.IsAssignableTo(typeof(Trulic.Compiler.Hir.BoundNode))).ToList();
         var symbolKinds = kinds.Where(kind => !kind.IsAbstract && kind.IsAssignableTo(typeof(Trulic.Compiler.Hir.BoundSymbol))).ToList();
@@ -1047,11 +1050,11 @@ public class LogicHasherTests
         var typeKinds = kinds.Where(kind => !kind.IsAbstract && kind.IsAssignableTo(typeof(BoundTypeIdentity))).ToList();
         var unformed = nodeKinds.Select(kind => Unformed(Empty<Trulic.Compiler.Hir.BoundNode>(kind), kind.Name))
             .Concat(symbolKinds.Select(kind => Unformed(
-                new Trulic.Compiler.Hir.BoundIt(module, null, Empty<Trulic.Compiler.Hir.BoundSymbol>(kind)), kind.Name)))
+                new Trulic.Compiler.Hir.BoundIt(syntaxRoot, null, Empty<Trulic.Compiler.Hir.BoundSymbol>(kind)), kind.Name)))
             .Concat(conversionKinds.Select(kind => Unformed(
-                new Trulic.Compiler.Hir.BoundConversion(module, null, none, Empty<Trulic.Compiler.Hir.BoundConversionKind>(kind)), kind.Name)))
+                new Trulic.Compiler.Hir.BoundConversion(syntaxRoot, null, none, Empty<Trulic.Compiler.Hir.BoundConversionKind>(kind)), kind.Name)))
             .Concat(typeKinds.Select(kind => Unformed(
-                new Trulic.Compiler.Hir.BoundNone(module, BoundType.Of(TypeRef.Simple("T"), Empty<BoundTypeIdentity>(kind), [])),
+                new Trulic.Compiler.Hir.BoundNone(syntaxRoot, BoundType.Of(WrittenType.Simple("T"), Empty<BoundTypeIdentity>(kind), [])),
                 kind.Name)))
             .OfType<string>()
             .ToList();

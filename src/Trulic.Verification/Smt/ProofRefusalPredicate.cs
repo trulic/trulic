@@ -171,7 +171,8 @@ public static class ProofRefusalPredicate
 
                 case BoundComparisonPattern { Operator: "<" or "<=" or ">" or ">=" } cmp
                     when !_taintOnly
-                         && HirBinder.Unwrap(cmp.Operand) is BoundSome or BoundNone:
+                         && (HirBinder.Unwrap(cmp.Subject) is BoundSome or BoundNone
+                             || HirBinder.Unwrap(cmp.Operand) is BoundSome or BoundNone):
                     return new Refusal(
                         $"this tier cannot state `{cmp.Operator}` over an `Option`: the sort it encodes "
                         + "carries no ordering",

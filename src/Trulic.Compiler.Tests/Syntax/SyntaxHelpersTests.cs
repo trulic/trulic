@@ -1,5 +1,3 @@
-using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
@@ -87,7 +85,7 @@ public sealed class SyntaxHelpersTests
     }
 
     [Fact]
-    public void SyntaxBlockReturn_matches_BlockReturnSemantics_including_else_if()
+    public void SyntaxBlockReturn_collects_returned_expressions_including_else_if_and_statement_matches()
     {
         const string source = """
             module M
@@ -119,23 +117,25 @@ public sealed class SyntaxHelpersTests
         Assert.NotNull(module);
         Assert.Empty(diagnostics);
 
-        var astFn = module!.Declarations.OfType<FunctionDecl>().Single();
         var cstFn = ModuleSyntax.Of(tree)!.Declarations.OfType<FunctionDeclarationSyntax>().Single();
-
-        var astReturned = BlockReturnSemantics.ReturnedExpressions(astFn.Body!).ToList();
         var cstReturned = SyntaxBlockReturn.ReturnedExpressions(cstFn.Body!).ToList();
 
-        Assert.Equal(astReturned.Count, cstReturned.Count);
-        for (var i = 0; i < astReturned.Count; i++)
-        {
-            Assert.Equal(astReturned[i].Expr.Location, cstReturned[i].Expr.Location);
-            Assert.Equal(astReturned[i].LetsCrossed, cstReturned[i].LetsCrossed);
-            Assert.Equal(astReturned[i].ArmsCrossed.Count, cstReturned[i].ArmsCrossed.Count);
-        }
+        Assert.Equal(3, cstReturned.Count);
+        Assert.Equal("k + 1", SyntaxSpelling.Spell(cstReturned[0].Expr));
+        Assert.Equal(["k"], cstReturned[0].LetsCrossed);
+        Assert.Empty(cstReturned[0].ArmsCrossed);
+
+        Assert.Equal("y", SyntaxSpelling.Spell(cstReturned[1].Expr));
+        Assert.Equal(["k", "y"], cstReturned[1].LetsCrossed);
+        Assert.Single(cstReturned[1].ArmsCrossed);
+
+        Assert.Equal("2", SyntaxSpelling.Spell(cstReturned[2].Expr));
+        Assert.Equal(["k"], cstReturned[2].LetsCrossed);
+        Assert.Empty(cstReturned[2].ArmsCrossed);
     }
 
     [Fact]
-    public void SyntaxPatternHelpers_matches_PatternSyntax_on_nested_patterns()
+    public void SyntaxPatternHelpers_extracts_wildcards_and_bound_names_on_nested_patterns()
     {
         const string source = """
             module M
@@ -162,23 +162,25 @@ public sealed class SyntaxHelpersTests
         Assert.NotNull(module);
         Assert.Empty(diagnostics);
 
-        var astMatch = ((ReturnStatement)module!.Declarations.OfType<FunctionDecl>().Single().Body!.Statements[0]).Value as MatchExpr;
         var cstFn = ModuleSyntax.Of(tree)!.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         var cstMatch = ((ReturnStatementSyntax)cstFn.Body!.Statements[0]).Value as MatchExpressionSyntax;
-        Assert.NotNull(astMatch);
         Assert.NotNull(cstMatch);
-        Assert.Equal(astMatch!.Arms.Count, cstMatch!.Arms.Count);
+        Assert.Equal(5, cstMatch!.Arms.Count);
 
-        for (var i = 0; i < astMatch.Arms.Count; i++)
+        var expected = new (bool Wildcard, string[] Names)[]
         {
-            var astPat = astMatch.Arms[i].Pattern;
+            (false, ["r", "c"]),
+            (false, ["w"]),
+            (false, ["other"]),
+            (false, []),
+            (true, []),
+        };
+
+        for (var i = 0; i < expected.Length; i++)
+        {
             var cstPat = cstMatch.Arms[i].Pattern;
-            Assert.Equal(
-                Trulic.Compiler.Ast.PatternSyntax.IsWildcard(astPat),
-                SyntaxPatternHelpers.IsWildcard(cstPat));
-            Assert.Equal(
-                Trulic.Compiler.Ast.PatternSyntax.BoundNames(astPat).ToArray(),
-                SyntaxPatternHelpers.BoundNames(cstPat).ToArray());
+            Assert.Equal(expected[i].Wildcard, SyntaxPatternHelpers.IsWildcard(cstPat));
+            Assert.Equal(expected[i].Names, SyntaxPatternHelpers.BoundNames(cstPat).ToArray());
         }
     }
 
@@ -200,19 +202,28 @@ public sealed class SyntaxHelpersTests
         Assert.NotNull(module);
         Assert.Empty(diagnostics);
 
-        var astMatch = ((ReturnStatement)module!.Declarations.OfType<FunctionDecl>().Single().Body!.Statements[0]).Value;
         var cstFn = ModuleSyntax.Of(tree)!.Declarations.OfType<FunctionDeclarationSyntax>().Single();
-        var cstMatch = ((ReturnStatementSyntax)cstFn.Body!.Statements[0]).Value!;
+        var cstMatch = Assert.IsType<MatchExpressionSyntax>(((ReturnStatementSyntax)cstFn.Body!.Statements[0]).Value);
 
+        var evaluated = SyntaxWalk.EvaluatedChildren(cstMatch).ToArray();
         Assert.Equal(
-            AstWalk.EvaluatedChildren(astMatch).Select(n => n.Location).ToArray(),
-            SyntaxWalk.EvaluatedChildren(cstMatch).Select(v => v.Location).ToArray());
+            [cstMatch.Subject!, cstMatch.Arms[0].Guard!, cstMatch.Arms[0].Body!, cstMatch.Arms[1].Body!],
+            evaluated);
+
+        var edges = SyntaxWalk.ConditionalEdges(cstMatch).ToArray();
         Assert.Equal(
-            AstWalk.ConditionalEdges(astMatch).Select(e => (e.Child.Location, e.Conditional)).ToArray(),
-            SyntaxWalk.ConditionalEdges(cstMatch).Select(e => (e.Child.Location, e.Conditional)).ToArray());
+            [
+                (cstMatch.Subject!, false),
+                (cstMatch.Arms[0].Guard!, true),
+                (cstMatch.Arms[0].Body!, true),
+                (cstMatch.Arms[1].Body!, true),
+            ],
+            edges);
+
+        var patterns = SyntaxWalk.PatternChildren(cstMatch).ToArray();
         Assert.Equal(
-            AstWalk.PatternChildren(astMatch).Select(n => n.Location).ToArray(),
-            SyntaxWalk.PatternChildren(cstMatch).Select(v => v.Location).ToArray());
+            [cstMatch.Arms[0].Pattern!, cstMatch.Arms[1].Pattern!],
+            patterns);
     }
 
     [Fact]

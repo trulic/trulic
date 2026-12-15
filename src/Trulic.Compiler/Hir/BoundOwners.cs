@@ -1,8 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Hir;
@@ -94,14 +94,15 @@ internal sealed record BoundCheckOwner(
         _ => null,
     };
 
-    /// <summary>The typed form of <paramref name="owner"/> as <paramref name="hir"/> binds it: its function as
-    /// <see cref="BoundModule.BindFunction"/> reads it, or the checked type its declaring module binds.</summary>
+    /// <summary>The typed form of <paramref name="owner"/> as <paramref name="hir"/> binds it.</summary>
     public static BoundCheckOwner Of(BoundModule hir, CheckOwner owner) =>
-        owner.Declaration is FunctionDecl function
-            ? OfFunction(owner.Module, hir.BindFunction(function))
-            : OfType(owner.Module, hir.Owning(owner.Declaration).NodeExactly(owner.Declaration) as BoundDecl
-                ?? throw new System.InvalidOperationException($"no binding reached the checked type `{owner.Name}`"))
-              ?? throw new System.InvalidOperationException($"`{owner.Name}` has no checks");
+        hir.Owning(owner.Declaration).NodeExactly(owner.Declaration) switch
+        {
+            BoundFunctionDecl function => OfFunction(owner.Module, function),
+            BoundDecl declaration => OfType(owner.Module, declaration)
+                ?? throw new InvalidOperationException($"`{owner.Name}` has no checks"),
+            _ => throw new InvalidOperationException($"no binding reached `{owner.Name}`"),
+        };
 
     /// <summary>Each function of <paramref name="hir"/>, and each type alias, shape and entity with checks, in
     /// declaration order.</summary>
@@ -109,8 +110,8 @@ internal sealed record BoundCheckOwner(
     {
         foreach (var declaration in hir.Declarations)
         {
-            if (declaration is BoundFunctionDecl function) yield return OfFunction(hir.Syntax.Name, function);
-            else if (OfType(hir.Syntax.Name, declaration) is { } owner) yield return owner;
+            if (declaration is BoundFunctionDecl function) yield return OfFunction(hir.Name, function);
+            else if (OfType(hir.Name, declaration) is { } owner) yield return owner;
         }
     }
 }
@@ -195,22 +196,22 @@ internal sealed record BoundTransitionOwner(
         foreach (var arrow in arrows)
         {
             if (!arrow.Inherited && arrow.Guard is { } guard)
-                total += CyclomaticComplexity.OfCondition(guard.Syntax, analysis);
+                total += CyclomaticComplexity.OfCondition(guard, analysis);
             foreach (var check in arrow.Checks)
-                total += CyclomaticComplexity.OfCheck((CheckClause)check.Syntax, analysis);
+                total += CyclomaticComplexity.OfCheck(check, analysis);
             if (arrow.Target is { } target)
-                total += CyclomaticComplexity.ComputeNodeComplexity(target.Syntax, analysis);
+                total += CyclomaticComplexity.ComputeNodeComplexity(target, analysis);
             foreach (var update in arrow.Updates)
-                total += CyclomaticComplexity.ComputeNodeComplexity(update.Value.Syntax, analysis);
+                total += CyclomaticComplexity.ComputeNodeComplexity(update.Value, analysis);
         }
         if (Lent is null)
         {
             if (Command is { OtherwiseRejects: { } otherwise })
-                total += CyclomaticComplexity.ComputeNodeComplexity(otherwise.Syntax, analysis);
+                total += CyclomaticComplexity.ComputeNodeComplexity(otherwise, analysis);
             else if (Facts is not null)
                 foreach (var fact in Facts.Facts)
                     if (fact.OtherwiseRejects is { } factOtherwise)
-                        total += CyclomaticComplexity.ComputeNodeComplexity(factOtherwise.Syntax, analysis);
+                        total += CyclomaticComplexity.ComputeNodeComplexity(factOtherwise, analysis);
         }
         return total;
     }
@@ -227,7 +228,7 @@ internal sealed record BoundTransitionOwner(
                 _ => null,
             };
             if (block is null || block.RefusedDecoration) continue;
-            var host = hir.Syntax.Name + "." + declaration.Name;
+            var host = hir.Name + "." + declaration.Name;
             if (block.Decorating)
             {
                 foreach (var lent in block.Lent)

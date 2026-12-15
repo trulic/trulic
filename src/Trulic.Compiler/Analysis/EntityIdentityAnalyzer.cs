@@ -1,7 +1,10 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -245,21 +248,22 @@ public static class EntityIdentityAnalyzer
 
     /// <summary>The fields an entity's identity is made of: the declared ones when all exist; without a declaration, the one
     /// field named <c>Id</c> or <c>&lt;Name&gt;Id</c>; otherwise none.</summary>
-    public static IReadOnlyList<string> IdentityFieldsOf(EntityDecl decl)
+    public static IReadOnlyList<string> IdentityFieldsOf(EntityDeclarationSyntax decl)
     {
         if (decl.ExplicitIdentityFields is not null)
         {
-            var fieldNames = new HashSet<string>(decl.Fields.Select(f => f.Name), StringComparer.Ordinal);
+            var fieldNames = new HashSet<string>(decl.Fields.Select(f => f.Name).OfType<string>(), StringComparer.Ordinal);
             return decl.ExplicitIdentityFields.All(fieldNames.Contains)
                 ? decl.ExplicitIdentityFields
                 : Array.Empty<string>();
         }
 
-        var entityNameBase = StripTypeParams(decl.Name);
+        var entityNameBase = StripTypeParams(decl.Name ?? "");
         var candidates = decl.Fields
-            .Where(f => string.Equals(f.Name, "Id", StringComparison.Ordinal)
-                     || string.Equals(f.Name, entityNameBase + "Id", StringComparison.Ordinal))
             .Select(f => f.Name)
+            .OfType<string>()
+            .Where(name => string.Equals(name, "Id", StringComparison.Ordinal)
+                        || string.Equals(name, entityNameBase + "Id", StringComparison.Ordinal))
             .ToList();
 
         return candidates.Count == 1 ? candidates : Array.Empty<string>();

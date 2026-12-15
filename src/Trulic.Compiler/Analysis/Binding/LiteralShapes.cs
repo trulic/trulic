@@ -1,5 +1,5 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -14,18 +14,20 @@ internal static class LiteralShapes
         return name.Length == 0 ? null : name;
     }
 
-    internal static LiteralExpr? AsNumericLiteral(AstNode node) => node switch
+    internal static LiteralExpressionSyntax? AsNumericLiteral(SyntaxView node) => node switch
     {
-        LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } lit => lit,
-        UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } lit } =>
+        ParenthesizedExpressionSyntax { Expression: { } inner } => AsNumericLiteral(inner),
+        LiteralExpressionSyntax { LiteralKind: LiteralKind.Integer or LiteralKind.Decimal } lit => lit,
+        UnaryExpressionSyntax { Operator: "-", Operand: LiteralExpressionSyntax { LiteralKind: LiteralKind.Integer or LiteralKind.Decimal } lit } =>
             lit,
         _ => null,
     };
 
-    internal static bool IsIntegerLiteralSeed(AstNode node) => node switch
+    internal static bool IsIntegerLiteralSeed(SyntaxView node) => node switch
     {
-        LiteralExpr { Kind: LiteralKind.Integer } => true,
-        UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer } } => true,
+        ParenthesizedExpressionSyntax { Expression: { } inner } => IsIntegerLiteralSeed(inner),
+        LiteralExpressionSyntax { LiteralKind: LiteralKind.Integer } => true,
+        UnaryExpressionSyntax { Operator: "-", Operand: LiteralExpressionSyntax { LiteralKind: LiteralKind.Integer } } => true,
         _ => false,
     };
 }

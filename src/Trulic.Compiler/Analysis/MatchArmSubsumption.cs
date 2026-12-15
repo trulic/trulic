@@ -4,32 +4,33 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
 internal static class MatchArmSubsumption
 {
-    private static readonly ConditionalWeakTable<MatchExpr, StrongBox<int>> ClosingIndices = new();
-    private static readonly ConditionalWeakTable<MatchExpr,
+    private static readonly ConditionalWeakTable<MatchExpressionSyntax, StrongBox<int>> ClosingIndices = new();
+    private static readonly ConditionalWeakTable<MatchExpressionSyntax,
         ConditionalWeakTable<ModuleAnalysis, StrongBox<int>>> TypedClosingIndices = new();
-    private static readonly ConditionalWeakTable<MatchExpr,
+    private static readonly ConditionalWeakTable<MatchExpressionSyntax,
         ConditionalWeakTable<ModuleAnalysis,
-            System.Collections.ObjectModel.ReadOnlyCollection<(MatchArm Arm, int Index)>>> TypedLiveArmRows = new();
-    private static readonly ConditionalWeakTable<MatchExpr, StrongBox<int>> ValueClosingIndices = new();
-    private static readonly ConditionalWeakTable<MatchExpr,
+            System.Collections.ObjectModel.ReadOnlyCollection<(MatchArmSyntax Arm, int Index)>>> TypedLiveArmRows = new();
+    private static readonly ConditionalWeakTable<MatchExpressionSyntax, StrongBox<int>> ValueClosingIndices = new();
+    private static readonly ConditionalWeakTable<MatchExpressionSyntax,
         ConditionalWeakTable<ModuleAnalysis, StrongBox<int>>> TypedValueClosingIndices = new();
-    private static readonly ConditionalWeakTable<MatchExpr, ReadOnlyIndexSet> RedundantNumericIndices = new();
-    private static readonly ConditionalWeakTable<MatchExpr,
+    private static readonly ConditionalWeakTable<MatchExpressionSyntax, ReadOnlyIndexSet> RedundantNumericIndices = new();
+    private static readonly ConditionalWeakTable<MatchExpressionSyntax,
         ConditionalWeakTable<ModuleAnalysis, ReadOnlyIndexSet>> TypedRedundantNumericIndices = new();
-    private static readonly ConditionalWeakTable<MatchExpr, ParsedNumericArms> ParsedNumericRows = new();
-    private static readonly ConditionalWeakTable<MatchExpr,
+    private static readonly ConditionalWeakTable<MatchExpressionSyntax, ParsedNumericArms> ParsedNumericRows = new();
+    private static readonly ConditionalWeakTable<MatchExpressionSyntax,
         ConditionalWeakTable<ModuleAnalysis, MatchDecision>> Decisions = new();
-    private static readonly ConditionalWeakTable<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>> LiveArmRows = new();
-    private static readonly ConditionalWeakTable<TableExpr, StrongBox<int>> TableClosingIndices = new();
-    private static readonly ConditionalWeakTable<TableExpr,
+    private static readonly ConditionalWeakTable<MatchExpressionSyntax, IReadOnlyList<(MatchArmSyntax Arm, int Index)>> LiveArmRows = new();
+    private static readonly ConditionalWeakTable<TableExpressionSyntax, StrongBox<int>> TableClosingIndices = new();
+    private static readonly ConditionalWeakTable<TableExpressionSyntax,
         ConditionalWeakTable<ModuleAnalysis, StrongBox<int>>> TypedTableClosingIndices = new();
     private static readonly AsyncLocal<CoverageWork?> Work = new();
 
@@ -59,15 +60,20 @@ internal static class MatchArmSubsumption
 
     /// <summary>What the typing of <paramref name="analysis"/> decides about <paramref name="match"/>; undecided without
     /// a typed analysis.</summary>
-    internal static MatchDecision DecisionOf(MatchExpr match, ModuleAnalysis? analysis) =>
+    internal static MatchDecision DecisionOf(MatchExpressionSyntax match, ModuleAnalysis? analysis) =>
         analysis is not { IsTyping: false }
             ? Undecided
             : Decisions.GetValue(match, static _ => new()).GetValue(analysis, _ => Decide(match, analysis));
 
-    private static MatchDecision Decide(MatchExpr match, ModuleAnalysis analysis)
+    internal static MatchDecision DecisionOf(BoundMatch match, ModuleAnalysis? analysis) =>
+        !match.Synthesized && SyntaxView.Of(match.Syntax) is MatchExpressionSyntax written
+            ? DecisionOf(written, analysis)
+            : Undecided;
+
+    private static MatchDecision Decide(MatchExpressionSyntax match, ModuleAnalysis analysis)
     {
         var handling = analysis.Facts.HandlingOf(match);
-        var subject = analysis.Facts.TypeOf(match.Subject);
+        var subject = match.Subject is { } subjectView ? analysis.Facts.TypeOf(subjectView) : null;
         if (handling is not null
             && subject is { Identity: BoundTypeIdentity.BuiltIn { Name: "Result" }, TypeArguments: [var success, _] })
             subject = success;
@@ -87,18 +93,19 @@ internal static class MatchArmSubsumption
     }
 
     public static GuardCoverSubject? GuardCoverSubjectOf(
-        MatchExpr match, BoundSite site, ModuleAnalysis analysis)
+        MatchExpressionSyntax match, BoundSite site, ModuleAnalysis analysis)
     {
-        if (HirReader.After.PeelValueAccess(match.Subject, site.Scope, analysis) is not IdentifierExpr subject)
+        if (match.Subject is null) return null;
+        if (HirReader.After.PeelValueAccess(match.Subject, site.Scope, analysis) is not NameExpressionSyntax { Name: { } subjectName })
             return null;
-        if (!site.Scope.TryGetValue(subject.Name, out var declaredTypeName)) return null;
+        if (!site.Scope.TryGetValue(subjectName, out var declaredTypeName)) return null;
         var typeName = analysis.BaseTypeName(declaredTypeName);
         var variants = analysis.EffectiveVariantsOf(typeName);
         if (declaredTypeName != typeName && !analysis.AliasChainReadsAsDeclared(declaredTypeName))
             return null;
         return typeName is "Integer" or "Decimal" or "Rational" || variants is not null
             ? new GuardCoverSubject(
-                subject.Name,
+                subjectName,
                 declaredTypeName,
                 typeName,
                 variants,
@@ -109,7 +116,7 @@ internal static class MatchArmSubsumption
     }
 
     public static IReadOnlyList<string> GuardCoverOtherNames(
-        MatchExpr match, GuardCoverSubject subject, BoundSite site, ModuleAnalysis analysis)
+        MatchExpressionSyntax match, GuardCoverSubject subject, BoundSite site, ModuleAnalysis analysis)
     {
         var heads = new SortedSet<string>(System.StringComparer.Ordinal);
         foreach (var arm in GuardCoverArms(match, analysis))
@@ -117,18 +124,18 @@ internal static class MatchArmSubsumption
         return heads.Where(name => name != subject.Name && site.Scope.ContainsKey(name)).ToList();
     }
 
-    public static IEnumerable<MatchArm> GuardCoverArms(MatchExpr match, ModuleAnalysis analysis) =>
+    public static IEnumerable<MatchArmSyntax> GuardCoverArms(MatchExpressionSyntax match, ModuleAnalysis analysis) =>
         LiveArms(match, analysis).Select(entry => entry.Arm);
 
     public static bool GuardCoverOwns(
-        MatchExpr match, GuardCoverSubject subject, ModuleAnalysis analysis) =>
+        MatchExpressionSyntax match, GuardCoverSubject subject, ModuleAnalysis analysis) =>
         GuardCoverArms(match, analysis).Any(arm => arm.Guard is not null)
         || analysis.CollectInheritedChecks(subject.DeclaredTypeName).Count > 0
            && GuardCoverArms(match, analysis).All(arm => arm.Guard is null
-               && UnwrapPattern(arm.Pattern) is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal });
+               && TryLiteral(UnwrapPattern(arm.Pattern)) is { Kind: LiteralKind.Integer or LiteralKind.Decimal });
 
     public static string? GuardCoverContextDecline(
-        MatchExpr match, GuardCoverSubject subject, BoundSite site, string contextName, ModuleAnalysis analysis)
+        MatchExpressionSyntax match, GuardCoverSubject subject, BoundSite site, string contextName, ModuleAnalysis analysis)
     {
         var names = GuardCoverOtherNames(match, subject, site, analysis).Prepend(subject.Name).ToList();
         if (site.Guards.Any(guard => Mentions(guard, names)))
@@ -155,7 +162,7 @@ internal static class MatchArmSubsumption
     }
 
     public static string? GuardCoverFormDecline(
-        MatchExpr match, GuardCoverSubject subject, BoundSite site, ModuleAnalysis analysis)
+        MatchExpressionSyntax match, GuardCoverSubject subject, BoundSite site, ModuleAnalysis analysis)
     {
         var inScope = new Dictionary<string, GuardSort>(System.StringComparer.Ordinal);
         foreach (var entry in site.Scope)
@@ -192,7 +199,9 @@ internal static class MatchArmSubsumption
             var bindings = new Dictionary<string, GuardSort>(inScope, System.StringComparer.Ordinal);
             bindings[subject.Name] = numericSubject ? GuardSort.Number : GuardSort.None;
             if (!StatedPattern(arm.Pattern, numericSubject, union, subject.TypeName, unionModule, analysis, bindings))
-                return $"the arm pattern `{arm.Pattern.GetType().Name}` is not a form this tier states";
+                return arm.Pattern is null
+                    ? "the arm pattern is missing"
+                    : $"the arm pattern `{Synthesis.FormNameOfSyntax(arm.Pattern.Node)}` is not a form this tier states";
             if (arm.Guard is not null && SortOf(arm.Guard, bindings, analysis) != GuardSort.Boolean)
                 return "a guard reads a name or an operator this tier does not state";
         }
@@ -207,7 +216,7 @@ internal static class MatchArmSubsumption
         && raw.Any(c => c is >= '0' and <= '9');
 
     private static bool StatedPattern(
-        AstNode pattern,
+        SyntaxView? pattern,
         bool numericSubject,
         IReadOnlyList<EffectiveVariant>? union,
         string unionName,
@@ -215,108 +224,181 @@ internal static class MatchArmSubsumption
         ModuleAnalysis analysis,
         Dictionary<string, GuardSort> bindings)
     {
-        if (pattern is IdentifierExpr { Name: "_" }) return true;
-        if (HirReader.TopBinder(pattern) is { } top)
+        pattern = UnwrapParens(pattern);
+        if (pattern is null) return false;
+        if (SyntaxPatternHelpers.IsWildcard(pattern)) return true;
+        if (SyntaxPatternHelpers.TopBinderToken(pattern) is { } top)
         {
-            if (numericSubject) bindings[top.Name] = GuardSort.Number;
+            if (numericSubject) bindings[top.Value] = GuardSort.Number;
             return true;
         }
-        if (pattern is LiteralExpr literal)
+        if (TryLiteral(pattern) is var (litKind, litRaw))
             return numericSubject
-                   && (literal.Kind is LiteralKind.Integer
-                       || literal.Kind is LiteralKind.Decimal && ExactDecimal(literal.RawValue));
+                   && (litKind is LiteralKind.Integer
+                       || litKind is LiteralKind.Decimal && ExactDecimal(litRaw));
         if (union is null) return false;
 
-        var (head, slots) = pattern switch
+        IReadOnlyList<SyntaxView> positionalSlots = [];
+        IReadOnlyList<FieldAssignmentSyntax> namedSlots = [];
+        SyntaxView? head = pattern;
+        string? constructTypeName = null;
+        switch (pattern)
         {
-            CallExpr call => (call.Target, call.Arguments),
-            ConstructExpr construct => (
-                (AstNode)new IdentifierExpr(construct.Type.Name, construct.Location),
-                (IReadOnlyList<AstNode>)construct.Assignments),
-            _ => (pattern, (IReadOnlyList<AstNode>)System.Array.Empty<AstNode>()),
-        };
-        var variantName = WrittenOwners.PatternUnionOwner(pattern, analysis) is null
-            ? head is IdentifierExpr { Name: var bare } && !bare.Contains('.') ? bare : null
-            : analysis.PatternQualifierNames(pattern, unionName, unionModule)
-                ? head switch
-                {
-                    QualifiedIdentifierExpr q => q.Parts[^1],
-                    IdentifierExpr id => id.Name.Split('.')[^1],
-                    _ => null,
-                }
-                : null;
-        var variant = union.FirstOrDefault(v => v.Name == variantName);
-        if (variant is null || slots.Count > variant.PayloadFields.Count) return false;
+            case CasePayloadPatternSyntax payload:
+                head = payload.Target;
+                positionalSlots = payload.Arguments;
+                break;
+            case CallExpressionSyntax call:
+                head = call.Target;
+                positionalSlots = call.Arguments;
+                break;
+            case RecordPatternSyntax { Type.Name: { } recTypeName } rec:
+                constructTypeName = recTypeName;
+                namedSlots = rec.Fields;
+                break;
+            case ConstructExpressionSyntax { Type.Name: { } ctorTypeName } ctor:
+                constructTypeName = ctorTypeName;
+                namedSlots = ctor.Assignments;
+                break;
+        }
 
-        for (var i = 0; i < slots.Count; i++)
+        string? variantName;
+        if (WrittenOwners.PatternUnionOwner(pattern, analysis) is null)
         {
-            var (field, slot) = slots[i] switch
+            variantName = constructTypeName is not null
+                ? (constructTypeName.IndexOf('.') < 0 ? constructTypeName : null)
+                : head switch
+                {
+                    CasePatternSyntax { Parts: [var single] } => single,
+                    NamePatternSyntax { Name: { } bare } when bare.IndexOf('.') < 0 => bare,
+                    NameExpressionSyntax { Name: { } bare } when bare.IndexOf('.') < 0 => bare,
+                    _ => null,
+                };
+        }
+        else if (analysis.PatternQualifierNames(pattern, unionName, unionModule))
+        {
+            variantName = constructTypeName is not null
+                ? LastDotSegment(constructTypeName)
+                : head switch
+                {
+                    CasePatternSyntax { Parts: { Count: > 0 } parts } => parts[parts.Count - 1],
+                    QualifiedNameExpressionSyntax { Parts: { Count: > 0 } parts } => parts[parts.Count - 1],
+                    NamePatternSyntax { Name: { } name } => LastDotSegment(name),
+                    NameExpressionSyntax { Name: { } name } => LastDotSegment(name),
+                    _ => null,
+                };
+        }
+        else
+        {
+            variantName = null;
+        }
+
+        var variant = union.FirstOrDefault(v => v.Name == variantName);
+        var slotCount = positionalSlots.Count > 0 ? positionalSlots.Count : namedSlots.Count;
+        if (variant is null || slotCount > variant.PayloadFields.Count) return false;
+
+        if (namedSlots.Count > 0)
+        {
+            for (var i = 0; i < namedSlots.Count; i++)
             {
-                FieldAssignment { Path.Count: 1, Key: null } named => (named.Path[0], named.Value),
-                FieldAssignment => (null, null),
-                var positional => (variant.PayloadFields[i], positional),
-            };
-            if (field is null || slot is null) return false;
-            if (slot is IdentifierExpr { Name: "_" }) continue;
-            if (slot is not IdentifierExpr binder) return false;
-            var declared = analysis.VariantNamedFieldTypeName(unionName, variant.Name, field);
-            var sort = declared switch
+                var named = namedSlots[i];
+                if (named.Path.Count != 1 || named.Key is not null || named.Value is null)
+                    return false;
+                if (!BindVariantSlot(variant, unionName, named.Path[0], named.Value, analysis, bindings))
+                    return false;
+            }
+        }
+        else
+        {
+            for (var i = 0; i < positionalSlots.Count; i++)
             {
-                "Integer" or "Decimal" or "Rational" => GuardSort.Number,
-                "Boolean" => GuardSort.Boolean,
-                _ => GuardSort.None,
-            };
-            if (sort == GuardSort.None) return false;
-            bindings[binder.Name] = sort;
+                if (!BindVariantSlot(variant, unionName, variant.PayloadFields[i], positionalSlots[i], analysis, bindings))
+                    return false;
+            }
         }
         return true;
     }
 
-    private static GuardSort SortOf(AstNode node, IReadOnlyDictionary<string, GuardSort> names, ModuleAnalysis analysis) => node switch
+    private static bool BindVariantSlot(
+        EffectiveVariant variant,
+        string unionName,
+        string field,
+        SyntaxView slot,
+        ModuleAnalysis analysis,
+        Dictionary<string, GuardSort> bindings)
     {
-        LiteralExpr { Kind: LiteralKind.Boolean } => GuardSort.Boolean,
-        LiteralExpr { Kind: LiteralKind.Integer } => GuardSort.Number,
-        LiteralExpr { Kind: LiteralKind.Decimal } literal => ExactDecimal(literal.RawValue) ? GuardSort.Number : GuardSort.None,
-        IdentifierExpr id => names.TryGetValue(id.Name, out var sort) ? sort : GuardSort.None,
-        UnaryExpr { Operator: "!" } not => SortOf(not.Operand, names, analysis) == GuardSort.Boolean ? GuardSort.Boolean : GuardSort.None,
-        UnaryExpr { Operator: "-", Operand: LiteralExpr } neg => SortOf(neg.Operand, names, analysis),
-        BinaryExpr { Operator: "&&" or "||" } b =>
-            SortOf(b.Left, names, analysis) == GuardSort.Boolean && SortOf(b.Right, names, analysis) == GuardSort.Boolean
-                ? GuardSort.Boolean : GuardSort.None,
-        BinaryExpr { Operator: "+" or "-" or "*" } arithmetic
-            when HirReader.BuiltInBaseName(analysis.Facts.RecordedTypeOf(arithmetic), analysis) == "Rational"
-                && SortOf(arithmetic.Left, names, analysis) == GuardSort.Number
-                && SortOf(arithmetic.Right, names, analysis) == GuardSort.Number => GuardSort.Number,
-        BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" } b =>
-            SortOf(b.Left, names, analysis) == GuardSort.Number && SortOf(b.Right, names, analysis) == GuardSort.Number
-                ? GuardSort.Boolean : GuardSort.None,
-        _ => GuardSort.None,
-    };
+        var inner = UnwrapParens(slot);
+        if (inner is null) return false;
+        if (SyntaxPatternHelpers.IsWildcard(inner)) return true;
+        var binderName = inner switch
+        {
+            NamePatternSyntax { Name: { } name } => name,
+            NameExpressionSyntax { Name: { } name } => name,
+            _ => null,
+        };
+        if (binderName is null) return false;
+        var declared = analysis.VariantNamedFieldTypeName(unionName, variant.Name, field);
+        var sort = declared switch
+        {
+            "Integer" or "Decimal" or "Rational" => GuardSort.Number,
+            "Boolean" => GuardSort.Boolean,
+            _ => GuardSort.None,
+        };
+        if (sort == GuardSort.None) return false;
+        bindings[binderName] = sort;
+        return true;
+    }
 
-    public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
+    private static GuardSort SortOf(SyntaxView? node, IReadOnlyDictionary<string, GuardSort> names, ModuleAnalysis analysis) =>
+        UnwrapParens(node) switch
+        {
+            LiteralExpressionSyntax { LiteralKind: LiteralKind.Boolean } => GuardSort.Boolean,
+            LiteralExpressionSyntax { LiteralKind: LiteralKind.Integer } => GuardSort.Number,
+            LiteralExpressionSyntax { LiteralKind: LiteralKind.Decimal, RawValue: { } raw } =>
+                ExactDecimal(raw) ? GuardSort.Number : GuardSort.None,
+            NameExpressionSyntax { Name: { } name } => names.TryGetValue(name, out var sort) ? sort : GuardSort.None,
+            UnaryExpressionSyntax { Operator: "!", Operand: { } operand } =>
+                SortOf(operand, names, analysis) == GuardSort.Boolean ? GuardSort.Boolean : GuardSort.None,
+            UnaryExpressionSyntax { Operator: "-", Operand: LiteralExpressionSyntax operand } =>
+                SortOf(operand, names, analysis),
+            BinaryExpressionSyntax { Operator: "&&" or "||", Left: { } left, Right: { } right } =>
+                SortOf(left, names, analysis) == GuardSort.Boolean && SortOf(right, names, analysis) == GuardSort.Boolean
+                    ? GuardSort.Boolean : GuardSort.None,
+            BinaryExpressionSyntax { Operator: "+" or "-" or "*", Left: { } left, Right: { } right } arithmetic
+                when HirReader.BuiltInBaseName(analysis.Facts.RecordedTypeOf(arithmetic), analysis) == "Rational"
+                    && SortOf(left, names, analysis) == GuardSort.Number
+                    && SortOf(right, names, analysis) == GuardSort.Number => GuardSort.Number,
+            BinaryExpressionSyntax { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=", Left: { } left, Right: { } right } =>
+                SortOf(left, names, analysis) == GuardSort.Number && SortOf(right, names, analysis) == GuardSort.Number
+                    ? GuardSort.Boolean : GuardSort.None,
+            _ => GuardSort.None,
+        };
+
+    public static IReadOnlyList<(MatchArmSyntax Arm, int Index)> LiveArms(MatchExpressionSyntax match) =>
         LiveArmRows.GetValue(match, static current =>
             LiveArmsUnder(current, Undecided, analysis: null, typed: null));
 
-    public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(
-        MatchExpr match, ModuleAnalysis analysis) =>
+    public static IReadOnlyList<(MatchArmSyntax Arm, int Index)> LiveArms(
+        MatchExpressionSyntax match, ModuleAnalysis analysis) =>
         analysis.IsTyping
             ? LiveArms(match)
             : TypedLiveArmRows.GetValue(match, static _ => new())
                 .GetValue(analysis, _ => LiveArmsUnder(match, DecisionOf(match, analysis), analysis, typed: null));
 
-    internal static IReadOnlyList<(MatchArm Arm, int Index)> LiveArmsDuringTyping(
-        MatchExpr match, MatchDecision decided, BoundFacts typed) =>
+    internal static IReadOnlyList<(MatchArmSyntax Arm, int Index)> LiveArmsDuringTyping(
+        MatchExpressionSyntax match, MatchDecision decided, BoundFacts typed) =>
         LiveArmsUnder(match, decided, analysis: null, ReadsAScalarMeaning(match, typed) ? typed : null);
 
-    private static bool ReadsAScalarMeaning(MatchExpr match, BoundFacts typed)
+    private static bool ReadsAScalarMeaning(MatchExpressionSyntax match, BoundFacts typed)
     {
-        static bool Holds(AstNode node, BoundFacts typed) =>
-            typed.ScalarPatternOf(node) is not null || AstWalk.Children(node).Any(child => Holds(child, typed));
+        static bool Holds(SyntaxView? node, BoundFacts typed) =>
+            node is not null
+            && (typed.ScalarPatternOf(node) is not null || SyntaxWalk.Children(node).Any(child => Holds(child, typed)));
         return match.Arms.Any(arm => Holds(arm.Pattern, typed));
     }
 
-    public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(
-        MatchExpr match, bool subjectIsBoolean, ModuleAnalysis? analysis)
+    public static IReadOnlyList<(MatchArmSyntax Arm, int Index)> LiveArms(
+        MatchExpressionSyntax match, bool subjectIsBoolean, ModuleAnalysis? analysis)
     {
         if (match is null) throw new System.ArgumentNullException(nameof(match));
         var decided = DecisionOf(match, analysis);
@@ -326,14 +408,14 @@ internal static class MatchArmSubsumption
             : LiveArmsUnder(match, decided with { BooleanSubject = effective }, analysis, typed: null);
     }
 
-    private static System.Collections.ObjectModel.ReadOnlyCollection<(MatchArm Arm, int Index)> LiveArmsUnder(
-        MatchExpr match,
+    private static System.Collections.ObjectModel.ReadOnlyCollection<(MatchArmSyntax Arm, int Index)> LiveArmsUnder(
+        MatchExpressionSyntax match,
         MatchDecision decided,
         ModuleAnalysis? analysis,
         BoundFacts? typed)
     {
         Work.Value?.Computed(match.Arms.Count);
-        var live = new List<(MatchArm Arm, int Index)>();
+        var live = new List<(MatchArmSyntax Arm, int Index)>();
         var cached = typed is null && decided == DecisionOf(match, analysis);
         var closingIndex = cached
             ? ClosingArmIndexFor(match, analysis)
@@ -372,20 +454,20 @@ internal static class MatchArmSubsumption
         return live.AsReadOnly();
     }
 
-    internal static StrongBox<int> ClosingArmIndexResult(MatchExpr match) =>
+    internal static StrongBox<int> ClosingArmIndexResult(MatchExpressionSyntax match) =>
         ClosingIndices.GetValue(match, static current =>
             new StrongBox<int>(ComputeClosingArmIndex(current, Undecided, analysis: null, typed: null)));
 
-    public static int ClosingArmIndex(MatchExpr match) => ClosingArmIndexResult(match).Value;
+    public static int ClosingArmIndex(MatchExpressionSyntax match) => ClosingArmIndexResult(match).Value;
 
-    public static int ClosingArmIndexFor(MatchExpr match, ModuleAnalysis? analysis) =>
+    public static int ClosingArmIndexFor(MatchExpressionSyntax match, ModuleAnalysis? analysis) =>
         analysis is not { IsTyping: false }
         ? ClosingArmIndex(match)
         : TypedClosingIndices.GetValue(match, static _ => new())
             .GetValue(analysis, _ => new StrongBox<int>(
                 ComputeClosingArmIndex(match, DecisionOf(match, analysis), analysis, typed: null))).Value;
 
-    public static int ClosingRowIndex(TableExpr table, ModuleAnalysis? analysis)
+    public static int ClosingRowIndex(TableExpressionSyntax table, ModuleAnalysis? analysis)
     {
         if (table is null) throw new System.ArgumentNullException(nameof(table));
         return analysis is null
@@ -395,24 +477,24 @@ internal static class MatchArmSubsumption
                 .GetValue(analysis, _ => new StrongBox<int>(ComputeClosingRowIndex(table, analysis))).Value;
     }
 
-    public static IReadOnlyList<(TableRow Row, int Index)> LiveRows(TableExpr table, ModuleAnalysis? analysis)
+    public static IReadOnlyList<(TableRowSyntax Row, int Index)> LiveRows(TableExpressionSyntax table, ModuleAnalysis? analysis)
     {
         var closing = ClosingRowIndex(table, analysis);
-        var live = new List<(TableRow Row, int Index)>();
+        var live = new List<(TableRowSyntax Row, int Index)>();
         for (var i = 0; i < table.Rows.Count && (closing < 0 || i <= closing); i++)
             live.Add((table.Rows[i], i));
         return live.AsReadOnly();
     }
 
-    public static bool RowMatchesEveryValue(TableExpr table, int index, ModuleAnalysis? analysis)
+    public static bool RowMatchesEveryValue(TableExpressionSyntax table, int index, ModuleAnalysis? analysis)
     {
         var domains = TableColumnDomains(table, analysis);
         var row = table.Rows[index];
         return row.Patterns.Count == domains.Count
-            && row.Patterns.Select((pattern, i) => IsWildcardColumn(domains[i], pattern, analysis)).All(wildcard => wildcard);
+            && row.Patterns.Select((pattern, i) => IsWildcardColumn(domains[i], PatternCell.Of(pattern), analysis)).All(wildcard => wildcard);
     }
 
-    private static List<CoverageDomain> TableColumnDomains(TableExpr table, ModuleAnalysis? analysis) =>
+    private static List<CoverageDomain> TableColumnDomains(TableExpressionSyntax table, ModuleAnalysis? analysis) =>
         table.InputVars
             .Select(input => ColumnDomain(analysis is { IsTyping: false }
                 && analysis.Facts.TypeOf(input) is { } type
@@ -423,8 +505,8 @@ internal static class MatchArmSubsumption
     private static CoverageDomain ColumnDomain(CoverageDomain? domain) =>
         domain is { Kind: not CoverageKind.Union } closable ? closable : CoverageDomain.Open;
 
-    internal static IReadOnlyList<(TableRow Row, int Index)> LiveRowsDuringTyping(
-        TableExpr table, IReadOnlyList<BoundType?> columns, ModuleAnalysis analysis, BoundFacts typed)
+    internal static IReadOnlyList<(TableRowSyntax Row, int Index)> LiveRowsDuringTyping(
+        TableExpressionSyntax table, IReadOnlyList<BoundType?> columns, ModuleAnalysis analysis, BoundFacts typed)
     {
         var domains = table.InputVars
             .Select((_, i) => ColumnDomain(i < columns.Count && columns[i] is { } type
@@ -432,23 +514,23 @@ internal static class MatchArmSubsumption
                 : null))
             .ToList();
         var closing = ClosingRowIndexOver(table, domains, analysis: null, typed);
-        var live = new List<(TableRow Row, int Index)>();
+        var live = new List<(TableRowSyntax Row, int Index)>();
         for (var i = 0; i < table.Rows.Count && (closing < 0 || i <= closing); i++)
             live.Add((table.Rows[i], i));
         return live;
     }
 
-    private static int ComputeClosingRowIndex(TableExpr table, ModuleAnalysis? analysis) =>
+    private static int ComputeClosingRowIndex(TableExpressionSyntax table, ModuleAnalysis? analysis) =>
         ClosingRowIndexOver(table, TableColumnDomains(table, analysis), analysis, typed: null);
 
     private static int ClosingRowIndexOver(
-        TableExpr table, List<CoverageDomain> domains, ModuleAnalysis? analysis, BoundFacts? typed)
+        TableExpressionSyntax table, List<CoverageDomain> domains, ModuleAnalysis? analysis, BoundFacts? typed)
     {
         Work.Value?.Computed(table.Rows.Count);
-        var rows = new List<(IReadOnlyList<AstNode?> Patterns, int Index)>();
+        var rows = new List<(IReadOnlyList<PatternCell> Patterns, int Index)>();
         for (var i = 0; i < table.Rows.Count; i++)
             if (table.Rows[i].Patterns.Count == domains.Count)
-                rows.Add(([.. table.Rows[i].Patterns], i));
+                rows.Add(([.. table.Rows[i].Patterns.Select(PatternCell.Of)], i));
         bool CoversPrefix(int count) =>
             CoversColumns(domains, rows.Take(count).Select(row => row.Patterns).ToList(), analysis, typed);
         if (rows.Count == 0 || !CoversPrefix(rows.Count))
@@ -466,43 +548,43 @@ internal static class MatchArmSubsumption
         return rows[low - 1].Index;
     }
 
-    public static ReadOnlyIndexSet RedundantNumericArmIndices(MatchExpr match) =>
+    public static ReadOnlyIndexSet RedundantNumericArmIndices(MatchExpressionSyntax match) =>
         RedundantNumericIndices.GetValue(match, static current => ComputeRedundantNumericArmIndices(current, Undecided));
 
-    public static ReadOnlyIndexSet RedundantNumericArmIndices(MatchExpr match, ModuleAnalysis? analysis) =>
+    public static ReadOnlyIndexSet RedundantNumericArmIndices(MatchExpressionSyntax match, ModuleAnalysis? analysis) =>
         analysis is not { IsTyping: false }
             ? RedundantNumericArmIndices(match)
             : TypedRedundantNumericIndices.GetValue(match, static _ => new())
                 .GetValue(analysis, _ => ComputeRedundantNumericArmIndices(match, DecisionOf(match, analysis)));
 
-    private static ReadOnlyIndexSet ComputeRedundantNumericArmIndices(MatchExpr current, MatchDecision decided)
+    private static ReadOnlyIndexSet ComputeRedundantNumericArmIndices(MatchExpressionSyntax current, MatchDecision decided)
+    {
+        Work.Value?.Computed(current.Arms.Count);
+        if (ParsedNumericArmsOf(current, decided) is not { } parsed)
+            return new ReadOnlyIndexSet([]);
+        var ranges = new List<NumericCell>();
+        var redundant = new HashSet<int>();
+        var exactLiterals = new HashSet<decimal>();
+        for (var i = 0; i < current.Arms.Count; i++)
         {
-            Work.Value?.Computed(current.Arms.Count);
-            if (ParsedNumericArmsOf(current, decided) is not { } parsed)
-                return new ReadOnlyIndexSet([]);
-            var ranges = new List<NumericCell>();
-            var redundant = new HashSet<int>();
-            var exactLiterals = new HashSet<decimal>();
-            for (var i = 0; i < current.Arms.Count; i++)
+            var arm = current.Arms[i];
+            if (parsed.Ranges[i] is not { } range)
+                continue;
+            var exactLiteral = NumericLiteralConstant(arm.Pattern);
+            if (exactLiteral is { } duplicate && exactLiterals.Contains(duplicate))
+                continue;
+            var containing = FindContainingNumericRange(ranges, range);
+            if (containing >= 0 && !IsExactNumericDuplicate(ranges[containing], range))
+                redundant.Add(i);
+            else if (arm.Guard is null)
             {
-                var arm = current.Arms[i];
-                if (parsed.Ranges[i] is not { } range)
-                    continue;
-                var exactLiteral = NumericLiteralConstant(arm.Pattern);
-                if (exactLiteral is { } duplicate && exactLiterals.Contains(duplicate))
-                    continue;
-                var containing = FindContainingNumericRange(ranges, range);
-                if (containing >= 0 && !IsExactNumericDuplicate(ranges[containing], range))
-                    redundant.Add(i);
-                else if (arm.Guard is null)
-                {
-                    if (exactLiteral is { } literal)
-                        exactLiterals.Add(literal);
-                    AddNumericRange(ranges, range, parsed.Kind);
-                }
+                if (exactLiteral is { } literal)
+                    exactLiterals.Add(literal);
+                AddNumericRange(ranges, range, parsed.Kind);
             }
-            return new ReadOnlyIndexSet(redundant);
         }
+        return new ReadOnlyIndexSet(redundant);
+    }
 
     public sealed class ReadOnlyIndexSet : IReadOnlyCollection<int>
     {
@@ -515,19 +597,19 @@ internal static class MatchArmSubsumption
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
-    private static decimal? NumericLiteralConstant(AstNode pattern) =>
-        UnwrapPattern(pattern) is LiteralExpr
+    private static decimal? NumericLiteralConstant(SyntaxView? pattern) =>
+        TryLiteral(UnwrapPattern(pattern)) is not null
             ? NumericConstant(pattern)
             : null;
 
-    private static ParsedNumericArms? ParsedNumericArmsOf(MatchExpr match, MatchDecision decided)
+    private static ParsedNumericArms? ParsedNumericArmsOf(MatchExpressionSyntax match, MatchDecision decided)
     {
         if (decided.Coverage is not { Kind: CoverageKind.Integer or CoverageKind.Decimal or CoverageKind.Rational } domain)
             return null;
         var parsed = ParsedNumericRows.GetValue(match, current => Parse(current, domain.Kind));
         return parsed.Kind == domain.Kind ? parsed : Parse(match, domain.Kind);
 
-        static ParsedNumericArms Parse(MatchExpr current, CoverageKind kind)
+        static ParsedNumericArms Parse(MatchExpressionSyntax current, CoverageKind kind)
         {
             Work.Value?.Computed(current.Arms.Count);
             return new ParsedNumericArms(kind, current.Arms
@@ -535,18 +617,18 @@ internal static class MatchArmSubsumption
         }
     }
 
-    public static int ValueClosingArmIndex(MatchExpr match) =>
+    public static int ValueClosingArmIndex(MatchExpressionSyntax match) =>
         ValueClosingIndices.GetValue(match, static current =>
             new StrongBox<int>(ComputeValueClosingArmIndex(current, Undecided))).Value;
 
-    public static int ValueClosingArmIndex(MatchExpr match, ModuleAnalysis? analysis) =>
+    public static int ValueClosingArmIndex(MatchExpressionSyntax match, ModuleAnalysis? analysis) =>
         analysis is not { IsTyping: false }
             ? ValueClosingArmIndex(match)
             : TypedValueClosingIndices.GetValue(match, static _ => new())
                 .GetValue(analysis, _ => new StrongBox<int>(
                     ComputeValueClosingArmIndex(match, DecisionOf(match, analysis)))).Value;
 
-    private static int ComputeValueClosingArmIndex(MatchExpr match, MatchDecision decided)
+    private static int ComputeValueClosingArmIndex(MatchExpressionSyntax match, MatchDecision decided)
     {
         Work.Value?.Computed(match.Arms.Count);
         var handling = decided.Handled;
@@ -558,12 +640,13 @@ internal static class MatchArmSubsumption
         {
             if (match.Arms[i].Guard is not null) continue;
             var pattern = match.Arms[i].Pattern;
+            if (pattern is null) continue;
             if (RejectionSites.ValueBinding(handling, pattern) is not null)
                 return i;
-            if (booleanSuccess && pattern is LiteralExpr { Kind: LiteralKind.Boolean } literal)
+            if (booleanSuccess && TryLiteral(UnwrapParens(pattern)) is { Kind: LiteralKind.Boolean, RawValue: var raw })
             {
-                sawTrue |= string.Equals(literal.RawValue, "true", System.StringComparison.Ordinal);
-                sawFalse |= string.Equals(literal.RawValue, "false", System.StringComparison.Ordinal);
+                sawTrue |= string.Equals(raw, "true", System.StringComparison.Ordinal);
+                sawFalse |= string.Equals(raw, "false", System.StringComparison.Ordinal);
                 if (sawTrue && sawFalse)
                     return i;
             }
@@ -573,15 +656,15 @@ internal static class MatchArmSubsumption
 
     private static bool SuccessIsBoolean(MatchDecision decided, RejectionHandling handling) =>
         decided.BooleanSubject
-        || string.Equals(handling.Success.Name, "Boolean", System.StringComparison.Ordinal);
+        || string.Equals(handling.Success.Head, "Boolean", System.StringComparison.Ordinal);
 
     private static int ComputeClosingArmIndex(
-        MatchExpr match, MatchDecision decided, ModuleAnalysis? analysis, BoundFacts? typed)
+        MatchExpressionSyntax match, MatchDecision decided, ModuleAnalysis? analysis, BoundFacts? typed)
     {
         Work.Value?.Computed(match.Arms.Count);
         var handled = decided.Handled is not null;
         var subjectIsBoolean = !handled && decided.BooleanSubject;
-        var patterns = new List<(AstNode Pattern, int Index)>();
+        var patterns = new List<(SyntaxView Pattern, int Index)>();
         var parsedNumeric = !handled ? ParsedNumericArmsOf(match, decided) : null;
         var numericKind = parsedNumeric?.Kind;
         var numericCover = numericKind is null ? null : new List<NumericCell>();
@@ -589,10 +672,11 @@ internal static class MatchArmSubsumption
         for (var i = 0; i < match.Arms.Count; i++)
         {
             var arm = match.Arms[i];
-            if (arm.Guard is not null)
+            if (arm.Guard is not null || arm.Pattern is null)
                 continue;
 
-            if (HirReader.IsWildcard(arm.Pattern) || !handled && HirReader.TopBinder(arm.Pattern) is not null)
+            if (SyntaxPatternHelpers.IsWildcard(arm.Pattern)
+                || !handled && SyntaxPatternHelpers.TopBinderToken(arm.Pattern) is not null)
             {
                 immediateCloser = i;
                 break;
@@ -637,49 +721,91 @@ internal static class MatchArmSubsumption
         return patterns[low].Index;
     }
 
-    public static IEnumerable<(MatchArm Arm, int Index)> ReachablePrefix(
-        MatchExpr match, ModuleAnalysis? analysis)
+    public static IEnumerable<(MatchArmSyntax Arm, int Index)> ReachablePrefix(
+        MatchExpressionSyntax match, ModuleAnalysis? analysis)
     {
         var decided = DecisionOf(match, analysis);
         for (int i = 0; i < match.Arms.Count; i++)
         {
             yield return (match.Arms[i], i);
             if (match.Arms[i].Guard is null
-                && (HirReader.IsWildcard(match.Arms[i].Pattern)
+                && match.Arms[i].Pattern is { } pattern
+                && (SyntaxPatternHelpers.IsWildcard(pattern)
                     || decided.Handled is null
-                       && (HirReader.TopBinder(match.Arms[i].Pattern) is not null
+                       && (SyntaxPatternHelpers.TopBinderToken(pattern) is not null
                            || decided.ScalarSubject
-                              && IsTotalScalarMemberPattern(match.Arms[i].Pattern, decided.Coverage, analysis))))
+                              && IsTotalScalarMemberPattern(pattern, decided.Coverage, analysis))))
                 yield break;
         }
     }
 
-    public static string? VariantName(AstNode pattern) => pattern switch
+    public static string? VariantName(SyntaxView? pattern) => UnwrapParens(pattern) switch
     {
         // A lowercase name binds and names no variant (#1241, D16).
-        IdentifierExpr id when id.Name != "_" && !HirReader.IsValueName(id.Name) => id.Name,
-        BindingPattern binding => VariantName(binding.Case),
-        TypeCasePattern typeCase => UnionCases.NameOf(typeCase.Type),
-        QualifiedIdentifierExpr q when q.Parts.Count >= 1 => q.Parts[^1],
-        CallExpr call => VariantName(call.Target),
-        ConstructExpr { Type: { TypeArgs.Count: > 0 } written } => UnionCases.NameOf(written),
-        ConstructExpr ctor => ctor.Type.Name.Split('.')[^1],
-        _ => null
+        WildcardPatternSyntax => null,
+        NamePatternSyntax { Name: { } name } when name != "_" && !SyntaxPatternHelpers.IsValueName(name) => name,
+        NameExpressionSyntax { Name: { } name } when name != "_" && !SyntaxPatternHelpers.IsValueName(name) => name,
+        CasePatternSyntax { Parts: { Count: > 0 } parts } =>
+            parts.Count == 1
+                ? (parts[0] != "_" && !SyntaxPatternHelpers.IsValueName(parts[0]) ? parts[0] : null)
+                : parts[parts.Count - 1],
+        QualifiedNameExpressionSyntax { Parts: { Count: > 0 } parts } => parts[parts.Count - 1],
+        BoundCasePatternSyntax binding => VariantName(binding.Case),
+        TypeCasePatternSyntax { Type: { } type } => UnionCases.NameOf(TypeName.Of(type)),
+        CasePayloadPatternSyntax payload => VariantName(payload.Target),
+        CallExpressionSyntax call => VariantName(call.Target),
+        RecordPatternSyntax { Type: { } type } =>
+            type.TypeArgs.Count > 0 ? UnionCases.NameOf(TypeName.Of(type)) : LastDotSegment(type.Name),
+        RecordPatternSyntax { Bare: true } => "",
+        ConstructExpressionSyntax { Type: { } type } =>
+            type.TypeArgs.Count > 0 ? UnionCases.NameOf(TypeName.Of(type)) : LastDotSegment(type.Name),
+        ConstructExpressionSyntax { Bare: true } => "",
+        _ => null,
     };
 
-    public static bool IsTotalVariantPattern(AstNode pattern) => pattern switch
+    public static string? VariantName(SyntaxNode pattern) => VariantName(SyntaxView.Of(pattern));
+
+    internal static string? VariantName(BoundPattern pattern) =>
+        !pattern.Synthesized
+            ? VariantName(pattern.Syntax)
+            : pattern.Case switch
+            {
+                BoundVariantPattern variant => variant.Variant,
+                BoundEnumPattern en => en.Member,
+                BoundTypeCasePattern typeCase => typeCase.CaseType.CaseName,
+                BoundRecordPattern { Head: { } head } => head.Arity > 0 ? head.CaseName : LastDotSegment(head.Head),
+                BoundRecordPattern => "",
+                _ => null,
+            };
+
+    public static bool IsTotalVariantPattern(SyntaxView? pattern) => UnwrapParens(pattern) switch
     {
-        IdentifierExpr id => id.Name != "_" && !HirReader.IsValueName(id.Name),
-        BindingPattern binding => IsTotalVariantPattern(binding.Case),
-        TypeCasePattern => true,
-        QualifiedIdentifierExpr => true,
-        CallExpr call => call.Arguments.All(IsBindingSubPattern) && IsTotalVariantPattern(call.Target),
-        ConstructExpr ctor => ctor.Assignments.All(a => a is FieldAssignment fa && IsBindingSubPattern(fa.Value)),
-        _ => false
+        NamePatternSyntax { Name: { } name } => name != "_" && !SyntaxPatternHelpers.IsValueName(name),
+        NameExpressionSyntax { Name: { } name } => name != "_" && !SyntaxPatternHelpers.IsValueName(name),
+        CasePatternSyntax { Parts: { Count: > 0 } parts } =>
+            parts.Count > 1 || (parts[0] != "_" && !SyntaxPatternHelpers.IsValueName(parts[0])),
+        QualifiedNameExpressionSyntax => true,
+        BoundCasePatternSyntax binding =>
+            (binding.Arguments is null || binding.Arguments.All(IsBindingSubPattern))
+            && (binding.Fields is null || binding.Fields.All(fa => fa.Path.Count == 1 && IsBindingSubPattern(fa.Value)))
+            && IsTotalVariantPattern(binding.Case),
+        TypeCasePatternSyntax => true,
+        CasePayloadPatternSyntax payload => payload.Arguments.All(IsBindingSubPattern) && IsTotalVariantPattern(payload.Target),
+        CallExpressionSyntax call => call.Arguments.All(IsBindingSubPattern) && IsTotalVariantPattern(call.Target),
+        RecordPatternSyntax rec => rec.Fields.All(fa => fa.Path.Count == 1 && IsBindingSubPattern(fa.Value)),
+        ConstructExpressionSyntax ctor => ctor.Assignments.All(fa => fa.Path.Count == 1 && IsBindingSubPattern(fa.Value)),
+        _ => false,
     };
 
-    private static bool IsBindingSubPattern(AstNode node) =>
-        node is IdentifierExpr id && (id.Name == "_" || HirReader.IsValueName(id.Name));
+    public static bool IsTotalVariantPattern(SyntaxNode pattern) => IsTotalVariantPattern(SyntaxView.Of(pattern));
+
+    private static bool IsBindingSubPattern(SyntaxView? node) => UnwrapParens(node) switch
+    {
+        WildcardPatternSyntax => true,
+        NamePatternSyntax { Name: { } name } => name == "_" || SyntaxPatternHelpers.IsValueName(name),
+        NameExpressionSyntax { Name: { } name } => name == "_" || SyntaxPatternHelpers.IsValueName(name),
+        _ => false,
+    };
 
     internal enum CoverageGap
     {
@@ -692,7 +818,7 @@ internal static class MatchArmSubsumption
         ConstrainedField,
     }
 
-    public static (string? Variant, CoverageGap Gap) ArmCoverage(MatchArm arm)
+    public static (string? Variant, CoverageGap Gap) ArmCoverage(MatchArmSyntax arm)
     {
         if (arm is null) throw new System.ArgumentNullException(nameof(arm));
         var variant = VariantName(arm.Pattern);
@@ -703,7 +829,7 @@ internal static class MatchArmSubsumption
             : (variant, CoverageGap.ConstrainedField);
     }
 
-    public static string? FullyCoveredVariant(MatchArm arm)
+    public static string? FullyCoveredVariant(MatchArmSyntax arm)
     {
         var (variant, gap) = ArmCoverage(arm);
         return gap == CoverageGap.None ? variant : null;
@@ -718,29 +844,44 @@ internal static class MatchArmSubsumption
 
         public bool HasNestedOption { readonly get; private set; }
 
-        public void Add(AstNode pattern)
+        public void Add(SyntaxView? pattern)
         {
-            switch (pattern)
+            switch (UnwrapParens(pattern))
             {
-                case SomeExpr { Value: IdentifierExpr payload } when IsBindingSubPattern(payload):
+                case SomePatternSyntax { NoPayload: true }:
                     _totalSome = true;
                     break;
-                case BindingPattern binding:
+                case SomePatternSyntax { Value: var payload } when IsBindingSubPattern(payload):
+                    _totalSome = true;
+                    break;
+                case SomeExpressionSyntax { Value: var payload } when IsBindingSubPattern(payload):
+                    _totalSome = true;
+                    break;
+                case BoundCasePatternSyntax { Case: SomePatternSyntax, Arguments: { Count: > 0 } args }:
+                    if (IsBindingSubPattern(args[0]))
+                        _totalSome = true;
+                    else if (UnwrapParens(args[0]) is SomePatternSyntax or NonePatternSyntax or SomeExpressionSyntax or NoneExpressionSyntax)
+                        HasNestedOption = true;
+                    break;
+                case BoundCasePatternSyntax binding:
                     Add(binding.Case);
                     break;
-                case SomeExpr { Value: SomeExpr or NoneExpr }:
+                case SomePatternSyntax { Value: var nested }
+                    when UnwrapParens(nested) is SomePatternSyntax or NonePatternSyntax or SomeExpressionSyntax or NoneExpressionSyntax:
                     HasNestedOption = true;
                     break;
-                case NoneExpr:
+                case SomeExpressionSyntax { Value: var nested }
+                    when UnwrapParens(nested) is SomePatternSyntax or NonePatternSyntax or SomeExpressionSyntax or NoneExpressionSyntax:
+                    HasNestedOption = true;
+                    break;
+                case NonePatternSyntax or NoneExpressionSyntax:
                     _none = true;
                     break;
-                case LiteralExpr { Kind: LiteralKind.Boolean } lit
-                    when string.Equals(lit.RawValue, "true", System.StringComparison.Ordinal):
-                    _true = true;
-                    break;
-                case LiteralExpr { Kind: LiteralKind.Boolean } lit
-                    when string.Equals(lit.RawValue, "false", System.StringComparison.Ordinal):
-                    _false = true;
+                case var view when TryLiteral(view) is { Kind: LiteralKind.Boolean, RawValue: var raw }:
+                    if (string.Equals(raw, "true", System.StringComparison.Ordinal))
+                        _true = true;
+                    else if (string.Equals(raw, "false", System.StringComparison.Ordinal))
+                        _false = true;
                     break;
             }
         }
@@ -748,18 +889,17 @@ internal static class MatchArmSubsumption
         public readonly bool ClosesBoolean => _true && _false;
 
         public readonly bool ClosesOption => _totalSome && _none;
-
     }
 
     internal delegate IReadOnlyList<CoverageField>? PayloadResolver(string variant);
 
     public static HashSet<string> CoveredVariants(
-        MatchExpr match, PayloadResolver? payloadOf = null, ModuleAnalysis? analysis = null)
+        MatchExpressionSyntax match, PayloadResolver? payloadOf = null, ModuleAnalysis? analysis = null)
     {
         if (match is null) throw new System.ArgumentNullException(nameof(match));
 
         var covered = new HashSet<string>(System.StringComparer.Ordinal);
-        Dictionary<string, List<MatchArm>>? constrained = null;
+        Dictionary<string, List<MatchArmSyntax>>? constrained = null;
 
         foreach (var arm in match.Arms)
         {
@@ -768,9 +908,9 @@ internal static class MatchArmSubsumption
             if (gap == CoverageGap.None) { covered.Add(variant); continue; }
             if (gap != CoverageGap.ConstrainedField || payloadOf is null) continue;
 
-            constrained ??= new Dictionary<string, List<MatchArm>>(System.StringComparer.Ordinal);
+            constrained ??= new Dictionary<string, List<MatchArmSyntax>>(System.StringComparer.Ordinal);
             if (!constrained.TryGetValue(variant, out var arms))
-                constrained[variant] = arms = new List<MatchArm>();
+                constrained[variant] = arms = new List<MatchArmSyntax>();
             arms.Add(arm);
         }
 
@@ -780,46 +920,99 @@ internal static class MatchArmSubsumption
         {
             if (covered.Contains(entry.Key)) continue;
             if (payloadOf!(entry.Key) is not { Count: > 0 } fields) continue;
-            if (CoversProduct(fields, entry.Value.Select(a => a.Pattern).ToList(), analysis))
+            if (CoversProduct(fields, entry.Value.Select(a => a.Pattern).OfType<SyntaxView>().ToList(), analysis))
                 covered.Add(entry.Key);
         }
 
         return covered;
     }
 
-    private static AstNode? SubPatternAt(
-        AstNode pattern, IReadOnlyList<CoverageField> fields, int index)
+    private readonly record struct PatternCell(
+        SyntaxView? View,
+        IReadOnlyList<(IReadOnlyList<string> Path, int Offset, SyntaxView? Value)>? Nested)
     {
-        switch (HirReader.CaseOf(pattern))
+        public static PatternCell Wildcard => default;
+        public static PatternCell Of(SyntaxView? view) => new(view, null);
+        public static PatternCell Dotted(IReadOnlyList<(IReadOnlyList<string> Path, int Offset, SyntaxView? Value)> entries) =>
+            new(null, entries);
+        public bool IsWildcard => View is null && Nested is null;
+    }
+
+    private static PatternCell SubPatternAt(
+        PatternCell cell, IReadOnlyList<CoverageField> fields, int index)
+    {
+        var fieldName = fields[index].Name;
+        if (cell.Nested is { } entries)
         {
-            case CallExpr call:
-                return index < call.Arguments.Count ? call.Arguments[index] : null;
-            case ConstructExpr ctor:
-                foreach (var assignment in ctor.Assignments)
-                {
-                    if (assignment is FieldAssignment { Path.Count: 1 } fa
-                        && string.Equals(fa.Path[0], fields[index].Name, System.StringComparison.Ordinal))
-                        return fa.Value;
-                }
-                return null;
-            default:
-                return null;
+            List<(IReadOnlyList<string> Path, int Offset, SyntaxView? Value)>? deeper = null;
+            for (var i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                if (!string.Equals(entry.Path[entry.Offset], fieldName, System.StringComparison.Ordinal))
+                    continue;
+                if (entry.Offset + 1 == entry.Path.Count)
+                    return PatternCell.Of(entry.Value);
+                deeper ??= [];
+                deeper.Add((entry.Path, entry.Offset + 1, entry.Value));
+            }
+            return deeper is null ? PatternCell.Wildcard : PatternCell.Dotted(deeper);
         }
+
+        var pattern = UnwrapParens(cell.View);
+        if (pattern is BoundCasePatternSyntax bound)
+        {
+            if (bound.Arguments is { } bArgs)
+                return index < bArgs.Count ? PatternCell.Of(bArgs[index]) : PatternCell.Wildcard;
+            if (bound.Fields is { } bFields)
+                return FieldSubPattern(bFields, fieldName);
+            pattern = UnwrapParens(bound.Case);
+        }
+
+        return pattern switch
+        {
+            CasePayloadPatternSyntax payload =>
+                index < payload.Arguments.Count ? PatternCell.Of(payload.Arguments[index]) : PatternCell.Wildcard,
+            CallExpressionSyntax call =>
+                index < call.Arguments.Count ? PatternCell.Of(call.Arguments[index]) : PatternCell.Wildcard,
+            RecordPatternSyntax rec => FieldSubPattern(rec.Fields, fieldName),
+            ConstructExpressionSyntax ctor => FieldSubPattern(ctor.Assignments, fieldName),
+            _ => PatternCell.Wildcard,
+        };
+    }
+
+    private static PatternCell FieldSubPattern(IReadOnlyList<FieldAssignmentSyntax> assignments, string fieldName)
+    {
+        List<(IReadOnlyList<string> Path, int Offset, SyntaxView? Value)>? deeper = null;
+        for (var i = 0; i < assignments.Count; i++)
+        {
+            var fa = assignments[i];
+            if (fa.Path.Count == 0 || !string.Equals(fa.Path[0], fieldName, System.StringComparison.Ordinal))
+                continue;
+            if (fa.Path.Count == 1)
+                return PatternCell.Of(fa.Value);
+            deeper ??= [];
+            deeper.Add((fa.Path, 1, fa.Value));
+        }
+        return deeper is null ? PatternCell.Wildcard : PatternCell.Dotted(deeper);
     }
 
     private static bool CoversProduct(
-        IReadOnlyList<CoverageField> fields, IReadOnlyList<AstNode> patterns, ModuleAnalysis? analysis,
+        IReadOnlyList<CoverageField> fields, IReadOnlyList<SyntaxView> patterns, ModuleAnalysis? analysis,
         BoundFacts? typed = null)
     {
         var rows = patterns
-            .Select(pattern => (IReadOnlyList<AstNode?>)fields.Select((_, i) => SubPatternAt(pattern, fields, i)).ToList())
+            .Select(pattern =>
+            {
+                var cell = PatternCell.Of(pattern);
+                return (IReadOnlyList<PatternCell>)fields.Select((_, i) => SubPatternAt(cell, fields, i)).ToList();
+            })
             .ToList();
         return CoversColumns(fields.Select(f => f.Domain).ToList(), rows, analysis, typed);
     }
 
     private static bool CoversColumns(
         List<CoverageDomain> domains,
-        List<IReadOnlyList<AstNode?>> rows,
+        List<IReadOnlyList<PatternCell>> rows,
         ModuleAnalysis? analysis,
         BoundFacts? typed = null)
     {
@@ -856,11 +1049,11 @@ internal static class MatchArmSubsumption
     }
 
     private static bool Covers(
-        CoverageDomain domain, IReadOnlyList<AstNode> patterns, ModuleAnalysis? analysis,
+        CoverageDomain domain, IReadOnlyList<SyntaxView> patterns, ModuleAnalysis? analysis,
         BoundFacts? typed = null) =>
         CoversColumns(
             [domain],
-            patterns.Select(pattern => (IReadOnlyList<AstNode?>)new AstNode?[] { pattern }).ToList(),
+            patterns.Select(pattern => (IReadOnlyList<PatternCell>)new[] { PatternCell.Of(pattern) }).ToList(),
             analysis,
             typed);
 
@@ -879,82 +1072,110 @@ internal static class MatchArmSubsumption
     };
 
     private static bool IsWildcardColumn(
-        CoverageDomain domain, AstNode? written, ModuleAnalysis? analysis,
+        CoverageDomain domain, PatternCell cell, ModuleAnalysis? analysis,
         BoundFacts? typed = null)
     {
-        if (written is null) return true;
-        var pattern = UnwrapPattern(written);
-        return HirReader.IsWildcard(pattern)
+        if (cell.IsWildcard) return true;
+        if (cell.Nested is not null) return false;
+        var pattern = UnwrapPattern(cell.View);
+        return SyntaxPatternHelpers.IsWildcard(pattern)
             || IsBindingSubPattern(pattern)
             || (domain.Kind is CoverageKind.Open or CoverageKind.Boolean
                     or CoverageKind.Integer or CoverageKind.Decimal or CoverageKind.Rational
-                && IsTotalScalarMemberPattern(pattern, domain, analysis, typed));
+                && IsTotalScalarMemberPattern(cell.View, domain, analysis, typed));
     }
 
     private static bool IsTotalScalarMemberPattern(
-        AstNode pattern, CoverageDomain? domain, ModuleAnalysis? analysis,
+        SyntaxView? pattern, CoverageDomain? domain, ModuleAnalysis? analysis,
         BoundFacts? typed = null)
     {
-        var @case = HirReader.CaseOf(pattern);
+        if (pattern is null) return false;
+        var @case = SyntaxPatternHelpers.CaseOf(pattern);
         var table = typed ?? analysis?.Facts;
-        return table?.ScalarPatternOf(@case) is { Scalar.Name.Head: var recorded }
+        if (table is null) return false;
+        var scalarNode = @case is not null && table.ScalarPatternOf(@case) is not null ? @case
+            : table.ScalarPatternOf(pattern) is not null ? pattern
+            : null;
+        return scalarNode is not null
+            && table.ScalarPatternOf(scalarNode) is { Scalar.Name.Head: var recorded }
             && (domain?.Scalar is not { } scalar
                 || string.Equals(recorded, scalar, System.StringComparison.Ordinal))
-            && ScalarMemberPatterns.MatchesEveryValue(@case, table);
+            && ScalarMemberPatterns.MatchesEveryValue(scalarNode, table);
     }
 
-    private static IReadOnlyList<AstNode?> Tail(IReadOnlyList<AstNode?> row) => row.Skip(1).ToList();
+    private static IReadOnlyList<PatternCell> Tail(IReadOnlyList<PatternCell> row) => row.Skip(1).ToList();
 
-    private static List<IReadOnlyList<AstNode?>> DefaultMatrix(
+    private static List<IReadOnlyList<PatternCell>> DefaultMatrix(
         CoverageDomain domain,
-        IReadOnlyList<IReadOnlyList<AstNode?>> rows,
+        IReadOnlyList<IReadOnlyList<PatternCell>> rows,
         ModuleAnalysis? analysis,
         BoundFacts? typed = null) =>
         rows.Where(row => IsWildcardColumn(domain, row[0], analysis, typed)).Select(Tail).ToList();
 
     private static bool NamesConstructor(
-        CoverageDomain domain, AstNode? written, string constructor, ModuleAnalysis? analysis,
+        CoverageDomain domain, PatternCell cell, string constructor, ModuleAnalysis? analysis,
         BoundFacts? typed = null)
     {
-        if (written is null || IsWildcardColumn(domain, written, analysis, typed)) return false;
-        var pattern = UnwrapPattern(written);
+        if (cell.IsWildcard || IsWildcardColumn(domain, cell, analysis, typed)) return false;
+        if (cell.Nested is not null)
+            return domain.Kind == CoverageKind.Union && domain.IsProduct;
+        var raw = UnwrapParens(cell.View);
+        var pattern = UnwrapPattern(raw);
         return domain.Kind switch
         {
-            CoverageKind.Boolean => pattern is LiteralExpr { Kind: LiteralKind.Boolean } literal
-                && string.Equals(literal.RawValue, constructor, System.StringComparison.Ordinal),
-            CoverageKind.Option => constructor == "Some" ? pattern is SomeExpr : pattern is NoneExpr,
-            CoverageKind.Union => (domain.IsProduct && pattern is ConstructExpr)
+            CoverageKind.Boolean => TryLiteral(pattern) is { Kind: LiteralKind.Boolean, RawValue: var value }
+                && string.Equals(value, constructor, System.StringComparison.Ordinal),
+            CoverageKind.Option => constructor == "Some"
+                ? pattern is SomePatternSyntax or SomeExpressionSyntax
+                : pattern is NonePatternSyntax or NoneExpressionSyntax,
+            CoverageKind.Union => (domain.IsProduct
+                    && (pattern is RecordPatternSyntax or ConstructExpressionSyntax
+                        || raw is BoundCasePatternSyntax { Fields: not null }))
                 || string.Equals(VariantName(pattern), constructor, System.StringComparison.Ordinal),
             _ => false,
         };
     }
 
-    private static List<IReadOnlyList<AstNode?>> Specialize(
+    private static List<IReadOnlyList<PatternCell>> Specialize(
         CoverageDomain domain,
         CoverageConstructor constructor,
-        IReadOnlyList<IReadOnlyList<AstNode?>> rows,
+        IReadOnlyList<IReadOnlyList<PatternCell>> rows,
         ModuleAnalysis? analysis,
         BoundFacts? typed = null)
     {
-        var specialized = new List<IReadOnlyList<AstNode?>>();
+        var specialized = new List<IReadOnlyList<PatternCell>>();
         foreach (var row in rows)
         {
             if (IsWildcardColumn(domain, row[0], analysis, typed))
             {
-                specialized.Add(Enumerable.Repeat<AstNode?>(null, constructor.Fields.Count)
+                specialized.Add(Enumerable.Repeat(PatternCell.Wildcard, constructor.Fields.Count)
                     .Concat(row.Skip(1)).ToList());
                 continue;
             }
             if (!NamesConstructor(domain, row[0], constructor.Name, analysis, typed)) continue;
 
-            var pattern = UnwrapPattern(row[0]!);
-            IEnumerable<AstNode?> fields = domain.Kind switch
+            var cell = row[0];
+            IEnumerable<PatternCell> fields;
+            if (domain.Kind == CoverageKind.Option)
             {
-                CoverageKind.Option when pattern is SomeExpr some => [some.Value],
-                CoverageKind.Union => constructor.Fields.Select((_, index) =>
-                    SubPatternAt(pattern, constructor.Fields, index)),
-                _ => [],
-            };
+                var raw = UnwrapParens(cell.View);
+                if (raw is BoundCasePatternSyntax { Case: SomePatternSyntax, Arguments: { Count: > 0 } bArgs })
+                    fields = [PatternCell.Of(bArgs[0])];
+                else if (UnwrapPattern(raw) is SomePatternSyntax some)
+                    fields = [some.NoPayload ? PatternCell.Wildcard : PatternCell.Of(some.Value)];
+                else if (UnwrapPattern(raw) is SomeExpressionSyntax someExpr)
+                    fields = [PatternCell.Of(someExpr.Value)];
+                else
+                    fields = [];
+            }
+            else if (domain.Kind == CoverageKind.Union)
+            {
+                fields = constructor.Fields.Select((_, index) => SubPatternAt(cell, constructor.Fields, index));
+            }
+            else
+            {
+                fields = [];
+            }
             specialized.Add(fields.Concat(row.Skip(1)).ToList());
         }
         return specialized;
@@ -966,19 +1187,20 @@ internal static class MatchArmSubsumption
     private sealed record ParsedNumericArms(
         CoverageKind Kind, IReadOnlyList<NumericCell?> Ranges);
 
-    private static NumericCell? NumericRangeOf(CoverageKind kind, AstNode written)
+    private static NumericCell? NumericRangeOf(CoverageKind kind, SyntaxView? written)
     {
         var pattern = UnwrapPattern(written);
+        if (pattern is null) return null;
         var (minimum, maximum) = NumericBounds(kind);
-        if (pattern is LiteralExpr && NumericConstant(pattern) is { } literal)
+        if (TryLiteral(pattern) is not null && NumericConstant(pattern) is { } literal)
             return literal >= minimum && literal <= maximum && InsideRationalBounds(kind, pattern, literal)
                 ? new NumericCell(literal, true, literal, true)
                 : null;
-        if (ComparisonPatterns.AsLeadingOperatorPattern(pattern) is not { } comparison
-            || NumericConstant(comparison.Operand) is not { } boundary
-            || !InsideRationalBounds(kind, comparison.Operand, boundary))
+        if (AsLeadingComparison(pattern) is not var (op, operand)
+            || NumericConstant(operand) is not { } boundary
+            || !InsideRationalBounds(kind, operand, boundary))
             return null;
-        return comparison.Operator switch
+        return op switch
         {
             "<" when boundary > minimum => new NumericCell(minimum, true,
                 System.Math.Min(boundary, maximum), boundary > maximum),
@@ -1068,19 +1290,31 @@ internal static class MatchArmSubsumption
             ? (long.MinValue, long.MaxValue)
             : (decimal.MinValue, decimal.MaxValue);
 
-    private static bool InsideRationalBounds(CoverageKind kind, AstNode written, decimal value)
+    private static bool InsideRationalBounds(CoverageKind kind, SyntaxView? written, decimal value)
     {
         if (kind != CoverageKind.Rational) return true;
         if (value <= decimal.MinValue || value >= decimal.MaxValue) return false;
         var node = UnwrapPattern(written);
         var magnitude = value;
-        while (node is UnaryExpr { Operator: "-", Operand: var operand })
+        while (true)
         {
-            node = UnwrapPattern(operand);
-            magnitude = -magnitude;
+            if (node is UnaryPatternSyntax { FoldedSignedLiteral: null, Operator: "-", Operand: { } pOperand })
+            {
+                node = UnwrapPattern(pOperand);
+                magnitude = -magnitude;
+            }
+            else if (node is UnaryExpressionSyntax { Operator: "-", Operand: { } eOperand })
+            {
+                node = UnwrapPattern(eOperand);
+                magnitude = -magnitude;
+            }
+            else
+            {
+                break;
+            }
         }
-        return node is not LiteralExpr { Kind: LiteralKind.Decimal } literal
-            || Trulic.Runtime.Rational.ParseExact(literal.RawValue.Replace("_", ""))
+        return TryLiteral(node) is not { Kind: LiteralKind.Decimal, RawValue: var raw }
+            || Trulic.Runtime.Rational.ParseExact(raw.Replace("_", ""))
                 == Trulic.Runtime.Rational.FromDecimal(magnitude);
     }
 
@@ -1108,14 +1342,14 @@ internal static class MatchArmSubsumption
     private static bool CoversNumericColumn(
         CoverageDomain domain,
         List<CoverageDomain> tails,
-        IReadOnlyList<IReadOnlyList<AstNode?>> rows,
+        IReadOnlyList<IReadOnlyList<PatternCell>> rows,
         ModuleAnalysis? analysis,
         BoundFacts? typed = null)
     {
         var parsed = rows.Select(row => (
             Row: row,
             Wildcard: IsWildcardColumn(domain, row[0], analysis, typed),
-            Range: row[0] is { } pattern ? NumericRangeOf(domain.Kind, pattern) : null)).ToList();
+            Range: row[0].View is { } pattern ? NumericRangeOf(domain.Kind, pattern) : null)).ToList();
         var kind = domain.Kind;
         if (tails.Count == 0)
         {
@@ -1234,32 +1468,79 @@ internal static class MatchArmSubsumption
             (byte)scale);
     }
 
-    private static decimal? NumericConstant(AstNode pattern)
+    private static decimal? NumericConstant(SyntaxView? pattern)
     {
         pattern = UnwrapPattern(pattern);
-        if (pattern is UnaryExpr { Operator: "-", Operand: var operand }
-            && NumericConstant(operand) is { } unsigned)
-            return CanonicalNumericZero(-unsigned);
-        if (pattern is LiteralExpr { Kind: LiteralKind.Decimal } decimalLiteral
-            && decimal.TryParse(decimalLiteral.RawValue.Replace("_", ""), NumberStyles.Number, CultureInfo.InvariantCulture, out var decimalValue))
-            return CanonicalNumericZero(decimalValue);
-        if (pattern is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.HexByte } integerLiteral
-            && TransitionAnalyzer.IntegerLiteralValue(integerLiteral, negative: false, integerLiteral.RawValue) is { } integer
-            && integer >= new System.Numerics.BigInteger(decimal.MinValue)
-            && integer <= new System.Numerics.BigInteger(decimal.MaxValue))
-            return (decimal)integer;
-        return ComparisonPatterns.AsLeadingOperatorPattern(pattern) is { Operand: var comparisonOperand }
+        if (pattern is null) return null;
+        if (TryLiteral(pattern) is var (kind, raw))
+        {
+            if (kind == LiteralKind.Decimal
+                && decimal.TryParse(raw.Replace("_", ""), NumberStyles.Number, CultureInfo.InvariantCulture, out var decimalValue))
+                return CanonicalNumericZero(decimalValue);
+            if (kind is LiteralKind.Integer or LiteralKind.HexByte
+                && TransitionAnalyzer.IntegerLiteralValue(kind, negative: false, raw) is { } integer
+                && integer >= new System.Numerics.BigInteger(decimal.MinValue)
+                && integer <= new System.Numerics.BigInteger(decimal.MaxValue))
+                return (decimal)integer;
+            return null;
+        }
+        if (pattern is UnaryPatternSyntax { Operator: "-", Operand: { } pOperand }
+            && NumericConstant(pOperand) is { } pUnsigned)
+            return CanonicalNumericZero(-pUnsigned);
+        if (pattern is UnaryExpressionSyntax { Operator: "-", Operand: { } eOperand }
+            && NumericConstant(eOperand) is { } eUnsigned)
+            return CanonicalNumericZero(-eUnsigned);
+        return AsLeadingComparison(pattern) is { Operand: var comparisonOperand }
             ? NumericConstant(comparisonOperand)
             : null;
     }
 
     private static decimal CanonicalNumericZero(decimal value) => value == 0m ? 0m : value;
 
-    private static AstNode UnwrapPattern(AstNode pattern) =>
-        pattern is BindingPattern binding ? UnwrapPattern(binding.Case) : HirReader.CaseOf(pattern);
+    private static SyntaxView? UnwrapParens(SyntaxView? view)
+    {
+        while (true)
+        {
+            if (view is ParenthesizedPatternSyntax parenPat)
+                view = parenPat.Pattern;
+            else if (view is ParenthesizedExpressionSyntax parenExpr)
+                view = parenExpr.Expression;
+            else
+                return view;
+        }
+    }
+
+    private static SyntaxView? UnwrapPattern(SyntaxView? pattern)
+    {
+        pattern = UnwrapParens(pattern);
+        return pattern is BoundCasePatternSyntax binding ? UnwrapPattern(binding.Case) : pattern;
+    }
+
+    private static (LiteralKind Kind, string RawValue)? TryLiteral(SyntaxView? view) => view switch
+    {
+        LiteralPatternSyntax { RawValue: { } raw } lit => (lit.LiteralKind, raw),
+        LiteralExpressionSyntax { RawValue: { } raw } lit => (lit.LiteralKind, raw),
+        UnaryPatternSyntax { FoldedSignedLiteral: { } folded } => folded,
+        _ => null,
+    };
+
+    private static (string Operator, SyntaxView Operand)? AsLeadingComparison(SyntaxView pattern) => pattern switch
+    {
+        ComparisonPatternSyntax { Operator: { } op, Right: { } right } when op is "<" or "<=" or ">" or ">=" => (op, right),
+        BinaryPatternSyntax { Left: WildcardPatternSyntax, Operator: { } op, Right: { } right } when op is "<" or "<=" or ">" or ">=" => (op, right),
+        BinaryExpressionSyntax { Left: NameExpressionSyntax { Name: "_" }, Operator: { } op, Right: { } right } when op is "<" or "<=" or ">" or ">=" => (op, right),
+        _ => null,
+    };
+
+    private static string? LastDotSegment(string? name)
+    {
+        if (name is null) return null;
+        var dot = name.LastIndexOf('.');
+        return dot < 0 ? name : name.Substring(dot + 1);
+    }
 
     public static bool ClosedByUnguardedArms(
-        MatchExpr match,
+        MatchExpressionSyntax match,
         IReadOnlyCollection<string>? subjectVariants,
         bool subjectIsBoolean,
         PayloadResolver? payloadOf = null,
@@ -1279,11 +1560,11 @@ internal static class MatchArmSubsumption
         {
             var arm = match.Arms[i];
 
-            if (arm.Guard is not null)
+            if (arm.Guard is not null || arm.Pattern is null)
                 continue;
 
-            if (HirReader.IsWildcard(arm.Pattern)
-                || decided.Handled is null && HirReader.TopBinder(arm.Pattern) is not null)
+            if (SyntaxPatternHelpers.IsWildcard(arm.Pattern)
+                || decided.Handled is null && SyntaxPatternHelpers.TopBinderToken(arm.Pattern) is not null)
                 return true;
 
             if (decided.Handled is null
@@ -1294,12 +1575,12 @@ internal static class MatchArmSubsumption
                 (covered ??= new HashSet<string>(System.StringComparer.Ordinal)).Add(caseName?.Invoke(variant) ?? variant);
 
             // The SAME owner each payload field asks, one level up.
-            evidence.Add(HirReader.CaseOf(arm.Pattern));
+            evidence.Add(arm.Pattern);
         }
 
         if (subjectDomain is not null
             && Covers(subjectDomain,
-                match.Arms.Where(a => a.Guard is null).Select(a => a.Pattern).ToList(), analysis))
+                match.Arms.Where(a => a.Guard is null).Select(a => a.Pattern).OfType<SyntaxView>().ToList(), analysis))
             return true;
 
         if (wantVariants && covered is not null && subjectVariants!.All(covered.Contains))
@@ -1323,29 +1604,43 @@ internal static class MatchArmSubsumption
         return subjectIsBoolean && evidence.ClosesBoolean;
     }
 
-    private static IEnumerable<AstNode> UnguardedPatterns(MatchExpr match)
+    private static IEnumerable<SyntaxView?> UnguardedPatterns(MatchExpressionSyntax match)
     {
         foreach (var arm in match.Arms)
-            if (arm.Guard is null)
-                yield return HirReader.CaseOf(arm.Pattern);
+            if (arm.Guard is null && arm.Pattern is not null)
+                yield return arm.Pattern;
     }
 
-    private static bool ClosesOptionLayers(IEnumerable<AstNode> patterns, bool top)
+    private static bool ClosesOptionLayers(IEnumerable<SyntaxView?> patterns, bool top)
     {
         var none = false;
-        var payloads = new List<AstNode>();
+        var payloads = new List<SyntaxView?>();
         foreach (var written in patterns)
         {
-            var pattern = HirReader.CaseOf(written);
+            if (written is null)
+            {
+                if (!top) return true;
+                continue;
+            }
+            var raw = UnwrapParens(written);
+            if (raw is BoundCasePatternSyntax { Case: SomePatternSyntax, Arguments: { Count: > 0 } bArgs })
+            {
+                payloads.Add(bArgs[0]);
+                continue;
+            }
+            var pattern = SyntaxPatternHelpers.CaseOf(raw);
             switch (pattern)
             {
-                case IdentifierExpr payload when !top && IsBindingSubPattern(payload):
+                case { } payload when !top && IsBindingSubPattern(payload):
                     return true;
-                case NoneExpr:
+                case NonePatternSyntax or NoneExpressionSyntax:
                     none = true;
                     break;
-                case SomeExpr some:
-                    payloads.Add(some.Value);
+                case SomePatternSyntax some:
+                    payloads.Add(some.NoPayload ? null : some.Value);
+                    break;
+                case SomeExpressionSyntax someExpr:
+                    payloads.Add(someExpr.Value);
                     break;
             }
         }

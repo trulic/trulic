@@ -1,6 +1,7 @@
 using System.Text;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Diagnostics;
 
@@ -100,33 +101,33 @@ public class StdlibPublicApiTests
     }
 
     // Kind ordering keeps related declarations grouped in the snapshot.
-    private static (string SortKey, string Text)? RenderDecl(AstNode decl) => decl switch
+    private static (string SortKey, string Text)? RenderDecl(DeclarationSyntax decl) => decl switch
     {
         // A bare (internal) extern and a private declaration are not part of
         // the public surface.
         _ when VisibilityRules.Of(decl) is { } visibility && visibility != Visibility.Public => null,
 
-        TypeAliasDecl t => Block("1", t.Name, RenderTypeAlias(t)),
+        TypeAliasDeclarationSyntax t => Block("1", t.Name!, RenderTypeAlias(t)),
 
-        ShapeDecl s => Block("2", s.Name, RenderFielded("shape", s.Name, s.TypeParams, s.Fields)),
+        ShapeDeclarationSyntax s => Block("2", s.Name!, RenderFielded("shape", s.Name!, s.TypeParams, s.Fields)),
 
-        EntityDecl e => Block("3", e.Name, RenderFielded("entity", e.Name, e.TypeParams, e.Fields)),
+        EntityDeclarationSyntax e => Block("3", e.Name!, RenderFielded("entity", e.Name!, e.TypeParams, e.Fields)),
 
-        UnionDecl u => Block("4", u.Name, RenderVariants(
-            "union", u.Name, u.TypeParams, u.Variants)),
+        UnionDeclarationSyntax u => Block("4", u.Name!, RenderVariants(
+            "union", u.Name!, u.TypeParams, u.Variants)),
 
-        ErrorDecl er => Block("5", er.Name, RenderVariants(
-            "error", er.Name, Array.Empty<string>(), er.Variants)),
+        ErrorDeclarationSyntax er => Block("5", er.Name!, RenderVariants(
+            "error", er.Name!, Array.Empty<string>(), er.Variants)),
 
-        TraitDecl tr => Block("6", tr.Name, RenderFielded(
-            "trait", tr.Name, Array.Empty<string>(), tr.Fields)),
+        TraitDeclarationSyntax tr => Block("6", tr.Name!, RenderFielded(
+            "trait", tr.Name!, Array.Empty<string>(), tr.Fields)),
 
-        TagDecl tag => Block("7", tag.Name,
+        TagDeclarationSyntax tag => Block("7", tag.Name!,
             $"tag {tag.Name}" + (tag.Propagates ? " propagates" : "")),
 
-        FunctionDecl fn => Block("8", fn.Name, RenderFunction(fn)),
+        FunctionDeclarationSyntax fn => Block("8", fn.Name!, RenderFunction(fn)),
 
-        ProjectionDecl p => Block("9", p.Name, $"projection {p.Name}: {p.EventUnion.Format()}"),
+        ProjectionDeclarationSyntax p => Block("9", p.Name!, $"projection {p.Name}: {p.EventUnion!.Format()}"),
 
         _ => null,
     };
@@ -137,9 +138,9 @@ public class StdlibPublicApiTests
     // A type alias's rejection kinds are part of its surface: the kinds its
     // `check ... rejects X(...)` clauses name. Rendered as a sorted set — the kinds
     // are a set, their order is not contract.
-    private static string RenderTypeAlias(TypeAliasDecl t)
+    private static string RenderTypeAlias(TypeAliasDeclarationSyntax t)
     {
-        var sig = $"type {t.Name}: {t.BaseType.Format()}";
+        var sig = $"type {t.Name}: {t.BaseType!.Format()}";
 
         var rejections = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var c in t.Checks)
@@ -155,27 +156,27 @@ public class StdlibPublicApiTests
 
     // Mirrors ContractValidator.ExtractVariantName: resolve the rejection kind
     // name from a `rejects` expression regardless of how it's written.
-    private static string? ExtractRejectionKind(AstNode node) => node switch
+    private static string? ExtractRejectionKind(SyntaxView? node) => node switch
     {
-        QualifiedIdentifierExpr q => q.Parts[^1],
-        IdentifierExpr id => id.Name,
-        CallExpr call => ExtractRejectionKind(call.Target),
-        ConstructExpr construct => construct.Type.Name,
+        QualifiedNameExpressionSyntax q => q.Parts[^1],
+        NameExpressionSyntax id => id.Name,
+        CallExpressionSyntax call => ExtractRejectionKind(call.Target),
+        ConstructExpressionSyntax construct => construct.Type?.Name,
         _ => null,
     };
 
     private static string RenderFielded(
-        string keyword, string name, IReadOnlyList<string> typeParams, IReadOnlyList<FieldDecl> fields)
+        string keyword, string name, IReadOnlyList<string> typeParams, IReadOnlyList<FieldDeclarationSyntax> fields)
     {
         var sb = new StringBuilder();
         sb.Append(keyword).Append(' ').Append(name).Append(RenderTypeParams(typeParams));
         foreach (var f in fields)
-            sb.Append('\n').Append("  ").Append(f.Name).Append(": ").Append(f.Type.Format());
+            sb.Append('\n').Append("  ").Append(f.Name).Append(": ").Append(f.Type!.Format());
         return sb.ToString();
     }
 
     private static string RenderVariants(
-        string keyword, string name, IReadOnlyList<string> typeParams, IReadOnlyList<UnionVariant> variants)
+        string keyword, string name, IReadOnlyList<string> typeParams, IReadOnlyList<UnionVariantSyntax> variants)
     {
         var sb = new StringBuilder();
         sb.Append(keyword).Append(' ').Append(name).Append(RenderTypeParams(typeParams));
@@ -184,24 +185,24 @@ public class StdlibPublicApiTests
             sb.Append('\n').Append("  ").Append(v.Name);
             if (v.Fields.Count > 0)
             {
-                var fields = string.Join(", ", v.Fields.Select(f => $"{f.Name}: {f.Type.Format()}"));
+                var fields = string.Join(", ", v.Fields.Select(f => $"{f.Name}: {f.Type!.Format()}"));
                 sb.Append('(').Append(fields).Append(')');
             }
         }
         return sb.ToString();
     }
 
-    private static string RenderFunction(FunctionDecl fn)
+    private static string RenderFunction(FunctionDeclarationSyntax fn)
     {
-        var prefix = fn.Kind switch
+        var prefix = fn.FunctionKind switch
         {
             FunctionKind.Pure => "pure",
             FunctionKind.Contextual => "contextual",
             FunctionKind.Extern => fn.Visibility == Visibility.Public ? "public extern" : "extern",
-            _ => fn.Kind.ToString().ToLowerInvariant(),
+            _ => fn.FunctionKind.ToString().ToLowerInvariant(),
         };
-        var ps = string.Join(", ", fn.Params.Select(p => $"{p.Name}: {p.Type.Format()}"));
-        var sig = $"{prefix} {fn.Name}({ps}): {fn.ReturnType.Format()}";
+        var ps = string.Join(", ", fn.Params.Select(p => $"{p.Name}: {p.Type!.Format()}"));
+        var sig = $"{prefix} {fn.Name}({ps}): {fn.ReturnType!.Format()}";
         return fn.Rejects is { } r ? $"{sig} rejects {r.Format()}" : sig;
     }
 

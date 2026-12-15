@@ -5,6 +5,7 @@ using Trulic.Compiler.Docs;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.CodeGen;
 
@@ -71,7 +72,7 @@ public class DocumentationMarkdownEmitterTests
             { return n; }
             """;
         var module = TrulicParser.Parse(src);
-        var proof = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single();
+        var proof = module.Declarations.OfType<FunctionDeclarationSyntax>().Single().ForallBlocks.Single();
         var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Forall,
             proof.Location.Line, proof.Location.Column);
 
@@ -1073,10 +1074,10 @@ public class DocumentationMarkdownEmitterTests
               }
             }
             """);
-        var function = module.Declarations.OfType<FunctionDecl>().Single();
-        var alias = module.Declarations.OfType<TypeAliasDecl>().Single();
-        var door = module.Declarations.OfType<UnionDecl>().Single().Transitions!;
-        string Key(string target, string kind, AstNode block) =>
+        var function = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        var alias = module.Declarations.OfType<TypeAliasDeclarationSyntax>().Single();
+        var door = module.Declarations.OfType<UnionDeclarationSyntax>().Single().Transitions!;
+        string Key(string target, string kind, SyntaxView block) =>
             DocVerificationStatus.KeyFor(target, kind, block.Location.Line, block.Location.Column);
         var statuses = new Dictionary<string, ClaimResult>
         {

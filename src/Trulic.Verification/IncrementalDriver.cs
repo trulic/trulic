@@ -15,6 +15,7 @@ using Trulic.Verification.Smt;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification;
@@ -663,7 +664,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
 
         DisposeLoadContext();
         string? refusal = null;
-        if (!moduleList.Any(m => m.IsExtern || m.ImplPaths.Count > 0)
+        if (!moduleList.Any(m => (m.SyntaxTree is { } tree && ModuleSyntax.Of(tree)?.IsExtern == true) || m.ImplPaths.Count > 0)
             && EvaluatedRows.TryRun(analysis, pathList, out refusal, cancellationToken) is { } evaluated)
         {
             EvaluatorRefusal = null;

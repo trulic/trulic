@@ -1,18 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
 internal sealed class SubjectMemberBindings
 {
-    public static ISet<string> FieldNames(TypeRef? subject, ModuleAnalysis analysis) =>
+    public static ISet<string> FieldNames(WrittenType? subject, ModuleAnalysis analysis) =>
         new HashSet<string>(FieldTypes(subject, analysis).Keys, StringComparer.Ordinal);
 
     /// <summary>The members a predicate over <paramref name="subject"/> reads by name, each at its type.</summary>
-    public static IReadOnlyDictionary<string, ScopeType> FieldTypes(TypeRef? subject, ModuleAnalysis analysis)
+    public static IReadOnlyDictionary<string, ScopeType> FieldTypes(WrittenType? subject, ModuleAnalysis analysis)
     {
         var bound = subject is null ? null : analysis.BindType(subject);
         var fields = RecordFields(bound, analysis);
@@ -25,25 +25,27 @@ internal sealed class SubjectMemberBindings
         return members;
     }
 
-    private static IReadOnlyList<FieldDecl>? RecordFields(BoundType? bound, ModuleAnalysis analysis) =>
+    private static IReadOnlyList<FieldDeclarationSyntax>? RecordFields(BoundType? bound, ModuleAnalysis analysis) =>
         bound is null ? null : analysis.ResolvedDeclarationOf(bound)?.Declaration switch
         {
-            ShapeDecl shape => shape.Fields,
-            EntityDecl entity => entity.Fields,
-            TraitDecl trait => trait.Fields,
+            RecordDeclarationSyntax record => record.Fields,
+            TraitDeclarationSyntax trait => trait.Fields,
             _ => null,
         };
 
     private static Dictionary<string, ScopeType> DeclaredFields(
-        IReadOnlyList<FieldDecl>? fields, BoundType? bound, ModuleAnalysis analysis) =>
+        IReadOnlyList<FieldDeclarationSyntax>? fields, BoundType? bound, ModuleAnalysis analysis) =>
         (fields ?? [])
-            .GroupBy(field => field.Name, StringComparer.Ordinal)
+            .Where(field => field.Name is not null)
+            .GroupBy(field => field.Name!, StringComparer.Ordinal)
             .Where(group => group.Count() == 1)
             .ToDictionary(
                 group => group.Key,
                 group => bound is not null && analysis.MemberTypeOf(bound, group.Key) is { } member
                     ? ScopeType.Of(member)
-                    : ScopeType.Of(group.Single().Type),
+                    : group.Single().Type is { } declared
+                        ? ScopeType.Of(declared)
+                        : ScopeType.Of(WrittenType.Simple("", group.Single().Location)),
                 StringComparer.Ordinal);
 
     private static IEnumerable<string> BuiltInMemberNames(BoundType subject, bool isRecord, ModuleAnalysis analysis)
@@ -66,17 +68,17 @@ internal sealed class SubjectMemberBindings
                 ? BytesMembers.Of(member) is { Arity: 0 }
                 : IntrinsicMemberCalls.ZeroArgument(member);
 
-    private readonly ISet<AstNode> _nodes;
-    private readonly ISet<AstNode> _lexicalNodes;
+    private readonly ISet<SyntaxView> _nodes;
+    private readonly ISet<SyntaxView> _lexicalNodes;
 
-    private SubjectMemberBindings(ISet<AstNode> nodes, ISet<AstNode> lexicalNodes)
+    private SubjectMemberBindings(ISet<SyntaxView> nodes, ISet<SyntaxView> lexicalNodes)
     {
         _nodes = nodes;
         _lexicalNodes = lexicalNodes;
     }
 
     public static SubjectMemberBindings Collect(
-        AstNode root,
+        SyntaxView root,
         IReadOnlyDictionary<string, ScopeType> members,
         ModuleAnalysis analysis,
         BoundFacts? typed = null) =>
@@ -85,26 +87,24 @@ internal sealed class SubjectMemberBindings
     /// <summary>The member reads of a predicate. <paramref name="namesACase"/> says whether a bare name reads a case
     /// rather than a member; without it, no name does.</summary>
     public static SubjectMemberBindings Collect(
-        AstNode root,
+        SyntaxView root,
         IReadOnlyDictionary<string, ScopeType> members,
         ModuleAnalysis analysis,
-        Func<AstNode, bool>? namesACase)
+        Func<SyntaxView, bool>? namesACase)
     {
         var sites = HirReader.After.Collect(
             root,
             new Dictionary<string, string>(StringComparer.Ordinal),
             analysis,
             Array.Empty<PathGuard>(),
-            static node => node is IdentifierExpr or QualifiedIdentifierExpr);
-        bool ReadsMember(AstNode node, string head) =>
+            static node => node is NameExpressionSyntax or QualifiedNameExpressionSyntax);
+        bool ReadsMember(SyntaxView node, string head) =>
             members.TryGetValue(head, out var type)
-            && !(node is QualifiedIdentifierExpr { Parts.Count: >= 2 } path
+            && !(node is QualifiedNameExpressionSyntax { Parts.Count: >= 2 } path
                  && ColorColorCalls.StaticReading(head, path.Parts[1], type, analysis) != ColorColorCalls.StaticMember.None)
-            && !(node is IdentifierExpr && namesACase?.Invoke(node) == true);
-        // A runtime predicate can enter declarations in other modules with identical source spans.
-        var identity = RejectionSites.ReferenceComparer<AstNode>.Instance;
-        var membersRead = new HashSet<AstNode>(identity);
-        var lexicalReads = new HashSet<AstNode>(identity);
+            && !(node is NameExpressionSyntax && namesACase?.Invoke(node) == true);
+        var membersRead = new HashSet<SyntaxView>();
+        var lexicalReads = new HashSet<SyntaxView>();
         foreach (var site in sites)
         {
             if (HeadOf(site.Node) is not { } head) continue;
@@ -116,14 +116,14 @@ internal sealed class SubjectMemberBindings
         return new SubjectMemberBindings(membersRead, lexicalReads);
     }
 
-    public bool Contains(AstNode node) => _nodes.Contains(node);
+    public bool Contains(SyntaxView node) => _nodes.Contains(node);
 
-    public bool IsLexicallyBound(AstNode node) => _lexicalNodes.Contains(node);
+    public bool IsLexicallyBound(SyntaxView node) => _lexicalNodes.Contains(node);
 
-    private static string? HeadOf(AstNode node) => node switch
+    private static string? HeadOf(SyntaxView node) => node switch
     {
-        IdentifierExpr identifier => identifier.Name,
-        QualifiedIdentifierExpr { Parts.Count: > 0 } qualified => qualified.Parts[0],
+        NameExpressionSyntax { Name: { } name } => name,
+        QualifiedNameExpressionSyntax { Parts.Count: > 0 } qualified => qualified.Parts[0],
         _ => null,
     };
 }

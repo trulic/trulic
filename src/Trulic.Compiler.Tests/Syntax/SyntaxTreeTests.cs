@@ -1,9 +1,9 @@
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Tests.Testing;
 
 namespace Trulic.Compiler.Tests.Syntax;
@@ -374,18 +374,18 @@ public class SyntaxTreeTests
         Assert.Equal(["€", "0x"], skipped);
     }
 
-    private static SyntaxKind DeclarationKind(AstNode declaration) => declaration switch
+    private static SyntaxKind DeclarationKind(DeclarationSyntax declaration) => declaration switch
     {
-        TypeAliasDecl => SyntaxKind.TypeAliasDeclaration,
-        TraitDecl => SyntaxKind.TraitDeclaration,
-        UnionDecl => SyntaxKind.UnionDeclaration,
-        EnumDecl => SyntaxKind.EnumDeclaration,
-        ErrorDecl => SyntaxKind.ErrorDeclaration,
-        ShapeDecl => SyntaxKind.ShapeDeclaration,
-        EntityDecl => SyntaxKind.EntityDeclaration,
-        FunctionDecl => SyntaxKind.FunctionDeclaration,
-        TagDecl => SyntaxKind.TagDeclaration,
-        ProjectionDecl => SyntaxKind.ProjectionDeclaration,
+        TypeAliasDeclarationSyntax => SyntaxKind.TypeAliasDeclaration,
+        TraitDeclarationSyntax => SyntaxKind.TraitDeclaration,
+        UnionDeclarationSyntax => SyntaxKind.UnionDeclaration,
+        EnumDeclarationSyntax => SyntaxKind.EnumDeclaration,
+        ErrorDeclarationSyntax => SyntaxKind.ErrorDeclaration,
+        ShapeDeclarationSyntax => SyntaxKind.ShapeDeclaration,
+        EntityDeclarationSyntax => SyntaxKind.EntityDeclaration,
+        FunctionDeclarationSyntax => SyntaxKind.FunctionDeclaration,
+        TagDeclarationSyntax => SyntaxKind.TagDeclaration,
+        ProjectionDeclarationSyntax => SyntaxKind.ProjectionDeclaration,
         _ => throw new InvalidOperationException(declaration.GetType().Name),
     };
 

@@ -55,7 +55,7 @@ internal static partial class LandingProofGenerator
                 foreach (var (alias, declaring) in LandingSites.StoredContainerLandingsAt(site.Node, hir.Analysis))
                 {
                     IReadOnlyList<BoundCheck> boundChecks =
-                        hir.Declaring(declaring).Declaration<BoundTypeAliasDecl>(alias.Name) is { } boundAlias
+                        alias.Name is { } aliasName && hir.Declaring(declaring).Declaration<BoundTypeAliasDecl>(aliasName) is { } boundAlias
                             ? boundAlias.Checks
                             : hir.Checks(alias.Checks);
                     var landing = new Owed(boundSiteNode, boundSiteNode, CheckedType.Of(alias), declaring,
@@ -77,8 +77,8 @@ internal static partial class LandingProofGenerator
             var function = root.Kind is CodeRootKind.FunctionBody or CodeRootKind.CheckCondition
                 ? hir.DeclarationsOf<BoundFunctionDecl>().FirstOrDefault(f =>
                     string.Equals($"{hir.Name}.{f.Name}", root.TargetFqn, StringComparison.Ordinal)
-                    && ((f.Body is not null && ReferenceEquals(f.Body.Syntax, root.Node))
-                        || f.Checks.Any(c => ReferenceEquals(c.Condition.Syntax, root.Node))))
+                    && ((f.Body is not null && ReferenceEquals(f.Body.Syntax, root.Node.Node))
+                        || f.Checks.Any(c => ReferenceEquals(c.Condition.Syntax, root.Node.Node))))
                 : null;
             var sites = RootSites.Collect(root, hir);
             var owed = OwedIn(sites, function, hir);
@@ -202,7 +202,7 @@ internal static partial class LandingProofGenerator
             }
             foreach (var rebuilt in site.Rebuilt)
             {
-                var rebuiltValue = hir.Bind(rebuilt.Value);
+                var rebuiltValue = rebuilt.Value;
                 if (owed.Any(o => o.Landing.Rebuilt && SameSyntax.Instance.Equals(o.Landing.BoundNode, site.Known)
                         && o.Landing.Value.Location == rebuiltValue.Location && o.Landing.Type.Equals(rebuilt.Record))
                     || JudgedWithoutZ3(rebuiltValue, rebuilt.Record, hir))
@@ -254,7 +254,7 @@ internal static partial class LandingProofGenerator
         };
 
     internal static IReadOnlySet<string> UnboundFields(CheckedType type, IReadOnlyDictionary<string, BoundExpr> bindings) =>
-        type.Fields.Select(f => f.Name).Where(name => !bindings.ContainsKey(name)).ToHashSet(StringComparer.Ordinal);
+        type.Fields.Select(f => f.Name).OfType<string>().Where(name => !bindings.ContainsKey(name)).ToHashSet(StringComparer.Ordinal);
 
     internal static Dictionary<string, BoundExpr> CheckBindings(CheckedType type, BoundExpr value)
     {
@@ -290,26 +290,26 @@ internal static partial class LandingProofGenerator
         var rebuilt = RestatedGuards.RebuiltFields(allUpdates);
         foreach (var field in type.Fields)
         {
-            if (rebuilt.Contains(field.Name))
+            if (field.Name is not { } fieldName || rebuilt.Contains(fieldName))
                 continue;
-            if (assignments.FirstOrDefault(a => a.Path.Length == 1 && string.Equals(a.Path[0], field.Name, StringComparison.Ordinal)) is { } set)
-                bindings[field.Name] = set.Value;
+            if (assignments.FirstOrDefault(a => a.Path.Length == 1 && string.Equals(a.Path[0], fieldName, StringComparison.Ordinal)) is { } set)
+                bindings[fieldName] = set.Value;
             else if (copied is not null)
             {
                 var copiedUnwrapped = HirBinder.Unwrap(copied);
-                bindings[field.Name] = copiedUnwrapped.WrittenName is { } name
-                    ? new BoundPath(Synthesis.NoSyntax, null, [name, field.Name], null, null)
+                bindings[fieldName] = copiedUnwrapped.WrittenName is { } name
+                    ? new BoundPath(Synthesis.NoSyntax, null, [name, fieldName], null, null)
                     {
                         Synthesized = true,
                         SynthesizedAt = copied.Location,
                     }
                     : copiedUnwrapped.WrittenPath is { } dotted
-                        ? new BoundPath(Synthesis.NoSyntax, null, [.. dotted, field.Name], null, null)
+                        ? new BoundPath(Synthesis.NoSyntax, null, [.. dotted, fieldName], null, null)
                         {
                             Synthesized = true,
                             SynthesizedAt = copied.Location,
                         }
-                        : new BoundMemberAccess(Synthesis.NoSyntax, null, copied, field.Name, null)
+                        : new BoundMemberAccess(Synthesis.NoSyntax, null, copied, fieldName, null)
                         {
                             Synthesized = true,
                             SynthesizedAt = copied.Location,
@@ -522,7 +522,9 @@ internal static partial class LandingProofGenerator
                 var types = LandingSites.TypesAt(known.Syntax, hir.Analysis);
                 var rebuilt = ReferenceEquals(site.Node, root.Node) && sites._arrowRebuilt.Count > 0
                     ? sites._arrowRebuilt
-                    : LandingSites.RebuiltAt(known.Syntax, hir.Analysis);
+                    : HirBinder.Unwrap(known) is BoundWith boundWith
+                        ? LandingSites.RebuiltAt(boundWith, hir.Analysis)
+                        : [];
                 if (types.Count == 0 && rebuilt.Count == 0)
                     continue;
                 var inLambda = sites.Lambdas.Any(l => sites.Within(boundSiteNode, l.Lambda));
@@ -548,7 +550,7 @@ internal static partial class LandingProofGenerator
             var landings = LandingSites.TypesAt(known.Syntax, _hir.Analysis);
             if (landings.Count == 0)
                 return (isRoot && _arrowRebuilt.Count > 0)
-                    || (known is BoundExpr ke && HirBinder.Unwrap(ke) is BoundWith && LandingSites.RebuiltAt(known.Syntax, _hir.Analysis).Count > 0);
+                    || (known is BoundExpr ke && HirBinder.Unwrap(ke) is BoundWith boundWith && LandingSites.RebuiltAt(boundWith, _hir.Analysis).Count > 0);
             foreach (var (type, _) in landings)
                 foreach (var leaf in ResultFlowLeaves(ValueOf(bound, type, known, _hir)))
                     if (!SameSyntax.Instance.Equals(leaf, bound))
@@ -562,8 +564,8 @@ internal static partial class LandingProofGenerator
         {
             if (Root.Kind != CodeRootKind.TransitionWithUpdate)
                 return [];
-            foreach (var declaration in _hir.Analysis.Module.Declarations)
-                if (LandingSites.RebuiltByArrowUpdate(Root.Node, declaration, Root.HostFields, _hir.Analysis) is { Count: > 0 } rebuilt)
+            foreach (var record in _hir.DeclarationsOf<BoundRecordDecl>())
+                if (LandingSites.RebuiltByArrowUpdate(Root.Node, record, Root.HostFields, _hir.Analysis) is { Count: > 0 } rebuilt)
                     return rebuilt;
             return [];
         }
@@ -906,8 +908,9 @@ internal static partial class LandingProofGenerator
                         .ToList();
                     var read = new HashSet<string>(StringComparer.Ordinal);
                     CollectEvaluatedHeads(check.Condition, read);
-                    foreach (var field in landing.Type.Fields.Where(f => read.Contains(f.Name)))
-                        if (keptReads!.TryGetValue(field.Name, out var reads))
+                    foreach (var field in landing.Type.Fields)
+                        if (field.Name is { } fieldName && read.Contains(fieldName)
+                            && keptReads!.TryGetValue(fieldName, out var reads))
                             foreach (var (spelled, readTerm) in reads)
                                 if (Z3Values.Render(model.Eval(readTerm)) is var shownValue && Z3Values.IsLiteral(shownValue)
                                     && !bindings.Contains($"{spelled} = {shownValue}"))
@@ -1584,7 +1587,8 @@ internal static partial class LandingProofGenerator
                 return env;
             }
             foreach (var field in type.Fields)
-                env[field.Name] = _encoder.Project(term, field.Name);
+                if (field.Name is { } fieldName)
+                    env[fieldName] = _encoder.Project(term, fieldName);
             return env;
         }
 

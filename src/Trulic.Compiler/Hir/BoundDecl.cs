@@ -1,20 +1,21 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Collections.Immutable;
+using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Hir;
 
 /// <summary>A top-level declaration. <see cref="Doc"/> is its doc comment as written.</summary>
-internal abstract record BoundDecl(AstNode Syntax, string Name, Visibility Visibility, string? Doc) : BoundNode(Syntax);
+internal abstract record BoundDecl(SyntaxNode Syntax, string Name, Visibility Visibility, string? Doc) : BoundNode(Syntax);
 
 /// <summary>A shape or an entity: fields, checks, transitions, examples, tags and trait implementations.</summary>
 internal abstract record BoundRecordDecl(
-    AstNode Syntax,
+    SyntaxNode Syntax,
     string Name,
     Visibility Visibility,
     string? Doc,
@@ -32,7 +33,7 @@ internal abstract record BoundRecordDecl(
 }
 
 internal sealed record BoundShapeDecl(
-    AstNode Syntax,
+    SyntaxNode Syntax,
     string Name,
     Visibility Visibility,
     string? Doc,
@@ -46,13 +47,13 @@ internal sealed record BoundShapeDecl(
     ImmutableArray<BoundImplementation> Implementations)
     : BoundRecordDecl(Syntax, Name, Visibility, Doc, TypeParameters, Traits, Fields, Checks, Transitions, Examples, Tags, Implementations)
 {
-    public ShapeDecl Written => (ShapeDecl)Syntax;
+    public ShapeDeclarationSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as ShapeDeclarationSyntax;
 }
 
 /// <summary>An entity. <see cref="IdentityFields"/> are the identity fields as written, when stated; <see cref="Identity"/>
 /// is the fields its identity is made of.</summary>
 internal sealed record BoundEntityDecl(
-    AstNode Syntax,
+    SyntaxNode Syntax,
     string Name,
     Visibility Visibility,
     string? Doc,
@@ -68,11 +69,11 @@ internal sealed record BoundEntityDecl(
     ImmutableArray<string> Identity)
     : BoundRecordDecl(Syntax, Name, Visibility, Doc, TypeParameters, Traits, Fields, Checks, Transitions, Examples, Tags, Implementations)
 {
-    public EntityDecl Written => (EntityDecl)Syntax;
+    public EntityDeclarationSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as EntityDeclarationSyntax;
 }
 
 internal sealed record BoundUnionDecl(
-    AstNode Syntax,
+    SyntaxNode Syntax,
     string Name,
     Visibility Visibility,
     string? Doc,
@@ -81,30 +82,30 @@ internal sealed record BoundUnionDecl(
     ImmutableArray<BoundTypeRef> TypeCases,
     BoundTransitions? Transitions) : BoundDecl(Syntax, Name, Visibility, Doc)
 {
-    public UnionDecl Written => (UnionDecl)Syntax;
+    public UnionDeclarationSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as UnionDeclarationSyntax;
 
     /// <summary>Whether the union emits as a status column: a closed set of field-less cases that a <c>transitions</c>
     /// block moves, its own or, when <paramref name="governedByAShape"/>, a record's.</summary>
-    public bool IsStatusColumn(bool governedByAShape) => TransitionOwnership.IsStatusColumn(Written, governedByAShape);
+    public bool IsStatusColumn(bool governedByAShape) => TransitionOwnership.IsStatusColumn(this, governedByAShape);
 
     /// <summary>The states a <c>transitions</c> block over the union moves between: its type cases, then its cases.</summary>
-    public IReadOnlyList<string> States => TransitionFacts.StatesOf(Written);
+    public IReadOnlyList<string> States => TransitionFacts.StatesOf(this);
 }
 
-internal sealed record BoundErrorDecl(AstNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundVariant> Variants)
+internal sealed record BoundErrorDecl(SyntaxNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundVariant> Variants)
     : BoundDecl(Syntax, Name, Visibility, Doc)
 {
-    public ErrorDecl Written => (ErrorDecl)Syntax;
+    public ErrorDeclarationSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as ErrorDeclarationSyntax;
 }
 
-internal sealed record BoundEnumDecl(AstNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundEnumMember> Members)
+internal sealed record BoundEnumDecl(SyntaxNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundEnumMember> Members)
     : BoundDecl(Syntax, Name, Visibility, Doc)
 {
-    public EnumDecl Written => (EnumDecl)Syntax;
+    public EnumDeclarationSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as EnumDeclarationSyntax;
 }
 
 internal sealed record BoundTypeAliasDecl(
-    AstNode Syntax,
+    SyntaxNode Syntax,
     string Name,
     Visibility Visibility,
     string? Doc,
@@ -112,7 +113,7 @@ internal sealed record BoundTypeAliasDecl(
     ImmutableArray<BoundCheck> Checks,
     ImmutableArray<BoundVerify> Verify) : BoundDecl(Syntax, Name, Visibility, Doc)
 {
-    public TypeAliasDecl Written => (TypeAliasDecl)Syntax;
+    public TypeAliasDeclarationSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as TypeAliasDeclarationSyntax;
 
     /// <summary>The alias as a checked type.</summary>
     public CheckedType Checked => CheckedType.Of(this);
@@ -121,23 +122,23 @@ internal sealed record BoundTypeAliasDecl(
     /// its <c>rejects</c>, read along the alias's chain; null when it names none of the chain's kinds.</summary>
     public string? RowRejectionIdentity(BoundExpectation expected, ModuleAnalysis analysis, RejectionScope scope) =>
         expected.Rejects is { } rejects
-            ? Synthesized
-                ? AliasRejectionKinds.RowIdentity(rejects, [(analysis.Module.Name, this)], scope)
-                : AliasRejectionKinds.RowIdentity(rejects, AliasRejectionKinds.ChainOf(Written, analysis.Module, analysis), scope)
+            ? WrittenSyntax is { } written
+                ? AliasRejectionKinds.RowIdentity(rejects, AliasRejectionKinds.ChainOf(written, analysis.Module, analysis), scope)
+                : AliasRejectionKinds.RowIdentity(rejects, [(analysis.Module.Name, this)], scope)
             : null;
 }
 
-internal sealed record BoundTraitDecl(AstNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundField> Fields)
+internal sealed record BoundTraitDecl(SyntaxNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundField> Fields)
     : BoundDecl(Syntax, Name, Visibility, Doc);
 
 internal sealed record BoundTagDecl(
-    AstNode Syntax, string Name, bool Propagates, ImmutableArray<string> Blocks, ImmutableArray<BoundField> Fields)
+    SyntaxNode Syntax, string Name, bool Propagates, ImmutableArray<string> Blocks, ImmutableArray<BoundField> Fields)
     : BoundDecl(Syntax, Name, Visibility.Public, null);
 
 /// <summary>A function, including an <c>extern</c> one (<see cref="FunctionKind.Extern"/>, no body).
 /// <see cref="Because"/> is its <c>because</c> clause and <see cref="Fulfills"/> the requirements it names.</summary>
 internal sealed record BoundFunctionDecl(
-    AstNode Syntax,
+    SyntaxNode Syntax,
     string Name,
     Visibility Visibility,
     string? Doc,
@@ -154,9 +155,17 @@ internal sealed record BoundFunctionDecl(
     ImmutableArray<string> Fulfills,
     string? Because) : BoundDecl(Syntax, Name, Visibility, Doc)
 {
+    private static readonly BoundTypeRef ExternFaultRef = new(
+        Synthesis.NoSyntax,
+        BoundType.Made("ExternFault", new BoundTypeIdentity.BuiltIn("ExternFault"), [], new SourceLocation(0, 0)))
+    {
+        Synthesized = true,
+        SynthesizedAt = new SourceLocation(0, 0),
+    };
+
     public bool IsExtern => Kind == FunctionKind.Extern;
 
-    public FunctionDecl Written => (FunctionDecl)Syntax;
+    public FunctionDeclarationSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as FunctionDeclarationSyntax;
 
     /// <summary>The rejection channels the function declares, resolved in <paramref name="domains"/>.</summary>
     public ChannelSet ChannelsIn(VariantDomainIndex domains) => RejectionChannels.Of(this, domains);
@@ -165,45 +174,45 @@ internal sealed record BoundFunctionDecl(
     public ChannelSet ThrowingCheckKindsIn(ModuleAnalysis analysis) => RejectionHeads.ThrowingCheckKinds(this, analysis);
 
     /// <summary>Where the function's <c>rejects</c> clause starts, or null when it declares none.</summary>
-    public SourceLocation? RejectsClauseLocation => Synthesized ? null : Written.RejectsClauseLocation;
+    public SourceLocation? RejectsClauseLocation => WrittenSyntax?.RejectsClauseLocation;
 
     /// <summary>The error a call of the function rejects with: the one it declares, or for an extern the error of the
     /// result it answers, else <c>ExternFault</c>; null for a function that rejects with nothing.</summary>
     public TypeName? EffectiveRejects => Synthesized
         ? Rejects.Length > 0 ? Rejects[0].TypeName : null
-        : ExternContracts.GetEffectiveRejects(Written) is { } rejects ? TypeName.Of(rejects) : null;
+        : !IsExtern
+            ? Rejects.Length > 0 ? Rejects[0].TypeName : null
+            : WritesResult ? ReturnType.Arguments[1].TypeName : TypeName.Simple("ExternFault");
 
     /// <summary>An extern that answers <c>Result&lt;T, E&gt;</c>, whose success a caller reads as a <c>T</c>.</summary>
-    public bool WritesResult => !Synthesized && ExternContracts.WritesResult(Written);
+    public bool WritesResult => !Synthesized && IsExtern && ReturnType is { Head: "Result", Arity: 2 };
 
     /// <summary>A call of the function answers a result: it declares a rejection, or it is an extern.</summary>
-    public bool ReturnsResult => Synthesized
-        ? Rejects.Length > 0 || IsExtern
-        : ExternContracts.ReturnsResult(Written);
+    public bool ReturnsResult => Rejects.Length > 0 || IsExtern;
 
     /// <summary>The rejection the function declares, as written (<c>A | B</c> for two channels); null for none.</summary>
     public string? RejectsName => Synthesized
         ? Rejects.Length > 0 ? string.Join(" | ", Rejects.Select(channel => channel.Head)) : null
-        : Written.Rejects?.Name;
+        : WrittenSyntax?.Rejects?.Name;
 
     /// <summary>The type a call answers on success: the <c>T</c> of an extern that answers <c>Result&lt;T, E&gt;</c>,
     /// else the return type.</summary>
-    public BoundTypeRef SuccessType =>
-        WritesResult
-            ? new BoundTypeRef(ExternContracts.GetSuccessType(Written), ReturnType.Type is { TypeArguments.Count: 2 } result ? result.TypeArguments[0] : null)
-            : ReturnType;
+    public BoundTypeRef SuccessType => WritesResult ? ReturnType.Arguments[0] : ReturnType;
 
     /// <summary>The error type a call rejects with: the one the function declares, or for an extern the <c>E</c> of
     /// the result it answers, else <c>ExternFault</c>; null for a function that rejects with nothing.</summary>
     public BoundTypeRef? EffectiveRejectsType => Synthesized
         ? Rejects.Length > 0 ? Rejects[0] : null
-        : ExternContracts.GetEffectiveRejects(Written) is not { } rejects ? null
-        : ReferenceEquals(rejects, Written.Rejects) && Rejects.Length == 1 ? Rejects[0]
-        : new BoundTypeRef(rejects, WritesResult && ReturnType.Type is { TypeArguments.Count: 2 } result ? result.TypeArguments[1] : null);
+        : !IsExtern
+            ? Rejects.Length == 0 ? null
+            : Rejects.Length == 1 ? Rejects[0]
+            : new BoundTypeRef(Rejects[0].Syntax, null)
+        : WritesResult ? ReturnType.Arguments[1]
+        : ExternFaultRef;
 }
 
 internal sealed record BoundProjectionDecl(
-    AstNode Syntax,
+    SyntaxNode Syntax,
     string Name,
     BoundTypeRef EventUnion,
     BoundTypeRef? Rejects,
@@ -211,45 +220,45 @@ internal sealed record BoundProjectionDecl(
     ImmutableArray<BoundWhenHandler> Handlers,
     ImmutableArray<BoundVerify> Verify) : BoundDecl(Syntax, Name, Visibility.Public, null);
 
-internal sealed record BoundWhenHandler(AstNode Syntax, string Variant, string Binding, BoundBlock Body) : BoundNode(Syntax);
+internal sealed record BoundWhenHandler(SyntaxNode Syntax, string Variant, string Binding, BoundBlock Body) : BoundNode(Syntax);
 
 /// <summary>A declaration kind this binder does not model.</summary>
-internal sealed record BoundUnknownDecl(AstNode Syntax) : BoundDecl(Syntax, "", Visibility.Public, null);
+internal sealed record BoundUnknownDecl(SyntaxNode Syntax) : BoundDecl(Syntax, "", Visibility.Public, null);
 
 internal sealed record BoundField(
-    AstNode Syntax, string Name, BoundTypeRef Type, ImmutableArray<BoundTag> Tags, string? Doc, BoundExpr? Default) : BoundNode(Syntax)
+    SyntaxNode Syntax, string Name, BoundTypeRef Type, ImmutableArray<BoundTag> Tags, string? Doc, BoundExpr? Default) : BoundNode(Syntax)
 {
-    public FieldDecl Written => (FieldDecl)Syntax;
+    public FieldDeclarationSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as FieldDeclarationSyntax;
 }
 
-internal sealed record BoundParameter(AstNode Syntax, string Name, BoundTypeRef Type, ImmutableArray<BoundTag> Tags) : BoundNode(Syntax)
+internal sealed record BoundParameter(SyntaxNode Syntax, string Name, BoundTypeRef Type, ImmutableArray<BoundTag> Tags) : BoundNode(Syntax)
 {
-    public ParamDecl Written => (ParamDecl)Syntax;
+    public ParameterSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as ParameterSyntax;
 }
 
-internal sealed record BoundVariant(AstNode Syntax, string Name, ImmutableArray<BoundField> Fields, string? Doc) : BoundNode(Syntax)
+internal sealed record BoundVariant(SyntaxNode Syntax, string Name, ImmutableArray<BoundField> Fields, string? Doc) : BoundNode(Syntax)
 {
-    public UnionVariant Written => (UnionVariant)Syntax;
+    public UnionVariantSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as UnionVariantSyntax;
 }
 
-internal sealed record BoundEnumMember(AstNode Syntax, string Name, long Value, string? Alias, string? Doc) : BoundNode(Syntax)
+internal sealed record BoundEnumMember(SyntaxNode Syntax, string Name, long Value, string? Alias, string? Doc) : BoundNode(Syntax)
 {
     /// <summary>The value written after <c>=</c>, or null when the member takes the next value.</summary>
-    public long? Discriminant => Synthesized ? null : ((EnumMember)Syntax).Discriminant;
+    public long? Discriminant => Synthesized ? null : (SyntaxView.Of(Syntax) as EnumMemberSyntax)?.Discriminant;
 
     /// <summary>The text the member reads and writes as: its alias, else its name.</summary>
     public string WireString => Alias ?? Name;
 }
 
-internal sealed record BoundImplementation(AstNode Syntax, string Trait, ImmutableArray<(string TraitField, ImmutableArray<string> Source)> Mappings)
+internal sealed record BoundImplementation(SyntaxNode Syntax, string Trait, ImmutableArray<(string TraitField, ImmutableArray<string> Source)> Mappings)
     : BoundNode(Syntax);
 
 /// <summary>A <c>check</c>: the <see cref="Condition"/> a value holds, else the rejection <see cref="Rejects"/> names,
 /// with its label and <c>because</c> clause.</summary>
-internal sealed record BoundCheck(AstNode Syntax, string? Label, BoundExpr Condition, BoundExpr Rejects, string? Because)
+internal sealed record BoundCheck(SyntaxNode Syntax, string? Label, BoundExpr Condition, BoundExpr Rejects, string? Because)
     : BoundNode(Syntax)
 {
-    public CheckClause Written => (CheckClause)Syntax;
+    public CheckClauseSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as CheckClauseSyntax;
 
     /// <summary>The rejection the check names, or null when its <c>rejects</c> names none.</summary>
     public RejectionForm? RejectionForm => RejectionForms.Resolve(Rejects);
@@ -257,17 +266,17 @@ internal sealed record BoundCheck(AstNode Syntax, string? Label, BoundExpr Condi
     /// <summary>The rejection is written as a construction, <c>Owner.Kind { … }</c>.</summary>
     public bool RejectsConstruction => Synthesized
         ? HirBinder.Unwrap(Rejects) is BoundRecord or BoundMap
-        : Written.RejectsExpr is ConstructExpr;
+        : WrittenSyntax?.RejectsExpr is ConstructExpressionSyntax;
 
     /// <summary>The rejection is written as a call, <c>Owner.Kind("…")</c>.</summary>
     public bool RejectsCall => Synthesized
         ? HirBinder.Unwrap(Rejects) is BoundCall
-        : Written.RejectsExpr is CallExpr;
+        : WrittenSyntax?.RejectsExpr is CallExpressionSyntax;
 
     /// <summary>The kind the check rejects with: the last name its <c>rejects</c> names.</summary>
     public string Kind => Synthesized
         ? RejectionForm?.Variant ?? ""
-        : TransitionGraph.ResolveVariantName(Written.RejectsExpr);
+        : TransitionGraph.ResolveVariantName(WrittenSyntax?.RejectsExpr);
 
     /// <summary>The message the check states: its <c>because</c>, else the text its rejection is built with.</summary>
     public string? Message => AliasRejectionKinds.MessageOf(this);
@@ -283,7 +292,7 @@ internal sealed record BoundCheck(AstNode Syntax, string? Label, BoundExpr Condi
     /// <summary>How a boundary parser reports the check's failure. <paramref name="subjectType"/> is the type the check
     /// reads, which lets a length check on a list infer <c>EmptyList</c>.</summary>
     public CheckFailureDescriptor Failure(
-        string? aliasName, BoundTypeRef? subjectType, bool allowInference, Func<AstNode, string?>? rejectionIdentity = null) =>
+        string? aliasName, BoundTypeRef? subjectType, bool allowInference, Func<SyntaxNode, string?>? rejectionIdentity = null) =>
         CheckFailureDescriptor.Of(this, aliasName, subjectType, allowInference, rejectionIdentity);
 
     /// <summary>The rejection the check names with the owner it resolves to in <paramref name="analysis"/>: an inline
@@ -296,13 +305,13 @@ internal sealed record BoundCheck(AstNode Syntax, string? Label, BoundExpr Condi
 
     /// <summary>The name written before the kind the check rejects with, such as <c>Errors</c> in
     /// <c>Errors.Bad("…")</c>; null for a bare kind.</summary>
-    public string? WrittenErrorOwner => Synthesized ? RejectionForm?.OwnerType : ErrorOwnerOf(Written.RejectsExpr);
+    public string? WrittenErrorOwner => Synthesized ? RejectionForm?.OwnerType : ErrorOwnerOf(WrittenSyntax?.RejectsExpr);
 
-    private static string? ErrorOwnerOf(AstNode rejects) => rejects switch
+    private static string? ErrorOwnerOf(SyntaxView? rejects) => rejects switch
     {
-        CallExpr call => ErrorOwnerOf(call.Target),
-        ConstructExpr construct => construct.Type.Name.Split('.') is { Length: >= 2 } parts ? parts[^2] : null,
-        QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^2],
+        CallExpressionSyntax call => ErrorOwnerOf(call.Target),
+        ConstructExpressionSyntax { Type.Name: { } name } when name.Split('.') is { Length: >= 2 } parts => parts[parts.Length - 2],
+        QualifiedNameExpressionSyntax { Parts.Count: >= 2 } path => path.Parts[path.Parts.Count - 2],
         _ => null,
     };
 }
@@ -320,18 +329,18 @@ internal static class BoundChecks
 }
 
 /// <summary>A named <c>example</c> value of a declaration.</summary>
-internal sealed record BoundExample(AstNode Syntax, string Name, BoundTypeRef? Type, ImmutableArray<BoundFieldInit> Fields, string? Doc)
+internal sealed record BoundExample(SyntaxNode Syntax, string Name, BoundTypeRef? Type, ImmutableArray<BoundFieldInit> Fields, string? Doc)
     : BoundNode(Syntax);
 
 /// <summary>A <c>verify</c> block: its rows, the requirements it <c>fulfills</c>, and its doc comment.</summary>
-internal sealed record BoundVerify(AstNode Syntax, string Name, ImmutableArray<BoundVerifyRow> Rows, ImmutableArray<string> Fulfills, string? Doc)
+internal sealed record BoundVerify(SyntaxNode Syntax, string Name, ImmutableArray<BoundVerifyRow> Rows, ImmutableArray<string> Fulfills, string? Doc)
     : BoundNode(Syntax);
 
 /// <summary>One row of a <c>verify</c> or <c>forall</c> block: the inputs, each with the slot it binds into, and the
 /// expectation. <see cref="Slots"/> lists every slot the row fills in declaration order, including the arguments of a
 /// transition row's call.</summary>
 internal sealed record BoundVerifyRow(
-    AstNode Syntax,
+    SyntaxNode Syntax,
     ImmutableArray<BoundRowInput> Inputs,
     ImmutableArray<BoundRowSlot> Slots,
     BoundExpectation Expectation,
@@ -339,34 +348,43 @@ internal sealed record BoundVerifyRow(
     bool StartsFromState)
     : BoundNode(Syntax)
 {
-    public VerifyAssertion Written => (VerifyAssertion)Syntax;
+    public VerifyRowSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as VerifyRowSyntax;
 
     /// <summary>The transition a row of a <c>transitions</c> block calls, or null when its first input is no call of a
     /// name.</summary>
     public string? CalledTransition =>
-        Written.Inputs.Count > 0 && Written.Inputs[0] is CallExpr { Target: IdentifierExpr { Name: var name } } ? name : null;
+        WrittenSyntax?.TransitionHead()?.Target is NameExpressionSyntax { Name: { } name } ? name : null;
 
     /// <summary>For each argument of the transition the row calls, the capability a named argument states, or null for
     /// a positional argument; empty when the row calls none.</summary>
     public ImmutableArray<string?> CallArgumentNames =>
-        Written.Inputs.Count > 0 && Written.Inputs[0] is CallExpr call
-            ? [.. call.Arguments.Select(argument => argument is FieldAssignment named ? named.Path[0] : null)]
+        WrittenSyntax is { Inputs.Count: > 0 } row && row.Inputs[0] is CallExpressionSyntax call
+            ? [.. call.Arguments.Select(argument => argument is FieldAssignmentSyntax { Path.Count: > 0 } named ? named.Path[0] : null)]
             : [];
 
     /// <summary>The row folds a list of facts.</summary>
-    public bool IsFactSequence => TransitionFacts.SequenceOf(Written) is not null;
+    public bool IsFactSequence =>
+        WrittenSyntax is { } row
+            ? TransitionFacts.SequenceOf(row) is not null
+            : TransitionFacts.SequenceOf(this) is not null;
 
     /// <summary>A row of facts that states the state it starts from.</summary>
-    public bool HasFromState => TransitionFacts.FromStateOf(Written) is not null;
+    public bool HasFromState =>
+        WrittenSyntax is { } row
+            ? TransitionFacts.FromStateOf(row) is not null
+            : TransitionFacts.FromStateOf(this) is not null;
 
-    /// <summary>The slot of a written input, by the input's syntax or, for a positional input, its location.</summary>
-    public BoundRowSlot? SlotOf(AstNode input)
+    /// <summary>The slot of a written input, by the input's syntax.</summary>
+    public BoundRowSlot? SlotOf(SyntaxNode input)
     {
         foreach (var candidate in Inputs)
             if (ReferenceEquals(candidate.Syntax, input))
                 return candidate.Slot;
         return null;
     }
+
+    /// <summary>The slot of a written input, by the input's syntax view.</summary>
+    public BoundRowSlot? SlotOf(SyntaxView input) => SlotOf(input.Node);
 
     /// <summary>The written inputs that fill a slot, in the order the slots are declared.</summary>
     public IEnumerable<BoundRowInput> InputsBySlot()
@@ -382,11 +400,12 @@ internal sealed record BoundVerifyRow(
     }
 }
 
-/// <summary>An input of a verify row. <see cref="Written"/> is the value as written, without the label of a named
+/// <summary>An input of a verify row. <see cref="WrittenValue"/> is the value's syntax without the label of a named
 /// input.</summary>
-internal sealed record BoundRowInput(AstNode Syntax, BoundExpr Value, BoundRowSlot? Slot) : BoundNode(Syntax)
+internal sealed record BoundRowInput(SyntaxNode Syntax, BoundExpr Value, BoundRowSlot? Slot) : BoundNode(Syntax)
 {
-    public AstNode Written => Syntax is FieldAssignment named ? named.Value : Syntax;
+    public SyntaxNode WrittenValue =>
+        !Synthesized && SyntaxView.Of(Syntax) is FieldAssignmentSyntax { Value: { } value } ? value.Node : Syntax;
 }
 
 internal enum BoundRowSlotKind
@@ -397,12 +416,12 @@ internal enum BoundRowSlotKind
 }
 
 /// <summary>The parameter, receiver, or capability a row input binds into.</summary>
-internal sealed record BoundRowSlot(string Name, BoundRowSlotKind Kind, TypeRef? Declared, BoundType? Type);
+internal sealed record BoundRowSlot(string Name, BoundRowSlotKind Kind, WrittenType? Declared, BoundType? Type);
 
 /// <summary>What a row expects: a value (<see cref="Comparison"/> with <see cref="Equality"/>), an <c>is { … }</c>
 /// pattern, a rejection, emitted events, or tags.</summary>
 internal sealed record BoundExpectation(
-    AstNode Syntax,
+    SyntaxNode Syntax,
     BoundExpr? Equality,
     string Comparison,
     ImmutableArray<BoundExpectationItem>? PatternItems,
@@ -411,10 +430,10 @@ internal sealed record BoundExpectation(
     ImmutableArray<BoundTag>? TaggedWith,
     bool NotTagged) : BoundNode(Syntax)
 {
-    public VerifyExpectation Written => (VerifyExpectation)Syntax;
+    public VerifyExpectationSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as VerifyExpectationSyntax;
 
     /// <summary>The compared value is written with <c>is</c>.</summary>
-    public bool SpelledIs => !Synthesized && Written.SpelledIs;
+    public bool SpelledIs => WrittenSyntax?.SpelledIs == true;
 
     /// <summary>The rejection a <c>rejects</c> expectation names, or null when it names none.</summary>
     public RejectionForm? RejectsForm => Rejects is { } rejects ? RejectionForms.Resolve(rejects) : null;
@@ -429,30 +448,39 @@ internal sealed record BoundExpectation(
     public RejectionTarget RejectsTarget(string? declaredChannel, RejectionScope scope) =>
         RejectionForms.ResolveTarget(Rejects!, declaredChannel, scope);
 
-    /// <summary>The expected value as the formatter spells it, or null when the row expects no value.</summary>
-    public string? EqualitySpelling => Equality is { } value ? TrulicExpressionFormatter.Format(value.Syntax) : null;
+    /// <summary>The expected value as the canonical CST printer spells it, or null when the row expects no value.</summary>
+    public string? EqualitySpelling => Equality is { } value
+        ? (value.Synthesized ? value.Spelling : SyntaxSpelling.Spell(value.Syntax))
+        : null;
 
     /// <summary>The kind a <c>rejects</c> expectation names, or null when the row expects no rejection.</summary>
-    public string? RejectsKind => Rejects is { } rejects ? TransitionGraph.ResolveVariantName(rejects.Syntax) : null;
+    public string? RejectsKind => Rejects is { } rejects
+        ? (rejects.Synthesized ? TransitionGraph.ResolveVariantName(rejects) : TransitionGraph.ResolveVariantName(SyntaxView.Of(rejects.Syntax)))
+        : null;
 
     /// <summary>The row expects the transition to reject as not allowed from its state.</summary>
-    public bool RejectsNotAllowed => Rejects is { } rejects && TransitionRejections.NamesNotAllowed(rejects.Syntax);
+    public bool RejectsNotAllowed => Rejects is { } rejects && TransitionRejections.NamesNotAllowed(rejects);
 }
 
-internal sealed record BoundExpectationItem(AstNode Syntax, BoundFieldInit? Field, BoundExpr? Predicate, ImmutableArray<string>? BoundPath)
+internal sealed record BoundExpectationItem(SyntaxNode Syntax, BoundFieldInit? Field, BoundExpr? Predicate, ImmutableArray<string>? BoundPath)
     : BoundNode(Syntax)
 {
-    /// <summary>The value a field item expects, as the formatter spells it; null for a predicate.</summary>
-    public string? ValueSpelling => ((VerifyPatternItem)Syntax).Field?.Value is { } value ? TrulicExpressionFormatter.Format(value) : null;
+    public FieldExpectationSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as FieldExpectationSyntax;
 
-    /// <summary>The predicate item as the formatter spells it; null for a field item.</summary>
-    public string? PredicateSpelling =>
-        ((VerifyPatternItem)Syntax).Predicate is { } predicate ? TrulicExpressionFormatter.Format(predicate) : null;
+    /// <summary>The value a field item expects, as the canonical CST printer spells it; null for a predicate.</summary>
+    public string? ValueSpelling => WrittenSyntax is { } written
+        ? (written.Value is { } value ? SyntaxSpelling.Spell(value) : null)
+        : Field?.Value.Spelling;
+
+    /// <summary>The predicate item as the canonical CST printer spells it; null for a field item.</summary>
+    public string? PredicateSpelling => WrittenSyntax is { } written
+        ? (written.Predicate is { } predicate ? SyntaxSpelling.Spell(predicate) : null)
+        : Predicate?.Spelling;
 }
 
 /// <summary>A <c>forall</c> block: typed binders, the <c>where</c> filter, and the rows that hold for every binding.</summary>
 internal sealed record BoundForall(
-    AstNode Syntax,
+    SyntaxNode Syntax,
     string Name,
     ImmutableArray<BoundForallBinding> Bindings,
     BoundExpr? Where,
@@ -462,14 +490,14 @@ internal sealed record BoundForall(
 /// <summary>A <c>forall</c> binder. <see cref="Declared"/> is its type as written or inherited from the parameter of the
 /// same name; <see cref="Type"/> is that type bound, or the one type its uses give it. <see cref="UsedAtTwoTypes"/>
 /// holds when its uses give it two types that are not one.</summary>
-internal sealed record BoundForallBinding(AstNode Syntax, string Name, ScopeType? Declared, BoundType? Type, bool UsedAtTwoTypes)
+internal sealed record BoundForallBinding(SyntaxNode Syntax, string Name, ScopeType? Declared, BoundType? Type, bool UsedAtTwoTypes)
     : BoundNode(Syntax)
 {
-    public ForallBinding Written => (ForallBinding)Syntax;
+    public ForallBindingSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as ForallBindingSyntax;
 
     /// <summary>The type written for the binder, or null when it states none.</summary>
-    public BoundTypeRef? WrittenType => !Synthesized && Written.Type is { } written
-        ? new BoundTypeRef(written, Type)
+    public BoundTypeRef? WrittenType => WrittenSyntax?.Type is { } written
+        ? new BoundTypeRef(written.Node, Type)
         : null;
 
     /// <summary>The type written for the binder, or null when it states none.</summary>
@@ -481,7 +509,7 @@ internal sealed record BoundForallBinding(AstNode Syntax, string Name, ScopeType
 
 /// <summary>A <c>transitions</c> block of a shape, an entity, or a union.</summary>
 internal sealed record BoundTransitions(
-    AstNode Syntax,
+    SyntaxNode Syntax,
     string? TargetField,
     ImmutableArray<string> Capabilities,
     string? InitState,
@@ -495,7 +523,7 @@ internal sealed record BoundTransitions(
     bool Decorated,
     bool Decorating) : BoundNode(Syntax)
 {
-    public TransitionsBlock Written => (TransitionsBlock)Syntax;
+    public TransitionsBlockSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as TransitionsBlockSyntax;
 
     /// <summary>Whether this block is a decorating block that was refused by <see cref="TransitionDecoration.Check"/>.</summary>
     public bool RefusedDecoration { get; init; }
@@ -603,20 +631,20 @@ internal sealed record BoundTransitions(
     }
 
     /// <summary>The lent transition called by <paramref name="call"/> in a verify or forall row.</summary>
-    internal BoundLentTransition? LentCalledBy(CallExpr call)
+    internal BoundLentTransition? LentCalledBy(CallExpressionSyntax call)
     {
-        if (!Decorating || call.Target is not IdentifierExpr target)
+        if (!Decorating || call.Target is not NameExpressionSyntax { Name: { } name })
             return null;
         var positional = 0;
         foreach (var argument in call.Arguments)
-            if (argument is not FieldAssignment)
+            if (argument is not FieldAssignmentSyntax)
                 positional++;
         var caps = CapabilitiesInForce.IsDefaultOrEmpty ? Capabilities : CapabilitiesInForce;
         var idx = MatchIndex(
             Lent.Length,
             i => Lent[i].Name,
             i => 1 + Lent[i].Parameters.Length,
-            target.Name,
+            name,
             positional,
             caps.Length);
         return idx >= 0 ? Lent[idx] : null;
@@ -672,25 +700,24 @@ internal sealed record BoundTransitions(
     /// <summary>The <c>handles</c> group whose facts the fact-sequence row <paramref name="row"/> folds, with unions read
     /// from <paramref name="module"/> and <paramref name="modules"/>.</summary>
     public BoundHandlesGroup? FactGroupOf(
-        BoundVerifyRow row, ModuleAnalysis analysis, ModuleDecl module, IReadOnlyList<ModuleDecl> modules) =>
-        TransitionFacts.SequenceOf(row.Written) is { } sequence
-        && TransitionFacts.GroupOf(Written, sequence, analysis, TransitionFacts.UnionsIn(module, modules)) is { } group
-            ? Handles.FirstOrDefault(candidate => ReferenceEquals(candidate.Syntax, group))
+        BoundVerifyRow row, ModuleAnalysis analysis, Ast.ModuleDecl module, IReadOnlyList<Ast.ModuleDecl> modules) =>
+        TransitionFacts.SequenceOf(row) is { } sequence
+            ? TransitionFacts.GroupOf(this, sequence, analysis, TransitionFacts.UnionsIn(module, modules))
             : null;
 
     /// <summary>The states of <paramref name="union"/>, the union the block moves, that no transition leaves.</summary>
     public IReadOnlyList<string> FinalStatesOf(BoundTypeDeclaration union, ModuleAnalysis analysis) =>
-        TransitionGraph.Of(this, (UnionDecl)union.Declaration, TransitionTargets.EnteredCasesOf(analysis)).FinalStates;
+        TransitionGraph.Of(this, (UnionDeclarationSyntax)union.Declaration, TransitionTargets.EnteredCasesOf(analysis)).FinalStates;
 
     /// <summary>The block holds the transitions it takes over from the union it decorates.</summary>
     public bool HoldsLent => Decorating;
 
     /// <summary>The states of <paramref name="union"/>, the union the block moves, that the block starts in.</summary>
     public IReadOnlyList<string> StartStatesOf(BoundTypeDeclaration union, ModuleAnalysis analysis) =>
-        TransitionGraph.Of(this, (UnionDecl)union.Declaration, TransitionTargets.EnteredCasesOf(analysis)).StartStates;
+        TransitionGraph.Of(this, (UnionDeclarationSyntax)union.Declaration, TransitionTargets.EnteredCasesOf(analysis)).StartStates;
 
     /// <summary>Where the block's <c>init</c> is written, or null when it states none.</summary>
-    public SourceLocation? InitLocation => Synthesized ? null : Written.InitLocation;
+    public SourceLocation? InitLocation => WrittenSyntax?.InitLocation;
 
     /// <summary>Where the block's <c>init</c> is written, else where the block is.</summary>
     public SourceLocation InitSite => InitLocation ?? Location;
@@ -768,7 +795,7 @@ internal sealed record BoundTransitions(
 
     /// <summary>Where the <c>otherwise</c> of <paramref name="entry"/> is written, or null when it has none.</summary>
     public static (SourceLocation Location, SourceLocation? End)? OtherwiseSite(BoundTransitionEntry entry) =>
-        entry.Syntax is TransitionEntry { OtherwiseRejects: { } otherwise } written
+        !entry.Synthesized && SyntaxView.Of(entry.Syntax) is TransitionSyntax { OtherwiseRejects: { } otherwise } written
             ? (written.OtherwiseLocation ?? otherwise.Location, otherwise.End)
             : null;
 }
@@ -807,7 +834,7 @@ internal sealed record BoundLentParameter(string Name, BoundType? Type, BoundPar
 /// <summary>A transition or a fact: its parameters and its arrows, with the stated rationale. <see cref="Clauses"/> holds
 /// the checks and updates a decorating block adds to every arrow of the transition.</summary>
 internal sealed record BoundTransitionEntry(
-    AstNode Syntax,
+    SyntaxNode Syntax,
     string Name,
     ImmutableArray<BoundParameter> Parameters,
     ImmutableArray<BoundTransitionArrow> Arrows,
@@ -823,7 +850,7 @@ internal sealed record BoundTransitionEntry(
     /// <summary>Whether an earlier arrow of the transition already takes every state <paramref name="arrow"/> takes from
     /// <paramref name="source"/>.</summary>
     public bool ArmShadowed(BoundTransitionArrow arrow, string source) =>
-        TransitionChains.ArmShadowed((TransitionEntry)Syntax, (TransitionArrow)arrow.Syntax, source);
+        TransitionChains.ArmShadowed(this, arrow, source);
 
     /// <summary>The sources the transition's <c>otherwise</c> rejects: each state no arrow takes whole.</summary>
     public IReadOnlyList<string> OpenSources => TransitionChains.OpenSources(this);
@@ -832,18 +859,21 @@ internal sealed record BoundTransitionEntry(
     public IReadOnlyList<BoundTransitionArrow> Chain(string source) => TransitionChains.Chain(this, source);
 
     /// <summary>Whether earlier arrows of the transition take every source <paramref name="arrow"/> takes.</summary>
-    public bool Shadowed(BoundTransitionArrow arrow) => TransitionChains.Shadowed((TransitionEntry)Syntax, (TransitionArrow)arrow.Syntax);
+    public bool Shadowed(BoundTransitionArrow arrow) => TransitionChains.Shadowed(this, arrow);
 
     /// <summary>The transition is one a decorating block takes over from the union it decorates.</summary>
-    public bool IsLent => ((TransitionEntry)Syntax).LentFrom is not null;
+    public bool IsLent { get; init; }
 
     /// <summary>The head pattern of a fact binds a name.</summary>
-    public bool HeadBinds => TransitionPatterns.Binds(((TransitionEntry)Syntax).HeadPattern);
+    public bool HeadBinds =>
+        !Synthesized && SyntaxView.Of(Syntax) is FactSyntax fact
+            ? TransitionPatterns.Binds(fact.HeadPattern)
+            : TransitionPatterns.Binds(HeadPattern);
 }
 
 /// <summary>One arrow <c>Sources =&gt; Target</c>: its guard, checks, field updates, rationale and <c>fulfills</c> links.</summary>
 internal sealed record BoundTransitionArrow(
-    AstNode Syntax,
+    SyntaxNode Syntax,
     ImmutableArray<string> Sources,
     ImmutableArray<BoundPattern> SourcePatterns,
     BoundExpr? Target,
@@ -864,24 +894,47 @@ internal sealed record BoundTransitionArrow(
     /// <summary>The arrow holds a copy of a decorating block's clauses, not the clauses as written.</summary>
     public bool ClauseCopy { get; init; }
 
-    private TransitionArrow Written => (TransitionArrow)Syntax;
+    public TransitionArrowSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as TransitionArrowSyntax;
 
     /// <summary>The sources a chain of the arrow's transition keys it by: <c>init</c>, <c>_</c>, or each state it leaves.</summary>
     public IEnumerable<string> ChainSources => TransitionChains.SourcesOf(this);
 
     /// <summary>The state the arrow's target names as written, or null for an arrow that leaves the state unchanged.</summary>
-    public string? TargetState => Written.TargetVariant is { } target ? TransitionGraph.ResolveVariantName(target) : null;
+    public string? TargetState => WrittenSyntax is { } written
+        ? (written.TargetVariant is { } target ? TransitionGraph.ResolveVariantName(target) : null)
+        : Target is { } bound ? TransitionGraph.ResolveVariantName(bound) : null;
 
-    /// <summary>The pattern the arrow takes <paramref name="state"/> with, as the formatter spells it; null when it
-    /// writes none for that state.</summary>
+    /// <summary>The pattern the arrow takes <paramref name="state"/> with, as the canonical CST printer spells it; null
+    /// when it writes none for that state.</summary>
     public string? SourceSpelling(string state) =>
-        TransitionPatterns.SourceFor(Written, state) is { } pattern ? TrulicExpressionFormatter.Format(pattern) : null;
+        TransitionPatterns.SourceFor(this, state) is { } pattern
+            ? (pattern.Synthesized ? pattern.Spelling : SyntaxSpelling.Spell(pattern.Syntax))
+            : WrittenSourceFor(state) is { } written ? SyntaxSpelling.Spell(written) : null;
 
     /// <summary>As <see cref="SourceSpelling"/>, for a pattern that binds a name; null for any other.</summary>
     public string? BindingSourceSpelling(string state) =>
-        TransitionPatterns.SourceFor(Written, state) is { } pattern && TransitionPatterns.Binds(pattern)
-            ? TrulicExpressionFormatter.Format(pattern)
-            : null;
+        TransitionPatterns.SourceFor(this, state) is { } pattern
+            && (TransitionPatterns.Binds(pattern) || (!pattern.Synthesized && TransitionPatterns.Binds(pattern.View)))
+                ? (pattern.Synthesized ? pattern.Spelling : SyntaxSpelling.Spell(pattern.Syntax))
+                : WrittenSourceFor(state) is { } written && TransitionPatterns.Binds(written)
+                    ? SyntaxSpelling.Spell(written)
+                    : null;
+
+    private SyntaxView? WrittenSourceFor(string state)
+    {
+        if (WrittenSyntax is not { } written)
+            return null;
+        var sources = written.Sources;
+        for (var i = 0; i < sources.Count; i++)
+        {
+            if (TransitionPatterns.StateName(sources[i]) != state)
+                continue;
+            return sources[i] is NamePatternSyntax or NameExpressionSyntax or CasePatternSyntax { Parts.Count: 1 }
+                ? null
+                : sources[i];
+        }
+        return null;
+    }
 
     /// <summary>The arrow only moves the state: no guard, check or update, and a target that names a state
     /// <paramref name="entered"/> does not read as a type case.</summary>
@@ -890,38 +943,60 @@ internal sealed record BoundTransitionArrow(
 
 /// <summary>A <c>never</c> entry, with its <c>because</c> clause.</summary>
 internal sealed record BoundNeverTransition(
-    AstNode Syntax, ImmutableArray<string> Sources, string Target, string? Because, bool Ever, bool FromInit) : BoundNode(Syntax);
+    SyntaxNode Syntax, ImmutableArray<string> Sources, string Target, string? Because, bool Ever, bool FromInit) : BoundNode(Syntax);
 
 /// <summary>A <c>handles</c> group of facts. <see cref="ChannelType"/> is the declared type of the error its facts reject
 /// with, when they name one.</summary>
-internal sealed record BoundHandlesGroup(AstNode Syntax, BoundTypeRef Union, ImmutableArray<BoundTransitionEntry> Facts, BoundType? ChannelType)
+internal sealed record BoundHandlesGroup(SyntaxNode Syntax, BoundTypeRef Union, ImmutableArray<BoundTransitionEntry> Facts, BoundType? ChannelType)
     : BoundNode(Syntax)
 {
     /// <summary>Whether an earlier arrow of any fact of the case <paramref name="fact"/> already takes every state
     /// <paramref name="arrow"/> takes from <paramref name="state"/>, or from any state when it is null.</summary>
     public bool FactArmShadowed(string fact, BoundTransitionArrow arrow, string? state) =>
-        TransitionChains.FactArmShadowed((HandlesGroup)Syntax, fact, (TransitionArrow)arrow.Syntax, state);
+        TransitionChains.FactArmShadowed(this, fact, arrow, state);
 
     /// <summary>The error the group's facts reject with, read in <paramref name="analysis"/>; null when they reject with
     /// none.</summary>
-    public VariantDomain? ErrorIn(ModuleAnalysis analysis) => TransitionRejections.FactError((HandlesGroup)Syntax, analysis);
+    public VariantDomain? ErrorIn(ModuleAnalysis analysis) => TransitionRejections.FactError(this, analysis);
 
     /// <summary>The cases the group's facts name, each once, in order.</summary>
-    public IReadOnlyList<string> VariantsNamed => TransitionFacts.VariantsNamed((HandlesGroup)Syntax);
+    public IReadOnlyList<string> VariantsNamed => TransitionFacts.VariantsNamed(this);
 
     /// <summary>The states <paramref name="arrow"/>, an arrow of the fact <paramref name="fact"/>, takes that no earlier
     /// arrow of the case takes, among <paramref name="states"/> for an arrow from any state.</summary>
     public IReadOnlyList<string> FactArmSources(string fact, BoundTransitionArrow arrow, IReadOnlyList<string>? states) =>
-        TransitionChains.FactArmSources((HandlesGroup)Syntax, fact, (TransitionArrow)arrow.Syntax, states);
+        TransitionChains.FactArmSources(this, fact, arrow, states);
 
     /// <summary>The owner the arrows of the fact <paramref name="fact"/> are keyed by under the owner
     /// <paramref name="host"/>.</summary>
-    public string FactChainOwner(string host, string fact) => TransitionChains.FactChainOwner(host, (HandlesGroup)Syntax, fact);
+    public string FactChainOwner(string host, string fact) => TransitionChains.FactChainOwner(host, this, fact);
 }
 
-internal sealed record BoundImport(AstNode Syntax, string Module, string? Alias, ImmutableArray<string> Types) : BoundNode(Syntax)
+internal sealed record BoundImport(SyntaxNode Syntax, string Module, string? Alias, ImmutableArray<string> Types) : BoundNode(Syntax)
 {
     /// <summary>The spellings a qualified name of the imported module starts with: its path, its alias and its last
     /// segment, each once.</summary>
-    public IReadOnlyList<string> Qualifiers => ImportBindings.QualifiersOf((ImportDecl)Syntax);
+    public IReadOnlyList<string> Qualifiers =>
+        !Synthesized && SyntaxView.Of(Syntax) is ImportSyntax written
+            ? ImportBindings.QualifiersOf(written)
+            : QualifiersFrom(Alias, Module);
+
+    private static List<string> QualifiersFrom(string? alias, string modulePath)
+    {
+        var qualifiers = new List<string>(3);
+        void Add(string? spelling)
+        {
+            if (!string.IsNullOrEmpty(spelling) && !qualifiers.Contains(spelling!, StringComparer.Ordinal))
+                qualifiers.Add(spelling!);
+        }
+
+        Add(alias);
+        if (!string.IsNullOrEmpty(modulePath))
+        {
+            var dot = modulePath.LastIndexOf('.');
+            Add(dot < 0 ? modulePath : modulePath.Substring(dot + 1));
+            Add(modulePath);
+        }
+        return qualifiers;
+    }
 }

@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -59,11 +61,11 @@ internal static class MemberSurfaceAnalyzer
                 ? (hir.Node(binding) as BoundLet)?.Type ?? analysis.Facts.TypeOf(binding)
                 : receiver.Type;
             if (checkedType is null
-                && !(undeclared && NamesItsHolder(typelessLet!.Value))
+                && !(undeclared && typelessLet!.Value is { } letValue && NamesItsHolder(letValue))
                 && analysis.Facts.HasSiblingRefusalBelow(receiver.Syntax, analysis))
                 continue;
-            if (MemberSpellings.ReadsAfterASpellingReport(
-                    node.Syntax, called => IntrinsicCallAnalyzer.QualifiedCallReadsAValue(called, scope, analysis)))
+            if (node.View is { } nodeView && MemberSpellings.ReadsAfterASpellingReport(
+                    nodeView, called => IntrinsicCallAnalyzer.QualifiedCallReadsAValue(called, scope, analysis)))
                 continue;
             if (MemberSpellings.CurrentOf(refusal.Value.Member) is not null)
             {
@@ -100,7 +102,7 @@ internal static class MemberSurfaceAnalyzer
         BoundExpr node,
         BoundScope? scope,
         BoundExpr name,
-        LetStatement let,
+        LetStatementSyntax let,
         string member,
         SourceLocation location,
         ModuleAnalysis analysis)
@@ -109,9 +111,9 @@ internal static class MemberSurfaceAnalyzer
         var direct = target.WrittenMemberAccess is (var obj, var accessName)
             ? accessName == member && ReferenceEquals(HirBinder.Unwrap(obj), name)
             : target.WrittenPath is { Count: >= 2 } parts && SegmentOf(target, parts, member, location) == 1;
-        var fields = let.Value is ConstructExpr construct
-            ? analysis.ConstructFields(construct.Type)?.Select(field => field.Name)
-            : scope is null
+        var fields = let.Value is ConstructExpressionSyntax { Type: { } constructType }
+            ? analysis.ConstructFields(WrittenType.Of(constructType))?.Select(field => field.Name)
+            : scope is null || let.Name is null
                 ? null
                 : Binding.ScopeType.In(let.Name, scope.Types, scope.BoundTypes) switch
                 {
@@ -122,7 +124,8 @@ internal static class MemberSurfaceAnalyzer
         return direct && !(fields?.Contains(member, StringComparer.Ordinal) == true);
     }
 
-    private static bool NamesItsHolder(AstNode value) => value is ListExpr or SomeExpr or ConstructExpr
+    private static bool NamesItsHolder(SyntaxView value) =>
+        value is ListExpressionSyntax or SomeExpressionSyntax or ConstructExpressionSyntax
         || ResultFlow.Branches(value) && HirTyping.BranchResults(value).All(NamesItsHolder);
 
     private static bool StandsOn(ISet<SourceLocation> reported, BoundExpr node, SourceLocation at)
@@ -184,19 +187,13 @@ internal static class MemberSurfaceAnalyzer
         IReadOnlyList<ModuleDecl> allModules)
     {
         var module = hir.Analysis.Module;
-        bool Unimported(TypeRef? type) =>
-            type is not null
-            && (ImportSuggestions.IsUnimported(type.Name, module, symbols, allModules) || type.TypeArgs.Any(Unimported));
         var refused = refusal.Member;
         var direct = FirstMemberLocation(node) is { } first && first.Equals(refusal.Location);
-        bool Written(TypeRef? type) =>
-            direct
-                ? type is not null && ImportSuggestions.IsUnimported(type.Name, module, symbols, allModules)
-                : Unimported(type);
         bool UnimportedName(TypeName name) =>
             ImportSuggestions.IsUnimported(name.Head, module, symbols, allModules) || name.Arguments.Any(UnimportedName);
         bool Spelled(TypeName name) =>
             direct ? ImportSuggestions.IsUnimported(name.Head, module, symbols, allModules) : UnimportedName(name);
+        bool Written(WrittenType? type) => type is not null && Spelled(type.Name);
         bool MadeExpr(BoundExpr value) => value switch
         {
             BoundRecord built => UnimportedName(built.Written.TypeName),
@@ -204,17 +201,17 @@ internal static class MemberSurfaceAnalyzer
                 ImportSuggestions.IsUnimported(calleeName, module, symbols, allModules, ImportSuggestions.NameKind.Function),
             _ => false,
         };
-        bool MadeAst(AstNode? value) => value switch
+        bool MadeSyntax(SyntaxView? value) => value switch
         {
-            ConstructExpr built => Unimported(built.Type),
-            CallExpr { Target: IdentifierExpr callee } => ImportSuggestions.IsUnimported(
-                callee.Name, module, symbols, allModules, ImportSuggestions.NameKind.Function),
+            ConstructExpressionSyntax { Type: { } builtType } => UnimportedName(TypeName.Of(builtType)),
+            CallExpressionSyntax { Target: NameExpressionSyntax { Name: { } calleeName } } => ImportSuggestions.IsUnimported(
+                calleeName, module, symbols, allModules, ImportSuggestions.NameKind.Function),
             _ => false,
         };
         if (MadeExpr(receiver))
             return true;
         if (LetReadBy(receiver) is { } let)
-            return Written(let.TypeAnnotation) || MadeAst(let.Value);
+            return (let.TypeAnnotation is { } ann && Spelled(TypeName.Of(ann))) || MadeSyntax(let.Value);
         if (receiver.Type?.Identity is BoundTypeIdentity.Declared { } owner
             && string.Equals(owner.ModuleName, hir.Name, StringComparison.Ordinal)
             && hir.Declarations.Any(declaration => declaration is BoundRecordDecl record
@@ -230,7 +227,7 @@ internal static class MemberSurfaceAnalyzer
         };
     }
 
-    private static LetStatement? LetReadBy(BoundExpr receiver)
+    private static LetStatementSyntax? LetReadBy(BoundExpr receiver)
     {
         if (BoundModule.SymbolOf(receiver) is BoundLocalSymbol direct)
             return direct.Declaration;
@@ -300,7 +297,7 @@ internal static class MemberSurfaceAnalyzer
         if (called)
         {
             // The undefined-reference rule owns names that resolve to no function.
-            var function = symbols.ResolveFunction(memberName)?.Declaration as FunctionDecl;
+            var function = symbols.ResolveFunction(memberName)?.Syntax as FunctionDeclarationSyntax;
             if (function is null) return null;
             if (receiver is not null
                 && ResolvesFunction(function, arguments.Length, receiver, analysis, emitContext))
@@ -377,7 +374,7 @@ internal static class MemberSurfaceAnalyzer
         }
 
         var mappedMemberCount = parts.Count
-            - (called && symbols.ResolveFunction(parts[parts.Count - 1])?.Declaration is not FunctionDecl ? 1 : 0);
+            - (called && symbols.ResolveFunction(parts[parts.Count - 1])?.Syntax is not FunctionDeclarationSyntax ? 1 : 0);
         if (MappedReceiverRefusal(
                 target, parts, scope, hir, temporalMembers, builtInNamesOwnedInCSharp, mappedMemberCount) is { } refusal)
             return refusal;
@@ -398,7 +395,7 @@ internal static class MemberSurfaceAnalyzer
                         parts[0], member, scope is null ? null : HeadType(scope, parts[0]),
                         analysis) != ColorColorCalls.StaticMember.None)
                     return null;
-                var function = symbols.ResolveFunction(member)?.Declaration as FunctionDecl;
+                var function = symbols.ResolveFunction(member)?.Syntax as FunctionDeclarationSyntax;
                 if (function is null) return null;
                 var receiver = PrefixType(target, parts, count - 1, scope, hir) ?? call?.ReceiverType;
                 return receiver is not null
@@ -443,10 +440,9 @@ internal static class MemberSurfaceAnalyzer
     {
         if (member is null) return false;
         var entry = symbols.ResolveType(head, includeErrorTypes: true);
-        return entry?.Declaration switch
+        return entry?.Syntax switch
         {
-            ShapeDecl shape => shape.Examples.Any(example => example.Name == member),
-            EntityDecl entity => entity.Examples.Any(example => example.Name == member),
+            RecordDeclarationSyntax record => record.Examples.Any(example => example.Name == member),
             _ => VariantDomains.DomainOf(entry, symbols)?.Declares(member) == true
         };
     }
@@ -500,7 +496,7 @@ internal static class MemberSurfaceAnalyzer
         var resolved = receiver is null ? null : analysis.ResolveBaseType(receiver);
         if (resolved is { AliasHops: > 0 })
         {
-            if (analysis.DeclarationOf(resolved.Base)?.Declaration is not (ShapeDecl or EntityDecl))
+            if (analysis.DeclarationOf(resolved.Base)?.Declaration is not RecordDeclarationSyntax)
                 return true;
             receiver = resolved.Base;
         }
@@ -513,7 +509,7 @@ internal static class MemberSurfaceAnalyzer
             return false;
         }
 
-        if (analysis.DeclarationOf(receiver)?.Declaration is TraitDecl)
+        if (analysis.DeclarationOf(receiver)?.Declaration is TraitDeclarationSyntax)
             return false;
 
         return !builtInNamesOwnedInCSharp.Contains(declared.Name)
@@ -589,8 +585,7 @@ internal static class MemberSurfaceAnalyzer
     {
         if (hir.PathPrefixTypeAt(target, count) is { } known)
             return known;
-        var prefix = MemberCallAnalyzer.PrefixSyntax(parts, target.Location, count);
-        return MemberCallAnalyzer.FallbackRead(prefix, scope, hir.Analysis);
+        return MemberCallAnalyzer.FallbackReadPath([.. parts.Take(count)], target.Location, scope, hir.Analysis);
     }
 
     private static BoundType? PrefixTypeWithoutBoundTypes(
@@ -598,10 +593,10 @@ internal static class MemberSurfaceAnalyzer
     {
         if (hir.PathPrefixTypeAt(target, count) is { } known)
             return known;
-        var prefix = new QualifiedIdentifierExpr([.. parts.Take(count)], target.Location);
+        var prefix = parts.Take(count).ToArray();
         return scope is null
-            ? HirReader.After.Read(prefix, MemberCallAnalyzer.EmptyScopeNames, MemberCallAnalyzer.EmptyTypes, null, hir.Analysis)
-            : HirReader.After.Read(prefix, MemberCallAnalyzer.ScopeNames(scope), scope.Types, null, hir.Analysis);
+            ? HirReader.After.SynthesizePath(prefix, target.Location, MemberCallAnalyzer.EmptyScopeNames, MemberCallAnalyzer.EmptyTypes, null, hir.Analysis)
+            : HirReader.After.SynthesizePath(prefix, target.Location, MemberCallAnalyzer.ScopeNames(scope), scope.Types, null, hir.Analysis);
     }
 
     private static BoundType? ReadWithoutBoundTypes(BoundExpr target, BoundScope? scope, ModuleAnalysis analysis)
@@ -633,7 +628,7 @@ internal static class MemberSurfaceAnalyzer
             .Any(domain => domain.Name == head && domain.Declares(member));
 
     private static SourceLocation MemberLocation(BoundExpr member) =>
-        member.Syntax is MemberAccessExpr access
+        SyntaxView.Of(member.Syntax) is MemberAccessExpressionSyntax access
             ? MemberSpellings.NameLocation(access)
             : member.Location;
 
@@ -644,24 +639,24 @@ internal static class MemberSurfaceAnalyzer
                 path.Location.Column + parts.Take(index).Sum(part => part.Length + 1));
 
     private static bool ResolvesFunction(
-        FunctionDecl function,
+        FunctionDeclarationSyntax function,
         int explicitArgumentCount,
         BoundType receiver,
         ModuleAnalysis analysis,
         EmitContext emitContext)
     {
         if (function.Params.Count != explicitArgumentCount + 1
-            || analysis.BindType(function.Params[0].Type) is not { } slot)
+            || function.Params[0].Type is not { } firstParamType
+            || analysis.BindType(firstParamType) is not { } slot)
             return false;
 
         var traits = analysis.ResolvedDeclarationOf(receiver)?.Declaration switch
         {
-            ShapeDecl shape => shape.TraitImpls,
-            EntityDecl entity => entity.TraitImpls,
-            _ => (IReadOnlyList<TypeRef>)Array.Empty<TypeRef>(),
+            RecordDeclarationSyntax record => record.TraitImpls,
+            _ => (IReadOnlyList<TypeReferenceSyntax>)Array.Empty<TypeReferenceSyntax>(),
         };
         var ownedMatch = ModuleAnalysis.SameType(receiver, slot)
-            || traits.Select(analysis.BindType).Any(trait => trait is not null && ModuleAnalysis.SameType(trait, slot));
+            || traits.Select(trait => analysis.BindType(trait)).Any(trait => trait is not null && ModuleAnalysis.SameType(trait, slot));
         return ownedMatch
             && ReceiverResolution.ResolvesOnReceiver(function, receiver.Name, traits, emitContext);
     }

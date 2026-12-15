@@ -9,6 +9,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification.Smt;
 
 namespace Trulic.Verification.Mutation;
@@ -203,11 +204,14 @@ internal static class EquivalenceWitness
         IEnumerable<string> Candidates()
         {
             yield return declared.Name;
-            foreach (var import in analysis.Module.Imports.Where(import =>
-                         string.Equals(import.ModulePath, declared.ModuleName, StringComparison.Ordinal)))
+            if (analysis.Module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
             {
-                foreach (var qualifier in ImportBindings.QualifiersOf(import))
-                    yield return qualifier + "." + declared.Name;
+                foreach (var import in syntax.Imports.Where(import =>
+                             string.Equals(import.ModulePath, declared.ModuleName, StringComparison.Ordinal)))
+                {
+                    foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                        yield return qualifier + "." + declared.Name;
+                }
             }
             yield return declared.ModuleName + "." + declared.Name;
         }

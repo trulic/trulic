@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -170,8 +169,8 @@ public static class LetMatchRejectionRewriter
         Dictionary<SourceLocation, int> uses,
         HashSet<SourceLocation> flaggedArmLocations,
         SymbolTable symbols,
-        Dictionary<string, FunctionDecl> functions,
-        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
+        Dictionary<string, FunctionDeclarationSyntax> functions,
+        IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> conversions,
         ModuleAnalysis analysis,
         List<TextChange> edits,
         ref int applied)

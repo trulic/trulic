@@ -5,6 +5,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification.Smt;
 using Policy = Trulic.Verification.MutationPolicy;
 
@@ -395,10 +396,13 @@ internal sealed class EquivalenceChecker(
         while (queue.Count > 0)
         {
             var current = queue.Dequeue();
-            foreach (var import in current.Imports)
+            if (current.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+                continue;
+            foreach (var import in syntax.Imports)
             {
-                if (closureNames.Add(import.ModulePath)
-                    && moduleLookup.TryGetValue(import.ModulePath, out var target))
+                if (import.ModulePath is { } path
+                    && closureNames.Add(path)
+                    && moduleLookup.TryGetValue(path, out var target))
                 {
                     queue.Enqueue(target);
                 }

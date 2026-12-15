@@ -193,12 +193,19 @@ public class IncrementalLogicHashTests
             """);
         Assert.Empty(ErrorSignature(SemanticAnalyzer.Analyze([module]).Diagnostics));
 
-        var withoutChecks = module with
-        {
-            Declarations = module.Declarations
-                .Select(declaration => declaration is TypeAliasDecl alias ? alias with { Checks = [] } : declaration)
-                .ToList(),
-        };
+        var withoutChecks = TrulicParser.Parse("""
+            module FastParity.Pos
+
+            type Pos: Integer
+
+            pure Wrap(n: Integer): Pos
+              verify "ok" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """);
         AssertIncrementalHashes(module, withoutChecks, "FastParity.Pos.Pos", ["FastParity.Pos.Wrap"]);
     }
 

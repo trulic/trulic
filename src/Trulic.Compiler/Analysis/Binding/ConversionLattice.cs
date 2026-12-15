@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Naming;
 using Policy = Trulic.Compiler.Analysis.ConversionLatticePolicy;
 
@@ -102,7 +101,7 @@ internal static partial class ConversionLattice
         if (analysis.UnionOfCase(value) is { } union && ModuleAnalysis.SameType(union, slot))
             return (Policy.Relation.CaseOfUnion, 0);
         if (TraitConformance.TraitOf(slot, analysis) is { } trait
-            && analysis.ResolvedDeclarationOf(value)?.Declaration is ShapeDecl or EntityDecl
+            && analysis.ResolvedDeclarationOf(value) is { IsRecord: true }
             && TraitConformance.UndeclaredBy(value, trait, analysis) is null)
             return (Policy.Relation.DeclaredTrait, 0);
         var valueResolution = analysis.ResolveBaseType(value);
@@ -149,7 +148,7 @@ internal static partial class ConversionLattice
             return null;
         }
         var cases = new List<(string Case, BoundType Type, Conversion Step)>();
-        foreach (var typeCase in domain.EffectiveVariants.Where(variant => UnionCases.TypeOf(variant) is not null))
+        foreach (var typeCase in domain.EffectiveVariants.Where(variant => variant.TypeCase is not null))
         {
             if (analysis.CaseTypeOf(union, typeCase.Name, analysis.VariantInjectionScope()) is not { } caseType)
                 continue;

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Naming;
 
@@ -41,10 +41,5 @@ public sealed record EmitContext(ISet<string> TraitNames)
     }
 
     private static ModuleSyntax? TryModuleSyntax(ModuleDecl module) =>
-        module.SyntaxTree is { } tree
-        && (tree.Module is null
-            || (ReferenceEquals(module.Declarations, tree.Module.Declarations)
-                && ReferenceEquals(module.Imports, tree.Module.Imports)))
-            ? ModuleSyntax.Of(tree)
-            : null;
+        module.SyntaxTree is { } tree ? ModuleSyntax.Of(tree) : null;
 }

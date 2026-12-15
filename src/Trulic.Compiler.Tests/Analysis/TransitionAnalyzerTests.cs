@@ -2,6 +2,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -336,12 +337,12 @@ public class TransitionAnalyzerTests
         Assert.Equal(new SourceLocation(15, 10), diagnostic.Location);
     }
 
-    private static (ShapeDecl Shape, SymbolTable Symbols) ParseShapeWithUnion(string source)
+    private static (ShapeDeclarationSyntax Shape, SymbolTable Symbols) ParseShapeWithUnion(string source)
     {
         var module = TrulicParser.Parse(source);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().First(s => s.Transitions is not null);
         return (shape, symbols);
     }
 
@@ -395,8 +396,8 @@ public class TransitionAnalyzerTests
         symbols.Register(module);
         var diags = module.Declarations[^1] switch
         {
-            ShapeDecl shape => TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
-            EntityDecl entity => TransitionAnalyzer.CheckExhaustiveness(entity, symbols),
+            ShapeDeclarationSyntax shape => TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
+            EntityDeclarationSyntax entity => TransitionAnalyzer.CheckExhaustiveness(entity, symbols),
             _ => throw new InvalidOperationException()
         };
         Assert.Empty(diags);
@@ -522,12 +523,12 @@ public class TransitionAnalyzerTests
     // Match expression exhaustiveness — variant coverage (TRULIC2077)
     // =========================================================================
 
-    private static (FunctionDecl Func, SymbolTable Symbols) ParseFunctionWithSymbols(string source)
+    private static (FunctionDeclarationSyntax Func, SymbolTable Symbols) ParseFunctionWithSymbols(string source)
     {
         var module = TrulicParser.Parse(source);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        return (module.Declarations.OfType<FunctionDecl>().First(), symbols);
+        return (module.Declarations.OfType<FunctionDeclarationSyntax>().First(), symbols);
     }
 
     [Fact]
@@ -960,7 +961,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var func = module.Declarations.OfType<FunctionDecl>().Last();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Last();
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
         Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
@@ -978,7 +979,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var func = module.Declarations.OfType<FunctionDecl>().First();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().First();
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
         Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
@@ -996,7 +997,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var func = module.Declarations.OfType<FunctionDecl>().First();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().First();
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
         Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
@@ -1013,7 +1014,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var func = module.Declarations.OfType<FunctionDecl>().First();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().First();
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
         Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
@@ -1030,7 +1031,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var func = module.Declarations.OfType<FunctionDecl>().First();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().First();
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
         Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
@@ -1050,7 +1051,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var func = module.Declarations.OfType<FunctionDecl>().First();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().First();
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
         Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
@@ -2035,7 +2036,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var entity = module.Declarations.OfType<EntityDecl>().Single();
+        var entity = module.Declarations.OfType<EntityDeclarationSyntax>().Single();
 
         var diags = TransitionAnalyzer.CheckExhaustiveness(entity, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionState);
@@ -2272,7 +2273,7 @@ public class TransitionAnalyzerTests
         Assert.Empty(appT.Diagnostics);
         Assert.Equal("P.Other", appT.ResolveType("Status")?.ModuleName);
 
-        var shape = app.Declarations.OfType<ShapeDecl>().Single(s => s.Transitions is not null);
+        var shape = app.Declarations.OfType<ShapeDeclarationSyntax>().Single(s => s.Transitions is not null);
         var error = Assert.Single(
             TransitionAnalyzer.CheckExhaustiveness(shape, appT),
             d => d.Code == DiagnosticCodes.InvalidTransitionTargetField);
@@ -2336,7 +2337,7 @@ public class TransitionAnalyzerTests
         Assert.Empty(appT.Diagnostics);
         Assert.Equal("P.Lib", appT.ResolveType("Status")?.ModuleName);
 
-        var shape = app.Declarations.OfType<ShapeDecl>().Single(s => s.Transitions is not null);
+        var shape = app.Declarations.OfType<ShapeDeclarationSyntax>().Single(s => s.Transitions is not null);
         var diags = TransitionAnalyzer.CheckExhaustiveness(shape, appT);
 
         // The exact code SET, so a second diagnostic cannot appear unnoticed.
@@ -2386,7 +2387,7 @@ public class TransitionAnalyzerTests
         Assert.Empty(appT.Diagnostics);
         Assert.Null(appT.ResolveType("Status"));
 
-        var shape = app.Declarations.OfType<ShapeDecl>().Single(s => s.Transitions is not null);
+        var shape = app.Declarations.OfType<ShapeDeclarationSyntax>().Single(s => s.Transitions is not null);
         var diags = TransitionAnalyzer.CheckExhaustiveness(shape, appT);
 
         Assert.Equal(
@@ -2428,7 +2429,7 @@ public class TransitionAnalyzerTests
     {
         var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         var module = result.Analyses!.Modules.Single();
-        var func = module.Declarations.OfType<FunctionDecl>().First();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().First();
         return TransitionAnalyzer.CheckTableExhaustiveness(func, result.Analyses.For(module));
     }
 
@@ -2613,7 +2614,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var shape = module.Declarations.OfType<ShapeDecl>().First();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().First();
 
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(shape.Checks, shape.Fields, symbols);
         var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
@@ -3450,7 +3451,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var holder = module.Declarations.OfType<ShapeDecl>().First(s => s.Name == "Holder");
+        var holder = module.Declarations.OfType<ShapeDeclarationSyntax>().First(s => s.Name == "Holder");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(holder, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -3580,7 +3581,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var order = module.Declarations.OfType<ShapeDecl>().First(s => s.Name == "Order");
+        var order = module.Declarations.OfType<ShapeDeclarationSyntax>().First(s => s.Name == "Order");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(order, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -3624,7 +3625,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var reset = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Reset");
+        var reset = module.Declarations.OfType<FunctionDeclarationSyntax>().First(f => f.Name == "Reset");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(reset, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -3660,7 +3661,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var reset = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Reset");
+        var reset = module.Declarations.OfType<FunctionDeclarationSyntax>().First(f => f.Name == "Reset");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(reset, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -3695,7 +3696,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var reset = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Reset");
+        var reset = module.Declarations.OfType<FunctionDeclarationSyntax>().First(f => f.Name == "Reset");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(reset, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -3730,7 +3731,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var unwrap = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Unwrap");
+        var unwrap = module.Declarations.OfType<FunctionDeclarationSyntax>().First(f => f.Name == "Unwrap");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(unwrap, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -3765,7 +3766,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var unwrap = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Unwrap");
+        var unwrap = module.Declarations.OfType<FunctionDeclarationSyntax>().First(f => f.Name == "Unwrap");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(unwrap, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -3802,7 +3803,7 @@ public class TransitionAnalyzerTests
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
         var analysis = ModuleAnalysisSet.Build([module]).For(module);
-        var resetAll = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "ResetAll");
+        var resetAll = module.Declarations.OfType<FunctionDeclarationSyntax>().First(f => f.Name == "ResetAll");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(resetAll, symbols, analysis);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -3832,7 +3833,7 @@ public class TransitionAnalyzerTests
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
         var analysis = ModuleAnalysisSet.Build([module]).For(module);
-        var resetAll = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "ResetAll");
+        var resetAll = module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "ResetAll");
 
         var diagnostics = TransitionAnalyzer.CheckGovernedFieldWrites(resetAll, symbols, analysis)
             .Where(diagnostic => diagnostic.Code == DiagnosticCodes.TransitionGovernedFieldWrite)
@@ -3874,7 +3875,7 @@ public class TransitionAnalyzerTests
         consumerSymbols.Register(consumer);
         consumerSymbols.ImportFrom(sharedSymbols, consumer.Imports[0]);
         var analysis = ModuleAnalysisSet.Build([shared, consumer]).For(consumer);
-        var resetAll = consumer.Declarations.OfType<FunctionDecl>()
+        var resetAll = consumer.Declarations.OfType<FunctionDeclarationSyntax>()
             .Single(function => function.Name == "ResetAll");
 
         var diagnostics = TransitionAnalyzer
@@ -3932,7 +3933,7 @@ public class TransitionAnalyzerTests
         var symbols = new SymbolTable(consumer.Name);
         symbols.Register(consumer);
         var analysis = ModuleAnalysisSet.Build([shared, consumer]).For(consumer);
-        var resetAll = consumer.Declarations.OfType<FunctionDecl>().Single(candidate => candidate.Name == "ResetAll");
+        var resetAll = consumer.Declarations.OfType<FunctionDeclarationSyntax>().Single(candidate => candidate.Name == "ResetAll");
 
         var diagnostics = TransitionAnalyzer.CheckGovernedFieldWrites(resetAll, symbols, analysis)
             .Where(diagnostic => diagnostic.Code == DiagnosticCodes.TransitionGovernedFieldWrite)
@@ -3969,7 +3970,7 @@ public class TransitionAnalyzerTests
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
         var analysis = ModuleAnalysisSet.Build([module]).For(module);
-        var resetAll = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "ResetAll");
+        var resetAll = module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "ResetAll");
 
         var diagnostics = TransitionAnalyzer
             .CheckGovernedFieldWrites(resetAll, symbols, analysis)
@@ -4023,7 +4024,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var rewrite = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Rewrite");
+        var rewrite = module.Declarations.OfType<FunctionDeclarationSyntax>().First(f => f.Name == "Rewrite");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(rewrite, symbols);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -4057,7 +4058,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var holder = module.Declarations.OfType<ShapeDecl>().First(s => s.Name == "Holder");
+        var holder = module.Declarations.OfType<ShapeDeclarationSyntax>().First(s => s.Name == "Holder");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(holder, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -4093,7 +4094,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var resetFirst = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "ResetFirst");
+        var resetFirst = module.Declarations.OfType<FunctionDeclarationSyntax>().First(f => f.Name == "ResetFirst");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(resetFirst, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -4124,7 +4125,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var pick = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Pick");
+        var pick = module.Declarations.OfType<FunctionDeclarationSyntax>().First(f => f.Name == "Pick");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(pick, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -4158,7 +4159,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var pick = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Pick");
+        var pick = module.Declarations.OfType<FunctionDeclarationSyntax>().First(f => f.Name == "Pick");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(pick, symbols);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -4192,7 +4193,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var probe = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Probe");
+        var probe = module.Declarations.OfType<FunctionDeclarationSyntax>().First(f => f.Name == "Probe");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(probe, symbols);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -4232,7 +4233,7 @@ public class TransitionAnalyzerTests
         var probeTable = new SymbolTable(probeModule.Name);
         probeTable.Register(probeModule);
         probeTable.ImportFrom(sharedTable, probeModule.Imports[0]);
-        var reset = probeModule.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Reset");
+        var reset = probeModule.Declarations.OfType<FunctionDeclarationSyntax>().First(f => f.Name == "Reset");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(reset, probeTable);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -4304,7 +4305,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var reset = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Reset");
+        var reset = module.Declarations.OfType<FunctionDeclarationSyntax>().First(f => f.Name == "Reset");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(reset, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -4339,7 +4340,7 @@ public class TransitionAnalyzerTests
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
         var analysis = ModuleAnalysisSet.Build([module]).For(module);
-        var shipDrafts = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "ShipDrafts");
+        var shipDrafts = module.Declarations.OfType<FunctionDeclarationSyntax>().First(f => f.Name == "ShipDrafts");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(shipDrafts, symbols, analysis);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -4371,7 +4372,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var reset = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Reset");
+        var reset = module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "Reset");
 
         var diagnostics = TransitionAnalyzer.CheckGovernedFieldWrites(reset, symbols);
 
@@ -4404,7 +4405,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var alias = module.Declarations.OfType<TypeAliasDecl>().First(a => a.Name == "Verified");
+        var alias = module.Declarations.OfType<TypeAliasDeclarationSyntax>().First(a => a.Name == "Verified");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(alias, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -4443,7 +4444,7 @@ public class TransitionAnalyzerTests
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        var reset = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Reset");
+        var reset = module.Declarations.OfType<FunctionDeclarationSyntax>().First(f => f.Name == "Reset");
 
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(reset, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
@@ -4501,13 +4502,13 @@ public class TransitionAnalyzerTests
               }
             }
             """);
-        var light = module.Declarations.OfType<UnionDecl>().Single();
+        var light = module.Declarations.OfType<UnionDeclarationSyntax>().Single();
         var row = light.Transitions!.VerifyBlocks.Single().Assertions.Single();
 
         var slots = ModuleAnalysis.Build(module, [module]).Facts.RowSlotsOf(row);
         Assert.Equal(
             [("Light", "Light"), ("x", "Decimal"), ("y", "Integer")],
-            slots.Select(slot => (slot.Name, slot.Declared!.Name)));
+            slots.Select(slot => (slot.Name, slot.Declared!.Head)));
     }
 
     private const string Overloaded = """

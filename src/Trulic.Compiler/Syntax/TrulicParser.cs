@@ -1,6 +1,7 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Syntax;
 
@@ -35,10 +36,10 @@ public static class TrulicParser
         var lexResult = Lexer.Tokenize(source);
         if (lexResult.Diagnostics.Count > 0)
             return (null, lexResult.Diagnostics);
-        var (module, diagnostics, green) = Parsing.Parser.ParseModuleByGrammarWithTree(lexResult.Tokens, source);
-        var parsed = HasErrors(diagnostics) ? null : module;
-        if (parsed is not null)
-            parsed.SyntaxTree = new SyntaxTree(source, green, diagnostics) { Module = parsed };
+        var (diagnostics, green) = Parsing.Parser.ParseModuleByGrammarWithTree(lexResult.Tokens, source);
+        var tree = new SyntaxTree(source, green, diagnostics);
+        var parsed = BuildModule(tree, diagnostics);
+        tree.Module = parsed;
         return (parsed, diagnostics);
     }
 
@@ -48,10 +49,10 @@ public static class TrulicParser
         if (lexResult.Diagnostics.Count > 0)
             return (null, lexResult.Diagnostics, lexResult);
 
-        var (module, diagnostics, green) = Parsing.Parser.ParseModuleWithTree(lexResult.Tokens, source);
-        var parsed = HasErrors(diagnostics) ? null : module;
-        if (parsed is not null)
-            parsed.SyntaxTree = new SyntaxTree(source, green, diagnostics) { Module = parsed };
+        var (diagnostics, green) = Parsing.Parser.ParseModuleWithTree(lexResult.Tokens, source);
+        var tree = new SyntaxTree(source, green, diagnostics);
+        var parsed = BuildModule(tree, diagnostics);
+        tree.Module = parsed;
 
         return (parsed, diagnostics, lexResult);
     }
@@ -63,7 +64,7 @@ public static class TrulicParser
     public static SyntaxTree ParseSyntaxTree(string source) => ParseWithTree(source, keepModule: false).Tree;
 
     /// <summary>The module of <paramref name="source"/>, as <see cref="TryParse"/>, and the lossless tree of
-    /// the same parse. The tree keeps the module for <see cref="SyntaxTree.AstMap"/>.</summary>
+    /// the same parse.</summary>
     public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, SyntaxTree Tree) TryParseWithTree(string source) =>
         ParseWithTree(source, keepModule: true);
 
@@ -72,15 +73,24 @@ public static class TrulicParser
     {
         if (source == null) throw new ArgumentNullException(nameof(source));
         var lexResult = Lexer.Tokenize(source);
-        var (module, diagnostics, green) = Parsing.Parser.ParseModuleWithTree(lexResult.Tokens, source);
+        var (diagnostics, green) = Parsing.Parser.ParseModuleWithTree(lexResult.Tokens, source);
         if (lexResult.Diagnostics.Count > 0)
             return (null, lexResult.Diagnostics, new SyntaxTree(source, green, lexResult.Diagnostics));
 
-        var parsed = HasErrors(diagnostics) ? null : module;
-        var tree = new SyntaxTree(source, green, diagnostics) { Module = keepModule ? parsed : null };
-        if (keepModule && parsed is not null)
-            parsed.SyntaxTree = tree;
+        var tree = new SyntaxTree(source, green, diagnostics);
+        var parsed = keepModule ? BuildModule(tree, diagnostics) : null;
+        tree.Module = parsed;
         return (parsed, diagnostics, tree);
+    }
+
+    private static ModuleDecl? BuildModule(SyntaxTree tree, IReadOnlyList<Diagnostic> diagnostics)
+    {
+        if (HasErrors(diagnostics) || ModuleSyntax.Of(tree) is not { } syntax)
+            return null;
+        return new ModuleDecl(syntax.Name ?? "", tree, syntax.Location, syntax.IsExtern)
+        {
+            ImplPaths = syntax.ImplPaths,
+        };
     }
 
     private static bool HasErrors(IReadOnlyList<Diagnostic> diagnostics)
@@ -93,35 +103,66 @@ public static class TrulicParser
         return false;
     }
 
-    public static AstNode ParseExpression(string source) =>
-        Parsing.Parser.ParseExpression(Tokenize(source));
+    public static SyntaxView ParseExpression(string source) =>
+        FirstView(ParseFragment(source, static p => p.ParseExprFragment()));
 
-    public static AstNode ParseStatement(string source) =>
-        Parsing.Parser.ParseStatement(Tokenize(source));
+    public static SyntaxView ParseStatement(string source) =>
+        FirstView(ParseFragment(source, static p => p.ParseStandaloneStatement()));
 
-    public static AstNode ParsePattern(string source) =>
-        Parsing.Parser.ParsePattern(Tokenize(source));
+    public static SyntaxView ParsePattern(string source) =>
+        FirstView(ParseFragment(source, static p => p.ParseStandalonePattern()));
 
-    public static Block ParseBlock(string source) =>
-        Parsing.Parser.ParseBlock(Tokenize(source));
+    public static BlockSyntax ParseBlock(string source) =>
+        (BlockSyntax)FirstView(ParseFragment(source, static p => p.ParseBlockInternal()));
 
-    public static TypeRef ParseTypeRef(string source) =>
-        Parsing.Parser.ParseTypeRef(Tokenize(source));
+    public static TypeReferenceSyntax ParseTypeRef(string source) =>
+        (TypeReferenceSyntax)FirstView(ParseFragment(source, static p => _ = p.ParseTypeRefInternal()));
 
-    public static IReadOnlyList<string> ParseQualifiedName(string source) =>
-        Parsing.Parser.ParseQualifiedName(Tokenize(source));
+    public static IReadOnlyList<string> ParseQualifiedName(string source)
+    {
+        var tree = ParseFragment(source, static p => p.ParseQualifiedNameParts());
+        var node = tree.Root.ChildNode(SyntaxKind.QualifiedName);
+        if (node is null)
+            return [];
+        var parts = new List<string>();
+        foreach (var token in node.ChildTokens())
+        {
+            if (token.Kind is TokenKind.Identifier or TokenKind.TypeIdentifier)
+                parts.Add(token.Value);
+        }
+        return parts;
+    }
 
-    public static FieldDecl ParseFieldDecl(string source) =>
-        Parsing.Parser.ParseFieldDecl(Tokenize(source));
+    public static FieldDeclarationSyntax ParseFieldDecl(string source) =>
+        (FieldDeclarationSyntax)FirstView(ParseFragment(source, static p => p.ParseFieldDeclInternal()));
 
-    public static ParamDecl ParseParamDecl(string source) =>
-        Parsing.Parser.ParseParamDecl(Tokenize(source));
+    public static ParameterSyntax ParseParamDecl(string source) =>
+        (ParameterSyntax)FirstView(ParseFragment(source, static p => p.ParseParamDeclInternal()));
 
-    public static IReadOnlyList<ParamDecl> ParseParamList(string source) =>
-        Parsing.Parser.ParseParamList(Tokenize(source));
+    public static IReadOnlyList<ParameterSyntax> ParseParamList(string source)
+    {
+        var tree = ParseFragment(source, static p => p.ParseParamListOrEmpty());
+        return FunctionDeclarationSyntax.Parameters(tree.Root);
+    }
 
-    public static FieldAssignment ParseFieldAssignment(string source) =>
-        Parsing.Parser.ParseFieldAssignment(Tokenize(source));
+    public static FieldAssignmentSyntax ParseFieldAssignment(string source) =>
+        (FieldAssignmentSyntax)FirstView(ParseFragment(source, static p => p.ParseFieldAssignmentFragment()));
+
+    private static SyntaxTree ParseFragment(string source, Action<Parsing.Parser> production)
+    {
+        if (source == null) throw new ArgumentNullException(nameof(source));
+        return Parsing.Parser.ParseFragment(Tokenize(source), source, production);
+    }
+
+    private static SyntaxView FirstView(SyntaxTree tree)
+    {
+        foreach (var child in tree.Root.ChildNodes())
+        {
+            if (SyntaxView.Of(child) is { } view)
+                return view;
+        }
+        throw new ParseException("Parse error.");
+    }
 
     private static IReadOnlyList<Token> Tokenize(string source)
     {

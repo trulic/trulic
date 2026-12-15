@@ -1,33 +1,40 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using Trulic.Compiler.Ast;
+using System.Linq;
+using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Hir;
 
 internal sealed partial class HirReader
 {
-    private static readonly IReadOnlyDictionary<string, AstNode> EmptyLets =
-        ImmutableDictionary<string, AstNode>.Empty.WithComparers(StringComparer.Ordinal);
-    private static readonly IReadOnlyDictionary<string, AstNode> EmptyBindingInitializers = EmptyLets;
+    private static readonly IReadOnlyDictionary<string, SyntaxView> EmptyLets =
+        ImmutableDictionary<string, SyntaxView>.Empty.WithComparers(StringComparer.Ordinal);
+    private static readonly IReadOnlyDictionary<string, SyntaxView> EmptyBindingInitializers = EmptyLets;
     private static readonly ISet<string> EmptyUntypedCallbacks =
         ImmutableHashSet<string>.Empty.WithComparer(StringComparer.Ordinal);
+    private static readonly ConditionalWeakTable<SyntaxNode, HashSet<SyntaxView>> EvaluatedCache = new();
 
     public IReadOnlyList<BoundSite> BranchResults(
-        AstNode expression,
+        SyntaxView expression,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
         var results = expression switch
         {
-            IfExpr conditional => new[] { conditional.ThenBranch, conditional.ElseBranch }.ToList(),
-            MatchExpr match => match.Arms.Select(arm => arm.Body).ToList(),
-            TableExpr table => table.Rows.Select(row => row.Result).ToList(),
+            IfExpressionSyntax conditional =>
+                new[] { conditional.ThenBranch, conditional.ElseBranch }.OfType<SyntaxView>().ToList(),
+            MatchExpressionSyntax match =>
+                match.Arms.Select(arm => arm.Body).OfType<SyntaxView>().ToList(),
+            TableExpressionSyntax table =>
+                table.Rows.Select(row => row.Result).OfType<SyntaxView>().ToList(),
             _ => [],
         };
         if (results.Count == 0) return [];
@@ -37,23 +44,25 @@ internal sealed partial class HirReader
             analysis,
             Array.Empty<PathGuard>(),
             node => results.Any(result =>
-                result.GetType() == node.GetType()
-                && result.Location == node.Location
-                && result.End == node.End),
+                result.Equals(node)
+                || (result.Kind == node.Kind
+                    && result.Location == node.Location
+                    && result.End == node.End)),
             new ScopeTypes(types, boundTypes));
     }
 
-    private bool TypedLet(LetStatement let, ModuleAnalysis analysis, out ScopeType? type)
+    private bool TypedLet(LetStatementSyntax let, ModuleAnalysis analysis, out ScopeType? type)
     {
         type = null;
+        if (let.Name is not { } name) return false;
         if (LetsTo(analysis) is { } typing)
-            return typing.TryGetValue((let.Location, let.Name), out type);
-        return !TypingOf(analysis) && analysis.Facts.TryGetLetScope(let.Location, let.Name, out type);
+            return typing.TryGetValue((let.Location, name), out type);
+        return !TypingOf(analysis) && analysis.Facts.TryGetLetScope(let.Location, name, out type);
     }
 
     internal IReadOnlyList<BoundSite> CollectFrom(
-        BoundSite seed, AstNode node, Dictionary<string, string> scope, ScopeTypes types,
-        ModuleAnalysis analysis, Func<AstNode, bool> select)
+        BoundSite seed, SyntaxView node, Dictionary<string, string> scope, ScopeTypes types,
+        ModuleAnalysis analysis, Func<SyntaxView, bool> select)
     {
         var sites = new List<BoundSite>();
         Visit(node, scope, types, seed.Lets, CopyMap(seed.BindingInitializers), sites, analysis, seed.Guards, select, null,
@@ -67,7 +76,7 @@ internal sealed partial class HirReader
     private bool CanCache(ModuleAnalysis analysis) =>
         LetsTo(analysis) is null && !TypingOf(analysis) && KnownTo(analysis) is null;
 
-    private static IReadOnlyList<BoundSite> FilterSites(BoundSite[] all, Func<AstNode, bool> select)
+    private static IReadOnlyList<BoundSite> FilterSites(BoundSite[] all, Func<SyntaxView, bool> select)
     {
         List<BoundSite>? matched = null;
         for (var i = 0; i < all.Length; i++)
@@ -82,7 +91,7 @@ internal sealed partial class HirReader
     }
 
     public IReadOnlyList<BoundSite> Collect(
-        CodeRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select)
+        CodeRoot root, ModuleAnalysis analysis, Func<SyntaxView, bool> select)
     {
         if (CanCache(analysis))
         {
@@ -98,7 +107,7 @@ internal sealed partial class HirReader
     }
 
     public IReadOnlyList<BoundSite> Collect(
-        ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select)
+        ExpressionRoot root, ModuleAnalysis analysis, Func<SyntaxView, bool> select)
     {
         if (CanCache(analysis))
         {
@@ -137,7 +146,7 @@ internal sealed partial class HirReader
     }
 
     private BoundSite[] CollectAllArray(
-        AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
+        SyntaxView root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
         IReadOnlyList<PathGuard> initialGuards, ScopeTypes baseTypes)
     {
         var list = Collect(root, baseScope, analysis, initialGuards, static _ => true, baseTypes);
@@ -149,15 +158,16 @@ internal sealed partial class HirReader
     }
 
     public IReadOnlyList<BoundSite> CollectEvaluated(
-        ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select)
+        ExpressionRoot root, ModuleAnalysis analysis, Func<SyntaxView, bool> select)
     {
         var sites = Collect(root, analysis, select);
         if (sites.Count == 0) return sites;
 
-        var evaluated = analysis.GetOrAddEvaluatedNodes(sites[0].Root, static rootNode =>
+        var evaluated = EvaluatedCache.GetValue(sites[0].Root.Node, static rootNode =>
         {
-            var set = new HashSet<AstNode>(ByReference.Instance);
-            CollectEvaluatedNodes(rootNode, set);
+            var set = new HashSet<SyntaxView>(ByViewReference.Instance);
+            if (SyntaxView.Of(rootNode) is { } rootView)
+                CollectEvaluatedNodes(rootView, set);
             return set;
         });
         List<BoundSite>? kept = null;
@@ -172,75 +182,91 @@ internal sealed partial class HirReader
         return kept is null ? Array.Empty<BoundSite>() : kept;
     }
 
-    private static void CollectEvaluatedNodes(AstNode node, ISet<AstNode> into)
+    private static void CollectEvaluatedNodes(SyntaxView node, ISet<SyntaxView> into)
     {
         into.Add(node);
-        foreach (var child in AstWalk.EvaluatedChildren(node))
+        foreach (var child in SyntaxWalk.EvaluatedChildren(node))
             CollectEvaluatedNodes(child, into);
     }
 
-    private sealed class ByReference : IEqualityComparer<AstNode>
+    private sealed class ByViewReference : IEqualityComparer<SyntaxView>
     {
-        public static readonly ByReference Instance = new();
+        public static readonly ByViewReference Instance = new();
 
-        public bool Equals(AstNode x, AstNode y) => ReferenceEquals(x, y);
+        public bool Equals(SyntaxView? x, SyntaxView? y) => ReferenceEquals(x?.Node, y?.Node);
 
-        public int GetHashCode(AstNode obj) =>
-            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+        public int GetHashCode(SyntaxView obj) => RuntimeHelpers.GetHashCode(obj.Node);
     }
 
     public IReadOnlyList<BoundSite> CollectMemberOperations(
-        CodeRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select) =>
+        CodeRoot root, ModuleAnalysis analysis, Func<SyntaxView, bool> select) =>
         WithoutCallTargets(Collect(root, analysis, select));
 
     public IReadOnlyList<BoundSite> CollectMemberOperations(
-        ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select) =>
+        ExpressionRoot root, ModuleAnalysis analysis, Func<SyntaxView, bool> select) =>
         WithoutCallTargets(Collect(root, analysis, select));
 
     /// <summary>Whether the site reads a field of the host whole through <c>self</c>, or calls a function by a name
     /// written after <c>self</c>, where no <c>self</c> is in scope: a read of a field by its name, not an operation on
     /// a member.</summary>
     private static bool ReadsASelfFieldByName(BoundSite site) =>
-        (site.Node is CallExpr call ? call.Target : site.Node) is var read
+        (site.Node is CallExpressionSyntax { Target: { } target } ? target : site.Node) is var read
         && SelfFieldPath(read, site.Scope) is [_];
 
     private static List<BoundSite> WithoutCallTargets(IReadOnlyList<BoundSite> sites)
     {
         if (sites.Any(ReadsASelfFieldByName)) sites = sites.Where(site => !ReadsASelfFieldByName(site)).ToList();
         var targets = new HashSet<(SourceLocation, SourceLocation?)>(sites
-            .Where(site => site.Node is CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr })
-            .Select(site => (((CallExpr)site.Node).Target.Location, ((CallExpr)site.Node).Target.End)));
+            .Where(site => site.Node is CallExpressionSyntax { Target: MemberAccessExpressionSyntax or QualifiedNameExpressionSyntax })
+            .Select(site => (((CallExpressionSyntax)site.Node).Target!.Location, (SourceLocation?)((CallExpressionSyntax)site.Node).Target!.End)));
         return sites
-            .Where(site => site.Node is not MemberAccessExpr and not QualifiedIdentifierExpr
+            .Where(site => site.Node is not MemberAccessExpressionSyntax and not QualifiedNameExpressionSyntax
                 || !targets.Contains((site.Node.Location, site.Node.End)))
             .ToList();
     }
 
     public ISet<string> BindersUnder(
-        AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis)
+        SyntaxView root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis)
     {
         var binders = new HashSet<string>(StringComparer.Ordinal);
         Collect(root, baseScope, analysis, Array.Empty<PathGuard>(), static _ => false, binders);
         return binders;
     }
 
+    public ISet<string> BindersUnder(
+        SyntaxNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis) =>
+        SyntaxView.Of(root) is { } view
+            ? BindersUnder(view, baseScope, analysis)
+            : new HashSet<string>(StringComparer.Ordinal);
+
     public IReadOnlyList<BoundSite> CollectUnder(
-        AstNode node,
+        SyntaxView node,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
-        Func<AstNode, bool> select) =>
+        Func<SyntaxView, bool> select) =>
         Collect(node, scope, analysis, Array.Empty<PathGuard>(), select, new ScopeTypes(types, boundTypes));
 
-    public IReadOnlyDictionary<AstNode, BoundSite> SitesUnder(
-        AstNode node,
+    public IReadOnlyList<BoundSite> CollectUnder(
+        SyntaxNode node,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        Func<SyntaxView, bool> select) =>
+        SyntaxView.Of(node) is { } view
+            ? CollectUnder(view, scope, types, boundTypes, analysis, select)
+            : Array.Empty<BoundSite>();
+
+    public IReadOnlyDictionary<SyntaxView, BoundSite> SitesUnder(
+        SyntaxView node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
-        var sites = new Dictionary<AstNode, BoundSite>(ByReference.Instance);
+        var sites = new Dictionary<SyntaxView, BoundSite>(ByViewReference.Instance);
         foreach (var site in CollectUnder(node, scope, types, boundTypes, analysis, static _ => true))
         {
             if (!sites.ContainsKey(site.Node))
@@ -250,14 +276,14 @@ internal sealed partial class HirReader
     }
 
     public IReadOnlyList<BoundSite> Collect(
-        AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
-        IReadOnlyList<PathGuard> initialGuards, Func<AstNode, bool> select,
-        ISet<string>? binders = null, IReadOnlyDictionary<string, TypeRef>? baseTypes = null) =>
+        SyntaxView root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
+        IReadOnlyList<PathGuard> initialGuards, Func<SyntaxView, bool> select,
+        ISet<string>? binders = null, IReadOnlyDictionary<string, WrittenType>? baseTypes = null) =>
         Collect(root, baseScope, analysis, initialGuards, select, new ScopeTypes(baseTypes), binders);
 
     private IReadOnlyList<BoundSite> Collect(
-        AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
-        IReadOnlyList<PathGuard> initialGuards, Func<AstNode, bool> select, ScopeTypes baseTypes,
+        SyntaxView root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
+        IReadOnlyList<PathGuard> initialGuards, Func<SyntaxView, bool> select, ScopeTypes baseTypes,
         ISet<string>? binders = null)
     {
         if (binders is null && !ContainsSelectedNode(root, select))
@@ -266,8 +292,8 @@ internal sealed partial class HirReader
         var sites = new List<BoundSite>();
         var scope = CopyMap(baseScope);
         var types = new ScopeTypes(baseTypes);
-        var lets = new Dictionary<string, AstNode>(StringComparer.Ordinal);
-        var bindingInitializers = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+        var lets = new Dictionary<string, SyntaxView>(StringComparer.Ordinal);
+        var bindingInitializers = new Dictionary<string, SyntaxView>(StringComparer.Ordinal);
         var inScope = new HashSet<string>(baseScope.Keys, StringComparer.Ordinal);
         // Empty at the root: nothing outside a lambda is a callback parameter.
         var untypedCallbacks = new HashSet<string>(StringComparer.Ordinal);
@@ -278,10 +304,10 @@ internal sealed partial class HirReader
         return sites;
     }
 
-    private static bool ContainsSelectedNode(AstNode node, Func<AstNode, bool> select)
+    private static bool ContainsSelectedNode(SyntaxView node, Func<SyntaxView, bool> select)
     {
         if (select(node)) return true;
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in SyntaxWalk.Children(node))
             if (ContainsSelectedNode(child, select)) return true;
         return false;
     }
@@ -296,18 +322,18 @@ internal sealed partial class HirReader
 
     private sealed class ScopeSnapshot(
         TypedScope scope,
-        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType> boundTypes,
-        IReadOnlyDictionary<string, AstNode> lets,
-        IReadOnlyDictionary<string, AstNode> bindingInitializers,
+        IReadOnlyDictionary<string, SyntaxView> lets,
+        IReadOnlyDictionary<string, SyntaxView> bindingInitializers,
         ISet<string> binders,
         ISet<string> untypedCallbacks)
     {
         public TypedScope Scope { get; } = scope;
-        public IReadOnlyDictionary<string, TypeRef> Types { get; } = types;
+        public IReadOnlyDictionary<string, WrittenType> Types { get; } = types;
         public IReadOnlyDictionary<string, BoundType> BoundTypes { get; } = boundTypes;
-        public IReadOnlyDictionary<string, AstNode> Lets { get; } = lets;
-        public IReadOnlyDictionary<string, AstNode> BindingInitializers { get; } = bindingInitializers;
+        public IReadOnlyDictionary<string, SyntaxView> Lets { get; } = lets;
+        public IReadOnlyDictionary<string, SyntaxView> BindingInitializers { get; } = bindingInitializers;
         public ISet<string> Binders { get; } = binders;
         public ISet<string> UntypedCallbacks { get; } = untypedCallbacks;
     }
@@ -315,19 +341,19 @@ internal sealed partial class HirReader
     private static ScopeSnapshot BuildSnapshot(
         Dictionary<string, string> scope,
         ScopeTypes types,
-        IReadOnlyDictionary<string, AstNode> lets,
-        Dictionary<string, AstNode> bindingInitializers,
+        IReadOnlyDictionary<string, SyntaxView> lets,
+        Dictionary<string, SyntaxView> bindingInitializers,
         ISet<string> inScope,
         ISet<string> untypedCallbacks,
         ModuleAnalysis analysis)
     {
         var boundTypes = types.BindAll(analysis);
-        var siteTypes = new Dictionary<string, TypeRef>(types.Written, StringComparer.Ordinal);
+        var siteTypes = new Dictionary<string, WrittenType>(types.Written, StringComparer.Ordinal);
         var siteBinders = new HashSet<string>(inScope, StringComparer.Ordinal);
-        IReadOnlyDictionary<string, AstNode> siteLets = EmptyLets;
+        IReadOnlyDictionary<string, SyntaxView> siteLets = EmptyLets;
         if (lets.Count != 0)
         {
-            var letCopy = new Dictionary<string, AstNode>(lets.Count, StringComparer.Ordinal);
+            var letCopy = new Dictionary<string, SyntaxView>(lets.Count, StringComparer.Ordinal);
             foreach (var pair in lets)
                 if (types.ContainsKey(pair.Key))
                     letCopy.Add(pair.Key, pair.Value);
@@ -348,11 +374,11 @@ internal sealed partial class HirReader
     }
 
     private void Visit(
-        AstNode? node, Dictionary<string, string> scope, ScopeTypes types,
-        IReadOnlyDictionary<string, AstNode> lets,
-        Dictionary<string, AstNode> bindingInitializers,
+        SyntaxView? node, Dictionary<string, string> scope, ScopeTypes types,
+        IReadOnlyDictionary<string, SyntaxView> lets,
+        Dictionary<string, SyntaxView> bindingInitializers,
         List<BoundSite> sites,
-        ModuleAnalysis analysis, IReadOnlyList<PathGuard> guards, Func<AstNode, bool> select,
+        ModuleAnalysis analysis, IReadOnlyList<PathGuard> guards, Func<SyntaxView, bool> select,
         ISet<string>? binders, ISet<string> inScope, ISet<string> untypedCallbacks, bool unrecorded,
         ScopeSnapshot? snapshot)
     {
@@ -375,15 +401,21 @@ internal sealed partial class HirReader
         }
         switch (node)
         {
-            case TableExpr t:
+            case ParenthesizedExpressionSyntax paren:
+                Visit(paren.Expression, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                break;
+            case ParenthesizedPatternSyntax parenPat:
+                Visit(parenPat.Pattern, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                break;
+            case TableExpressionSyntax t:
             {
                 foreach (var iv in t.InputVars) Visit(iv, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 var colVars = new string?[t.InputVars.Count];
                 for (var j = 0; j < t.InputVars.Count; j++)
-                    colVars[j] = PeelValueAccess(t.InputVars[j], scope, analysis) is IdentifierExpr cid
-                        ? cid.Name
+                    colVars[j] = PeelValueAccess(t.InputVars[j], scope, analysis) is NameExpressionSyntax { Name: { } cname }
+                        ? cname
                         : null;
-                var priorRows = new List<(List<(string Var, AstNode Pattern)> Pairs, bool Complete)>();
+                var priorRows = new List<(List<(string Var, SyntaxView Pattern)> Pairs, bool Complete)>();
                 foreach (var row in t.Rows)
                 {
                     if (binders is not null)
@@ -399,7 +431,7 @@ internal sealed partial class HirReader
                             rowGuards.Add(new PathGuard(row, Negated: true, RowPatterns: pairs));
                         else
                             rowUnrecorded = true;
-                    var mine = new List<(string Var, AstNode Pattern)>();
+                    var mine = new List<(string Var, SyntaxView Pattern)>();
                     var mineComplete = row.Patterns.Count == colVars.Length;
                     var walk = Math.Min(row.Patterns.Count, colVars.Length);
                     for (var j = 0; j < walk; j++)
@@ -461,12 +493,12 @@ internal sealed partial class HirReader
                 }
                 break;
             }
-            case Block b:
+            case BlockSyntax b:
             {
                 var hasLets = false;
                 for (var i = 0; i < b.Statements.Count; i++)
                 {
-                    if (b.Statements[i] is LetStatement)
+                    if (b.Statements[i] is LetStatementSyntax)
                     {
                         hasLets = true;
                         break;
@@ -478,14 +510,15 @@ internal sealed partial class HirReader
                     foreach (var s in b.Statements)
                     {
                         Visit(s, scope, types, lets, bindingInitializers, sites, analysis, blockGuards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
-                        if (s is IfStatement exiting)
+                        if (s is IfStatementSyntax exiting && exiting.Condition is { } exitingCond)
                         {
-                            var thenExits = AlwaysExits(exiting.ThenBlock);
-                            var elseExits = exiting.ElseBlock is { } elseBlock && AlwaysExits(elseBlock);
+                            var thenExits = exiting.ThenBlock is { } tb && AlwaysExits(tb);
+                            var elseExits = (exiting.ElseBlock is { } eb && AlwaysExits(eb))
+                                || (exiting.ElseIf is { } eif && AlwaysExits(eif));
                             if (thenExits && !elseExits)
-                                blockGuards = Append(blockGuards, new PathGuard(exiting.Condition, Negated: true));
+                                blockGuards = Append(blockGuards, new PathGuard(exitingCond, Negated: true));
                             else if (elseExits && !thenExits)
-                                blockGuards = Append(blockGuards, new PathGuard(exiting.Condition, Negated: false));
+                                blockGuards = Append(blockGuards, new PathGuard(exitingCond, Negated: false));
                         }
                     }
                     Visit(b.TrailingExpr, scope, types, lets, bindingInitializers, sites, analysis, blockGuards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
@@ -501,89 +534,103 @@ internal sealed partial class HirReader
                 var localSnapshot = snapshot;
                 foreach (var s in b.Statements)
                 {
-                    if (s is LetStatement let)
+                    if (s is LetStatementSyntax let)
                     {
-                        binders?.Add(let.Name);
+                        if (let.Name is { } letName)
+                            binders?.Add(letName);
                         Visit(let.Value, local, localTypes, localLets, localInitializers, sites, analysis, blockGuardsWithLets, select, binders, localInScope, untypedCallbacks, blockUnrecorded, localSnapshot);
-                        localInScope.Add(let.Name);
-                        var inferredType = TypedLet(let, analysis, out var typedLet)
-                            ? typedLet
-                            : InferLetScopeType(let, local, localTypes.Written, localTypes.Bound, analysis);
-                        var inferred = inferredType is null
-                            ? null
-                            : ScopeName(inferredType, analysis);
-                        if (inferred is not null)
+                        if (let.Name is { } name)
                         {
-                            local[let.Name] = inferred;
+                            localInScope.Add(name);
+                            var inferredType = TypedLet(let, analysis, out var typedLet)
+                                ? typedLet
+                                : InferLetScopeType(let, local, localTypes.Written, localTypes.Bound, analysis);
+                            var inferred = inferredType is null
+                                ? null
+                                : ScopeName(inferredType, analysis);
+                            if (inferred is not null)
+                            {
+                                local[name] = inferred;
+                            }
+                            else
+                            {
+                                local.Remove(name);
+                            }
+                            localTypes.Set(name, inferredType);
+                            DropLetInPlace(localLets, name);
+                            localInitializers.Remove(name);
+                            if (let.Value is { } letValue && !FreeIdentifiers.ReferencesName(letValue, name))
+                            {
+                                localLets[name] = letValue;
+                                localInitializers[name] = CaptureInitializer(
+                                    letValue, localInitializers, local, analysis);
+                            }
+                            localSnapshot = null;
+                            var kept = DropShadowed(blockGuardsWithLets, name);
+                            if (kept.Count != blockGuardsWithLets.Count)
+                                blockUnrecorded = true;
+                            blockGuardsWithLets = kept;
                         }
-                        else
-                        {
-                            local.Remove(let.Name);
-                        }
-                        localTypes.Set(let.Name, inferredType);
-                        DropLetInPlace(localLets, let.Name);
-                        localInitializers.Remove(let.Name);
-                        if (!FreeIdentifiers.ReferencesName(let.Value, let.Name))
-                        {
-                            localLets[let.Name] = let.Value;
-                            localInitializers[let.Name] = CaptureInitializer(
-                                let.Value, localInitializers, local, analysis);
-                        }
-                        localSnapshot = null;
-                        var kept = DropShadowed(blockGuardsWithLets, let.Name);
-                        if (kept.Count != blockGuardsWithLets.Count)
-                            blockUnrecorded = true;
-                        blockGuardsWithLets = kept;
                     }
                     else
                     {
                         Visit(s, local, localTypes, localLets, localInitializers, sites, analysis, blockGuardsWithLets, select, binders, localInScope, untypedCallbacks, blockUnrecorded, localSnapshot);
-                        if (s is IfStatement exiting)
+                        if (s is IfStatementSyntax exiting && exiting.Condition is { } exitingCond)
                         {
-                            var thenExits = AlwaysExits(exiting.ThenBlock);
-                            var elseExits = exiting.ElseBlock is { } elseBlock && AlwaysExits(elseBlock);
+                            var thenExits = exiting.ThenBlock is { } tb && AlwaysExits(tb);
+                            var elseExits = (exiting.ElseBlock is { } eb && AlwaysExits(eb))
+                                || (exiting.ElseIf is { } eif && AlwaysExits(eif));
                             if (thenExits && !elseExits)
-                                blockGuardsWithLets = Append(blockGuardsWithLets, new PathGuard(exiting.Condition, Negated: true));
+                                blockGuardsWithLets = Append(blockGuardsWithLets, new PathGuard(exitingCond, Negated: true));
                             else if (elseExits && !thenExits)
-                                blockGuardsWithLets = Append(blockGuardsWithLets, new PathGuard(exiting.Condition, Negated: false));
+                                blockGuardsWithLets = Append(blockGuardsWithLets, new PathGuard(exitingCond, Negated: false));
                         }
                     }
                 }
                 Visit(b.TrailingExpr, local, localTypes, localLets, localInitializers, sites, analysis, blockGuardsWithLets, select, binders, localInScope, untypedCallbacks, blockUnrecorded, localSnapshot);
                 break;
             }
-            case ReturnStatement r: Visit(r.Value, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
-            case LetStatement let2:
+            case ReturnStatementSyntax r: Visit(r.Value, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
+            case LetStatementSyntax let2:
                 // A let reached outside a block statement list (defensive).
-                binders?.Add(let2.Name);
+                if (let2.Name is { } let2Name)
+                    binders?.Add(let2Name);
                 Visit(let2.Value, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 break;
-            case ExprStatement es: Visit(es.Expression, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
-            case RejectStatement rej: Visit(rej.Error, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
-            case EmitStatement em: Visit(em.Event, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
-            case IfStatement ifs:
+            case ExpressionStatementSyntax es: Visit(es.Expression, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
+            case RejectStatementSyntax rej: Visit(rej.Error, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
+            case EmitStatementSyntax em: Visit(em.Event, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
+            case IfStatementSyntax ifs:
                 Visit(ifs.Condition, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
-                Visit(ifs.ThenBlock, scope, types, lets, bindingInitializers, sites, analysis, Append(guards, new PathGuard(ifs.Condition, false)), select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
-                if (ifs.ElseBlock is not null)
-                    Visit(ifs.ElseBlock, scope, types, lets, bindingInitializers, sites, analysis, Append(guards, new PathGuard(ifs.Condition, true)), select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                Visit(ifs.ThenBlock, scope, types, lets, bindingInitializers, sites, analysis,
+                    ifs.Condition is { } ifCond ? Append(guards, new PathGuard(ifCond, false)) : guards,
+                    select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                if (((SyntaxView?)ifs.ElseBlock ?? ifs.ElseIf) is { } elseTarget)
+                    Visit(elseTarget, scope, types, lets, bindingInitializers, sites, analysis,
+                        ifs.Condition is { } elseCond ? Append(guards, new PathGuard(elseCond, true)) : guards,
+                        select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 break;
-            case IfExpr ife:
+            case IfExpressionSyntax ife:
                 Visit(ife.Condition, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
-                Visit(ife.ThenBranch, scope, types, lets, bindingInitializers, sites, analysis, Append(guards, new PathGuard(ife.Condition, false)), select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
-                Visit(ife.ElseBranch, scope, types, lets, bindingInitializers, sites, analysis, Append(guards, new PathGuard(ife.Condition, true)), select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                Visit(ife.ThenBranch, scope, types, lets, bindingInitializers, sites, analysis,
+                    ife.Condition is { } thenCond ? Append(guards, new PathGuard(thenCond, false)) : guards,
+                    select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                Visit(ife.ElseBranch, scope, types, lets, bindingInitializers, sites, analysis,
+                    ife.Condition is { } ifeElseCond ? Append(guards, new PathGuard(ifeElseCond, true)) : guards,
+                    select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 break;
-            case MatchExpr m:
+            case MatchExpressionSyntax m:
             {
                 Visit(m.Subject, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
-                var subjectVar = PeelValueAccess(m.Subject, scope, analysis) is IdentifierExpr sid
-                    ? sid.Name
+                var subjectVar = m.Subject is not null && PeelValueAccess(m.Subject, scope, analysis) is NameExpressionSyntax { Name: { } sname }
+                    ? sname
                     : null;
                 var subjectResolved = false;
                 string? subjectOwner = null;
                 BoundType? subjectUnion = null;
                 ScopeType? subjectType = null;
                 RejectionHandling? handling = null;
-                var prior = new List<(AstNode Pattern, AstNode? Guard)>();
+                var prior = new List<(SyntaxView Pattern, SyntaxView? Guard)>();
                 foreach (var arm in m.Arms)
                 {
                     HashSet<string>? armBound = null;
@@ -606,15 +653,15 @@ internal sealed partial class HirReader
                         {
                             subjectResolved = true;
                             handling = HandlingOf(m, analysis);
-                            subjectOwner = handling is null
+                            subjectOwner = handling is null && m.Subject is not null
                                 ? TypeNameOf(m.Subject, scope, analysis)
                                 : null;
-                            subjectUnion = handling is null
+                            subjectUnion = handling is null && m.Subject is not null
                                 ? SubjectUnionTheNameMisses(m.Subject, subjectOwner, scope, types.Written, types.Bound, analysis, binders)
                                 : null;
                             subjectType = subjectVar is not null
                                 ? types[subjectVar]
-                                : Read(m.Subject, scope, types.Written, types.Bound, analysis, binders) is { } read
+                                : m.Subject is not null && Read(m.Subject, scope, types.Written, types.Bound, analysis, binders) is { } read
                                     ? ScopeType.Of(read)
                                     : null;
                         }
@@ -637,7 +684,7 @@ internal sealed partial class HirReader
                     }
                     var armUnrecorded = unrecorded || subjectVar is null || subjectShadowed
                         || narrowed.Count != guards.Count;
-                    if (subjectVar is not null && !subjectShadowed)
+                    if (subjectVar is not null && !subjectShadowed && arm.Pattern is not null)
                     {
                         var armGuards = new List<PathGuard>(narrowed.Count + prior.Count + 1);
                         armGuards.AddRange(narrowed);
@@ -651,24 +698,30 @@ internal sealed partial class HirReader
                         ? Append(narrowed, new PathGuard(arm.Guard, Negated: false))
                         : narrowed;
                     Visit(arm.Body, armScope, armTypes, armLets, armInitializers, sites, analysis, bodyGuards, select, binders, armInScope, untypedCallbacks, armUnrecorded, armSnapshot);
-                    if (subjectVar is not null)
+                    if (subjectVar is not null && arm.Pattern is not null)
                         prior.Add((arm.Pattern, arm.Guard));
                 }
                 break;
             }
-            case BinaryExpr be:
+            case BinaryExpressionSyntax be:
                 Visit(be.Left, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 Visit(be.Right, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks,
                     unrecorded || be.Operator is "&&" or "||", snapshot);
                 break;
-            case UnaryExpr u: Visit(u.Operand, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
-            case CallExpr c:
+            case BinaryPatternSyntax bp:
+                Visit(bp.Left, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                Visit(bp.Right, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks,
+                    unrecorded || bp.Operator is "&&" or "||", snapshot);
+                break;
+            case UnaryExpressionSyntax u: Visit(u.Operand, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
+            case UnaryPatternSyntax up: Visit(up.Operand, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
+            case CallExpressionSyntax c:
             {
                 Visit(c.Target, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 for (var argumentIndex = 0; argumentIndex < c.Arguments.Count; argumentIndex++)
                 {
                     var argument = c.Arguments[argumentIndex];
-                    if (argument is LambdaExpr lambda)
+                    if (argument is LambdaExpressionSyntax lambda)
                         VisitLambda(lambda,
                             CollectionLambdaParameterBoundTypes(
                                 c, argumentIndex, scope, types.Written, types.Bound, analysis),
@@ -679,103 +732,142 @@ internal sealed partial class HirReader
                 }
                 break;
             }
-            case MemberAccessExpr ma: Visit(ma.Object, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
-            case IndexExpr ix:
+            case CasePayloadPatternSyntax cp:
+                Visit(cp.Target, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                foreach (var arg in cp.Arguments) Visit(arg, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                break;
+            case MemberAccessExpressionSyntax ma: Visit(ma.Object, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
+            case MemberAccessPatternSyntax mp: Visit(mp.Object, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
+            case IndexExpressionSyntax ix:
                 Visit(ix.Collection, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 Visit(ix.Index, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 break;
-            case WithExpr we:
+            case WithExpressionSyntax we:
                 Visit(we.Base, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 foreach (var asn in we.Assignments) Visit(asn, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 break;
-            case FieldAssignment fa:
+            case FieldAssignmentSyntax fa:
                 if (fa.Key is not null) Visit(fa.Key, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 Visit(fa.Value, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 break;
-            case IndexedFieldAssignment ifa:
+            case IndexedFieldAssignmentSyntax ifa:
                 foreach (var seg in ifa.Segments)
                     if (seg.Index is not null) Visit(seg.Index, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 Visit(ifa.Value, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 break;
-            case ConstructExpr ce:
+            case ConstructExpressionSyntax ce:
                 foreach (var asn in ce.Assignments) Visit(asn, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 break;
-            case BindingPattern bp:
-                Visit(bp.Case, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+            case RecordPatternSyntax rp:
+                foreach (var field in rp.Fields) Visit(field, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 break;
-            case SomeExpr se: Visit(se.Value, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
-            case ListExpr le:
+            case BoundCasePatternSyntax bcp:
+                Visit(bcp.Case, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                if (bcp.Arguments is { } bArgs)
+                    foreach (var arg in bArgs) Visit(arg, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                if (bcp.Fields is { } bFields)
+                    foreach (var field in bFields) Visit(field, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                break;
+            case SomeExpressionSyntax se: Visit(se.Value, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
+            case SomePatternSyntax sp: Visit(sp.Value, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
+            case ComparisonPatternSyntax cmp: Visit(cmp.Right, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;
+            case ListExpressionSyntax le:
                 foreach (var e in le.Elements) Visit(e, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 break;
-            case LambdaExpr la:
-            {
+            case ListPatternSyntax lp:
+                foreach (var e in lp.Elements) Visit(e, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                break;
+            case VerifyFactSequenceSyntax seq:
+                foreach (var e in seq.Elements) Visit(e, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                break;
+            case LambdaExpressionSyntax la:
                 VisitLambda(la, Array.Empty<BoundType?>(), scope, types, lets, bindingInitializers, sites, analysis,
                     guards, select, binders, inScope, untypedCallbacks, unrecorded);
                 break;
-            }
-            case RoundedExpr rounded:
+            case RoundedExpressionSyntax rounded:
                 Visit(rounded.Operand, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 if (rounded.Increment is not null)
                     Visit(rounded.Increment, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 break;
+            case FieldExpectationSyntax fe:
+                if (fe.Value is not null) Visit(fe.Value, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                if (fe.Predicate is not null) Visit(fe.Predicate, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                break;
+            case FieldComparisonExpectationSyntax fce:
+                Visit(fce.Right, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                break;
+            case NestedFieldExpectationSyntax nfe:
+                foreach (var item in nfe.Items) Visit(item, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
+                break;
         }
     }
 
-    internal static bool AlwaysExits(Block block)
+    internal static bool AlwaysExits(BlockSyntax block)
     {
         foreach (var statement in block.Statements)
         {
             switch (statement)
             {
-                case ReturnStatement or RejectStatement:
+                case ReturnStatementSyntax or RejectStatementSyntax:
                     return true;
-                case IfStatement { ElseBlock: { } elseBlock } nested
-                    when AlwaysExits(nested.ThenBlock) && AlwaysExits(elseBlock):
+                case IfStatementSyntax nested when AlwaysExits(nested):
                     return true;
             }
         }
         return false;
     }
 
+    internal static bool AlwaysExits(IfStatementSyntax statement) =>
+        statement.ThenBlock is { } thenBlock && AlwaysExits(thenBlock)
+        && ((statement.ElseBlock is { } elseBlock && AlwaysExits(elseBlock))
+            || (statement.ElseIf is { } elseIf && AlwaysExits(elseIf)));
+
     private void VisitLambda(
-        LambdaExpr lambda,
+        LambdaExpressionSyntax lambda,
         IReadOnlyList<BoundType?> parameterTypes,
         Dictionary<string, string> scope,
         ScopeTypes types,
-        IReadOnlyDictionary<string, AstNode> lets,
-        Dictionary<string, AstNode> bindingInitializers,
+        IReadOnlyDictionary<string, SyntaxView> lets,
+        Dictionary<string, SyntaxView> bindingInitializers,
         List<BoundSite> sites,
         ModuleAnalysis analysis,
         IReadOnlyList<PathGuard> guards,
-        Func<AstNode, bool> select,
+        Func<SyntaxView, bool> select,
         ISet<string>? binders,
         ISet<string> inScope,
         ISet<string> untypedCallbacks,
         bool unrecorded)
     {
+        var parameter = lambda.Parameter;
+        if (parameter is null)
+        {
+            Visit(lambda.Body, scope, types, lets, bindingInitializers, sites, analysis,
+                guards, select, binders, inScope, untypedCallbacks, unrecorded, null);
+            return;
+        }
         var parameterType = parameterTypes.Count > 0 ? parameterTypes[0] : null;
         var inner = new Dictionary<string, string>(scope, StringComparer.Ordinal);
         var innerTypes = new ScopeTypes(types);
-        binders?.Add(lambda.Parameter);
+        binders?.Add(parameter);
         if (parameterType is null)
         {
-            inner.Remove(lambda.Parameter);
-            innerTypes.Remove(lambda.Parameter);
+            inner.Remove(parameter);
+            innerTypes.Remove(parameter);
         }
         else
         {
-            inner[lambda.Parameter] = ScopeName(parameterType);
-            innerTypes.Set(lambda.Parameter, ScopeType.Of(parameterType));
+            inner[parameter] = ScopeName(parameterType);
+            innerTypes.Set(parameter, ScopeType.Of(parameterType));
         }
-        var innerLets = DropLet(lets, lambda.Parameter);
-        var innerInitializers = DropInitializer(bindingInitializers, lambda.Parameter);
-        var innerGuards = DropShadowed(guards, lambda.Parameter);
+        var innerLets = DropLet(lets, parameter);
+        var innerInitializers = DropInitializer(bindingInitializers, parameter);
+        var innerGuards = DropShadowed(guards, parameter);
         var innerUnrecorded = unrecorded || innerGuards.Count != guards.Count;
-        var innerScope = Extend(inScope, new[] { lambda.Parameter });
+        var innerScope = Extend(inScope, new[] { parameter });
         var innerUntyped = parameterType is null
-            ? Extend(untypedCallbacks, new[] { lambda.Parameter })
-            : Without(untypedCallbacks, lambda.Parameter);
-        if (lambda.Body is LambdaExpr nested && parameterTypes.Count > 1)
+            ? Extend(untypedCallbacks, new[] { parameter })
+            : Without(untypedCallbacks, parameter);
+        if (lambda.Body is LambdaExpressionSyntax nested && parameterTypes.Count > 1)
         {
             VisitLambda(nested, parameterTypes.Skip(1).ToList(), inner, innerTypes,
                 innerLets, innerInitializers, sites, analysis, innerGuards, select, binders, innerScope, innerUntyped, innerUnrecorded);
@@ -788,7 +880,7 @@ internal sealed partial class HirReader
     }
 
     private static ScopeTypes ExtendTypes(
-        ScopeTypes types, AstNode pattern, ScopeType? subjectType,
+        ScopeTypes types, SyntaxView pattern, ScopeType? subjectType,
         string? subjectOwner, ModuleAnalysis analysis, BoundType? subjectUnion = null) =>
         ExtendTypes(
             types, ArmBoundNames(pattern),
@@ -828,7 +920,7 @@ internal sealed partial class HirReader
         return next;
     }
 
-    private static List<string> RowBoundNames(TableRow row)
+    private static List<string> RowBoundNames(TableRowSyntax row)
     {
         var names = new List<string>();
         foreach (var pattern in row.Patterns)
@@ -845,8 +937,8 @@ internal sealed partial class HirReader
         return next;
     }
 
-    private static IReadOnlyDictionary<string, AstNode> DropLet(
-        IReadOnlyDictionary<string, AstNode> lets, string name)
+    private static IReadOnlyDictionary<string, SyntaxView> DropLet(
+        IReadOnlyDictionary<string, SyntaxView> lets, string name)
     {
         if (lets.Count == 0) return lets;
         foreach (var kv in lets)
@@ -857,8 +949,8 @@ internal sealed partial class HirReader
         return lets;
     }
 
-    private static Dictionary<string, AstNode> DropInitializer(
-        Dictionary<string, AstNode> initializers, string name)
+    private static Dictionary<string, SyntaxView> DropInitializer(
+        Dictionary<string, SyntaxView> initializers, string name)
     {
         if (!initializers.ContainsKey(name)) return initializers;
         var next = CopyMap(initializers);
@@ -866,27 +958,27 @@ internal sealed partial class HirReader
         return next;
     }
 
-    private AstNode CaptureInitializer(
-        AstNode initializer,
-        Dictionary<string, AstNode> initializers,
+    private SyntaxView CaptureInitializer(
+        SyntaxView initializer,
+        Dictionary<string, SyntaxView> initializers,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis)
     {
         var current = PeelValueAccess(initializer, scope, analysis);
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        while (current is IdentifierExpr id
-               && seen.Add(id.Name)
-               && initializers.TryGetValue(id.Name, out var captured))
+        while (current is NameExpressionSyntax { Name: { } idName }
+               && seen.Add(idName)
+               && initializers.TryGetValue(idName, out var captured))
         {
             current = captured;
         }
         return current;
     }
 
-    private static Dictionary<string, AstNode> NewLetMapExcluding(
-        IReadOnlyDictionary<string, AstNode> lets, string name)
+    private static Dictionary<string, SyntaxView> NewLetMapExcluding(
+        IReadOnlyDictionary<string, SyntaxView> lets, string name)
     {
-        var next = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+        var next = new Dictionary<string, SyntaxView>(StringComparer.Ordinal);
         foreach (var kv in lets)
             if (kv.Key != name && !FreeIdentifiers.ReferencesName(kv.Value, name))
                 next[kv.Key] = kv.Value;
@@ -894,7 +986,7 @@ internal sealed partial class HirReader
     }
 
     // In-place variant for the block loop's own mutable let map.
-    private static void DropLetInPlace(Dictionary<string, AstNode> lets, string name)
+    private static void DropLetInPlace(Dictionary<string, SyntaxView> lets, string name)
     {
         if (lets.Count == 0) return;
         List<string>? toRemove = null;
@@ -937,7 +1029,7 @@ internal sealed partial class HirReader
     }
 
     private static bool RowPatternsReferenceName(
-        IReadOnlyList<(string Var, AstNode Pattern)> rowPairs, string name)
+        IReadOnlyList<(string Var, SyntaxView Pattern)> rowPairs, string name)
     {
         foreach (var (var, _) in rowPairs)
             if (var == name) return true;

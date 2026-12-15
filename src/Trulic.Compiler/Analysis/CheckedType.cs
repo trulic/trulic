@@ -1,15 +1,17 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
 internal sealed class CheckedType : IEquatable<CheckedType>
 {
     private CheckedType(
-        AstNode declaration, string name, IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields, bool isRecord)
+        SyntaxNode declaration, string name, IReadOnlyList<CheckClauseSyntax> checks, IReadOnlyList<FieldDeclarationSyntax> fields, bool isRecord)
     {
         Declaration = declaration;
         Name = name;
@@ -18,39 +20,43 @@ internal sealed class CheckedType : IEquatable<CheckedType>
         IsRecord = isRecord;
     }
 
-    public AstNode Declaration { get; }
+    public SyntaxNode Declaration { get; }
 
     public string Name { get; }
 
-    public IReadOnlyList<CheckClause> Checks { get; }
+    public IReadOnlyList<CheckClauseSyntax> Checks { get; }
 
-    public IReadOnlyList<FieldDecl> Fields { get; }
+    public IReadOnlyList<FieldDeclarationSyntax> Fields { get; }
 
-    public TypeAliasDecl? Alias => Declaration as TypeAliasDecl;
+    public TypeAliasDeclarationSyntax? Alias => SyntaxView.Of(Declaration) as TypeAliasDeclarationSyntax;
 
     public bool IsRecord { get; }
 
-    public static CheckedType Of(TypeAliasDecl alias) => new(alias, alias.Name, alias.Checks, [], isRecord: false);
+    public static CheckedType Of(TypeAliasDeclarationSyntax alias) =>
+        new(alias.Node, alias.Name ?? "", alias.Checks, [], isRecord: false);
 
     public static CheckedType Of(BoundTypeAliasDecl alias) =>
-        !alias.Synthesized
-            ? Of(alias.Written)
+        !alias.Synthesized && alias.WrittenSyntax is { } written
+            ? Of(written)
             : new(alias.Syntax, alias.Name,
-                [.. alias.Checks.Where(check => !check.Synthesized).Select(check => check.Written)], [], isRecord: false);
+                [.. alias.Checks.Select(check => check.WrittenSyntax).OfType<CheckClauseSyntax>()], [], isRecord: false);
 
-    public static CheckedType? OfRecord(AstNode? declaration) => declaration switch
+    public static CheckedType? OfRecord(DeclarationSyntax? declaration) => declaration switch
     {
-        ShapeDecl { Checks.Count: > 0 } shape => new(shape, shape.Name, shape.Checks, shape.Fields, isRecord: true),
-        EntityDecl { Checks.Count: > 0 } entity => new(entity, entity.Name, entity.Checks, entity.Fields, isRecord: true),
+        RecordDeclarationSyntax { Checks.Count: > 0 } record =>
+            new(record.Node, record.Name ?? "", record.Checks, record.Fields, isRecord: true),
         _ => null,
     };
+
+    public static CheckedType? OfRecord(SyntaxNode? declaration) =>
+        SyntaxView.Of(declaration) is DeclarationSyntax decl ? OfRecord(decl) : null;
 
     public static CheckedType? OfRecord(BoundRecordDecl? record) =>
         record is not { Checks.Length: > 0 } ? null
         : !record.Synthesized ? OfRecord(record.Syntax)
         : new(record.Syntax, record.Name,
-            [.. record.Checks.Where(check => !check.Synthesized).Select(check => check.Written)],
-            [.. record.Fields.Where(field => !field.Synthesized).Select(field => field.Written)], isRecord: true);
+            [.. record.Checks.Select(check => check.WrittenSyntax).OfType<CheckClauseSyntax>()],
+            [.. record.Fields.Select(field => field.WrittenSyntax).OfType<FieldDeclarationSyntax>()], isRecord: true);
 
     public static CheckedType? Of(BoundDecl? declaration) => declaration switch
     {

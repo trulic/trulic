@@ -90,7 +90,7 @@ public static class ValueNameCaseRewriter
     {
         BoundFunctionDecl fn => new HashSet<string>(fn.SuccessType.PredicateFieldTypes(analysis).Keys, StringComparer.Ordinal),
         BoundTypeAliasDecl or BoundRecordDecl or BoundUnionDecl =>
-            SubjectMemberBindings.FieldNames(TypeName.Simple(declaration.Name).SpelledAt(declaration.Location), analysis),
+            SubjectMemberBindings.FieldNames(WrittenType.Simple(declaration.Name, declaration.Location), analysis),
         _ => new HashSet<string>(StringComparer.Ordinal),
     };
 

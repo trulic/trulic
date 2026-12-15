@@ -2,6 +2,7 @@ using System.Text.Json;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.CodeGen;
 
@@ -719,25 +720,27 @@ public class DocSurfacingAndRedactionTests
     }
 
     [Fact]
-    public void RedactingFieldCensus_CoversEveryFieldBearingAstKind()
+    public void RedactingFieldCensus_CoversEveryFieldBearingSyntaxKind()
     {
-        var kinds = typeof(Trulic.Compiler.Ast.AstNode).Assembly.GetTypes()
-            .Where(t => typeof(Trulic.Compiler.Ast.AstNode).IsAssignableFrom(t)
+        var kinds = typeof(SyntaxView).Assembly.GetTypes()
+            .Where(t => typeof(SyntaxView).IsAssignableFrom(t)
+                && !t.IsAbstract
+                && !typeof(PatternSyntax).IsAssignableFrom(t)
                 && t.GetProperty("Fields") is not null)
             .OrderBy(t => t.Name, StringComparer.Ordinal).ToArray();
         Assert.Equal(5, kinds.Length);
         var routes = 0;
         foreach (var kind in kinds)
         {
-            Assert.Equal(typeof(IReadOnlyList<Trulic.Compiler.Ast.FieldDecl>), kind.GetProperty("Fields")!.PropertyType);
+            Assert.Equal(typeof(IReadOnlyList<FieldDeclarationSyntax>), kind.GetProperty("Fields")!.PropertyType);
             var declarations = kind.Name switch
             {
-                "ShapeDecl" => new[] { "shape Owner { @Secret Pin: Integer }" },
-                "EntityDecl" => ["entity Owner { Id: Integer, @Secret Pin: Integer }"],
-                "TraitDecl" => ["trait Owner { @Secret Pin: Integer }"],
-                "TagDecl" => ["tag Owner { @Secret Pin: Integer }"],
-                "UnionVariant" => ["union Owner { Value(@Secret Pin: Integer) }", "error Owner { Value(@Secret Pin: Integer) }"],
-                _ => throw new InvalidOperationException("Unclassified field-bearing AST kind: " + kind.Name),
+                "ShapeDeclarationSyntax" => new[] { "shape Owner { @Secret Pin: Integer }" },
+                "EntityDeclarationSyntax" => ["entity Owner { Id: Integer, @Secret Pin: Integer }"],
+                "TraitDeclarationSyntax" => ["trait Owner { @Secret Pin: Integer }"],
+                "TagDeclarationSyntax" => ["tag Owner { @Secret Pin: Integer }"],
+                "UnionVariantSyntax" => ["union Owner { Value(@Secret Pin: Integer) }", "error Owner { Value(@Secret Pin: Integer) }"],
+                _ => throw new InvalidOperationException("Unclassified field-bearing syntax kind: " + kind.Name),
             };
             foreach (var declaration in declarations)
             {

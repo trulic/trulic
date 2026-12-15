@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Docs;
@@ -16,16 +15,6 @@ internal static class DocRedaction
                 if (tag.Blocks.Length > 0)
                     names.Add(tag.Name);
         return names;
-    }
-
-    public static bool ShouldRedact(
-        IReadOnlyList<TagApplication> tags,
-        IReadOnlyCollection<string> redactingTagNames)
-    {
-        foreach (var tag in tags)
-            if (redactingTagNames.Contains(tag.Name))
-                return true;
-        return false;
     }
 
     public static bool ShouldRedact(IEnumerable<BoundTag> tags, IReadOnlyCollection<string> redactingTagNames) =>

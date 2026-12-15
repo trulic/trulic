@@ -1,16 +1,15 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>A function of a module an analysis reads, with the facts a caller of it needs. A reader outside
-/// <c>Analysis/</c> reads these facts, not <see cref="Declaration"/>, which stays the written node until <c>Ast/</c>
-/// goes (#1651).</summary>
-internal sealed record DeclaredFunction(ModuleDecl Module, FunctionDecl Declaration)
+/// <summary>A function of a module an analysis reads, with the facts a caller of it needs.</summary>
+internal sealed record DeclaredFunction(ModuleDecl Module, FunctionDeclarationSyntax Declaration)
 {
-    public string Name => Declaration.Name;
+    public string Name => Declaration.Name ?? "";
 
-    public FunctionKind Kind => Declaration.Kind;
+    public FunctionKind Kind => Declaration.FunctionKind;
 
     public Visibility Visibility => Declaration.Visibility;
 

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
@@ -13,10 +12,6 @@ namespace Trulic.Compiler.Analysis;
 
 internal static class HostMemberNameAnalyzer
 {
-    public static IEnumerable<Diagnostic> Analyze(
-        BoundModule hir, IReadOnlyCollection<string> governedUnions, Func<CheckClause, (RejectionForm Form, string Owner)?> _) =>
-        Analyze(hir, governedUnions);
-
     public static IEnumerable<Diagnostic> Analyze(
         BoundModule hir, IReadOnlyCollection<string> governedUnions)
     {

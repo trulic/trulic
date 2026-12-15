@@ -1,7 +1,7 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Syntax;
 
@@ -13,22 +13,23 @@ namespace Trulic.Compiler.Tests.Syntax;
 /// </summary>
 public class PatternGrammarParserTests
 {
-    private static AstNode Arm(string pattern) =>
-        ((MatchExpr)TrulicParser.ParseExpression($"match s {{ {pattern} => 1 }}")).Arms[0].Pattern;
+    private static SyntaxView Arm(string pattern) =>
+        ((MatchExpressionSyntax)TrulicParser.ParseExpression($"match s {{ {pattern} => 1 }}")).Arms[0].Pattern!;
 
     [Fact]
     public void ASignedNumericLiteral_IsOneLiteralPattern()
     {
-        var literal = Assert.IsType<LiteralExpr>(Arm("-1"));
-        Assert.Equal(LiteralKind.Integer, literal.Kind);
+        var literal = Assert.IsType<LiteralPatternSyntax>(Arm("-1"));
+        Assert.Equal(LiteralKind.Integer, literal.LiteralKind);
         Assert.Equal("-1", literal.RawValue);
 
-        var expression = Assert.IsType<UnaryExpr>(TrulicParser.ParseExpression("-1"));
-        Assert.Equal("1", Assert.IsType<LiteralExpr>(expression.Operand).RawValue);
+        var expression = Assert.IsType<UnaryExpressionSyntax>(TrulicParser.ParseExpression("-1"));
+        Assert.Equal("1", Assert.IsType<LiteralExpressionSyntax>(expression.Operand).RawValue);
 
-        var comparison = Assert.IsType<BinaryExpr>(Arm("> (-1)"));
-        var comparisonOperand = Assert.IsType<UnaryExpr>(comparison.Right);
-        Assert.Equal("1", Assert.IsType<LiteralExpr>(comparisonOperand.Operand).RawValue);
+        var comparison = Assert.IsType<ComparisonPatternSyntax>(Arm("> (-1)"));
+        Assert.Equal(">", comparison.Operator);
+        var comparisonOperand = Assert.IsType<UnaryExpressionSyntax>(comparison.Right);
+        Assert.Equal("1", Assert.IsType<LiteralExpressionSyntax>(comparisonOperand.Operand).RawValue);
     }
 
     [Theory]
@@ -51,27 +52,28 @@ public class PatternGrammarParserTests
     public void ParenthesesAroundAnUnsignedLiteral_AreTransparentToTheSign(
         string pattern, LiteralKind kind, string rawValue)
     {
-        var literal = Assert.IsType<LiteralExpr>(Arm(pattern));
-
-        Assert.Equal(kind, literal.Kind);
-        Assert.Equal(rawValue, literal.RawValue);
+        var unary = Assert.IsType<UnaryPatternSyntax>(Arm(pattern));
+        var folded = unary.FoldedSignedLiteral;
+        Assert.NotNull(folded);
+        Assert.Equal(kind, folded!.Value.Kind);
+        Assert.Equal(rawValue, folded.Value.RawValue);
     }
 
     [Fact]
     public void ASignedNumericLiteral_IsOneLiteralInEveryNestedPatternPosition()
     {
-        var positional = Assert.IsType<CallExpr>(Arm("Gone(-1)"));
-        Assert.Equal("-1", Assert.IsType<LiteralExpr>(positional.Arguments[0]).RawValue);
+        var positional = Assert.IsType<CasePayloadPatternSyntax>(Arm("Gone(-1)"));
+        Assert.Equal("-1", Assert.IsType<LiteralPatternSyntax>(positional.Arguments[0]).RawValue);
 
-        var option = Assert.IsType<SomeExpr>(Arm("Some(-1.5)"));
-        Assert.Equal("-1.5", Assert.IsType<LiteralExpr>(option.Value).RawValue);
+        var option = Assert.IsType<SomePatternSyntax>(Arm("Some(-1.5)"));
+        Assert.Equal("-1.5", Assert.IsType<LiteralPatternSyntax>(option.Value).RawValue);
 
-        var field = Assert.IsType<ConstructExpr>(Arm("Card { Number: -0xFF }"));
-        Assert.Equal("-0xFF", Assert.IsType<LiteralExpr>(field.Assignments[0].Value).RawValue);
+        var field = Assert.IsType<RecordPatternSyntax>(Arm("Card { Number: -0xFF }"));
+        Assert.Equal("-0xFF", Assert.IsType<LiteralPatternSyntax>(field.Fields[0].Value).RawValue);
 
-        var table = Assert.IsType<TableExpr>(
+        var table = Assert.IsType<TableExpressionSyntax>(
             TrulicParser.ParseExpression("table (n) { (-1) => 1 }"));
-        Assert.Equal("-1", Assert.IsType<LiteralExpr>(table.Rows[0].Patterns[0]).RawValue);
+        Assert.Equal("-1", Assert.IsType<LiteralPatternSyntax>(table.Rows[0].Patterns[0]).RawValue);
     }
 
     [Fact]
@@ -85,47 +87,46 @@ public class PatternGrammarParserTests
             """;
 
         var formatted = Formatter.FormatOrThrow(source.ReplaceLineEndings("\n"));
-        var match = Assert.IsType<MatchExpr>(Assert.IsType<ReturnStatement>(Assert.Single(
-            Assert.IsType<FunctionDecl>(Assert.Single(TrulicParser.Parse(formatted).Declarations))
+        var match = Assert.IsType<MatchExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(Assert.Single(
+            Assert.IsType<FunctionDeclarationSyntax>(Assert.Single(TrulicParser.Parse(formatted).Declarations))
                 .Body!.Statements)).Value);
 
-        Assert.Equal("-1", Assert.IsType<LiteralExpr>(match.Arms[0].Pattern).RawValue);
+        Assert.Equal("-1", Assert.IsType<LiteralPatternSyntax>(match.Arms[0].Pattern).RawValue);
         Assert.Equal(formatted, Formatter.FormatOrThrow(formatted), StringComparer.Ordinal);
     }
 
     [Fact]
     public void ACaseFollowedByALowercaseName_BindsTheValueTheCaseMatches()
     {
-        var binding = Assert.IsType<BindingPattern>(Arm("Gone a"));
-        Assert.Equal("Gone", Assert.IsType<IdentifierExpr>(binding.Case).Name);
-        Assert.Equal("a", binding.Name.Name);
+        var binding = Assert.IsType<BoundCasePatternSyntax>(Arm("Gone a"));
+        Assert.Equal("Gone", Assert.IsType<CasePatternSyntax>(binding.Case).Name);
+        Assert.Equal("a", binding.Name);
     }
 
     [Theory]
-    [InlineData("Status.Gone a", typeof(QualifiedIdentifierExpr))]
-    [InlineData("Gone(5) a", typeof(CallExpr))]
-    [InlineData("Card { Number: 5 } c", typeof(ConstructExpr))]
-    [InlineData("None n", typeof(NoneExpr))]
-    [InlineData("Some(5) s", typeof(SomeExpr))]
+    [InlineData("Status.Gone a", typeof(CasePatternSyntax))]
+    [InlineData("Gone(5) a", typeof(CasePayloadPatternSyntax))]
+    [InlineData("Card { Number: 5 } c", typeof(RecordPatternSyntax))]
+    [InlineData("None n", typeof(NonePatternSyntax))]
+    [InlineData("Some(5) s", typeof(SomePatternSyntax))]
     public void EveryCaseSpelling_TakesABinding(string pattern, Type caseKind)
     {
-        var binding = Assert.IsType<BindingPattern>(Arm(pattern));
+        var binding = Assert.IsType<BoundCasePatternSyntax>(Arm(pattern));
         Assert.IsType(caseKind, binding.Case);
     }
 
     [Fact]
     public void APayloadAfterTheName_IsTheCasesPayload_InTheGrammarsOrder()
     {
-        var positional = Assert.IsType<BindingPattern>(Arm("Gone a(5)"));
-        var call = Assert.IsType<CallExpr>(positional.Case);
-        Assert.Equal("Gone", Assert.IsType<IdentifierExpr>(call.Target).Name);
-        Assert.Single(call.Arguments);
+        var positional = Assert.IsType<BoundCasePatternSyntax>(Arm("Gone a(5)"));
+        Assert.Equal("Gone", Assert.IsType<CasePatternSyntax>(positional.Case).Name);
+        Assert.Equal("a", positional.Name);
+        Assert.Single(positional.Arguments!);
 
-        var named = Assert.IsType<BindingPattern>(Arm("Card c { Number: n }"));
-        var construct = Assert.IsType<ConstructExpr>(named.Case);
-        Assert.Equal("Card", construct.Type.Name);
-        Assert.Equal("c", named.Name.Name);
-        Assert.Equal("n", Assert.IsType<IdentifierExpr>(construct.Assignments[0].Value).Name);
+        var named = Assert.IsType<BoundCasePatternSyntax>(Arm("Card c { Number: n }"));
+        Assert.Equal("Card", Assert.IsType<CasePatternSyntax>(named.Case).Name);
+        Assert.Equal("c", named.Name);
+        Assert.Equal("n", Assert.IsType<NamePatternSyntax>(named.Fields![0].Value).Name);
     }
 
     /// <summary>A qualified case and a case with type arguments take a named
@@ -136,67 +137,71 @@ public class PatternGrammarParserTests
     [InlineData("Box<Integer> b { Item: n }", "Box<Integer>")]
     public void ANamedPayloadAfterTheName_IsTypedByTheHeadAsWritten(string pattern, string type)
     {
-        var named = Assert.IsType<BindingPattern>(Arm(pattern));
-        var construct = Assert.IsType<ConstructExpr>(named.Case);
-        Assert.Equal(type, construct.Type.Format());
-        Assert.Equal("n", Assert.IsType<IdentifierExpr>(construct.Assignments[0].Value).Name);
+        var named = Assert.IsType<BoundCasePatternSyntax>(Arm(pattern));
+        var head = named.Case switch
+        {
+            CasePatternSyntax c => c.Spelling(),
+            TypeCasePatternSyntax t => t.Type!.Format(),
+            _ => throw new InvalidOperationException($"Unexpected case view: {named.Case?.GetType().Name}"),
+        };
+        Assert.Equal(type, head);
+        Assert.Equal("n", Assert.IsType<NamePatternSyntax>(named.Fields![0].Value).Name);
     }
 
     [Fact]
     public void SomeWithoutAPayload_IsTheCaseOverAnyValue()
     {
-        var bare = Assert.IsType<SomeExpr>(Arm("Some"));
+        var bare = Assert.IsType<SomePatternSyntax>(Arm("Some"));
         Assert.True(bare.NoPayload);
-        Assert.Equal("_", Assert.IsType<IdentifierExpr>(bare.Value).Name);
+        Assert.Null(bare.Value);
 
-        var bound = Assert.IsType<BindingPattern>(Arm("Some s"));
-        Assert.True(Assert.IsType<SomeExpr>(bound.Case).NoPayload);
+        var bound = Assert.IsType<BoundCasePatternSyntax>(Arm("Some s"));
+        Assert.True(Assert.IsType<SomePatternSyntax>(bound.Case).NoPayload);
     }
 
     [Fact]
     public void ATypeCaseWithTypeArguments_IsReadInAnArm()
     {
-        var bound = Assert.IsType<BindingPattern>(Arm("List<Money> xs"));
-        var typeCase = Assert.IsType<TypeCasePattern>(bound.Case);
-        Assert.Equal("List<Money>", typeCase.Type.Format());
+        var bound = Assert.IsType<BoundCasePatternSyntax>(Arm("List<Money> xs"));
+        var typeCase = Assert.IsType<TypeCasePatternSyntax>(bound.Case);
+        Assert.Equal("List<Money>", typeCase.Type!.Format());
 
-        Assert.IsType<TypeCasePattern>(Arm("List<Money>"));
-        var row = (TableExpr)TrulicParser.ParseExpression("table (p) { (List<Money>, _) => 1 }");
-        Assert.IsType<TypeCasePattern>(row.Rows[0].Patterns[0]);
+        Assert.IsType<TypeCasePatternSyntax>(Arm("List<Money>"));
+        var row = (TableExpressionSyntax)TrulicParser.ParseExpression("table (p) { (List<Money>, _) => 1 }");
+        Assert.IsType<TypeCasePatternSyntax>(row.Rows[0].Patterns[0]);
     }
 
     [Fact]
     public void ADestructureWithNoHead_IsReadInAnArm()
     {
-        var construct = Assert.IsType<ConstructExpr>(Arm("{ X: 5, Y: _ }"));
+        var construct = Assert.IsType<RecordPatternSyntax>(Arm("{ X: 5, Y: _ }"));
         Assert.True(construct.Bare);
-        Assert.Equal(2, construct.Assignments.Count);
+        Assert.Equal(2, construct.Fields.Count);
     }
 
     [Fact]
     public void ALowercaseNameAtTheTop_BindsTheWholeValue_AsTheWildcardCase()
     {
-        var top = Assert.IsType<BindingPattern>(Arm("m"));
-        Assert.Equal("_", Assert.IsType<IdentifierExpr>(top.Case).Name);
-        Assert.Equal("m", top.Name.Name);
+        var top = Assert.IsType<NamePatternSyntax>(Arm("m"));
+        Assert.Equal("m", top.Name);
 
-        var arm = ((MatchExpr)TrulicParser.ParseExpression("match s { m when m > 1 => 1 }")).Arms[0];
-        Assert.IsType<BindingPattern>(arm.Pattern);
+        var arm = ((MatchExpressionSyntax)TrulicParser.ParseExpression("match s { m when m > 1 => 1 }")).Arms[0];
+        Assert.IsType<NamePatternSyntax>(arm.Pattern);
         Assert.NotNull(arm.Guard);
 
-        var row = (TableExpr)TrulicParser.ParseExpression("table (p, q) { (x, _) => 1 }");
-        Assert.IsType<BindingPattern>(row.Rows[0].Patterns[0]);
-        Assert.IsType<IdentifierExpr>(row.Rows[0].Patterns[1]);
+        var row = (TableExpressionSyntax)TrulicParser.ParseExpression("table (p, q) { (x, _) => 1 }");
+        Assert.IsType<NamePatternSyntax>(row.Rows[0].Patterns[0]);
+        Assert.IsType<WildcardPatternSyntax>(row.Rows[0].Patterns[1]);
     }
 
     [Fact]
     public void ALowercaseNameInAPayload_StaysAName_AndAPascalCaseNameStaysACase()
     {
-        var call = Assert.IsType<CallExpr>(Arm("Gone(since)"));
-        Assert.Equal("since", Assert.IsType<IdentifierExpr>(call.Arguments[0]).Name);
-        var some = Assert.IsType<SomeExpr>(Arm("Some(Online)"));
-        Assert.Equal("Online", Assert.IsType<IdentifierExpr>(some.Value).Name);
-        Assert.Equal("Online", Assert.IsType<IdentifierExpr>(Arm("Online")).Name);
+        var call = Assert.IsType<CasePayloadPatternSyntax>(Arm("Gone(since)"));
+        Assert.Equal("since", Assert.IsType<NamePatternSyntax>(call.Arguments[0]).Name);
+        var some = Assert.IsType<SomePatternSyntax>(Arm("Some(Online)"));
+        Assert.Equal("Online", Assert.IsType<CasePatternSyntax>(some.Value).Name);
+        Assert.Equal("Online", Assert.IsType<CasePatternSyntax>(Arm("Online")).Name);
     }
 
     [Theory]
@@ -211,7 +216,7 @@ public class PatternGrammarParserTests
     [InlineData("-1", "-1")]
     [InlineData("Some(-1.5)", "Some(-1.5)")]
     public void EveryForm_FormatsAsWritten(string pattern, string formatted) =>
-        Assert.Equal(formatted, TrulicExpressionFormatter.Format(Arm(pattern)));
+        Assert.Equal(formatted, SyntaxSpelling.Spell(Arm(pattern)));
 
     // ---- error paths: each form is an arm form only ------------------------
 

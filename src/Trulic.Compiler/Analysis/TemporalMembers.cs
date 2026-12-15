@@ -1,9 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -149,18 +151,18 @@ public static class TemporalMembers
             Record(site, analysis, shapes);
     }
 
-    private static bool IsCandidate(AstNode node) =>
-        node is MemberAccessExpr or QualifiedIdentifierExpr
-            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
+    private static bool IsCandidate(SyntaxView node) =>
+        node is MemberAccessExpressionSyntax or QualifiedNameExpressionSyntax
+            or CallExpressionSyntax { Target: MemberAccessExpressionSyntax or QualifiedNameExpressionSyntax { Parts.Count: >= 2 } };
 
-    internal static MemberAccessExpr? CalledMember(
-        CallExpr call, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+    internal static MemberAccessExpressionSyntax? CalledMember(
+        CallExpressionSyntax call, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
         call.Target switch
         {
-            MemberAccessExpr member => member,
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => HirReader.After.ResolveMemberPath(
+            MemberAccessExpressionSyntax member => member,
+            QualifiedNameExpressionSyntax { Parts.Count: >= 2 } path => HirReader.After.ResolveMemberPath(
                 path, scope,
-                scope is TypedScope typed ? typed.Types : new Dictionary<string, TypeRef>(StringComparer.Ordinal),
+                scope is TypedScope typed ? typed.Types : new Dictionary<string, WrittenType>(StringComparer.Ordinal),
                 (scope as TypedScope)?.BoundTypes,
                 analysis),
             _ => null,
@@ -174,30 +176,28 @@ public static class TemporalMembers
         var scope = site.Scope;
         switch (site.Node)
         {
-            case CallExpr call when CalledMember(call, scope, analysis) is { } target:
+            case CallExpressionSyntax call when CalledMember(call, scope, analysis) is { Object: { } obj, MemberName: { } memberName }:
             {
-                var receiver = HirReader.After.BaseTypeOf(target.Object, scope, analysis);
-                if (Of(receiver, target.MemberName) is not { } member) return;
+                var receiver = HirReader.After.BaseTypeOf(obj, scope, analysis);
+                if (Of(receiver, memberName) is not { } member) return;
                 if (member.Arity != call.Arguments.Count) return;
-                if (Declares(receiver, target.MemberName, analysis)) return;
+                if (Declares(receiver, memberName, analysis)) return;
                 shapes[new Site(call.Location, call.End, 0)] = member;
                 return;
             }
-            case MemberAccessExpr access:
+            case MemberAccessExpressionSyntax { Object: { } obj, MemberName: { } memberName } access:
             {
-                var receiver = HirReader.After.BaseTypeOf(access.Object, scope, analysis);
-                if (Of(receiver, access.MemberName) is not { Arity: 0 } member) return;
-                if (Declares(receiver, access.MemberName, analysis)) return;
+                var receiver = HirReader.After.BaseTypeOf(obj, scope, analysis);
+                if (Of(receiver, memberName) is not { Arity: 0 } member) return;
+                if (Declares(receiver, memberName, analysis)) return;
                 shapes[new Site(access.Location, access.End, 0)] = member;
                 return;
             }
-            case QualifiedIdentifierExpr path when path.Parts.Count >= 2:
+            case QualifiedNameExpressionSyntax path when path.Parts.Count >= 2:
             {
                 for (var i = 1; i < path.Parts.Count; i++)
                 {
-                    AstNode receiver = i == 1
-                        ? new IdentifierExpr(path.Parts[0], path.Location)
-                        : new QualifiedIdentifierExpr([.. path.Parts.Take(i)], path.Location);
+                    var receiver = BytesMembers.Prefix(path, i);
                     var type = HirReader.After.Read(
                         receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
                     if (type is null) continue;

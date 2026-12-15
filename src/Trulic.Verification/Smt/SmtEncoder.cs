@@ -10,6 +10,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
 
@@ -1432,7 +1433,9 @@ internal sealed partial class SmtEncoder : IDisposable
             : null;
         if (kind is null)
         {
-            var rawPayload = form.PositionalPayload ?? form.NamedPayload?.Select(a => a.Value).ToList() ?? [];
+            IReadOnlyList<SyntaxView> rawPayload = form.PositionalPayload
+                ?? (IReadOnlyList<SyntaxView>?)form.NamedPayload?.Select(a => a.Value).OfType<SyntaxView>().ToList()
+                ?? [];
             return ($"#{position}", null, [.. rawPayload.Select(p => _hir.Owning(p).Bind(p))]);
         }
         var payload = RejectionForms.PayloadOf(form, kind)
@@ -1613,7 +1616,7 @@ internal sealed partial class SmtEncoder : IDisposable
         if (_scopes.TryGetValue(bound, out var cached))
             return cached;
         var declaring = _analysis.VisibleModules.FirstOrDefault(module =>
-            module.Declarations.Any(declaration => ReferenceEquals(declaration, bound.Syntax))) ?? _analysis.Module;
+            module.SyntaxTree is { } tree && ReferenceEquals(tree, bound.Syntax.Tree)) ?? _analysis.Module;
         var scope = ReferenceEquals(declaring, _analysis.Module)
             ? _analysis.RejectionScope
             : RejectionScope.For(declaring, _analysis.VisibleModules.ToList());
@@ -1645,7 +1648,8 @@ internal sealed partial class SmtEncoder : IDisposable
             var checkEnv = new Environment();
             if (type.IsRecord)
                 foreach (var field in type.Fields)
-                    checkEnv.Bind(field.Name, _exprEncoder.Project(encoded, field.Name));
+                    if (field.Name is { } fieldName)
+                        checkEnv.Bind(fieldName, _exprEncoder.Project(encoded, fieldName));
             else
                 checkEnv.Bind("value", encoded);
             BoolExpr passed = _ctx.MkTrue();

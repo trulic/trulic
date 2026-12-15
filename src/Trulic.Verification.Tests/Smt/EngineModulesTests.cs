@@ -5,6 +5,8 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification.Smt;
 using Xunit;
 
@@ -36,7 +38,7 @@ public class EngineModulesTests
             """);
 
         var match = Matches(hir).Single();
-        var pattern = Assert.IsType<IdentifierExpr>(match.Arms[0].Pattern);
+        var pattern = Assert.IsType<CasePatternSyntax>(match.Arms[0].Pattern);
         Assert.Equal("Active", pattern.Name);
         Assert.Equal(("Status", "Active"), WrittenCases.OfPattern(hir.BindPattern(pattern), hir, hir.Analysis.EffectiveVariantsOf));
         Assert.Equal([0, 1], hir.LiveArms(match).Select(live => live.Index));
@@ -63,9 +65,9 @@ public class EngineModulesTests
             """);
 
         var match = Matches(hir).Single();
-        Assert.IsType<CallExpr>(match.Arms[0].Pattern);
-        Assert.Equal(("Amount", "Has"), WrittenCases.OfPattern(hir.BindPattern(match.Arms[0].Pattern), hir, hir.Analysis.EffectiveVariantsOf));
-        Assert.Equal(("Amount", "Empty"), WrittenCases.OfPattern(hir.BindPattern(match.Arms[1].Pattern), hir, hir.Analysis.EffectiveVariantsOf));
+        Assert.IsType<CasePayloadPatternSyntax>(match.Arms[0].Pattern);
+        Assert.Equal(("Amount", "Has"), WrittenCases.OfPattern(hir.BindPattern(match.Arms[0].Pattern!), hir, hir.Analysis.EffectiveVariantsOf));
+        Assert.Equal(("Amount", "Empty"), WrittenCases.OfPattern(hir.BindPattern(match.Arms[1].Pattern!), hir, hir.Analysis.EffectiveVariantsOf));
     }
 
     [Fact]
@@ -84,7 +86,7 @@ public class EngineModulesTests
             }
             """);
 
-        var value = Descendants(Function(hir).Body!).OfType<IdentifierExpr>().Single(id => id.Name == "Active");
+        var value = Descendants(Function(hir).Body!).OfType<NameExpressionSyntax>().Single(id => id.Name == "Active");
         Assert.Equal(("Status", "Active"), WrittenCases.OfValue(hir.Bind(value), hir));
     }
 
@@ -122,15 +124,15 @@ public class EngineModulesTests
             }
             """);
 
-        var quadruple = hir.Syntax.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Quadruple");
-        var outer = Assert.IsType<CallExpr>(Assert.IsType<ReturnStatement>(Assert.Single(quadruple.Body!.Statements)).Value);
+        var quadruple = hir.Syntax.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "Quadruple");
+        var outer = Assert.IsType<CallExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(Assert.Single(quadruple.Body!.Statements)).Value);
         var call = hir.ReceiverFunctionCall(outer);
         Assert.NotNull(call);
         Assert.Equal("Double", call.Value.Function.Name);
-        var receiver = Assert.IsType<CallExpr>(Assert.Single(call.Value.Arguments));
+        var receiver = Assert.IsType<CallExpressionSyntax>(SyntaxView.Of(Assert.Single(call.Value.Arguments)));
         var inner = hir.ReceiverFunctionCall(receiver);
         Assert.NotNull(inner);
-        Assert.Equal("n", Assert.IsType<IdentifierExpr>(Assert.Single(inner.Value.Arguments)).Name);
+        Assert.Equal("n", Assert.IsType<NameExpressionSyntax>(SyntaxView.Of(Assert.Single(inner.Value.Arguments))).Name);
     }
 
     [Fact]
@@ -148,7 +150,7 @@ public class EngineModulesTests
             }
             """);
 
-        var read = Descendants(Function(hir).Body!).OfType<IdentifierExpr>().Single(id => id.Name == "n");
+        var read = Descendants(Function(hir).Body!).OfType<NameExpressionSyntax>().Single(id => id.Name == "n");
         Assert.Equal(new BoundConversionKind.Widen("Integer", "Decimal"), hir.ConversionAt(read));
     }
 
@@ -172,7 +174,7 @@ public class EngineModulesTests
         Assert.NotNull(row);
         var inputs = row.InputsBySlot().ToList();
         Assert.Equal(["cc", "maximum"], inputs.Select(input => input.Slot!.Name));
-        Assert.Equal(["7", "6"], inputs.Select(input => Assert.IsType<LiteralExpr>(input.Written).RawValue));
+        Assert.Equal(["7", "6"], inputs.Select(input => Assert.IsType<LiteralExpressionSyntax>(SyntaxView.Of(input.WrittenValue)).RawValue));
     }
 
     [Fact]
@@ -203,7 +205,7 @@ public class EngineModulesTests
         Assert.Same(hir, hir.Declaring(modules[0]));
         Assert.Same(modules[1], declaring.Syntax);
         Assert.Same(declaring, hir.Declaring(modules[1]));
-        var product = Descendants(modules[1].Declarations.OfType<FunctionDecl>().Single().Body!).OfType<BinaryExpr>().Single();
+        var product = Descendants(modules[1].Declarations.OfType<FunctionDeclarationSyntax>().Single().Body!).OfType<BinaryExpressionSyntax>().Single();
         Assert.Equal("Integer", declaring.TypeOf(product)?.Name.Head);
     }
 
@@ -259,23 +261,23 @@ public class EngineModulesTests
             }
             """);
 
-        var written = hir.AllNodes().Select(node => node.Syntax).OfType<MatchExpr>().Distinct().Single();
+        var written = hir.AllNodes().Select(node => SyntaxView.Of(node.Syntax)).OfType<MatchExpressionSyntax>().Distinct().Single();
 
         Assert.NotNull(hir.HandlingOf(written));
         Assert.Equal([0, 1], hir.LiveArms(written).Select(live => live.Index));
-        foreach (var node in Descendants(written).Where(node => node is MatchExpr or CallExpr or BinaryExpr or MemberAccessExpr or QualifiedIdentifierExpr))
+        foreach (var node in Descendants(written).Where(node => node is MatchExpressionSyntax or CallExpressionSyntax or BinaryExpressionSyntax or MemberAccessExpressionSyntax or QualifiedNameExpressionSyntax))
             Assert.NotNull(hir.Node(node));
 
-        var twice = Descendants(written).OfType<CallExpr>().Single(call => hir.ReceiverFunctionCall(call) is not null);
+        var twice = Descendants(written).OfType<CallExpressionSyntax>().Single(call => hir.ReceiverFunctionCall(call) is not null);
         var receiverCall = hir.ReceiverFunctionCall(twice);
         Assert.NotNull(receiverCall);
         Assert.Equal("Twice", receiverCall.Value.Function.Name);
-        Assert.Equal(["Cap"], SelfFieldReads.PathOf(Assert.Single(receiverCall.Value.Arguments)));
+        Assert.Equal(["Cap"], SelfFieldReads.PathOf(SyntaxView.Of(Assert.Single(receiverCall.Value.Arguments))));
     }
 
-    private static FunctionDecl Function(BoundModule hir) => hir.Syntax.Declarations.OfType<FunctionDecl>().Single();
+    private static FunctionDeclarationSyntax Function(BoundModule hir) => hir.Syntax.Declarations.OfType<FunctionDeclarationSyntax>().Single();
 
-    private static IEnumerable<MatchExpr> Matches(BoundModule hir) => Descendants(Function(hir).Body!).OfType<MatchExpr>();
+    private static IEnumerable<MatchExpressionSyntax> Matches(BoundModule hir) => Descendants(Function(hir).Body!).OfType<MatchExpressionSyntax>();
 
     private static BoundModule Bound(string source)
     {
@@ -292,14 +294,14 @@ public class EngineModulesTests
         return modules;
     }
 
-    private static IEnumerable<AstNode> Descendants(AstNode root)
+    private static IEnumerable<SyntaxView> Descendants(SyntaxView root)
     {
-        var stack = new Stack<AstNode>([root]);
+        var stack = new Stack<SyntaxView>([root]);
         while (stack.Count > 0)
         {
             var node = stack.Pop();
             yield return node;
-            foreach (var child in AstWalk.Children(node))
+            foreach (var child in SyntaxWalk.Children(node))
                 stack.Push(child);
         }
     }

@@ -19,7 +19,7 @@ public sealed class SynthesizedNodeTests
     {
         var index = new BoundIndex(Synthesis.NoSyntax, null, Name("items"), Name("i")) { Synthesized = true, SynthesizedAt = At };
 
-        Assert.Equal(nameof(IndexExpr), index.FormName);
+        Assert.Equal("IndexExpr", index.FormName);
         Assert.True(index.IsWrittenReceiver);
         Assert.False(index.IsWrittenName);
         Assert.Null(index.WrittenHead);
@@ -34,7 +34,7 @@ public sealed class SynthesizedNodeTests
             Synthesized = true, SynthesizedAt = At,
         };
 
-        Assert.Equal(nameof(QualifiedIdentifierExpr), field.FormName);
+        Assert.Equal("QualifiedIdentifierExpr", field.FormName);
         Assert.True(field.IsWrittenName);
         Assert.Equal("self", field.WrittenHead);
         Assert.Null(field.WrittenName);
@@ -48,7 +48,7 @@ public sealed class SynthesizedNodeTests
             SelfObject = Name("self"), Synthesized = true, SynthesizedAt = At,
         };
 
-        Assert.Equal(nameof(MemberAccessExpr), field.FormName);
+        Assert.Equal("MemberAccessExpr", field.FormName);
         Assert.True(field.IsWrittenReceiver);
         Assert.Null(field.WrittenHead);
     }
@@ -58,7 +58,7 @@ public sealed class SynthesizedNodeTests
     {
         var name = Name("amount");
 
-        Assert.Equal(nameof(IdentifierExpr), name.FormName);
+        Assert.Equal("IdentifierExpr", name.FormName);
         Assert.True(name.IsWrittenName);
         Assert.Equal("amount", name.WrittenHead);
         Assert.Equal(At, name.Location);

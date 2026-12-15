@@ -1,9 +1,8 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Syntax.Views;
 
-/// <summary><c>verify "name" fulfills ("ref") { rows }</c>. The Ast record is <see cref="VerifyBlock"/>.</summary>
+/// <summary><c>verify "name" fulfills ("ref") { rows }</c>.</summary>
 public sealed class VerifyBlockSyntax : SyntaxView
 {
     private IReadOnlyList<VerifyRowSyntax>? _assertions;
@@ -20,8 +19,7 @@ public sealed class VerifyBlockSyntax : SyntaxView
     public DocCommentSyntax? Doc => Child<DocCommentSyntax>(SyntaxKind.DocComment);
 }
 
-/// <summary><c>verify "name" forall (x: T) where c { rows }</c>. The Ast record is
-/// <see cref="ForallBlock"/>.</summary>
+/// <summary><c>verify "name" forall (x: T) where c { rows }</c>.</summary>
 public sealed class ForallBlockSyntax : SyntaxView
 {
     private IReadOnlyList<ForallBindingSyntax>? _bindings;
@@ -44,7 +42,7 @@ public sealed class ForallBlockSyntax : SyntaxView
     public SourceLocation? OpeningBraceLocation => Token(TokenKind.LBrace)?.Location;
 }
 
-/// <summary><c>n: Type</c> in <c>forall (…)</c>. The Ast record is <see cref="ForallBinding"/>.</summary>
+/// <summary><c>n: Type</c> in <c>forall (…)</c>.</summary>
 public sealed class ForallBindingSyntax : SyntaxView
 {
     internal ForallBindingSyntax(SyntaxNode node) : base(node) { }
@@ -58,8 +56,7 @@ public sealed class ForallBindingSyntax : SyntaxView
     public TypeReferenceSyntax? Type => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
 }
 
-/// <summary>One row of a verify block: inputs, then an expectation. The Ast record is
-/// <see cref="VerifyAssertion"/>.</summary>
+/// <summary>One row of a verify block: inputs, then an expectation.</summary>
 public sealed class VerifyRowSyntax : SyntaxView
 {
     private IReadOnlyList<SyntaxView>? _inputs;
@@ -110,8 +107,7 @@ public sealed class VerifyRowSyntax : SyntaxView
         Inputs.Count > 0 && Inputs[0] is CallExpressionSyntax { Target: NameExpressionSyntax } call ? call : null;
 }
 
-/// <summary><c>[fact, fact]</c>: the facts a row of a transitions or projection verify block folds. The
-/// Ast record is <see cref="ListExpr"/>.</summary>
+/// <summary><c>[fact, fact]</c>: the facts a row of a transitions or projection verify block folds.</summary>
 public sealed class VerifyFactSequenceSyntax : SyntaxView
 {
     private IReadOnlyList<SyntaxView>? _elements;
@@ -124,8 +120,7 @@ public sealed class VerifyFactSequenceSyntax : SyntaxView
 }
 
 /// <summary>The expectation of a verify row: <c>== v</c>, <c>is v</c>, <c>is not v</c>,
-/// <c>is { items }</c>, <c>&gt;= v</c> or <c>rejects e</c>. The Ast record is
-/// <see cref="VerifyExpectation"/>.</summary>
+/// <c>is { items }</c>, <c>&gt;= v</c> or <c>rejects e</c>.</summary>
 public sealed class VerifyExpectationSyntax : SyntaxView
 {
     private IReadOnlyList<FieldExpectationSyntax>? _patternItems;
@@ -173,11 +168,7 @@ public sealed class VerifyExpectationSyntax : SyntaxView
 }
 
 /// <summary>One item of an <c>is { … }</c> expectation: <c>F: v</c>, <c>F: &gt; 0 &amp;&amp; &lt; 9</c>,
-/// <c>F: { G: v }</c>, or a bare predicate. The Ast record is <see cref="VerifyPatternItem"/>, at the top
-/// of the expectation; the Ast lowers a nested item to a comparison. The Ast's
-/// <see cref="VerifyPatternItem.Field"/> is a made-up <see cref="FieldAssignment"/> of
-/// <see cref="Path"/> and <see cref="Value"/>; a single comparison is a made-up <see cref="BinaryExpr"/>
-/// over a made-up read of the field; a nested item is a made-up conjunction of such comparisons.</summary>
+/// <c>F: { G: v }</c>, or a bare predicate.</summary>
 public sealed class FieldExpectationSyntax : SyntaxView
 {
     private IReadOnlyList<SyntaxToken>? _pathTokens;
@@ -207,10 +198,10 @@ public sealed class FieldExpectationSyntax : SyntaxView
     /// <summary>The nested block for <c>F: { … }</c>, or null.</summary>
     public NestedFieldExpectationSyntax? Nested => Predicate as NestedFieldExpectationSyntax;
 
-    /// <summary>The path of a comparison chain, as the Ast's <see cref="VerifyPatternItem.BoundPath"/>.</summary>
+    /// <summary>The path of a comparison chain, or null for other forms.</summary>
     public IReadOnlyList<string>? BoundPath => Classify(out _) == Form.Comparison ? Path : null;
 
-    /// <summary>The spans of <see cref="BoundPath"/>, matching <see cref="VerifyPatternItem.BoundPathSpans"/>.</summary>
+    /// <summary>The spans of <see cref="BoundPath"/>.</summary>
     public IReadOnlyList<NameSpan>? BoundPathSpans => Classify(out _) == Form.Comparison ? QualifiedNames.PartSpans(PathTokens) : null;
 
     private enum Form
@@ -258,8 +249,7 @@ public sealed class FieldExpectationSyntax : SyntaxView
     }
 }
 
-/// <summary><c>&gt; 0</c> after a field in an <c>is { … }</c> expectation. The Ast record is a made-up
-/// <see cref="BinaryExpr"/> whose left operand is a made-up read of the field.</summary>
+/// <summary><c>&gt; 0</c> after a field in an <c>is { … }</c> expectation.</summary>
 public sealed class FieldComparisonExpectationSyntax : SyntaxView
 {
     internal FieldComparisonExpectationSyntax(SyntaxNode node) : base(node) { }
@@ -271,8 +261,7 @@ public sealed class FieldComparisonExpectationSyntax : SyntaxView
     public SyntaxView? Right => ValueAt(0);
 }
 
-/// <summary><c>{ G: v, H: &gt; 0 }</c> after a field in an <c>is { … }</c> expectation. The Ast lowers it
-/// to a made-up conjunction of comparisons.</summary>
+/// <summary><c>{ G: v, H: &gt; 0 }</c> after a field in an <c>is { … }</c> expectation.</summary>
 public sealed class NestedFieldExpectationSyntax : SyntaxView
 {
     private IReadOnlyList<FieldExpectationSyntax>? _items;

@@ -1,9 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -14,21 +15,21 @@ public static class ScalarLiteralConstructors
             HostTypeMapping.StringLiteralScalarNames,
             System.StringComparer.Ordinal);
 
-    internal static (string TypeName, LiteralExpr Literal)? Classify(
-        CallExpr call, ModuleAnalysis analysis)
+    internal static (string TypeName, LiteralExpressionSyntax Literal)? Classify(
+        CallExpressionSyntax call, ModuleAnalysis analysis)
     {
         if (call is null) return null;
         if (analysis is null) return null;
-        if (call.Target is not IdentifierExpr head) return null;
-        if (!Names.Contains(head.Name)) return null;
+        if (call.Target is not NameExpressionSyntax { Name: { } headName }) return null;
+        if (!Names.Contains(headName)) return null;
         if (call.Arguments.Count != 1) return null;
-        if (analysis.DeclarationClaimsBuiltInName(head.Name)) return null;
-        return call.Arguments[0] is LiteralExpr { Kind: LiteralKind.String } literal
-            ? (head.Name, literal)
+        if (analysis.DeclarationClaimsBuiltInName(headName)) return null;
+        return call.Arguments[0] is LiteralExpressionSyntax { LiteralKind: LiteralKind.String } literal
+            ? (headName, literal)
             : null;
     }
 
-    public readonly record struct Spelling(string TypeName, LiteralExpr Literal, CallExpr Call);
+    public readonly record struct Spelling(string TypeName, LiteralExpressionSyntax Literal, CallExpressionSyntax Call);
 
     internal static IReadOnlyList<Spelling> Collect(ModuleDecl module, ModuleAnalysis analysis)
     {
@@ -41,7 +42,7 @@ public static class ScalarLiteralConstructors
         {
             foreach (var node in Descendants(root.Node))
             {
-                if (node is not CallExpr call) continue;
+                if (node is not CallExpressionSyntax call) continue;
                 if (Classify(call, analysis) is not { } hit) continue;
                 if (seen.Add(call.Location))
                     found.Add(new Spelling(hit.TypeName, hit.Literal, call));
@@ -50,10 +51,10 @@ public static class ScalarLiteralConstructors
         return found;
     }
 
-    private static IEnumerable<AstNode> Descendants(AstNode root)
+    private static IEnumerable<SyntaxView> Descendants(SyntaxView root)
     {
         yield return root;
-        foreach (var child in AstWalk.Children(root))
+        foreach (var child in SyntaxWalk.Children(root))
             foreach (var descendant in Descendants(child))
                 yield return descendant;
     }

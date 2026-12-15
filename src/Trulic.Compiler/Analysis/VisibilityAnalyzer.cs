@@ -1,8 +1,9 @@
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -57,11 +58,11 @@ internal static class VisibilityAnalyzer
         {
             switch (symbol)
             {
-                case Symbol.Declaration declaration when node is CallExpr call:
-                    if (analysis.AliasCall(call.Target) is { } alias)
-                        RefuseType(call.Target.Location, alias.AliasType);
+                case Symbol.Declaration declaration when SyntaxView.Of(node) is CallExpressionSyntax { Target: { } target }:
+                    if (analysis.AliasCall(target) is { } alias)
+                        RefuseType(target.Location, alias.AliasType);
                     else
-                        Refuse(call.Target.Location, declaration.Module, declaration.Name, ReferenceKind.Function);
+                        Refuse(target.Location, declaration.Module, declaration.Name, ReferenceKind.Function);
                     break;
                 case Symbol.Declaration declaration:
                     Refuse(node.Location, declaration.Module, declaration.Name, ReferenceKind.Declaration);
@@ -246,18 +247,26 @@ internal static class VisibilityAnalyzer
     /// <paramref name="hidden"/> holds, and for a value reference no namesake reaches past it.</summary>
     private static bool IsHidden(ModuleDecl? module, string name, ReferenceKind kind, Func<Visibility, bool> hidden)
     {
-        if (module is null) return false;
+        if (module is null || VariantDomains.TryModuleSyntax(module) is not { } syntax) return false;
 
-        var declarations = module.Declarations.Where(declaration => string.Equals(
+        var declarations = syntax.Declarations.Where(declaration => string.Equals(
             (kind, declaration) switch
             {
-                (ReferenceKind.Type, FunctionDecl) => null,
-                (_, FunctionDecl function) => function.Name,
+                (ReferenceKind.Type, FunctionDeclarationSyntax) => null,
+                (_, FunctionDeclarationSyntax function) => function.Name,
                 (ReferenceKind.Function, _) => null,
                 _ => VariantDomains.DeclaredTypeName(declaration),
             }, name, StringComparison.Ordinal)).ToList();
-        return declarations.Any(declaration => VisibilityRules.Of(declaration) is { } v && hidden(v))
+        return declarations.Any(declaration => VisibilityOf(declaration) is { } v && hidden(v))
             && (kind != ReferenceKind.Declaration
-                || !declarations.Any(declaration => VisibilityRules.Of(declaration) is not { } v || !hidden(v)));
+                || !declarations.Any(declaration => VisibilityOf(declaration) is not { } v || !hidden(v)));
     }
+
+    private static Visibility? VisibilityOf(DeclarationSyntax declaration) => declaration switch
+    {
+        FunctionDeclarationSyntax or TypeAliasDeclarationSyntax or ShapeDeclarationSyntax or EntityDeclarationSyntax
+            or UnionDeclarationSyntax or EnumDeclarationSyntax or ErrorDeclarationSyntax or TraitDeclarationSyntax
+            => declaration.Visibility,
+        _ => null,
+    };
 }

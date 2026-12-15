@@ -1,3 +1,4 @@
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 
@@ -38,6 +39,8 @@ internal sealed partial class TreeDocBuilder
 
     private Doc BuildPatternItem(SyntaxNode item)
     {
+        if (IsRedacted(item))
+            return T(DocRedaction.Placeholder);
         var expectation = item.ChildNodes().Last();
         if (item.ChildNode(SyntaxKind.FieldPath) is not { } written)
             return Expr(expectation);
@@ -45,6 +48,8 @@ internal sealed partial class TreeDocBuilder
         var path = PathParts(written);
         if (IsComparisonChain(expectation))
         {
+            if (IsRedacted(expectation) || IsRedacted(Unwrap(expectation)))
+                return T(DocRedaction.Placeholder);
             return FieldExpectationEntries(ChainPredicate(expectation, path), path) is { } entries
                 ? Doc.Concat(T(string.Join(".", path) + ": "), FieldRelative(entries))
                 : Expr(expectation);
@@ -52,6 +57,8 @@ internal sealed partial class TreeDocBuilder
 
         if (expectation.Kind == SyntaxKind.NestedFieldExpectation)
         {
+            if (IsRedacted(expectation) || IsRedacted(Unwrap(expectation)))
+                return T(DocRedaction.Placeholder);
             return AsNestedExpectation(NestedPredicate(expectation, path)) is { } nested
                 ? Doc.Concat(T(string.Join(".", nested.Path) + ": "),
                     BraceFields(nested.Entries.Select(BuildNestedEntry).ToList(), forceBreak: false))

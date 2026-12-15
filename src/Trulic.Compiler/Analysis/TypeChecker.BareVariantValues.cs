@@ -1,9 +1,11 @@
 using System.Collections.Immutable;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -25,7 +27,7 @@ public sealed partial class TypeChecker
     private ValueRules _rules;
 
     private List<VariantDomain>? _visibleDomains;
-    private Dictionary<string, FunctionDecl>? _bareModuleFunctions;
+    private Dictionary<string, FunctionDeclarationSyntax>? _bareModuleFunctions;
 
     private static List<ModuleDecl> ImportClosure(
         ModuleDecl module, IReadOnlyList<ModuleDecl> scope, IReadOnlyDictionary<string, ModuleDecl>? lookup)
@@ -38,10 +40,12 @@ public sealed partial class TypeChecker
         {
             var next = queue.Dequeue();
             closure.Add(next);
-            foreach (var import in next.Imports)
-                if (seen.Add(import.ModulePath)
-                    && (lookup is not null && lookup.TryGetValue(import.ModulePath, out var found)
-                        || (found = scope.FirstOrDefault(m => string.Equals(m.Name, import.ModulePath, StringComparison.Ordinal))) is not null))
+            if (VariantDomains.TryModuleSyntax(next) is not { } syntax)
+                continue;
+            foreach (var import in syntax.Imports)
+                if (import.ModulePath is { } path && seen.Add(path)
+                    && (lookup is not null && lookup.TryGetValue(path, out var found)
+                        || (found = scope.FirstOrDefault(m => string.Equals(m.Name, path, StringComparison.Ordinal))) is not null))
                     queue.Enqueue(found!);
         }
         return closure;
@@ -51,15 +55,19 @@ public sealed partial class TypeChecker
         ExpressionRootEnumerator.EmittedRoots(module)
             .Concat(ExpressionRootEnumerator.ClaimRoots(module));
 
-    internal static string? BareVariantSpelling(AstNode value) => value switch
+    internal static string? BareVariantSpelling(SyntaxView? value) => value switch
     {
-        IdentifierExpr { Name: not "_" } id => id.Name,
-        CallExpr { Target: IdentifierExpr id } => id.Name,
-        ConstructExpr { Type: { TypeArgs.Count: 0 } type } construct
-            when type.Name.IndexOf('.') < 0
-                && (construct.Assignments.Count == 0 || !construct.Assignments[0].IsMapEntry) => type.Name,
+        ParenthesizedExpressionSyntax paren => BareVariantSpelling(paren.Expression),
+        NameExpressionSyntax { Name: { } name } when name != "_" => name,
+        CallExpressionSyntax { Target: NameExpressionSyntax { Name: { } name } } => name,
+        ConstructExpressionSyntax { Bare: false, Type: { TypeArgs.Count: 0, Name: { } name } } construct
+            when name.IndexOf('.') < 0
+                && (construct.Assignments.Count == 0 || !construct.Assignments[0].IsMapEntry) => name,
         _ => null,
     };
+
+    internal static string? BareVariantSpelling(SyntaxNode? value) =>
+        BareVariantSpelling(SyntaxView.Of(value));
 
     internal static string? BareVariantSpelling(BoundExpr value) => HirBinder.Unwrap(value) switch
     {
@@ -71,8 +79,15 @@ public sealed partial class TypeChecker
         _ => null,
     };
 
-    internal static SourceLocation BareVariantNameLocation(AstNode value) =>
-        value is CallExpr call ? call.Target.Location : value.Location;
+    internal static SourceLocation BareVariantNameLocation(SyntaxView value) => value switch
+    {
+        ParenthesizedExpressionSyntax { Expression: { } inner } => BareVariantNameLocation(inner),
+        CallExpressionSyntax { Target: { } target } => target.Location,
+        _ => value.Location,
+    };
+
+    internal static SourceLocation BareVariantNameLocation(SyntaxNode value) =>
+        SyntaxView.Of(value) is { } view ? BareVariantNameLocation(view) : value.Location;
 
     internal static SourceLocation BareVariantNameLocation(BoundExpr value) =>
         HirBinder.Unwrap(value) is BoundCall call ? call.Callee.Location : value.Location;
@@ -80,7 +95,9 @@ public sealed partial class TypeChecker
     internal static HashSet<SourceLocation> SlottedBareRejections(ModuleDecl module)
     {
         var locations = new HashSet<SourceLocation>();
-        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+        if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
+            return locations;
+        foreach (var function in syntax.Declarations.OfType<FunctionDeclarationSyntax>())
         {
             foreach (var check in function.Checks)
                 Add(check.RejectsExpr);
@@ -93,9 +110,9 @@ public sealed partial class TypeChecker
 
         return locations;
 
-        void Add(AstNode head)
+        void Add(SyntaxView? head)
         {
-            if (BareVariantSpelling(head) is not null)
+            if (head is not null && BareVariantSpelling(head) is not null)
                 locations.Add(head.Location);
         }
     }
@@ -103,7 +120,7 @@ public sealed partial class TypeChecker
     internal static HashSet<SourceLocation> HeadLocations(ModuleDecl module)
     {
         var heads = new HashSet<SourceLocation>();
-        void AddHead(AstNode? head)
+        void AddHead(SyntaxView? head)
         {
             if (head is not null)
                 heads.Add(head.Location);
@@ -120,28 +137,30 @@ public sealed partial class TypeChecker
                 AddHead(reject.Error);
 
         // A transition row's head names its entry, which the row calls.
-        foreach (var declaration in module.Declarations)
+        if (VariantDomains.TryModuleSyntax(module) is { } syntax)
         {
-            var transitions = declaration switch
+            foreach (var declaration in syntax.Declarations)
             {
-                ShapeDecl shape => shape.Transitions,
-                EntityDecl entity => entity.Transitions,
-                UnionDecl union => union.Transitions,
-                _ => null,
-            };
-            if (transitions is null)
-                continue;
-            foreach (var block in transitions.VerifyBlocks)
-                foreach (var assertion in block.Assertions)
-                    AddHead(assertion.TransitionHead());
-        }
+                var transitions = declaration switch
+                {
+                    RecordDeclarationSyntax record => record.Transitions,
+                    UnionDeclarationSyntax union => union.Transitions,
+                    _ => null,
+                };
+                if (transitions is null)
+                    continue;
+                foreach (var block in transitions.VerifyBlocks)
+                    foreach (var assertion in block.Assertions)
+                        AddHead(assertion.TransitionHead());
+            }
 
-        foreach (var assertion in AllAssertions(module))
-        {
-            AddHead(assertion.Expected.RejectsValue);
-            if (assertion.Expected.EmitsValues is { } emitted)
-                foreach (var value in emitted)
-                    AddHead(value);
+            foreach (var assertion in AllAssertions(syntax))
+            {
+                AddHead(assertion.Expected?.RejectsValue);
+                if (assertion.Expected?.EmitsValues is { } emitted)
+                    foreach (var value in emitted)
+                        AddHead(value);
+            }
         }
         return heads;
     }
@@ -282,17 +301,16 @@ public sealed partial class TypeChecker
         return _rejectionHeadLocations = heads;
     }
 
-    private static IEnumerable<VerifyAssertion> AllAssertions(ModuleDecl module)
+    private static IEnumerable<VerifyRowSyntax> AllAssertions(ModuleSyntax module)
     {
         foreach (var declaration in module.Declarations)
         {
-            IEnumerable<VerifyBlock> blocks = declaration switch
+            IEnumerable<VerifyBlockSyntax> blocks = declaration switch
             {
-                FunctionDecl fn => fn.VerifyBlocks,
-                TypeAliasDecl alias => alias.VerifyBlocks,
-                ShapeDecl { Transitions: { } transitions } => transitions.VerifyBlocks,
-                EntityDecl { Transitions: { } transitions } => transitions.VerifyBlocks,
-                UnionDecl { Transitions: { } transitions } => transitions.VerifyBlocks,
+                FunctionDeclarationSyntax fn => fn.VerifyBlocks,
+                TypeAliasDeclarationSyntax alias => alias.VerifyBlocks,
+                RecordDeclarationSyntax { Transitions: { } transitions } => transitions.VerifyBlocks,
+                UnionDeclarationSyntax { Transitions: { } transitions } => transitions.VerifyBlocks,
                 _ => [],
             };
             foreach (var block in blocks)
@@ -359,7 +377,7 @@ public sealed partial class TypeChecker
         BoundExpr value,
         string name,
         List<VariantDomain> owners,
-        TypeRef requiredType,
+        WrittenType requiredType,
         string position,
         Dictionary<string, string> scope,
         HashSet<string>? boundNames,
@@ -368,7 +386,7 @@ public sealed partial class TypeChecker
         var key = BareVariantNameLocation(value);
         if (_judgedBareVariants.Contains(key))
             return;
-        var required = ResolveUnionEntry(requiredType.Name, origin);
+        var required = ResolveUnionEntry(requiredType.Head, origin);
         if (required is null)
             return;
         _judgedBareVariants.Add(key);
@@ -383,7 +401,7 @@ public sealed partial class TypeChecker
 
     private void CheckBarePayload(
         BoundExpr value,
-        UnionVariant variant,
+        VariantCase variant,
         VariantDomain union,
         Dictionary<string, string> scope,
         HashSet<string>? boundNames)
@@ -484,15 +502,19 @@ public sealed partial class TypeChecker
     }
 
     private void ReportBareVariantWithoutUnion(
-        AstNode value, string name, List<VariantDomain> owners, string? help = null)
+        SyntaxNode value, string name, List<VariantDomain> owners, string? help = null)
     {
-        var length = (value switch
+        var view = SyntaxView.Of(value);
+        var written = view switch
         {
-            CallExpr call => call.Target,
-            ConstructExpr construct => construct.Type,
-            _ => value,
-        }) is { End: { } end } written && end.Line == written.Location.Line
-            ? end.Column - written.Location.Column
+            CallExpressionSyntax { Target: { } target } => target,
+            ConstructExpressionSyntax { Type: { } type } => type,
+            _ => view,
+        };
+        var location = written?.Location ?? value.Location;
+        var end = written?.End ?? value.EndLocation;
+        var length = end.Line == location.Line
+            ? end.Column - location.Column
             : name.Length;
         ReportBareVariantWithoutUnion(BareVariantNameLocation(value), length, name, owners, help);
     }
@@ -540,9 +562,8 @@ public sealed partial class TypeChecker
     {
         if (!MayHoldBareVariant(operand))
             return;
-        // Temporary (#1651): the value-flow checks read the slot's spelling only.
         var otherType = MemberCallAnalyzer.ReadType(other, scope, analysis) is { } read
-            ? read.Name.SpelledAt(read.Location)
+            ? WrittenType.Of(read.Name, read.Location)
             : null;
         if (otherType is null)
             return;
@@ -553,10 +574,10 @@ public sealed partial class TypeChecker
 
     private void CheckExpectationValues(
         BoundExpectation expected,
-        TypeRef? resultType,
+        WrittenType? resultType,
         string owner,
         BoundModule hir,
-        Dictionary<string, FunctionDecl> moduleFunctions,
+        Dictionary<string, FunctionDeclarationSyntax> moduleFunctions,
         bool equalityValueChecked,
         string? rejectsChannel = null,
         Dictionary<string, string>? rowScope = null,
@@ -601,7 +622,7 @@ public sealed partial class TypeChecker
                 if (item.Field is not { } field)
                     continue;
                 if (!patternItemsChecked && resultType is not null
-                    && ResolveAssignmentPathType(resultType.Name, field.Path, analysis, out var fieldOrigin) is { } fieldType)
+                    && ResolveAssignmentPathType(resultType.Head, field.Path, analysis, out var fieldOrigin) is { } fieldType)
                 {
                     CheckValueFlow(
                         field.Value, fieldType,
@@ -647,10 +668,11 @@ public sealed partial class TypeChecker
         {
             foreach (var assignment in named)
             {
-                if (assignment.Path.Count != 1 || FindField(member, assignment.Path[0]) is not { } field)
+                if (assignment.Path.Count != 1 || assignment.Value is not { } assignedValue
+                    || FindField(member, assignment.Path[0]) is not { } field)
                     continue;
                 CheckValueFlow(
-                    hir.Slotted(assignment.Value) ?? hir.Bind(assignment.Value),
+                    hir.Slotted(assignedValue) ?? hir.Bind(assignedValue),
                     field.Type, $"payload field '{field.Name}' of {where}",
                     scope, boundNames: null, origin, unionRule: false);
             }
@@ -678,7 +700,7 @@ public sealed partial class TypeChecker
 
     private void CheckTransitionTargetPayload(
         BoundTransitionArrow arrow,
-        TypeRef? stateType,
+        WrittenType? stateType,
         Dictionary<string, string> scope)
     {
         if (arrow.Inherited || arrow.Target is null)
@@ -690,7 +712,7 @@ public sealed partial class TypeChecker
             return;
         }
         if (stateType is null
-            || ResolveUnionEntry(stateType.Name, _currentModule) is not { } union
+            || ResolveUnionEntry(stateType.Head, _currentModule) is not { } union
             || union.Variant(name) is not { } variant)
         {
             return;
@@ -714,12 +736,14 @@ public sealed partial class TypeChecker
                         continue;
                     foreach (var item in items)
                     {
-                        if (item.Predicate is not { } predicate)
+                        if (item.Predicate is not { } predicate
+                            || HirBinder.Unwrap(predicate).View is not { } predicateView)
                             continue;
                         var bindings = SubjectMemberBindings.Collect(
-                            HirBinder.Unwrap(predicate).Syntax, members, analysis, analysis.Facts);
+                            predicateView, members, analysis, analysis.Facts);
                         foreach (var node in HirWalk.DescendantsAndSelf(predicate))
-                            if (node is BoundReference { WrittenName: not null } && bindings.Contains(node.Syntax))
+                            if (node is BoundReference { WrittenName: not null, View: { } nodeView }
+                                && bindings.Contains(nodeView))
                                 _subjectMembers.Add(node.Location);
                     }
                 }
@@ -733,7 +757,7 @@ public sealed partial class TypeChecker
                     Collect(fn.Verify, fn.SuccessType.PredicateFieldTypes(analysis));
                     break;
                 case BoundRecordDecl record when ActiveTransitionsOf(record, hir) is { } transitions:
-                    Collect(transitions.Verify, SubjectMemberBindings.FieldTypes(TypeRef.Simple(record.Name, record.Location), analysis));
+                    Collect(transitions.Verify, SubjectMemberBindings.FieldTypes(WrittenType.Simple(record.Name, record.Location), analysis));
                     break;
             }
         }
@@ -767,8 +791,7 @@ public sealed partial class TypeChecker
                 ? ModuleNamed(declared.ModuleName)
                 : null;
             WithBareOnly(() => CheckValueFlow(
-                // Temporary (#1651): the value-flow checks read the slot's spelling only.
-                argument, slot.Name.SpelledAt(slot.Location), $"the argument of '{memberName}'", scopeNames,
+                argument, WrittenType.Of(slot.Name, slot.Location), $"the argument of '{memberName}'", scopeNames,
                 boundNames: null, origin, unionRule: false));
         }
     }
@@ -803,8 +826,8 @@ public sealed partial class TypeChecker
             var prefixCount = parts.Count - 1;
             receiver = call.ReceiverType
                 ?? hir.PathPrefixTypeAt(callee, prefixCount)
-                ?? MemberCallAnalyzer.FallbackRead(
-                    MemberCallAnalyzer.PrefixSyntax(parts, callee.Location, prefixCount), scope, analysis);
+                ?? MemberCallAnalyzer.FallbackReadPath(
+                    parts.Take(prefixCount).ToArray(), callee.Location, scope, analysis);
         }
         else
         {
@@ -814,9 +837,10 @@ public sealed partial class TypeChecker
         if (receiver is null
             || analysis.ResolveBaseType(receiver)?.Base is not { Identity: BoundTypeIdentity.BuiltIn kind } baseType
             || IntrinsicCallSignatures.ArgumentsOf(kind.Name, memberName) is not { } expected
-            || (scope is null
-                ? IntrinsicReceivers.WouldRefuse(call.Syntax, scopeNames, MemberCallAnalyzer.EmptyTypes, null, analysis)
-                : IntrinsicReceivers.WouldRefuse(call.Syntax, scopeNames, scope.Types, scope.BoundTypes, analysis)))
+            || call.View is { } callView
+               && (scope is null
+                   ? IntrinsicReceivers.WouldRefuse(callView, scopeNames, MemberCallAnalyzer.EmptyTypes, null, analysis)
+                   : IntrinsicReceivers.WouldRefuse(callView, scopeNames, scope.Types, scope.BoundTypes, analysis)))
         {
             return null;
         }

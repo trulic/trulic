@@ -341,7 +341,7 @@ internal sealed class ManifestEmitSession
 
         foreach (var (slot, input) in WrittenSlots(row))
         {
-            var fallback = slot.Declared is { } declared ? TypeName.Of(declared) : null;
+            var fallback = slot.Declared?.Name;
             switch (slot.Kind)
             {
                 case Hir.BoundRowSlotKind.Capability:

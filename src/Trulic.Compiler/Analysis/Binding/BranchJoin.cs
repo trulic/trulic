@@ -1,10 +1,10 @@
 using System.Collections.Generic;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
 internal sealed record BranchJoin(
-    bool Agrees, BoundType? Type, bool Unknown, IReadOnlyList<(AstNode Leaf, BoundType Type)> Results)
+    bool Agrees, BoundType? Type, bool Unknown, IReadOnlyList<(SyntaxView Leaf, BoundType Type)> Results)
 {
     public bool RefusedSiblings { get; init; }
 
@@ -14,7 +14,7 @@ internal sealed record BranchJoin(
 }
 
 internal sealed record BranchDisagreement(
-    AstNode Branch, AstNode Result, BoundType Earlier, BoundType Other, ConversionLattice.Mismatch? Mismatch,
+    SyntaxView Branch, SyntaxView Result, BoundType Earlier, BoundType Other, ConversionLattice.Mismatch? Mismatch,
     string? BuiltInReason = null)
 {
     public IReadOnlyList<BoundType> Traits { get; init; } = [];

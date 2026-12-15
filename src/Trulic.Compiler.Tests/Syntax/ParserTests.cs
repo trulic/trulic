@@ -1,6 +1,7 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Syntax;
 
@@ -51,8 +52,8 @@ extern Sha256(data: Bytes): Bytes
 ");
         Assert.True(module.IsExtern);
         Assert.Single(module.Declarations);
-        var fn = Assert.IsType<FunctionDecl>(module.Declarations[0]);
-        Assert.Equal(FunctionKind.Extern, fn.Kind);
+        var fn = Assert.IsType<FunctionDeclarationSyntax>(module.Declarations[0]);
+        Assert.Equal(FunctionKind.Extern, fn.FunctionKind);
         Assert.Equal("Sha256", fn.Name);
     }
 
@@ -67,8 +68,8 @@ extern Sha256(data: Bytes): Bytes
 ");
         Assert.False(module.IsExtern);
         Assert.Single(module.Declarations);
-        var fn = Assert.IsType<FunctionDecl>(module.Declarations[0]);
-        Assert.Equal(FunctionKind.Extern, fn.Kind);
+        var fn = Assert.IsType<FunctionDeclarationSyntax>(module.Declarations[0]);
+        Assert.Equal(FunctionKind.Extern, fn.FunctionKind);
     }
 
     // -----------------------------------------------------------------------
@@ -107,7 +108,7 @@ extern Sha256(data: Bytes): Bytes
 ");
         Assert.Equal(new[] { "Test.impl.cs" }, module.ImplPaths);
         Assert.Single(module.Declarations);
-        var fn = Assert.IsType<FunctionDecl>(module.Declarations[0]);
+        var fn = Assert.IsType<FunctionDeclarationSyntax>(module.Declarations[0]);
         Assert.Equal("Sha256", fn.Name);
     }
 
@@ -348,7 +349,7 @@ extern module Test.Externs impl ""Test.impl.cs""
 
 extern Helper(x: Int): Int
 ");
-        var fn = Assert.IsType<FunctionDecl>(module.Declarations[0]);
+        var fn = Assert.IsType<FunctionDeclarationSyntax>(module.Declarations[0]);
         Assert.Equal(Visibility.Internal, fn.Visibility);
     }
 
@@ -360,9 +361,9 @@ extern module Test.Externs impl ""Test.impl.cs""
 
 public extern Sha256(data: Bytes): Bytes
 ");
-        var fn = Assert.IsType<FunctionDecl>(module.Declarations[0]);
+        var fn = Assert.IsType<FunctionDeclarationSyntax>(module.Declarations[0]);
         Assert.Equal(Visibility.Public, fn.Visibility);
-        Assert.Equal(FunctionKind.Extern, fn.Kind);
+        Assert.Equal(FunctionKind.Extern, fn.FunctionKind);
     }
 
     [Fact]
@@ -384,7 +385,7 @@ public extern Sha512(data: Bytes): Bytes
 
 extern Helper(x: Int): Int
 ");
-        var fns = module.Declarations.OfType<FunctionDecl>().ToList();
+        var fns = module.Declarations.OfType<FunctionDeclarationSyntax>().ToList();
         Assert.Equal(
             ["Sha256: the BCL digest is deterministic", "Sha512: returns 64 bytes", "Helper: "],
             fns.Select(f => f.Name + ": " + f.Because));
@@ -407,13 +408,13 @@ public extern Sha256(data: Bytes): Bytes
 
 public extern Sha512(data: Bytes): Bytes
 ");
-        var sha256 = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Sha256");
-        Assert.Equal(FunctionKind.Extern, sha256.Kind);
+        var sha256 = module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "Sha256");
+        Assert.Equal(FunctionKind.Extern, sha256.FunctionKind);
         Assert.Single(sha256.VerifyBlocks);
         Assert.Equal("empty", sha256.VerifyBlocks[0].Name);
         Assert.Single(sha256.ForallBlocks);
         // A following extern still parses as its own declaration.
-        Assert.Contains(module.Declarations.OfType<FunctionDecl>(), f => f.Name == "Sha512");
+        Assert.Contains(module.Declarations.OfType<FunctionDeclarationSyntax>(), f => f.Name == "Sha512");
     }
 
     [Fact]
@@ -432,8 +433,8 @@ public extern Derive(password: String, salt: Bytes): Result<String, HashError>
     (""pw"", Bytes.FromString(""saltsalt"")) == ""x""
   }
 ");
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Derive");
-        Assert.Equal(FunctionKind.Extern, fn.Kind);
+        var fn = module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "Derive");
+        Assert.Equal(FunctionKind.Extern, fn.FunctionKind);
         var check = Assert.Single(fn.Checks);
         Assert.NotNull(check.Condition);
         Assert.NotNull(check.RejectsExpr);
@@ -457,7 +458,7 @@ public extern Derive(password: String, salt: Bytes): Result<String, HashError>
   }
   check salt.Length >= 8 rejects HashError.WeakSalt(salt.Length, 8)
 ");
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Derive");
+        var fn = module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "Derive");
         Assert.Single(fn.Checks);
         Assert.Single(fn.VerifyBlocks);
     }
@@ -475,7 +476,7 @@ public extern Sha256(data: Bytes): Bytes
     (d) == d
   }
 ");
-        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var fn = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.Single(fn.ForallBlocks);
     }
 
@@ -488,8 +489,8 @@ extern module Test.Externs impl ""Test.impl.cs""
 public extern Sha256(data: Bytes): Bytes
 extern Helper(x: Int): Int
 ");
-        var pub = Assert.IsType<FunctionDecl>(module.Declarations[0]);
-        var intern = Assert.IsType<FunctionDecl>(module.Declarations[1]);
+        var pub = Assert.IsType<FunctionDeclarationSyntax>(module.Declarations[0]);
+        var intern = Assert.IsType<FunctionDeclarationSyntax>(module.Declarations[1]);
         Assert.Equal(Visibility.Public, pub.Visibility);
         Assert.Equal(Visibility.Internal, intern.Visibility);
     }
@@ -569,9 +570,9 @@ module Test.Types
 
 type Money: Decimal
 ");
-        var decl = module.Declarations.OfType<TypeAliasDecl>().Single();
+        var decl = module.Declarations.OfType<TypeAliasDeclarationSyntax>().Single();
         Assert.Equal("Money", decl.Name);
-        Assert.Equal("Decimal", decl.BaseType.Name);
+        Assert.Equal("Decimal", decl.BaseType!.Name);
     }
 
     [Fact]
@@ -583,7 +584,7 @@ module Test.Types
 type Quantity: Integer
   check value >= 0 rejects InvalidQuantity(""Negative"")
 ");
-        var decl = module.Declarations.OfType<TypeAliasDecl>().Single();
+        var decl = module.Declarations.OfType<TypeAliasDeclarationSyntax>().Single();
         Assert.Equal("Quantity", decl.Name);
         Assert.NotEmpty(decl.Checks);
     }
@@ -602,7 +603,7 @@ type Quantity: Integer
               }
             """);
 
-        var decl = module.Declarations.OfType<TypeAliasDecl>().Single();
+        var decl = module.Declarations.OfType<TypeAliasDeclarationSyntax>().Single();
         var verify = Assert.Single(decl.VerifyBlocks);
         Assert.Equal("boundary", verify.Name);
         Assert.Equal(2, verify.Assertions.Count);
@@ -623,7 +624,7 @@ union Status {
   Inactive
 }
 ");
-        var decl = module.Declarations.OfType<UnionDecl>().Single();
+        var decl = module.Declarations.OfType<UnionDeclarationSyntax>().Single();
         Assert.Equal("Status", decl.Name);
         Assert.Equal(2, decl.Variants.Count);
         Assert.Equal("Active", decl.Variants[0].Name);
@@ -641,7 +642,7 @@ union OrderStatus {
   Cancelled(Reason: String)
 }
 ");
-        var decl = module.Declarations.OfType<UnionDecl>().Single();
+        var decl = module.Declarations.OfType<UnionDeclarationSyntax>().Single();
         Assert.Equal(2, decl.Variants.Count);
         Assert.Empty(decl.Variants[0].Fields);
         Assert.Single(decl.Variants[1].Fields);
@@ -662,7 +663,7 @@ trait Billable {
   Total: Money
 }
 ");
-        var decl = module.Declarations.OfType<TraitDecl>().Single();
+        var decl = module.Declarations.OfType<TraitDeclarationSyntax>().Single();
         Assert.Equal("Billable", decl.Name);
         Assert.Single(decl.Fields);
         Assert.Equal("Total", decl.Fields[0].Name);
@@ -683,7 +684,7 @@ error OrderError {
   TooManyItems(Current: Integer, Max: Integer)
 }
 ");
-        var decl = module.Declarations.OfType<ErrorDecl>().Single();
+        var decl = module.Declarations.OfType<ErrorDeclarationSyntax>().Single();
         Assert.Equal("OrderError", decl.Name);
         Assert.Equal(2, decl.Variants.Count);
         Assert.Equal("InvalidPayment", decl.Variants[0].Name);
@@ -705,7 +706,7 @@ shape Order {
   Total: Money
 }
 ");
-        var decl = module.Declarations.OfType<ShapeDecl>().Single();
+        var decl = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         Assert.Equal("Order", decl.Name);
         Assert.Equal(2, decl.Fields.Count);
     }
@@ -721,7 +722,7 @@ shape Order : Billable {
   Total: Money
 }
 ");
-        var decl = module.Declarations.OfType<ShapeDecl>().Single();
+        var decl = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         Assert.Single(decl.TraitImpls);
         Assert.Equal("Billable", decl.TraitImpls[0].Name);
     }
@@ -742,7 +743,7 @@ shape LineItem {
   }
 }
 ");
-        var decl = module.Declarations.OfType<ShapeDecl>().Single();
+        var decl = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         Assert.Single(decl.Examples);
         Assert.Equal("Standard", decl.Examples[0].Name);
         Assert.Null(decl.Examples[0].Type);
@@ -764,7 +765,7 @@ shape Box<T> {
   }
 }
 ");
-        var example = module.Declarations.OfType<ShapeDecl>().Single().Examples.Single();
+        var example = module.Declarations.OfType<ShapeDeclarationSyntax>().Single().Examples.Single();
         Assert.Equal("One", example.Name);
         Assert.Equal("Box<List<Integer>>", example.Type!.Format());
         Assert.Equal((7, 16), (example.Type.Location.Line, example.Type.Location.Column));
@@ -786,7 +787,7 @@ entity Order {
   Status: String
 }
 ");
-        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        var decl = module.Declarations.OfType<EntityDeclarationSyntax>().Single();
         Assert.Equal("Order", decl.Name);
         Assert.Equal(2, decl.Fields.Count);
         Assert.Null(decl.ExplicitIdentityFields);
@@ -803,7 +804,7 @@ entity Customer(Email) {
   Name: String
 }
 ");
-        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        var decl = module.Declarations.OfType<EntityDeclarationSyntax>().Single();
         Assert.Equal("Customer", decl.Name);
         Assert.NotNull(decl.ExplicitIdentityFields);
         Assert.Equal(["Email"], decl.ExplicitIdentityFields);
@@ -821,7 +822,7 @@ entity Enrollment(StudentId, CourseId) {
   Grade: Option<String>
 }
 ");
-        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        var decl = module.Declarations.OfType<EntityDeclarationSyntax>().Single();
         Assert.Equal(["StudentId", "CourseId"], decl.ExplicitIdentityFields);
         Assert.Equal(3, decl.Fields.Count);
     }
@@ -837,7 +838,7 @@ entity Order : Billable {
   Total: Money
 }
 ");
-        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        var decl = module.Declarations.OfType<EntityDeclarationSyntax>().Single();
         Assert.Single(decl.TraitImpls);
         Assert.Equal("Billable", decl.TraitImpls[0].Name);
         Assert.Null(decl.ExplicitIdentityFields);
@@ -859,7 +860,7 @@ entity Order {
   }
 }
 ");
-        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        var decl = module.Declarations.OfType<EntityDeclarationSyntax>().Single();
         Assert.Single(decl.Examples);
         Assert.Equal("Draft", decl.Examples[0].Name);
     }
@@ -875,7 +876,7 @@ entity Page<T> {
   Items: List<T>
 }
 ");
-        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        var decl = module.Declarations.OfType<EntityDeclarationSyntax>().Single();
         Assert.Equal("Page", decl.Name);
         Assert.Single(decl.TypeParams);
         Assert.Equal("T", decl.TypeParams[0]);
@@ -892,7 +893,7 @@ entity Customer(Email) : Auditable {
   Name: String
 }
 ");
-        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        var decl = module.Declarations.OfType<EntityDeclarationSyntax>().Single();
         Assert.Equal(["Email"], decl.ExplicitIdentityFields);
         Assert.Single(decl.TraitImpls);
         Assert.Equal("Auditable", decl.TraitImpls[0].Name);
@@ -913,11 +914,11 @@ pure Add(a: Integer, b: Integer): Integer
   return a + b;
 }
 ");
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
-        Assert.Equal(FunctionKind.Pure, decl.Kind);
+        var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        Assert.Equal(FunctionKind.Pure, decl.FunctionKind);
         Assert.Equal("Add", decl.Name);
         Assert.Equal(2, decl.Params.Count);
-        Assert.Equal("Integer", decl.ReturnType.Name);
+        Assert.Equal("Integer", decl.ReturnType!.Name);
     }
 
     [Fact]
@@ -932,7 +933,7 @@ pure CreateOrder(name: String): Order
   return Order { Name: name };
 }
 ");
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotNull(decl.Rejects);
         Assert.Equal("OrderError", decl.Rejects!.Name);
     }
@@ -953,8 +954,8 @@ contextual Submit(order: Order): Order
   return order;
 }
 ");
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
-        Assert.Equal(FunctionKind.Contextual, decl.Kind);
+        var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        Assert.Equal(FunctionKind.Contextual, decl.FunctionKind);
         Assert.Equal(2, decl.Capabilities.Count);
         Assert.Contains("Moment", decl.Capabilities);
         Assert.Contains("CauseId", decl.Capabilities);
@@ -975,8 +976,8 @@ pure Anonymize(input: @PII String): @Public String
   return ""REDACTED"";
 }
 ");
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
-        Assert.Equal("String", decl.ReturnType.Name);
+        var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        Assert.Equal("String", decl.ReturnType!.Name);
         var tag = Assert.Single(decl.ReturnTags);
         Assert.Equal("Public", tag.Name);
     }
@@ -992,8 +993,8 @@ pure Merge(a: @PII String, b: @Secret String): @PII @Secret String
   return a;
 }
 ");
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
-        Assert.Equal("String", decl.ReturnType.Name);
+        var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        Assert.Equal("String", decl.ReturnType!.Name);
         Assert.Equal(2, decl.ReturnTags.Count);
         Assert.Equal("PII", decl.ReturnTags[0].Name);
         Assert.Equal("Secret", decl.ReturnTags[1].Name);
@@ -1010,7 +1011,7 @@ pure Identity(a: Integer): Integer
   return a;
 }
 ");
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.Empty(decl.ReturnTags);
     }
 
@@ -1025,9 +1026,9 @@ pure Wrap(input: @PII String): @PII List<String>
   return [input];
 }
 ");
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
-        Assert.Equal("List", decl.ReturnType.Name);
-        Assert.Single(decl.ReturnType.TypeArgs);
+        var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        Assert.Equal("List", decl.ReturnType!.Name);
+        Assert.Single(decl.ReturnType!.TypeArgs);
         var tag = Assert.Single(decl.ReturnTags);
         Assert.Equal("PII", tag.Name);
     }
@@ -1044,7 +1045,7 @@ contextual Load(id: String): @PII String
   return id;
 }
 ");
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         var tag = Assert.Single(decl.ReturnTags);
         Assert.Equal("PII", tag.Name);
     }
@@ -1057,9 +1058,9 @@ extern module Test.Externs impl ""Test.impl.cs""
 
 public extern Redact(input: @PII String): @Public String
 ");
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
-        Assert.Equal(FunctionKind.Extern, decl.Kind);
-        Assert.Equal("String", decl.ReturnType.Name);
+        var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        Assert.Equal(FunctionKind.Extern, decl.FunctionKind);
+        Assert.Equal("String", decl.ReturnType!.Name);
         var tag = Assert.Single(decl.ReturnTags);
         Assert.Equal("Public", tag.Name);
     }
@@ -1076,7 +1077,7 @@ union AuditEvent {
   UserSeen(Id: String, @PII Email: String)
 }
 ");
-        var union = module.Declarations.OfType<UnionDecl>().Single();
+        var union = module.Declarations.OfType<UnionDeclarationSyntax>().Single();
         var variant = Assert.Single(union.Variants);
         Assert.Equal(2, variant.Fields.Count);
         Assert.Empty(variant.Fields[0].Tags);
@@ -1096,7 +1097,7 @@ error ValidationError {
   BadEmail(@PII Address: String)
 }
 ");
-        var error = module.Declarations.OfType<ErrorDecl>().Single();
+        var error = module.Declarations.OfType<ErrorDeclarationSyntax>().Single();
         var variant = Assert.Single(error.Variants);
         var field = Assert.Single(variant.Fields);
         Assert.Equal("PII", Assert.Single(field.Tags).Name);
@@ -1113,7 +1114,7 @@ pure Anonymize(input: @PII String): @Public String
   return ""REDACTED"";
 }
 ");
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         var tag = Assert.Single(decl.ReturnTags);
         Assert.Equal(4, tag.Location.Line);
         Assert.True(tag.Location.Column > 0);
@@ -1131,7 +1132,7 @@ module Test.Tags
 
 tag PII propagates
 ");
-        var decl = module.Declarations.OfType<TagDecl>().Single();
+        var decl = module.Declarations.OfType<TagDeclarationSyntax>().Single();
         Assert.Equal("PII", decl.Name);
         Assert.True(decl.Propagates);
     }
@@ -1144,7 +1145,7 @@ module Test.Tags
 
 tag Secret propagates blocks [Logging]
 ");
-        var decl = module.Declarations.OfType<TagDecl>().Single();
+        var decl = module.Declarations.OfType<TagDeclarationSyntax>().Single();
         Assert.Equal("Secret", decl.Name);
         Assert.True(decl.Propagates);
         Assert.Single(decl.Blocks);
@@ -1171,9 +1172,9 @@ projection Dashboard handles OrderEvent {
   }
 }
 ");
-        var decl = module.Declarations.OfType<ProjectionDecl>().Single();
+        var decl = module.Declarations.OfType<ProjectionDeclarationSyntax>().Single();
         Assert.Equal("Dashboard", decl.Name);
-        Assert.Equal("OrderEvent", decl.EventUnion.Name);
+        Assert.Equal("OrderEvent", decl.EventUnion!.Name);
         Assert.Single(decl.Handlers);
         Assert.Equal("OrderSubmitted", decl.Handlers[0].EventVariantName);
         Assert.Empty(decl.VerifyBlocks);
@@ -1201,14 +1202,14 @@ projection Dashboard handles OrderEvent {
               }
             }
             """);
-        var decl = module.Declarations.OfType<ProjectionDecl>().Single();
+        var decl = module.Declarations.OfType<ProjectionDeclarationSyntax>().Single();
         var verify = Assert.Single(decl.VerifyBlocks);
         Assert.Equal("counts submissions", verify.Name);
         Assert.Equal(2, verify.Assertions.Count);
 
-        var events = Assert.IsType<ListExpr>(verify.Assertions[0].Inputs[0]);
+        var events = Assert.IsType<VerifyFactSequenceSyntax>(verify.Assertions[0].Inputs[0]);
         Assert.Single(events.Elements);
-        Assert.NotNull(verify.Assertions[0].Expected.PatternItems);
+        Assert.NotNull(verify.Assertions[0].Expected!.PatternItems);
     }
 
     // #370: a projection may declare the error union its handlers produce.
@@ -1233,8 +1234,8 @@ projection Dashboard handles OrderEvent {
               }
             }
             """);
-        var decl = module.Declarations.OfType<ProjectionDecl>().Single();
-        Assert.Equal("OrderEvent", decl.EventUnion.Name);
+        var decl = module.Declarations.OfType<ProjectionDeclarationSyntax>().Single();
+        Assert.Equal("OrderEvent", decl.EventUnion!.Name);
         Assert.NotNull(decl.Rejects);
         Assert.Equal("DashboardError", decl.Rejects!.Name);
         // The clause's location points at the type, not the projection header,
@@ -1258,7 +1259,7 @@ projection Dashboard handles OrderEvent {
               }
             }
             """);
-        var decl = module.Declarations.OfType<ProjectionDecl>().Single();
+        var decl = module.Declarations.OfType<ProjectionDeclarationSyntax>().Single();
         Assert.Null(decl.Rejects);
     }
 
@@ -1284,10 +1285,10 @@ projection Dashboard handles OrderEvent {
               }
             }
             """);
-        var decl = module.Declarations.OfType<ProjectionDecl>().Single();
+        var decl = module.Declarations.OfType<ProjectionDeclarationSyntax>().Single();
         var verify = Assert.Single(decl.VerifyBlocks);
         var assertion = Assert.Single(verify.Assertions);
-        Assert.NotNull(assertion.Expected.RejectsValue);
+        Assert.NotNull(assertion.Expected!.RejectsValue);
         Assert.Null(assertion.Expected.PatternItems);
         Assert.Null(assertion.Expected.EqualityValue);
     }
@@ -1325,7 +1326,7 @@ pure Add(a: Integer, b: Integer): Integer
   return a + b;
 }
 ");
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotNull(decl.Doc);
     }
 
@@ -1342,7 +1343,7 @@ pure Add(a: Integer, b: Integer): Integer
   return a + b;
 }
 ");
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotNull(decl.Doc);
         Assert.Contains("First line", decl.Doc!.Text);
         Assert.Contains("Second line", decl.Doc.Text);
@@ -1365,8 +1366,8 @@ pure Second(n: Integer): Integer {
   return n;
 }
 ");
-        Assert.Equal(2, module.Declarations.OfType<FunctionDecl>().Count());
-        var second = module.Declarations.OfType<FunctionDecl>().Last();
+        Assert.Equal(2, module.Declarations.OfType<FunctionDeclarationSyntax>().Count());
+        var second = module.Declarations.OfType<FunctionDeclarationSyntax>().Last();
         Assert.NotNull(second.Doc);
     }
 
@@ -1402,12 +1403,12 @@ pure Second(n: Integer): Integer {
             { return n; }
             """);
 
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         Assert.Equal("A canonical fixture.", Assert.Single(shape.Examples).Doc!.Text);
         Assert.Equal("Moves the sample to B.", Assert.Single(shape.Transitions!.Entries).Doc!.Text);
         Assert.Equal("The transition examples.", Assert.Single(shape.Transitions.VerifyBlocks).Doc!.Text);
 
-        var function = module.Declarations.OfType<FunctionDecl>().Single();
+        var function = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.Equal("The function examples.", Assert.Single(function.VerifyBlocks).Doc!.Text);
     }
 
@@ -1445,10 +1446,10 @@ pure SafeDiv(a: Integer, b: Integer): Integer
   return a / b;
 }
 ");
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.Single(func.VerifyBlocks);
         var assertion = func.VerifyBlocks[0].Assertions[0];
-        Assert.NotNull(assertion.Expected.RejectsValue);
+        Assert.NotNull(assertion.Expected!.RejectsValue);
     }
 
     [Fact]
@@ -1467,8 +1468,8 @@ pure ExtractDomain(email: @PII String): String
   return email;
 }
 ");
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
-        var expected = func.VerifyBlocks[0].Assertions[0].Expected;
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        var expected = func.VerifyBlocks[0].Assertions[0].Expected!;
         Assert.NotNull(expected.TaggedWith);
         Assert.Equal("PII", Assert.Single(expected.TaggedWith!).Name);
         Assert.False(expected.NotTagged);
@@ -1491,8 +1492,8 @@ pure Anonymize(input: @PII String): @Public String
   return ""REDACTED"";
 }
 ");
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
-        var expected = func.VerifyBlocks[0].Assertions[0].Expected;
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        var expected = func.VerifyBlocks[0].Assertions[0].Expected!;
         Assert.NotNull(expected.EqualityValue);
         Assert.NotNull(expected.TaggedWith);
         Assert.Equal("PII", Assert.Single(expected.TaggedWith!).Name);
@@ -1516,8 +1517,8 @@ pure Scrub(input: @PII String): String
   return ""clean"";
 }
 ");
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
-        var expected = func.VerifyBlocks[0].Assertions[0].Expected;
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
+        var expected = func.VerifyBlocks[0].Assertions[0].Expected!;
         Assert.True(expected.NotTagged);
         Assert.Equal(2, expected.TaggedWith!.Count);
     }
@@ -1538,8 +1539,8 @@ pure Activate(s: Status): Status
   return Status.Active;
 }
 ");
-        var expected = module.Declarations.OfType<FunctionDecl>().Single()
-            .VerifyBlocks[0].Assertions[0].Expected;
+        var expected = module.Declarations.OfType<FunctionDeclarationSyntax>().Single()
+            .VerifyBlocks[0].Assertions[0].Expected!;
         Assert.NotNull(expected.EqualityValue);
         Assert.Equal("==", expected.ComparisonOp);
         Assert.Null(expected.TaggedWith);
@@ -1561,8 +1562,8 @@ pure Activate(s: Status): Status
   return Status.Active;
 }
 ");
-        var expected = module.Declarations.OfType<FunctionDecl>().Single()
-            .VerifyBlocks[0].Assertions[0].Expected;
+        var expected = module.Declarations.OfType<FunctionDeclarationSyntax>().Single()
+            .VerifyBlocks[0].Assertions[0].Expected!;
         Assert.NotNull(expected.EqualityValue);
         Assert.Equal("!=", expected.ComparisonOp);
     }
@@ -1581,8 +1582,8 @@ pure Age(years: Integer): Integer
   return years;
 }
 ");
-        var expected = module.Declarations.OfType<FunctionDecl>().Single()
-            .VerifyBlocks[0].Assertions[0].Expected;
+        var expected = module.Declarations.OfType<FunctionDeclarationSyntax>().Single()
+            .VerifyBlocks[0].Assertions[0].Expected!;
         Assert.NotNull(expected.EqualityValue);
         Assert.Equal(">", expected.ComparisonOp);
     }
@@ -1611,19 +1612,19 @@ pure Build(): Order
   return Order { Total: 60.00, Status: ""Submitted"", Items: [""widget""] };
 }
 ");
-        var expected = module.Declarations.OfType<FunctionDecl>().Single()
-            .VerifyBlocks[0].Assertions[0].Expected;
+        var expected = module.Declarations.OfType<FunctionDeclarationSyntax>().Single()
+            .VerifyBlocks[0].Assertions[0].Expected!;
         Assert.NotNull(expected.PatternItems);
         Assert.Equal(3, expected.PatternItems!.Count);
         // Item 0: predicate `Total > 50.00`
-        Assert.Null(expected.PatternItems[0].Field);
-        Assert.IsType<BinaryExpr>(expected.PatternItems[0].Predicate);
+        Assert.Null(expected.PatternItems[0].Value);
+        Assert.IsType<BinaryExpressionSyntax>(expected.PatternItems[0].Predicate);
         // Item 1: equality `Status: "Submitted"`
-        Assert.NotNull(expected.PatternItems[1].Field);
-        Assert.Equal("Status", string.Join(".", expected.PatternItems[1].Field!.Path));
+        Assert.NotNull(expected.PatternItems[1].Value);
+        Assert.Equal("Status", string.Join(".", expected.PatternItems[1].Path!));
         // Item 2: predicate `Items.contains("widget")`
-        Assert.Null(expected.PatternItems[2].Field);
-        Assert.IsType<CallExpr>(expected.PatternItems[2].Predicate);
+        Assert.Null(expected.PatternItems[2].Value);
+        Assert.IsType<CallExpressionSyntax>(expected.PatternItems[2].Predicate);
         Assert.True(expected.TrailingComma);
     }
 
@@ -1646,10 +1647,10 @@ pure Pay(amount: Decimal, total: Decimal): String
   return ""ok"";
 }
 ");
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         var assertion = func.VerifyBlocks[0].Assertions[0];
-        Assert.NotNull(assertion.Expected.RejectsValue);
-        Assert.IsType<CallExpr>(assertion.Expected.RejectsValue);
+        Assert.NotNull(assertion.Expected!.RejectsValue);
+        Assert.IsType<CallExpressionSyntax>(assertion.Expected.RejectsValue);
     }
 
     [Fact]
@@ -1674,10 +1675,10 @@ pure SafeDiv(a: Integer, b: Integer): Integer
   return a / b;
 }
 ");
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.Equal(2, func.VerifyBlocks.Count);
-        Assert.NotNull(func.VerifyBlocks[0].Assertions[0].Expected.EqualityValue);
-        Assert.NotNull(func.VerifyBlocks[1].Assertions[0].Expected.RejectsValue);
+        Assert.NotNull(func.VerifyBlocks[0].Assertions[0].Expected!.EqualityValue);
+        Assert.NotNull(func.VerifyBlocks[1].Assertions[0].Expected!.RejectsValue);
     }
 
 
@@ -1757,7 +1758,7 @@ pure Add(a: Integer, b: Integer): Integer
   return a + b;
 }
 ");
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotNull(func.Body);
     }
 
@@ -1773,7 +1774,7 @@ pure Compute(x: Integer): Integer
   return value;
 }
 ");
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.True(func.Body!.Statements.Count >= 1);
     }
 
@@ -1792,7 +1793,7 @@ pure Max(a: Integer, b: Integer): Integer
   }
 }
 ");
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotNull(func.Body);
     }
 
@@ -1828,11 +1829,11 @@ pure Greet(user: User): String
   return user.Name;
 }
 ");
-        Assert.Single(module.Declarations.OfType<TypeAliasDecl>());
-        Assert.Single(module.Declarations.OfType<UnionDecl>());
-        Assert.Single(module.Declarations.OfType<TraitDecl>());
-        Assert.Single(module.Declarations.OfType<ShapeDecl>());
-        Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        Assert.Single(module.Declarations.OfType<TypeAliasDeclarationSyntax>());
+        Assert.Single(module.Declarations.OfType<UnionDeclarationSyntax>());
+        Assert.Single(module.Declarations.OfType<TraitDeclarationSyntax>());
+        Assert.Single(module.Declarations.OfType<ShapeDeclarationSyntax>());
+        Assert.Single(module.Declarations.OfType<FunctionDeclarationSyntax>());
     }
 
     private static string FindRepoRoot()
@@ -1856,7 +1857,7 @@ pure Greet(user: User): String
               return 10.kg;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotNull(func.Body);
     }
 
@@ -1869,7 +1870,7 @@ pure Greet(user: User): String
               return 500.grams;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotNull(func.Body);
     }
 
@@ -1882,7 +1883,7 @@ pure Greet(user: User): String
               return 100.meters;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotNull(func.Body);
     }
 
@@ -1895,7 +1896,7 @@ pure Greet(user: User): String
               return 10.liters;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotNull(func.Body);
     }
 
@@ -1908,7 +1909,7 @@ pure Greet(user: User): String
               return 500.grams + 1.kg;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotNull(func.Body);
     }
 
@@ -1938,7 +1939,7 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         Assert.Equal("Order", shape.Name);
     }
 
@@ -1965,7 +1966,7 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single(s => s.Name == "Order");
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single(s => s.Name == "Order");
         Assert.Equal("Order", shape.Name);
     }
 
@@ -1990,7 +1991,7 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single(s => s.Name == "Invoice");
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single(s => s.Name == "Invoice");
         Assert.Equal("Invoice", shape.Name);
     }
 
@@ -2011,7 +2012,7 @@ pure Greet(user: User): String
               TotalCount: Integer
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         Assert.Equal("Page", shape.Name);
         Assert.Single(shape.TypeParams);
         Assert.Equal("T", shape.TypeParams[0]);
@@ -2030,7 +2031,7 @@ pure Greet(user: User): String
               Failed(Reason: String)
             }
             """);
-        var union = module.Declarations.OfType<UnionDecl>().Single();
+        var union = module.Declarations.OfType<UnionDeclarationSyntax>().Single();
         Assert.Equal("AsyncState", union.Name);
         Assert.Single(union.TypeParams);
         Assert.Equal("T", union.TypeParams[0]);
@@ -2047,7 +2048,7 @@ pure Greet(user: User): String
               Second: B
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         Assert.Equal(2, shape.TypeParams.Count);
     }
 
@@ -2067,7 +2068,7 @@ pure Greet(user: User): String
               };
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotNull(func.Body);
     }
 
@@ -2083,7 +2084,7 @@ pure Greet(user: User): String
               };
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotNull(func.Body);
     }
 
@@ -2100,7 +2101,7 @@ pure Greet(user: User): String
               };
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotNull(func.Body);
     }
 
@@ -2121,7 +2122,7 @@ pure Greet(user: User): String
               return order with { Items[0].Quantity: 5 };
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotNull(func.Body);
     }
 
@@ -2138,7 +2139,7 @@ pure Greet(user: User): String
               return order with { Items[idx].Quantity: qty };
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotNull(func.Body);
     }
 
@@ -2163,7 +2164,7 @@ pure Greet(user: User): String
               return sku;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotEmpty(func.VerifyBlocks);
     }
 
@@ -2184,7 +2185,7 @@ pure Greet(user: User): String
               return sku;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotEmpty(func.VerifyBlocks);
     }
 
@@ -2202,7 +2203,7 @@ pure Greet(user: User): String
               return x;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.NotEmpty(func.VerifyBlocks);
     }
 
@@ -2260,7 +2261,7 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         Assert.NotNull(shape.Transitions);
         Assert.Single(shape.Transitions.Never);
         var claim = shape.Transitions.Never[0];
@@ -2292,7 +2293,7 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         var claim = shape.Transitions!.Never[0];
         Assert.Equal(2, claim.SourceVariants.Count);
         Assert.Contains("Shipped", claim.SourceVariants);
@@ -2320,7 +2321,7 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         Assert.Single(shape.Transitions!.Never);
         Assert.Null(shape.Transitions.Never[0].Because);
     }
@@ -2350,15 +2351,15 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         var verify = Assert.Single(shape.Transitions!.VerifyBlocks);
         Assert.Equal("activation rules", verify.Name);
         Assert.Equal(2, verify.Assertions.Count);
 
-        var firstCall = Assert.IsType<CallExpr>(verify.Assertions[0].Inputs[0]);
-        Assert.Equal("Activate", Assert.IsType<IdentifierExpr>(firstCall.Target).Name);
-        Assert.NotNull(verify.Assertions[0].Expected.EqualityValue);
-        Assert.NotNull(verify.Assertions[1].Expected.RejectsValue);
+        var firstCall = Assert.IsType<CallExpressionSyntax>(verify.Assertions[0].Inputs[0]);
+        Assert.Equal("Activate", Assert.IsType<NameExpressionSyntax>(firstCall.Target).Name);
+        Assert.NotNull(verify.Assertions[0].Expected!.EqualityValue);
+        Assert.NotNull(verify.Assertions[1].Expected!.RejectsValue);
     }
 
     [Fact]
@@ -2388,10 +2389,10 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         Assert.Equal(2, shape.Transitions!.VerifyBlocks.Count);
         Assert.Single(shape.Transitions.Entries);
-        Assert.NotNull(shape.Transitions.VerifyBlocks[0].Assertions[0].Expected.PatternItems);
+        Assert.NotNull(shape.Transitions.VerifyBlocks[0].Assertions[0].Expected!.PatternItems);
     }
 
     [Fact]
@@ -2412,7 +2413,7 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         var claim = shape.Transitions!.Never[0];
         Assert.Equal(11, claim.Location.Line);
         Assert.Equal(5, claim.Location.Column);
@@ -2442,7 +2443,7 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         Assert.NotNull(shape.Transitions);
         Assert.Equal(2, shape.Transitions.Never.Count);
         Assert.Equal("Shipped", shape.Transitions.Never[0].SourceVariants[0]);
@@ -2476,7 +2477,7 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         Assert.Single(shape.Transitions!.Never);
         var claim = shape.Transitions.Never[0];
         Assert.Equal(2, claim.SourceVariants.Count);
@@ -2509,7 +2510,7 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         Assert.Equal(2, shape.Transitions!.Never.Count);
         Assert.Equal("Shipped", shape.Transitions.Never[0].SourceVariants[0]);
         Assert.Equal("Cancelled", shape.Transitions.Never[1].SourceVariants[0]);
@@ -2523,10 +2524,10 @@ pure Greet(user: User): String
     // into the target as an expression `with`-suffix WithExpr).
     // -----------------------------------------------------------------------
 
-    private static TransitionArrow SingleArrow(string source)
+    private static TransitionArrowSyntax SingleArrow(string source)
     {
         var module = Parse(source);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         var entry = Assert.Single(shape.Transitions!.Entries);
         return Assert.Single(entry.Arrows);
     }
@@ -2556,7 +2557,7 @@ pure Greet(user: User): String
         var arrow = SingleArrow(
             WithArrowShape.Replace("{ARROW}", """Draft => Submitted with { UpdatedAt: Some("x") }""", StringComparison.Ordinal));
 
-        var target = Assert.IsType<IdentifierExpr>(arrow.TargetVariant);
+        var target = Assert.IsType<NameExpressionSyntax>(arrow.TargetVariant);
         Assert.Equal("Submitted", target.Name);
         var update = Assert.Single(arrow.WithUpdates);
         Assert.Equal(["UpdatedAt"], update.Path);
@@ -2572,11 +2573,11 @@ pure Greet(user: User): String
 
         // The line break must not change the AST shape (#495): both are an
         // IdentifierExpr target with exactly one with-update, never a WithExpr.
-        Assert.IsType<IdentifierExpr>(sameLine.TargetVariant);
-        Assert.IsType<IdentifierExpr>(nextLine.TargetVariant);
+        Assert.IsType<NameExpressionSyntax>(sameLine.TargetVariant);
+        Assert.IsType<NameExpressionSyntax>(nextLine.TargetVariant);
         Assert.Equal(
-            ((IdentifierExpr)sameLine.TargetVariant).Name,
-            ((IdentifierExpr)nextLine.TargetVariant).Name);
+            ((NameExpressionSyntax)sameLine.TargetVariant!).Name,
+            ((NameExpressionSyntax)nextLine.TargetVariant!).Name);
         Assert.Single(sameLine.WithUpdates);
         Assert.Single(nextLine.WithUpdates);
         Assert.Equal(
@@ -2608,8 +2609,8 @@ pure Greet(user: User): String
 
         // A payload-carrying target parses as a CallExpr, and the with-update is
         // still the transition's clause — not swallowed into the target.
-        var call = Assert.IsType<CallExpr>(arrow.TargetVariant);
-        Assert.Equal("Cancelled", Assert.IsType<IdentifierExpr>(call.Target).Name);
+        var call = Assert.IsType<CallExpressionSyntax>(arrow.TargetVariant);
+        Assert.Equal("Cancelled", Assert.IsType<NameExpressionSyntax>(call.Target).Name);
         Assert.Single(arrow.WithUpdates);
     }
 
@@ -2632,7 +2633,7 @@ pure Greet(user: User): String
               return n + n;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.Single(func.Fulfills);
         Assert.Equal("SPEC-101", func.Fulfills[0]);
     }
@@ -2652,7 +2653,7 @@ pure Greet(user: User): String
               return n + n;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.Equal(2, func.Fulfills.Count);
         Assert.Equal("SPEC-101", func.Fulfills[0]);
         Assert.Equal("GH-42", func.Fulfills[1]);
@@ -2672,7 +2673,7 @@ pure Greet(user: User): String
               return n + n;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         var verify = Assert.Single(func.VerifyBlocks);
         Assert.Equal("Basic", verify.Name);
         Assert.Equal(["SPEC-104-B", "GH-123"], verify.Fulfills);
@@ -2703,7 +2704,7 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         var verify = Assert.Single(shape.Transitions!.VerifyBlocks);
         Assert.Equal("activation rules", verify.Name);
         Assert.Equal(["JIRA-42"], verify.Fulfills);
@@ -2730,7 +2731,7 @@ pure Greet(user: User): String
               }
             }
             """);
-        var decl = module.Declarations.OfType<ProjectionDecl>().Single();
+        var decl = module.Declarations.OfType<ProjectionDeclarationSyntax>().Single();
         var verify = Assert.Single(decl.VerifyBlocks);
         Assert.Equal("counts submissions", verify.Name);
         Assert.Equal(["REQ-9"], verify.Fulfills);
@@ -2751,7 +2752,7 @@ pure Greet(user: User): String
               return n + n;
             }
             """);
-        var verify = Assert.Single(module.Declarations.OfType<FunctionDecl>().Single().VerifyBlocks);
+        var verify = Assert.Single(module.Declarations.OfType<FunctionDeclarationSyntax>().Single().VerifyBlocks);
         Assert.Empty(verify.Fulfills);
     }
 
@@ -2775,7 +2776,7 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         var arrow = shape.Transitions!.Entries[0].Arrows[0];
         Assert.Single(arrow.Fulfills);
         Assert.Equal("JIRA-42", arrow.Fulfills[0]);
@@ -2801,7 +2802,7 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         var arrow = shape.Transitions!.Entries[0].Arrows[0];
         Assert.Equal(2, arrow.Fulfills.Count);
         Assert.Equal("JIRA-42", arrow.Fulfills[0]);
@@ -2830,10 +2831,10 @@ pure Greet(user: User): String
               return order;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.Single(func.Checks);
-        Assert.IsType<BinaryExpr>(func.Checks[0].Condition);
-        Assert.IsType<CallExpr>(func.Checks[0].RejectsExpr);
+        Assert.IsType<BinaryExpressionSyntax>(func.Checks[0].Condition);
+        Assert.IsType<CallExpressionSyntax>(func.Checks[0].RejectsExpr);
         Assert.Null(func.Checks[0].Because);
     }
 
@@ -2856,7 +2857,7 @@ pure Greet(user: User): String
               return order;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.Single(func.Checks);
         Assert.Equal("Orders are capped at 10 line items", func.Checks[0].Because);
     }
@@ -2882,7 +2883,7 @@ pure Greet(user: User): String
               return a + b;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.Equal(2, func.Checks.Count);
     }
 
@@ -2907,7 +2908,7 @@ pure Greet(user: User): String
               return order;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.Single(func.Checks);
         Assert.Single(func.VerifyBlocks);
     }
@@ -2922,7 +2923,7 @@ pure Greet(user: User): String
               return a + b;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         Assert.Empty(func.Checks);
     }
 
@@ -2940,11 +2941,11 @@ pure Greet(user: User): String
             type Age: Integer
               check "at-least-18" value >= 18 rejects InvalidAge
             """);
-        var alias = module.Declarations.OfType<TypeAliasDecl>().Single();
+        var alias = module.Declarations.OfType<TypeAliasDeclarationSyntax>().Single();
         var check = Assert.Single(alias.Checks);
         Assert.Equal("at-least-18", check.Label);
-        Assert.IsType<BinaryExpr>(check.Condition);
-        Assert.IsType<IdentifierExpr>(check.RejectsExpr);
+        Assert.IsType<BinaryExpressionSyntax>(check.Condition);
+        Assert.IsType<NameExpressionSyntax>(check.RejectsExpr);
         Assert.Null(check.Because);
     }
 
@@ -2959,7 +2960,7 @@ pure Greet(user: User): String
               check "non-empty" Items.Length > 0 rejects EmptyOrder
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         var check = Assert.Single(shape.Checks);
         Assert.Equal("non-empty", check.Label);
     }
@@ -2983,7 +2984,7 @@ pure Greet(user: User): String
               return order;
             }
             """);
-        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
         var check = Assert.Single(func.Checks);
         Assert.Equal("within-cap", check.Label);
         Assert.Equal("Orders are capped at 10 line items", check.Because);
@@ -3005,7 +3006,7 @@ pure Greet(user: User): String
               }
             }
             """);
-        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
         var arrow = shape.Transitions!.Entries.Single().Arrows.Single();
         var check = Assert.Single(arrow.Checks);
         Assert.Equal("active-user", check.Label);
@@ -3020,7 +3021,7 @@ pure Greet(user: User): String
             type Age: Integer
               check value >= 18 rejects InvalidAge
             """);
-        var alias = module.Declarations.OfType<TypeAliasDecl>().Single();
+        var alias = module.Declarations.OfType<TypeAliasDeclarationSyntax>().Single();
         Assert.Null(Assert.Single(alias.Checks).Label);
     }
 
@@ -3033,7 +3034,7 @@ pure Greet(user: User): String
             type Age: Integer
               check "at_least_18" value >= 18 rejects InvalidAge
             """);
-        var alias = module.Declarations.OfType<TypeAliasDecl>().Single();
+        var alias = module.Declarations.OfType<TypeAliasDeclarationSyntax>().Single();
         Assert.Equal("at_least_18", Assert.Single(alias.Checks).Label);
     }
 
@@ -3055,9 +3056,9 @@ pure Greet(user: User): String
               return Country;
             }
             """);
-        var check = Assert.Single(module.Declarations.OfType<FunctionDecl>().Single().Checks);
+        var check = Assert.Single(module.Declarations.OfType<FunctionDeclarationSyntax>().Single().Checks);
         Assert.Null(check.Label);
-        var cond = Assert.IsType<BinaryExpr>(check.Condition);
+        var cond = Assert.IsType<BinaryExpressionSyntax>(check.Condition);
         Assert.Equal("==", cond.Operator);
     }
 
@@ -3070,9 +3071,9 @@ pure Greet(user: User): String
             type Code: String
               check "x".Length > 0 rejects InvalidCode
             """);
-        var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
+        var check = Assert.Single(module.Declarations.OfType<TypeAliasDeclarationSyntax>().Single().Checks);
         Assert.Null(check.Label);
-        var cond = Assert.IsType<BinaryExpr>(check.Condition);
+        var cond = Assert.IsType<BinaryExpressionSyntax>(check.Condition);
         Assert.Equal(">", cond.Operator);
     }
 
@@ -3085,7 +3086,7 @@ pure Greet(user: User): String
             type Code: String
               check "x".contains(value) rejects InvalidCode
             """);
-        var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
+        var check = Assert.Single(module.Declarations.OfType<TypeAliasDeclarationSyntax>().Single().Checks);
         Assert.Null(check.Label);
     }
 
@@ -3098,11 +3099,11 @@ pure Greet(user: User): String
             type Age: Integer
               check "at-least-18" (value >= 18) rejects InvalidAge
             """);
-        var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
+        var check = Assert.Single(module.Declarations.OfType<TypeAliasDeclarationSyntax>().Single().Checks);
         Assert.Equal("at-least-18", check.Label);
-        var condition = Assert.IsType<BinaryExpr>(check.Condition);
+        var condition = Assert.IsType<BinaryExpressionSyntax>(check.Condition);
         Assert.Equal(">=", condition.Operator);
-        Assert.Equal("value", Assert.IsType<IdentifierExpr>(condition.Left).Name);
+        Assert.Equal("value", Assert.IsType<NameExpressionSyntax>(condition.Left).Name);
     }
 
     [Theory]
@@ -3118,9 +3119,9 @@ pure Greet(user: User): String
             type Age: Integer
               check "bounded" {condition} rejects InvalidAge
             """);
-        var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
+        var check = Assert.Single(module.Declarations.OfType<TypeAliasDeclarationSyntax>().Single().Checks);
         Assert.Equal("bounded", check.Label);
-        Assert.IsType<BinaryExpr>(check.Condition);
+        Assert.IsType<BinaryExpressionSyntax>(check.Condition);
     }
 
     [Fact]
@@ -3132,10 +3133,10 @@ pure Greet(user: User): String
             type Code: String
               check "ABC"[0] == value rejects InvalidCode
             """);
-        var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
+        var check = Assert.Single(module.Declarations.OfType<TypeAliasDeclarationSyntax>().Single().Checks);
         Assert.Null(check.Label);
-        var condition = Assert.IsType<BinaryExpr>(check.Condition);
-        Assert.IsType<IndexExpr>(condition.Left);
+        var condition = Assert.IsType<BinaryExpressionSyntax>(check.Condition);
+        Assert.IsType<IndexExpressionSyntax>(condition.Left);
     }
 
     [Fact]
@@ -3155,8 +3156,8 @@ pure Greet(user: User): String
               return order;
             }
             """);
-        var check = Assert.Single(module.Declarations.OfType<FunctionDecl>().Single().Checks);
+        var check = Assert.Single(module.Declarations.OfType<FunctionDeclarationSyntax>().Single().Checks);
         Assert.Equal("within-cap", check.Label);
-        Assert.IsType<BinaryExpr>(check.Condition);
+        Assert.IsType<BinaryExpressionSyntax>(check.Condition);
     }
 }

@@ -2,6 +2,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -35,15 +36,15 @@ public class ConstructFieldSlotTests
             """);
         var analysis = ModuleAnalysis.Build(app, [app, library]);
         var written = Written("Box<Local>", app);
-        var declared = ((ShapeDecl)library.Declarations.Single(d => d is ShapeDecl { Name: "Box" })).Fields.Single();
-        var declaredType = declared.Type;
+        var declared = ((ShapeDeclarationSyntax)library.Declarations.Single(d => d is ShapeDeclarationSyntax { Name: "Box" })).Fields.Single();
+        var declaredType = declared.Type!;
 
         // The declared field is handed out as written, never respelled.
         var field = Assert.Single(analysis.ConstructFields(written)!);
-        Assert.Same(declaredType, field.Type);
+        Assert.Equal(declaredType, field.Type.Syntax);
 
         var (slotField, slot) = Assert.Single(analysis.ConstructFieldSlots(written)!);
-        Assert.Same(declared, slotField);
+        Assert.Equal(declared, slotField.Syntax);
         var entries = Assert.IsType<ScopeType.Bound>(slot).Type;
         Assert.Equal(new BoundTypeIdentity.Declared("SlotLib", "Pair"), entries.Identity);
         Assert.Equal(declaredType.Location, entries.Location);
@@ -91,10 +92,10 @@ public class ConstructFieldSlotTests
 
     /// <summary>The type <paramref name="spelled"/> as the return type of <c>Make</c> in <paramref name="module"/>
     /// writes it.</summary>
-    private static TypeRef Written(string spelled, ModuleDecl module)
+    private static TypeReferenceSyntax Written(string spelled, ModuleDecl module)
     {
-        var make = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Make");
-        Assert.Equal(spelled, make.ReturnType.Format());
+        var make = module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == "Make");
+        Assert.Equal(spelled, make.ReturnType!.Format());
         return make.ReturnType;
     }
 }

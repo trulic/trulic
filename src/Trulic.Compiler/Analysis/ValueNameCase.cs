@@ -3,9 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
-using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -39,45 +40,44 @@ public static class ValueNameCase
     public static IReadOnlyList<ValueNameSite> Sites(ModuleDecl module)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
+        if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
+            return [];
         var sites = new List<ValueNameSite>();
         var seen = new HashSet<(string, int, int)>();
         // Where a parameter's or a binding's name ends as written, by place.
         var ends = new Dictionary<SourceLocation, SourceLocation>();
-        foreach (var (at, end) in NameEnds(module))
+        foreach (var (at, end) in NameEnds(syntax))
             if (!ends.ContainsKey(at))
                 ends[at] = end;
 
-        void Add(string kind, string name, SourceLocation location)
+        void Add(string kind, string? name, SourceLocation location)
         {
-            if (name.Length > 0 && name != "_" && seen.Add((name, location.Line, location.Column)))
+            if (name is { Length: > 0 } && name != "_" && seen.Add((name, location.Line, location.Column)))
                 sites.Add(new ValueNameSite(kind, name, location)
                 {
                     NameEnd = ends.TryGetValue(location, out var end) ? end : null,
                 });
         }
 
-        foreach (var declaration in module.Declarations)
+        foreach (var declaration in syntax.Declarations)
         {
             switch (declaration)
             {
-                case FunctionDecl function:
+                case FunctionDeclarationSyntax function:
                     foreach (var parameter in function.Params)
                         Add("parameter", parameter.Name, parameter.Location);
                     foreach (var block in function.ForallBlocks)
                         foreach (var binding in block.Bindings)
                             Add("forall binding", binding.Name, binding.Location);
                     break;
-                case ShapeDecl { Transitions: { } transitions }:
-                    AddTransitionParameters(transitions, Add);
-                    break;
-                case EntityDecl { Transitions: { } transitions }:
+                case RecordDeclarationSyntax { Transitions: { } transitions }:
                     AddTransitionParameters(transitions, Add);
                     break;
                 // A union's own block, where the union value is the state (#744).
-                case UnionDecl { Transitions: { } transitions }:
+                case UnionDeclarationSyntax { Transitions: { } transitions }:
                     AddTransitionParameters(transitions, Add);
                     break;
-                case ProjectionDecl projection:
+                case ProjectionDeclarationSyntax projection:
                     foreach (var handler in projection.Handlers)
                         Add("event binding", handler.BindingName, handler.Location);
                     break;
@@ -92,11 +92,11 @@ public static class ValueNameCase
             .ToList();
     }
 
-    private static IEnumerable<(SourceLocation At, SourceLocation End)> NameEnds(ModuleDecl module)
+    private static IEnumerable<(SourceLocation At, SourceLocation End)> NameEnds(ModuleSyntax module)
     {
         foreach (var declaration in module.Declarations)
         {
-            if (declaration is FunctionDecl function)
+            if (declaration is FunctionDeclarationSyntax function)
             {
                 foreach (var parameter in function.Params)
                     if (parameter.NameEnd is { } end)
@@ -107,9 +107,8 @@ public static class ValueNameCase
             }
             var transitions = declaration switch
             {
-                ShapeDecl shape => shape.Transitions,
-                EntityDecl entity => entity.Transitions,
-                UnionDecl union => union.Transitions,
+                RecordDeclarationSyntax record => record.Transitions,
+                UnionDeclarationSyntax union => union.Transitions,
                 _ => null,
             };
             foreach (var parameter in transitions?.Entries.SelectMany(entry => entry.Params) ?? [])
@@ -121,7 +120,7 @@ public static class ValueNameCase
         }
     }
 
-    private static void AddTransitionParameters(TransitionsBlock transitions, Action<string, string, SourceLocation> add)
+    private static void AddTransitionParameters(TransitionsBlockSyntax transitions, Action<string, string?, SourceLocation> add)
     {
         foreach (var entry in transitions.Entries)
             foreach (var parameter in entry.Params)
@@ -131,43 +130,43 @@ public static class ValueNameCase
             {
                 if (fact.HeadPattern is { } head)
                     foreach (var binder in TransitionPatterns.Binders(head))
-                        add("fact binding", binder.Name, binder.Location);
+                        add("fact binding", binder.Value, binder.Location);
                 else if (fact.Binding is { } binding)
                     add("fact binding", binding, fact.Location);
             }
-        foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
-            foreach (var arrow in entry.Arrows.Where(arrow => !arrow.Inherited))
-                foreach (var binder in TransitionPatterns.AllSourceBinders(arrow))
-                    add("source binding", binder.Name, binder.Location);
+        foreach (var arrow in transitions.Entries.SelectMany(e => e.Arrows)
+                     .Concat(transitions.Handles.SelectMany(group => group.Facts).SelectMany(f => f.Arrows)))
+            foreach (var binder in TransitionPatterns.AllSourceBinders(arrow))
+                add("source binding", binder.Value, binder.Location);
         foreach (var block in transitions.ForallBlocks)
             foreach (var binding in block.Bindings)
                 add("forall binding", binding.Name, binding.Location);
     }
 
-    private static void Walk(AstNode node, Action<string, string, SourceLocation> add)
+    private static void Walk(SyntaxView node, Action<string, string?, SourceLocation> add)
     {
         switch (node)
         {
-            case LetStatement let:
+            case LetStatementSyntax let:
                 add("let binding", let.Name, let.Location);
                 break;
-            case LambdaExpr lambda:
+            case LambdaExpressionSyntax lambda:
                 add("lambda parameter", lambda.Parameter, lambda.Location);
                 break;
-            case MatchExpr match:
-                foreach (var binder in match.Arms.SelectMany(arm => HirReader.ArmBindingIdentifiers(arm.Pattern)))
+            case MatchExpressionSyntax match:
+                foreach (var binder in match.Arms.SelectMany(arm => arm.Pattern is null ? [] : HirReader.ArmBindingIdentifiers(arm.Pattern)))
                     add("arm binding", binder.Name, binder.Location);
                 break;
-            case TableExpr table:
+            case TableExpressionSyntax table:
                 foreach (var binder in table.Rows.SelectMany(row => row.Patterns).SelectMany(HirReader.ArmBindingIdentifiers))
                     add("arm binding", binder.Name, binder.Location);
                 break;
             // A case followed by a name outside an arm.
-            case BindingPattern binding:
-                add("arm binding", binding.Name.Name, binding.Name.Location);
+            case BoundCasePatternSyntax { NameToken: { } token }:
+                add("arm binding", token.Value, token.Location);
                 break;
         }
-        foreach (var child in AstWalk.Children(node))
+        foreach (var child in SyntaxWalk.Children(node))
             Walk(child, add);
     }
 }

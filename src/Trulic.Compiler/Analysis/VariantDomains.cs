@@ -11,7 +11,7 @@ namespace Trulic.Compiler.Analysis;
 internal sealed record VariantDomain(
     string Name,
     bool IsError,
-    IReadOnlyList<UnionVariant> EffectiveVariants)
+    IReadOnlyList<VariantCase> EffectiveVariants)
 {
     public IReadOnlyList<string> TypeParameters { get; init; } = [];
 
@@ -32,14 +32,14 @@ internal sealed record VariantDomain(
         return string.Equals(DeclaringModule, other.DeclaringModule, StringComparison.Ordinal);
     }
 
-    public UnionVariant? Variant(string variantName)
+    public VariantCase? Variant(string variantName)
     {
         for (var i = 0; i < EffectiveVariants.Count; i++)
             if (string.Equals(EffectiveVariants[i].Name, variantName, StringComparison.Ordinal))
                 return EffectiveVariants[i];
         if (TypeParameters.Count > 0 && variantName.IndexOf('<') >= 0)
             for (var i = 0; i < EffectiveVariants.Count; i++)
-                if (UnionCases.TypeOf(EffectiveVariants[i]) is { } declared
+                if (EffectiveVariants[i].TypeCase is { } declared
                     && UnionCases.Spells(declared, variantName, TypeParameters))
                     return EffectiveVariants[i];
         return null;
@@ -49,11 +49,11 @@ internal sealed record VariantDomain(
 
     public bool Declares(string variantName) => Variant(variantName) is not null;
 
-    public TypeRef? TypeCaseOf(string caseName) => Variant(caseName) is { } variant ? UnionCases.TypeOf(variant) : null;
+    public WrittenType? TypeCaseOf(string caseName) => Variant(caseName)?.TypeCase;
 
-    public bool HasTypeCases => EffectiveVariants.Any(variant => UnionCases.TypeOf(variant) is not null);
+    public bool HasTypeCases => EffectiveVariants.Any(variant => variant.TypeCase is not null);
 
-    public IReadOnlyList<FieldDecl>? PayloadOf(string variantName) => Variant(variantName)?.Fields;
+    public IReadOnlyList<VariantField>? PayloadOf(string variantName) => Variant(variantName)?.Fields;
 
     /// <summary>The names of the fields of the kind <paramref name="variantName"/>, in order; null when it has no such kind.</summary>
     public IReadOnlyList<string>? PayloadFieldNames(string variantName) => PayloadOf(variantName)?.Select(field => field.Name).ToList();
@@ -137,10 +137,8 @@ internal sealed class VariantDomainIndex
                     && _moduleLookup.TryGetValue(path, out var imported)
                     && VariantDomains.DeclaresType(imported, name))
                     return true;
-            return false;
         }
-        return _module.Imports.Any(i => _moduleLookup.TryGetValue(i.ModulePath, out var imported)
-            && VariantDomains.DeclaresType(imported, name));
+        return false;
     }
 
     public VariantDomain? DomainOf(string ownerName) =>
@@ -189,17 +187,8 @@ internal sealed class ImportBindings
             var imports = syntax.Imports;
             for (var i = 0; i < imports.Count; i++)
                 qualifiers.UnionWith(QualifiersOf(imports[i]));
-            return qualifiers;
         }
-        foreach (var import in module.Imports)
-            qualifiers.UnionWith(QualifiersOf(import));
         return qualifiers;
-    }
-
-    internal static IReadOnlyList<string> QualifiersOf(ImportDecl import)
-    {
-        if (import is null) throw new ArgumentNullException(nameof(import));
-        return QualifiersOf(import.Alias, import.ModulePath);
     }
 
     internal static IReadOnlyList<string> QualifiersOf(ImportSyntax import)
@@ -229,14 +218,15 @@ internal sealed class ImportBindings
         return qualifiers;
     }
 
-    internal static bool Brings(ImportDecl import, FunctionDecl function) =>
+    internal static bool Brings(ImportSyntax import, FunctionDeclarationSyntax function) =>
         Admits(import, function) && function.Visibility.IsImportable();
 
-    internal static bool Hides(ImportDecl import, FunctionDecl function) =>
+    internal static bool Hides(ImportSyntax import, FunctionDeclarationSyntax function) =>
         Admits(import, function) && !function.Visibility.IsImportable();
 
-    private static bool Admits(ImportDecl import, FunctionDecl function) =>
-        import.TypeList.Count == 0 || import.TypeList.Contains(function.Name);
+    private static bool Admits(ImportSyntax import, FunctionDeclarationSyntax function) =>
+        import.TypeList.Count == 0
+        || (function.Name is { } name && import.TypeList.Contains(name, StringComparer.Ordinal));
 
     internal static ImportBindings Empty { get; } = new([]);
 
@@ -279,47 +269,25 @@ internal sealed class ImportBindings
 
         BindMembers(bound, module.Name, module, listed: null, listedOnly: true);
         Name(module.Name, module.Name);
-        if (moduleLookup is not null)
+        if (moduleLookup is not null && VariantDomains.TryModuleSyntax(module) is { } syntax)
         {
-            if (VariantDomains.TryModuleSyntax(module) is { } syntax)
+            var imports = syntax.Imports;
+            for (var i = 0; i < imports.Count; i++)
             {
-                var imports = syntax.Imports;
-                for (var i = 0; i < imports.Count; i++)
+                var import = imports[i];
+                if (import.ModulePath is not { } path
+                    || !moduleLookup.TryGetValue(path, out var imported)
+                    || ReferenceEquals(imported, module))
+                    continue;
+                var listed = import.TypeList.Count > 0
+                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                    : null;
+                foreach (var qualifier in QualifiersOf(import))
                 {
-                    var import = imports[i];
-                    if (import.ModulePath is not { } path
-                        || !moduleLookup.TryGetValue(path, out var imported)
-                        || ReferenceEquals(imported, module))
-                        continue;
-                    var listed = import.TypeList.Count > 0
-                        ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                        : null;
-                    foreach (var qualifier in QualifiersOf(import))
-                    {
-                        Name(qualifier, imported.Name);
-                        BindMembers(bound, qualifier, imported, listed, listedOnly: true);
-                        if (listed is not null)
-                            BindMembers(hidden, qualifier, imported, listed, listedOnly: false);
-                    }
-                }
-            }
-            else
-            {
-                foreach (var import in module.Imports)
-                {
-                    if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
-                        || ReferenceEquals(imported, module))
-                        continue;
-                    var listed = import.TypeList.Count > 0
-                        ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                        : null;
-                    foreach (var qualifier in QualifiersOf(import))
-                    {
-                        Name(qualifier, imported.Name);
-                        BindMembers(bound, qualifier, imported, listed, listedOnly: true);
-                        if (listed is not null)
-                            BindMembers(hidden, qualifier, imported, listed, listedOnly: false);
-                    }
+                    Name(qualifier, imported.Name);
+                    BindMembers(bound, qualifier, imported, listed, listedOnly: true);
+                    if (listed is not null)
+                        BindMembers(hidden, qualifier, imported, listed, listedOnly: false);
                 }
             }
         }
@@ -338,16 +306,9 @@ internal sealed class ImportBindings
 
     private static IEnumerable<string> DeclaredTypeNames(ModuleDecl module)
     {
-        if (VariantDomains.TryModuleSyntax(module) is { } syntax)
-        {
-            foreach (var decl in syntax.Declarations)
-            {
-                if (VariantDomains.DeclaredTypeName(decl) is { } name)
-                    yield return name;
-            }
+        if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
             yield break;
-        }
-        foreach (var decl in module.Declarations)
+        foreach (var decl in syntax.Declarations)
         {
             if (VariantDomains.DeclaredTypeName(decl) is { } name)
                 yield return name;
@@ -384,29 +345,23 @@ internal sealed class ImportBindings
     }
 }
 
-internal readonly record struct TerminalType(string Name, bool IsBuiltIn, AstNode? Declaration = null);
+internal readonly record struct TerminalType(string Name, bool IsBuiltIn, DeclarationSyntax? Declaration = null);
 
 internal static class VariantDomains
 {
     internal const string BuiltInModule = "builtin";
 
-    private static readonly ConditionalWeakTable<UnionDeclarationSyntax, IReadOnlyList<UnionVariant>> SyntaxUnionCases = new();
-    private static readonly ConditionalWeakTable<ErrorDeclarationSyntax, UnionVariant[]> SyntaxErrorVariants = new();
-    private static readonly ConditionalWeakTable<EnumDeclarationSyntax, UnionVariant[]> SyntaxEnumVariants = new();
+    private static readonly ConditionalWeakTable<ErrorDeclarationSyntax, VariantCase[]> SyntaxErrorVariants = new();
+    private static readonly ConditionalWeakTable<EnumDeclarationSyntax, VariantCase[]> SyntaxEnumVariants = new();
 
     internal static ModuleSyntax? TryModuleSyntax(ModuleDecl module) =>
-        module.SyntaxTree is { } tree
-        && (tree.Module is null
-            || (ReferenceEquals(module.Declarations, tree.Module.Declarations)
-                && ReferenceEquals(module.Imports, tree.Module.Imports)))
-            ? ModuleSyntax.Of(tree)
-            : null;
+        module.SyntaxTree is { } tree ? ModuleSyntax.Of(tree) : null;
 
     internal static TDomain? ResolveThroughAliases<TDomain>(
         string typeName,
         string? consumingModule,
-        Func<string, (TDomain? Domain, TypeRef? AliasBase, string? DeclaringModule)> stepAtHome,
-        Func<string, string, (TDomain? Domain, TypeRef? AliasBase, string? DeclaringModule)>?
+        Func<string, (TDomain? Domain, WrittenType? AliasBase, string? DeclaringModule)> stepAtHome,
+        Func<string, string, (TDomain? Domain, WrittenType? AliasBase, string? DeclaringModule)>?
             stepInDeclaringModule,
         out int aliasHops)
         where TDomain : class
@@ -433,7 +388,7 @@ internal static class VariantDomains
             scopeModule = string.Equals(declaringModule, consumingModule, StringComparison.Ordinal)
                 ? null
                 : declaringModule;
-            name = aliasBase.Name;
+            name = aliasBase.Head;
             aliasHops++;
             if (string.IsNullOrEmpty(name))
                 return null;
@@ -442,41 +397,17 @@ internal static class VariantDomains
 
     internal static VariantDomain? DomainOf(SymbolEntry? entry, SymbolTable symbols)
     {
-        if (entry?.Declaration is BuiltInMarker)
+        if (entry is null)
+            return null;
+
+        if (entry.IsBuiltIn)
         {
             foreach (var builtIn in BuiltInUnionDomains)
                 if (string.Equals(entry.Name, builtIn.Name, StringComparison.Ordinal))
                     return builtIn;
-        }
 
-        if (entry?.Syntax is { } syntax)
-            return DomainOf(entry.ModuleName, syntax, symbols.InjectedErrors);
-
-        return entry?.Declaration switch
-        {
-            UnionDecl unionDecl => new VariantDomain(unionDecl.Name, IsError: false, UnionCases.Of(unionDecl))
-            {
-                DeclaringModule = entry.ModuleName,
-                TypeParameters = unionDecl.TypeParams,
-            },
-            EnumDecl enumDecl => new VariantDomain(enumDecl.Name, IsError: false, enumDecl.Variants)
-            {
-                DeclaringModule = entry.ModuleName,
-                IsEnum = true,
-            },
-            ErrorDecl errorDecl => new VariantDomain(
-                errorDecl.Name,
-                IsError: true,
-                ExternContracts.GetEffectiveErrorVariants(
-                    entry.ModuleName,
-                    errorDecl.Name,
-                    errorDecl.Variants,
-                    symbols.InjectedErrors))
-            {
-                DeclaringModule = entry.ModuleName,
-            },
-            BuiltInMarker when string.Equals(entry.Name, "ExternFault", StringComparison.Ordinal) =>
-                new VariantDomain(
+            if (string.Equals(entry.Name, "ExternFault", StringComparison.Ordinal))
+                return new VariantDomain(
                     entry.Name,
                     IsError: true,
                     ExternContracts.GetEffectiveErrorVariants(
@@ -486,9 +417,12 @@ internal static class VariantDomains
                         symbols.InjectedErrors))
                 {
                     DeclaringModule = BuiltInModule,
-                },
-            _ => null,
-        };
+                };
+
+            return null;
+        }
+
+        return entry.Syntax is { } syntax ? DomainOf(entry.ModuleName, syntax, symbols.InjectedErrors) : null;
     }
 
     internal sealed class InjectionScope
@@ -511,7 +445,7 @@ internal static class VariantDomains
         string declaringModule, DeclarationSyntax declaration, HashSet<(string Module, string Name)> injected) =>
         declaration switch
         {
-            UnionDeclarationSyntax { Name: { } name } u => new VariantDomain(name, IsError: false, CasesOf(u))
+            UnionDeclarationSyntax { Name: { } name } u => new VariantDomain(name, IsError: false, UnionCases.Of(u))
             {
                 DeclaringModule = declaringModule,
                 TypeParameters = u.TypeParams,
@@ -534,35 +468,6 @@ internal static class VariantDomains
             },
             _ => null,
         };
-
-    internal static VariantDomain? DomainOf(string declaringModule, AstNode declaration, InjectionScope scope)
-    {
-        return declaration switch
-        {
-            UnionDecl u => new VariantDomain(u.Name, IsError: false, UnionCases.Of(u))
-            {
-                DeclaringModule = declaringModule,
-                TypeParameters = u.TypeParams,
-            },
-            EnumDecl en => new VariantDomain(en.Name, IsError: false, en.Variants)
-            {
-                DeclaringModule = declaringModule,
-                IsEnum = true,
-            },
-            ErrorDecl e => new VariantDomain(
-                e.Name,
-                IsError: true,
-                ExternContracts.GetEffectiveErrorVariants(
-                    declaringModule,
-                    e.Name,
-                    e.Variants,
-                    scope.Injected))
-            {
-                DeclaringModule = declaringModule,
-            },
-            _ => null,
-        };
-    }
 
     internal static VariantDomain LocaleDomain() =>
         BuiltInUnion(typeof(Runtime.Locale));
@@ -611,7 +516,7 @@ internal static class VariantDomains
             variants.GetNestedTypes()
                 .Where(v => unionType.IsAssignableFrom(v))
                 .OrderBy(v => v.MetadataToken)
-                .Select(v => new UnionVariant(v.Name, [], null, new SourceLocation(0, 0)))
+                .Select(v => new VariantCase(v.Name, [], null, new SourceLocation(0, 0)))
                 .ToList())
         {
             DeclaringModule = BuiltInModule,
@@ -656,15 +561,13 @@ internal static class VariantDomains
                 if (entry?.Syntax is TypeAliasDeclarationSyntax aliasSyntax)
                 {
                     if (aliasSyntax.BaseType is { } syntaxBase)
-                        return (null, ToTypeRef(syntaxBase), entry.ModuleName);
+                        return (null, WrittenType.Of(syntaxBase), entry.ModuleName);
                     return (null, null, null);
                 }
-                if (entry?.Syntax is null && entry?.Declaration is TypeAliasDecl alias)
-                    return (null, alias.BaseType, entry.ModuleName);
                 if (entry is not null)
-                    terminal = entry.Declaration is BuiltInMarker
+                    terminal = entry.IsBuiltIn
                         ? new TerminalType(name, IsBuiltIn: true)
-                        : new TerminalType(name, IsBuiltIn: false, entry.Declaration);
+                        : new TerminalType(name, IsBuiltIn: false, entry.Syntax);
                 return (null, null, null);
             },
             stepInDeclaringModule: (name, scopeModuleName) =>
@@ -685,7 +588,7 @@ internal static class VariantDomains
                 {
                     terminal = new TerminalType(
                         name, IsBuiltIn: false,
-                        FindAstDeclaredType(declaring, name));
+                        TryModuleSyntax(declaring) is { } declaringSyntax ? FindDeclaredType(declaringSyntax, name) : null);
                 }
                 else if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true)
                     && !BindsTypeName(owner, name, moduleLookup))
@@ -700,23 +603,18 @@ internal static class VariantDomains
         return domain;
     }
 
-    private static (TypeRef Base, ModuleDecl Declaring)? VisibleAlias(
+    private static (WrittenType Base, ModuleDecl Declaring)? VisibleAlias(
         ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
-        if (TypeDeclaringModule(owner, name, moduleLookup) is not { } declaring)
+        if (TypeDeclaringModule(owner, name, moduleLookup) is not { } declaring
+            || TryModuleSyntax(declaring) is not { } syntax)
             return null;
-        if (TryModuleSyntax(declaring) is { } syntax)
-        {
-            var decls = syntax.Declarations;
-            for (var i = 0; i < decls.Count; i++)
-                if (decls[i] is TypeAliasDeclarationSyntax { BaseType: { } baseType } aliasSyntax
-                    && string.Equals(aliasSyntax.Name, name, StringComparison.Ordinal))
-                    return (ToTypeRef(baseType), declaring);
-            return null;
-        }
-        var alias = declaring.Declarations.OfType<TypeAliasDecl>()
-            .FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.Ordinal));
-        return alias is not null ? (alias.BaseType, declaring) : null;
+        var decls = syntax.Declarations;
+        for (var i = 0; i < decls.Count; i++)
+            if (decls[i] is TypeAliasDeclarationSyntax { BaseType: { } baseType } aliasSyntax
+                && string.Equals(aliasSyntax.Name, name, StringComparison.Ordinal))
+                return (WrittenType.Of(baseType), declaring);
+        return null;
     }
 
     internal static bool BindsTypeName(
@@ -740,22 +638,11 @@ internal static class VariantDomains
     internal static BoundTypeDeclaration? UnionNamed(
         ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
-        if (TypeDeclaringModule(owner, name, moduleLookup) is not { } declaring)
+        if (TypeDeclaringModule(owner, name, moduleLookup) is not { } declaring
+            || TryModuleSyntax(declaring) is not { } syntax
+            || FindDeclaredType(syntax, name) is not UnionDeclarationSyntax unionSyntax)
             return null;
-        if (TryModuleSyntax(declaring) is { } syntax)
-        {
-            if (FindDeclaredType(syntax, name) is not UnionDeclarationSyntax unionSyntax)
-                return null;
-            var unionAst = declaring.SyntaxTree?.AstMap?.AstOf(unionSyntax.Node) as UnionDecl
-                ?? declaring.Declarations.OfType<UnionDecl>()
-                    .FirstOrDefault(u => string.Equals(u.Name, name, StringComparison.Ordinal));
-            return unionAst is not null
-                ? new BoundTypeDeclaration(declaring, unionAst, unionSyntax.TypeParams.Count)
-                : null;
-        }
-        return declaring.Declarations.FirstOrDefault(d => DeclaredTypeName(d) == name) is UnionDecl union
-            ? new BoundTypeDeclaration(declaring, union, union.TypeParams.Count)
-            : null;
+        return new BoundTypeDeclaration(declaring, unionSyntax, unionSyntax.TypeParams.Count);
     }
 
     internal static ModuleDecl? VisibleTypeDeclaringModule(
@@ -769,71 +656,35 @@ internal static class VariantDomains
         ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         ModuleDecl? qualifiedFrom = null)
     {
-        var ownerSyntax = TryModuleSyntax(owner);
-        if (ownerSyntax is not null)
-        {
-            if (FindDeclaredType(ownerSyntax, name) is { } localSyntax)
-                return new(owner, qualifiedFrom is null || ReferenceEquals(owner, qualifiedFrom)
-                    || IsImportable(localSyntax), false);
-        }
-        else if (owner.Declarations.FirstOrDefault(d => DeclaredTypeName(d) == name) is { } local)
-        {
+        if (TryModuleSyntax(owner) is not { } ownerSyntax)
+            return new(null, false, false);
+
+        if (FindDeclaredType(ownerSyntax, name) is { } localSyntax)
             return new(owner, qualifiedFrom is null || ReferenceEquals(owner, qualifiedFrom)
-                || VisibilityRules.IsImportable(local), false);
-        }
+                || IsImportable(localSyntax), false);
 
         ModuleDecl? recovery = null;
         var visible = new HashSet<ModuleDecl>();
         var inaccessible = new HashSet<ModuleDecl>();
 
-        void InspectImported(ModuleDecl imported)
+        var imports = ownerSyntax.Imports;
+        for (var i = 0; i < imports.Count; i++)
         {
-            if (TryModuleSyntax(imported) is { } importedSyntax)
+            var import = imports[i];
+            if (import.ModulePath is not { } path
+                || !moduleLookup.TryGetValue(path, out var imported)
+                || ReferenceEquals(imported, owner)
+                || (import.TypeList.Count > 0 && !import.TypeList.Contains(name, StringComparer.Ordinal))
+                || TryModuleSyntax(imported) is not { } importedSyntax)
+                continue;
+            var decls = importedSyntax.Declarations;
+            for (var j = 0; j < decls.Count; j++)
             {
-                var decls = importedSyntax.Declarations;
-                for (var i = 0; i < decls.Count; i++)
-                {
-                    var declaration = decls[i];
-                    if (!string.Equals(DeclaredTypeName(declaration), name, StringComparison.Ordinal))
-                        continue;
-                    recovery ??= imported;
-                    (IsImportable(declaration) ? visible : inaccessible).Add(imported);
-                }
-            }
-            else
-            {
-                foreach (var declaration in imported.Declarations)
-                {
-                    if (!string.Equals(DeclaredTypeName(declaration), name, StringComparison.Ordinal))
-                        continue;
-                    recovery ??= imported;
-                    (VisibilityRules.IsImportable(declaration) ? visible : inaccessible).Add(imported);
-                }
-            }
-        }
-
-        if (ownerSyntax is not null)
-        {
-            var imports = ownerSyntax.Imports;
-            for (var i = 0; i < imports.Count; i++)
-            {
-                var import = imports[i];
-                if (import.ModulePath is not { } path
-                    || !moduleLookup.TryGetValue(path, out var imported)
-                    || ReferenceEquals(imported, owner)
-                    || (import.TypeList.Count > 0 && !import.TypeList.Contains(name, StringComparer.Ordinal)))
+                var declaration = decls[j];
+                if (!string.Equals(DeclaredTypeName(declaration), name, StringComparison.Ordinal))
                     continue;
-                InspectImported(imported);
-            }
-        }
-        else
-        {
-            foreach (var import in owner.Imports)
-            {
-                if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
-                    || ReferenceEquals(imported, owner)
-                    || (import.TypeList.Count > 0 && !import.TypeList.Contains(name))) continue;
-                InspectImported(imported);
+                recovery ??= imported;
+                (IsImportable(declaration) ? visible : inaccessible).Add(imported);
             }
         }
 
@@ -853,14 +704,14 @@ internal static class VariantDomains
             && !BindsTypeName(left, name, modules) && !BindsTypeName(right, name, modules);
     }
 
-    internal static IReadOnlyList<(TypeRef Base, ModuleDecl Scope)> AliasBaseChain(
+    internal static IReadOnlyList<(WrittenType Base, ModuleDecl Scope)> AliasBaseChain(
         string aliasName,
         ModuleDecl declaringModule,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
-        var chain = new List<(TypeRef, ModuleDecl)>();
+        var chain = new List<(WrittenType, ModuleDecl)>();
 
-        (object? Domain, TypeRef? AliasBase, string? DeclaringModule) Step(ModuleDecl scope, string name)
+        (object? Domain, WrittenType? AliasBase, string? DeclaringModule) Step(ModuleDecl scope, string name)
         {
             if (VisibleAlias(scope, name, moduleLookup) is not { } alias)
                 return (null, null, null);
@@ -889,10 +740,6 @@ internal static class VariantDomains
         ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
         BuiltInNamesDeclared(owner, moduleLookup, ownedInCSharpOnly: true);
 
-    internal static bool TakesTheCSharpName(AstNode declaration) =>
-        DeclaredTypeName(declaration) is { } name
-        && Naming.EmittedTypeNames.ForDeclaration(declaration) == name;
-
     internal static bool TakesTheCSharpName(DeclarationSyntax declaration) => declaration switch
     {
         ShapeDeclarationSyntax or EntityDeclarationSyntax or UnionDeclarationSyntax
@@ -911,25 +758,15 @@ internal static class VariantDomains
 
         void Scan(ModuleDecl source, IReadOnlyList<string>? selected)
         {
-            if (TryModuleSyntax(source) is { } sourceSyntax)
-            {
-                var decls = sourceSyntax.Declarations;
-                for (var i = 0; i < decls.Count; i++)
-                {
-                    var decl = decls[i];
-                    if (DeclaredTypeName(decl) is not { } name) continue;
-                    if (ownedInCSharpOnly && !TakesTheCSharpName(decl)) continue;
-                    if (selected is not null && !selected.Contains(name, StringComparer.Ordinal)) continue;
-                    if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
-                        rebound.Add(name);
-                }
+            if (TryModuleSyntax(source) is not { } sourceSyntax)
                 return;
-            }
-            foreach (var decl in source.Declarations)
+            var decls = sourceSyntax.Declarations;
+            for (var i = 0; i < decls.Count; i++)
             {
+                var decl = decls[i];
                 if (DeclaredTypeName(decl) is not { } name) continue;
                 if (ownedInCSharpOnly && !TakesTheCSharpName(decl)) continue;
-                if (selected is not null && !selected.Contains(name)) continue;
+                if (selected is not null && !selected.Contains(name, StringComparer.Ordinal)) continue;
                 if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
                     rebound.Add(name);
             }
@@ -951,18 +788,6 @@ internal static class VariantDomains
                 Scan(imported, import.TypeList.Count > 0 ? import.TypeList : null);
             }
         }
-        else
-        {
-            foreach (var import in owner.Imports)
-            {
-                if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
-                    || ReferenceEquals(imported, owner))
-                {
-                    continue;
-                }
-                Scan(imported, import.TypeList.Count > 0 ? import.TypeList : null);
-            }
-        }
 
         return rebound;
     }
@@ -974,25 +799,15 @@ internal static class VariantDomains
 
         void Scan(ModuleDecl source, IReadOnlyList<string>? selected)
         {
-            if (TryModuleSyntax(source) is { } sourceSyntax)
-            {
-                var decls = sourceSyntax.Declarations;
-                for (var i = 0; i < decls.Count; i++)
-                {
-                    var decl = decls[i];
-                    var name = DeclaredTypeName(decl) ?? (decl as FunctionDeclarationSyntax)?.Name;
-                    if (name is null) continue;
-                    if (selected is not null && !selected.Contains(name, StringComparer.Ordinal)) continue;
-                    if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
-                        claimed.Add(name);
-                }
+            if (TryModuleSyntax(source) is not { } sourceSyntax)
                 return;
-            }
-            foreach (var decl in source.Declarations)
+            var decls = sourceSyntax.Declarations;
+            for (var i = 0; i < decls.Count; i++)
             {
-                var name = DeclaredTypeName(decl) ?? (decl as FunctionDecl)?.Name;
+                var decl = decls[i];
+                var name = DeclaredTypeName(decl) ?? (decl as FunctionDeclarationSyntax)?.Name;
                 if (name is null) continue;
-                if (selected is not null && !selected.Contains(name)) continue;
+                if (selected is not null && !selected.Contains(name, StringComparer.Ordinal)) continue;
                 if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
                     claimed.Add(name);
             }
@@ -1014,34 +829,9 @@ internal static class VariantDomains
                 Scan(imported, import.TypeList.Count > 0 ? import.TypeList : null);
             }
         }
-        else
-        {
-            foreach (var import in owner.Imports)
-            {
-                if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
-                    || ReferenceEquals(imported, owner))
-                {
-                    continue;
-                }
-                Scan(imported, import.TypeList.Count > 0 ? import.TypeList : null);
-            }
-        }
 
         return claimed;
     }
-
-    internal static string? DeclaredTypeName(AstNode declaration) => declaration switch
-    {
-        ShapeDecl s => s.Name,
-        EntityDecl e => e.Name,
-        UnionDecl u => u.Name,
-        EnumDecl en => en.Name,
-        ErrorDecl er => er.Name,
-        TraitDecl t => t.Name,
-        TypeAliasDecl a => a.Name,
-        TagDecl g => g.Name,
-        _ => null,
-    };
 
     internal static string? DeclaredTypeName(DeclarationSyntax declaration) => declaration switch
     {
@@ -1057,9 +847,7 @@ internal static class VariantDomains
     };
 
     internal static bool DeclaresType(ModuleDecl module, string name) =>
-        TryModuleSyntax(module) is { } syntax
-            ? FindDeclaredType(syntax, name) is not null
-            : module.Declarations.Any(d => DeclaredTypeName(d) == name);
+        TryModuleSyntax(module) is { } syntax && FindDeclaredType(syntax, name) is not null;
 
     internal static VariantDomainIndex BuildIndex(
         ModuleDecl module,
@@ -1078,38 +866,21 @@ internal static class VariantDomains
         var hidden = new HashSet<VariantDomain>(RejectionSites.ReferenceComparer<VariantDomain>.Instance);
         var nameable = NameableTypes(module, null, owned: true);
         AddDomains(domains, aliasRejections, module, nameFilter: null, scope);
-        if (lookup is not null)
+        if (lookup is not null && TryModuleSyntax(module) is { } syntax)
         {
-            if (TryModuleSyntax(module) is { } syntax)
+            var imports = syntax.Imports;
+            for (var i = 0; i < imports.Count; i++)
             {
-                var imports = syntax.Imports;
-                for (var i = 0; i < imports.Count; i++)
-                {
-                    var import = imports[i];
-                    if (import.ModulePath is not { } path
-                        || !lookup.TryGetValue(path, out var imported)
-                        || ReferenceEquals(imported, module))
-                        continue;
-                    var nameFilter = honorSelectiveImports && import.TypeList.Count > 0
-                        ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                        : null;
-                    AddDomains(domains, aliasRejections, imported, nameFilter, scope, hidden);
-                    nameable.AddRange(NameableTypes(imported, nameFilter, owned: false));
-                }
-            }
-            else
-            {
-                foreach (var import in module.Imports)
-                {
-                    if (!lookup.TryGetValue(import.ModulePath, out var imported)
-                        || ReferenceEquals(imported, module))
-                        continue;
-                    var nameFilter = honorSelectiveImports && import.TypeList.Count > 0
-                        ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                        : null;
-                    AddDomains(domains, aliasRejections, imported, nameFilter, scope, hidden);
-                    nameable.AddRange(NameableTypes(imported, nameFilter, owned: false));
-                }
+                var import = imports[i];
+                if (import.ModulePath is not { } path
+                    || !lookup.TryGetValue(path, out var imported)
+                    || ReferenceEquals(imported, module))
+                    continue;
+                var nameFilter = honorSelectiveImports && import.TypeList.Count > 0
+                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                    : null;
+                AddDomains(domains, aliasRejections, imported, nameFilter, scope, hidden);
+                nameable.AddRange(NameableTypes(imported, nameFilter, owned: false));
             }
         }
         AddBuiltIns(domains, scope);
@@ -1135,27 +906,20 @@ internal static class VariantDomains
 
     private static List<string> NameableTypes(ModuleDecl module, HashSet<string>? nameFilter, bool owned)
     {
-        if (TryModuleSyntax(module) is { } syntax)
-        {
-            var result = new List<string>();
-            var decls = syntax.Declarations;
-            for (var i = 0; i < decls.Count; i++)
-            {
-                var declaration = decls[i];
-                if (!owned && !IsImportable(declaration))
-                    continue;
-                if (DeclaredTypeName(declaration) is { } name
-                    && (nameFilter is null || nameFilter.Contains(name)))
-                    result.Add(name);
-            }
+        var result = new List<string>();
+        if (TryModuleSyntax(module) is not { } syntax)
             return result;
+        var decls = syntax.Declarations;
+        for (var i = 0; i < decls.Count; i++)
+        {
+            var declaration = decls[i];
+            if (!owned && !IsImportable(declaration))
+                continue;
+            if (DeclaredTypeName(declaration) is { } name
+                && (nameFilter is null || nameFilter.Contains(name)))
+                result.Add(name);
         }
-        return module.Declarations
-            .Where(declaration => owned || VisibilityRules.IsImportable(declaration))
-            .Select(DeclaredTypeName)
-            .OfType<string>()
-            .Where(name => nameFilter is null || nameFilter.Contains(name))
-            .ToList();
+        return result;
     }
 
     private static void AddBuiltIns(List<VariantDomain> domains, InjectionScope scope)
@@ -1173,35 +937,7 @@ internal static class VariantDomains
         ModuleDecl module, HashSet<string>? nameFilter, InjectionScope scope, HashSet<VariantDomain>? hidden = null)
     {
         if (TryModuleSyntax(module) is { } syntax)
-        {
             AddDomains(domains, aliasRejections, module.Name, syntax, nameFilter, scope, hidden);
-            return;
-        }
-
-        void Add(List<VariantDomain> into, VariantDomain domain, AstNode decl)
-        {
-            into.Add(domain);
-            if (hidden is not null && !VisibilityRules.IsImportable(decl))
-                hidden.Add(domain);
-        }
-
-        foreach (var decl in module.Declarations)
-        {
-            if (decl is TypeAliasDecl alias)
-            {
-                if (AliasRejectionKinds.DomainOf(module.Name, alias) is { } rejections
-                    && (nameFilter is null || nameFilter.Contains(alias.Name)))
-                    Add(aliasRejections, rejections, alias);
-                continue;
-            }
-            if (AliasRejectionKinds.CheckedRecordOf(decl) is { } record
-                && AliasRejectionKinds.DomainOf(module.Name, record.Name, record.Checks) is { } own
-                && (nameFilter is null || nameFilter.Contains(record.Name)))
-                Add(aliasRejections, own, decl);
-            var domain = DomainOf(module.Name, decl, scope);
-            if (domain is not null && (nameFilter is null || nameFilter.Contains(domain.Name)))
-                Add(domains, domain, decl);
-        }
     }
 
     private static void AddDomains(
@@ -1250,22 +986,10 @@ internal static class VariantDomains
         return null;
     }
 
-    private static AstNode? FindAstDeclaredType(ModuleDecl module, string name)
-    {
-        if (TryModuleSyntax(module) is { } syntax)
-        {
-            if (FindDeclaredType(syntax, name) is not { } declSyntax)
-                return null;
-            if (module.SyntaxTree?.AstMap is { } map)
-                return map.AstOf(declSyntax.Node);
-        }
-        return module.Declarations.FirstOrDefault(d => DeclaredTypeName(d) == name);
-    }
-
     private static VariantDomain? AliasRejectionDomainOf(
         string declaringModule, string owner, IReadOnlyList<CheckClauseSyntax> checks)
     {
-        var variants = new List<UnionVariant>();
+        var variants = new List<VariantCase>();
         for (var i = 0; i < checks.Count; i++)
         {
             var rejects = checks[i].RejectsExpr;
@@ -1273,7 +997,7 @@ internal static class VariantDomains
                 continue;
             if (HasVariant(variants, form.Variant))
                 continue;
-            variants.Add(new UnionVariant(form.Variant, Array.Empty<FieldDecl>(), null, rejects.Location));
+            variants.Add(new VariantCase(form.Variant, [], null, rejects.Location));
         }
         return variants.Count == 0
             ? null
@@ -1284,7 +1008,7 @@ internal static class VariantDomains
             };
     }
 
-    private static bool HasVariant(List<UnionVariant> variants, string name)
+    private static bool HasVariant(List<VariantCase> variants, string name)
     {
         for (var i = 0; i < variants.Count; i++)
             if (string.Equals(variants[i].Name, name, StringComparison.Ordinal))
@@ -1292,131 +1016,31 @@ internal static class VariantDomains
         return false;
     }
 
-    private static IReadOnlyList<UnionVariant> CasesOf(UnionDeclarationSyntax union) =>
-        SyntaxUnionCases.GetValue(union, BuildUnionCases);
-
-    private static IReadOnlyList<UnionVariant> BuildUnionCases(UnionDeclarationSyntax union)
-    {
-        if (union.Node.Tree.AstMap?.AstOf(union.Node) is UnionDecl mappedUnion)
-            return UnionCases.Of(mappedUnion);
-        var syntaxVariants = union.Variants;
-        var variants = syntaxVariants.Count == 0
-            ? Array.Empty<UnionVariant>()
-            : new UnionVariant[syntaxVariants.Count];
-        for (var i = 0; i < syntaxVariants.Count; i++)
-            variants[i] = ToUnionVariant(syntaxVariants[i]);
-
-        var syntaxTypeCases = union.TypeCases;
-        if (syntaxTypeCases.Count == 0)
-            return variants;
-
-        var typeCases = new TypeRef[syntaxTypeCases.Count];
-        for (var i = 0; i < syntaxTypeCases.Count; i++)
-            typeCases[i] = ToTypeRef(syntaxTypeCases[i]);
-
-        // Register stand-ins in UnionCases so UnionCases.TypeOf stays populated for every downstream consumer.
-        var carrier = new UnionDecl(union.Name ?? "", union.TypeParams, variants, null, union.Location)
-        {
-            TypeCases = typeCases,
-            End = union.End,
-        };
-        return UnionCases.Of(carrier);
-    }
-
-    private static UnionVariant[] ErrorVariantsOf(ErrorDeclarationSyntax error) =>
+    private static VariantCase[] ErrorVariantsOf(ErrorDeclarationSyntax error) =>
         SyntaxErrorVariants.GetValue(error, BuildErrorVariants);
 
-    private static UnionVariant[] BuildErrorVariants(ErrorDeclarationSyntax error)
+    private static VariantCase[] BuildErrorVariants(ErrorDeclarationSyntax error)
     {
         var syntaxVariants = error.Variants;
         if (syntaxVariants.Count == 0)
-            return Array.Empty<UnionVariant>();
-        var variants = new UnionVariant[syntaxVariants.Count];
+            return [];
+        var variants = new VariantCase[syntaxVariants.Count];
         for (var i = 0; i < syntaxVariants.Count; i++)
-            variants[i] = ToUnionVariant(syntaxVariants[i]);
+            variants[i] = VariantCase.Of(syntaxVariants[i]);
         return variants;
     }
 
-    private static UnionVariant[] EnumVariantsOf(EnumDeclarationSyntax @enum) =>
+    private static VariantCase[] EnumVariantsOf(EnumDeclarationSyntax @enum) =>
         SyntaxEnumVariants.GetValue(@enum, BuildEnumVariants);
 
-    private static UnionVariant[] BuildEnumVariants(EnumDeclarationSyntax @enum)
+    private static VariantCase[] BuildEnumVariants(EnumDeclarationSyntax @enum)
     {
         var members = @enum.Members;
         if (members.Count == 0)
-            return Array.Empty<UnionVariant>();
-        var variants = new UnionVariant[members.Count];
+            return [];
+        var variants = new VariantCase[members.Count];
         for (var i = 0; i < members.Count; i++)
-            variants[i] = ToEnumVariant(members[i]);
+            variants[i] = VariantCase.OfEnumMember(members[i]);
         return variants;
-    }
-
-    private static UnionVariant ToUnionVariant(UnionVariantSyntax variant)
-    {
-        if (variant.Node.Tree.AstMap?.AstOf(variant.Node) is UnionVariant mapped)
-            return mapped;
-        var syntaxFields = variant.Fields;
-        FieldDecl[] fields;
-        if (syntaxFields.Count == 0)
-        {
-            fields = Array.Empty<FieldDecl>();
-        }
-        else
-        {
-            fields = new FieldDecl[syntaxFields.Count];
-            for (var i = 0; i < syntaxFields.Count; i++)
-                fields[i] = ToFieldDecl(syntaxFields[i]);
-        }
-        var doc = variant.Doc is { } d ? new DocComment(d.Text, d.Location) { End = d.End } : null;
-        return new UnionVariant(variant.Name ?? "", fields, doc, variant.Location) { End = variant.End };
-    }
-
-    private static UnionVariant ToEnumVariant(EnumMemberSyntax member)
-    {
-        var doc = member.Doc is { } d ? new DocComment(d.Text, d.Location) { End = d.End } : null;
-        return new UnionVariant(member.Name ?? "", Array.Empty<FieldDecl>(), doc, member.Location) { End = member.End };
-    }
-
-    private static FieldDecl ToFieldDecl(FieldDeclarationSyntax field)
-    {
-        if (field.Node.Tree.AstMap?.AstOf(field.Node) is FieldDecl mapped)
-            return mapped;
-        var syntaxTags = field.Tags;
-        TagApplication[] tags;
-        if (syntaxTags.Count == 0)
-        {
-            tags = Array.Empty<TagApplication>();
-        }
-        else
-        {
-            tags = new TagApplication[syntaxTags.Count];
-            for (var i = 0; i < syntaxTags.Count; i++)
-            {
-                var tag = syntaxTags[i];
-                tags[i] = new TagApplication(tag.Name ?? "", Array.Empty<FieldAssignment>(), tag.Location) { End = tag.End };
-            }
-        }
-        var type = field.Type is { } t ? ToTypeRef(t) : TypeRef.Simple("", field.Location);
-        var doc = field.Doc is { } d ? new DocComment(d.Text, d.Location) { End = d.End } : null;
-        return new FieldDecl(field.Name ?? "", type, tags, doc, null, field.Location) { End = field.End };
-    }
-
-    private static TypeRef ToTypeRef(TypeReferenceSyntax type)
-    {
-        if (type.Node.Tree.AstMap?.AstOf(type.Node) is TypeRef mapped)
-            return mapped;
-        var args = type.TypeArgs;
-        TypeRef[] typeArgs;
-        if (args.Count == 0)
-        {
-            typeArgs = Array.Empty<TypeRef>();
-        }
-        else
-        {
-            typeArgs = new TypeRef[args.Count];
-            for (var i = 0; i < args.Count; i++)
-                typeArgs[i] = ToTypeRef(args[i]);
-        }
-        return new TypeRef(type.Name ?? "", typeArgs, type.Location) { End = type.End };
     }
 }

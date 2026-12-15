@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Text;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Analysis;
@@ -222,7 +221,7 @@ public static partial class LogicHasher
                     Node(item.Field);
                     Node(item.Predicate);
                     _out.Texts(item.BoundPath);
-                    _out.Flag(item.Syntax is VerifyPatternItem { ColonBound: true });
+                    _out.Flag(item.WrittenSyntax is { ColonBound: true });
                     break;
                 case BoundForall forall:
                     _out.Open("forall");
@@ -908,39 +907,8 @@ public static partial class LogicHasher
         return HashText(HirFormOf(node));
     }
 
-    /// <summary>The Logic Hash of <paramref name="node"/> as typed HIR, resolved through <paramref name="targetHashes"/>
-    /// when available and otherwise bound structurally without typing.</summary>
-    internal static ulong HirNodeHash(AstNode node, string self, IReadOnlyDictionary<string, ulong>? targetHashes)
-    {
-        if (node is null) throw new System.ArgumentNullException(nameof(node));
-        BoundNode bound;
-        if (targetHashes is SourceHashes source && BoundFor(self, source) is { } module)
-        {
-            bound = ResolveBoundNode(node, module);
-        }
-        else
-        {
-            var unbound = new UnboundHir(null);
-            bound = node switch
-            {
-                VerifyBlock verify => unbound.Verify(verify),
-                ForallBlock forall => unbound.Forall(forall),
-                VerifyAssertion row => unbound.Row(row),
-                FunctionDecl function => unbound.Function(function),
-                ParamDecl parameter => unbound.Parameter(parameter),
-                TypeRef type => unbound.TypeRef(type),
-                CheckClause check => unbound.Check(check),
-                Block block => unbound.Block(block),
-                LetStatement or ReturnStatement or RejectStatement or EmitStatement or IfStatement or ExprStatement =>
-                    unbound.Statement(node),
-                _ => unbound.Expression(node),
-            };
-        }
-        return HirNodeHash(bound);
-    }
-
     /// <summary>The structural form of <paramref name="node"/> in HIR, leaving out typing, symbols, and implicit
-    /// conversion/landing wrappers so typed HIR and <see cref="UnboundHir"/> produce the same form.</summary>
+    /// conversion/landing wrappers so typed and untyped HIR produce the same form.</summary>
     internal static string HirStructureFormOf(BoundNode node)
     {
         if (node is null) throw new System.ArgumentNullException(nameof(node));

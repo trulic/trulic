@@ -3,32 +3,39 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Tests.Syntax;
 
 /// <summary>
-/// Renders an <see cref="AstNode"/> tree to a deterministic, indented text dump
-/// — node type, every field value, and the source span of each node. The dump
-/// is the golden artifact for <c>AstDumpGoldenTests</c>: because it pins
-/// every field and span, a parser mutation that changes any node kind, field
-/// value, or position fails the golden instead of surviving.
+/// Renders a <see cref="SyntaxView"/> tree to a deterministic, indented text dump
+/// — view type, every semantic property value, and optionally the source span of
+/// each view. Because it pins every view kind and property value while ignoring
+/// trivia, a formatter reflow that changes any construct fails round-trip comparison.
 /// </summary>
 internal static class AstDump
 {
     /// <summary>
-    /// Renders the tree. Pass <paramref name="includeSpans"/> false to compare
-    /// two trees that say the same thing at different positions. The formatter
-    /// round-trip (<c>FormatterCorpusRoundTripTests</c>) reads one module
-    /// before and after a reflow, where every span moves.
+    /// Renders the module's syntax tree. Pass <paramref name="includeSpans"/> false to compare
+    /// two trees that say the same thing at different positions.
     /// </summary>
-    public static string Render(AstNode root, bool includeSpans = true)
+    public static string Render(ModuleDecl module, bool includeSpans = true, bool canonicalizeImports = false) =>
+        Render(module.Syntax, includeSpans, canonicalizeImports);
+
+    /// <summary>
+    /// Renders the syntax view tree. Pass <paramref name="includeSpans"/> false to compare
+    /// two trees that say the same thing at different positions.
+    /// </summary>
+    public static string Render(SyntaxView root, bool includeSpans = true, bool canonicalizeImports = false)
     {
         var sb = new StringBuilder();
-        RenderNode(root, sb, 0, includeSpans);
+        RenderNode(root, sb, 0, includeSpans, canonicalizeImports);
         return sb.ToString();
     }
 
-    private static void RenderNode(AstNode node, StringBuilder sb, int indent, bool includeSpans)
+    private static void RenderNode(SyntaxView node, StringBuilder sb, int indent, bool includeSpans, bool canonicalizeImports)
     {
         sb.Append(node.GetType().Name);
         if (includeSpans)
@@ -37,22 +44,18 @@ internal static class AstDump
         foreach (var prop in Properties(node.GetType()))
         {
             var value = prop.GetValue(node);
-            // Type arguments on a variant's union are rendered only where
-            // written (`Box<Integer>.Empty`), so a plain dotted name dumps as
-            // it did before the spelling existed.
-            if (node is QualifiedIdentifierExpr && prop.Name == nameof(QualifiedIdentifierExpr.HeadTypeArguments)
-                && value is ICollection { Count: 0 })
-                continue;
-            // A `rejects` clause of one channel dumps as it did before `|`
-            // existed (#751).
-            if (node is FunctionDecl && prop.Name == nameof(FunctionDecl.MoreRejects)
-                && value is ICollection { Count: 0 })
-                continue;
-            RenderProperty(prop.Name, value, sb, indent + 1, includeSpans);
+            if (canonicalizeImports)
+            {
+                if (node is ModuleSyntax && prop.Name == nameof(ModuleSyntax.Imports) && value is IReadOnlyList<ImportSyntax> imports)
+                    value = imports.OrderBy(i => i.ModulePath, StringComparer.Ordinal).ToList();
+                else if (node is ImportSyntax && prop.Name == nameof(ImportSyntax.TypeList) && value is IReadOnlyList<string> types)
+                    value = types.OrderBy(t => t, StringComparer.Ordinal).ToList();
+            }
+            RenderProperty(prop.Name, value, sb, indent + 1, includeSpans, canonicalizeImports);
         }
     }
 
-    private static void RenderProperty(string name, object? value, StringBuilder sb, int indent, bool includeSpans)
+    private static void RenderProperty(string name, object? value, StringBuilder sb, int indent, bool includeSpans, bool canonicalizeImports)
     {
         var pad = new string(' ', indent * 2);
 
@@ -62,9 +65,9 @@ internal static class AstDump
                 sb.Append(pad).Append(name).Append(": <null>\n");
                 break;
 
-            case AstNode child:
+            case SyntaxView child:
                 sb.Append(pad).Append(name).Append(": ");
-                RenderNode(child, sb, indent, includeSpans);
+                RenderNode(child, sb, indent, includeSpans, canonicalizeImports);
                 break;
 
             case string s:
@@ -79,16 +82,16 @@ internal static class AstDump
                 sb.Append(pad).Append(name).Append(": ").Append(e.ToString()).Append('\n');
                 break;
 
-            // A collection of AST nodes — one indented child per element so a
+            // A collection of syntax views — one indented child per element so a
             // dropped, reordered, or extra element shows up in the diff.
-            case IEnumerable nodes when IsNodeSequence(nodes):
+            case IEnumerable nodes when IsViewSequence(nodes):
             {
-                var items = nodes.Cast<AstNode>().ToList();
+                var items = nodes.Cast<SyntaxView>().ToList();
                 sb.Append(pad).Append(name).Append(": [").Append(items.Count).Append("]\n");
                 for (var i = 0; i < items.Count; i++)
                 {
                     sb.Append(' ', (indent + 1) * 2).Append('[').Append(i).Append("] ");
-                    RenderNode(items[i], sb, indent + 1, includeSpans);
+                    RenderNode(items[i], sb, indent + 1, includeSpans, canonicalizeImports);
                 }
                 break;
             }
@@ -110,29 +113,35 @@ internal static class AstDump
         }
     }
 
-    // Public instance properties in declaration order, excluding the node's own
-    // span (rendered on the header) and the compiler-generated record member.
+    // Public instance properties in declaration order, excluding raw CST/span
+    // metadata and redundant derived views.
     private static IEnumerable<PropertyInfo> Properties(Type type) =>
         type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.Name is not ("Location" or "End" or "EqualityContract"))
-            // `EnumDecl.Variants` is a derived view over `Members` for the
-            // variant-domain machinery, not syntax; the dump pins `Members`.
-            .Where(p => !(type == typeof(EnumDecl) && p.Name == "Variants"))
-            // `EnumMember.WireString` is `Alias ?? Name`, both of which are
-            // dumped already.
-            .Where(p => !(type == typeof(EnumMember) && p.Name == "WireString"))
+            .Where(p => p.GetIndexParameters().Length == 0)
+            .Where(p => p.Name is not ("Node" or "Kind" or "Location" or "End" or "WrittenLocation"))
+            .Where(p => !IsSpanOrTokenType(p.PropertyType))
+            .Where(p => !(type == typeof(BlockSyntax) && p.Name == nameof(BlockSyntax.WrittenStatements)))
+            .Where(p => !(type == typeof(EnumMemberSyntax) && p.Name == nameof(EnumMemberSyntax.WireString)))
             .OrderBy(p => p.MetadataToken);
 
-    private static bool IsNodeSequence(IEnumerable seq)
+    private static bool IsSpanOrTokenType(Type type)
+    {
+        var unwrapped = Nullable.GetUnderlyingType(type) ?? type;
+        return unwrapped == typeof(SyntaxToken)
+            || unwrapped == typeof(IReadOnlyList<SyntaxToken>)
+            || unwrapped == typeof(SourceLocation)
+            || unwrapped == typeof(SourceSpan)
+            || unwrapped == typeof(NameSpan)
+            || unwrapped == typeof(IReadOnlyList<NameSpan>);
+    }
+
+    private static bool IsViewSequence(IEnumerable seq)
     {
         foreach (var item in seq)
-            return item is AstNode; // decide on the first element; empty → scalar branch (renders [])
+            return item is SyntaxView; // decide on the first element; empty → scalar branch (renders [])
         return false;
     }
 
-    private static string Span(AstNode node)
-    {
-        var start = $"{node.Location.Line}:{node.Location.Column}";
-        return node.End is { } end ? $"@{start}-{end.Line}:{end.Column}" : $"@{start}";
-    }
+    private static string Span(SyntaxView node) =>
+        $"@{node.Location.Line}:{node.Location.Column}-{node.End.Line}:{node.End.Column}";
 }

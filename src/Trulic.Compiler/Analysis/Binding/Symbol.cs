@@ -1,4 +1,5 @@
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -8,13 +9,13 @@ internal abstract record Symbol
 
     internal sealed record Parameter(string Name) : Symbol;
 
-    internal sealed record Let(string Name, LetStatement Statement) : Symbol;
+    internal sealed record Let(string Name, LetStatementSyntax Statement) : Symbol;
 
-    internal sealed record LambdaParam(string Name, LambdaExpr Lambda) : Symbol;
+    internal sealed record LambdaParam(string Name, LambdaExpressionSyntax Lambda) : Symbol;
 
-    internal sealed record ArmBinder(string Name, AstNode Binder) : Symbol;
+    internal sealed record ArmBinder(string Name, SyntaxNode Binder) : Symbol;
 
-    internal sealed record ForallBinder(string Name, ForallBinding Binding) : Symbol;
+    internal sealed record ForallBinder(string Name, ForallBindingSyntax Binding) : Symbol;
 
     internal sealed record Field(string Name) : Symbol;
 

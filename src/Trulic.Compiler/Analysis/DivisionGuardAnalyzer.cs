@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -41,10 +41,10 @@ public static class DivisionGuardAnalyzer
 
         var diagnostics = new List<Diagnostic>();
         var analysis = hir.Analysis;
-        var codeRoots = new Dictionary<AstNode, CodeRoot>(ByIdentity.Instance);
+        var codeRoots = new Dictionary<SyntaxNode, CodeRoot>(ByIdentity.Instance);
         foreach (var codeRoot in CodeRootEnumerator.Enumerate(analysis.Module, analysis.BuiltOver, boundaryParser: true))
-            if (!codeRoots.ContainsKey(codeRoot.Node))
-                codeRoots[codeRoot.Node] = codeRoot;
+            if (!codeRoots.ContainsKey(codeRoot.Node.Node))
+                codeRoots[codeRoot.Node.Node] = codeRoot;
 
         foreach (var (root, defaultScope) in HirRoots(hir))
         {
@@ -77,7 +77,7 @@ public static class DivisionGuardAnalyzer
         }
         foreach (var guard in codeRoot.InitialGuards)
         {
-            var boundGuard = hir.Bind(guard.Node);
+            var boundGuard = hir.Bind(guard.Node.Node);
             facts.AddRange(guard.Negated ? GuardFlow.FactsOfNegated(boundGuard) : GuardFlow.FactsOf(boundGuard));
         }
         return facts;
@@ -561,7 +561,7 @@ public static class DivisionGuardAnalyzer
                         : ConversionLattice.Spelling(
                             analysis.Facts.ConversionChecked(arg.Syntax, argType, slot)
                             ?? ConversionLattice.Between(argType, slot, analysis), argType, slot, analysis)
-                        ?? (IntrinsicCallSignatures.ConstantSpellsSlot(arg.Syntax, slot, analysis)
+                        ?? (arg.View is { } argView && IntrinsicCallSignatures.ConstantSpellsSlot(argView, slot, analysis)
                             ? ConversionLattice.Spelling(Conversion.None.Instance, slot, slot, analysis)
                             : null);
                     if (conversion is null)
@@ -726,10 +726,7 @@ public static class DivisionGuardAnalyzer
 
     private static string FormatDivisor(BoundExpr unwrapped, bool byName, BoundModule hir)
     {
-        if (!unwrapped.Synthesized
-            && hir.Syntax.SyntaxTree?.AstMap is { } map
-            && map.NodeOf(unwrapped.Syntax) is { } syntax
-            && !map.IsDesugared(unwrapped.Syntax))
+        if (!unwrapped.Synthesized && unwrapped.Syntax is { } syntax && !ReferenceEquals(syntax, Synthesis.NoSyntax))
         {
             if (!byName)
                 return Formatter.FormatExpressionNode(syntax);
@@ -1043,11 +1040,11 @@ public static class DivisionGuardAnalyzer
         return false;
     }
 
-    private sealed class ByIdentity : IEqualityComparer<AstNode>
+    private sealed class ByIdentity : IEqualityComparer<SyntaxNode>
     {
         public static readonly ByIdentity Instance = new();
-        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
-        public int GetHashCode(AstNode obj) =>
+        public bool Equals(SyntaxNode? x, SyntaxNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(SyntaxNode obj) =>
             System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 }

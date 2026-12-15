@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax.Views;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -114,9 +115,9 @@ internal static class TypeUnionAnalyzer
             yield break;
         foreach (var owner in analysis.VisibleModules)
         {
-            if (Sees(owner, module.Name))
+            if (Sees(owner, module.Name) || VariantDomains.TryModuleSyntax(owner) is not { } ownerSyntax)
                 continue;
-            foreach (var union in owner.Declarations.OfType<UnionDecl>())
+            foreach (var union in ownerSyntax.Declarations.OfType<UnionDeclarationSyntax>())
             {
                 var traitCases = union.TypeCases
                     .Select(typeCase => (Case: typeCase, Trait: analysis.BindTypeIn(typeCase, owner.Name) is { } bound
@@ -133,7 +134,7 @@ internal static class TypeUnionAnalyzer
                     {
                         if ((written.Type ?? written.BindIn(analysis, module.Name)) is not { } bound
                             || TraitOf(analysis.DeclarationOf(bound)) is not { } trait
-                            || !traitCases.Any(entry => ReferenceEquals(entry.Trait, trait)))
+                            || !traitCases.Any(entry => Equals(entry.Trait, trait)))
                             continue;
                         if (first is null)
                         {
@@ -161,30 +162,33 @@ internal static class TypeUnionAnalyzer
 
     private static bool Sees(ModuleDecl owner, string otherName) =>
         string.Equals(owner.Name, otherName, StringComparison.Ordinal)
-        || owner.Imports.Any(import => string.Equals(import.ModulePath, otherName, StringComparison.Ordinal));
+        || (VariantDomains.TryModuleSyntax(owner) is { } syntax
+            && syntax.Imports.Any(import => string.Equals(import.ModulePath, otherName, StringComparison.Ordinal)));
 
-    private static TraitDecl? TraitOf(BoundTypeDeclaration? declaration) => declaration?.Declaration as TraitDecl;
+    private static TraitDeclarationSyntax? TraitOf(BoundTypeDeclaration? declaration) =>
+        declaration?.Declaration as TraitDeclarationSyntax;
 
-    private static bool Declares(BoundTypeDeclaration? holder, TraitDecl trait, ModuleAnalysis analysis)
+    private static bool Declares(BoundTypeDeclaration? holder, TraitDeclarationSyntax trait, ModuleAnalysis analysis)
     {
-        var traits = holder?.Declaration switch
-        {
-            ShapeDecl shape => shape.TraitImpls,
-            EntityDecl entity => entity.TraitImpls,
-            _ => null,
-        };
+        var traits = holder?.Declaration is RecordDeclarationSyntax record ? record.TraitImpls : null;
         return traits is not null && traits.Any(written =>
             analysis.BindTypeIn(written, holder!.Module.Name) is { } bound
-            && ReferenceEquals(TraitOf(analysis.DeclarationOf(bound)), trait));
+            && Equals(TraitOf(analysis.DeclarationOf(bound)), trait));
     }
 
-    private static IEnumerable<(BoundTypeDeclaration Holder, string Name)> Implementers(ModuleAnalysis analysis) =>
-        analysis.VisibleModules.SelectMany(owner => owner.Declarations.SelectMany(declaration => declaration switch
+    private static IEnumerable<(BoundTypeDeclaration Holder, string Name)> Implementers(ModuleAnalysis analysis)
+    {
+        foreach (var owner in analysis.VisibleModules)
         {
-            ShapeDecl shape => new[] { (new BoundTypeDeclaration(owner, shape, shape.TypeParams.Count), shape.Name) },
-            EntityDecl entity => new[] { (new BoundTypeDeclaration(owner, entity, entity.TypeParams.Count), entity.Name) },
-            _ => [],
-        }));
+            if (VariantDomains.TryModuleSyntax(owner) is not { } ownerSyntax)
+                continue;
+            foreach (var declaration in ownerSyntax.Declarations)
+            {
+                if (declaration is RecordDeclarationSyntax { Name: { } name } record)
+                    yield return (new BoundTypeDeclaration(owner, record, record.TypeParams.Count), name);
+            }
+        }
+    }
 
     private static string Spelled(ModuleDecl owner, string name, string moduleName) =>
         string.Equals(owner.Name, moduleName, StringComparison.Ordinal) ? name : $"{owner.Name}.{name}";

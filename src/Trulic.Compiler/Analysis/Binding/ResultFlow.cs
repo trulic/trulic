@@ -1,23 +1,24 @@
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
 internal static class ResultFlow
 {
-    public static bool Branches(AstNode value) => value switch
+    public static bool Branches(SyntaxView value) => value switch
     {
-        ExprStatement statement => Branches(statement.Expression),
-        IfExpr or MatchExpr or TableExpr or Block => true,
+        ParenthesizedExpressionSyntax { Expression: { } expr } => Branches(expr),
+        ExpressionStatementSyntax { Expression: { } expr } => Branches(expr),
+        IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax => true,
         _ => false,
     };
 
-    public static IEnumerable<AstNode> Leaves(AstNode value) => Leaves(value, null);
+    public static IEnumerable<SyntaxView> Leaves(SyntaxView value) => Leaves(value, null);
 
-    public static IEnumerable<AstNode> LiveLeaves(AstNode value, ModuleAnalysis analysis) => Leaves(value, analysis);
+    public static IEnumerable<SyntaxView> LiveLeaves(SyntaxView value, ModuleAnalysis analysis) => Leaves(value, analysis);
 
-    private static IEnumerable<AstNode> Leaves(AstNode value, ModuleAnalysis? analysis)
+    private static IEnumerable<SyntaxView> Leaves(SyntaxView value, ModuleAnalysis? analysis)
     {
         var children = ResultChildren(value, analysis);
         if (children is null)
@@ -31,9 +32,9 @@ internal static class ResultFlow
                 yield return leaf;
     }
 
-    public static bool Reaches(AstNode value, AstNode node)
+    public static bool Reaches(SyntaxView value, SyntaxView node)
     {
-        if (ReferenceEquals(value, node))
+        if (value.Equals(node))
             return true;
         if (ResultChildren(value) is not { } children)
             return false;
@@ -44,42 +45,55 @@ internal static class ResultFlow
         return false;
     }
 
-    internal static IEnumerable<AstNode>? ResultChildren(AstNode value, ModuleAnalysis? analysis = null) => value switch
+    internal static IEnumerable<SyntaxView>? ResultChildren(SyntaxView value, ModuleAnalysis? analysis = null) => value switch
     {
-        ExprStatement statement => [statement.Expression],
-        IfExpr conditional => [conditional.ThenBranch, conditional.ElseBranch],
-        MatchExpr match => ArmBodies(match, analysis),
-        TableExpr table => RowResults(table, analysis),
-        Block { TrailingExpr: { } trailing } => [trailing],
-        Block => [],
+        ParenthesizedExpressionSyntax { Expression: { } expr } => [expr],
+        ExpressionStatementSyntax { Expression: { } expr } => [expr],
+        IfExpressionSyntax conditional => IfBranches(conditional),
+        MatchExpressionSyntax match => ArmBodies(match, analysis),
+        TableExpressionSyntax table => RowResults(table, analysis),
+        BlockSyntax { TrailingExpr: { } trailing } => [trailing],
+        BlockSyntax => [],
         _ => null,
     };
 
-    private static IEnumerable<AstNode> ArmBodies(MatchExpr match, ModuleAnalysis? analysis)
+    private static IEnumerable<SyntaxView> IfBranches(IfExpressionSyntax conditional)
+    {
+        if (conditional.ThenBranch is { } thenBranch)
+            yield return thenBranch;
+        if (conditional.ElseBranch is { } elseBranch)
+            yield return elseBranch;
+    }
+
+    private static IEnumerable<SyntaxView> ArmBodies(MatchExpressionSyntax match, ModuleAnalysis? analysis)
     {
         if (analysis is not null)
         {
             foreach (var (arm, _) in MatchArmSubsumption.LiveArms(match, analysis))
-                yield return arm.Body;
+                if (arm.Body is { } liveBody)
+                    yield return liveBody;
             yield break;
         }
         foreach (var arm in match.Arms)
-            yield return arm.Body;
+            if (arm.Body is { } body)
+                yield return body;
     }
 
-    private static IEnumerable<AstNode> RowResults(TableExpr table, ModuleAnalysis? analysis)
+    private static IEnumerable<SyntaxView> RowResults(TableExpressionSyntax table, ModuleAnalysis? analysis)
     {
         if (analysis is not null)
         {
             foreach (var (row, _) in MatchArmSubsumption.LiveRows(table, analysis))
-                yield return row.Result;
+                if (row.Result is { } liveResult)
+                    yield return liveResult;
             yield break;
         }
         foreach (var row in table.Rows)
-            yield return row.Result;
+            if (row.Result is { } result)
+                yield return result;
     }
 
-    internal sealed record Result(AstNode Node, string Containers, AstNode? Branch, string Within)
+    internal sealed record Result(SyntaxView Node, string Containers, SyntaxView? Branch, string Within)
     {
         public BoundType Whole(BoundType type, ModuleAnalysis analysis) => Wrap(type, Containers, analysis);
 
@@ -96,40 +110,41 @@ internal static class ResultFlow
         }
     }
 
-    public static IReadOnlyList<Result> Results(AstNode value)
+    public static IReadOnlyList<Result> Results(SyntaxView value)
     {
         var results = new List<Result>();
         Gather(value, "", null, "", results);
         return results;
     }
 
-    public static IReadOnlyList<AstNode> OutermostBranches(AstNode value)
+    public static IReadOnlyList<SyntaxView> OutermostBranches(SyntaxView value)
     {
-        var branches = new List<AstNode>();
+        var branches = new List<SyntaxView>();
         foreach (var result in Results(value))
-            if (result.Branch is { } branch && !branches.Any(seen => ReferenceEquals(seen, branch)))
+            if (result.Branch is { } branch && !branches.Any(seen => seen.Equals(branch)))
                 branches.Add(branch);
         return branches;
     }
 
-    private static void Gather(AstNode value, string containers, AstNode? branch, string within, List<Result> into)
+    private static void Gather(SyntaxView value, string containers, SyntaxView? branch, string within, List<Result> into)
     {
-        if (Branches(value))
+        var unwrapped = Unwrap(value);
+        if (Branches(unwrapped))
         {
-            var outermost = branch ?? (value is ExprStatement { Expression: var branching } ? branching : value);
-            foreach (var leaf in Leaves(value))
+            var outermost = branch ?? unwrapped;
+            foreach (var leaf in Leaves(unwrapped))
                 Gather(leaf, containers, outermost, branch is null ? "" : within, into);
             return;
         }
-        var node = value is ExprStatement { Expression: var expression } ? expression : value;
+        var node = unwrapped;
         if (BranchesBelow(node))
         {
-            if (node is SomeExpr some)
+            if (node is SomeExpressionSyntax { Value: { } someVal })
             {
-                Gather(some.Value, containers + "Option/", branch, within + "Option/", into);
+                Gather(someVal, containers + "Option/", branch, within + "Option/", into);
                 return;
             }
-            if (node is ListExpr literal)
+            if (node is ListExpressionSyntax literal)
             {
                 foreach (var element in literal.Elements)
                     Gather(element, containers + "List/", branch, within + "List/", into);
@@ -142,7 +157,7 @@ internal static class ResultFlow
                     Gather(added, containers + "List/", branch, within + "List/", into);
                 return;
             }
-            if (node is CallExpr { Arguments: [var repeated, _] } && ListBuilders.IsRepeat(node))
+            if (node is CallExpressionSyntax { Arguments: [var repeated, _] } && ListBuilders.IsRepeat(node))
             {
                 Gather(repeated, containers + "List/", branch, within + "List/", into);
                 return;
@@ -156,25 +171,26 @@ internal static class ResultFlow
         into.Add(new Result(node, containers, branch, within));
     }
 
-    public static bool BranchesBelow(AstNode node) => node switch
+    public static bool BranchesBelow(SyntaxView node) => node switch
     {
-        ExprStatement statement => BranchesBelow(statement.Expression),
+        ParenthesizedExpressionSyntax { Expression: { } expr } => BranchesBelow(expr),
+        ExpressionStatementSyntax { Expression: { } expr } => BranchesBelow(expr),
         _ when Branches(node) => true,
-        SomeExpr some => BranchesBelow(some.Value),
-        ListExpr list => list.Elements.Any(BranchesBelow),
+        SomeExpressionSyntax { Value: { } val } => BranchesBelow(val),
+        ListExpressionSyntax list => list.Elements.Any(BranchesBelow),
         _ when ListBuilders.AddedTo(node) is var (receiver, item) => BranchesBelow(receiver) || BranchesBelow(item),
-        CallExpr { Arguments: [var repeated, _] } when ListBuilders.IsRepeat(node) => BranchesBelow(repeated),
+        CallExpressionSyntax { Arguments: [var repeated, _] } when ListBuilders.IsRepeat(node) => BranchesBelow(repeated),
         _ when ElementCallbackBody(node) is { } body => BranchesBelow(body),
         _ => false,
     };
 
-    public static AstNode? ElementCallbackBody(AstNode node)
+    public static SyntaxView? ElementCallbackBody(SyntaxView node)
     {
-        var member = node is CallExpr { Target: var target }
+        var member = node is CallExpressionSyntax { Target: var target }
             ? target switch
             {
-                MemberAccessExpr access => access.MemberName,
-                QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[path.Parts.Count - 1],
+                MemberAccessExpressionSyntax access => access.MemberName,
+                QualifiedNameExpressionSyntax { Parts.Count: >= 2 } path => path.Parts[path.Parts.Count - 1],
                 _ => null,
             }
             : null;
@@ -182,10 +198,23 @@ internal static class ResultFlow
             && IntrinsicMemberCalls.IsReserved(member)
             && IntrinsicCallSignatures.CollectionOperation(member) is
                 { ResultKind: CollectionResultKind.LambdaList, ResultArgumentIndex: var index }
-            && node is CallExpr call
+            && node is CallExpressionSyntax call
             && index >= 0 && index < call.Arguments.Count
-            && call.Arguments[index] is LambdaExpr { Body: var body }
+            && call.Arguments[index] is LambdaExpressionSyntax { Body: { } body }
                 ? body
                 : null;
+    }
+
+    private static SyntaxView Unwrap(SyntaxView value)
+    {
+        while (true)
+        {
+            if (value is ExpressionStatementSyntax { Expression: { } expr })
+                value = expr;
+            else if (value is ParenthesizedExpressionSyntax { Expression: { } paren })
+                value = paren;
+            else
+                return value;
+        }
     }
 }

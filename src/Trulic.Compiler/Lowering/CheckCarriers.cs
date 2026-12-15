@@ -1,5 +1,5 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Lowering;
 
@@ -25,15 +25,6 @@ internal static class CheckCarriers
         foreach (var parameter in function.Params)
             if (parameter.Type is { } written && BindTypeName(TypeName.Of(written), analysis) is { } bound)
                 types.Add(bound);
-        return EntryRejections(types, channels, analysis, includeRecordChecks);
-    }
-
-    internal static IReadOnlyList<RejectionKind> EntryRejections(
-        FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis, bool includeRecordChecks = true)
-    {
-        if (function.Body is null || channels.IsEmpty)
-            return [];
-        var types = function.Params.Select(parameter => analysis.BindType(parameter.Type)).OfType<BoundType>().ToList();
         return EntryRejections(types, channels, analysis, includeRecordChecks);
     }
 

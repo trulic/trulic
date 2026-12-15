@@ -50,10 +50,10 @@ public sealed class OutcomeObligationTests : IDisposable
         var coverage = TrulicCoverage.Compute(run);
         var findings = OutcomeObligationRule.Check(run.Modules, coverage);
         var outcome = Assert.Single(findings, f => f.Key!.Value.Kind == kind && f.Key.Value.OutcomeId == (taken ? 0 : 1));
-        Compiler.Ast.AstNode expression = role switch {
-            "Check" => run.Modules.Single().Declarations.OfType<Compiler.Ast.TypeAliasDecl>().Single().Checks.Single().Condition,
-            "Guard" => ((Compiler.Ast.MatchExpr)run.Modules.Single().Declarations.OfType<Compiler.Ast.FunctionDecl>().Single().Body!.Statements.OfType<Compiler.Ast.ReturnStatement>().Single().Value!).Arms[0].Guard!,
-            _ => ((Compiler.Ast.BinaryExpr)run.Modules.Single().Declarations.OfType<Compiler.Ast.FunctionDecl>().Single().Body!.Statements.OfType<Compiler.Ast.IfStatement>().Single().Condition).Left,
+        Compiler.Syntax.Views.SyntaxView expression = role switch {
+            "Check" => run.Modules.Single().Declarations.OfType<Compiler.Syntax.Views.TypeAliasDeclarationSyntax>().Single().Checks.Single().Condition!,
+            "Guard" => ((Compiler.Syntax.Views.MatchExpressionSyntax)run.Modules.Single().Declarations.OfType<Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single().Body!.Statements.OfType<Compiler.Syntax.Views.ReturnStatementSyntax>().Single().Value!).Arms[0].Guard!,
+            _ => ((Compiler.Syntax.Views.BinaryExpressionSyntax)run.Modules.Single().Declarations.OfType<Compiler.Syntax.Views.FunctionDeclarationSyntax>().Single().Body!.Statements.OfType<Compiler.Syntax.Views.IfStatementSyntax>().Single().Condition!).Left!,
         };
         Assert.Equal(expression.Location, outcome.Diagnostic.Location);
         Assert.Equal($"Gate: the {(taken ? "false" : "true")} side of {role.ToLowerInvariant()} `{Printed[condition]}` (line {expression.Location.Line}) is reached by no verify row", outcome.Diagnostic.Message);

@@ -10,7 +10,6 @@ public sealed class SyntaxTree
 {
     private SyntaxNode? _root;
     private LineMap? _lines;
-    private AstSyntaxMap? _astMap;
     private SyntaxToken[]? _tokens;
 
     internal SyntaxTree(string text, GreenNode green, IReadOnlyList<Diagnostic> diagnostics)
@@ -53,22 +52,7 @@ public sealed class SyntaxTree
 
     /// <summary>The module the same parse built, when it found no error and the caller asked for it
     /// (<see cref="TrulicParser.TryParseWithTree"/>). The tree keeps the module alive.</summary>
-    internal ModuleDecl? Module { get; init; }
-
-    /// <summary>The link between <see cref="Module"/> and this tree, built on first use and published once;
-    /// null without a module.</summary>
-    internal AstSyntaxMap? AstMap
-    {
-        get
-        {
-            if (Module is not { } module)
-                return null;
-            if (Volatile.Read(ref _astMap) is { } map)
-                return map;
-            var built = AstSyntaxMap.Build(module, this);
-            return Interlocked.CompareExchange(ref _astMap, built, null) ?? built;
-        }
-    }
+    internal ModuleDecl? Module { get; set; }
 
     public static SyntaxTree Parse(string text) => TrulicParser.ParseSyntaxTree(text);
 

@@ -545,7 +545,7 @@ public static class VerifyRunner
         {
             if (input.Slot is not { Kind: BoundRowSlotKind.Parameter } slot)
                 continue;
-            var slotName = slot.Type?.Name.Head.Split('.')[^1] ?? slot.Declared?.Name.Split('.')[^1];
+            var slotName = slot.Type?.Name.Head.Split('.')[^1] ?? slot.Declared?.Head.Split('.')[^1];
             if (!string.Equals(slotName, alias, StringComparison.Ordinal))
                 continue;
             var value = HirBinder.Unwrap(input.Value) is BoundFieldInit { IsMapEntry: false } named

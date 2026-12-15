@@ -2,11 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Parsing;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -40,9 +41,9 @@ internal static class MemberCallAnalyzer
             foreach (var node in WalkExpressionNodes(root))
             {
                 if (node is not BoundCall call) continue;
-                if (ResolveTemporalCall(call, hir) is not (var receiverType, var receiverSyntax, var subject, var memberName))
+                if (ResolveTemporalCall(call, hir) is not (var receiverType, var receiverSyntax, var receiverLocation, var subject, var memberName))
                     continue;
-                CheckTemporalCall(call, receiverType, receiverSyntax, subject, memberName, hir, diagnostics);
+                CheckTemporalCall(call, receiverType, receiverSyntax, receiverLocation, subject, memberName, hir, diagnostics);
             }
         }
         return diagnostics;
@@ -152,7 +153,7 @@ internal static class MemberCallAnalyzer
             var prefixCount = path.Parts.Length - 1;
             receiver = call.ReceiverType
                 ?? hir.PathPrefixTypeOf(path, prefixCount)
-                ?? FallbackRead(PrefixSyntax(path.Parts, path.Location, prefixCount), scope, analysis);
+                ?? FallbackReadPath(path.Parts.Take(prefixCount).ToList(), path.Location, scope, analysis);
         }
         else
         {
@@ -199,12 +200,14 @@ internal static class MemberCallAnalyzer
         var scope = hir.ScopeAt(call);
         var callee = HirBinder.Unwrap(call.Callee);
         var isMemberAccess = callee.WrittenMemberAccess is not null;
-        var declared = callee.Syntax switch
-        {
-            IdentifierExpr or QualifiedIdentifierExpr => analysis.CallParameterSlots(callee.Syntax, scope?.Binders),
-            MemberAccessExpr member => analysis.ReceiverCallParameterSlots(member),
-            _ => null,
-        };
+        var declared = callee.Synthesized
+            ? null
+            : SyntaxView.Of(callee.Syntax) switch
+            {
+                NameExpressionSyntax or QualifiedNameExpressionSyntax => analysis.CallParameterSlots(callee.Syntax, scope?.Binders),
+                MemberAccessExpressionSyntax member => analysis.ReceiverCallParameterSlots(member),
+                _ => null,
+            };
         var written = call.Arguments.Length + (isMemberAccess ? 1 : 0);
         if (declared is null || declared.Count == written) return;
 
@@ -252,7 +255,7 @@ internal static class MemberCallAnalyzer
         var capabilities => $"{ArgCount(function.Parameters.Length)} and up to {capabilities} capabilities",
     };
 
-    private static (BoundType? ReceiverType, AstNode ReceiverSyntax, string Subject, string MemberName)?
+    private static (BoundType? ReceiverType, SyntaxNode? ReceiverSyntax, SourceLocation ReceiverLocation, string Subject, string MemberName)?
         ResolveTemporalCall(BoundCall call, BoundModule hir)
     {
         var callee = HirBinder.Unwrap(call.Callee);
@@ -263,34 +266,33 @@ internal static class MemberCallAnalyzer
             if (!TemporalMembers.CallNames.Contains(memberName)) return null;
             var receiverExpr = HirBinder.Unwrap(obj);
             var receiverType = call.ReceiverType ?? ReadType(receiverExpr, scope, analysis);
-            return (receiverType, receiverExpr.Syntax, HirReader.DescribeInput(receiverExpr.Syntax), memberName);
+            return (receiverType, receiverExpr.Syntax, receiverExpr.Location, HirReader.DescribeInput(receiverExpr.Syntax), memberName);
         }
         if (callee is BoundMemberAccess member)
         {
             if (!TemporalMembers.CallNames.Contains(member.Member)) return null;
             var receiverExpr = HirBinder.Unwrap(member.Object);
             var receiverType = call.ReceiverType ?? ReadType(receiverExpr, scope, analysis);
-            return (receiverType, receiverExpr.Syntax, HirReader.DescribeInput(receiverExpr.Syntax), member.Member);
+            return (receiverType, receiverExpr.Syntax, receiverExpr.Location, HirReader.DescribeInput(receiverExpr.Syntax), member.Member);
         }
         if (callee is BoundPath { Parts.Length: >= 2 } path)
         {
             var name = path.Parts[path.Parts.Length - 1];
             if (!TemporalMembers.CallNames.Contains(name)) return null;
             var prefixCount = path.Parts.Length - 1;
-            var prefixSyntax = PrefixSyntax(path.Parts, path.Location, prefixCount);
+            var prefixParts = path.Parts.Take(prefixCount).ToList();
             var receiverType = call.ReceiverType
                 ?? hir.PathPrefixTypeOf(path, prefixCount)
-                ?? FallbackRead(prefixSyntax, scope, analysis);
+                ?? FallbackReadPath(prefixParts, path.Location, scope, analysis);
             if (receiverType is null) return null;
-            return (receiverType, prefixSyntax, HirReader.DescribeInput(prefixSyntax), name);
+            return (receiverType, null, path.Location, string.Join(".", prefixParts), name);
         }
         if (callee is BoundFieldReference { WrittenWithSelf: true, SelfObject: null } selfField)
         {
             if (!TemporalMembers.CallNames.Contains(selfField.Name)) return null;
             var selfType = call.ReceiverType ?? (scope is not null ? NamedType(scope, "self", analysis) : null);
             if (selfType is null) return null;
-            var selfSyntax = new IdentifierExpr("self", selfField.Location);
-            return (selfType, selfSyntax, "self", selfField.Name);
+            return (selfType, null, selfField.Location, "self", selfField.Name);
         }
         return null;
     }
@@ -298,7 +300,8 @@ internal static class MemberCallAnalyzer
     private static void CheckTemporalCall(
         BoundCall call,
         BoundType? receiverType,
-        AstNode receiverSyntax,
+        SyntaxNode? receiverSyntax,
+        SourceLocation receiverLocation,
         string subject,
         string name,
         BoundModule hir,
@@ -321,7 +324,7 @@ internal static class MemberCallAnalyzer
                 DiagnosticSeverity.Error, call.Location));
             return;
         }
-        var receiver = BaseOrAggregateName(receiverType, receiverSyntax, scope, analysis);
+        var receiver = BaseOrAggregateName(receiverType, receiverSyntax, receiverLocation, scope, analysis);
         if (receiver is null) return;
         if (TemporalMembers.Of(receiver, name) is not { } member)
         {
@@ -338,7 +341,7 @@ internal static class MemberCallAnalyzer
         if (member.Argument is null || call.Arguments.Length == 0) return;
         var argExpr = HirBinder.Unwrap(call.Arguments[0]);
         var argType = ReadType(argExpr, scope, analysis);
-        var given = BaseOrAggregateName(argType, argExpr.Syntax, scope, analysis);
+        var given = BaseOrAggregateName(argType, argExpr.Syntax, argExpr.Location, scope, analysis);
         if (given is null || given == member.Argument) return;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TemporalMemberArgument,
@@ -347,17 +350,19 @@ internal static class MemberCallAnalyzer
     }
 
     private static string? BaseOrAggregateName(
-        BoundType? type, AstNode syntax, BoundScope? scope, ModuleAnalysis analysis)
+        BoundType? type, SyntaxNode? syntax, SourceLocation location, BoundScope? scope, ModuleAnalysis analysis)
     {
         if (type is not null)
         {
             if (analysis.ResolveBaseType(type)?.Base is { } boundBase
-                && HirReader.NameHere(boundBase, syntax, analysis) is { } named)
-                return named;
+                && HirReader.ScopeName(boundBase) is { Length: > 0 } scopeName
+                && analysis.BindTypeNamed(scopeName, location) is { } here
+                && here.Identity == boundBase.Identity)
+                return scopeName;
             if (HirReader.AggregateName(type, analysis) is { } aggregate)
                 return aggregate;
         }
-        return scope is null ? null : HirReader.After.BaseOrAggregateName(syntax, ToTypedScope(scope), analysis);
+        return scope is null || syntax is null ? null : HirReader.After.BaseOrAggregateName(syntax, ToTypedScope(scope), analysis);
     }
 
     internal static BoundType? ReadType(BoundExpr expr, BoundScope? scope, ModuleAnalysis analysis)
@@ -368,13 +373,23 @@ internal static class MemberCallAnalyzer
         return FallbackRead(unwrapped.Syntax, scope, analysis);
     }
 
-    internal static BoundType? FallbackRead(AstNode node, BoundScope? scope, ModuleAnalysis analysis)
+    internal static BoundType? FallbackRead(SyntaxNode node, BoundScope? scope, ModuleAnalysis analysis)
     {
         if (scope is null)
             return HirReader.After.Read(
                 node, EmptyScopeNames, EmptyTypes, null, analysis, null);
         return HirReader.After.Read(
             node, ScopeNames(scope), scope.Types, scope.BoundTypes, analysis, scope.Binders);
+    }
+
+    internal static BoundType? FallbackReadPath(
+        IReadOnlyList<string> parts, SourceLocation location, BoundScope? scope, ModuleAnalysis analysis)
+    {
+        if (scope is null)
+            return HirReader.After.SynthesizePath(
+                parts, location, EmptyScopeNames, EmptyTypes, null, analysis, null);
+        return HirReader.After.SynthesizePath(
+            parts, location, ScopeNames(scope), scope.Types, scope.BoundTypes, analysis, scope.Binders);
     }
 
     internal static bool HasInScope(BoundScope scope, string name) =>
@@ -392,22 +407,12 @@ internal static class MemberCallAnalyzer
     {
         var map = new Dictionary<string, string>(scope.Types.Count + scope.BoundTypes.Count, StringComparer.Ordinal);
         foreach (var pair in scope.Types)
-            map[pair.Key] = pair.Value.Name;
+            map[pair.Key] = pair.Value.Head;
         foreach (var pair in scope.BoundTypes)
             if (!map.TryGetValue(pair.Key, out var existing) || existing.Length == 0)
                 map[pair.Key] = HirReader.ScopeName(pair.Value);
         return map;
     }
-
-    internal static AstNode PrefixSyntax(QualifiedIdentifierExpr path, int count) =>
-        count == 1
-            ? new IdentifierExpr(path.Parts[0], path.Location)
-            : path.Prefix(count);
-
-    internal static AstNode PrefixSyntax(IReadOnlyList<string> parts, SourceLocation location, int count) =>
-        count == 1
-            ? new IdentifierExpr(parts[0], location)
-            : new QualifiedIdentifierExpr([.. parts.Take(count)], location);
 
     internal static IEnumerable<BoundExpr> MemberOperations(BoundModule hir)
     {
@@ -811,7 +816,7 @@ internal static class MemberCallAnalyzer
     }
 
     internal static readonly Dictionary<string, string> EmptyScopeNames = new(0, StringComparer.Ordinal);
-    internal static readonly Dictionary<string, TypeRef> EmptyTypes = new(0, StringComparer.Ordinal);
+    internal static readonly Dictionary<string, WrittenType> EmptyTypes = new(0, StringComparer.Ordinal);
 
     private static string ArgCount(int count) => count == 1 ? "1 argument" : $"{count} arguments";
 }

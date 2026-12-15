@@ -1,9 +1,10 @@
 using BenchmarkDotNet.Attributes;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
-using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Benchmarks;
 
@@ -40,14 +41,14 @@ public class ScopeSiteSnapshotBenchmarks
     }
 
     [Benchmark]
-    public object Collect_EmptyLets64Sites() => HirReader.After.Collect(_empty, _emptyAnalysis, static node => node is IdentifierExpr);
+    public object Collect_EmptyLets64Sites() => HirReader.After.Collect(_empty, _emptyAnalysis, static node => node is NameExpressionSyntax);
 
     [Benchmark]
-    public object Collect_TypedLets33Sites() => HirReader.After.Collect(_typed, _typedAnalysis, static node => node is IdentifierExpr);
+    public object Collect_TypedLets33Sites() => HirReader.After.Collect(_typed, _typedAnalysis, static node => node is NameExpressionSyntax);
 
     private static void AssertSites(IReadOnlyList<BoundSite> sites, CodeRoot root, BoundBlock block, BoundLet[] declarations)
     {
-        var nodes = new List<AstNode>();
+        var nodes = new List<SyntaxNode>();
         if (declarations.Length == 0)
         {
             if (block.Statements is not [BoundReturn { Value: var sum }])
@@ -91,7 +92,7 @@ public class ScopeSiteSnapshotBenchmarks
             var site = sites[index];
             var count = declarations.Length == 0 ? 0 : index;
             var names = Enumerable.Range(0, count).Select(value => "value" + value).Prepend("input").ToArray();
-            if (!ReferenceEquals(site.Node, nodes[index]) || !ReferenceEquals(site.Root, root.Node)
+            if (!ReferenceEquals(site.Node.Node, nodes[index]) || !ReferenceEquals(site.Root.Node, root.Node.Node)
                 || site.Guards.Count != 0 || site.UntypedCallbacks.Count != 0
                 || !site.Binders.SetEquals(names) || !SameKeys(site.Scope.Keys, names)
                 || site.Scope.Values.Any(value => value != "Integer") || !SameKeys(site.Types.Keys, names)
@@ -100,16 +101,25 @@ public class ScopeSiteSnapshotBenchmarks
                 throw new InvalidOperationException("Complete site snapshot population changed.");
             foreach (var name in names)
             {
-                var type = name == "input" ? root.Types![name]
-                    : declarations[int.Parse(name[5..], System.Globalization.CultureInfo.InvariantCulture)].Annotation?.Syntax;
-                if (!ReferenceEquals(site.Types[name], type) || type is null || site.BoundTypes[name].Location != type.Location
+                if (name == "input")
+                {
+                    var inputType = root.Types![name];
+                    if (!ReferenceEquals(site.Types[name], inputType) || site.BoundTypes[name].Location != inputType.Location
+                        || site.BoundTypes[name] is not
+                        { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" }, TypeArguments.Count: 0,
+                          Name: { Head: "Integer", Arguments.Count: 0 } })
+                        throw new InvalidOperationException("Site type identity changed.");
+                    continue;
+                }
+                var annotationSyntax = declarations[int.Parse(name[5..], System.Globalization.CultureInfo.InvariantCulture)].Annotation?.Syntax;
+                if (annotationSyntax is null || !ReferenceEquals(site.Types[name].Syntax?.Node, annotationSyntax)
+                    || site.BoundTypes[name].Location != annotationSyntax.Location
                     || site.BoundTypes[name] is not
                     { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" }, TypeArguments.Count: 0,
                       Name: { Head: "Integer", Arguments.Count: 0 } })
                     throw new InvalidOperationException("Site type identity changed.");
-                if (name == "input") continue;
                 var value = declarations[int.Parse(name[5..], System.Globalization.CultureInfo.InvariantCulture)].Value.Syntax;
-                if (!ReferenceEquals(site.Lets[name], value) || !ReferenceEquals(site.BindingInitializers[name], value))
+                if (!ReferenceEquals(site.Lets[name].Node, value) || !ReferenceEquals(site.BindingInitializers[name].Node, value))
                     throw new InvalidOperationException("Site initializer identity changed.");
             }
         }
@@ -153,11 +163,11 @@ public class ScopeSiteSnapshotBenchmarks
             || function.Verify[0].Rows.Length != 2 || function.Verify[0].Fulfills.Length != 0)
             throw new InvalidOperationException("Whole-walk benchmark parse/population guard failed.");
         var root = CodeRootEnumerator.Enumerate(module).Single(value => value.Kind == CodeRootKind.FunctionBody);
-        if (!ReferenceEquals(root.Node, function.Body.Syntax) || root.Kind != CodeRootKind.FunctionBody
+        if (!ReferenceEquals(root.Node.Node, function.Body.Syntax) || root.Kind != CodeRootKind.FunctionBody
             || root.ContextName != "Use" || root.TargetFqn != module.Name + ".Use"
             || !root.SyntacticExhaustiveness || root.CheckLabel is not null || root.InitialGuards.Count != 0
             || root.Scope.Count != 1 || root.Scope["input"] != "Integer"
-            || root.Types is null || root.Types.Count != 1 || !ReferenceEquals(root.Types["input"], function.Parameters[0].Type.Syntax)
+            || root.Types is null || root.Types.Count != 1 || !ReferenceEquals(root.Types["input"].Syntax?.Node, function.Parameters[0].Type.Syntax)
             || function.Body.Result is not null)
             throw new InvalidOperationException("Whole-walk benchmark root changed.");
         for (var row = 0; row < 2; row++)

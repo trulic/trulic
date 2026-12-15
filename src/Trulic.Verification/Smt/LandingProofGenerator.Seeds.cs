@@ -9,6 +9,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Verification.Smt;
 
@@ -84,7 +85,9 @@ internal static partial class LandingProofGenerator
         BoundRecordDecl record, ImmutableArray<BoundFieldInit> seed,
         BoundModule hir)
     {
-        var roots = CodeRootEnumerator.Enumerate(hir.Syntax, record.Syntax, hir.Analysis.BuiltOver)
+        if (SyntaxView.Of(record.Syntax) is not DeclarationSyntax recordDecl)
+            return "Z3 reads no code of the seed";
+        var roots = CodeRootEnumerator.Enumerate(hir.Syntax, recordDecl, hir.Analysis.BuiltOver)
             .Where(r => r.Kind == CodeRootKind.TransitionInit)
             .Take(1)
             .ToList();

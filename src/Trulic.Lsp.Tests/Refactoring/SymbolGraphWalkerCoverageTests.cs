@@ -1,3 +1,4 @@
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Lsp.Refactoring;
 
 namespace Trulic.Lsp.Tests.Refactoring;
@@ -48,14 +49,14 @@ public class SymbolGraphWalkerCoverageTests
             {
                 var (kind, name) = decl switch
                 {
-                    ShapeDecl s => (SymbolKind.Type, s.Name),
-                    EntityDecl e => (SymbolKind.Type, e.Name),
-                    UnionDecl u => (SymbolKind.Type, u.Name),
-                    ErrorDecl er => (SymbolKind.Type, er.Name),
-                    TraitDecl t => (SymbolKind.Type, t.Name),
-                    TypeAliasDecl a => (SymbolKind.Type, a.Name),
-                    TagDecl tag => (SymbolKind.Tag, tag.Name),
-                    FunctionDecl f => (SymbolKind.Function, f.Name),
+                    ShapeDeclarationSyntax s => (SymbolKind.Type, s.Name ?? ""),
+                    EntityDeclarationSyntax e => (SymbolKind.Type, e.Name ?? ""),
+                    UnionDeclarationSyntax u => (SymbolKind.Type, u.Name ?? ""),
+                    ErrorDeclarationSyntax er => (SymbolKind.Type, er.Name ?? ""),
+                    TraitDeclarationSyntax t => (SymbolKind.Type, t.Name ?? ""),
+                    TypeAliasDeclarationSyntax a => (SymbolKind.Type, a.Name ?? ""),
+                    TagDeclarationSyntax tag => (SymbolKind.Tag, tag.Name ?? ""),
+                    FunctionDeclarationSyntax f => (SymbolKind.Function, f.Name ?? ""),
                     _ => (SymbolKind.Local, ""),
                 };
                 if (name.Length == 0)

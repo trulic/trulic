@@ -4,8 +4,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
+using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -37,12 +37,6 @@ public static partial class LogicHasher
 
     private static BoundModule BoundOf(ModuleAnalysis analysis) =>
         AnalysisBoundCache.GetValue(analysis, static a => HirBinder.BindOver(a.Module, a));
-
-    private static ulong FoldBoundReferences(ulong seed, AstNode block, string self, SourceHashes hashes)
-    {
-        if (BoundFor(self, hashes) is not { } bound) return seed;
-        return FoldBoundReferences(seed, ResolveBoundNode(block, bound), self, hashes);
-    }
 
     private static ulong FoldBoundReferences(ulong seed, BoundNode block, string self, SourceHashes hashes)
     {
@@ -79,14 +73,6 @@ public static partial class LogicHasher
     internal static ModuleAnalysisSet ReferenceAnalyses(IReadOnlyList<ModuleDecl> modules) =>
         ModuleAnalysisSet.Build(Written(modules));
 
-    internal static HashSet<string> BoundReferences(AstNode node, ModuleAnalysis analysis)
-    {
-        if (node is null) throw new ArgumentNullException(nameof(node));
-        if (analysis is null) throw new ArgumentNullException(nameof(analysis));
-        var bound = BoundOf(analysis);
-        return BoundReferences(ResolveBoundNode(node, bound), analysis);
-    }
-
     internal static HashSet<string> BoundReferences(BoundNode node, ModuleAnalysis analysis)
     {
         if (node is null) throw new ArgumentNullException(nameof(node));
@@ -94,29 +80,6 @@ public static partial class LogicHasher
         var references = new HashSet<string>(StringComparer.Ordinal);
         CollectBoundReferences(node, analysis, references);
         return references;
-    }
-
-    private static BoundNode ResolveBoundNode(AstNode node, BoundModule bound)
-    {
-        if (bound.Node(node) is { } existing)
-            return existing;
-        var unbound = new UnboundHir(bound);
-        return node switch
-        {
-            VerifyBlock verify => unbound.Verify(verify),
-            ForallBlock forall => unbound.Forall(forall),
-            VerifyAssertion row => unbound.Row(row),
-            FunctionDecl function => unbound.Function(function),
-            ParamDecl parameter => unbound.Parameter(parameter),
-            TypeRef type => unbound.TypeRef(type),
-            CheckClause check => unbound.Check(check),
-            Block block => unbound.Block(block),
-            LetStatement or ReturnStatement or RejectStatement or EmitStatement or IfStatement or ExprStatement =>
-                unbound.Statement(node),
-            ShapeDecl or EntityDecl or UnionDecl or ErrorDecl or EnumDecl or TypeAliasDecl or TraitDecl or TagDecl or ProjectionDecl =>
-                HirBinder.BindDeclarationsOver(bound.Syntax, bound.Analysis, [node])[0],
-            _ => unbound.Expression(node),
-        };
     }
 
     /// <summary>Adds the declarations <paramref name="root"/> and every node below it refer to, specification
