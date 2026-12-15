@@ -13,6 +13,9 @@
          transitively without referencing Trulic.SourceGenerator (#1775). -->
     <ProjectReference Include="..\Trulic.Analyzers\Trulic.Analyzers.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="buildTransitive\Trulic.Runtime.props" Pack="true" PackagePath="buildTransitive\Trulic.Runtime.props" />
+  </ItemGroup>
   <Target Name="_BundleHostAnalyzers">
     <ItemGroup>
       <TfmSpecificPackageFile Include="..\Trulic.Analyzers\bin\$(Configuration)\netstandard2.0\Trulic.Analyzers.dll">

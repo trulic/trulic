@@ -26,13 +26,13 @@ public sealed class Input<T>
 {
     private readonly Func<ParseResult<T>> _parse;
     private readonly IReadOnlyList<ParseError> _errors;
-    private readonly Func<Func<object?, string, bool, ParseResult<T>>, ParseResult<T>> _replayWith;
+    private readonly Func<Func<object?, string, bool, ParseResult<T>>, Delegate, Delegate[]?, ParseResult<T>> _replayWith;
 
     internal Input(
         object? raw,
         IReadOnlyList<ParseError> errors,
         Func<ParseResult<T>> parse,
-        Func<Func<object?, string, bool, ParseResult<T>>, ParseResult<T>> replayWith)
+        Func<Func<object?, string, bool, ParseResult<T>>, Delegate, Delegate[]?, ParseResult<T>> replayWith)
     {
         Raw = raw;
         _errors = errors;
@@ -81,7 +81,46 @@ public sealed class Input<T>
     public ParseResult<T> ParseWith(Func<object?, string, bool, ParseResult<T>> parse)
     {
         if (parse is null) throw new ArgumentNullException(nameof(parse));
-        return _replayWith(parse);
+        return _replayWith(parse, parse, null);
+    }
+
+    /// <summary>Replays <see cref="Raw"/> through a generated 1-arity parser owned by <typeparamref name="T"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ParseResult<T> ParseWith<T0>(
+        Func<object?, string, bool, Func<object?, string, bool, ParseResult<T0>>, ParseResult<T>> parseAt,
+        Func<object?, string, bool, ParseResult<T0>> p0)
+    {
+        if (parseAt is null) throw new ArgumentNullException(nameof(parseAt));
+        if (p0 is null) throw new ArgumentNullException(nameof(p0));
+        return _replayWith((o, p, d) => parseAt(o, p, d, p0), parseAt, [p0]);
+    }
+
+    /// <summary>Replays <see cref="Raw"/> through a generated 2-arity parser owned by <typeparamref name="T"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ParseResult<T> ParseWith<T0, T1>(
+        Func<object?, string, bool, Func<object?, string, bool, ParseResult<T0>>, Func<object?, string, bool, ParseResult<T1>>, ParseResult<T>> parseAt,
+        Func<object?, string, bool, ParseResult<T0>> p0,
+        Func<object?, string, bool, ParseResult<T1>> p1)
+    {
+        if (parseAt is null) throw new ArgumentNullException(nameof(parseAt));
+        if (p0 is null) throw new ArgumentNullException(nameof(p0));
+        if (p1 is null) throw new ArgumentNullException(nameof(p1));
+        return _replayWith((o, p, d) => parseAt(o, p, d, p0, p1), parseAt, [p0, p1]);
+    }
+
+    /// <summary>Replays <see cref="Raw"/> through a generated 3-arity parser owned by <typeparamref name="T"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ParseResult<T> ParseWith<T0, T1, T2>(
+        Func<object?, string, bool, Func<object?, string, bool, ParseResult<T0>>, Func<object?, string, bool, ParseResult<T1>>, Func<object?, string, bool, ParseResult<T2>>, ParseResult<T>> parseAt,
+        Func<object?, string, bool, ParseResult<T0>> p0,
+        Func<object?, string, bool, ParseResult<T1>> p1,
+        Func<object?, string, bool, ParseResult<T2>> p2)
+    {
+        if (parseAt is null) throw new ArgumentNullException(nameof(parseAt));
+        if (p0 is null) throw new ArgumentNullException(nameof(p0));
+        if (p1 is null) throw new ArgumentNullException(nameof(p1));
+        if (p2 is null) throw new ArgumentNullException(nameof(p2));
+        return _replayWith((o, p, d) => parseAt(o, p, d, p0, p1, p2), parseAt, [p0, p1, p2]);
     }
 }
 
@@ -117,7 +156,57 @@ public static class Input
     public static Input<T> Create<T>(object? raw, Func<object?, string, bool, ParseResult<T>> parse)
     {
         if (parse is null) throw new ArgumentNullException(nameof(parse));
+        return CreateCore(raw, parse, parse, null);
+    }
 
+    /// <summary>Creates an <see cref="Input{T}"/> for a 1-arity generic type with shared parser identity.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Input<T> Create<T, T0>(
+        object? raw,
+        Func<object?, string, bool, Func<object?, string, bool, ParseResult<T0>>, ParseResult<T>> parseAt,
+        Func<object?, string, bool, ParseResult<T0>> p0)
+    {
+        if (parseAt is null) throw new ArgumentNullException(nameof(parseAt));
+        if (p0 is null) throw new ArgumentNullException(nameof(p0));
+        return CreateCore(raw, (o, p, d) => parseAt(o, p, d, p0), parseAt, [p0]);
+    }
+
+    /// <summary>Creates an <see cref="Input{T}"/> for a 2-arity generic type with shared parser identity.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Input<T> Create<T, T0, T1>(
+        object? raw,
+        Func<object?, string, bool, Func<object?, string, bool, ParseResult<T0>>, Func<object?, string, bool, ParseResult<T1>>, ParseResult<T>> parseAt,
+        Func<object?, string, bool, ParseResult<T0>> p0,
+        Func<object?, string, bool, ParseResult<T1>> p1)
+    {
+        if (parseAt is null) throw new ArgumentNullException(nameof(parseAt));
+        if (p0 is null) throw new ArgumentNullException(nameof(p0));
+        if (p1 is null) throw new ArgumentNullException(nameof(p1));
+        return CreateCore(raw, (o, p, d) => parseAt(o, p, d, p0, p1), parseAt, [p0, p1]);
+    }
+
+    /// <summary>Creates an <see cref="Input{T}"/> for a 3-arity generic type with shared parser identity.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Input<T> Create<T, T0, T1, T2>(
+        object? raw,
+        Func<object?, string, bool, Func<object?, string, bool, ParseResult<T0>>, Func<object?, string, bool, ParseResult<T1>>, Func<object?, string, bool, ParseResult<T2>>, ParseResult<T>> parseAt,
+        Func<object?, string, bool, ParseResult<T0>> p0,
+        Func<object?, string, bool, ParseResult<T1>> p1,
+        Func<object?, string, bool, ParseResult<T2>> p2)
+    {
+        if (parseAt is null) throw new ArgumentNullException(nameof(parseAt));
+        if (p0 is null) throw new ArgumentNullException(nameof(p0));
+        if (p1 is null) throw new ArgumentNullException(nameof(p1));
+        if (p2 is null) throw new ArgumentNullException(nameof(p2));
+        return CreateCore(raw, (o, p, d) => parseAt(o, p, d, p0, p1, p2), parseAt, [p0, p1, p2]);
+    }
+
+    private static Input<T> CreateCore<T>(
+        object? raw,
+        Func<object?, string, bool, ParseResult<T>> parse,
+        Delegate parserIdentity,
+        Delegate[]? elementIdentities)
+    {
         var trustedReplay = _inSystemFactory;
         _inSystemFactory = false;
         var retainedRaw = raw is JsonElement je && je.ValueKind != JsonValueKind.Undefined
@@ -133,9 +222,23 @@ public static class Input
             retainedRaw,
             errors,
             () => Run(reads.Replay(), retainedRaw, parse, draft: false),
-            generatedParse => (trustedReplay || Equals(generatedParse, parse))
+            (generatedParse, reqIdentity, reqElements) => (trustedReplay || SameIdentity(parserIdentity, elementIdentities, reqIdentity, reqElements))
                 ? Run(reads.Replay(), retainedRaw, generatedParse, draft: false)
                 : generatedParse(retainedRaw, string.Empty, false));
+    }
+
+    private static bool SameIdentity(Delegate expected, Delegate[]? expectedElements, Delegate actual, Delegate[]? actualElements)
+    {
+        if (!Equals(expected, actual))
+            return false;
+        if (expectedElements is null || actualElements is null)
+            return expectedElements is null && actualElements is null;
+        if (expectedElements.Length != actualElements.Length)
+            return false;
+        for (var i = 0; i < expectedElements.Length; i++)
+            if (!Equals(expectedElements[i], actualElements[i]))
+                return false;
+        return true;
     }
 
     /// <summary>Resolves the boundary element parser delegate for <typeparamref name="TArg"/> (supports partial and full modes).</summary>

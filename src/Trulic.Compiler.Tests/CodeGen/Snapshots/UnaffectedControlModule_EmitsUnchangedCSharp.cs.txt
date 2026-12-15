@@ -80,9 +80,9 @@ public abstract record UnusedInline<T> : global::System.IComparable<UnusedInline
 
     public static UnusedInline<T> Item(T value) => new Variants.Item(value);
 
-    public static global::Trulic.Runtime.ParseResult<UnusedInline<T>> Parse(object? input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => input is global::Trulic.Runtime.Input<UnusedInline<T>> __in ? __in.ParseWith((object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft, __parse_T)) : ParseAt(input, "", false, __parse_T);
-    public static global::Trulic.Runtime.ParseResult<UnusedInline<T>> Parse(global::Trulic.Runtime.Input<UnusedInline<T>>? input) => input is not null ? input.ParseWith((object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft, global::Trulic.Runtime.Input.ElementParser<T>())) : throw new global::System.ArgumentNullException(nameof(input));
-    public static global::Trulic.Runtime.Input<UnusedInline<T>> ParseInput(object? input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => global::Trulic.Runtime.Input.Create<UnusedInline<T>>(input, (object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft, __parse_T));
+    public static global::Trulic.Runtime.ParseResult<UnusedInline<T>> Parse(object? input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => input is global::Trulic.Runtime.Input<UnusedInline<T>> __in ? __in.ParseWith<T>(ParseAt, __parse_T) : ParseAt(input, "", false, __parse_T);
+    public static global::Trulic.Runtime.ParseResult<UnusedInline<T>> Parse(global::Trulic.Runtime.Input<UnusedInline<T>>? input) => input is not null ? input.ParseWith<T>(ParseAt, global::Trulic.Runtime.Input.ElementParser<T>()) : throw new global::System.ArgumentNullException(nameof(input));
+    public static global::Trulic.Runtime.Input<UnusedInline<T>> ParseInput(object? input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => global::Trulic.Runtime.Input.Create<UnusedInline<T>, T>(input, ParseAt, __parse_T);
 
     internal static global::Trulic.Runtime.ParseResult<UnusedInline<T>> ParseAt(object? input, string path, bool draft, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T)
     {
@@ -556,9 +556,9 @@ public sealed record Holder<T>(
 
     void global::Trulic.Runtime.Internal.IRechecked.Recheck() => __Verify(this, global::Trulic.Runtime.Internal.EntryVerify.For<T>());
 
-    public static global::Trulic.Runtime.ParseResult<Holder<T>> Parse(object? input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => input is global::Trulic.Runtime.Input<Holder<T>> __in ? __in.ParseWith((object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft, __parse_T)) : ParseAt(input, "", false, __parse_T);
-    public static global::Trulic.Runtime.ParseResult<Holder<T>> Parse(global::Trulic.Runtime.Input<Holder<T>>? input) => input is not null ? input.ParseWith((object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft, global::Trulic.Runtime.Input.ElementParser<T>())) : throw new global::System.ArgumentNullException(nameof(input));
-    public static global::Trulic.Runtime.Input<Holder<T>> ParseInput(object? input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => global::Trulic.Runtime.Input.Create<Holder<T>>(input, (object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft, __parse_T));
+    public static global::Trulic.Runtime.ParseResult<Holder<T>> Parse(object? input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => input is global::Trulic.Runtime.Input<Holder<T>> __in ? __in.ParseWith<T>(ParseAt, __parse_T) : ParseAt(input, "", false, __parse_T);
+    public static global::Trulic.Runtime.ParseResult<Holder<T>> Parse(global::Trulic.Runtime.Input<Holder<T>>? input) => input is not null ? input.ParseWith<T>(ParseAt, global::Trulic.Runtime.Input.ElementParser<T>()) : throw new global::System.ArgumentNullException(nameof(input));
+    public static global::Trulic.Runtime.Input<Holder<T>> ParseInput(object? input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => global::Trulic.Runtime.Input.Create<Holder<T>, T>(input, ParseAt, __parse_T);
 
     internal static global::Trulic.Runtime.ParseResult<Holder<T>> ParseAt(object? input, string path, bool draft, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T)
     {

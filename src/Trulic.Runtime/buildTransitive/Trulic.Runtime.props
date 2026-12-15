@@ -1,0 +1,17 @@
+<Project>
+  <!-- Flow Trulic.Analyzers transitively across App -> Domain.nupkg -> Trulic.Runtime.nupkg
+       package chains without duplicating the analyzer when the consumer already receives it
+       directly from Trulic.Runtime or Trulic.SourceGenerator (#1775). -->
+  <Target Name="_TrulicRuntimeEnsureHostAnalyzers"
+          BeforeTargets="CoreCompile"
+          Condition="'$(Language)' == 'C#' and '$(TrulicDisableHostAnalyzers)' != 'true'">
+    <PropertyGroup>
+      <_TrulicRuntimeAnalyzerPath>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\analyzers\dotnet\cs\Trulic.Analyzers.dll'))</_TrulicRuntimeAnalyzerPath>
+      <_TrulicHasHostAnalyzer>false</_TrulicHasHostAnalyzer>
+      <_TrulicHasHostAnalyzer Condition="@(Analyzer->AnyHaveMetadataValue('Filename', 'Trulic.Analyzers'))">true</_TrulicHasHostAnalyzer>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_TrulicHasHostAnalyzer)' != 'true' and Exists('$(_TrulicRuntimeAnalyzerPath)')">
+      <Analyzer Include="$(_TrulicRuntimeAnalyzerPath)" />
+    </ItemGroup>
+  </Target>
+</Project>

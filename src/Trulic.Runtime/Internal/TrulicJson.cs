@@ -280,8 +280,23 @@ public static partial class TrulicJson
         }
 
         var input = parseInput(raw);
+        if (input.Errors.Count > 0)
+        {
+            value = default!;
+            errors = RebaseErrors(path, input.Errors);
+            return false;
+        }
+        // Replays reads already recorded in the outer InputReads without re-enumerating sequences,
+        // supplying complete nested values so enclosing single-field checks run during partial parsing.
+        var full = input.Parse();
+        if (full.IsSuccess)
+        {
+            value = full.Value;
+            errors = null;
+            return true;
+        }
         value = default!;
-        errors = input.Errors.Count > 0 ? RebaseErrors(path, input.Errors) : null;
+        errors = null;
         return false;
     }
 

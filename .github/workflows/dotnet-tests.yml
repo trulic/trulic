@@ -77,6 +77,7 @@ jobs:
           echo "inspecting $runtime_package"
           runtime_contents=$(unzip -l "$runtime_package" | tee /dev/stderr)
           grep -q 'analyzers/dotnet/cs/Trulic.Analyzers.dll' <<< "$runtime_contents"
+          grep -qE '[[:space:]]buildTransitive/Trulic.Runtime.props$' <<< "$runtime_contents"
 
       - name: No-solver probe (pack and size budget)
         if: steps.changes.outputs.run == 'true'

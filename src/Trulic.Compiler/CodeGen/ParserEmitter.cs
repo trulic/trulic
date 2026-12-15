@@ -133,21 +133,35 @@ public static class ParserEmitter
     private static void EmitEntryPoints(StringBuilder sb, string resultType, string inputType,
         string delegateParams = "", string delegateArgs = "", IReadOnlyList<string>? emittedTypeParams = null)
     {
-        var parse = delegateArgs.Length == 0
-            ? "ParseAt"
-            : $"(object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{delegateArgs})";
+        var genericCount = emittedTypeParams?.Count ?? 0;
+        var useTypedIdentity = genericCount is >= 1 and <= 3 && delegateArgs.Length > 0;
+        var genericTypeArgList = useTypedIdentity
+            ? ", " + string.Join(", ", emittedTypeParams!)
+            : "";
+        var elementParserArgs = genericCount > 0
+            ? string.Concat(emittedTypeParams!.Select(tp => $", {EmittedTypeNames.Input}.ElementParser<{tp}>()"))
+            : "";
         var nullInput = delegateArgs.Length == 0
             ? "ParseAt(null, \"\", false)"
             : $"throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(input))";
-        var inputParse = emittedTypeParams is { Count: > 0 }
-            ? $"input.ParseWith((object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{string.Concat(emittedTypeParams.Select(tp => $", {EmittedTypeNames.Input}.ElementParser<{tp}>()"))}))"
-            : "input.ParseWith(ParseAt)";
+        var inputParse = useTypedIdentity
+            ? $"input.ParseWith<{string.Join(", ", emittedTypeParams!)}>(ParseAt{elementParserArgs})"
+            : genericCount > 0
+                ? $"input.ParseWith((object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{elementParserArgs}))"
+                : "input.ParseWith(ParseAt)";
         var objectInputParse = delegateArgs.Length == 0
             ? "Parse(__in)"
-            : $"__in.ParseWith((object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{delegateArgs}))";
+            : useTypedIdentity
+                ? $"__in.ParseWith<{string.Join(", ", emittedTypeParams!)}>(ParseAt{delegateArgs})"
+                : $"__in.ParseWith((object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{delegateArgs}))";
+        var createInput = useTypedIdentity
+            ? $"{EmittedTypeNames.Input}.Create<{resultType}{genericTypeArgList}>(input, ParseAt{delegateArgs})"
+            : delegateArgs.Length == 0
+                ? $"{EmittedTypeNames.Input}.Create<{resultType}>(input, ParseAt)"
+                : $"{EmittedTypeNames.Input}.Create<{resultType}>(input, (object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{delegateArgs}))";
         sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse(object? input{delegateParams}) => input is {EmittedTypeNames.Input}<{resultType}> __in ? {objectInputParse} : ParseAt(input, \"\", false{delegateArgs});");
         sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse({EmittedTypeNames.Input}<{resultType}>? input) => input is not null ? {inputParse} : {nullInput};");
-        sb.AppendLine($"    public static {EmittedTypeNames.Input}<{resultType}> ParseInput(object? input{delegateParams}) => {EmittedTypeNames.Input}.Create<{resultType}>(input, {parse});");
+        sb.AppendLine($"    public static {EmittedTypeNames.Input}<{resultType}> ParseInput(object? input{delegateParams}) => {createInput};");
     }
 
     /// <summary>The parser members of <paramref name="decl"/>, a declaration of the module <paramref name="registry"/>

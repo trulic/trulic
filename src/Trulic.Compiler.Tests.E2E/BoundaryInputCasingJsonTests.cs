@@ -436,6 +436,11 @@ public sealed class BoundaryInputCasingJsonTests
               Inner: CheckedLine
             }
 
+            shape CheckedListLine {
+              Items: List<Integer>
+              check Items.Length > 0 rejects EmptyItems("items required")
+            }
+
             shape SecretDirHolder {
               @Secret
               Guard: Dir
@@ -472,6 +477,18 @@ public sealed class BoundaryInputCasingJsonTests
 
             public sealed record HostEnvelope(CheckedLine Payload);
             public sealed record OuterHostEnvelope(OuterLineHolder Payload);
+
+            public sealed class SingleUseList(params object?[] items) : System.Collections.Generic.IEnumerable<object?>
+            {
+                public int Enumerations { get; private set; }
+                public System.Collections.Generic.IEnumerator<object?> GetEnumerator()
+                {
+                    if (++Enumerations > 1)
+                        throw new InvalidOperationException("Single-use sequence enumerated twice.");
+                    foreach (var item in items) yield return item;
+                }
+                System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+            }
 
             public sealed class DottedPathThrowingDirConverter : JsonConverter<Dir>
             {
@@ -659,15 +676,30 @@ public sealed class BoundaryInputCasingJsonTests
                     if (unionNull is not MaybeUnion.Variants.Wrapped w || !w.Val.Value.IsNone)
                         throw new Exception("Union with MaybeCount null failed: " + unionJson);
 
-                    // Round-2 F3: T.Parse(Input<T>) ignores replay entries recorded by a caller-supplied parser delegate
-                    var rawBadLine = new Dictionary<string, object?> { ["Qty"] = -5L };
-                    var tampered = Input.Create<CheckedLine>(rawBadLine, (r, _, _) =>
+                    // Round-2 F3 / Round-3 F3: T.Parse(Input<T>) ignores Input.Read replay entries recorded by a foreign delegate
+                    var emptyItems = new List<object?>();
+                    var rawEmptyListLine = new Dictionary<string, object?> { ["Items"] = emptyItems };
+                    var tampered = Input.Create<CheckedListLine>(rawEmptyListLine, (r, _, _) =>
                     {
-                        _ = Input.Read(r!, _ => new Dictionary<string, object?> { ["Qty"] = 99L });
-                        return ParseResult.Success(new CheckedLine(99));
+                        var dict = (IDictionary<string, object?>)r!;
+                        _ = Input.Read(dict["Items"]!, _ => (IReadOnlyList<object?>)new object?[] { 1L });
+                        return ParseResult.Success(new CheckedListLine(TrulicList.Of(1L)));
                     });
-                    if (CheckedLine.Parse(tampered).IsSuccess)
-                        throw new Exception("CheckedLine.Parse must ignore replay cache from foreign delegate");
+                    if (CheckedListLine.Parse(tampered).IsSuccess)
+                        throw new Exception("CheckedListLine.Parse must ignore Input.Read replay cache from foreign delegate");
+
+                    // Round-3 F2: GenericBox<TrulicList<long>>.Parse(input) shares parser identity with ParseInput and enumerates once
+                    var genSeq = new SingleUseList(5L, 6L);
+                    var genRaw = new Dictionary<string, object?> { ["V"] = genSeq, ["Count"] = 2L };
+                    var genInput = GenericBox<TrulicList<long>>.ParseInput(genRaw, Input.ElementParser<TrulicList<long>>());
+                    if (!genInput.IsValid)
+                        throw new Exception("Expected valid generic single-use input: " + string.Join(",", genInput.Errors));
+                    var genParsed = GenericBox<TrulicList<long>>.Parse(genInput);
+                    if (!genParsed.IsSuccess || genParsed.Value.V.Length != 2 || genSeq.Enumerations != 1)
+                        throw new Exception($"GenericBox.Parse(input) failed: ok={genParsed.IsSuccess} enums={genSeq.Enumerations}");
+                    var genParsedWithElem = GenericBox<TrulicList<long>>.Parse((object)genInput, Input.ElementParser<TrulicList<long>>());
+                    if (!genParsedWithElem.IsSuccess || genSeq.Enumerations != 1)
+                        throw new Exception($"GenericBox.Parse(object, elem) re-enumerated: enums={genSeq.Enumerations}");
 
                     // Round-2 F4: unstructured host converter error under redacting tag never leaks dotted keys
                     var dottedOpts = new JsonSerializerOptions { Converters = { new DottedPathThrowingDirConverter() } };
@@ -757,6 +789,7 @@ public sealed class BoundaryInputCasingJsonTests
             shape Holder {
               OrderLine: Line
               Wrapped: Option<LibBox<Line>>
+              check OrderLine.Qty >= 3 rejects TooSmall("order line qty must be >= 3")
             }
             """);
         var (camelConfig, diags) = TrulicProjectConfigLoader.Parse("""{ "boundary": { "casing": "camel" } }""", "trulic.json");
@@ -854,6 +887,11 @@ public sealed class BoundaryInputCasingJsonTests
                     var parsedSeq = Holder.Parse(seqInput);
                     if (!parsedSeq.IsSuccess || parsedSeq.Value.OrderLine.Tags.Length != 2 || seq.Enumerations != 1)
                         throw new Exception($"Single-use sequence failed: success={parsedSeq.IsSuccess} enums={seq.Enumerations}");
+
+                    // Round-3 F1: enclosing single-field check on complete supplied external record runs during partial parsing
+                    var smallComplete = JsonSerializer.Deserialize<Input<Holder>>("{\"orderLine\":{\"Qty\":2,\"Note\":\"ok\",\"Tags\":[1]}}")!;
+                    if (smallComplete.IsValid || smallComplete.Errors.Count != 1 || smallComplete.Errors[0].Path != "orderLine")
+                        throw new Exception("Expected enclosing Holder check to fail on complete external Line with Qty=2: " + string.Join(",", smallComplete.Errors));
 
                     // Invalid field in partial cross-assembly input fails immediately at orderLine.Qty
                     var badPartial = JsonSerializer.Deserialize<Input<Holder>>("{\"orderLine\":{\"Qty\":-1}}")!;
