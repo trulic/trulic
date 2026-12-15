@@ -69,16 +69,16 @@ Codes are contract; messages are product. Every diagnostic the compiler emits
 follows these rules — they are the sibling of the stability rules above, and
 they are what makes hitting an error feel like guidance instead of rejection.
 
-1. **Point at the cause, not the symptom.** A missing `;` is reported one
-   column past the expression it should terminate — not at whatever
-   declaration happened to follow. Error recovery continues the parse, so
+1. **Point at the cause, not the symptom.** Two statements on one line without a
+   `;` are reported one column past the first statement, not at the
+   statement that follows. Error recovery continues the parse, so
    every independent mistake gets its own diagnostic.
 2. **Name the construct.** Messages say what the parser was building
    (`expected ':' after the field name 'Id'`), never just what token failed.
    When a name is available (field, function, shape, union), the message
    includes it so users can locate the issue without the snippet.
 3. **Suggest the fix when it is mechanically derivable.** Diagnostics carry an
-   optional `Help` ("add a line break or a semicolon between statements on the same line", "did you mean `shape`?",
+   optional `Help` ("put the next statement on its own line, or separate statements on one line with `;`", "did you mean `shape`?",
    "write the condition in parentheses: `if (condition)`") rendered as a
    trailing `help:` line. Keyword typos get Damerau-Levenshtein suggestions.
 4. **Carry structured data.** Diagnostics expose `Expected` (token/construct
@@ -91,13 +91,13 @@ they are what makes hitting an error feel like guidance instead of rejection.
 `DiagnosticRenderer` renders diagnostics rustc-style:
 
 ```
-error[TRULIC1001]: expected `;` after the `return` statement, found end of line
-  --> Pay.trulic:5:15
+error[TRULIC1001]: expected a line break or `;` after the `let` binding, found `return`
+  --> stmt-same-line-without-separator.trulic:5:16
   |
-5 |   return a + b
-  |               ^ expected `;` here
+5 |   let y = x + 1 return y
+  |                ^ expected a line break or `;` here
   |
-help: add a semicolon
+help: put the next statement on its own line, or separate statements on one line with `;`
 ```
 
 - **Color**: ANSI color when stdout is a terminal, plain when piped or
