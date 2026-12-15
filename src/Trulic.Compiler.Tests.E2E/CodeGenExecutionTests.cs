@@ -2180,7 +2180,17 @@ public class CodeGenExecutionTests
 
     private static object? InvokeStatic(Type type, string method, params object?[] args)
     {
-        var methodInfo = type.GetMethod(method, BindingFlags.Public | BindingFlags.Static)
+        var candidates = type.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(m => m.Name == method && m.GetParameters().Length == args.Length)
+            .ToList();
+        var methodInfo = candidates.Count == 1
+            ? candidates[0]
+            : candidates.FirstOrDefault(m =>
+                Enumerable.Range(0, args.Length).All(i =>
+                    args[i] is null
+                        ? !m.GetParameters()[i].ParameterType.IsValueType
+                        : m.GetParameters()[i].ParameterType.IsInstanceOfType(args[i])))
+            ?? candidates.FirstOrDefault(m => m.GetParameters().Length > 0 && m.GetParameters()[0].ParameterType == typeof(object))
             ?? throw new InvalidOperationException($"Static method '{method}' not found on '{type}'");
         return UnwrapReflectionException(() => methodInfo.Invoke(null, args));
     }

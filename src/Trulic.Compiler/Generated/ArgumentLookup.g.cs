@@ -7,6 +7,7 @@ using Trulic.Runtime.Internal;
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic14ArgumentLookupWireForm))]
 public abstract record ArgumentLookup : global::System.IComparable<ArgumentLookup>
 {
@@ -19,6 +20,7 @@ public abstract record ArgumentLookup : global::System.IComparable<ArgumentLooku
     /// </summary>
     public static class Variants
     {
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic14ArgumentLookup5FoundCaseWireForm))]
         public sealed record Found(global::Trulic.Runtime.TrulicList<ArgumentContract> Value) : ArgumentLookup, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Found? other)
@@ -44,6 +46,7 @@ public abstract record ArgumentLookup : global::System.IComparable<ArgumentLooku
 
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
         }
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic14ArgumentLookup7UnknownCaseWireForm))]
         public sealed record Unknown() : ArgumentLookup, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -84,8 +87,9 @@ public abstract record ArgumentLookup : global::System.IComparable<ArgumentLooku
     public static ArgumentLookup Found(global::Trulic.Runtime.TrulicList<ArgumentContract> value) => new Variants.Found(value);
     public static readonly ArgumentLookup Unknown = new Variants.Unknown();
 
-    public static global::Trulic.Runtime.ParseResult<ArgumentLookup> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<ArgumentLookup>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<ArgumentLookup>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<ArgumentLookup> Parse(object? input) => input is global::Trulic.Runtime.Input<ArgumentLookup> __in ? __in.Parse() : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<ArgumentLookup> Parse(global::Trulic.Runtime.Input<ArgumentLookup>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<ArgumentLookup> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<ArgumentLookup>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<ArgumentLookup> ParseAt(object? input, string path, bool draft)
     {
@@ -146,7 +150,7 @@ internal sealed class __Trulic14ArgumentLookupWireForm : global::System.Text.Jso
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup> parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a ArgumentLookup");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ArgumentLookup", parsed.Errors);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup value, global::System.Text.Json.JsonSerializerOptions options)
@@ -156,6 +160,7 @@ internal sealed class __Trulic14ArgumentLookupWireForm : global::System.Text.Jso
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a ArgumentLookup");
         writer.WriteStartObject();
         switch (value)
         {
@@ -180,6 +185,7 @@ internal sealed class __Trulic14ArgumentLookupWireForm : global::System.Text.Jso
 
     private static void __Write2(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a ArgumentContract");
         writer.WriteStartObject();
         switch (value)
         {
@@ -199,5 +205,127 @@ internal sealed class __Trulic14ArgumentLookupWireForm : global::System.Text.Jso
                 break;
         }
         writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic14ArgumentLookup5FoundCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found>
+{
+    public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found> parsed = ParseCase(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ArgumentLookup.Found", parsed.Errors);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WritePropertyName("Value"); __Write0(writer, value.Value, options); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid ArgumentLookup.Found.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found>(errors); }
+        global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> Value = default!;
+        bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
+        if (__TrulicParseSupport.IsNull(__raw_Value)) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Value"), "MissingRequired")); }
+        else
+        {
+            if (!__TrulicParseSupport.AsList(__raw_Value, out global::System.Collections.Generic.IReadOnlyList<object?> __list_1)) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Value"), "InvalidFormat"));
+            else
+            {
+                global::System.Collections.Generic.List<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> __acc_1 = new global::System.Collections.Generic.List<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>();
+                bool __listOk_1 = true;
+                for (int __i_1 = 0; __i_1 < __list_1.Count; __i_1++)
+                {
+                    string __elemPath_1 = __TrulicParseSupport.Index(__TrulicParseSupport.Combine(path, "Value"), __i_1);
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract __elem_1 = default!;
+                    bool __elemOk_1 = false;
+                    if (__TrulicParseSupport.IsNull(__list_1[__i_1])) errors.Add(new global::Trulic.Runtime.ParseError(__elemPath_1, "MissingRequired"));
+                    else
+                    {
+                        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> __r_2 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.ParseAt(__list_1[__i_1], __elemPath_1, draft);
+                        if (__r_2.IsSuccess) { __elem_1 = __r_2.Value; __elemOk_1 = true; }
+                        else foreach (global::Trulic.Runtime.ParseError __e_2 in __r_2.Errors) errors.Add(__e_2);
+                    }
+                    if (__elemOk_1) __acc_1.Add(__elem_1); else __listOk_1 = false;
+                }
+                if (__listOk_1) { Value = global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(__acc_1.ToArray()); _ = true; }
+            }
+        }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found>(errors);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        foreach (global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract __w0 in value) { __Write1(writer, __w0, options); }
+        writer.WriteEndArray();
+    }
+
+    private static void __Write1(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a ArgumentContract");
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.Exact __w1:
+                writer.WriteString("$type", "Exact");
+                writer.WritePropertyName("TypeName");
+                writer.WriteStringValue(__w1.TypeName);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.MapKey __w2:
+                writer.WriteString("$type", "MapKey");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.MapValue __w3:
+                writer.WriteString("$type", "MapValue");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.Element __w4:
+                writer.WriteString("$type", "Element");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic14ArgumentLookup7UnknownCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Unknown>
+{
+    public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Unknown Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Unknown> parsed = ParseCase(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ArgumentLookup.Unknown", parsed.Errors);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Unknown value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid ArgumentLookup.Unknown.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Unknown> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Unknown>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Unknown>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Unknown>(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Unknown());
     }
 }

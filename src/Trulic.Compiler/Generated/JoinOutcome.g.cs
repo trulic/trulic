@@ -10,6 +10,7 @@ namespace Trulic.Compiler.Analysis.ConversionLatticePolicy;
 /// What a join over the candidates of a hole gives (D4).
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11JoinOutcomeWireForm))]
 public abstract record JoinOutcome : global::System.IComparable<JoinOutcome>
 {
@@ -25,6 +26,7 @@ public abstract record JoinOutcome : global::System.IComparable<JoinOutcome>
         /// <summary>
         /// One candidate: the hole takes it.
         /// </summary>
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11JoinOutcome6JoinedCaseWireForm))]
         public sealed record Joined() : JoinOutcome, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -32,6 +34,7 @@ public abstract record JoinOutcome : global::System.IComparable<JoinOutcome>
         /// <summary>
         /// No candidate holds every value.
         /// </summary>
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11JoinOutcome11NoCandidateCaseWireForm))]
         public sealed record NoCandidate() : JoinOutcome, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -39,6 +42,7 @@ public abstract record JoinOutcome : global::System.IComparable<JoinOutcome>
         /// <summary>
         /// Two candidates that neither holds the other.
         /// </summary>
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11JoinOutcome9AmbiguousCaseWireForm))]
         public sealed record Ambiguous() : JoinOutcome, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -71,8 +75,9 @@ public abstract record JoinOutcome : global::System.IComparable<JoinOutcome>
     public static readonly JoinOutcome NoCandidate = new Variants.NoCandidate();
     public static readonly JoinOutcome Ambiguous = new Variants.Ambiguous();
 
-    public static global::Trulic.Runtime.ParseResult<JoinOutcome> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<JoinOutcome>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<JoinOutcome>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<JoinOutcome> Parse(object? input) => input is global::Trulic.Runtime.Input<JoinOutcome> __in ? __in.Parse() : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<JoinOutcome> Parse(global::Trulic.Runtime.Input<JoinOutcome>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<JoinOutcome> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<JoinOutcome>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<JoinOutcome> ParseAt(object? input, string path, bool draft)
     {
@@ -109,7 +114,7 @@ internal sealed class __Trulic11JoinOutcomeWireForm : global::System.Text.Json.S
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome> parsed = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a JoinOutcome");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome", parsed.Errors);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome value, global::System.Text.Json.JsonSerializerOptions options)
@@ -119,6 +124,7 @@ internal sealed class __Trulic11JoinOutcomeWireForm : global::System.Text.Json.S
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a JoinOutcome");
         writer.WriteStartObject();
         switch (value)
         {
@@ -133,5 +139,101 @@ internal sealed class __Trulic11JoinOutcomeWireForm : global::System.Text.Json.S
                 break;
         }
         writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic11JoinOutcome6JoinedCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Joined>
+{
+    public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Joined Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Joined> parsed = ParseCase(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome.Joined", parsed.Errors);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Joined value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid JoinOutcome.Joined.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Joined> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Joined>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Joined>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Joined>(new global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Joined());
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic11JoinOutcome11NoCandidateCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.NoCandidate>
+{
+    public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.NoCandidate Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.NoCandidate> parsed = ParseCase(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome.NoCandidate", parsed.Errors);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.NoCandidate value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid JoinOutcome.NoCandidate.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.NoCandidate> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.NoCandidate>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.NoCandidate>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.NoCandidate>(new global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.NoCandidate());
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic11JoinOutcome9AmbiguousCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Ambiguous>
+{
+    public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Ambiguous Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Ambiguous> parsed = ParseCase(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome.Ambiguous", parsed.Errors);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Ambiguous value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid JoinOutcome.Ambiguous.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Ambiguous> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Ambiguous>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Ambiguous>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Ambiguous>(new global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Ambiguous());
     }
 }

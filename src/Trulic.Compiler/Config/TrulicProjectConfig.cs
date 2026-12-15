@@ -17,6 +17,8 @@ public sealed record TrulicProjectConfig(
 
     public DocsConfig Docs { get; init; } = DocsConfig.Default;
 
+    public BoundaryConfig Boundary { get; init; } = BoundaryConfig.Default;
+
     /// <summary>The member folders of a workspace, relative to its folder; null when the file is a project.</summary>
     public IReadOnlyList<string>? Projects { get; init; }
 
@@ -81,3 +83,22 @@ public enum ConfigSeverityOverride
 }
 
 public sealed record ComplexityConfig(int? Max = null);
+
+public enum BoundaryCasing
+{
+    Pascal,
+    Camel,
+}
+
+public sealed record BoundaryConfig(BoundaryCasing Casing = BoundaryCasing.Pascal)
+{
+    public static readonly BoundaryConfig Default = new(BoundaryCasing.Pascal);
+
+    public string WireName(string fieldName)
+    {
+        var bare = fieldName.TrimStart('@');
+        return Casing == BoundaryCasing.Camel
+            ? System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(bare)
+            : bare;
+    }
+}

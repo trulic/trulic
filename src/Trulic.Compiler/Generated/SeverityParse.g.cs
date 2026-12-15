@@ -11,6 +11,7 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// the boundary).
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13SeverityParseWireForm))]
 public abstract record SeverityParse : global::System.IComparable<SeverityParse>
 {
@@ -23,6 +24,7 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
     /// </summary>
     public static class Variants
     {
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13SeverityParse10RecognizedCaseWireForm))]
         public sealed record Recognized(ConfigSeverity Value) : SeverityParse, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Recognized? other)
@@ -48,6 +50,7 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
 
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
         }
+        [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13SeverityParse12UnrecognizedCaseWireForm))]
         public sealed record Unrecognized() : SeverityParse, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
@@ -88,8 +91,9 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
     public static SeverityParse Recognized(ConfigSeverity value) => new Variants.Recognized(value);
     public static readonly SeverityParse Unrecognized = new Variants.Unrecognized();
 
-    public static global::Trulic.Runtime.ParseResult<SeverityParse> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<SeverityParse>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<SeverityParse>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<SeverityParse> Parse(object? input) => input is global::Trulic.Runtime.Input<SeverityParse> __in ? __in.Parse() : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<SeverityParse> Parse(global::Trulic.Runtime.Input<SeverityParse>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<SeverityParse> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<SeverityParse>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<SeverityParse> ParseAt(object? input, string path, bool draft)
     {
@@ -132,7 +136,7 @@ internal sealed class __Trulic13SeverityParseWireForm : global::System.Text.Json
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse> parsed = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.ParseAt(document.RootElement, "", false);
         if (parsed.IsSuccess) return parsed.Value;
-        throw new global::System.Text.Json.JsonException("not a SeverityParse");
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("SeverityParse", parsed.Errors);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse value, global::System.Text.Json.JsonSerializerOptions options)
@@ -142,6 +146,7 @@ internal sealed class __Trulic13SeverityParseWireForm : global::System.Text.Json
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a SeverityParse");
         writer.WriteStartObject();
         switch (value)
         {
@@ -159,6 +164,7 @@ internal sealed class __Trulic13SeverityParseWireForm : global::System.Text.Json
 
     private static void __Write1(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a ConfigSeverity");
         writer.WriteStartObject();
         switch (value)
         {
@@ -176,5 +182,100 @@ internal sealed class __Trulic13SeverityParseWireForm : global::System.Text.Json
                 break;
         }
         writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic13SeverityParse10RecognizedCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized>
+{
+    public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized> parsed = ParseCase(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("SeverityParse.Recognized", parsed.Errors);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WritePropertyName("Value"); __Write0(writer, value.Value, options); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid SeverityParse.Recognized.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized>(errors); }
+        global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity Value = default!;
+        bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
+        if (__TrulicParseSupport.IsNull(__raw_Value)) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Value"), "MissingRequired")); }
+        else
+        {
+            global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity> __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.ParseAt(__raw_Value, __TrulicParseSupport.Combine(path, "Value"), draft);
+            if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
+            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+        }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized>(new global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized>(errors);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a ConfigSeverity");
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Error __w0:
+                writer.WriteString("$type", "Error");
+                break;
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Warning __w1:
+                writer.WriteString("$type", "Warning");
+                break;
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Info __w2:
+                writer.WriteString("$type", "Info");
+                break;
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Suppressed __w3:
+                writer.WriteString("$type", "Suppressed");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic13SeverityParse12UnrecognizedCaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Unrecognized>
+{
+    public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Unrecognized Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Unrecognized> parsed = ParseCase(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("SeverityParse.Unrecognized", parsed.Errors);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Unrecognized value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        try
+        {
+            writer.WriteStartObject(); writer.WriteEndObject();
+        }
+        catch (global::Trulic.Runtime.AliasValidationException)
+        {
+            throw new global::System.Text.Json.JsonException("Cannot serialize invalid SeverityParse.Unrecognized.");
+        }
+    }
+
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Unrecognized> ParseCase(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Unrecognized>(errors); }
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Unrecognized>(errors); }
+        return global::Trulic.Runtime.ParseResult.Success<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Unrecognized>(new global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Unrecognized());
     }
 }

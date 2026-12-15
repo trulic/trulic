@@ -189,6 +189,11 @@ internal static class HostCompilation
             ? AnalyzeAgainstReferencedDomain(hostSource, module, new DiscardedOutcomeAnalyzer())
             : Run(Generate(hostSource, [new InMemoryAdditionalText("/domain/Discard.trulic", module)]), new DiscardedOutcomeAnalyzer());
 
+    internal static ImmutableArray<Diagnostic> AnalyzeAliasDefaults(string hostSource, string module, bool referenced)
+        => referenced
+            ? AnalyzeAgainstReferencedDomain(hostSource, module, new AliasDefaultAnalyzer())
+            : Run(Generate(hostSource, [new InMemoryAdditionalText("/domain/Aliases.trulic", module)]), new AliasDefaultAnalyzer());
+
     private static CSharpCompilation Generate(string hostSource, AdditionalText[]? modules = null)
     {
         var compilation = CSharpCompilation.Create(

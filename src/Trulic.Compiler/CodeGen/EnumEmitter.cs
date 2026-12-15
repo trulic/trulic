@@ -11,7 +11,7 @@ namespace Trulic.Compiler.CodeGen;
 public static class EnumEmitter
 {
     internal static readonly IReadOnlyCollection<string> EmittedMemberNames =
-        ["Format", "TryParse", "Parse", "ParseDraft", "ParseAt"];
+        ["Format", "TryParse", "Parse", "ParseInput", "ParseAt"];
 
     internal static string SelfInBoundary(string name, CodeGenSession? session = null) =>
         EmittedMemberNames.Contains(name)
@@ -28,6 +28,7 @@ public static class EnumEmitter
 
         var writer = new IndentedCodeWriter();
         writer.WriteRendered(CommonEmitter.EmitDocText(decl.Doc, crefs: docCrefs));
+        writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
         using (writer.Block($"{decl.Visibility.CSharpAccessibility()} enum {decl.Name}"))
         {
             foreach (var member in members)
@@ -47,6 +48,7 @@ public static class EnumEmitter
         writer.WriteLine("/// holds no members, so they live beside it.");
         writer.WriteLine("/// </summary>");
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+        writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
         using (writer.Block($"{decl.Visibility.CSharpAccessibility()} static class {EmittedTypeNames.ForEnumBoundary(decl.Name)}"))
         {
             WriteFormat(writer, decl, members, session);

@@ -333,45 +333,17 @@ public class IntegerJsonWriteTests
         Assert.Equal(0, writer.BytesPending);
     }
 
-    [Fact]
-    public void IntegerLists_RejectAnExplicitQuotingPolicyOnTheGeneratedProperty()
-    {
-        var type = Named("LocalLists");
-        var resolver = new DefaultJsonTypeInfoResolver();
-        resolver.Modifiers.Add(info =>
-        {
-            if (info.Type == type)
-                info.Properties.Single(property => property.Name == "First").NumberHandling = JsonNumberHandling.WriteAsString;
-        });
-        var options = new JsonSerializerOptions { TypeInfoResolver = resolver };
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            JsonSerializer.Deserialize("""{"First":[42],"Second":[44]}""", type, options));
-        Assert.Contains(nameof(JsonNumberHandling), error.Message, StringComparison.Ordinal);
-        Assert.Contains("'First'", error.Message, StringComparison.Ordinal);
-    }
-
     [Theory]
-    [InlineData(false, """{"First":["42","43"],"Second":[44,45]}""")]
-    [InlineData(true, """{"First":["42","43"],"Second":["44","45"]}""")]
-    public void IntegerLists_PropertyConvertersKeepParseReadsAndWriteTheWholeArray(bool recordPolicy, string expected)
+    [InlineData(JsonNumberHandling.Strict, """{"First":[42,43],"Second":[44,45]}""")]
+    [InlineData(JsonNumberHandling.WriteAsString, """{"First":["42","43"],"Second":["44","45"]}""")]
+    public void IntegerLists_RecordConverterHonorsListNumberHandlingAndBoundaryReads(JsonNumberHandling listPolicy, string expected)
     {
         var type = Named("LocalLists");
         var resolver = new DefaultJsonTypeInfoResolver();
         resolver.Modifiers.Add(info =>
         {
-            if (info.Type != type)
-                return;
-            if (recordPolicy)
-                info.NumberHandling = JsonNumberHandling.WriteAsString;
-            else
-                info.Properties.Single(property => property.Name == "First").NumberHandling = JsonNumberHandling.WriteAsString;
-
-            foreach (var property in info.Properties.Where(property => recordPolicy || property.Name == "First"))
-            {
-                var original = Assert.IsAssignableFrom<JsonConverter<TrulicList<long>>>(property.CustomConverter);
-                property.NumberHandling = null;
-                property.CustomConverter = new QuotedIntegerList(original);
-            }
+            if (info.Type == typeof(TrulicList<long>))
+                info.NumberHandling = listPolicy;
         });
         var options = new JsonSerializerOptions { TypeInfoResolver = resolver };
         var value = JsonSerializer.Deserialize("""{"First":[42.0,"43"],"Second":[44.0,45]}""", type, options);

@@ -5,7 +5,21 @@
     <PackageId>Trulic.Runtime</PackageId>
     <Description>Runtime support types (Option, Result, TrulicList, TrulicMap) referenced by code generated from the Trulic domain logic DSL.</Description>
     <PackageTags>trulic;dsl;domain;runtime</PackageTags>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_BundleHostAnalyzers</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Bundle the host C# analyzer in Trulic.Runtime's NuGet analyzers folder so
+         project and package consumers of a domain library receive TRULICA001–TRULICA004
+         transitively without referencing Trulic.SourceGenerator (#1775). -->
+    <ProjectReference Include="..\Trulic.Analyzers\Trulic.Analyzers.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+  <Target Name="_BundleHostAnalyzers">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="..\Trulic.Analyzers\bin\$(Configuration)\netstandard2.0\Trulic.Analyzers.dll">
+        <PackagePath>analyzers/dotnet/cs</PackagePath>
+      </TfmSpecificPackageFile>
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <PackageReference Include="PolySharp" PrivateAssets="all" />
     <PackageReference Include="System.Collections.Immutable" />

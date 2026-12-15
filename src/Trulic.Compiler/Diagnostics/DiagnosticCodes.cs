@@ -442,6 +442,8 @@ public static class DiagnosticCodes
 
     public const string ReservedSelfBinder = "TRULIC2197";
 
+    public const string BoundaryWireNameCollision = "TRULIC2198";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
@@ -478,6 +480,8 @@ public static class DiagnosticCodes
     public const string ProjectReferenceMismatch = "TRULIC4020";
 
     public const string WorkspaceTrackerConflict = "TRULIC4021";
+
+    public const string ConfigInvalidBoundary = "TRULIC4022";
 
     public const string RenameBuiltInSymbol = "TRULIC5001";
 

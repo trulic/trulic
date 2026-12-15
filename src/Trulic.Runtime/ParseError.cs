@@ -5,7 +5,7 @@ namespace Trulic.Runtime;
 
 /// <summary>
 /// One accumulated boundary-validation failure produced by a generated
-/// <c>Parse</c> / <c>ParseDraft</c> parser. The shape is the binding contract
+/// <c>Parse</c> / <c>Input</c> parser. The shape is the binding contract
 /// locked in <c>docs/spec/parse-result.schema.json</c>: a structural
 /// <see cref="Path"/> into the parsed value, a stable <see cref="Code"/> from
 /// the standard vocabulary (or a <c>Custom:</c>-prefixed user code), an

@@ -239,16 +239,15 @@ public class HostInstantConversionSilenceTests
         """);
 
     /// <summary>
-    /// The documented decline. When the generated domain arrives as a compiled
-    /// reference, the receiving parameter carries no declaration, so nothing in
-    /// the compilation says the site is generated. The rule declines and says
-    /// nothing — the same shape as a host consuming checked-in
-    /// generated C#.
+    /// Cross-assembly recognition (#1775): generated declarations carry
+    /// <c>TrulicGeneratedAttribute</c>, so a host referencing a compiled domain
+    /// assembly receives the same TRULICA001 diagnostics as an in-host build,
+    /// while ordinary C# types in a referenced assembly stay silent.
     /// </summary>
     [Fact]
-    public void GeneratedDomainInAReferencedAssembly_IsSilent()
+    public void GeneratedDomainInAReferencedAssembly_ReportsIdenticalDiagnostics()
     {
-        var diagnostics = HostCompilation.AnalyzeAgainstReferencedDomain("""
+        const string host = """
             using System;
             using Host.Domain;
 
@@ -257,9 +256,16 @@ public class HostInstantConversionSilenceTests
                 public static bool Run(System.DateTime at, System.DateTime now)
                     => DomainFunctions.Elapsed(at, now);
             }
-            """);
+            """;
 
-        Assert.Empty(diagnostics);
+        var inHost = HostCompilation.Analyze(host);
+        var referenced = HostCompilation.AnalyzeAgainstReferencedDomain(host);
+
+        Assert.Equal(2, inHost.Length);
+        Assert.Equal(2, referenced.Length);
+        Assert.Equal(
+            inHost.Select(d => (d.Id, d.Severity, d.Location.GetLineSpan().StartLinePosition, d.GetMessage())),
+            referenced.Select(d => (d.Id, d.Severity, d.Location.GetLineSpan().StartLinePosition, d.GetMessage())));
     }
 
     private static void AssertSilent(string hostSource)

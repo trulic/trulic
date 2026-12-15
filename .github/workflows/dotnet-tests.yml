@@ -67,11 +67,16 @@ jobs:
         run: |
           set -euo pipefail
           dotnet pack src/Trulic.SourceGenerator/Trulic.SourceGenerator.csproj --no-build -c Release -o artifacts/pack
+          dotnet pack src/Trulic.Runtime/Trulic.Runtime.csproj --no-build -c Release -o artifacts/pack
           package=$(ls artifacts/pack/Trulic.SourceGenerator.*.nupkg | head -1)
           echo "inspecting $package"
           contents=$(unzip -l "$package" | tee /dev/stderr)
           grep -q 'analyzers/dotnet/cs/Trulic.Analyzers.dll' <<< "$contents"
           grep -qE '[[:space:]]build/Trulic.SourceGenerator.props$' <<< "$contents"
+          runtime_package=$(ls artifacts/pack/Trulic.Runtime.*.nupkg | head -1)
+          echo "inspecting $runtime_package"
+          runtime_contents=$(unzip -l "$runtime_package" | tee /dev/stderr)
+          grep -q 'analyzers/dotnet/cs/Trulic.Analyzers.dll' <<< "$runtime_contents"
 
       - name: No-solver probe (pack and size budget)
         if: steps.changes.outputs.run == 'true'

@@ -782,12 +782,12 @@ non-overridable):
 
 | Kind | Names it may not take |
 |---|---|
-| `shape`, `entity` | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Create` |
-| `union` of inline cases | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Parse`, `ParseDraft`, `ParseAt`, `Variants` |
-| `union` with type cases (§3.5.3) | `Value`, `Case`, `TryGet`, `Equals`, `GetHashCode`, `ToString`, `Parse`, `ParseDraft`, `ParseAt`, `Variants` |
+| `shape`, `entity` | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Deconstruct`, `Parse`, `ParseInput`, `ParseAt`, `Create` |
+| `union` of inline cases | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Parse`, `ParseInput`, `ParseAt`, `Variants` |
+| `union` with type cases (§3.5.3) | `Value`, `Case`, `TryGet`, `Equals`, `GetHashCode`, `ToString`, `Parse`, `ParseInput`, `ParseAt`, `Variants` |
 | `error` | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Variants` |
 | `enum` | `Equals`, `GetHashCode`, `ToString`, `GetType`, `MemberwiseClone`, `ReferenceEquals`, `Finalize` |
-| `type` (alias) | `Value`, `Create`, `CompareTo`, `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Checked`, `Validate` |
+| `type` (alias) | `Value`, `Create`, `CompareTo`, `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `Deconstruct`, `Parse`, `ParseInput`, `ParseAt`, `Checked`, `Validate` |
 
 `Create` (a shape's or an entity's) and `Checked` (an alias's) are held for a
 declaration without a `check` too, so adding a check later cannot break the
@@ -849,7 +849,7 @@ names them. Each refusal is `TRULIC2169` at the field or the parameter:
   (`shape Code { Code: String }`, `Spot(Spot: String)`).
 - A field may not take a name its record declares: `Equals`,
   `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract` and
-  `Deconstruct`, and for a shape or an entity also `Parse`, `ParseDraft`,
+  `Deconstruct`, and for a shape or an entity also `Parse`, `ParseInput`,
   `ParseAt` and `Create`. A type cannot hold both members.
 - A field may not take `GetType`, `MemberwiseClone` or `ReferenceEquals`,
   members `object` gives the record: the field's positional parameter would
@@ -877,7 +877,7 @@ transition:
   union's or the error's own record, or `Command`. A union with type cases
   emits as a struct, so there an inline case may take `Clone`.
 - A case without a payload of a union of inline cases is a static member of
-  the union's record, so it may not take `Parse`, `ParseDraft` or `ParseAt`,
+  the union's record, so it may not take `Parse`, `ParseInput` or `ParseAt`,
   the union's boundary parsers. With a payload it is a factory method, which
   those parsers' parameters never match, and the name is free.
 - It may not take `GetType`, `MemberwiseClone` or `ReferenceEquals`. Its
@@ -1862,7 +1862,7 @@ apart.
 **NFC at the boundary.** A `String` value is NFC where it enters, at the two
 sanctioned ingest seams:
 
-- The generated boundary parsers (`Parse` / `ParseDraft`, §4.6) normalize every
+- The generated boundary parsers (`Parse` / `ParseInput`, §4.6) normalize every
   incoming string before checks run, so two visually identical inputs parse to
   the same value. Ill-formed UTF-16 (a lone surrogate) cannot be normalized and
   is rejected as `InvalidFormat`.
@@ -2518,7 +2518,24 @@ optional check label. The exception message ends with the check's message. A
 declared error member's identity includes its declaring module and error type.
 The rejection identity and validation code are distinct: several rejection
 identities can map to the same boundary code.
-`Parse` and `ParseDraft` retain their accumulating boundary-parser behavior.
+`Parse` and `ParseInput` retain their accumulating boundary-parser behavior.
+
+A constrained alias whose base is a reference type rejects `null` before any
+`check` predicate runs: `Validate(null)` returns `false`, `Create(null)`
+returns `MissingRequired`, `new Alias(null!)` throws `AliasValidationException`
+with `MissingRequired`, and boundary parsing reports `MissingRequired`. When
+C# default-initializes a constrained alias (`default(T)`, `new T()`, or a
+default array element), the compiler classifies the zero value statically
+without a solver: if every check accepts the zero value, reads carry no extra
+overhead; otherwise, reading `.Value`, deconstructing, comparing, converting,
+or serializing a zero-initialized value throws `AliasValidationException` (or
+`JsonException` on JSON write), while `ToString()` and debugger rendering
+remain safe and never leak redacted values. The host Roslyn analyzer ships
+transitively with `Trulic.Runtime` (so applications referencing a compiled
+domain library receive the same diagnostics without `Trulic.SourceGenerator`)
+and flags explicit C# defaults of constrained aliases with `TRULICA003` (error
+when default is proven invalid) or `TRULICA004` (warning when default validity
+cannot be proven).
 
 An alias chain must end at a type that is not an alias. A chain that returns
 to an alias it has passed, such as `type A: B` with `type B: A`, renames no
@@ -3220,7 +3237,7 @@ enum Channel {
 **Host mapping and the boundary.** Each enum compiles to a C# `enum` of the
 same name whose members carry the declared discriminants, plus a static
 companion `<Name>Boundary` — a C# `enum` cannot hold members — with the same
-`Parse`, `ParseDraft` and `ParseAt` surface a shape has. The parser accepts a
+`Parse`, `ParseInput` and `ParseAt` surface a shape has. The parser accepts a
 JSON string holding the member name or its alias, or a JSON integer holding a
 declared discriminant, and nothing else: an unrecognised string or integer is
 the structural parse code `UnknownEnumValue`, whose `Meta.availableValues`
@@ -3475,7 +3492,7 @@ union Loaded<T>(T, Failure)
 
 An inline case may not take the name of a member of the struct the union
 emits as (below): `Value`, `Case`, `Equals`, `GetHashCode` and `ToString`,
-and, without a payload, `TryGet`, `Parse`, `ParseDraft` or `ParseAt`. The
+and, without a payload, `TryGet`, `Parse`, `ParseInput` or `ParseAt`. The
 case's factory would sit beside that member, so the declaration is
 **`TRULIC2169`** (error, non-overridable) at the case. With a payload the
 factory overloads the struct's `TryGet` and parsers, as a plain union's case
@@ -3485,7 +3502,7 @@ so a case may take that name. The case's own record holds the members every
 record declares, so a case named `PrintMembers` or `EqualityContract`, or
 `Deconstruct` with a payload, is `TRULIC2169` too (§2.3). The union itself may not take the name of a
 member its struct declares, nor `Variants`: `Value`, `Case`, `TryGet`,
-`Equals`, `GetHashCode`, `ToString`, `Parse`, `ParseDraft`, `ParseAt` and
+`Equals`, `GetHashCode`, `ToString`, `Parse`, `ParseInput`, `ParseAt` and
 `Variants`. Inside the struct the member would share the type's own name,
 so `union Value(Card)` is `TRULIC2169` at the union. A member the struct
 inherits from `object`, such as `GetType`, is free: the generated code names
@@ -3556,7 +3573,7 @@ map of its fields, an enum as its wire string, an inline union tagged with
 `$type` beside its payload fields, and a union with type cases tagged with
 `case` again; a map key that is a shape or a union is the JSON text of
 its form (§3.9.6). An `Option` reads absent or `null` as `None`, whether
-it is an inline case's field or a type case's type. `Parse`, `ParseDraft` and
+it is an inline case's field or a type case's type. `Parse`, `ParseInput` and
 the host's `JsonSerializer` read this form, and `JsonSerializer` writes
 it, so a value round-trips through either. A tag the union does not list
 is the parse error `UnknownUnionTag`, which names the cases. A case over
@@ -3589,7 +3606,7 @@ The typing pass ([§3.15](#315-type-inference)) types every shape value; a shape
 
 - **Equality**: Structural — two shapes are equal when all fields are equal, each field compared by its own declared equality (an entity-typed field by identity; see §3.7.5 for the full composition algebra).
 - **Fail-Fast Validation**: Checks execute in order and stop at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
-- **Naming**: Shape property names are PascalCase (C#-style properties). A shape may not take the name of a member of the record it emits as (`Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Create`), nor may one of its fields (whose whole rule is in §2.3), nor a field the shape's own name, nor `Command` when its `transitions` block generates the nested `Command` union; each is `TRULIC2169` (§2.3). The same holds for an entity (§3.7).
+- **Naming**: Shape property names are PascalCase (C#-style properties). A shape may not take the name of a member of the record it emits as (`Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Deconstruct`, `Parse`, `ParseInput`, `ParseAt`, `Create`), nor may one of its fields (whose whole rule is in §2.3), nor a field the shape's own name, nor `Command` when its `transitions` block generates the nested `Command` union; each is `TRULIC2169` (§2.3). The same holds for an entity (§3.7).
 - **Host Mapping**: Shapes and entities emit as host records. The host's
   `JsonSerializer` reads `String`, `Uuid`, `Integer` and `Boolean` fields
   by the boundary rules of `Parse`. It normalizes text to NFC and accepts
@@ -3599,7 +3616,7 @@ The typing pass ([§3.15](#315-type-inference)) types every shape value; a shape
   Invalid input to these converters raises `JsonException`. See §3.9.6 for
   containers, time values and generic arguments.
 - **Validation**: Tooling is expected to provide deep recursive validation and optional accumulated validation helpers for host UX.
-- **The run-time guard**: The record a shape or an entity with checks emits as runs them, fail-fast. Its positional constructor throws `Trulic.Runtime.RecordValidationException` naming the first check that fails, with that check's typed rejection (`Rejection`) and identity (`RejectionKind`), so a Trulic record literal, an example, a host `new` and System.Text.Json each build only a valid value. `Create` takes the same fields and returns the record or the first failing check's rejection, as an alias's `Create` does. A Trulic `with`, in a body or in a `transitions` arrow, re-runs every check. `Parse` still reports every failure, and `ParseDraft` still builds a draft whose cross-field checks have not run. A host C# `with` copies the record without running a check, so every generated entry re-checks the records it receives: each public function and each transition entry (`Name`, `Can<Name>`, `Apply`, `Replay`, `IsTerminal`) runs the checks of every record argument, the state included, before it runs, fail-fast and deep (a field's record, an `Option`, a `Result`, each item of a `List`, a `Set` or a `Map`, a union case's payload, a generic record's type argument). A generic owner's entries (`BoxTransitions.Clear<Account>`) walk what its type argument holds as the host's instantiation has it: each generated value whose type holds a record with checks implements `Trulic.Runtime.Internal.IRechecked`, and the entry walks the state and each argument of the type parameter through it at run time. A function whose `rejects` clause carries the failing check's rejection returns it; any other entry throws `RecordValidationException`. An extern's result is a host entry too: the host body may build it with a C# `with`, so the extern's wrapper re-checks every record the result holds, as deep, before Trulic reads it, and a failed check becomes the extern's `Unexpected` fault (§4.1). A record runs its own checks before the walk reaches its fields. The same walk re-checks [constrained aliases](#33-constrained-aliases-validated-types). A call from Trulic skips the re-check because Trulic uses checked construction. The record has no `Validate()`.
+- **The run-time guard**: The record a shape or an entity with checks emits as runs them, fail-fast. Its positional constructor throws `Trulic.Runtime.RecordValidationException` naming the first check that fails, with that check's typed rejection (`Rejection`) and identity (`RejectionKind`), so a Trulic record literal, an example, a host `new` and System.Text.Json each build only a valid value. `Create` takes the same fields and returns the record or the first failing check's rejection, as an alias's `Create` does. A Trulic `with`, in a body or in a `transitions` arrow, re-runs every check. `Parse` still reports every failure, and `ParseInput` builds an `Input<T>` whose cross-field checks remain deferred until `Parse()`. A host C# `with` copies the record without running a check, so every generated entry re-checks the records it receives: each public function and each transition entry (`Name`, `Can<Name>`, `Apply`, `Replay`, `IsTerminal`) runs the checks of every record argument, the state included, before it runs, fail-fast and deep (a field's record, an `Option`, a `Result`, each item of a `List`, a `Set` or a `Map`, a union case's payload, a generic record's type argument). A generic owner's entries (`BoxTransitions.Clear<Account>`) walk what its type argument holds as the host's instantiation has it: each generated value whose type holds a record with checks implements `Trulic.Runtime.Internal.IRechecked`, and the entry walks the state and each argument of the type parameter through it at run time. A function whose `rejects` clause carries the failing check's rejection returns it; any other entry throws `RecordValidationException`. An extern's result is a host entry too: the host body may build it with a C# `with`, so the extern's wrapper re-checks every record the result holds, as deep, before Trulic reads it, and a failed check becomes the extern's `Unexpected` fault (§4.1). A record runs its own checks before the walk reaches its fields. The same walk re-checks [constrained aliases](#33-constrained-aliases-validated-types). A call from Trulic skips the re-check because Trulic uses checked construction. The record has no `Validate()`.
 - **Valid by Construction**: Shapes represent canonical domain states. When multiple lifecycle states are needed, model them explicitly (distinct shapes or a state union field with `transitions`).
 - **Nominal**: A value of a declared type fills only a slot of that declaration. A shape, entity, union, enum, error or trait value at a slot of a different shape, entity, union, enum or error is `TRULIC2147`, even when the fields match: an argument, a verify-row input, a return, a field, a `fold` step against its seed (each result of an `if`, `match` or `table` step, read in its own scope; a literal seed is taken at the slot the fold fills), and inside an `Option` or a `List` on both sides at any depth (`Some(a)` at an `Option<B>`, a `List<A>` at a `List<B>`, a `List<Option<A>>` at a `List<Option<B>>`, and each result of an `if`, `match` or `table` inside a `Some` or a list literal in one, or in a `map` callback). A fold nested in a fold's step accumulates at the slot the outer fold fills. An `==` between two such values is the same refusal, and an operand that branches is each of its results, also when both operands branch. An alias over the slot's type fills it in both directions, and a variant fills its own union; a variant of another union written by its qualified name at a union, enum or error slot is `TRULIC2099`, and any other qualified value, such as an enum member at a shape slot or an imported call named like a variant, takes this rule. An alias that names itself through a list, directly or through another alias, fills its own slot. A slot declared in another module is judged against the declaration it names there (§3.15.5): an imported function's `Item` parameter, where the caller declares its own `Item`, takes only the imported `Item`, and the message names both by module (`Lib.Items.Item` and `App.Cross.Item`). The same holds for the value an imported function returns.
 - **Branches no slot types**: Where a slot types an `if`, `match` or `table`, each result is judged at that slot, so two shapes that declare one trait join at a slot of the trait. A function row's expected value after `==` or `!=` is written at the function's result type, so a stored `List` or `Map` it holds as a branch result, a list literal element, a map literal value, a `Some` payload, a `List.Repeat` item or a `map` callback result is judged there as a `return` of it is: `() == if (p) { texts } else { ints }` for a `List<Integer>` function is `TRULIC2115` at `texts` (#1465). An expected value that types as a whole, such as `texts` alone, is judged by the comparison instead, as two operands are (§3.3.1). Where nothing does (the value of a `let` that states no type, an operand of `==` or `!=` beside one that types as nothing, the receiver of an intrinsic member such as `.Length`, and a branch inside a `Some`, a list literal, a `List.Repeat` item or a `map` callback there), the results must share a type (#1216). Two results of different declarations are `TRULIC2147` at the first result that disagrees, naming both types; two instantiations of one generic shape, entity or union are `TRULIC2146`; and two shapes of one trait are `TRULIC2147` too, until a slot of the trait is stated (`let v: Totalled = if (p) { bill } else { card };`) or a result is a value of the trait: the results are judged as one set, so `bill`, `card` and a `t: Totalled` join at `Totalled` in any order and at any depth of nested `if`. A list, an option or a map of a shape beside one of its trait (`[bill]` beside `[t]`) has no common type, since a join converts no container of a shape to one of its trait. An alias over a shape, entity, union, enum or error and the declaration it names agree at any depth of `Option`, `List` and `Map` (as a key or a value) and join at that declaration, so `let v = if (p) { ba } else { b }` is a `B` and `v.Total` reads; sibling aliases follow [§3.3.1](#331-coercion-lattice-nominal-isolation), and a stored `List<BA>`, `Option<BA>` or `Map<String, BA>` lands at `List<B>`, `Option<B>` or `Map<String, B>` element by element or entry by entry, there and at any slot of the base's container, in either direction. The direction into an alias with checks lands only where each element's checks are proved; the encoder refuses that landing with `TRULIC3020` (§3.10), for a map as for a list. A slot of an alias over the container is a landing of the whole value too (§3.3). Built-in results that the host joins to no one type are `TRULIC2115` at the first result that disagrees: two scalar kinds (`if (p) { 1 } else { "s" }`), or a `List`, `Option` or `Map` of two such kinds (`ints` beside `texts`, `Some(1)` beside `Some("s")`; two maps part at the key where the keys have no join, else at the value), at any of those positions. Numeric scalars meet at their exact numeric join (§4.8). LocalDateTime and Instant remain distinct; no host conversion invents a zone. Otherwise the results join at one type that every result lands at, layer by layer, and the compiler lands each one there: a list literal, `Some`, `List.Repeat` or added item lands each part at the element, so `[n]` beside `decs` is a `List<Decimal>`, and a map literal lands each key and value, so `Map { "a": 1 }` beside `Map { "a": 1.5 }` is a `Map<String, Rational>`; a stored `List`, `Option`, `Map` or `Result` converts element by element, entry by entry or arm by arm, and lands at the same container of a wider number when each element widens (a `List<Integer>` beside a `List<Decimal>` joins at `List<Decimal>`, and so does `Some(ints)` beside `Some(decs)`; where the numbers widen in different directions the join takes the wider number at each layer, so a `Map<Integer, Decimal>` beside a `Map<Decimal, Integer>` joins at `Map<Decimal, Decimal>`), and at the same container of a union when each element enters a case of it as the case's own type or down its alias chain (a `List<UserId>` beside a `List<Choice>` over `union Choice(UserId, Integer)` joins at `List<Choice>`). Nothing narrows, and an element enters a case by no other step. A constant takes part by its own type, so `Some(1.5)` beside `Some(n)` is an `Option<Rational>` that keeps `1.5`, and `[Some(1.5)]` beside a stored `List<Option<Integer>>` joins at `List<Option<Rational>>` and keeps `1.5`, since the stored list widens; nothing is cut. An alias and its base join at the base at any depth: over a built-in (a `Count` beside an `Integer`, which also widens to a `Decimal`; a `List<Money>` beside a `List<Decimal>`), over an instantiation (`type IB: Box<Integer>` beside a `Box<Integer>`), and over a list or an option itself (`type Bs: List<BA>` beside a `List<B>`). The variants of one union, `None` beside `Some(x)`, an empty list beside a list that types (also as a `let` value), and a shape beside a trait it declares agree as before. An item added to a list that types is that list's element, so each result of a branching item that does not fit it is `TRULIC2132`; a constant result fits only an element it spells, as an integer literal does a `Decimal`. A receiver that a slot types, such as `[if (p) { bill } else { card }].add(t)` returned as a `List<Totalled>`, takes that slot. A refusal of a value inside a result whose type and slot are both known reports beside the branches' refusal, as each would alone ([§3.3.1](#331-coercion-lattice-nominal-isolation)).
@@ -4806,42 +4823,36 @@ whose integers are unbounded, and a tag expectation, which no emitter lowers,
 are not judged. A dropped match arm or table row is judged, as its other
 checks are. The error does not hide a type error in the same statement.
 
-**Host JSON.** When a shape or entity has a boundary reader for the
-element, it reads an `Option` field as its value or as `None` if the field
-is absent or `null`. It writes `None` as `null`. A `List` field reads and
-writes a JSON array, including `[]`. A concrete record of a generic union
-case also uses these forms and the map form below for `Option`, `List` and
-`Map` fields, whether or not the field uses a type parameter. A required
-Trulic field whose declared type is an inline union refuses JSON `null`
-with `JsonException`; for a non-generic inline union, non-null values
-still delegate to the union's converter or a registered host converter,
-while an `Option` field still reads `null` as `None` and host positions
-keep their host null rules. A generic union with type cases round-trips
-its tagged form through `JsonSerializer` at concrete arguments, directly
-and inside `List`, `Option`, `Map`, a generic record argument, or a union
-case field, using each concrete Trulic field's declared type-argument
-parser; a generic inline union also round-trips through concrete Trulic
-fields and those Trulic container positions. When `Parse` refuses a
-container or its element, the field converter raises `JsonException`.
+**Host JSON.** Every Trulic shape, entity, union, and standalone union or error
+case record ships a type-level boundary `JsonConverter` so default
+`System.Text.Json.JsonSerializer` deserialization accepts exactly what the
+boundary creation parser (`Parse`) accepts, raising `JsonException` with the
+exact failing field path (`JsonException.Path`) on missing required fields,
+`null` required fields, malformed values, or failed checks. This includes plain
+shapes, generic records instantiated by the host (e.g. `Box<Line>`), and
+standalone `Variants.<Case>` records of unions and errors. Host-owned DTO
+members and host positions (root `null` on reference unions, nullable host DTO
+properties, host `List<T>` elements, and generic record arguments closed to a
+host DTO like `Box<HostDto>`) keep host JSON rules.
 
-For a direct `Integer` field, the CLR `long` type's `NumberHandling`
-setting takes precedence over the host options. For a `List<Integer>`
-field or a field of nested lists over `Integer`, the innermost
-`TrulicList<long>` type's setting takes precedence over the host options.
-`WriteAsString` quotes the decimal digits. Integer values in map wire
-forms remain JSON numbers.
+When `trulic.json` configures `{ "boundary": { "casing": "camel" } }`, both
+boundary parsers and `JsonSerializer` use camelCase wire keys and camelCase
+`ParseError.Path` segments (`TRULIC2198` rejects normalized collisions at both
+fields; `TRULIC4022` rejects invalid config). Under the default `"pascal"`
+setting, a host `JsonSerializerOptions.PropertyNamingPolicy` still applies to
+direct record fields, and a host `JsonConverter<TUnion>` registered in
+`JsonSerializerOptions.Converters` still overrides union fields while enforcing
+non-nullness and exact error paths.
 
-Generated converters supply the read and write forms of these Integer
-fields and of direct `String`, `Uuid` and `Boolean` fields.
-For a custom field form, set `JsonPropertyInfo.CustomConverter` in the
-resolver. For a distinct write policy on an `Integer` or `List<Integer>`
-field, wrap the property's generated converter and delegate `Read` to it.
-This keeps inputs such as `"42"` and `42.0`, including as list elements.
-Clear the property's `JsonPropertyInfo.NumberHandling` before you assign
-the replacement. A non-default property setting can raise
-`InvalidOperationException` when the serializer configures the converter.
-For a declaring-record policy, assign the replacement on each affected
-property.
+For a direct `Integer` field, the CLR `long` type's `NumberHandling` setting
+takes precedence over the host options. For a `List<Integer>` field or a field
+of nested lists over `Integer`, the innermost `TrulicList<long>` type's setting
+takes precedence over the host options. `WriteAsString` quotes the decimal
+digits. Integer values in map wire forms remain JSON numbers. Because records
+now own type-level converters, customize integer formatting via
+`JsonSerializerOptions.NumberHandling`, `DefaultJsonTypeInfoResolver` metadata
+on `typeof(long)` / `typeof(TrulicList<long>)`, or a converter registered for
+the record type.
 
 A field whose parser reads a time value uses the same text rule in
 `JsonSerializer`. This applies in a shape, an entity, an inline case, an
@@ -4948,7 +4959,7 @@ order, so a key and its value stay aligned when read as two projections.
 At the boundary a map is a JSON object, whose property names are text: a
 key that is a scalar, or an alias over one, is its own text, and a key
 that is a shape or a union is the JSON text of its own form (§3.5.3), so
-a `Map<Point, String>` key is `{"X":1,"Y":2}`. `Parse` and `ParseDraft`
+a `Map<Point, String>` key is `{"X":1,"Y":2}`. `Parse` and `ParseInput`
 read that text, a text in no such form is the parse error
 `InvalidFormat` at the entry, and the JSON form of a union with type
 cases writes that text, so such a map round-trips through it. A shape's
@@ -6997,11 +7008,13 @@ pure ShipOrder(order: Order, qty: Quantity): Receipt rejects OrderError
 ```
 
 **When you need all errors at once** — API responses, form rendering, batch
-imports — use the **accumulating parsers** (`Parse` / `ParseDraft`). `Parse`
-returns `ParseResult<T>`. `ParseDraft` returns `ParseResult<Draft<T>>` and
-defers required-field and cross-field checks as described in the usage guide.
-`Draft<T>.Validate()` invokes the full parser. Both entry points report
-structured `ParseError`s with dot-and-indexer paths and `@PII` subtree redaction. A field,
+imports — use the **accumulating parsers** (`Parse` / `ParseInput`). `Parse`
+returns `ParseResult<T>` and accepts raw input or an `Input<T>`. `ParseInput`
+(and `Input.From<T>` / `JsonSerializer.Deserialize<Input<T>>`) returns
+`Input<T>`, deferring required-field and cross-field checks until `input.Parse()`
+or `T.Parse(input)` as described in the usage guide. Both entry points report
+structured `ParseError`s with dot-and-indexer paths (respecting `boundary.casing`
+in `trulic.json`) and `@PII` / `@Secret` subtree redaction. A field,
 an alias base or a union's type case (§3.5.3) whose type cannot be composed into an
 element parser fails the build with `TRULIC2052`. That `ParseError` / `ParseResult` shape is a versioned
 contract: see `docs/spec/parse-result.schema.json`, `docs/parse-codes.md`, and the

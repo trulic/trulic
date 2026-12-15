@@ -14,6 +14,7 @@ internal static class EmittedFrameworkTypeNames
     internal const string DateTime = "global::System.DateTime";
     internal const string DateTimeOffset = "global::System.DateTimeOffset";
     internal const string DateTimeStyles = "global::System.Globalization.DateTimeStyles";
+    internal const string DebuggerDisplayAttribute = "global::System.Diagnostics.DebuggerDisplayAttribute";
     internal const string Dictionary = "global::System.Collections.Generic.Dictionary";
     internal const string DictionaryEntry = "global::System.Collections.DictionaryEntry";
     internal const string Action = "global::System.Action";
@@ -57,6 +58,7 @@ internal static class EmittedFrameworkTypeNames
     internal const string Utf8JsonReader = "global::System.Text.Json.Utf8JsonReader";
     internal const string Utf8JsonWriter = "global::System.Text.Json.Utf8JsonWriter";
     internal const string IEquatable = "global::System.IEquatable";
+    internal const string StringComparer = "global::System.StringComparer";
     internal const string Type = "global::System.Type";
     internal const string TimeOnly = "global::System.TimeOnly";
     internal const string TimeSpan = "global::System.TimeSpan";
@@ -76,6 +78,7 @@ internal static class EmittedFrameworkTypeNames
         DateTime,
         DateTimeOffset,
         DateTimeStyles,
+        DebuggerDisplayAttribute,
         Dictionary,
         DictionaryEntry,
         Encoding,
@@ -103,6 +106,7 @@ internal static class EmittedFrameworkTypeNames
         StringBuilder,
         MemoryStream,
         ReadOnlySpan,
+        StringComparer,
         JsonElement,
         JsonProperty,
         JsonTokenType,

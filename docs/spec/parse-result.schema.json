@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/parse-result.schema.json",
   "title": "Trulic Parse Result",
-  "description": "Schema for the accumulating boundary-parse result (`ParseResult`) and its errors (`ParseError`) produced by generated `Parse` / `ParseDraft` parsers. Any change MUST bump the schema version in the description and add an entry to the accompanying CHANGELOG (`parse-result.CHANGELOG.md`). Schema version: 0.6.",
+  "description": "Schema for the accumulating boundary-parse result (`ParseResult`) and its errors (`ParseError`) produced by generated `Parse` / `ParseInput` parsers (`Input<T>`). Any change MUST bump the schema version in the description and add an entry to the accompanying CHANGELOG (`parse-result.CHANGELOG.md`). Schema version: 0.7.",
   "type": "object",
   "required": ["Errors", "IsSuccess"],
   "additionalProperties": false,
   "properties": {
     "Value": {
-      "description": "The success payload. Populated if and only if `Errors` is empty; absent or null on failure. The generated C# API uses `T` for `Parse` and `Draft<T>` for `ParseDraft`. The payload shape is unconstrained here.",
+      "description": "The success payload. Populated if and only if `Errors` is empty; absent or null on failure. The generated C# API uses `T` for `Parse`, while partial form state uses `Input<T>` (created by `T.ParseInput(raw)`, `Input.From<T>(raw)`, or `JsonSerializer.Deserialize<Input<T>>(json)`). The payload shape is unconstrained here.",
       "default": null
     },
     "Errors": {
@@ -29,7 +29,7 @@
       "properties": {
         "Path": {
           "type": "string",
-          "description": "Dot-and-indexer path locating the error relative to the root parsed value. `\"\"` is the root itself; `email` a top-level field; `customer.email` a nested field; `items[2].price` a list element; `metadata[\"region\"]` a map entry; `payment.Card.Number` a union-variant payload field (the variant name appears as a path segment). Mirrors the language's deep-path syntax (language-reference §5.2)."
+          "description": "Dot-and-indexer path locating the error relative to the root parsed value. `\"\"` is the root itself; `Email` (or `email` under `boundary.casing = \"camel\"`) a top-level field; `Customer.Email` (`customer.email`) a nested field; `Items[2].Price` (`items[2].price`) a list element; `Metadata[\"region\"]` a map entry; `Payment.Card.Number` a union-variant payload field (the variant name appears as a path segment). Mirrors the language's deep-path syntax (language-reference §5.2) with the configured boundary wire casing."
         },
         "Code": {
           "type": "string",

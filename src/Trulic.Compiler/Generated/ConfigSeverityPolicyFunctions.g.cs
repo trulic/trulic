@@ -18,6 +18,7 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// (ADR-0018), the first Trulic inside the compiler.</para>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class ConfigSeverityPolicyFunctions
 {
     /// <summary>

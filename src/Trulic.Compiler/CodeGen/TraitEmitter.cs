@@ -16,6 +16,7 @@ public static class TraitEmitter
             throw new InvalidOperationException($"the fields of the trait '{decl.Name}' lower to other fields");
         var writer = new IndentedCodeWriter();
         writer.WriteRendered(CommonEmitter.EmitDocText(decl.Doc, crefs: docCrefs));
+        writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
         using (writer.Block($"{decl.Visibility.CSharpAccessibility()} interface {EmittedTypeNames.ForTrait(decl.Name)}"))
         {
             foreach (var field in decl.Fields)

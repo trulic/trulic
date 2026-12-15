@@ -211,7 +211,7 @@ public sealed class StringSemanticsE2ETests
             """);
 
         var tagType = assembly.GetType("Test.StrNfc.Tag")!;
-        var parse = tagType.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!;
+        var parse = tagType.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!;
         var result = parse.Invoke(null, new object?[] { CafeNfd })!;
 
         var isSuccess = (bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!;
@@ -234,7 +234,7 @@ public sealed class StringSemanticsE2ETests
             """);
 
         var tagType = assembly.GetType("Test.StrBad.Tag")!;
-        var parse = tagType.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!;
+        var parse = tagType.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!;
         var result = parse.Invoke(null, new object?[] { "\ud800" })!;
 
         var isSuccess = (bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!;

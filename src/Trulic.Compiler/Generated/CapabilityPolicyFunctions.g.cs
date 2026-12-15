@@ -20,6 +20,7 @@ namespace Trulic.Compiler.Analysis.CapabilityPolicy;
 /// Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).</para>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class CapabilityPolicyFunctions
 {
     /// <summary>

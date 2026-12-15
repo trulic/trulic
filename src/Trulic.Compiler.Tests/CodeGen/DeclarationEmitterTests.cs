@@ -70,6 +70,7 @@ public sealed class DeclarationEmitterTests
             /// <summary>
             /// A thing with a name.
             /// </summary>
+            [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
             public interface INamed
             {
                 /// <summary>
@@ -94,6 +95,7 @@ public sealed class DeclarationEmitterTests
                 Normalized("""
                 [global::System.AttributeUsageAttribute(global::System.AttributeTargets.Property | global::System.AttributeTargets.Parameter | global::System.AttributeTargets.Class, AllowMultiple = false)]
                 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+                [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
                 public sealed class SecretAttribute : global::System.Attribute
                 {
                     public bool Propagates => true;
@@ -104,6 +106,7 @@ public sealed class DeclarationEmitterTests
                 Normalized("""
                 [global::System.AttributeUsageAttribute(global::System.AttributeTargets.Property | global::System.AttributeTargets.Parameter | global::System.AttributeTargets.Class, AllowMultiple = false)]
                 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+                [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
                 public sealed class OwnerAttribute(string team) : global::System.Attribute
                 {
                     public string Team { get; } = team;
@@ -122,6 +125,7 @@ public sealed class DeclarationEmitterTests
 
         Assert.Equal(
             Normalized("""
+            [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
             public enum Channel
             {
                 /// <summary>
@@ -138,6 +142,7 @@ public sealed class DeclarationEmitterTests
             /// holds no members, so they live beside it.
             /// </summary>
             [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+            [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
             public static class ChannelBoundary
             {
                 /// <summary>The wire string of <paramref name="value"/>: its declared alias, else its member name.</summary>
@@ -178,6 +183,7 @@ public sealed class DeclarationEmitterTests
             /// Input binding facades — accept host primitives, validate, and call Trulic functions.
             /// </summary>
             [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+            [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
             public static class DeclarationsFunctionsFacade
             {
                 public static global::Trulic.Runtime.Result<long, string> Lookup(string code, long count)

@@ -218,6 +218,7 @@
 | TRULIC2195 | ImportFromUnreferencedProject |
 | TRULIC2196 | DeclarationNotExported |
 | TRULIC2197 | ReservedSelfBinder |
+| TRULIC2198 | BoundaryWireNameCollision |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 
@@ -274,6 +275,7 @@
 | TRULIC4019 | SourceOutsideWorkspaceMember |
 | TRULIC4020 | ProjectReferenceMismatch |
 | TRULIC4021 | WorkspaceTrackerConflict |
+| TRULIC4022 | ConfigInvalidBoundary |
 
 ## 5xxx — Refactoring refusals (rename / move / extract)
 

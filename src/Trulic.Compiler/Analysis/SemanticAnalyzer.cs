@@ -353,6 +353,8 @@ public sealed class SemanticAnalyzer
 
             moduleDiagnostics.AddRange(BoundaryParserTypeAnalyzer.Analyze(
                 modules, (m, _) => writtenAnalyses.For(m)));
+
+            moduleDiagnostics.AddRange(BoundaryWireNameAnalyzer.Analyze(modules, config));
         }
 
         // The typed IR reads the analysis' typing: every module is analysed as written, without cloning.

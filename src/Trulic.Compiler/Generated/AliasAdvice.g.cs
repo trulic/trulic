@@ -9,6 +9,7 @@ namespace Trulic.Compiler.Analysis.AliasHelpPolicy;
 /// <summary>
 /// The advice a refusal gives.
 /// </summary>
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public enum AliasAdvice
 {
     UnwrapOperands,
@@ -33,6 +34,7 @@ public enum AliasAdvice
 /// holds no members, so they live beside it.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class AliasAdviceBoundary
 {
     /// <summary>The wire string of <paramref name="value"/>: its declared alias, else its member name.</summary>
@@ -78,8 +80,9 @@ public static class AliasAdviceBoundary
         _ => global::Trulic.Runtime.Option.None<AliasAdvice>(),
     };
 
-    public static global::Trulic.Runtime.ParseResult<AliasAdvice> Parse(object? input) => ParseAt(input, "", false);
-    public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<AliasAdvice>> ParseDraft(object? input) => global::Trulic.Runtime.Draft.Parse<AliasAdvice>(input, ParseAt);
+    public static global::Trulic.Runtime.ParseResult<AliasAdvice> Parse(object? input) => input is global::Trulic.Runtime.Input<AliasAdvice> __in ? __in.Parse() : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<AliasAdvice> Parse(global::Trulic.Runtime.Input<AliasAdvice>? input) => input is not null ? input.Parse() : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<AliasAdvice> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<AliasAdvice>(input, ParseAt);
 
     internal static global::Trulic.Runtime.ParseResult<AliasAdvice> ParseAt(object? input, string path, bool draft)
     {

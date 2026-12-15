@@ -13,6 +13,7 @@ namespace Trulic.Compiler.Analysis.IntegerRangePolicy;
 /// retains advisory diagnostics for representable dead constraints.</para>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class IntegerRangePolicyFunctions
 {
     /// <summary>

@@ -70,13 +70,44 @@ internal static class GeneratedCallSite
         _ => false,
     };
 
+    internal const string GeneratedAttributeMetadataName = "Trulic.Runtime.Internal.TrulicGeneratedAttribute";
+
     /// <summary>
-    /// True when <paramref name="symbol"/> is declared in generator output in
-    /// this compilation. A symbol read from metadata carries no declaration to
-    /// read, so it returns <see langword="false"/>: the generated code of a
-    /// referenced assembly is invisible here, and a guess would over-fire.
+    /// Finds the referenced <c>Trulic.Runtime</c> assembly, including when it arrives transitively
+    /// through a compiled domain library (#1775), without matching user-defined types in the host assembly.
     /// </summary>
-    internal static bool IsGenerated(ISymbol symbol)
+    internal static IAssemblySymbol? FindRuntimeAssembly(Compilation compilation)
+    {
+        var visited = new System.Collections.Generic.HashSet<IAssemblySymbol>(SymbolEqualityComparer.Default);
+        var queue = new System.Collections.Generic.Queue<IAssemblySymbol>();
+        foreach (var referenced in compilation.SourceModule.ReferencedAssemblySymbols)
+        {
+            if (visited.Add(referenced))
+                queue.Enqueue(referenced);
+        }
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (string.Equals(current.Identity.Name, "Trulic.Runtime", StringComparison.Ordinal))
+                return current;
+            foreach (var module in current.Modules)
+            {
+                foreach (var next in module.ReferencedAssemblySymbols)
+                {
+                    if (visited.Add(next))
+                        queue.Enqueue(next);
+                }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// True when <paramref name="symbol"/> was emitted by the Trulic compiler — either in
+    /// generator output in the current compilation, or in a referenced assembly marked with
+    /// <c>Trulic.Runtime.Internal.TrulicGeneratedAttribute</c> (#1775).
+    /// </summary>
+    internal static bool IsGenerated(ISymbol symbol, INamedTypeSymbol? generatedAttribute = null)
     {
         foreach (var reference in symbol.DeclaringSyntaxReferences)
         {
@@ -84,7 +115,27 @@ internal static class GeneratedCallSite
                 return true;
         }
 
+        for (ISymbol? current = symbol; current is not null; current = current.ContainingType)
+        {
+            foreach (var attribute in current.GetAttributes())
+            {
+                if (IsGeneratedAttribute(attribute.AttributeClass, generatedAttribute))
+                    return true;
+            }
+        }
+
         return false;
+    }
+
+    private static bool IsGeneratedAttribute(INamedTypeSymbol? candidate, INamedTypeSymbol? expected)
+    {
+        if (candidate is null)
+            return false;
+        if (expected is not null)
+            return SymbolEqualityComparer.Default.Equals(candidate, expected);
+        return string.Equals(candidate.Name, "TrulicGeneratedAttribute", StringComparison.Ordinal)
+            && string.Equals(candidate.ContainingNamespace?.ToDisplayString(), "Trulic.Runtime.Internal", StringComparison.Ordinal)
+            && string.Equals(candidate.ContainingAssembly?.Identity.Name, "Trulic.Runtime", StringComparison.Ordinal);
     }
 
     private static bool HasGeneratorSegment(string? filePath)

@@ -324,7 +324,7 @@ public class TypeUnionTests
     [InlineData("ToString", true)]
     [InlineData("TryGet", false)]
     [InlineData("Parse", false)]
-    [InlineData("ParseDraft", false)]
+    [InlineData("ParseInput", false)]
     [InlineData("ParseAt", false)]
     [InlineData("GetType", true)]
     [InlineData("MemberwiseClone", false)]
@@ -350,7 +350,7 @@ public class TypeUnionTests
     [InlineData("CompareTo")]
     [InlineData("TryGet")]
     [InlineData("Parse")]
-    [InlineData("ParseDraft")]
+    [InlineData("ParseInput")]
     [InlineData("ParseAt")]
     public void AnInlineCaseThatMeetsNoStructMember_IsAccepted(string name)
     {
@@ -379,7 +379,7 @@ public class TypeUnionTests
     [InlineData("GetHashCode")]
     [InlineData("ToString")]
     [InlineData("Parse")]
-    [InlineData("ParseDraft")]
+    [InlineData("ParseInput")]
     [InlineData("ParseAt")]
     [InlineData("Variants")]
     public void AUnionNamedAfterAMemberOfItsStruct_IsRefused(string name)

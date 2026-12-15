@@ -30,7 +30,7 @@ public static class TrulicParseSupport
         };
 
     public static object? KeyValue(string key) =>
-        Unwrap(Draft.ReadKey(key, static (string text) =>
+        Unwrap(Input.ReadKey(key, static (string text) =>
         {
             try
             {
@@ -44,7 +44,7 @@ public static class TrulicParseSupport
         }));
 
     private static JsonElement ReadJson(object raw) =>
-        Draft.Retain<JsonElement>((JsonElement)raw,
+        Input.Retain<JsonElement>((JsonElement)raw,
             static (JsonElement value) => value.ValueKind == JsonValueKind.Undefined ? value : value.Clone());
 
     public static bool IsNull(object? raw) =>
@@ -109,7 +109,7 @@ public static class TrulicParseSupport
         if (raw is string || raw is IDictionary || raw is byte[]) { list = Array.Empty<object?>(); return false; }
         if (raw is IEnumerable e)
         {
-            list = Draft.Read<List<object?>>(e, static (object input) =>
+            list = Input.Read<List<object?>>(e, static (object input) =>
             {
                 var items = new List<object?>();
                 foreach (object? item in (IEnumerable)input) items.Add(item);

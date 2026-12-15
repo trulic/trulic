@@ -19,15 +19,21 @@ public static class ParserEmitter
         private readonly ModuleAnalysis _analysis;
         private readonly IReadOnlyDictionary<string, string> _namespaces;
         internal CodeGenSession Session { get; }
+        internal BoundaryConfig Boundary { get; }
+        internal IReadOnlyCollection<string> RedactingTags { get; }
 
         private Registry(
             ModuleAnalysis analysis,
             IReadOnlyDictionary<string, string> namespaces,
-            CodeGenSession session)
+            CodeGenSession session,
+            BoundaryConfig boundary,
+            IReadOnlyCollection<string> redactingTags)
         {
             _analysis = analysis;
             _namespaces = namespaces;
             Session = session;
+            Boundary = boundary;
+            RedactingTags = redactingTags;
         }
 
         public static Registry Build(
@@ -50,7 +56,14 @@ public static class ParserEmitter
                         group => group.Key,
                         group => EmitNamespaceResolver.Resolve(group.First(), config),
                         StringComparer.Ordinal),
-                session);
+                session,
+                config?.Boundary ?? BoundaryConfig.Default,
+                CSharpEmitter.CollectRedactingTags(modules));
+
+        internal string WireName(string fieldName) => Boundary.WireName(fieldName);
+
+        internal bool ShouldRedact(IEnumerable<BoundTag> tags) =>
+            tags.Any(tag => RedactingTags.Contains(tag.Name));
 
         internal ModuleAnalysis Analysis => _analysis;
 
@@ -98,8 +111,12 @@ public static class ParserEmitter
         var parse = delegateArgs.Length == 0
             ? "ParseAt"
             : $"(object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft{delegateArgs})";
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse({inputType} input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
-        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{EmittedTypeNames.Draft}<{resultType}>> ParseDraft({inputType} input{delegateParams}) => {EmittedTypeNames.Draft}.Parse<{resultType}>(input, {parse});");
+        var nullInput = delegateArgs.Length == 0
+            ? "ParseAt(null, \"\", false)"
+            : $"throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(input))";
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse(object? input{delegateParams}) => input is {EmittedTypeNames.Input}<{resultType}> __in ? __in.Parse() : ParseAt(input, \"\", false{delegateArgs});");
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse({EmittedTypeNames.Input}<{resultType}>? input) => input is not null ? input.Parse() : {nullInput};");
+        sb.AppendLine($"    public static {EmittedTypeNames.Input}<{resultType}> ParseInput(object? input{delegateParams}) => {EmittedTypeNames.Input}.Create<{resultType}>(input, {parse});");
     }
 
     /// <summary>The parser members of <paramref name="decl"/>, a declaration of the module <paramref name="registry"/>
@@ -202,13 +219,17 @@ public static class ParserEmitter
         {
             EmitFieldBinding(sb, field, registry, tpSet, Render, consumedFlags.Contains(field.Name));
             if (singleFieldChecks.TryGetValue(field.Name, out var fchecks))
+            {
+                var fieldWire = registry.WireName(field.Name);
+                var fieldRedact = registry.ShouldRedact(field.Tags);
                 foreach (var check in fchecks)
                 {
                     var condition = owner.Condition(check);
                     var failure = check.Declared.Failure(null, fieldTypes[field.Name], allowInference: true);
-                    var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
-                    sb.AppendLine($"        if ({OkVar(field.Name)} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}({CombineExpr("path", field.Name)}, {Quote(failure.Code)}{message}));");
+                    var message = fieldRedact || failure.Message is null ? "" : $", {Quote(failure.Message)}";
+                    sb.AppendLine($"        if ({OkVar(field.Name)} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}({CombineExpr("path", fieldWire)}, {Quote(failure.Code)}{message}));");
                 }
+            }
         }
 
         foreach (var check in crossFieldChecks)
@@ -240,10 +261,11 @@ public static class ParserEmitter
         const string ind = "        ";
         var ctr = new Ctr();
         var local = CSharpSpelling.EscapeCSharpIdentifier(field.Name);
+        var wireName = registry.WireName(field.Name);
         var csType = render(field.Type);
         var rawVar = "__raw_" + field.Name;
-        var pathExpr = CombineExpr("path", field.Name);
-        var redact = field.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
+        var pathExpr = CombineExpr("path", wireName);
+        var redact = registry.ShouldRedact(field.Tags);
         var isOptional = IsOption(field.Type);
         flagConsumed |= isOptional;
         var ok = flagConsumed ? OkVar(field.Name) : "_";
@@ -255,10 +277,11 @@ public static class ParserEmitter
 
         if (isOptional)
         {
-            sb.AppendLine($"{ind}bool __has_{field.Name} = map.TryGetValue({Quote(field.Name)}, out object? {rawVar}) && !{NullExpr(rawVar)};");
+            sb.AppendLine($"{ind}bool __has_{field.Name} = map.TryGetValue({Quote(wireName)}, out object? {rawVar}) && !{NullExpr(rawVar)};");
             var innerType = field.Type.Arguments[0];
             var innerCs = render(innerType);
             sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ {local} = {EmittedTypeNames.Option}.None<{innerCs}>(); {ok} = true; }}");
+            sb.AppendLine($"{ind}else if ({EmittedTypeNames.TrulicJson}.TryUnwrapHostValue<{csType}>({rawVar}, out {csType} __hv_{field.Name})) {{ {local} = __hv_{field.Name}; {ok} = true; }}");
             sb.AppendLine($"{ind}else");
             sb.AppendLine($"{ind}{{");
             sb.AppendLine($"{ind}    {innerCs} __opt_{field.Name} = default!;");
@@ -270,9 +293,10 @@ public static class ParserEmitter
         }
 
         var presentVar = "__present_" + field.Name;
-        sb.AppendLine($"{ind}bool {presentVar} = map.TryGetValue({Quote(field.Name)}, out object? {rawVar});");
+        sb.AppendLine($"{ind}bool {presentVar} = map.TryGetValue({Quote(wireName)}, out object? {rawVar});");
         sb.AppendLine($"{ind}bool __has_{field.Name} = {presentVar} && !{NullExpr(rawVar)};");
         sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ if (!draft || {presentVar}) errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"MissingRequired\")); }}");
+        sb.AppendLine($"{ind}else if ({EmittedTypeNames.TrulicJson}.TryUnwrapHostValue<{csType}>({rawVar}, out {csType} __hv_{field.Name})) {{ {local} = __hv_{field.Name}; {ok} = true; }}");
         sb.AppendLine($"{ind}else");
         sb.AppendLine($"{ind}{{");
         EmitParseValue(sb, ind + "    ", rawVar, pathExpr, field.Type, local,
@@ -602,30 +626,82 @@ public static class ParserEmitter
         StringBuilder sb, BoundVariant variant, string mapVar, string resultType, string factoryOwner,
         Registry registry, HashSet<string> tpSet, Ctr ctr)
     {
+        EmitVariantFieldsParseCore(
+            sb, variant, mapVar, "__vp", resultType,
+            ctorArgs => $"{factoryOwner}.{variant.Name}({ctorArgs})",
+            registry, tpSet, type => registry.Render(type), ctr);
+    }
+
+    internal static string EmitCaseRecordParser(
+        BoundVariant variant,
+        string resultType,
+        IReadOnlyList<string> typeParams,
+        Registry registry,
+        Func<string, string?>? substituteTypeParameter)
+    {
+        string Render(BoundTypeRef t) => registry.Render(t, substituteTypeParameter);
+        var tpSet = new HashSet<string>(typeParams, StringComparer.Ordinal);
+        var delegateParams = string.Concat(typeParams.Select(tp =>
+            $", {EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{substituteTypeParameter?.Invoke(tp) ?? tp}>> {DelegateName(tp)}"));
+        var sb = new StringBuilder();
+        sb.AppendLine($"    private static {EmittedTypeNames.ParseResult}<{resultType}> ParseCase(object? input, string path, bool draft{delegateParams})");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> errors = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}>();");
+        sb.AppendLine($"        if ({NullExpr("input")}) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"MissingRequired\")); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
+        sb.AppendLine($"        if (!{EmittedTypeNames.ParseSupportClass}.AsMap(input, out {EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> map)) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"InvalidFormat\")); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
+        if (variant.Fields.Length == 0)
+        {
+            sb.AppendLine($"        return {EmittedTypeNames.ParseResult}.Success<{resultType}>(new {resultType}());");
+        }
+        else
+        {
+            EmitVariantFieldsParseCore(
+                sb, variant, "map", "path", resultType,
+                ctorArgs => $"new {resultType}({ctorArgs})",
+                registry, tpSet, Render, new Ctr(), indent: "        ");
+        }
+        sb.AppendLine("    }");
+        return sb.ToString();
+    }
+
+    private static void EmitVariantFieldsParseCore(
+        StringBuilder sb,
+        BoundVariant variant,
+        string mapVar,
+        string pathPrefixVar,
+        string resultType,
+        Func<string, string> buildResult,
+        Registry registry,
+        HashSet<string> tpSet,
+        Func<BoundTypeRef, string> render,
+        Ctr ctr,
+        string indent = "                ")
+    {
         foreach (var f in variant.Fields)
         {
             var fLocal = CSharpSpelling.EscapeCSharpIdentifier(f.Name);
-            var fPath = $"{EmittedTypeNames.ParseSupportClass}.Combine(__vp, {Quote(f.Name)})";
-            var redact = f.Tags.Any(tg => string.Equals(tg.Name, "PII", StringComparison.Ordinal));
-            sb.AppendLine($"                {registry.Render(f.Type)} {fLocal} = default!;");
+            var wireName = registry.WireName(f.Name);
+            var fPath = $"{EmittedTypeNames.ParseSupportClass}.Combine({pathPrefixVar}, {Quote(wireName)})";
+            var redact = registry.ShouldRedact(f.Tags);
+            sb.AppendLine($"{indent}{render(f.Type)} {fLocal} = default!;");
             if (IsOption(f.Type))
             {
-                sb.AppendLine($"                {mapVar}.TryGetValue({Quote(f.Name)}, out object? __raw_{f.Name});");
-                sb.AppendLine($"                if ({NullExpr($"__raw_{f.Name}")}) {{ {fLocal} = {NoneOf(f.Type, registry)}; }}");
+                sb.AppendLine($"{indent}{mapVar}.TryGetValue({Quote(wireName)}, out object? __raw_{f.Name});");
+                sb.AppendLine($"{indent}if ({NullExpr($"__raw_{f.Name}")}) {{ {fLocal} = {EmittedTypeNames.Option}.None<{render(f.Type.Arguments[0])}>(); }}");
             }
             else
             {
-                sb.AppendLine($"                bool __present_{f.Name} = {mapVar}.TryGetValue({Quote(f.Name)}, out object? __raw_{f.Name});");
-                sb.AppendLine($"                if ({NullExpr($"__raw_{f.Name}")}) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
+                sb.AppendLine($"{indent}bool __present_{f.Name} = {mapVar}.TryGetValue({Quote(wireName)}, out object? __raw_{f.Name});");
+                sb.AppendLine($"{indent}if ({NullExpr($"__raw_{f.Name}")}) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
             }
-            sb.AppendLine("                else");
-            sb.AppendLine("                {");
-            EmitParseValue(sb, "                    ", $"__raw_{f.Name}", fPath, f.Type, fLocal,
-                registry, tpSet, type => registry.Render(type), redact, "_", ctr);
-            sb.AppendLine("                }");
+            sb.AppendLine($"{indent}else");
+            sb.AppendLine($"{indent}{{");
+            EmitParseValue(sb, indent + "    ", $"__raw_{f.Name}", fPath, f.Type, fLocal,
+                registry, tpSet, render, redact, "_", ctr);
+            sb.AppendLine($"{indent}}}");
         }
         var ctorArgs = string.Join(", ", variant.Fields.Select(f => CSharpSpelling.EscapeCSharpIdentifier(f.Name)));
-        sb.AppendLine($"                return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>({factoryOwner}.{variant.Name}({ctorArgs})) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
+        sb.AppendLine($"{indent}return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>({buildResult(ctorArgs)}) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
     }
 
     private static bool IsOption(BoundTypeRef type) =>

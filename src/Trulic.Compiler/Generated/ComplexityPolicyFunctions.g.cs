@@ -12,6 +12,7 @@ namespace Trulic.Compiler.Analysis.ComplexityPolicy;
 /// Coverage obligations do not depend on this decision.</para>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class ComplexityPolicyFunctions
 {
     public static bool Exceeds(long cc, long maximum)

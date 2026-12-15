@@ -242,9 +242,12 @@ internal sealed partial class ExpressionEmitSession
         var sb = new StringBuilder();
         sb.AppendLine($"    internal static void __Verify({alias.Name} alias)");
         sb.AppendLine("    {");
-        sb.Append(EntryWalk(resolved.AliasPath[1], "alias.Value", "        "));
+        var walk = EntryWalk(resolved.AliasPath[1], "alias.Value", "        ");
+        sb.Append(walk);
         if (alias.Checks.Length > 0)
             sb.AppendLine("        _ = __Check(alias.Value);");
+        else if (walk.Length == 0)
+            sb.AppendLine("        _ = alias.Value;");
         sb.AppendLine("    }");
         sb.AppendLine();
         sb.AppendLine($"    void {RecheckedInterface}.Recheck() => __Verify(this);");

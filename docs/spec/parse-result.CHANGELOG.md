@@ -5,7 +5,7 @@ Changes to the accumulating boundary-parse contract: the `ParseError` /
 format, the standard error-code vocabulary (`docs/parse-codes.md`), the
 draft-mode semantics, the accumulation order, and the cross-field check
 handling. Hosts — whether they hand-write a conforming wrapper or use the
-generated `Parse` / `ParseDraft` parsers — can rely on the contract for a given
+generated `Parse` / `ParseInput` parsers — can rely on the contract for a given
 version; anything not listed in the schema or this changelog is not part of the
 stable contract.
 
@@ -17,7 +17,17 @@ When the contract changes:
 3. Update `docs/parse-codes.md` if the error-code vocabulary changes.
 4. Add an entry below describing what changed and why.
 
-## 0.6 — 2026-11 (current)
+## 0.7 — 2026-12 (current)
+
+### 2026-12 — `Input<T>` and boundary wire-casing (#1761, #1669, #1645)
+
+Replaces `Draft<T>`, `ParseDraft`, and `Draft<T>.Validate()` with `Input<T>` and adds optional `boundary.casing` configuration in `trulic.json`. **Breaking for hosts.**
+
+- **`Input<T>` replaces `Draft<T>`.** `T.ParseInput(raw)`, `Input.From<T>(raw)`, and `JsonSerializer.Deserialize<Input<T>>(json)` always produce an `Input<T>` without wrapping it in `ParseResult`. Inspect `input.Raw`, `input.Errors`, `input.IsValid`, and `input.ToErrorMap(...)` for supplied-field errors (omitted required fields and cross-field checks remain deferred; explicit `null` on a required field reports `MissingRequired`). Call `input.Parse()` or `T.Parse(input)` (or `T.Parse(raw)`) for full domain creation returning `ParseResult<T>`.
+- **Boundary wire-casing (`#1669`).** Setting `{ "boundary": { "casing": "camel" } }` in `trulic.json` makes generated boundary parsers and `JsonSerializer` converters read and write camelCase JSON keys and emit camelCase `ParseError.Path` segments. Default remains verbatim PascalCase (`"pascal"`). Normalized collisions fail analysis at both fields (`TRULIC2198`); invalid config fails with `TRULIC4022`.
+- **Host JSON alignment (`#1645`).** Plain records and standalone union/error case records now ship type-level boundary converters matching `Parse`, throwing `JsonException` with the exact field path when a payload fails creation parsing.
+
+## 0.6 — 2026-11
 
 ### 2026-11 — C# draft type (#1432)
 

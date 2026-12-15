@@ -49,33 +49,29 @@ public static class UnionEmitter
         if (!string.IsNullOrEmpty(nestedMembers))
             members.Add(nestedMembers!.EndsWith("\n", StringComparison.Ordinal) ? nestedMembers : nestedMembers + Environment.NewLine);
         var extraMembers = members.Count == 0 ? null : string.Join("\n", members);
-        var converters = WireFormWriter.RecordConverters(
-            [decl.Name], decl.Name, decl.TypeParameters, WrittenRecords(variants), parserRegistry, unionCases: true);
+        var caseConverters = WireFormWriter.CaseRecordConverters(
+            decl.Name, decl.TypeParameters, variants, parserRegistry);
         var hasTypeCases = decl.TypeCases.Length > 0;
         var isGeneric = decl.TypeParameters.Length > 0;
-        var wireForm = hasTypeCases == isGeneric ? WireFormWriter.UnionConverter(decl, parserRegistry) : null;
+        var wireForm = !hasTypeCases || isGeneric ? WireFormWriter.UnionConverter(decl, parserRegistry) : null;
         var writer = new IndentedCodeWriter();
         if (hasTypeCases)
         {
             var write = parserRegistry is not null && !isGeneric ? WireFormWriter.EmitWrite(decl, parserRegistry) : null;
             WriteTypeUnion(session, writer, decl, variants, isDomainEvent, extraMembers, write, docCrefs, isTrait ?? (_ => false),
-                converters.Attributes, wireForm?.Attribute);
+                caseConverters.Attributes, wireForm?.Attribute);
         }
         else
         {
             WriteAbstractUnion(session, writer, decl.Name, decl.TypeParameters, variants, decl.Doc, isDomainEvent, extraMembers, docCrefs,
                 declared, rechecked: session.Expressions.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true,
-                fieldAttributes: converters.Attributes, converterAttribute: wireForm?.Attribute);
+                caseAttributes: caseConverters.Attributes, converterAttribute: wireForm?.Attribute);
         }
         if (wireForm is { } form)
             writer.WriteRendered(form.Class);
-        writer.WriteRendered(converters.Classes);
+        writer.WriteRendered(caseConverters.Classes);
         return writer.ToString();
     }
-
-    /// <summary>The cases each record the wire form writes, with their fields.</summary>
-    private static IEnumerable<(string Name, IReadOnlyList<WireFormWriter.WireField> Fields)> WrittenRecords(IReadOnlyList<BoundVariant> variants) =>
-        variants.Select(variant => (variant.Name, (IReadOnlyList<WireFormWriter.WireField>)[.. variant.Fields.Select(WireFormWriter.WireField.Of)]));
 
     /// <summary>The typed cases of <paramref name="owner"/>, each paired with the case it lowers to; an error may carry
     /// cases its declaration does not write, which follow the written ones.</summary>
@@ -127,7 +123,7 @@ public static class UnionEmitter
         string? write,
         IReadOnlyDictionary<string, string>? docCrefs,
         Func<string, bool> isTrait,
-        Func<string, string, string> fieldAttributes,
+        Func<string, string?> caseAttributes,
         string? converterAttribute)
     {
         var name = decl.Name;
@@ -147,6 +143,7 @@ public static class UnionEmitter
         if (session.Expressions.DeclarationVerifies(decl))
             baseTypes.Add(ExpressionEmitSession.RecheckedInterface);
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+        writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
         if (converterAttribute is not null)
             writer.WriteLine(converterAttribute);
         else if (decl.TypeParameters.Length == 0)
@@ -226,7 +223,8 @@ public static class UnionEmitter
                     foreach (var variant in variants)
                     {
                         writer.WriteRendered(CommonEmitter.EmitDocText(variant.Doc, writer.CurrentIndent, docCrefs));
-                        string Attributes(BoundField field) => fieldAttributes(variant.Name, field.Name);
+                        if (caseAttributes(variant.Name) is { } caseAttr)
+                            writer.WriteLine(caseAttr);
                         if (variant.Fields.Length == 0)
                         {
                             using (writer.Block($"public sealed record {variant.Name}() : {EmittedTypeNames.IDeclaredVariant}"))
@@ -234,11 +232,11 @@ public static class UnionEmitter
                             continue;
                         }
                         var fields = string.Join(", ", variant.Fields.Select(f =>
-                            $"{CommonEmitter.PositionalPropertyAttributes(f, Attributes)}{session.Common.ResolveType(f.Type)} {f.Name}"));
+                            $"{session.Common.ResolveType(f.Type)} {f.Name}"));
                         using (writer.Block($"public sealed record {variant.Name}({fields}) : {EmittedTypeNames.IDeclaredVariant}"))
                         {
                             WriteRendered(writer, (sb, indent) =>
-                                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: indent, attributes: Attributes));
+                                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: indent));
                             WriteRendered(writer, (sb, indent) => CommonEmitter.EmitValueEquality(
                                 sb, variant.Name, variant.Fields.Select(f => (f.Name, session.Common.ResolveType(f.Type))).ToList(),
                                 derived: false, indent: indent));
@@ -304,7 +302,7 @@ public static class UnionEmitter
                     // The converter's members (`Read`, `Type`, …) hide a union of that name.
                     writer.WriteLine($"{EmittedTypeNames.ParseResult}<{self}> parsed = {session.Common.ResolveTypeName(name)}.ParseAt(document.RootElement.Clone(), \"\", false);");
                     writer.WriteLine("if (parsed.IsSuccess) return parsed.Value;");
-                    writer.WriteLine($"throw new {EmittedFrameworkTypeNames.JsonException}(\"not a {name}\");");
+                    writer.WriteLine($"throw {EmittedTypeNames.TrulicJson}.ThrowParseFailure({Quote(name)}, parsed.Errors);");
                 }
             }
             else
@@ -358,13 +356,13 @@ public static class UnionEmitter
         ParserEmitter.Registry? parserRegistry, CodeGenSession session)
     {
         var variants = Paired(decl.Name, session.CoreDeclaration<CoreError>(decl.Name).Variants, effective);
-        var converters = WireFormWriter.RecordConverters(
-            [decl.Name], decl.Name, [], WrittenRecords(variants), parserRegistry);
+        var caseConverters = WireFormWriter.CaseRecordConverters(
+            decl.Name, [], variants, parserRegistry);
         var writer = new IndentedCodeWriter();
         WriteAbstractUnion(
             session, writer, decl.Name, [], variants, decl.Doc, isDomainEvent: false, extraMembers: null, docCrefs,
-            ["Variants"], visibility: decl.Visibility, declaredVariants: true, fieldAttributes: converters.Attributes);
-        writer.WriteRendered(converters.Classes);
+            ["Variants"], visibility: decl.Visibility, declaredVariants: true, caseAttributes: caseConverters.Attributes);
+        writer.WriteRendered(caseConverters.Classes);
         return writer.ToString();
     }
 
@@ -382,7 +380,7 @@ public static class UnionEmitter
         bool rechecked = false,
         Visibility visibility = Visibility.Public,
         bool declaredVariants = false,
-        Func<string, string, string>? fieldAttributes = null,
+        Func<string, string?>? caseAttributes = null,
         string? converterAttribute = null)
     {
         var typeParamStr = typeParams.Count > 0
@@ -396,6 +394,7 @@ public static class UnionEmitter
         if (rechecked)
             baseTypes.Add(ExpressionEmitSession.RecheckedInterface);
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+        writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
         if (converterAttribute is not null)
             writer.WriteLine(converterAttribute);
         writer.WriteLine($"{visibility.CSharpAccessibility()} abstract record {name}{typeParamStr} : {string.Join(", ", baseTypes)}");
@@ -415,21 +414,22 @@ public static class UnionEmitter
                 foreach (var variant in variants)
                 {
                     writer.WriteRendered(CommonEmitter.EmitDocText(variant.Doc, writer.CurrentIndent, docCrefs));
+                    if (caseAttributes?.Invoke(variant.Name) is { } caseAttr)
+                        writer.WriteLine(caseAttr);
                     var marker = declaredVariants ? $", {EmittedTypeNames.IDeclaredVariant}" : "";
                     if (variant.Fields.Length > 0)
                     {
                         bool Hides(string field) =>
                             declared.Contains(field) || variants.Any(other => !ReferenceEquals(other, variant) && other.Name == field);
-                        string Attributes(BoundField field) => fieldAttributes?.Invoke(variant.Name, field.Name) ?? "";
                         var fields = string.Join(", ", variant.Fields.Select(f =>
-                            $"{(Hides(f.Name) ? "" : CommonEmitter.PositionalPropertyAttributes(f, Attributes))}{session.Common.ResolveType(f.Type)} {f.Name}"));
+                            $"{session.Common.ResolveType(f.Type)} {f.Name}"));
                         using (writer.Block($"public sealed record {variant.Name}({fields}) : {name}{typeParamStr}{marker}"))
                         {
                             WriteRendered(writer, (sb, indent) =>
-                                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: indent, hides: Hides, attributes: Attributes));
+                                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: indent, hides: Hides));
                             foreach (var field in variant.Fields.Where(f => Hides(f.Name)
                                          && CommonEmitter.NormalizeInstantExpr(f.Type, f.Name) is null))
-                                writer.WriteLine($"{Attributes(field)}public new {session.Common.ResolveType(field.Type)} {field.Name} {{ get; init; }} = {field.Name};");
+                                writer.WriteLine($"public new {session.Common.ResolveType(field.Type)} {field.Name} {{ get; init; }} = {field.Name};");
                             var variantFields = variant.Fields.Select(f => f.Name).ToList();
                             var members = variant.Fields.Select(f => (f.Name, session.Common.ResolveType(f.Type))).ToList();
                             WriteRendered(writer, (sb, indent) =>

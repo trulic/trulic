@@ -329,20 +329,13 @@ public class ParserEmitterTests
         var converters = syntax.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax>()
             .Where(node => node.BaseList?.Types.Any(type => type.Type.ToString().StartsWith(
                 "global::System.Text.Json.Serialization.JsonConverter<", StringComparison.Ordinal)) == true).ToArray();
-        var expectedConverters = Scalars.Where(scalar => scalar.Type is "String" or "Integer" or "Boolean" or "Uuid" or "Decimal" or "Rational"
-                or "Instant" or "LocalDateTime" or "Duration" or "Date" or "Time")
-            .Select(scalar => $"__Trulic5Every{scalar.Field.Length}{scalar.Field}Form").Order().ToArray();
-        Assert.Equal(expectedConverters, converters.Select(node => node.Identifier.Text).Order().ToArray());
+        var converter = Assert.Single(converters);
+        Assert.Equal("__Trulic5EveryWireForm", converter.Identifier.Text);
         Assert.Equal(1, Occurrences(record, "out string __code_0"));
         Assert.Equal(Scalars.Length - 1, Occurrences(record, ", \"InvalidFormat\", null, "));
-        Assert.All(converters, converter =>
-        {
-            var instant = converter.Identifier.Text == "__Trulic5Every2AtForm";
-            Assert.Equal(instant ? 1 : 0, Occurrences(converter.ToFullString(), "out string __code_0"));
-            Assert.Equal(instant ? 0 : 1, Occurrences(converter.ToFullString(), ", \"InvalidFormat\", null, "));
-        });
-        Assert.Equal(2, Occurrences(every, "out string __code_0"));
-        Assert.Equal(Scalars.Length - 1 + expectedConverters.Length - 1, Occurrences(every, ", \"InvalidFormat\", null, "));
+        Assert.Contains("Every.ParseAt(", converter.ToFullString(), StringComparison.Ordinal);
+        Assert.Equal(1, Occurrences(every, "out string __code_0"));
+        Assert.Equal(Scalars.Length - 1, Occurrences(every, ", \"InvalidFormat\", null, "));
     }
 
     /// <summary>

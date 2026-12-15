@@ -57,9 +57,8 @@ internal static class ShapeEmitter
         string? SubstituteTypeParameter(string source) =>
             GenericParameterEmission.Substitute(genericParameterNames, source);
 
-        var converters = WireFormWriter.FieldConverters([name], typeParams, [.. fields.Select(WireFormWriter.WireField.Of)], parserRegistry);
-        string PropertyAttributes(BoundField f) => session.Common.EmitFieldTagAttributes(f.Tags, context.TagDecls)
-            + (converters.Attributes.TryGetValue(f.Name, out var converter) ? converter : "");
+        var recordWireForm = WireFormWriter.RecordConverter(decl, parserRegistry);
+        string PropertyAttributes(BoundField f) => session.Common.EmitFieldTagAttributes(f.Tags, context.TagDecls);
         var positionalAttrs = !isEntity || identityFields!.Count > 0;
         var paramList = string.Join(",\n    ",
             fields.Select(f =>
@@ -80,6 +79,9 @@ internal static class ShapeEmitter
 
         writer.WriteRendered(CommonEmitter.EmitDocText(decl.Doc, crefs: docCrefs));
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+        writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
+        if (recordWireForm is { } wireFormAttr)
+            writer.WriteLine(wireFormAttr.Attribute);
         writer.WriteLine($"{visibility.CSharpAccessibility()} sealed record {name}{typeParamStr}(");
         using (writer.Indent())
             writer.WriteRenderedLine($"{paramList}){baseClause}");
@@ -134,7 +136,8 @@ internal static class ShapeEmitter
         }
         WriteExampleCompanion(session, writer, name, visibility, typeParams, coreExamples, context, docCrefs);
         WriteRejectionCompanion(session, writer, name, visibility, typeParams, checks, decl.Examples.Length > 0);
-        writer.WriteRendered(converters.Classes);
+        if (recordWireForm is { } wireFormClass)
+            writer.WriteRendered(wireFormClass.Class);
         return writer.ToString();
     }
 
@@ -177,6 +180,7 @@ internal static class ShapeEmitter
         writer.WriteLine();
         writer.WriteLine($"/// <summary>The examples of the generic <c>{name}</c>.</summary>");
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+        writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
         writer.WriteLine($"{visibility.CSharpAccessibility()} static partial class {name}");
         using (writer.Block())
         {
@@ -205,7 +209,10 @@ internal static class ShapeEmitter
         writer.WriteLine();
         writer.WriteLine($"/// <summary>The rejections the checks of the generic <c>{name}</c> name.</summary>");
         if (!hasExamples)
+        {
             writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+            writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
+        }
         writer.WriteLine($"{visibility.CSharpAccessibility()} static partial class {name}");
         using (writer.Block())
             writer.WriteRendered(members.ToString());
