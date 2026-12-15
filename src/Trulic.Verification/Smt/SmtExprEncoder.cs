@@ -708,7 +708,7 @@ internal sealed class SmtExprEncoder
             case BoundUnary u:
                 return EncodeUnary(u, env);
             case BoundConditional ife:
-                return EncodeIfExpr(ife, env);
+                return EncodeConditional(ife, env);
             case BoundMatch m:
                 return EncodeMatch(m, env);
             case BoundWith w:
@@ -1111,12 +1111,12 @@ internal sealed class SmtExprEncoder
         }
     }
 
-    private Expr EncodeIfExpr(BoundConditional ife, IReadOnlyDictionary<string, Expr> env)
+    private Expr EncodeConditional(BoundConditional ife, IReadOnlyDictionary<string, Expr> env)
     {
         var cond = EncodeCondition(ife.Condition, env);
         if (cond is not BoolExpr bcond)
         {
-            throw new EncoderUnknownException("if expression condition is not Boolean");
+            throw new EncoderUnknownException("conditional condition is not Boolean");
         }
 
         var conditionLine = new[] { ife.Condition.Location.Line };

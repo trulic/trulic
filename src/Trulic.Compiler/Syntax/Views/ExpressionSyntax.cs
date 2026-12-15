@@ -291,33 +291,19 @@ public sealed class PathSegmentSyntax : SyntaxView
     public SyntaxView? Index => ValueAt(0);
 }
 
-/// <summary>A conditional value expression: <c>condition ? whenTrue : whenFalse</c>.</summary>
-public abstract class ConditionalExpressionSyntax : ExpressionSyntax
-{
-    private protected ConditionalExpressionSyntax(SyntaxNode node) : base(node) { }
-
-    public abstract SyntaxView? Condition { get; }
-
-    public abstract SyntaxView? ThenBranch { get; }
-
-    public abstract SyntaxView? ElseBranch { get; }
-
-    /// <summary>The unique token location that keys this conditional's decision site (<c>?</c>).</summary>
-    public virtual SourceLocation DecisionLocation => Location;
-}
-
-/// <summary><c>condition ? whenTrue : whenFalse</c>.</summary>
-public sealed class TernaryExpressionSyntax : ConditionalExpressionSyntax
+/// <summary>The conditional value <c>condition ? whenTrue : whenFalse</c>.</summary>
+public sealed class TernaryExpressionSyntax : ExpressionSyntax
 {
     internal TernaryExpressionSyntax(SyntaxNode node) : base(node) { }
 
-    public override SyntaxView? Condition => ValueAt(0);
+    public SyntaxView? Condition => ValueAt(0);
 
-    public override SyntaxView? ThenBranch => ValueAt(1);
+    public SyntaxView? ThenBranch => ValueAt(1);
 
-    public override SyntaxView? ElseBranch => ValueAt(2);
+    public SyntaxView? ElseBranch => ValueAt(2);
 
-    public override SourceLocation DecisionLocation =>
+    /// <summary>The <c>?</c> token, which keys this conditional's decision site.</summary>
+    public SourceLocation DecisionLocation =>
         Token(TokenKind.Question)?.Location ?? Location;
 }
 

@@ -759,7 +759,7 @@ internal static class OptionPresence
                     some.Value is { } patSomeVal ? LiftExpression(patSomeVal) : MissingExpr(node.Location));
             case NoneExpressionSyntax or NonePatternSyntax:
                 return new BoundNone(node.Node, null);
-            case ConditionalExpressionSyntax conditional:
+            case TernaryExpressionSyntax conditional:
                 return new BoundConditional(
                     node.Node, null,
                     conditional.Condition is { } cond ? LiftExpression(cond) : MissingExpr(node.Location),

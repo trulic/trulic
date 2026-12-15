@@ -218,7 +218,7 @@ public static class DeadOutcomeRemoval
             var condition = node.Kind switch
             {
                 SyntaxKind.IfStatement when SyntaxView.Of(node) is IfStatementSyntax ifs => ifs.Condition,
-                SyntaxKind.TernaryExpression when SyntaxView.Of(node) is ConditionalExpressionSyntax ife => ife.Condition,
+                SyntaxKind.TernaryExpression when SyntaxView.Of(node) is TernaryExpressionSyntax ife => ife.Condition,
                 _ => null,
             };
             if (condition is not null && condition.Location == conditionLocation)

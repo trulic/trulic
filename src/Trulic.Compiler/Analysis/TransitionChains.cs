@@ -112,7 +112,7 @@ internal static class TransitionChains
     internal static bool IsPlain(
         TransitionArrowSyntax arrow, Func<SyntaxNode, string?>? entered = null, TransitionTargets.EnteredCases? cases = null) =>
         arrow.Guard is null && arrow.WithUpdates.Count == 0 && arrow.Checks.Count == 0
-        && arrow.TargetVariant is not (CallExpressionSyntax or ConstructExpressionSyntax or ConditionalExpressionSyntax or MatchExpressionSyntax)
+        && arrow.TargetVariant is not (CallExpressionSyntax or ConstructExpressionSyntax or TernaryExpressionSyntax or MatchExpressionSyntax)
         && (arrow.TargetVariant is not { } target || (cases?.Of(arrow) ?? entered?.Invoke(target.Node)) is null);
 
     internal static bool IsPlain(
