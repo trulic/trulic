@@ -1,0 +1,322 @@
+{
+  "version": "0.45",
+  "numericModel": "exact-rational-v1",
+  "modules": [
+    {
+      "name": "Probe.Entry",
+      "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Probe.Entry.Take",
+          "kind": "function",
+          "declaration": "Probe.Entry.Take",
+          "cc": 1
+        },
+        {
+          "target": "Probe.Entry.Seat.Take",
+          "kind": "transition",
+          "declaration": "Probe.Entry.Seat",
+          "name": "Take",
+          "cc": 1
+        }
+      ],
+      "imports": [],
+      "tags": [
+        {
+          "name": "Secret",
+          "propagates": true,
+          "blocks": [
+            "Logging"
+          ]
+        }
+      ],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "Seat",
+          "visibility": "public",
+          "variants": [
+            {
+              "name": "Open"
+            },
+            {
+              "name": "Shut",
+              "fields": [
+                {
+                  "name": "N",
+                  "type": "Integer"
+                }
+              ]
+            }
+          ],
+          "cases": [
+            {
+              "name": "Open",
+              "kind": "inline"
+            },
+            {
+              "name": "Shut",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "N",
+                  "type": "Integer"
+                }
+              ]
+            }
+          ],
+          "transitionGraph": {
+            "startStates": [
+              "Open"
+            ],
+            "finalStates": [
+              "Shut"
+            ],
+            "transitions": [
+              {
+                "from": "Open",
+                "to": "Shut",
+                "name": "Take"
+              }
+            ],
+            "never": [],
+            "verifications": [
+              {
+                "name": "rows",
+                "result": {
+                  "kind": "notRun"
+                },
+                "assertions": [
+                  {
+                    "inputs": [
+                      {
+                        "value": {
+                          "kind": "shown",
+                          "text": "Take(Open, 9137)",
+                          "type": "Seat"
+                        }
+                      }
+                    ],
+                    "inputTypes": [
+                      "Seat"
+                    ],
+                    "expected": {
+                      "kind": "compares",
+                      "op": "==",
+                      "value": {
+                        "kind": "shown",
+                        "text": "Shut(9137)",
+                        "type": "Seat"
+                      }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Take(Open, 9137)",
+                        "type": "Seat"
+                      },
+                      {
+                        "value": "Shut(9137)",
+                        "type": "Seat"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "states": [
+              "Open",
+              "Shut"
+            ],
+            "initState": "Open"
+          },
+          "transitionCoverage": {
+            "commands": [
+              "Take"
+            ],
+            "rows": [
+              "Open",
+              "Shut"
+            ],
+            "cells": [
+              {
+                "state": "Open",
+                "command": "Take",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Shut",
+                    "requiresEvidence": true,
+                    "references": []
+                  }
+                ]
+              },
+              {
+                "state": "Shut",
+                "command": "Take",
+                "allowed": false
+              }
+            ]
+          }
+        }
+      ],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Take",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Integer",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "a",
+              "type": "Integer"
+            },
+            {
+              "name": "n",
+              "type": "Integer",
+              "tags": [
+                {
+                  "name": "Secret",
+                  "text": "@Secret"
+                }
+              ]
+            }
+          ],
+          "rule": {
+            "kind": "formula",
+            "text": {
+              "kind": "shown",
+              "text": "1"
+            }
+          },
+          "verifications": [
+            {
+              "name": "own",
+              "result": {
+                "kind": "notRun"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "a",
+                      "value": {
+                        "kind": "shown",
+                        "text": "0",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "n",
+                      "value": {
+                        "kind": "redacted"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "1",
+                      "type": "Integer"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "trust": [],
+      "usedBy": [],
+      "declarationLinks": [
+        {
+          "target": {
+            "module": "Probe.Entry",
+            "kind": "function",
+            "name": "Take",
+            "anchor": "/declarations/function/54616b65"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Probe.Entry",
+            "kind": "union",
+            "name": "Seat",
+            "anchor": "/declarations/union/53656174"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "referenceIndex": [],
+  "requirements": [],
+  "tagGovernance": [
+    {
+      "name": "Secret",
+      "declaredIn": [
+        {
+          "module": "Probe.Entry",
+          "propagates": true,
+          "blocks": [
+            "Logging"
+          ]
+        }
+      ],
+      "appliedTo": [
+        {
+          "module": "Probe.Entry",
+          "target": "param",
+          "owner": "Take",
+          "field": "n"
+        }
+      ],
+      "propagatesThrough": [
+        "Probe.Entry.Take"
+      ]
+    }
+  ],
+  "trackers": {}
+}

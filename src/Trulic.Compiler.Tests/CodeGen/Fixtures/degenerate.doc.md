@@ -41,4 +41,3 @@
 ## Trust
 
 No trust entries.
-

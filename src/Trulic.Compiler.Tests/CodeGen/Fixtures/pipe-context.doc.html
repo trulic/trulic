@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="trulic compile">
+<title>Documentation</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff; --panel: #fafafd; --wash: #f8f5fe; --line: #e6e5ee; --fg: #1b1627; --muted: #5c586a; --link: #7223b5; --code: #f4f2f8;
+  --lintel: #7223b5; --pillar: #07a76e; --on-solid: #ffffff;
+  --ok: #006e47; --ok-bg: #eefaf3; --ok-line: #b9eace;
+  --info: #026295; --info-bg: #f0f8ff; --info-line: #bde2fe;
+  --trust: #765601; --trust-bg: #fcf6eb; --trust-line: #f0daaf; --trust-mid: #b58700;
+  --risk: #924200; --risk-bg: #fef5f0; --risk-line: #fed2b9;
+  --bad: #ac003f; --bad-bg: #fff4f5; --bad-mid: #f3436c;
+  --cap: #01696e; --cap-bg: #eef9fa; --cap-line: #bae6e8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #100d1b; --panel: #1b1627; --wash: #221630; --line: #2a2539; --fg: #f4f2f8; --muted: #a5a2b1; --link: #d3b5fe; --code: #2a2539;
+    --lintel: #c08ffe; --pillar: #4dc58d; --on-solid: #100d1b;
+    --ok: #8adab0; --ok-bg: #002716; --ok-line: #015636;
+    --info: #91cdfb; --info-bg: #002238; --info-line: #024c75;
+    --trust: #e3c17c; --trust-bg: #2a1d00; --trust-line: #5c4300; --trust-mid: #d2a339;
+    --risk: #ffb185; --risk-bg: #371300; --risk-line: #733200;
+    --bad: #feabb5; --bad-bg: #420012; --bad-mid: #fe7b90;
+    --cap: #8cd4d8; --cap-bg: #002527; --cap-line: #005256;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); display: flex; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+#sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; width: 280px; flex: none; padding: 16px; background: var(--panel); border-right: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-weight: 700; letter-spacing: -0.02em; }
+.mark { width: 26px; height: 26px; flex: none; }
+.mark .lintel { fill: var(--lintel); }
+.mark .pillar { fill: var(--pillar); }
+#sidebar ul { list-style: none; margin: 12px 0 0; padding: 0; }
+#sidebar li { margin: 1px 0; overflow-wrap: anywhere; }
+#sidebar li a { display: flex; align-items: baseline; gap: 8px; padding: 3px 8px; border-radius: 6px; color: var(--muted); text-decoration: none; font-size: 14px; }
+#sidebar li a:hover { background: var(--wash); color: var(--link); }
+.filter { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.filter input[type=search] { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+.filter input[type=checkbox] { accent-color: var(--link); }
+.filter label { font-size: 13px; color: var(--muted); }
+.help { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--line); cursor: help; color: var(--muted); }
+main { flex: 1; min-width: 0; padding: 24px 32px; max-width: 1100px; }
+section.page { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 24px; }
+h1 { font-size: 28px; line-height: 1.2; letter-spacing: -0.02em; margin: 8px 0 16px; }
+h2 { font-size: 18px; margin: 28px 0 10px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 16px; margin: 12px 0 8px; overflow-wrap: anywhere; }
+a { color: var(--link); text-underline-offset: 2px; }
+code { background: var(--code); padding: 1px 4px; border-radius: 4px; font-size: 90%; }
+pre { background: var(--code); padding: 12px; border-radius: 6px; overflow-x: auto; }
+pre.mermaid { background: transparent; }
+table { border-collapse: collapse; margin: 8px 0 16px; display: block; overflow-x: auto; }
+th, td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-size: 13px; }
+tr.unmet td { background: var(--bad-bg); }
+tr.unmet td:first-child { box-shadow: inset 3px 0 0 var(--bad-mid); }
+blockquote { margin: 0 0 16px; padding: 2px 16px; background: var(--wash); border-left: 3px solid var(--link); border-radius: 0 6px 6px 0; }
+.decl { border: 1px solid var(--line); border-radius: 10px; padding: 2px 16px 4px; margin: 12px 0; }
+.decl[data-trust] { border-left: 3px solid var(--trust-mid); }
+.decl[data-missing] { border-left: 3px solid var(--bad-mid); }
+.badge { display: inline-block; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+.badge::before { display: inline-block; min-width: 10px; margin-right: 5px; text-align: center; font-weight: 700; }
+.badge.proven { background: var(--ok); border-color: var(--ok); color: var(--on-solid); }
+.badge.verified { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok); }
+.badge.sampled { background: var(--info-bg); border-color: var(--info-line); color: var(--info); }
+.badge.refused { background: var(--trust-bg); border-color: var(--trust-line); color: var(--trust); }
+.badge.unverified { background: var(--risk-bg); border-color: var(--risk-line); color: var(--risk); }
+.badge.failed { background: var(--bad); border-color: var(--bad); color: var(--on-solid); }
+.badge.not-run { background: transparent; border-style: dashed; }
+.badge.skipped { background: transparent; border-color: transparent; }
+.status { flex: none; width: 12px; text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); }
+.status.verified { color: var(--ok); }
+.status.refused { color: var(--trust); }
+.status.unverified { color: var(--risk); }
+.status.failed { color: var(--bad); }
+:is(.badge, .status).proven::before { content: "\2200"; content: "\2200" / ""; }
+:is(.badge, .status).verified::before { content: "\2713"; content: "\2713" / ""; }
+:is(.badge, .status).sampled::before { content: "\2248"; content: "\2248" / ""; }
+:is(.badge, .status).refused::before { content: "\2298"; content: "\2298" / ""; }
+:is(.badge, .status).unverified::before { content: "?"; content: "?" / ""; }
+:is(.badge, .status).failed::before { content: "\2715"; content: "\2715" / ""; }
+:is(.badge, .status).not-run::before { content: "\25CB"; content: "\25CB" / ""; }
+:is(.badge, .status).no-result::before { content: "\2026"; content: "\2026" / ""; }
+:is(.badge, .status).no-claims::before { content: "\2013"; content: "\2013" / ""; }
+:is(.badge, .status).skipped::before { content: "\00BB"; content: "\00BB" / ""; }
+.chip { display: inline-block; padding: 0 8px; border: 1px solid var(--trust-line); border-radius: 999px; background: var(--trust-bg); color: var(--trust); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+.chip.sampled, .chip.sampledequivalence { background: var(--info-bg); border-color: var(--info-line); color: var(--info); }
+.chip.contextualdefault { background: var(--cap-bg); border-color: var(--cap-line); color: var(--cap); }
+.build-banner { margin: 0 0 12px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--bad-mid); background: var(--bad-bg); color: var(--bad); font-size: 13px; }
+.build-alert { margin: 0 0 20px; padding: 12px 16px; border-radius: 8px; border: 1px solid var(--bad-mid); border-left: 4px solid var(--bad); background: var(--bad-bg); color: var(--bad); }
+.build-alert p { margin: 0; }
+.build-alert ul { margin: 8px 0 0; padding-left: 20px; }
+.hidden { display: none !important; }
+@media (max-width: 760px) { body { display: block; } #sidebar { position: static; width: auto; height: auto; } main { padding: 16px; } }
+</style>
+</head>
+<body>
+<nav id="sidebar">
+<div class="brand"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path class="lintel" d="M4 15h92L85 29H15zM19 41h62v10H19z"/><path class="pillar" d="M33 29h13v56H33zM54 29h13v56H54z"/></svg><span>Documentation</span></div>
+<div class="filter">
+<input id="filter" type="search" placeholder="Filter" aria-label="Filter declarations" autocomplete="off">
+<span class="help" tabindex="0" title="Plain text matches declaration names and requirement ids. @Tag matches declarations that carry the tag. trust: matches declarations with trust entries; trust:sampled names one kind. missing: matches functions with an unmet obligation; missing:Variant names one. Several terms must all match.">?</span>
+<label><input id="trust-only" type="checkbox"> has trust entries</label>
+</div>
+<ul>
+<li><a href="#m-Probe.Pipes">Probe.Pipes</a></li>
+<li><a href="#trust-report">Trust report</a></li>
+<li><a href="#sampled-equivalences">Sampled mutation equivalences</a></li>
+<li><a href="#extern-justifications">Extern justifications</a></li>
+<li><a href="#obligation-map">Obligation map</a></li>
+</ul>
+</nav>
+<main>
+<section id="m-Probe.Pipes" class="page module">
+<h1>Module: Probe.Pipes</h1>
+<h2>Functions</h2>
+<div class="decl" id="d-Probe.Pipes.Formula" data-name="formula">
+<p><a id="m-Probe.Pipes/declarations/function/466f726d756c61"></a></p>
+<h3><code>pure Formula</code>(a: <code>Boolean</code>, b: <code>Boolean</code>): <code>Boolean</code></h3>
+<p><strong>Rule:</strong> <code>a || b</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>values</strong> <em>[not run]</em>
+<ul>
+<li><code>(a: false, b: false)</code> == false</li>
+<li><code>(a: true, b: false)</code> == true</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Probe.Pipes.Cases" data-name="cases">
+<p><a id="m-Probe.Pipes/declarations/function/4361736573"></a></p>
+<h3><code>pure Cases</code>(a: <code>Boolean</code>, b: <code>Boolean</code>): <code>Boolean</code></h3>
+<p><strong>Rule:</strong> cases of <code>a || b</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th></tr>
+</thead>
+<tbody>
+<tr><td><code>true</code></td><td><code>true</code></td></tr>
+<tr><td><code>false</code></td><td><code>false</code></td></tr>
+</tbody>
+</table>
+<p><em>No run joined these cases to examples.</em></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>arms</strong> <em>[not run]</em>
+<ul>
+<li><code>(a: false, b: false)</code> == false</li>
+<li><code>(a: true, b: false)</code> == true</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Probe.Pipes.Literal" data-name="literal">
+<p><a id="m-Probe.Pipes/declarations/function/4c69746572616c"></a></p>
+<h3><code>pure Literal</code>(): <code>String</code></h3>
+<p><strong>Rule:</strong> <code>"a\\|b"</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>literal</strong> <em>[not run]</em>
+<ul>
+<li><code>()</code> == "a\|b"</li>
+</ul>
+</li>
+</ul>
+</div>
+<h2>Types</h2>
+<div class="decl" id="d-Probe.Pipes.Gate" data-name="gate">
+<p><a id="m-Probe.Pipes/declarations/alias/47617465"></a></p>
+<h3><code>Gate</code></h3>
+<p><strong>Base type:</strong> <code>Boolean</code></p>
+<p><strong>Constraints:</strong></p>
+<ul>
+<li><code>value || value</code> rejects <code>InvalidGate("a|b")</code></li>
+</ul>
+<p><strong>Verified construction:</strong></p>
+<ul>
+<li><strong>gate</strong> <em>[not run]</em>
+<ul>
+<li><code>false</code> rejects InvalidGate — inferred: <code>InvalidGate: ValidationError</code></li>
+<li><code>true</code> == true</li>
+</ul>
+</li>
+</ul>
+</div>
+<h2>Trust</h2>
+<p>No trust entries.</p>
+</section>
+<section id="trust-report" class="page">
+<h1>Trust report</h1>
+<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the sampled mutation equivalences.</p>
+<p>No trust entries.</p>
+</section>
+<section id="sampled-equivalences" class="page">
+<h1>Sampled mutation equivalences</h1>
+<p>Deterministic samples compare each variant with the original declaration. Sampling is evidence, not proof.</p>
+<p>No sampled equivalences.</p>
+</section>
+<section id="extern-justifications" class="page">
+<h1>Extern justifications</h1>
+<p>Every <code>extern</code>, where trust enters the system, and the <code>because</code> that states what the domain relies on in its host implementation.</p>
+<p>No externs.</p>
+</section>
+<section id="obligation-map" class="page">
+<h1>Obligation map</h1>
+<p>Missing happy-path rows of a function's own, and the rejection kinds it can produce against those a row demonstrates.</p>
+<p>No missing happy paths or rejection obligations.</p>
+</section>
+</main>
+<script>
+/* mermaid.min.js */
+mermaid.initialize({
+  startOnLoad: true,
+  securityLevel: "strict",
+  theme: "base",
+  themeVariables: window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? { darkMode: true, background: "#100d1b", primaryColor: "#221630", primaryBorderColor: "#ab63f9", primaryTextColor: "#f4f2f8", lineColor: "#a5a2b1", edgeLabelBackground: "#100d1b" }
+    : { background: "#ffffff", primaryColor: "#f8f5fe", primaryBorderColor: "#9040dc", primaryTextColor: "#1b1627", lineColor: "#7b7889", edgeLabelBackground: "#ffffff" }
+});
+(function () {
+  var input = document.getElementById("filter");
+  var trustOnly = document.getElementById("trust-only");
+  function words(value) {
+    return (" " + (value || "") + " ");
+  }
+  function matches(decl, term) {
+    if (term.charAt(0) === "@") {
+      return words(decl.getAttribute("data-tags")).indexOf(" " + term.slice(1) + " ") >= 0;
+    }
+    if (term.indexOf("trust:") === 0) {
+      var kinds = decl.getAttribute("data-trust");
+      return !!kinds && (term.length === 6 || words(kinds).indexOf(" " + term.slice(6) + " ") >= 0);
+    }
+    if (term.indexOf("missing:") === 0) {
+      var missing = decl.getAttribute("data-missing");
+      return !!missing && (term.length === 8 || words(missing).indexOf(" " + term.slice(8) + " ") >= 0);
+    }
+    return (decl.getAttribute("data-name") || "").indexOf(term) >= 0
+      || words(decl.getAttribute("data-reqs")).indexOf(" " + term + " ") >= 0;
+  }
+  function apply() {
+    var terms = input.value.toLowerCase().split(/\s+/).filter(function (t) { return t.length > 0; });
+    if (trustOnly.checked) terms.push("trust:");
+    var active = terms.length > 0;
+    document.body.classList.toggle("filtering", active);
+    document.querySelectorAll("section.page").forEach(function (page) {
+      var shown = 0;
+      page.querySelectorAll(".decl").forEach(function (decl) {
+        var hit = !active || terms.every(function (t) { return matches(decl, t); });
+        decl.classList.toggle("hidden", !hit);
+        if (hit) shown++;
+      });
+      Array.prototype.forEach.call(page.children, function (child) {
+        if (!child.classList.contains("decl") && child.tagName !== "H1") child.classList.toggle("hidden", active);
+      });
+      page.classList.toggle("hidden", active && shown === 0);
+    });
+  }
+  input.addEventListener("input", apply);
+  trustOnly.addEventListener("change", apply);
+})();
+</script>
+</body>
+</html>
