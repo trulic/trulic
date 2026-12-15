@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Trulic.Cli.Commands;
 using Trulic.Verification;
@@ -35,14 +36,18 @@ public sealed class CompileCommandTests
         {
             var (exit, output) = RunVerify(dir);
             Assert.Equal(1, exit);
+            var generated = Path.Combine(dir, "docs", "generated");
             Assert.Equal("  ERR TRULIC2093 Module.trulic(6,18): operator `==` mixes distinct constrained aliases `UserId` and `OrderId` inside its operands — sibling aliases are nominally distinct even when they share a base \ntype, so comparing them defeats the distinction the aliases exist to create\n"
+                + $"Docs: 1 file(s) written to {generated}.\n"
                 + "Build aborted due to compilation errors.\n", output);
-            Assert.False(Directory.Exists(Path.Combine(dir, "docs", "generated")));
+            var readme = File.ReadAllText(Path.Combine(generated, "README.md"));
+            Assert.Contains("Build failed", readme, StringComparison.Ordinal);
+            Assert.Contains("TRULIC2093", readme, StringComparison.Ordinal);
         });
     }
 
     [Fact]
-    public void AnIncompleteVariantMatch_StopsTheBuildBeforeDocs()
+    public void AnIncompleteVariantMatch_StopsBeforeVerification_AndRefreshesFailedDocs()
     {
         InTempWorkspace("""
             module Incomplete
@@ -54,10 +59,14 @@ public sealed class CompileCommandTests
         {
             var (exit, output) = RunVerify(dir);
             Assert.Equal(1, exit);
+            var generated = Path.Combine(dir, "docs", "generated");
             Assert.Equal(
                 "  ERR TRULIC2077 Module.trulic(5,10): Match on 'State' does not cover variant 'B'\n"
+                + $"Docs: 1 file(s) written to {generated}.\n"
                 + "Build aborted due to compilation errors.\n", output);
-            Assert.False(Directory.Exists(Path.Combine(dir, "docs", "generated")));
+            var readme = File.ReadAllText(Path.Combine(generated, "README.md"));
+            Assert.Contains("Build failed", readme, StringComparison.Ordinal);
+            Assert.Contains("TRULIC2077", readme, StringComparison.Ordinal);
         });
     }
 
@@ -408,7 +417,9 @@ public sealed class CompileCommandTests
                 + "on type alias `Small`; the verify labels of one declaration, with or without `forall`, "
                 + "must be unique because \neach names one verification entry — rename one";
             Assert.Equal(
-                string.Join("\n", Duplicate(10), Duplicate(13), "Build aborted due to compilation errors.", ""),
+                string.Join("\n", Duplicate(10), Duplicate(13),
+                    $"Docs: 1 file(s) written to {Path.Combine(dir, "docs", "generated")}.",
+                    "Build aborted due to compilation errors.", ""),
                 output);
         });
     }
@@ -1032,14 +1043,15 @@ public sealed class CompileCommandTests
             var (exit, output) = RunVerify(dir);
 
             Assert.Equal(1, exit);
-            // The console wraps the long line where the path ends it, so the
-            // whole output is compared unwrapped.
+            // The console wraps long lines at column 200 (turning a space into
+            // a newline), so collapse whitespace before comparing the whole output.
             Assert.Equal(
-                "  WRN TRULIC4006: Diagnostic 'TRULIC3012' cannot be overridden (syntax, semantic, and soundness-floor diagnostics are locked). This override is ignored."
-                + "  ERR TRULIC3012 (1,1): extern module 'Test.Ext' binds implementation 'D.impl.cs', but no such file was found (looked in 'DIR'). "
-                + "The 'impl' path is resolved relative to the declaring .trulic file."
+                "WRN TRULIC4006: Diagnostic 'TRULIC3012' cannot be overridden (syntax, semantic, and soundness-floor diagnostics are locked). This override is ignored. "
+                + "ERR TRULIC3012 D.trulic(1,1): extern module 'Test.Ext' binds implementation 'D.impl.cs', but no such file was found (looked in 'DIR'). "
+                + "The 'impl' path is resolved relative to the declaring .trulic file. "
+                + $"Docs: 2 file(s) written to {Path.Combine("DIR", "docs", "generated")}. "
                 + "Build aborted due to compilation errors.",
-                Unwrapped(output).Replace(dir, "DIR", StringComparison.Ordinal));
+                Regex.Replace(output.Replace(dir, "DIR", StringComparison.Ordinal), @"\s+", " ").Trim());
         });
     }
 
@@ -1055,6 +1067,7 @@ public sealed class CompileCommandTests
             Assert.Equal(1, exit);
             Assert.Equal(
                 "  ERR TRULIC3001 Module.trulic(3,1): Function 'Identity' has no happy-path verification\n"
+                + $"Docs: 1 file(s) written to {Path.Combine(dir, "docs", "generated")}.\n"
                 + "Build aborted due to compilation errors.\n",
                 output.ReplaceLineEndings("\n"));
         });

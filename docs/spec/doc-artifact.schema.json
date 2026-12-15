@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.44",
+      "const": "0.45",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -62,6 +62,10 @@
         "type": "string"
       },
       "description": "The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier."
+    },
+    "build": {
+      "$ref": "#/$defs/buildStatus",
+      "description": "The outcome of the `trulic compile` attempt that produced this documentation set, reported separately from per-claim verdicts. Present when written by a build."
     }
   },
   "$defs": {
@@ -131,6 +135,147 @@
           "description": "The written type. A binding can also take its type from its uses."
         }
       }
+    },
+    "buildDiagnostic": {
+      "type": "object",
+      "description": "One error diagnostic reported by a failed build attempt.",
+      "required": [
+        "code",
+        "severity",
+        "message"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Diagnostic code (e.g. `TRULIC1006`, `TRULIC3005`)."
+        },
+        "severity": {
+          "oneOf": [
+            {
+              "const": "info",
+              "description": "Informational diagnostic."
+            },
+            {
+              "const": "warning",
+              "description": "Warning diagnostic."
+            },
+            {
+              "const": "error",
+              "description": "Error diagnostic."
+            }
+          ],
+          "description": "Effective diagnostic severity for this build."
+        },
+        "message": {
+          "type": "string",
+          "description": "Human-readable diagnostic message, with protected values redacted."
+        },
+        "module": {
+          "type": "string",
+          "description": "Module name the diagnostic belongs to, when known."
+        },
+        "file": {
+          "type": "string",
+          "description": "Source file path relative to the project or workspace root, using `/` separators."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "1-based source line, when the diagnostic carries a source location."
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "1-based source column, when the diagnostic carries a source location."
+        },
+        "help": {
+          "type": "string",
+          "description": "Actionable fix suggestion, when the diagnostic provides one."
+        }
+      }
+    },
+    "buildStatus": {
+      "type": "object",
+      "description": "The outcome of the `trulic compile` attempt that produced this documentation set, reported separately from per-claim verdicts.",
+      "required": [
+        "outcome"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "oneOf": [
+            {
+              "const": "passed",
+              "description": "The build compiled, verified, and passed all gates."
+            },
+            {
+              "const": "failed",
+              "description": "The build failed. A failed build never authorizes release."
+            }
+          ],
+          "description": "Whether the build passed or failed. A failed build never authorizes release."
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Concise reasons the build failed, present only when `outcome` is `failed`."
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/buildDiagnostic"
+          },
+          "minItems": 1,
+          "description": "Error diagnostics from this failed build attempt, sorted deterministically by file, line, column, code and message."
+        },
+        "unavailableModules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/unavailableModule"
+          },
+          "minItems": 1,
+          "description": "Modules that could not be analyzed or rendered in this attempt, sorted by name and file."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "outcome"
+            ],
+            "properties": {
+              "outcome": {
+                "const": "passed"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "reasons"
+                  ]
+                },
+                {
+                  "required": [
+                    "diagnostics"
+                  ]
+                },
+                {
+                  "required": [
+                    "unavailableModules"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
     },
     "callerRows": {
       "type": "object",
@@ -3541,6 +3686,80 @@
           }
         }
       }
+    },
+    "unavailableModule": {
+      "type": "object",
+      "description": "A module that could not be analyzed or rendered in this build attempt because it is invalid or depends on an unavailable module.",
+      "required": [
+        "name",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Declared or folder-derived module name, or the relative file path when no module header could be read."
+        },
+        "kind": {
+          "oneOf": [
+            {
+              "const": "invalid",
+              "description": "The module failed to parse or failed semantic analysis."
+            },
+            {
+              "const": "blocked",
+              "description": "The module parsed, but depends on one or more invalid or unavailable modules that prevented analysis."
+            }
+          ],
+          "description": "Why the module is unavailable: `invalid` for its own parse or analysis errors, `blocked` when a dependency prevented analysis."
+        },
+        "file": {
+          "type": "string",
+          "description": "Source file path relative to the project or workspace root, using `/` separators."
+        },
+        "project": {
+          "type": "string",
+          "description": "Workspace member folder relative to the workspace root, with `/` between segments. Present only in workspace docs."
+        },
+        "blockedBy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "Unavailable or invalid modules that prevented this module from analysis, sorted ordinally. Present when `kind` is `blocked`."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "blocked"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "blockedBy"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "blockedBy"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
     },
     "union": {
       "type": "object",

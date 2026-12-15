@@ -98,7 +98,7 @@ public static class DocClaimStatusMap
         return answered.ToDictionary(
             e => e.Key,
             e => e.Value is { } v
-                ? ModuleBadge((unanswered.Contains(e.Key) ? Worse(v, VerificationState.Unverified) : v).ToPolicy().DocBadge())
+                ? ModuleBadge(v.ToPolicy().FoldWithUnanswered(unanswered.Contains(e.Key)).DocBadge())
                 : DocModuleBadge.NoResult,
             StringComparer.Ordinal);
     }
