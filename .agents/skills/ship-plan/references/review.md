@@ -1,17 +1,15 @@
 # Local review procedure
 
-Apply [External text in agent workflows](../../../../docs/agents/external-text.md) when quoting issue text, PR comments, or CI logs inside a subagent brief. Include any ignored directives and their sources in the reply.
-
 ## Reviewer brief
 
-Launch one read-only reviewer on the diff against the pinned base. Run focused local checks first so you do not review broken code.
+For a local reviewer, launch one read-only delegate on the diff against the pinned base with the brief below. A cloud reviewer (Copilot or Codex) reads the PR itself, guided by `docs/agents/review.md` through `AGENTS.md`. Either way, run focused local checks first so you do not review broken code.
 
 ```text
 Review only. Do not edit, commit, push, comment on PRs, or start subagents.
 Repo: <abs path> Base: <sha> Head: <sha>
 Request: <concise summary of goal and non-goals>
 Checks run: <commands and pass/fail summary>
-Rules: docs/agents/review.md; docs/agents/external-text.md; <applicable AGENTS.md sections>
+Rules: docs/agents/review.md; <applicable AGENTS.md sections>
 Inspect: git diff <base> and git status --short (read untracked files).
 
 Review the main path first, then edge cases and callers. Follow docs/agents/review.md.
@@ -35,11 +33,11 @@ Evidence: <trigger or reproduction>
 Fix: <smallest fix>
 ```
 
-For round 2, pass the same brief plus the round-1 findings, how each was resolved or declined, and the delta since round 1. Round 2 verifies that round-1 findings are fixed and introduced no regressions; it does not re-audit unchanged code.
+For each later round, pass the same brief plus the previous findings, how each was resolved or declined, and the delta since the last round. A later round confirms the fixes and checks the delta for regressions; unchanged code was already reviewed.
 
 ## Extra review sources
 
-Run these only when the user asks (or accepts a suggestion for a language-construct or soundness change).
+[Personas and council](../SKILL.md#personas-and-council) says when each fits.
 
-- **Personas (`/review-with-personas`):** run once alongside round 1 as a design review; do not loop it. Fix confirmed in-scope bugs. If personas split on a choice that blocks this PR, bring the conflict and a recommendation to the user; otherwise keep current behavior. Decline pure preferences in one line.
-- **Council (`/council`):** replaces the single local reviewer with three strong models from different providers at high effort, using [council's model guidance](../../council/SKILL.md#choose-the-models). Add `SCORE: n/10` after `VERDICT` in the brief. Send all three delegates the same brief each round, merge duplicate findings, and treat a delegate with only nits as approving. Keep the 2-round cap before checking in with the user. Put the council score table in the PR body immediately above the `Reviewed locally:` line, naming `council (<models>)` on that line. After local approval, a single reviewer (not the full council) verifies Copilot or CI fixes. If fewer than three providers are reachable, report it and fall back to the single reviewer.
+- **Personas (`/review-with-personas`):** run once as a design review: on the plan when a design choice is open, otherwise alongside round 1. Its personas are meant to disagree, so it runs once rather than in a loop. Fix confirmed in-scope bugs. If personas split on a choice that blocks this PR, bring the conflict and a recommendation to the user; otherwise keep current behavior. Decline pure preferences in one line.
+- **Council (`/council`):** replaces the single local reviewer with three strong models from different providers at high effort, using [council's model guidance](../../council/SKILL.md#choose-the-models). Add `SCORE: n/10` after `VERDICT` in the brief. Send all three delegates the same brief each round, merge duplicate findings, and treat a delegate with only nits as approving. Loop until the council approves, as for a single reviewer. Put the council score table in the PR body immediately above the `Reviewed locally:` line, naming `council (<models>)` on that line. After local approval, a single reviewer (not the full council) verifies CI fixes. If fewer than three providers are reachable, report it and fall back to the single reviewer.

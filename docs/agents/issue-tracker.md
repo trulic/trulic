@@ -5,7 +5,7 @@ Issues and specs for this repo live as GitHub issues in `trulic/trulic`. Use the
 ## Conventions
 
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
-- **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`. Read the comments, all of them: a comment can supersede the body (#896 says so in its own first line). `gh issue view --comments` prints a Projects (classic) deprecation error and nothing else. The type is not a `gh issue view` field; read it with `gh api repos/trulic/trulic/issues/<number> --jq .type.name`.
+- **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`. Read every comment: a comment can supersede the body. `gh issue view --comments` prints a Projects (classic) deprecation error and nothing else. The type is not a `gh issue view` field; read it with `gh api repos/trulic/trulic/issues/<number> --jq .type.name`.
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
@@ -20,7 +20,7 @@ gh api -H 'X-GitHub-Api-Version: 2026-03-10' repos/trulic/trulic/issues/<number>
 gh api --method PATCH -H 'X-GitHub-Api-Version: 2026-03-10' repos/trulic/trulic/issues/<number> -f 'status=In progress' --jq '{state, status: .status.name}'
 ```
 
-Read immediately before the update. Apply it only to an open issue with no status, **Backlog**, or **Todo**. Check that the response shows **In progress**. If the preview or write permission is unavailable, report the missed update and continue the build.
+Set it on an open issue whose status is empty, **Backlog**, or **Todo**, and check that the response shows **In progress**. If the API refuses, report the missed update and continue.
 
 GitHub moves issues linked to a draft PR to **In review** when the PR becomes ready for review. It sets **Done** when an issue closes as completed. Let those events drive the later statuses. Closing keywords create links only for PRs that target the default branch. [GitHub issue status preview](https://github.blog/changelog/2026-11-23-issue-statuses-and-repository-boards-are-in-public-preview/) · [Linking a pull request](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)
 
@@ -40,7 +40,7 @@ Use `Decision` when the blocker is a call only a human can make, and re-type it 
 
 ### Umbrella issues
 
-An `Umbrella` is the parent of a set of GitHub sub-issues. The children carry their own types, `Decision` included. The umbrella's body holds what no child can: the cause the children share, the build order and the reason for it, the dependencies on issues outside the set, and a "Done means" section that states when the umbrella closes. "Done means" can ask for more than the children (#911 asks for a test that keeps a fifth comparison site from being added), so an umbrella closes when that section holds, not when its last child does. An umbrella can be the child of another umbrella (#19 lists #911 as a prerequisite).
+An `Umbrella` is the parent of a set of GitHub sub-issues. The children carry their own types, `Decision` included. The umbrella's body holds what no child can: the cause the children share, the build order and the reason for it, the dependencies on issues outside the set, and a "Done means" section that states when the umbrella closes. "Done means" can ask for more than the children, so an umbrella closes when that section holds. An umbrella can be the child of another umbrella.
 
 - **List the children**: `gh api repos/trulic/trulic/issues/<number>/sub_issues --jq '.[] | "#\(.number) \(.type.name) \(.state) \(.title)"'`.
 - **Find the parent**: `gh api graphql -f query='{ repository(owner:"trulic", name:"trulic") { issue(number:<number>) { parent { number title } } } }'`.
@@ -50,7 +50,7 @@ An `Umbrella` is the parent of a set of GitHub sub-issues. The children carry th
 
 ## Work order
 
-Four tools hold the data that the order of work comes from. Each one answers one question. Do not use one tool to answer another tool's question. The [`whats-next`](../../.agents/skills/whats-next/SKILL.md) skill computes the order from this data, and it holds every ranking rule. Do not write an order of work anywhere else: not in a milestone description, and not in an issue comment.
+The order of work comes from four places, one question each.
 
 | Question | Tool | Where it is written |
 | --- | --- | --- |
@@ -59,39 +59,5 @@ Four tools hold the data that the order of work comes from. Each one answers one
 | What must be done first? | Native "blocked by" dependency | The child issue. Use it for a hard prerequisite only, usually a `Decision` that gates an implementation. A preferred order is sub-issue order, not a dependency. |
 | How much does it matter? | Priority field | See [`triage-labels.md`](triage-labels.md#priority). |
 
-Add a dependency with the command under "Blocking" in [Wayfinding operations](#wayfinding-operations). When you change an umbrella's build order in its body, reorder its sub-issues in the same session, so the list and the body agree.
-
-**The next issue to take.** Run the `whats-next` skill. To change what it picks, change the data in the table above: move an issue to another milestone, set its Priority, add a "blocked by" link, or reorder an umbrella's sub-issues.
-
-## Pull requests as a triage surface
-
-**PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
-
-When set to `yes`, PRs run through the same labels and states as issues, using the `gh pr` equivalents:
-
-- **Read a PR**: `gh pr view <number> --comments` and `gh pr diff <number>` for the diff.
-- **List external PRs for triage**: `gh pr list --state open --json number,title,body,labels,author,authorAssociation,comments` then keep only `authorAssociation` of `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR`, or `NONE` (drop `OWNER`/`MEMBER`/`COLLABORATOR`).
-- **Comment / label / close**: `gh pr comment`, `gh pr edit --add-label`/`--remove-label`, `gh pr close`.
-
-GitHub shares one number space across issues and PRs, so a bare `#42` may be either — resolve with `gh pr view 42` and fall back to `gh issue view 42`.
-
-## When a skill says "publish to the issue tracker"
-
-Create a GitHub issue.
-
-## When a skill says "fetch the relevant ticket"
-
-Run `gh issue view <number> --json number,title,body,labels,comments` and read every comment (see "Read an issue" above).
-
-## Wayfinding operations
-
-Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
-
-- **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
-- **Child ticket**: an issue linked to the map as a GitHub sub-issue (`gh api` on the sub-issues endpoint). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
-- **Blocking**: GitHub's **native issue dependencies** — the canonical, UI-visible representation. Add an edge with `gh api --method POST repos/trulic/trulic/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/trulic/trulic/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). GitHub reports `issue_dependencies_summary.blocked_by` (open blockers only — the live gate). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
-- **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (`issue_dependencies_summary.blocked_by > 0`, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
-- **Claim**: `gh issue edit <n> --add-assignee @me` — the session's first write.
-- **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
-
-This repo's `Umbrella` issue type is a different thing: a parent that closes when its "Done means" holds, with no fog body and no wayfinder frontier semantics (see "Umbrella issues" above).
+- **Add a dependency**: `gh api --method POST repos/trulic/trulic/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where the id is the blocker's database id (`gh api repos/trulic/trulic/issues/<n> --jq .id`). `issue_dependencies_summary.blocked_by` counts the open blockers.
+- When you change an umbrella's build order in its body, reorder its sub-issues in the same session, so the list and the body agree.

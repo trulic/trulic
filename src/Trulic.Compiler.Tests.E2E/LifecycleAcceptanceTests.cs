@@ -12,9 +12,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// commands, two <c>never</c> lines, sixteen verify rows in five named groups)
 /// is declared on its union, with no carrier shape, in at most 45 lines, and
 /// its page shows the diagram, the start node, the final states and the
-/// coverage matrix. The source is <c>probes/744-the-lifecycle-on-its-union</c>,
-/// which the probe sweep compiles through Roslyn; the page is pinned in
-/// <c>LifecycleGoldens/</c>.
+/// coverage matrix. The page is pinned in <c>LifecycleGoldens/</c>.
 /// </summary>
 public class LifecycleAcceptanceTests
 {

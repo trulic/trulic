@@ -214,8 +214,7 @@ at once.
 `SmtParallelism.DefaultWorkerCount`. Batch verification prioritizes throughput;
 the editor cap protects interactive work. This permits more concurrent solver
 memory in the CLI. `verify.maxParallelSmt` remains the explicit limit for hosts
-that need it. `SmtWorkSchedulerTests` and `VerificationSchedulerTests` pin the
-separate defaults. `VerifyRunner` reads
+that need it. `VerifyRunner` reads
 `verify.maxParallelSmt` and passes it to `ProofConjectureDispatcher` and
 `ModuleVcGenerator`. Cache reads and write-back stay on the coordinating
 thread. The incremental LSP driver keeps degree 1 inside one

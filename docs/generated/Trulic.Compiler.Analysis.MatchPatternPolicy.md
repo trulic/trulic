@@ -41,10 +41,6 @@ Duration left this block when it gained its row. It emits TimeSpan,
 which has no constant-pattern spelling, so it is Opaque with Date and
 Time, and CalendarDuration and Zone join them for the same reason.
 
-BuiltInScalarClassTests derives its axis from
-SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
-through unnoticed.
-
 **Rule:** cases of `name`
 
 | case | result | shown by |
@@ -146,8 +142,6 @@ never match.
 
 The verify block below is the WHOLE 6x6 cross, not a sample: a partial
 listing cannot notice a catch-all row moving a bucket.
-ScalarClassCrossProductTests derives the axis from the union's own
-variants and pins the per-outcome counts.
 
 Compatible means the CLASSES agree, not that the arm will match. A
 literal outside the subject's host range is a second question with a
@@ -226,8 +220,6 @@ row here is observable.
 The Opaque row is true and REACHED by a program that COMPILES, which is
 the only kind that can support a claim about a run-time throw: a
 destructuring arm over the subject's own members, for every Opaque name.
-Emitted, compiled and EXECUTED by
-ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
 
 **Rule:** cases of `subject`
 
@@ -259,10 +251,9 @@ ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
 ### `pure RemediesFor`(subject: [ScalarClass](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/5363616c6172436c617373)): [LiteralRemedy](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/4c69746572616c52656d656479)
 
 The remedies a TRULIC2101 message may name, beyond the guard and the
-wildcard that compile for every class. LiteralPatternRemedyGateTests.
-EveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission checks that an
-advised form passes analysis and Roslyn, while an unadvised form stops at
-TRULIC2101, for every built-in subject in each covered class.
+wildcard that compile for every class. An advised form passes analysis and
+Roslyn, while an unadvised form stops at TRULIC2101, for every built-in
+subject in each covered class.
 
 **Rule:** cases of `subject`
 
@@ -383,9 +374,6 @@ enumerated here; this is only what a class adds to them.
 
 The remedy is a property of the class, so it lives beside the
 classification rather than as a branch in the analyzer.
-LiteralPatternRemedyGateTests.EveryScalarClass_IsCoveredOrExplicitlyDeclined
-derives the complete class axis and requires each class to be covered or
-explicitly declined.
 
 - **`LiteralOrComparison`**
 - **`LiteralOnly`**

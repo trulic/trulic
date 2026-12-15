@@ -2,8 +2,7 @@
   <!-- Fills the `z3-feed` source of the root nuget.config from the upstream
        release asset, because nuget.org carries no Microsoft.Z3 past 4.12.2
        (ADR-0031). The version comes from central package management, so the pin
-       is written down once; the checksum is the one fact this file adds, and
-       Z3PackageAcquisitionTests drives it red. -->
+       is written down once; the checksum is the one fact this file adds. -->
   <PropertyGroup>
     <!-- From the z3-5.1.0 release of 2026-08-16, upstream commit 0b6cdcdb.
          Measured off the asset rather than quoted from it. The size is not

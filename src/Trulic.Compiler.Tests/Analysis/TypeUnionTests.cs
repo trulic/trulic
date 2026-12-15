@@ -369,7 +369,7 @@ public class TypeUnionTests
     /// in: inside the struct that member would share the type's name (CS0542),
     /// so the declaration is refused at the union, naming the member. A member
     /// the struct inherits from <c>object</c> is free
-    /// (<c>RecordMemberNameGridTests.AUnionNamedLikeAMemberOfObject_CompilesAndRunsItsRows</c>).
+    /// (<c>CompileCommandTests.AUnionNamedAfterAMemberOfObject_Builds</c>).
     /// </summary>
     [Theory]
     [InlineData("Value")]

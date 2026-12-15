@@ -11,10 +11,7 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 /// class. A guard and a wildcard compile for EVERY class and are not
 /// enumerated here; this is only what a class adds to them.</para>
 /// <para>The remedy is a property of the class, so it lives beside the
-/// classification rather than as a branch in the analyzer.
-/// LiteralPatternRemedyGateTests.EveryScalarClass_IsCoveredOrExplicitlyDeclined
-/// derives the complete class axis and requires each class to be covered or
-/// explicitly declined.</para>
+/// classification rather than as a branch in the analyzer.</para>
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]

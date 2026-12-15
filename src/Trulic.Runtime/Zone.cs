@@ -17,9 +17,8 @@ namespace Trulic.Runtime;
 /// <para>
 /// Three constructors carry the whole surface. <see cref="Utc"/> and
 /// <see cref="FixedOffset"/> are total, and neither reads the bundled
-/// database. <see cref="Of"/> names a release zone, and
-/// <c>ZoneDataProvenanceTests</c> pins that the data comes from this assembly
-/// rather than from the operating system.
+/// database. <see cref="Of"/> names a release zone, whose data comes from this
+/// assembly rather than from the operating system.
 /// </para>
 /// </summary>
 public sealed class Zone : IEquatable<Zone>
@@ -133,13 +132,11 @@ public sealed class Zone : IEquatable<Zone>
     /// so no other analyzer reports a member of it. A module writing
     /// <c>Zone.Named("Not/AZone")</c> would otherwise pass analysis, pass
     /// Roslyn, and throw at run time.
-    /// <c>ZoneSurfaceRefusalTests.TheRuntimeEntryPoint_IsUnreachableFromTrulic</c>
-    /// executes that case.
     /// </para>
     /// <para>
     /// MemberSurfaceAnalyzer closes the value spelling too. A member such as
-    /// <c>z.Id</c> is outside the Trulic surface and receives <c>TRULIC2123</c>.
-    /// <c>probes/739-zone-value-receiver-reads-the-host</c> pins that boundary.
+    /// <c>z.Id</c> is outside the Trulic surface and receives <c>TRULIC2123</c>
+    /// (#739).
     /// </para>
     /// </summary>
     /// <exception cref="ArgumentException">The bundled release carries no such
@@ -229,8 +226,7 @@ public sealed class Zone : IEquatable<Zone>
     /// that actually read back as it when any do.
     /// <para>
     /// An offset is a candidate when it is in force within a day either side of
-    /// the label. Two different facts make three samples enough, and
-    /// <c>ZoneProbeBracketTests</c> re-takes both. An offset shifts by less than
+    /// the label. Two different facts make three samples enough. An offset shifts by less than
     /// a day — NOT by at most fourteen hours, which a Local Mean Time offset
     /// exceeds — so a candidate instant falls inside the bracket. And no zone in
     /// the bundled release changes offset twice inside it, which is data about

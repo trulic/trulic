@@ -78,8 +78,7 @@ public class BuiltInVariantRenderingTests
 
     /// <summary>
     /// A record that carries neither this marker nor <c>IDeclaredVariant</c>
-    /// keeps the host default. A declared union's rendering is pinned by
-    /// executing one (<c>UnionTextRenderingE2ETests</c>).
+    /// keeps the host default.
     /// </summary>
     [Fact]
     public void ARecordWithoutTheMarker_KeepsTheHostDefault()

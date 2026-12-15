@@ -300,9 +300,7 @@ public class TimeTypeSetTests
     /// Ordering is a different answer, and it stays clean. <c>LocalDateTime</c> IS
     /// a temporal base, and <c>ClassifyTemporalArithmetic</c> carries a defined
     /// row for two values of one civil name. The rule reaches this expression
-    /// and permits it. The proof tier still refuses the same ordering, which
-    /// <c>ProofRowTypeTests.AnOrderingOverAnUninterpretedName_NamesTheOrdering</c>
-    /// holds.
+    /// and permits it. The proof tier still refuses the same ordering.
     /// </para>
     /// </summary>
     [Theory]

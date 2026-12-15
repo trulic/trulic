@@ -20,7 +20,7 @@ amended: 2026-12-08
 > **Amendment 2026-11-03 (#1247).** Private declarations use the evidence
 > obligations in language-reference §6.6.1. A private helper has no own-row
 > requirement. Valid caller records can demonstrate its qualified rejection
-> kinds; `PrivateRejectionEvidenceTests` checks the recording boundary.
+> kinds.
 
 > **Amendment 2026-11-02 (#302, #1273).** The runtime judges the outcome
 > obligation after the rows ran, under the
@@ -29,8 +29,7 @@ amended: 2026-12-08
 > (`OutcomeObligationTests.OneRowOfATwelveArmMatch_NamesTheElevenArmsNoRowTakes`).
 > A `Failed` row is credited by the report and not by the obligation
 > (`OutcomeObligationTests.AFailedRow_IsCreditedByTheReport_AndNotByTheObligation`),
-> and a row counts in every function it runs
-> (`CallerRowsTests.ACallersRow_TakesTheCalleesOtherSide_AndTheObligationIsMet`).
+> and a row counts in every function it runs.
 > The step it replaces, `1 + floor((TCC − 1) / 4)` distinct traces per
 > function, is retired: rows that all took one path could meet it, and a
 > function whose paths two rows take was asked for three
@@ -38,8 +37,7 @@ amended: 2026-12-08
 > complexity stays a measure and sets no count (language-reference §6.6.2).
 > Each `TRULIC3005` names the row Z3's inputs make, with `___` as its
 > expected value, and `trulic compile fix` adds it; the expected value is
-> never read from the code
-> (`RowSuggestionTests.AnUntakenOutcome_NamesTheRowZ3sInputsMake_WithABlankExpectedValue`).
+> never read from the code.
 
 > **Amendment 2026-10-22 (#922).** CI gates on the build as one required job,
 > `trulic`: `trulic compile fix --check`, a cold `trulic compile
@@ -224,7 +222,7 @@ A formal JSON schema in `docs/spec/` from day one (mirroring `doc-artifact.schem
 
 - Adopters' v0.1 `dotnet test`-based CI breaks. Migration path is `trulic compile` (with optional `--report trx=<file>` / `--report junit=<file>` for existing aggregator integrations). The v0.2 changelog calls out the migration prominently; the v0.x preview banner stays.
 - IDE Test Explorer integration is unavailable until a dedicated Trulic Test Explorer adapter ships. Adopters bridge the gap with LSP decorations (#276).
-- `Trulic.Cli` and `Trulic.Lsp` both gain a transitive dependency on Z3. The installed `trulic` tool grows by Z3's native binary size, one library per runtime identifier over six of them at Microsoft.Z3 5.1.0 ([ADR-0031](0031-solver-package-from-the-upstream-release.md)); `Z3PackageAcquisitionTests` asserts the sizes.
+- `Trulic.Cli` and `Trulic.Lsp` both gain a transitive dependency on Z3. The installed `trulic` tool grows by Z3's native binary size, one library per runtime identifier over six of them at Microsoft.Z3 5.1.0 ([ADR-0031](0031-solver-package-from-the-upstream-release.md)).
 - The analyze-only signal stays cheap and Z3-free in the editor and the source generator; since #922 there is no separate `compile check` command.
 - The runtime becomes the convergence point for the v0.2 verification cluster: typed numeric evidence admission (ADR-0044), #42's trace fingerprinting (now bundled into the same PR per the 2026-05-27 grilling), #207's proof discharge + caching, and #276's live LSP feedback all consume or extend the same runtime surface.
 - The pre-1.0 schema-pinning debt (#293) is taken on knowingly.

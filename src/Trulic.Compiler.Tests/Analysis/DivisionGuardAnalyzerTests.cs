@@ -465,8 +465,8 @@ public class DivisionGuardAnalyzerTests
     /// wrong answer at the division, and the guard must stay required.
     /// <para>
     /// The arm and lambda rows are reachable end-to-end — clean analysis,
-    /// compiling C# and a green verify row over an unguarded division
-    /// (<c>probes/789-divisor-shadowed-by-an-arm-binder</c> pins the arm). The
+    /// compiling C# and a green verify row over an unguarded division (#789).
+    /// The
     /// <c>let</c> and table-row rows are each masked by a separate defect in
     /// another rule, so they pin this rule rather than an end-to-end fault.
     /// </para>
@@ -949,8 +949,7 @@ public class DivisionGuardAnalyzerTests
     /// binders rather than leaving them holding an enclosing declaration.
     /// <para>
     /// Written after seeding the parameters WITHOUT that guarantee re-opened
-    /// <c>probes/789-divisor-shadowed-by-an-arm-binder</c> through a different
-    /// door: `Some(b)` read the parameter's `Uuid`, declined, and the division
+    /// #789 through a different door: `Some(b)` read the parameter's `Uuid`, declined, and the division
     /// throve at run time on a program analysis had passed.
     /// </para>
     /// </summary>
@@ -1045,9 +1044,8 @@ public class DivisionGuardAnalyzerTests
     /// reported.
     /// <para>
     /// Resolving it more finely would answer a question the host has already
-    /// closed. C# requires a CONSTANT pattern, and
-    /// <c>probes/874-a-pattern-division-needs-a-constant</c> measures that a
-    /// non-constant one is refused at emit however this rule answers.
+    /// closed. C# requires a CONSTANT pattern, so a non-constant one is refused
+    /// at emit however this rule answers (#874).
     /// </para>
     /// </summary>
     [Theory]

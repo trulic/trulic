@@ -135,8 +135,6 @@ public readonly struct CalendarDuration : IEquatable<CalendarDuration>, IFormatt
     /// components agree in sign renders identically under both readings and a
     /// span whose components disagree — <c>P1M-1D</c> — is not an ISO 8601
     /// duration and a strict parser refuses it.
-    /// <c>CalendarShiftLawTests.ASpan_RendersEachComponentWithItsOwnSign</c>
-    /// pins the form.
     /// </para>
     /// </summary>
     public override string ToString() => ToString(null, CultureInfo.InvariantCulture);

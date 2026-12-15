@@ -826,8 +826,7 @@ public class SemanticAnalyzerTests
 
     /// <summary>
     /// Only a contextual function declares capabilities, and its clause names
-    /// each once. <c>UsingClauseGridTests</c> crosses the kinds, clause
-    /// shapes and uses, and runs the legal cells.
+    /// each once.
     /// </summary>
     [Fact]
     public void UsingClause_OnAPureFunctionOrWithARepeat_ProducesTRULIC2008AtTheClause()

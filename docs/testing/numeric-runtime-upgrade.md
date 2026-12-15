@@ -35,7 +35,6 @@ $projects = @(
   'src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj'
 )
 $runtimeDescriptions = @{ '10' = '.NET <installed 10 version>'; '11' = '.NET <installed 11 version>' }
-$env:TRULIC_GRIDS = 'sampled'
 $env:DOTNET_ROLL_FORWARD = 'LatestPatch'
 dotnet --version
 dotnet --list-runtimes
@@ -65,7 +64,6 @@ Capture full command output and validate every TRX population/counter. A missing
 
 - `RationalTests` checks exact Decimal decoding, explicit bounded failures, large integers and requested runtime identity. Its expected fractions use integer coefficients, not affected casts.
 - `EmittedCodeExecutionTests` checks exact text/Decimal/JSON input, raw token precision, opaque/nested generic JSON, rejected approximate inputs, exact thirds and emitted arithmetic. Supplied Decimal values with different provenance remain different values.
-- `NumericPlatformConversionTests` scans the complete emitted-program corpus for affected casts, constructors, generic math, Convert/IConvertible and numeric JSON getters. Injected controls include a compiler-folded cast. Hand-written extern implementations are outside that generated-code gate and require a separate supplied-value audit.
 - Production Rational evidence, sampler, witness replay and mutation tests remain part of the verification project run. Their exact counts and sampled/loss provenance must survive the upgrade.
 
 Cold or expired mutation metadata must trigger current-producer measurement even when committed source hashes match. `MutationGateTests` and `MutationStatusTests` cover the CLI and editor sides; committed counts remain ratchet expectations.

@@ -723,9 +723,8 @@ public class DocsSnippetsCompilationTests
 
     /// <summary>
     /// One snippet through the shipped <c>trulic compile</c> pipeline. The
-    /// runner is path-based, so the snippet is written to a temp file — the
-    /// same shape <c>PatternTemplatesTests</c> and <c>ExamplesCorpusTests</c>
-    /// use. <c>cacheRoot</c> stays null so nothing is read from or written to a
+    /// runner is path-based, so the snippet is written to a temp file.
+    /// <c>cacheRoot</c> stays null so nothing is read from or written to a
     /// proof cache and each run discharges from scratch.
     /// <para>
     /// The file name is fixed rather than taken from the module header: a

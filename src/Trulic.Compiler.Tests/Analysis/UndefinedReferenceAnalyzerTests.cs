@@ -749,7 +749,7 @@ public class UndefinedReferenceAnalyzerTests
         // named form is the only way to guard over its payload. The BODY half
         // reaches the walk through `WalkStatement` whichever shape it takes —
         // a block, or an expression the parser wraps in an ExprStatement
-        // (#594, probes/594-expression-shaped-arm-body). The bodies below stay
+        // (#594). The bodies below stay
         // BLOCKS, and either shape reports an unbound `w` / `h` / `r`.
         var diags = Analyze("""
             module Test.Undef
@@ -1212,8 +1212,7 @@ public class UndefinedReferenceAnalyzerTests
     /// <c>self</c> is not WRITABLE either, and there the language says nothing:
     /// a <c>with</c> update reads its path as field names that no walk
     /// validates, so <c>with { self.Note: … }</c> passes the check and Roslyn
-    /// refuses the emitted update
-    /// (<c>probes/994-transition-self-path-with-update</c>).
+    /// refuses the emitted update (#994).
     /// </para>
     /// </summary>
     [Fact]
@@ -1241,12 +1240,10 @@ public class UndefinedReferenceAnalyzerTests
     /// every function the UFCS spelling lowers (#658). Author source puts other
     /// things after the dot, and each of those emits the receiver verbatim into
     /// a class with no such member. They keep their head, and the walk's
-    /// ordinary rule answers them
-    /// (<c>probes/994-transition-self-path-names-a-parameter</c>).
+    /// ordinary rule answers them (#994).
     /// <para>
-    /// <c>SelfReceiverMemberAgreementTests</c> crosses the admitted set against
-    /// what the emitted C# compiles; this theory pins the REFUSED half at the
-    /// diagnostic, in each of the three arrow positions.
+    /// This theory pins the REFUSED half at the diagnostic, in each of the
+    /// three arrow positions.
     /// </para>
     /// </summary>
     [Theory]
@@ -1316,8 +1313,7 @@ public class UndefinedReferenceAnalyzerTests
     /// bare name and resolves it through the arrow's scope, where the parameter
     /// has won — so admitting the spelling would ship a program whose equality
     /// rule reads one type and whose emitter reads another. Withholding keeps
-    /// the base's answer
-    /// (<c>probes/994-transition-self-path-shadowed-by-a-parameter</c>).
+    /// the base's answer (#994).
     /// </summary>
     [Fact]
     public void TransitionArrow_SelfPathAParameterShadows_IsWithheld()

@@ -444,9 +444,8 @@ language decision alike, so the census could not separate the work each
 one asks for. Every variant below names work a reader can act on.
 
 A variant may carry a count of zero. That zero is the measurement: the
-census pins a count for every variant, and `RefusalCensusTests` drives each
-variant from a fixture module so a zero says the corpus reaches nothing of
-that kind rather than that the census cannot see it.
+census pins a count for every variant, so a zero says the corpus reaches
+nothing of that kind rather than that the census cannot see it.
 
 - **`UnencodedMatchExpression`** — A `match` FORM the expression encoder still declines. The encoder lowers the arms to a chain of conditional terms, so a wildcard, a literal, a variant and a variant with payload bindings all encode. What remains is a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, a match over a rejecting call, and a union whose effective variant list the binder cannot pin. Closing one means a recogniser over the payload's own sort, or a lowering of a statement body to a value.
 - **`UnencodedExpressionForm`** — Another expression form the encoder has no case for. Closing it means a case for that form.

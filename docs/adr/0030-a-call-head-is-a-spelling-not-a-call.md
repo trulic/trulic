@@ -57,7 +57,7 @@ owner for it: `ImportBindings.QualifiersOf` plus the import's selective list
 decide which qualifiers name which module's declarations, and
 `VariantDomains.TypeDeclaringModule` decides which declaration a type name
 binds to. `ExpressionEmitter`, `CSharpEmitter` and `ModuleAnalysis` all read
-that owner — `ImportBindingsAgreementTests` holds the line — so a door that
+that owner, so a door that
 resolves a spelling through it agrees with what is emitted.
 
 `VariantConstructionAnalyzer.VariantCallResolver` is **not** that owner, and a
@@ -67,8 +67,7 @@ and its shadowing set — every function, shape, entity, union, error, alias and
 trait name in scope — is applied to BARE names only. Its qualified arm reads
 `ByQualified` off the spelling's last two segments with no shadowing test and
 no import-qualifier test, so it calls a spelling a construction that the
-emitter itself lowers as a call
-(`probes/839-an-import-qualifier-read-as-a-variant-owner`, measured).
+emitter itself lowers as a call.
 (`VariantCallResolver` was deleted in #1648; the emitter now reads Core IR directly.)
 
 Brace-form resolution is shared by analysis and emission. For a collision
@@ -98,8 +97,7 @@ Each door looks the spelling up rather than declining:
   sampler read.
 
 Where a door does decline, the decline is not free: these consumers uphold *if
-Analysis passes, the emitted C# compiles*, so each decline site carries a
-`probes/` entry recording which side of that line it lands on.
+Analysis passes, the emitted C# compiles*.
 
 ## Consequences
 
@@ -115,18 +113,6 @@ Analysis passes, the emitted C# compiles*, so each decline site carries a
   language, and a variant of payload arity ≥ 2 cannot be spelled with
   parentheses at all ([ADR-0013](0013-arity-based-variant-construction.md);
   TRULIC2067 refuses it), so no such spelling was ever ambiguous.
-  `CallSpellingResolutionTests` pins the claim that survived measurement, where
-  both owners *do* claim one node — and the corpus is asserted to contain such
-  nodes, or the sweep never asked the question. It pins it on two sides that
-  `ModuleAnalysis.BuildCallParameterSlots` does not read: the qualifier is one
-  this module's `import` declarations WRITE, taken from the declarations rather
-  than from `ImportBindings.QualifiersOf`, and the EMITTED C# at that node binds
-  to the function rather than to the variant factory the resolver claimed.
-  Reading `QualifiersOf` for the expectation would state a tautology — the index
-  keys its qualified entries by iterating that accessor, so a dropped qualifier
-  removes the node from the sweep and an added one is admitted by both sides at
-  once. The accessor's own contract is therefore not a corpus question and is
-  pinned where it is declared, by `ImportBindingsAgreementTests`.
 - A consumer that asks only "does a constructor claim this name" is asking a
   question the language does not decide on. It must ask which declaration the
   spelling *resolves to* in this scope.

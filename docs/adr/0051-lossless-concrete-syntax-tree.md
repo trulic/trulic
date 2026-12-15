@@ -44,7 +44,7 @@ The parser wrote one syntax tree, the records under `Ast/`. The lexer took comme
 - A code action edits a token or the trivia around it, not a text range it found by a pattern.
 - A diagnostic that quotes code does not change when the author spaces the code in a different way.
 - A mutation variant is text that the parser reads, so the generator cannot make a variant that no author can write.
-- Each desugaring of the parser must move into a view or into the binder before the parser stops writing the Ast. `AstSyntaxMapTests` lists the desugared Ast nodes of the corpus.
+- Each desugaring of the parser must move into a view or into the binder before the parser stops writing the Ast.
 - A wrong node boundary in a production shows up as an `Error` node in a valid module, which the corpus tests report. A production that rewinds without the parser's `Reset` records a token twice; the parse then falls back to a flat tree, so the error cannot fail a compile.
 
 ## Alternatives considered

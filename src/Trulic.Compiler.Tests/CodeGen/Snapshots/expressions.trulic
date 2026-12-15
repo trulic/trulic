@@ -2,8 +2,7 @@ module Test.ExprSnapshot
 
 // Pins the emitted C# text for a spread of expression forms: arithmetic with
 // precedence, comparison + logical, unary, an if-expression, and a lambda
-// collection intrinsic. Complements the behavioural round-trip in
-// ExpressionEvaluationTests by catching string mutations in ExpressionEmitter
+// collection intrinsic. Catches string mutations in ExpressionEmitter
 // (emitted operators, parentheses, identifiers) that change the text without
 // changing the result on the sampled inputs.
 

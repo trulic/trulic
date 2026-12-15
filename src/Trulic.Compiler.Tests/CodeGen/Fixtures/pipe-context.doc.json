@@ -1,0 +1,507 @@
+{
+  "version": "0.45",
+  "numericModel": "exact-rational-v1",
+  "modules": [
+    {
+      "name": "Probe.Pipes",
+      "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Probe.Pipes.Formula",
+          "kind": "function",
+          "declaration": "Probe.Pipes.Formula",
+          "cc": 1
+        },
+        {
+          "target": "Probe.Pipes.Cases",
+          "kind": "function",
+          "declaration": "Probe.Pipes.Cases",
+          "cc": 2
+        },
+        {
+          "target": "Probe.Pipes.Literal",
+          "kind": "function",
+          "declaration": "Probe.Pipes.Literal",
+          "cc": 1
+        },
+        {
+          "target": "check:Probe.Pipes.Gate",
+          "kind": "check",
+          "declaration": "Probe.Pipes.Gate",
+          "cc": 3
+        }
+      ],
+      "imports": [],
+      "tags": [],
+      "types": [
+        {
+          "name": "Gate",
+          "visibility": "public",
+          "baseType": "Boolean",
+          "checks": [
+            {
+              "anchor": "#/types/Gate/check/0",
+              "condition": "value || value",
+              "rejects": "InvalidGate(\"a|b\")",
+              "rejection": "Gate.InvalidGate",
+              "message": "a|b"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "gate",
+              "result": {
+                "kind": "notRun"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": {
+                      "kind": "shown",
+                      "text": "InvalidGate",
+                      "type": "ValidationError"
+                    }
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidGate",
+                      "type": "ValidationError"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "traits": [],
+      "unions": [],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Formula",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "a",
+              "type": "Boolean"
+            },
+            {
+              "name": "b",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "formula",
+            "text": {
+              "kind": "shown",
+              "text": "a || b"
+            }
+          },
+          "verifications": [
+            {
+              "name": "values",
+              "result": {
+                "kind": "notRun"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "a",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "b",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "a",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "b",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Cases",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "a",
+              "type": "Boolean"
+            },
+            {
+              "name": "b",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "cases",
+            "subject": {
+              "kind": "shown",
+              "text": "a || b"
+            },
+            "arms": [
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "true"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "true"
+                },
+                "outcome": {
+                  "owner": "Probe.Pipes.Cases",
+                  "line": 9,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 0
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "false"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "false"
+                },
+                "outcome": {
+                  "owner": "Probe.Pipes.Cases",
+                  "line": 9,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 1
+                }
+              }
+            ]
+          },
+          "verifications": [
+            {
+              "name": "arms",
+              "result": {
+                "kind": "notRun"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "a",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "b",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "a",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "b",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Literal",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "String",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [],
+          "rule": {
+            "kind": "formula",
+            "text": {
+              "kind": "shown",
+              "text": "\"a\\\\|b\""
+            }
+          },
+          "verifications": [
+            {
+              "name": "literal",
+              "result": {
+                "kind": "notRun"
+              },
+              "assertions": [
+                {
+                  "inputs": [],
+                  "inputTypes": [],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"a\\\\|b\"",
+                      "type": "String"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "trust": [],
+      "usedBy": [],
+      "declarationLinks": [
+        {
+          "target": {
+            "module": "Probe.Pipes",
+            "kind": "alias",
+            "name": "Gate",
+            "anchor": "/declarations/alias/47617465"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Probe.Pipes",
+            "kind": "function",
+            "name": "Cases",
+            "anchor": "/declarations/function/4361736573"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Probe.Pipes",
+            "kind": "function",
+            "name": "Formula",
+            "anchor": "/declarations/function/466f726d756c61"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Probe.Pipes",
+            "kind": "function",
+            "name": "Literal",
+            "anchor": "/declarations/function/4c69746572616c"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "referenceIndex": [],
+  "requirements": [],
+  "tagGovernance": [],
+  "trackers": {}
+}

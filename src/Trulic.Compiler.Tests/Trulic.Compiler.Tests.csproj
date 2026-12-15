@@ -33,25 +33,6 @@
        tests can reach them via AppContext.BaseDirectory. -->
   <ItemGroup>
     <Content Include="../../docs/spec/*.json" LinkBase="spec" CopyToOutputDirectory="PreserveNewest" />
-    <!-- No LinkBase: files already live under CodeGen/Fixtures/ inside
-         the project, and the test reads from that same relative path
-         under AppContext.BaseDirectory. -->
-    <Content Include="CodeGen/Fixtures/full-coverage.trulic" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="CodeGen/Fixtures/full-coverage.doc.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.json')" />
-    <Content Include="CodeGen/Fixtures/full-coverage.doc.md" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.md')" />
-    <Content Include="CodeGen/Fixtures/full-coverage.doc.html" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.html')" />
-    <Content Include="CodeGen/Fixtures/RowRoots/union.trulic" Link="RowRoots/union.trulic" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="CodeGen/Fixtures/RowRoots/shape.trulic" Link="RowRoots/shape.trulic" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="CodeGen/Fixtures/RowRoots/entity.trulic" Link="RowRoots/entity.trulic" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="CodeGen/Fixtures/row-root.*" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="CodeGen/Fixtures/pipe-*" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="CodeGen/Fixtures/degenerate.trulic" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="CodeGen/Fixtures/degenerate.doc.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/degenerate.doc.json')" />
-    <Content Include="CodeGen/Fixtures/degenerate.doc.md" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/degenerate.doc.md')" />
-    <!-- Codegen snapshot fixtures + goldens; read from the same relative
-         path under AppContext.BaseDirectory, so no LinkBase. -->
-    <Content Include="CodeGen/Snapshots/**/*.trulic" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="CodeGen/Snapshots/**/*.cs" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../examples/**/*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../stdlib/**/*.trulic" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

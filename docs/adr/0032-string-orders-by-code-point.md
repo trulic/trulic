@@ -65,9 +65,7 @@ that position, and two reads cover all of them:
 
 The equal-reading case is reachable ONLY after the back-up, because
 `char.ConvertToUtf32` is injective in its lead — two distinct starting units
-cannot decode to one scalar. `TextCodePointOrderTests` crosses every unit
-sequence of length at most three over the alphabet that separates these cases,
-so a scan that skips the back-up fails rather than drifts.
+cannot decode to one scalar.
 
 ## Why
 

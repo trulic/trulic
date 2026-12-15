@@ -162,10 +162,6 @@ public class BuiltInConstructorAnalyzerTests
     /// what matters. A function declares no type, so nothing in the emitted C#
     /// answers to <c>Zone</c>. The emitter maps every <c>Zone</c> path here to
     /// the runtime type, and silence would leave it un-gated.
-    /// <para>
-    /// <c>ZoneSurfaceRefusalTests.AFunctionNamedZone_DoesNotOwnTheName</c>
-    /// takes the same module to emission and asserts what the emitter binds.
-    /// </para>
     /// </summary>
     [Theory]
     [InlineData("pure Zone(t: String): String { return t; }")]
@@ -208,13 +204,8 @@ public class BuiltInConstructorAnalyzerTests
 
     /// <summary>
     /// The RENDERING §3.12 gives every value stays legal on a <c>Zone.</c>
-    /// path. It is the only member name that stays legal there.
-    /// <para>
-    /// <c>ZoneSurfaceRefusalTests.EveryIntrinsicOnAZone_IsSilentOrRefused</c>
-    /// crosses the whole intrinsic vocabulary against emitted C# that Roslyn
-    /// compiles. That is the axis, and this row states the one member the
-    /// language names in its own diagnostics.
-    /// </para>
+    /// path. It is the only member name that stays legal there, and the one
+    /// member the language names in its own diagnostics.
     /// </summary>
     [Theory]
     [InlineData("Zone.Utc.Text")]
@@ -231,8 +222,8 @@ public class BuiltInConstructorAnalyzerTests
     /// <para>
     /// This gate reads the HEAD of the path and owns the <c>Zone.</c> spelling.
     /// <see cref="MemberSurfaceAnalyzer"/> owns a <c>Zone</c>-typed VALUE and
-    /// reports <c>TRULIC2123</c> for a member outside the language surface.
-    /// <c>probes/739-zone-value-receiver-reads-the-host</c> pins that boundary.
+    /// reports <c>TRULIC2123</c> for a member outside the language surface
+    /// (#739).
     /// </para>
     /// <para>
     /// The emitter lowers the last segment of a qualified name alone, so

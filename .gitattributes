@@ -21,9 +21,6 @@ docs/generated/** linguist-generated=true
 docs/diagnostic-codes.md linguist-generated=true
 src/Trulic.Compiler.Tests/Diagnostics/DiagnosticCodes.Snapshot.txt linguist-generated=true
 
-# Probe directory listing. Source: the probe directories themselves.
-src/Trulic.Compiler.Tests.E2E/probes/probes-index.txt linguist-generated=true
-
 # Vendored Mermaid for the docs page (MIT; see THIRD-PARTY-NOTICES.md).
 # `-text` keeps the bytes as fetched, because Docs/Mermaid/VERSION pins their
 # sha256 and MermaidScriptTests checks it. eng/update-mermaid.sh replaces it.

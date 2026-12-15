@@ -12,8 +12,8 @@ namespace Trulic.Verification.Tests.Coverage;
 /// and its C# adapter (<see cref="CoverageEvidencePolicy"/>): every
 /// combination of what reaches an outcome to its evidence, with exact counts,
 /// and every variant of the module's union to its namesake. The module's own
-/// verify rows run in <c>VerificationPolicyCorpusTests</c>, where an outcome
-/// no row takes is a TRULIC3005 error.
+/// verify rows run under <c>trulic compile</c> in the <c>dogfood</c> CI job,
+/// where an outcome no row takes is a TRULIC3005 error.
 /// </summary>
 public class CoverageEvidencePolicyTests
 {

@@ -50,12 +50,7 @@ asset, through a local feed the build fills at restore time.**
   config that needs the solver has to name that pattern again itself. The one
   the repository has — `src/Trulic.Testing.Probe/nuget.config` — must NOT reach
   the solver (ADR-0023), and precedence is what holds that line: its own `*`
-  never wins against the exact pattern it inherits. `NuGetConfigMappingTests`
-  states the weaker rule that actually catches the defect seen here: every
-  source a config adds is mapped. That rule reads keys and never patterns, so it
-  cannot see an inherited one.
-- `Z3PackageAcquisitionTests` drives the checksum gate against a package whose
-  bytes are wrong, drives the fetch in both directions, and pins the payload.
+  never wins against the exact pattern it inherits.
 
 The version bump is one line in the props file plus the new checksum. A
 checksum left stale fails the next restore, which is the intended failure.
@@ -94,9 +89,7 @@ which no feed has.
   the checksum gate. `CONTRIBUTING.md` states the local cost.
 - **The tool ships all six runtime identifiers.** The native payload grows
   2.26x, from 70,512,392 bytes over three identifiers to 159,286,784 bytes over
-  six.
-  `Z3PackageAcquisitionTests.TheAcquiredPackage_CarriesOneManagedAssemblyAndSixNativeRuntimes`
-  asserts the six identifiers, the total, and the per-identifier bounds. Three of
+  six. Three of
   the six — `linux-arm64`, `osx-arm64`, `win-arm64` — are new, so most of the
   growth buys reach on hosts the tool could not run on before. Trimming back to
   the three x64 identifiers 4.11.2 carried would recover most of the size, and

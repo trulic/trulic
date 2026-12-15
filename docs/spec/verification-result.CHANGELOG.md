@@ -65,8 +65,7 @@ row, or a claim the sampler answered after Z3 refused.
 `VerificationFailureReason` gains `ToolchainDisagreement`. A failed claim
 whose counterexample holds when run is `Unverified` with this reason, and a
 proven claim that a sample falsifies is `Failed` with it. Both report the
-locked error `TRULIC3024`. `ClaimCrossCheckTests` and `CrossCheckProbeTests`
-check the cross-check, with a seeded encoder fault.
+locked error `TRULIC3024`.
 
 
 ## 0.12 — Independent check calls and owner namespaces
@@ -93,7 +92,6 @@ and `TrulicCoverageTests.CheckOwners_RecordEveryLeaf_ThroughSubjectRows` recheck
 `CallRecord.RejectionType` records the full CLR name of the exact rejected kind.
 The recorder unwraps `IRejectionUnion` and retains only the string. Private
 rejection obligations use this identity with the subject span and callee name.
-`PrivateRejectionEvidenceTests` checks the evidence boundary.
 
 ## 0.9 — 2026-10
 

@@ -12,7 +12,7 @@ namespace Trulic.Runtime.Internal;
 /// this order and 28 February under days-first, which moves to 30 January
 /// before the month shift and so has a day to spare. A day is not a fraction of
 /// a month, so the two counts cannot be merged into one and the order has to be
-/// stated. <c>CalendarShiftLawTests.MonthsApplyBeforeDays</c> computes both.
+/// stated.
 /// </para>
 /// <para>
 /// The month shift is where a label can go missing, and it has two answers.
@@ -72,8 +72,7 @@ public static class TrulicCalendar
     /// The span is the one <see cref="Clamp"/> takes the start label to the end
     /// label's DATE by. The clock is not restored, because neither member
     /// carries one: this reads the two dates and <see cref="Clamp"/> keeps the
-    /// receiver's time. <c>CalendarShiftLawTests</c> sweeps that composition
-    /// across three times of day rather than stating it here.
+    /// receiver's time.
     /// </para>
     /// </summary>
     public static CalendarDuration Between(System.DateTime from, System.DateTime to)

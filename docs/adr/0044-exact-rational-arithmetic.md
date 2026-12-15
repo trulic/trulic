@@ -62,8 +62,7 @@ proof/landing caches. Committed mutation counts are ratchet expectations, not cu
 producer evidence. Reusing a verdict requires matching source, catalog and a complete
 live measurement under the current toolchain fingerprint; a cold or expired build
 remeasures. The editor exposes only current-producer measurements. The existing
-outcome cache keeps warm runs efficient. `MutationGateTests` and
-`RationalMutationTests` hold both cold and warm routes.
+outcome cache keeps warm runs efficient.
 
 Check-edit equivalence compares predicates under earlier checks. Checked aliases
 use their shared evaluation parameters at the base type, preserving parent-domain
@@ -103,13 +102,10 @@ decimal rendering and the numeral sent to the solver. It is an operational
 budget, not a mathematical value limit or a runtime arithmetic precondition.
 Already-on-grid Integer terms, declared Decimal inputs and exact constants need no such numeral. A conditional conversion tag alone supplies no input-domain guarantee.
 An exhausted encoding budget yields operational Unverified evidence, never a
-sampled success or a domain rejection. `RationalProductionTests.ExtremeGrid_EncodingBudgetIsOperationalWithoutSampling`
-and `CompileCommandTests.ExtremeRoundingPrecision_CompileReportsOperationalLoss`
-exercise the discharge and command boundaries.
+sampled success or a domain rejection.
 
 An implicit conversion of a stored List, Option or Map into checked alias
 elements requires an element proof. The current encoder declines this
 conversion with TRULIC3020. Construct each checked element before storing the container, proving its checks
 or handling its rejection. Existing checked containers and explicit element
-construction retain their ordinary rules. `RationalProductionTests.StoredContainerLanding_AllCheckedSlotsDecline`
-crosses the supported containers, numeric representations and executable slots.
+construction retain their ordinary rules.
