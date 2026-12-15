@@ -705,7 +705,7 @@ public sealed partial class Parser
         if (_armPatternDepth == 0 || Kind != TokenKind.Identifier)
             return head;
         // `Case when <guard> => ...`: `when` starts a match guard unless it is clearly in binder position.
-        if (Current.Value == "when" && !IsWhenUsedAsPatternBinder())
+        if (Current.Value == "when" && !IsWhenUsedAsPatternBinder(acceptsPayloadAfterBinder))
             return head;
         if (_verifyBlockDepth > 0 && Current.Value == "it")
             throw ItCannotBeBinderError(Current);
@@ -731,7 +731,7 @@ public sealed partial class Parser
             : default;
     }
 
-    private bool IsWhenUsedAsPatternBinder()
+    private bool IsWhenUsedAsPatternBinder(bool acceptsPayloadAfterBinder)
     {
         if (!_canFollowWithMatchGuard)
             return true;
@@ -741,40 +741,105 @@ public sealed partial class Parser
             or TokenKind.Colon or TokenKind.RBracket or TokenKind.Pipe)
             return true;
 
-        // Prefer a complete match guard (`Case when <guard> =>`) over a binder named `when`.
-        // Lowercase identifiers are never callable in Trulic, so `when when (...) =>` skips
-        // the 1-token guard probe and falls through to the binder + parenthesized-guard probe.
-        if (!(IsContextual("when", offset: 1) && Peek(2).Kind == TokenKind.LParen)
-            && ProbeMatchGuard(skipTokens: 1))
+        // `Case when when ... =>`: decide in O(1) whether the second `when` continues a guard
+        // expression reading a variable named `when`, or opens a guard after a binder named `when`.
+        if (IsContextual("when", offset: 1))
         {
-            return false;
+            var afterSecond = Peek(2);
+            if (afterSecond.Kind is TokenKind.Arrow or TokenKind.Dot or TokenKind.LBracket
+                or TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash
+                or TokenKind.EqualEqual or TokenKind.NotEqual or TokenKind.LessThan or TokenKind.LessEqual
+                or TokenKind.GreaterThan or TokenKind.GreaterEqual or TokenKind.AndAnd or TokenKind.OrOr
+                or TokenKind.Question)
+            {
+                return false;
+            }
+            if (afterSecond.Kind == TokenKind.Identifier
+                && afterSecond.Value is "is" or "with" or "rounded")
+            {
+                return false;
+            }
+            return true;
         }
 
-        return IsContextual("when", offset: 1) && ProbeMatchGuard(skipTokens: 2);
+        if (!acceptsPayloadAfterBinder)
+            return false;
+
+        // Top-level `Case when(...)` or `Case when { ... }`: scan balanced delimiters without
+        // recursive parsing so deeply nested match guards stay linear-time.
+        if (next.Kind == TokenKind.LParen)
+        {
+            var closeIdx = FindMatchingDelimiter(_pos + 1, TokenKind.RParen, out var hasPayloadMarker);
+            if (closeIdx < 0)
+                return false;
+            var after = NextNonNewlineToken(closeIdx + 1);
+            if (after.Kind == TokenKind.Identifier && after.Value == "when")
+                return true;
+            return after.Kind is TokenKind.Arrow or TokenKind.Pipe && hasPayloadMarker;
+        }
+
+        if (next.Kind == TokenKind.LBrace && LooksLikeConstructorBlockAt(_pos + 1))
+        {
+            var closeIdx = FindMatchingDelimiter(_pos + 1, TokenKind.RBrace, out _);
+            if (closeIdx < 0)
+                return false;
+            var after = NextNonNewlineToken(closeIdx + 1);
+            return after.Kind is TokenKind.Arrow or TokenKind.Pipe
+                || (after.Kind == TokenKind.Identifier && after.Value == "when");
+        }
+
+        return false;
     }
 
-    private bool ProbeMatchGuard(int skipTokens) =>
-        Probe(() =>
+    private int FindMatchingDelimiter(int openIdx, TokenKind closeKind, out bool hasPayloadMarker)
+    {
+        hasPayloadMarker = false;
+        var depth = 0;
+        var seenFirstInner = false;
+        var seenQuestionAtDepth1 = false;
+        for (var i = openIdx; i < _tokens.Count; i++)
         {
-            var savedArmDepth = _armPatternDepth;
-            var savedPatternDepth = _patternContextDepth;
-            var savedCanFollow = _canFollowWithMatchGuard;
-            try
+            var tok = _tokens[i];
+            if (tok.Kind is TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace)
             {
-                _pos += skipTokens;
-                _armPatternDepth = 0;
-                _patternContextDepth = 0;
-                _canFollowWithMatchGuard = false;
-                _ = ParseExpr();
-                return Kind == TokenKind.Arrow;
+                depth++;
+                continue;
             }
-            finally
+            if (tok.Kind is TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace)
             {
-                _armPatternDepth = savedArmDepth;
-                _patternContextDepth = savedPatternDepth;
-                _canFollowWithMatchGuard = savedCanFollow;
+                depth--;
+                if (depth == 0)
+                    return tok.Kind == closeKind ? i : -1;
+                continue;
             }
-        });
+            if (depth != 1 || tok.Kind == TokenKind.Newline)
+                continue;
+            if (!seenFirstInner)
+            {
+                seenFirstInner = true;
+                if (tok.Kind is TokenKind.GreaterThan or TokenKind.GreaterEqual
+                    or TokenKind.LessThan or TokenKind.LessEqual or TokenKind.Underscore)
+                {
+                    hasPayloadMarker = true;
+                }
+            }
+            if (tok.Kind == TokenKind.Comma)
+                hasPayloadMarker = true;
+            else if (tok.Kind == TokenKind.Question)
+                seenQuestionAtDepth1 = true;
+            else if (tok.Kind == TokenKind.Colon && !seenQuestionAtDepth1)
+                hasPayloadMarker = true;
+        }
+        return -1;
+    }
+
+    private Token NextNonNewlineToken(int startIdx)
+    {
+        var i = startIdx;
+        while (TokenAt(i).Kind == TokenKind.Newline)
+            i++;
+        return TokenAt(i);
+    }
 
     private void ParseComparisonPattern()
     {
@@ -1066,9 +1131,12 @@ public sealed partial class Parser
 
     private bool LooksLikeVariantAfterTypeArguments() => Kind == TokenKind.Dot && IsAnyName(Peek().Kind);
 
-    private bool LooksLikeConstructorBlock(bool isMapConstructor = false)
+    private bool LooksLikeConstructorBlock(bool isMapConstructor = false) =>
+        LooksLikeConstructorBlockAt(_pos, isMapConstructor);
+
+    private bool LooksLikeConstructorBlockAt(int startIndex, bool isMapConstructor = false)
     {
-        var i = _pos;
+        var i = startIndex;
         while (TokenAt(i).Kind == TokenKind.Newline) i++;
         if (TokenAt(i).Kind != TokenKind.LBrace)
             return false;

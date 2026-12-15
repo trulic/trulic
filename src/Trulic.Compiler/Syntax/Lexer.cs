@@ -335,7 +335,7 @@ public static class Lexer
             }
 
             if (c == '.' && StartsFractionDigits(source, pos + 1)
-                && !PrevTokenEndsPrimary(tokens))
+                && !PrevTokenEndsPrimary(tokens, tokenStart))
             {
                 int startCol = col;
                 pos++;
@@ -415,7 +415,7 @@ public static class Lexer
                         && tokenIndex >= 2
                         && tokens[tokenIndex - 1].Kind == TokenKind.Identifier
                         && tokens[tokenIndex - 1].Value == "as"
-                        && tokens[tokenIndex - 2].Kind != TokenKind.Dot;
+                        && tokens[tokenIndex - 2].Kind is not (TokenKind.Dot or TokenKind.Import);
                     bool inHeaderPath = tokenIndex > 0
                         && (tokens[tokenIndex - 1].Kind is TokenKind.Dot or TokenKind.Module or TokenKind.Import
                             || isImportAliasTarget);
@@ -585,13 +585,22 @@ public static class Lexer
         return true;
     }
 
-    private static bool PrevTokenEndsPrimary(List<Token> tokens)
+    private static bool PrevTokenEndsPrimary(List<Token> tokens, int dotStart)
     {
         for (int i = tokens.Count - 1; i >= 0; i--)
         {
-            if (tokens[i].Kind == TokenKind.Newline)
+            var prev = tokens[i];
+            if (prev.Kind == TokenKind.Newline)
                 continue;
-            return tokens[i].Kind is
+            // Contextual clause/operator keywords followed by whitespace open an expression or
+            // literal position (`rounded HalfUp by .05`, `check .5 > 0`, `x is not .5`), while
+            // adjacent `by.5` stays member access.
+            if (prev.Kind == TokenKind.Identifier && prev.End < dotStart
+                && prev.Value is "by" or "check" or "when" or "where" or "is" or "not" or "from" or "in" or "and" or "or")
+            {
+                return false;
+            }
+            return prev.Kind is
                 TokenKind.Identifier or TokenKind.TypeIdentifier
                 or TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace
                 or TokenKind.IntegerLiteral or TokenKind.DecimalLiteral

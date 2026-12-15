@@ -405,6 +405,10 @@ public sealed class ContextualKeywordsAndTernaryTests
         var (sameLineAs, sameLineAsDiags) = TrulicParser.TryParse("module Probe.as rationale { Plain prose. }\npure F(): Integer { return 1; }");
         Assert.DoesNotContain(sameLineAsDiags, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal("Plain prose.", sameLineAs!.Rationale?.Text);
+
+        var (importAs, importAsDiags) = TrulicParser.TryParse("module Probe.Use\nimport as rationale { Plain prose. }\npure F(): Integer { return 1; }");
+        Assert.DoesNotContain(importAsDiags, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal("Plain prose.", importAs!.Rationale?.Text);
     }
 
     [Fact]
@@ -620,6 +624,108 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.DoesNotContain(nestedParseDiags, d => d.Severity == DiagnosticSeverity.Error);
         var nestedAnalysis = SemanticAnalyzer.Analyze([nestedMod!]);
         Assert.DoesNotContain(nestedAnalysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        // Top-level `when` binders with destructured payloads (with or without a guard) and ternary guards.
+        const string topLevelPayloadBinders = """
+            module Probe.WhenTopLevelPayload
+
+            union Choice {
+              Ready
+              Card(Amount: Integer)
+            }
+
+            pure ReadPayload(c: Choice, flag: Boolean): Integer
+              verify "top-level when binder with payload and ternary guard" {
+                (Choice.Card(5), false) == 5
+                (Choice.Card(0), false) == 0
+                (Choice.Ready, true) == 1
+                (Choice.Ready, false) == 0
+              }
+            {
+              return match c {
+                Choice.Card when(amount) when amount > 0 => when.Amount
+                Choice.Card when { Amount: amount } => when.Amount + amount
+                Choice.Ready when (flag ? true : false) => 1
+                _ => 0
+              };
+            }
+            """;
+        var (payloadMod, payloadParseDiags) = TrulicParser.TryParse(topLevelPayloadBinders);
+        Assert.DoesNotContain(payloadParseDiags, d => d.Severity == DiagnosticSeverity.Error);
+        var payloadAnalysis = SemanticAnalyzer.Analyze([payloadMod!]);
+        Assert.DoesNotContain(payloadAnalysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void DeeplyNestedMatchGuards_ParseWithoutExponentialBacktracking()
+    {
+        var bare = "flag";
+        var parenthesized = "flag";
+        for (var i = 0; i < 25; i++)
+        {
+            bare = $"match c {{ Choice.Ready when {bare} => true, _ => false }}";
+            parenthesized = $"match c {{ Choice.Ready when ({parenthesized}) => true, _ => false }}";
+        }
+
+        var source = $$"""
+            module Probe.DeepGuards
+            union Choice { Ready, Empty }
+            pure Bare(c: Choice, flag: Boolean): Boolean { return {{bare}}; }
+            pure Paren(c: Choice, flag: Boolean): Boolean { return {{parenthesized}}; }
+            """;
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var (_, parseDiags) = TrulicParser.TryParse(source);
+        sw.Stop();
+        Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.True(sw.ElapsedMilliseconds < 2000, $"Expected linear-time parse, took {sw.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
+    public void LeadingDotDecimalsAfterContextualKeywords_LexAndAnalyzeCleanly()
+    {
+        const string source = """
+            module Probe.LeadingDotContextual
+
+            error Bad {
+              Fail
+            }
+
+            pure RoundStep(x: Rational): Rational
+              check .5 > 0 rejects Bad.Fail
+              verify "rounds by .05" {
+                (1.03) == 1.05
+              }
+            {
+              return x rounded HalfUp by .05;
+            }
+
+            pure GuardAndVerify(x: Rational): Rational
+              verify "is and is not with leading dot" {
+                (.5) is .5
+                (1.0) is not .5
+              }
+              verify "where with leading dot" forall (v: Rational) where .5 < v {
+                it(v) == 1.0
+              }
+            {
+              return match x {
+                _ when .5 < x => 1.0
+                _ => .5
+              };
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
+        var analysis = SemanticAnalyzer.Analyze([module!]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        // Adjacent `by.5` without whitespace stays member access (Dot + IntegerLiteral), not a decimal.
+        var adjacent = Lexer.Tokenize("by.5").Tokens;
+        Assert.Equal(TokenKind.Identifier, adjacent[0].Kind);
+        Assert.Equal(TokenKind.Dot, adjacent[1].Kind);
+        Assert.Equal(TokenKind.IntegerLiteral, adjacent[2].Kind);
     }
 
     [Theory]
