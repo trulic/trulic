@@ -71,8 +71,14 @@ public sealed record Product(
     public static global::Trulic.Runtime.ParseResult<Product> Parse(object? input) => input is global::Trulic.Runtime.Input<Product> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Product> Parse(global::Trulic.Runtime.Input<Product>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Product> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Product>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Product> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Product> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Product> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Product> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Product> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
@@ -176,7 +182,7 @@ public sealed record Product(
                 if (__mapOk_1) { global::Trulic.Runtime.TrulicMap<string, string> __mb_1 = global::Trulic.Runtime.TrulicMap.Empty<string, string>(); foreach (global::System.Collections.Generic.KeyValuePair<string, string> __p_1 in __pairs_1) __mb_1 = __mb_1.Set(__p_1.Key, __p_1.Value); Attributes = __mb_1; _ = true; }
             }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Product>(new Product(Name, Price, Discount, Tags, Attributes)) : global::Trulic.Runtime.ParseResult.Failure<Product>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Product>(draft ? default! : new Product(Name, Price, Discount, Tags, Attributes)) : global::Trulic.Runtime.ParseResult.Failure<Product>(errors);
     }
 }
 
@@ -190,7 +196,7 @@ internal sealed class __Trulic7ProductWireForm : global::System.Text.Json.Serial
         global::Trulic.Runtime.ParseResult<global::Snapshot.Shapes.Product> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Snapshot.Shapes.Product.ParseAt(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.Shapes.Product.__RestoreAt(document.RootElement, "", __rt) : global::Snapshot.Shapes.Product.ParseAt(document.RootElement, "", false)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -216,7 +222,7 @@ internal sealed class __Trulic7ProductWireForm : global::System.Text.Json.Serial
 
     private static global::Trulic.Runtime.ParseResult<global::Snapshot.Shapes.Product> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Snapshot.Shapes.Product.ParseAt(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Snapshot.Shapes.Product.__RestoreAt(root, "", __rt0) : global::Snapshot.Shapes.Product.ParseAt(root, "", false));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(5, global::System.StringComparer.Ordinal);
         string __k_Name = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Name") : "Name");
         if (root.TryGetProperty(__k_Name, out global::System.Text.Json.JsonElement __p_Name))
@@ -245,7 +251,7 @@ internal sealed class __Trulic7ProductWireForm : global::System.Text.Json.Serial
         }
         global::Trulic.Runtime.ParseResult<global::Snapshot.Shapes.Product> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Snapshot.Shapes.Product.ParseAt(__map, "", false);
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.Shapes.Product.__RestoreAt(__map, "", __rt) : global::Snapshot.Shapes.Product.ParseAt(__map, "", false));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Shapes.Product>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;

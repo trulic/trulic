@@ -20,9 +20,9 @@ public class MemberSurfaceAnalyzerTests
               Item: {{(depth == 1 ? "A" : "B")}}
               example Sample { Item: Channel.First }
             }
-            pure Read(): String
-              verify "text" { () == "wire" }
-            { return Holder.Sample.Item.{{spelling}}; }
+            pure Read(h: Holder): String
+              verify "text" { (Holder.Sample) == "wire" }
+            { return h.Item.{{spelling}}; }
             """;
         Assert.Empty(Analyze(source));
     }

@@ -124,8 +124,14 @@ public readonly record struct Money : global::System.IComparable<Money>, global:
     public static global::Trulic.Runtime.ParseResult<Money> Parse(object? input) => input is global::Trulic.Runtime.Input<Money> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Money> Parse(global::Trulic.Runtime.Input<Money>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Money> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Money>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Money> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Money> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Money> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Money> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Money> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Money>(errors); }
@@ -145,7 +151,7 @@ internal sealed class __Trulic5MoneyWireForm : global::System.Text.Json.Serializ
         global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.Money> parsed;
         try
         {
-            parsed = global::Test.EntitySnapshot.Money.ParseAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.EntitySnapshot.Money.__RestoreAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", __rt) : global::Test.EntitySnapshot.Money.ParseAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -204,7 +210,7 @@ public abstract record OrderStatus : global::System.IComparable<OrderStatus>
     private OrderStatus() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -256,8 +262,14 @@ public abstract record OrderStatus : global::System.IComparable<OrderStatus>
     public static global::Trulic.Runtime.ParseResult<OrderStatus> Parse(object? input) => input is global::Trulic.Runtime.Input<OrderStatus> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<OrderStatus> Parse(global::Trulic.Runtime.Input<OrderStatus>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<OrderStatus> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<OrderStatus>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<OrderStatus> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<OrderStatus> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<OrderStatus> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<OrderStatus> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<OrderStatus> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<OrderStatus>(errors); }
@@ -312,7 +324,7 @@ internal sealed class __Trulic11OrderStatusWireForm : global::System.Text.Json.S
         global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.OrderStatus> parsed;
         try
         {
-            parsed = global::Test.EntitySnapshot.OrderStatus.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.EntitySnapshot.OrderStatus.__RestoreAt(document.RootElement, "", __rt) : global::Test.EntitySnapshot.OrderStatus.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -357,7 +369,7 @@ internal sealed class __Trulic11OrderStatus5DraftCaseWireForm : global::System.T
         global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.OrderStatus.Variants.Draft> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -379,7 +391,7 @@ internal sealed class __Trulic11OrderStatus5DraftCaseWireForm : global::System.T
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.OrderStatus.Variants.Draft> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.OrderStatus.Variants.Draft> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.EntitySnapshot.OrderStatus.Variants.Draft>(errors); }
@@ -398,7 +410,7 @@ internal sealed class __Trulic11OrderStatus9ConfirmedCaseWireForm : global::Syst
         global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.OrderStatus.Variants.Confirmed> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -420,7 +432,7 @@ internal sealed class __Trulic11OrderStatus9ConfirmedCaseWireForm : global::Syst
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.OrderStatus.Variants.Confirmed> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.OrderStatus.Variants.Confirmed> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.EntitySnapshot.OrderStatus.Variants.Confirmed>(errors); }
@@ -439,7 +451,7 @@ internal sealed class __Trulic11OrderStatus4PaidCaseWireForm : global::System.Te
         global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.OrderStatus.Variants.Paid> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -461,7 +473,7 @@ internal sealed class __Trulic11OrderStatus4PaidCaseWireForm : global::System.Te
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.OrderStatus.Variants.Paid> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.OrderStatus.Variants.Paid> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.EntitySnapshot.OrderStatus.Variants.Paid>(errors); }
@@ -484,11 +496,19 @@ namespace Test.EntitySnapshot;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5OrderWireForm))]
-public sealed record Order(
-    global::System.Guid Id,
-    OrderStatus Status,
-    Money Total) : IBillable, global::Trulic.Runtime.Internal.IRechecked
+public sealed class Order : IBillable, global::System.IEquatable<Order>, global::Trulic.Runtime.Internal.IRechecked
 {
+    public global::System.Guid Id { get; }
+    public OrderStatus Status { get; }
+    public Money Total { get; }
+
+    private Order(global::System.Guid Id, OrderStatus Status, Money Total)
+    {
+        this.Id = Id;
+        this.Status = Status;
+        this.Total = Total;
+    }
+
     public bool Equals(Order? other)
     {
         if (other is null) return false;
@@ -503,14 +523,45 @@ public sealed record Order(
         return hash;
     }
 
-    private bool PrintMembers(global::System.Text.StringBuilder builder)
+    public override bool Equals(object? obj) => obj is Order other && Equals(other);
+
+    public static bool operator ==(Order? left, Order? right) => left is null ? right is null : left.Equals(right);
+
+    public static bool operator !=(Order? left, Order? right) => !(left == right);
+
+    public override string ToString()
     {
+        global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
+        builder.Append("Order { ");
         builder.Append("Id = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Id));
         builder.Append(", Status = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Status));
         builder.Append(", Total = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Total));
-        return true;
+        builder.Append(" }");
+        return builder.ToString();
     }
 
+    public void Deconstruct(out global::System.Guid Id, out OrderStatus Status, out Money Total)
+    {
+        Id = this.Id;
+        Status = this.Status;
+        Total = this.Total;
+    }
+
+
+    private Order __TransitionCopy(global::Trulic.Runtime.FieldUpdate<global::System.Guid> Id = default, global::Trulic.Runtime.FieldUpdate<OrderStatus> Status = default, global::Trulic.Runtime.FieldUpdate<Money> Total = default)
+    {
+        return new Order(Id.ApplyOr(this.Id), Status.ApplyOr(this.Status), Total.ApplyOr(this.Total));
+    }
+
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static Order __VerifyNew(global::Trulic.Runtime.Internal.Verification.VerificationToken __token, global::System.Guid Id, OrderStatus Status, Money Total)
+    {
+        if (__token is null) throw new global::System.ArgumentNullException(nameof(__token));
+        return new Order(Id, Status, Total);
+    }
+
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public Order __VerifyWith(global::Trulic.Runtime.Internal.Verification.VerificationToken __token, global::Trulic.Runtime.FieldUpdate<global::System.Guid> Id = default, global::Trulic.Runtime.FieldUpdate<OrderStatus> Status = default, global::Trulic.Runtime.FieldUpdate<Money> Total = default) => __VerifyNew(__token, Id.ApplyOr(this.Id), Status.ApplyOr(this.Status), Total.ApplyOr(this.Total));
 
     /// <summary>Re-runs every check this value holds, at any depth, fail-fast (§3.6).</summary>
     [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
@@ -521,24 +572,21 @@ public sealed record Order(
     }
 
     void global::Trulic.Runtime.Internal.IRechecked.Recheck() => __Verify(this);
-    /// <summary>
-    /// Example: Draft
-    /// </summary>
-    public static Order Draft => __example_Draft ??= new(
-        Id: new global::System.Guid("11111111-1111-1111-1111-111111111111"),
-        Status: OrderStatus.Draft,
-        Total: (global::Test.EntitySnapshot.Money)(global::Trulic.Runtime.Rational.ParseExact("20.00").ToDecimalExact())
-    );
-    private static Order? __example_Draft;
-
 
     public static global::Trulic.Runtime.ParseResult<Order> Parse(object? input) => input is global::Trulic.Runtime.Input<Order> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Order> Parse(global::Trulic.Runtime.Input<Order>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Order> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Order>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Order> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Order> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Order> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Order> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Order> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__restoreToken is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "CreationNotAllowed", "'Order' declares no initial state for creation")); return global::Trulic.Runtime.ParseResult.Failure<Order>(errors); }
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
         if (__TrulicParseSupport.IsNull(input)) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Order>(errors); }
@@ -561,9 +609,13 @@ public sealed record Order(
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.EntitySnapshot.OrderStatus>(__raw_Status, out global::Test.EntitySnapshot.OrderStatus __hv_Status)) { Status = __hv_Status; _ = true; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.OrderStatus> __r_0 = global::Test.EntitySnapshot.OrderStatus.ParseAt(__raw_Status, __TrulicParseSupport.Combine(path, "Status"), draft);
-            if (__r_0.IsSuccess) { Status = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_Status is global::Test.EntitySnapshot.OrderStatus __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Status = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.OrderStatus> __r_0 = __restoreToken is not null ? global::Test.EntitySnapshot.OrderStatus.__RestoreAt(__raw_Status, __TrulicParseSupport.Combine(path, "Status"), __restoreToken) : global::Test.EntitySnapshot.OrderStatus.ParseAt(__raw_Status, __TrulicParseSupport.Combine(path, "Status"), draft);
+                if (__r_0.IsSuccess) { Status = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
         // Total
         global::Test.EntitySnapshot.Money Total = default!;
@@ -573,11 +625,11 @@ public sealed record Order(
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.EntitySnapshot.Money>(__raw_Total, out global::Test.EntitySnapshot.Money __hv_Total)) { Total = __hv_Total; _ = true; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.Money> __r_0 = global::Test.EntitySnapshot.Money.ParseAt(__raw_Total, __TrulicParseSupport.Combine(path, "Total"), draft);
+            global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.Money> __r_0 = __restoreToken is not null ? global::Test.EntitySnapshot.Money.__RestoreAt(__raw_Total, __TrulicParseSupport.Combine(path, "Total"), __restoreToken) : global::Test.EntitySnapshot.Money.ParseAt(__raw_Total, __TrulicParseSupport.Combine(path, "Total"), draft);
             if (__r_0.IsSuccess) { Total = __r_0.Value; _ = true; }
             else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Order>(new Order(Id, Status, Total)) : global::Trulic.Runtime.ParseResult.Failure<Order>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Order>(draft ? default! : new Order(Id, Status, Total)) : global::Trulic.Runtime.ParseResult.Failure<Order>(errors);
     }
 
     /// <summary>A command of this type's transitions block: one record per transition, with its parameters.</summary>
@@ -591,6 +643,92 @@ public sealed record Order(
         /// <summary>The <c>Pay</c> transition.</summary>
         public sealed record Pay() : Command;
     }
+
+    [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    internal static class __Transitions
+    {
+        public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Confirm(Order self)
+        {
+            global::Test.EntitySnapshot.Order.__Verify(self);
+            return Confirm__Body(self);
+        }
+
+        private static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Confirm__Body(Order self)
+        {
+            global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
+            long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.EntitySnapshot.Order.Confirm", 0, new object?[] { self }) : -1;
+            long __line = 0;
+            try
+            {
+                global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> __result = __Run();
+                return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(__call, 0, __line, __result);
+                global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> __Run()
+                {
+                    return self.Status switch
+                    {
+                        OrderStatus.Variants.Draft => (((__line = 27) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(self.__TransitionCopy(Status: ((__line = 27) >= 0 ? OrderStatus.Confirmed : throw new global::System.InvalidOperationException()))) : throw new global::System.InvalidOperationException()),
+                        _ => global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>.NotAllowed(self.Status, "Confirm")),
+                    };
+                }
+            }
+            catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+            { throw; }
+        }
+
+        public static bool CanConfirm(Order self) => Confirm(self).IsOk;
+
+        public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Pay(Order self)
+        {
+            global::Test.EntitySnapshot.Order.__Verify(self);
+            return Pay__Body(self);
+        }
+
+        private static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Pay__Body(Order self)
+        {
+            global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
+            long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.EntitySnapshot.Order.Pay", 0, new object?[] { self }) : -1;
+            long __line = 0;
+            try
+            {
+                global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> __result = __Run();
+                return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(__call, 0, __line, __result);
+                global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> __Run()
+                {
+                    return self.Status switch
+                    {
+                        OrderStatus.Variants.Confirmed => (((__line = 30) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(self.__TransitionCopy(Status: ((__line = 30) >= 0 ? OrderStatus.Paid : throw new global::System.InvalidOperationException()))) : throw new global::System.InvalidOperationException()),
+                        _ => global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>.NotAllowed(self.Status, "Pay")),
+                    };
+                }
+            }
+            catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+            { throw; }
+        }
+
+        public static bool CanPay(Order self) => Pay(self).IsOk;
+
+        public static bool IsTerminal(Order self)
+        {
+            global::Test.EntitySnapshot.Order.__Verify(self);
+            return self.Status is OrderStatus.Variants.Paid;
+        }
+
+        /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
+        public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Apply(Order self, Order.Command command)
+        {
+            global::Test.EntitySnapshot.Order.__Verify(self);
+            return Apply__Body(self, command);
+        }
+
+        private static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Apply__Body(Order self, Order.Command command) => command switch
+        {
+            Order.Command.Confirm _ => Confirm__Body(self),
+            Order.Command.Pay _ => Pay__Body(self),
+            _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
+        };
+
+    }
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -603,7 +741,7 @@ internal sealed class __Trulic5OrderWireForm : global::System.Text.Json.Serializ
         global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.Order> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Test.EntitySnapshot.Order.ParseAt(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.EntitySnapshot.Order.__RestoreAt(document.RootElement, "", __rt) : global::Test.EntitySnapshot.Order.ParseAt(document.RootElement, "", false)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -629,7 +767,7 @@ internal sealed class __Trulic5OrderWireForm : global::System.Text.Json.Serializ
 
     private static global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.Order> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Test.EntitySnapshot.Order.ParseAt(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Test.EntitySnapshot.Order.__RestoreAt(root, "", __rt0) : global::Test.EntitySnapshot.Order.ParseAt(root, "", false));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(3, global::System.StringComparer.Ordinal);
         string __k_Id = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Id") : "Id");
         if (root.TryGetProperty(__k_Id, out global::System.Text.Json.JsonElement __p_Id))
@@ -650,7 +788,7 @@ internal sealed class __Trulic5OrderWireForm : global::System.Text.Json.Serializ
         }
         global::Trulic.Runtime.ParseResult<global::Test.EntitySnapshot.Order> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Test.EntitySnapshot.Order.ParseAt(__map, "", false);
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.EntitySnapshot.Order.__RestoreAt(__map, "", __rt) : global::Test.EntitySnapshot.Order.ParseAt(__map, "", false));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Test.EntitySnapshot.Order>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -714,85 +852,16 @@ internal sealed class __Trulic5OrderWireForm : global::System.Text.Json.Serializ
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class OrderTransitions
 {
-    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Confirm(Order self)
-    {
-        global::Test.EntitySnapshot.Order.__Verify(self);
-        return Confirm__Body(self);
-    }
+    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Confirm(Order self) => Order.__Transitions.Confirm(self);
+    public static bool CanConfirm(Order self) => Order.__Transitions.CanConfirm(self);
 
-    internal static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Confirm__Body(Order self)
-    {
-        global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
-        long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.EntitySnapshot.Order.Confirm", 0, new object?[] { self }) : -1;
-        long __line = 0;
-        try
-        {
-            global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> __result = __Run();
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(__call, 0, __line, __result);
-            global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> __Run()
-            {
-                return self.Status switch
-                {
-                    OrderStatus.Variants.Draft => (((__line = 27) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(self with { Status = ((__line = 27) >= 0 ? OrderStatus.Confirmed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
-                    _ => global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>.NotAllowed(self.Status, "Confirm")),
-                };
-            }
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
-        { throw; }
-    }
+    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Pay(Order self) => Order.__Transitions.Pay(self);
+    public static bool CanPay(Order self) => Order.__Transitions.CanPay(self);
 
-    public static bool CanConfirm(Order self) => Confirm(self).IsOk;
-
-    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Pay(Order self)
-    {
-        global::Test.EntitySnapshot.Order.__Verify(self);
-        return Pay__Body(self);
-    }
-
-    internal static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Pay__Body(Order self)
-    {
-        global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
-        long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.EntitySnapshot.Order.Pay", 0, new object?[] { self }) : -1;
-        long __line = 0;
-        try
-        {
-            global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> __result = __Run();
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(__call, 0, __line, __result);
-            global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> __Run()
-            {
-                return self.Status switch
-                {
-                    OrderStatus.Variants.Confirmed => (((__line = 30) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(self with { Status = ((__line = 30) >= 0 ? OrderStatus.Paid : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
-                    _ => global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>.NotAllowed(self.Status, "Pay")),
-                };
-            }
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
-        { throw; }
-    }
-
-    public static bool CanPay(Order self) => Pay(self).IsOk;
-
-    public static bool IsTerminal(Order self)
-    {
-        global::Test.EntitySnapshot.Order.__Verify(self);
-        return self.Status is OrderStatus.Variants.Paid;
-    }
+    public static bool IsTerminal(Order self) => Order.__Transitions.IsTerminal(self);
 
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Apply(Order self, Order.Command command)
-    {
-        global::Test.EntitySnapshot.Order.__Verify(self);
-        return Apply__Body(self, command);
-    }
-
-    internal static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Apply__Body(Order self, Order.Command command) => command switch
-    {
-        Order.Command.Confirm _ => Confirm__Body(self),
-        Order.Command.Pay _ => Pay__Body(self),
-        _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
-    };
+    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Apply(Order self, Order.Command command) => Order.__Transitions.Apply(self, command);
 
 }
 

@@ -10,7 +10,9 @@ language contract in the first of its four pull requests. It supersedes the
 `forbidden` declaration, which no earlier ADR recorded: the language reference
 (§3.6.1) and ADR-0003's out-of-scope list described it. ADR-0003 keeps its
 reasoning; its pointer to the transition graph now reads as the `never` claims
-below.
+below. ADR-0053 extends item 3 and whole-value governance so that `init`
+controls creation for governed records and unions and any `with` edit outside
+the `transitions` block is refused.
 
 ## Context
 

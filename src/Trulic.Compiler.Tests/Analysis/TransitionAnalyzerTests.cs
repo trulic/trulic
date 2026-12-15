@@ -3231,10 +3231,11 @@ public class TransitionAnalyzerTests
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
         var errors = diags.Where(d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite).ToList();
-        Assert.Equal(2, errors.Count);
+        Assert.Equal(3, errors.Count);
         Assert.All(errors, e => Assert.Equal(DiagnosticSeverity.Error, e.Severity));
-        Assert.Contains(errors, e => e.Location.Line == 14);
-        Assert.Contains(errors, e => e.Location.Line == 16);
+        Assert.Contains(errors, e => e.Location.Line == 14 && e.Message.Contains("'Status'", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Location.Line == 16 && e.Message.Contains("'Status'", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Location.Line == 16 && e.Message.Contains("'Note'", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -3262,10 +3263,10 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void With_UngovernedFieldOnGovernedShape_NoTRULIC2092()
+    public void With_NonStatusFieldOnGovernedShape_ProducesTRULIC2092()
     {
-        // Only the `transitions on` target field is governed; sibling fields
-        // stay freely with-updatable.
+        // Every field of a record with a `transitions` block is governed (#1763);
+        // sibling fields cannot be mutated via `with` outside a declared transition.
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.With
             union OrderStatus { Draft, Shipped }
@@ -3283,7 +3284,9 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("'Note'", error.Message);
+        Assert.Contains("'Order'", error.Message);
     }
 
     [Fact]
@@ -3373,10 +3376,9 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void With_DeepPath_UngovernedNestedField_NoTRULIC2092()
+    public void With_DeepPath_NonStatusNestedFieldOnGovernedShape_ProducesTRULIC2092()
     {
-        // A deep path that lands on an ungoverned field of a governed shape
-        // passes — only the `transitions on` target field is protected.
+        // A deep path landing on any field of a governed nested shape is rejected (#1763).
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.With
             union ItemStatus { Pending, Packed }
@@ -3397,7 +3399,9 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("'Note'", error.Message);
+        Assert.Contains("'Item'", error.Message);
     }
 
     [Fact]
@@ -3941,7 +3945,7 @@ public class TransitionAnalyzerTests
         Assert.Collection(
             diagnostics,
             diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 9, 5),
-            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 10, 5, "Detail"));
+            diagnostic => AssertGovernedStatusDiagnostic(diagnostic, 10, 5, "Order", "Detail"));
     }
 
     [Fact]
@@ -3983,11 +3987,11 @@ public class TransitionAnalyzerTests
     }
 
     private static void AssertGovernedStatusDiagnostic(
-        Diagnostic diagnostic, int line, int column, string declaration = "Order")
+        Diagnostic diagnostic, int line, int column, string declaration = "Order", string field = "Status")
     {
         Assert.Equal(DiagnosticCodes.TransitionGovernedFieldWrite, diagnostic.Code);
         Assert.Equal(
-            $"Field 'Status' of shape '{declaration}' is governed by its 'transitions on Status' block and cannot be assigned in a 'with' update; state changes must go through a declared transition — only construction ('{declaration} {{ … }}') may set the initial state",
+            $"Field '{field}' of shape '{declaration}' is governed by its 'transitions' block and cannot be assigned in a 'with' update; every change to '{declaration}' must go through a declared transition",
             diagnostic.Message);
         Assert.Equal(new SourceLocation(line, column), diagnostic.Location);
         Assert.Equal(1, diagnostic.Length);

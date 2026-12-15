@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/parse-result.schema.json",
   "title": "Trulic Parse Result",
-  "description": "Schema for the accumulating boundary-parse result (`ParseResult`) and its errors (`ParseError`) produced by generated `Parse` / `ParseInput` parsers (`Input<T>`). Any change MUST bump the schema version in the description and add an entry to the accompanying CHANGELOG (`parse-result.CHANGELOG.md`). Schema version: 0.7.",
+  "description": "Schema for the accumulating boundary-parse result (`ParseResult`) and its errors (`ParseError`) produced by generated `Parse` / `ParseInput` parsers (`Input<T>`) and explicit restoration (`DomainRestorer`). Any change MUST bump the schema version in the description and add an entry to the accompanying CHANGELOG (`parse-result.CHANGELOG.md`). Schema version: 0.8.",
   "type": "object",
   "required": ["Errors", "IsSuccess"],
   "additionalProperties": false,
@@ -33,7 +33,7 @@
         },
         "Code": {
           "type": "string",
-          "pattern": "^(MissingRequired|InvalidFormat|MissingTimeZone|OutOfRange|InvalidLength|EmptyList|UnknownUnionTag|UnknownEnumValue|Invalid[A-Z][A-Za-z0-9]*|Custom:[A-Za-z_][A-Za-z0-9_]*)$",
+          "pattern": "^(MissingRequired|InvalidFormat|MissingTimeZone|OutOfRange|InvalidLength|EmptyList|UnknownUnionTag|UnknownEnumValue|InvalidInitialState|CreationNotAllowed|Invalid[A-Z][A-Za-z0-9]*|Custom:[A-Za-z_][A-Za-z0-9_]*)$",
           "description": "Stable error code. Either a standard vocabulary entry (see docs/parse-codes.md) or a user rejection kind prefixed `Custom:`. The `Code` is the contract handle a host pattern-matches on; `Message` is not."
         },
         "Message": {

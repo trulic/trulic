@@ -34,6 +34,7 @@ public sealed class ComputedRefusalException : Exception
 public static class VerificationContext
 {
     private static readonly AsyncLocal<IVerificationRunContext?> _current = new(OnCurrentChanged);
+    private static readonly AsyncLocal<VerificationToken?> _verifiedToken = new();
     private static readonly object CheckRejectionKey = new();
     // Both the row subject and the generated function run synchronously, including in mutation runs.
     [ThreadStatic] private static ThrowingCheckSubject? _throwingCheckSubject;
@@ -84,6 +85,23 @@ public static class VerificationContext
     /// <c>null</c> in a <c>finally</c> block afterwards.
     /// </summary>
     public static void SetCurrent(IVerificationRunContext? context) => _current.Value = context;
+
+    internal static VerificationToken BeginVerifiedRun()
+    {
+        var token = new VerificationToken();
+        _verifiedToken.Value = token;
+        return token;
+    }
+
+    internal static void EndVerifiedRun() => _verifiedToken.Value = null;
+
+    /// <summary>
+    /// Returns the active runtime-minted <see cref="VerificationToken"/> for generated verification code,
+    /// throwing if invoked outside an authentic Trulic verification run.
+    /// </summary>
+    public static VerificationToken RequireToken() =>
+        _verifiedToken.Value
+        ?? throw new InvalidOperationException("Verification-only member requires an active Trulic verification run.");
 
     /// <summary>
     /// Whether any thread in the process is running with a context set: true

@@ -62,6 +62,7 @@ internal static class HostCompilation
 
           transitions on Status {
             using [Moment]
+            init Held
 
             Extend(until: Instant) {
               Held => Held

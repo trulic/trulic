@@ -21,7 +21,7 @@ public abstract record LiteralRemedy : global::System.IComparable<LiteralRemedy>
     private LiteralRemedy() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -73,8 +73,14 @@ public abstract record LiteralRemedy : global::System.IComparable<LiteralRemedy>
     public static global::Trulic.Runtime.ParseResult<LiteralRemedy> Parse(object? input) => input is global::Trulic.Runtime.Input<LiteralRemedy> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<LiteralRemedy> Parse(global::Trulic.Runtime.Input<LiteralRemedy>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<LiteralRemedy> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<LiteralRemedy>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<LiteralRemedy> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<LiteralRemedy> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<LiteralRemedy> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<LiteralRemedy> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<LiteralRemedy> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<LiteralRemedy>(errors); }
@@ -111,7 +117,7 @@ internal sealed class __Trulic13LiteralRemedyWireForm : global::System.Text.Json
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy> parsed;
         try
         {
-            parsed = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.__RestoreAt(document.RootElement, "", __rt) : global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -156,7 +162,7 @@ internal sealed class __Trulic13LiteralRemedy19LiteralOrComparisonCaseWireForm :
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -178,7 +184,7 @@ internal sealed class __Trulic13LiteralRemedy19LiteralOrComparisonCaseWireForm :
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison>(errors); }
@@ -197,7 +203,7 @@ internal sealed class __Trulic13LiteralRemedy11LiteralOnlyCaseWireForm : global:
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.Variants.LiteralOnly> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -219,7 +225,7 @@ internal sealed class __Trulic13LiteralRemedy11LiteralOnlyCaseWireForm : global:
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.Variants.LiteralOnly> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.Variants.LiteralOnly> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.Variants.LiteralOnly>(errors); }
@@ -238,7 +244,7 @@ internal sealed class __Trulic13LiteralRemedy9NoLiteralCaseWireForm : global::Sy
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.Variants.NoLiteral> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -260,7 +266,7 @@ internal sealed class __Trulic13LiteralRemedy9NoLiteralCaseWireForm : global::Sy
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.Variants.NoLiteral> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.Variants.NoLiteral> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.Variants.NoLiteral>(errors); }

@@ -127,7 +127,7 @@ _Avoid_: exception, panic, fault, error (reserve **rejection** for domain-level 
 ### State machines
 
 **Transitions block**:
-A `transitions { ... }` block on the type whose value is the state: inside a union (the whole value is the state) or `transitions on <StateField> { ... }` inside a shape/entity. It declares the valid state-machine arrows (`Submit: Draft => Submitted`). May carry `init`, `check`, `with`, `using [...]`, `never` claims, named `verify` blocks, and per-transition `because`. A state a transition lists no arrow from is refused with the block's own `NotAllowed(State, Command)`. See [ADR-0039](docs/adr/0039-transitions-on-the-state-type-never-claims-and-a-block-owned-refusal.md).
+A `transitions { ... }` block on the type whose value is the state: inside a union (the whole value is the state) or `transitions on <StateField> { ... }` inside a shape/entity. It declares the valid state-machine arrows (`Submit: Draft => Submitted`). May carry `init`, `check`, `with`, `using [...]`, `never` claims, named `verify` blocks, and per-transition `because`. A state a transition lists no arrow from is refused with the block's own `NotAllowed(State, Command)`. See [ADR-0039](docs/adr/0039-transitions-on-the-state-type-never-claims-and-a-block-owned-refusal.md) and [ADR-0053](docs/adr/0053-domain-governance-explicit-restoration-and-living-docs.md).
 _Avoid_: state machine, FSM, lifecycle (use these for the *concept*, "transitions block" for the construct).
 
 **Never claim**:

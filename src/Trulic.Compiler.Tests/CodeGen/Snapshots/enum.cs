@@ -55,8 +55,14 @@ public static class ChannelBoundary
     public static global::Trulic.Runtime.ParseResult<Channel> Parse(object? input) => input is global::Trulic.Runtime.Input<Channel> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Channel> Parse(global::Trulic.Runtime.Input<Channel>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Channel> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Channel>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Channel> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Channel> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Channel> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Channel> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Channel> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Channel>(errors); }
@@ -142,8 +148,14 @@ public sealed record Order(
     public static global::Trulic.Runtime.ParseResult<Order> Parse(object? input) => input is global::Trulic.Runtime.Input<Order> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Order> Parse(global::Trulic.Runtime.Input<Order>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Order> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Order>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Order> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Order> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Order> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Order> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Order> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
@@ -157,11 +169,11 @@ public sealed record Order(
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Snapshot.Enums.Channel>(__raw_Channel, out global::Snapshot.Enums.Channel __hv_Channel)) { Channel = __hv_Channel; _ = true; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Snapshot.Enums.Channel> __r_0 = global::Snapshot.Enums.ChannelBoundary.ParseAt(__raw_Channel, __TrulicParseSupport.Combine(path, "Channel"), draft);
+            global::Trulic.Runtime.ParseResult<global::Snapshot.Enums.Channel> __r_0 = __restoreToken is not null ? global::Snapshot.Enums.ChannelBoundary.__RestoreAt(__raw_Channel, __TrulicParseSupport.Combine(path, "Channel"), __restoreToken) : global::Snapshot.Enums.ChannelBoundary.ParseAt(__raw_Channel, __TrulicParseSupport.Combine(path, "Channel"), draft);
             if (__r_0.IsSuccess) { Channel = __r_0.Value; _ = true; }
             else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Order>(new Order(Channel)) : global::Trulic.Runtime.ParseResult.Failure<Order>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Order>(draft ? default! : new Order(Channel)) : global::Trulic.Runtime.ParseResult.Failure<Order>(errors);
     }
 }
 
@@ -175,7 +187,7 @@ internal sealed class __Trulic5OrderWireForm : global::System.Text.Json.Serializ
         global::Trulic.Runtime.ParseResult<global::Snapshot.Enums.Order> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Snapshot.Enums.Order.ParseAt(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.Enums.Order.__RestoreAt(document.RootElement, "", __rt) : global::Snapshot.Enums.Order.ParseAt(document.RootElement, "", false)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -201,7 +213,7 @@ internal sealed class __Trulic5OrderWireForm : global::System.Text.Json.Serializ
 
     private static global::Trulic.Runtime.ParseResult<global::Snapshot.Enums.Order> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Snapshot.Enums.Order.ParseAt(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Snapshot.Enums.Order.__RestoreAt(root, "", __rt0) : global::Snapshot.Enums.Order.ParseAt(root, "", false));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Channel = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Channel") : "Channel");
         if (root.TryGetProperty(__k_Channel, out global::System.Text.Json.JsonElement __p_Channel))
@@ -210,7 +222,7 @@ internal sealed class __Trulic5OrderWireForm : global::System.Text.Json.Serializ
         }
         global::Trulic.Runtime.ParseResult<global::Snapshot.Enums.Order> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Snapshot.Enums.Order.ParseAt(__map, "", false);
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.Enums.Order.__RestoreAt(__map, "", __rt) : global::Snapshot.Enums.Order.ParseAt(__map, "", false));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Enums.Order>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;

@@ -48,13 +48,13 @@ internal static class WireFormWriter
             classes,
             $"{name}{GenericParameters(arguments)}",
             self,
-            $"(options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions({root}, options) : {self}.ParseAt({root}, \"\", false{argParsers}))",
+            $"(options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions({root}, options) : ({EmittedTypeNames.TrulicJson}.GetRestorationToken(options) is {{ }} __rt ? {self}.__RestoreAt({root}, \"\", __rt{argParsers}) : {self}.ParseAt({root}, \"\", false{argParsers})))",
             decl.Name,
             $"if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else {{ {fastWrite} }}",
             writers,
             extraMembers: sb =>
             {
-                EmitHostOptionsFieldsRead(sb, decl.Fields, self, $"{self}.ParseAt", argParsers, registry, Substitute);
+                EmitHostOptionsFieldsRead(sb, decl.Fields, self, $"{self}.ParseAt", $"{self}.__RestoreAt", argParsers, registry, Substitute, isCaseParser: false);
                 sb.Append(hostWrite);
             },
             guardAliasWrite: true);
@@ -79,9 +79,11 @@ internal static class WireFormWriter
         IReadOnlyList<Hir.BoundField> fields,
         string self,
         string parseMethod,
+        string restoreMethod,
         string argParsers,
         ParserEmitter.Registry registry,
-        Func<string, string?> substitute)
+        Func<string, string?> substitute,
+        bool isCaseParser)
     {
         var applyPolicy = registry.Boundary.Casing == Config.BoundaryCasing.Pascal;
         var wireNames = fields.Select(f => UnionEmitter.Quote(registry.WireName(f.Name))).ToArray();
@@ -93,7 +95,10 @@ internal static class WireFormWriter
         sb.AppendLine();
         sb.AppendLine($"    private static {EmittedTypeNames.ParseResult}<{self}> ReadWithHostOptions({EmittedFrameworkTypeNames.JsonElement} root, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
         sb.AppendLine("    {");
-        sb.AppendLine($"        if (root.ValueKind != {EmittedFrameworkTypeNames.JsonValueKind}.Object) return {parseMethod}(root, \"\", false{argParsers});");
+        var nonObjectCall = isCaseParser
+            ? $"{parseMethod}(root, \"\", false, {EmittedTypeNames.TrulicJson}.GetRestorationToken(options){argParsers})"
+            : $"({EmittedTypeNames.TrulicJson}.GetRestorationToken(options) is {{ }} __rt0 ? {restoreMethod}(root, \"\", __rt0{argParsers}) : {parseMethod}(root, \"\", false{argParsers}))";
+        sb.AppendLine($"        if (root.ValueKind != {EmittedFrameworkTypeNames.JsonValueKind}.Object) return {nonObjectCall};");
         sb.AppendLine($"        {EmittedFrameworkTypeNames.Dictionary}<string, object?> __map = new {EmittedFrameworkTypeNames.Dictionary}<string, object?>({fields.Count}, {EmittedFrameworkTypeNames.StringComparer}.Ordinal);");
         foreach (var field in fields)
         {
@@ -135,7 +140,10 @@ internal static class WireFormWriter
         }
         sb.AppendLine($"        {EmittedTypeNames.ParseResult}<{self}> __parsed;");
         sb.AppendLine($"        using ({EmittedTypeNames.TrulicJson}.HostJsonReadScope __scope = {EmittedTypeNames.TrulicJson}.BeginHostJsonRead())");
-        sb.AppendLine($"            __parsed = {parseMethod}(__map, \"\", false{argParsers});");
+        var mapCall = isCaseParser
+            ? $"{parseMethod}(__map, \"\", false, {EmittedTypeNames.TrulicJson}.GetRestorationToken(options){argParsers})"
+            : $"({EmittedTypeNames.TrulicJson}.GetRestorationToken(options) is {{ }} __rt ? {restoreMethod}(__map, \"\", __rt{argParsers}) : {parseMethod}(__map, \"\", false{argParsers}))";
+        sb.AppendLine($"            __parsed = {mapCall};");
         if (applyPolicy && wireNames.Length > 0)
         {
             sb.AppendLine("        if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)");
@@ -203,7 +211,9 @@ internal static class WireFormWriter
         string ownerName,
         IReadOnlyList<string> typeParams,
         IReadOnlyList<Hir.BoundVariant> variants,
-        ParserEmitter.Registry? registry)
+        ParserEmitter.Registry? registry,
+        bool governed = false,
+        string? initState = null)
     {
         if (registry is null || variants.Count == 0)
             return (_ => null, "");
@@ -245,8 +255,8 @@ internal static class WireFormWriter
                 ? BuildHostOptionsFieldsWrite(variant.Fields, self, registry, writers, Substitute)
                 : "";
             var readCall = hasFields
-                ? $"(options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions({root}, options) : ParseCase({root}, \"\", false{argParsers}))"
-                : $"ParseCase({root}, \"\", false{argParsers})";
+                ? $"(options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions({root}, options) : ParseCase({root}, \"\", false, {EmittedTypeNames.TrulicJson}.GetRestorationToken(options){argParsers}))"
+                : $"ParseCase({root}, \"\", false, {EmittedTypeNames.TrulicJson}.GetRestorationToken(options){argParsers})";
             var writeCall = hasFields
                 ? $"if (options.PropertyNamingPolicy is not null || options.Converters.Count > 0) WriteWithHostOptions(writer, value, options); else {{ {writeBody} }}"
                 : writeBody.ToString();
@@ -262,10 +272,10 @@ internal static class WireFormWriter
                 extraMembers: sb =>
                 {
                     sb.AppendLine();
-                    sb.Append(ParserEmitter.EmitCaseRecordParser(variant, self, typeParams, registry, Substitute));
+                    sb.Append(ParserEmitter.EmitCaseRecordParser(variant, self, ownerSelf, typeParams, registry, Substitute, governed, initState));
                     if (hasFields)
                     {
-                        EmitHostOptionsFieldsRead(sb, variant.Fields, self, "ParseCase", argParsers, registry, Substitute);
+                        EmitHostOptionsFieldsRead(sb, variant.Fields, self, "ParseCase", "ParseCase", argParsers, registry, Substitute, isCaseParser: true);
                         sb.Append(hostWrite);
                     }
                 },
@@ -302,10 +312,11 @@ internal static class WireFormWriter
             classes,
             $"{name}{GenericParameters(arguments)}",
             self,
-            $"{self}.ParseAt({root}, \"\", false{ArgumentParsers(arguments.Values)})",
+            $"({EmittedTypeNames.TrulicJson}.GetRestorationToken(options) is {{ }} __rt ? {self}.__RestoreAt({root}, \"\", __rt{ArgumentParsers(arguments.Values)}) : {self}.ParseAt({root}, \"\", false{ArgumentParsers(arguments.Values)}))",
             decl.Name,
             writers.Write(union, "value"),
-            writers);
+            writers,
+            handleNull: decl.Transitions is not null);
         if (typeParams.Length > 0)
         {
             EmitFactory(classes, name, typeParams.Length);
@@ -365,7 +376,7 @@ internal static class WireFormWriter
                 classes,
                 $"{name}{GenericParameters(arguments)}",
                 self,
-                $"ParseValue({EmittedTypeNames.ParseSupportClass}.Unwrap(document.RootElement.Clone()), \"\", false{ArgumentParsers(arguments.Values)})",
+                $"ParseValue({EmittedTypeNames.ParseSupportClass}.Unwrap(document.RootElement.Clone()), \"\", false{ArgumentParsers(arguments.Values)}, {EmittedTypeNames.TrulicJson}.GetRestorationToken(options))",
                 errorLabel,
                 writers.Write(type, "value", timeOnly ? IntegerFormatting.Canonical : DeclaredFieldFormatting(type, registry.Analysis)),
                 writers,
@@ -524,7 +535,7 @@ internal static class WireFormWriter
             classes,
             name,
             self,
-            $"{self}.ParseAt({EmittedTypeNames.ParseSupportClass}.Unwrap(document.RootElement.Clone()), \"\", false)",
+            $"({EmittedTypeNames.TrulicJson}.GetRestorationToken(options) is {{ }} __rt ? {self}.__RestoreAt({EmittedTypeNames.ParseSupportClass}.Unwrap(document.RootElement.Clone()), \"\", __rt) : {self}.ParseAt({EmittedTypeNames.ParseSupportClass}.Unwrap(document.RootElement.Clone()), \"\", false))",
             decl.Name,
             writers.Write(baseType, "value.Value"),
             writers,

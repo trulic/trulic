@@ -845,7 +845,7 @@ public sealed class OutcomeObligationTests : IDisposable
               Closed
               Locked
 
-              transitions {
+              transitions { init Closed
                 Lock(turns: Integer) {
                   Closed => Locked when turns > 1
                   Closed => unchanged
@@ -861,13 +861,13 @@ public sealed class OutcomeObligationTests : IDisposable
 
             pure Pick(n: Integer): Door
               verify "pick" {
-                (5) == Door.Locked
+                (5) == Door.Closed
               }
             {
               if (n < 0) {
                 return Door.Closed;
               }
-              return Door.Locked;
+              return Door.Closed;
             }
 
             pure Count(n: Integer): Integer

@@ -49,21 +49,18 @@ public sealed record LineItem(
         if (comparison1 != 0) return comparison1;
         return 0;
     }
-    /// <summary>
-    /// Example: Standard
-    /// </summary>
-    public static LineItem Standard => __example_Standard ??= new(
-        Sku: "WIDGET-001",
-        Quantity: 2
-    );
-    private static LineItem? __example_Standard;
-
 
     public static global::Trulic.Runtime.ParseResult<LineItem> Parse(object? input) => input is global::Trulic.Runtime.Input<LineItem> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<LineItem> Parse(global::Trulic.Runtime.Input<LineItem>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<LineItem> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<LineItem>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<LineItem> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<LineItem> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<LineItem> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<LineItem> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<LineItem> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
@@ -91,7 +88,7 @@ public sealed record LineItem(
             if (__TrulicParseSupport.TryLong(__raw_Quantity, out long __v_0)) { Quantity = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Quantity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Quantity)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LineItem>(new LineItem(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<LineItem>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LineItem>(draft ? default! : new LineItem(Sku, Quantity)) : global::Trulic.Runtime.ParseResult.Failure<LineItem>(errors);
     }
 }
 
@@ -105,7 +102,7 @@ internal sealed class __Trulic8LineItemWireForm : global::System.Text.Json.Seria
         global::Trulic.Runtime.ParseResult<global::Snapshot.Examples.LineItem> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Snapshot.Examples.LineItem.ParseAt(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.Examples.LineItem.__RestoreAt(document.RootElement, "", __rt) : global::Snapshot.Examples.LineItem.ParseAt(document.RootElement, "", false)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -131,7 +128,7 @@ internal sealed class __Trulic8LineItemWireForm : global::System.Text.Json.Seria
 
     private static global::Trulic.Runtime.ParseResult<global::Snapshot.Examples.LineItem> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Snapshot.Examples.LineItem.ParseAt(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Snapshot.Examples.LineItem.__RestoreAt(root, "", __rt0) : global::Snapshot.Examples.LineItem.ParseAt(root, "", false));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(2, global::System.StringComparer.Ordinal);
         string __k_Sku = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Sku") : "Sku");
         if (root.TryGetProperty(__k_Sku, out global::System.Text.Json.JsonElement __p_Sku))
@@ -145,7 +142,7 @@ internal sealed class __Trulic8LineItemWireForm : global::System.Text.Json.Seria
         }
         global::Trulic.Runtime.ParseResult<global::Snapshot.Examples.LineItem> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Snapshot.Examples.LineItem.ParseAt(__map, "", false);
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.Examples.LineItem.__RestoreAt(__map, "", __rt) : global::Snapshot.Examples.LineItem.ParseAt(__map, "", false));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.Examples.LineItem>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;

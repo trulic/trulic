@@ -6,6 +6,25 @@ Trulic.Runtime.AliasValidationException.Error.get -> Trulic.Runtime.ValidationEr
 Trulic.Runtime.AliasValidationException.RejectionKind.get -> string!
 Trulic.Runtime.DomainOutcome<T>.Equals(Trulic.Runtime.DomainOutcome<T>? other) -> bool
 override Trulic.Runtime.DomainOutcome<T>.GetHashCode() -> int
+Trulic.Runtime.DomainRestorer
+Trulic.Runtime.DomainRestorer.CreateJsonOptions(System.Text.Json.JsonSerializerOptions? baseOptions = null) -> System.Text.Json.JsonSerializerOptions!
+Trulic.Runtime.DomainRestorer.DomainRestorer() -> void
+Trulic.Runtime.DomainRestorer.Restore<T>(object? raw) -> Trulic.Runtime.ParseResult<T>
+Trulic.Runtime.FieldUpdate
+static Trulic.Runtime.FieldUpdate.Set<T>(T value) -> Trulic.Runtime.FieldUpdate<T>
+static Trulic.Runtime.FieldUpdate.Unchanged<T>() -> Trulic.Runtime.FieldUpdate<T>
+Trulic.Runtime.FieldUpdate<T>
+Trulic.Runtime.FieldUpdate<T>.ApplyOr(T current) -> T
+Trulic.Runtime.FieldUpdate<T>.Equals(Trulic.Runtime.FieldUpdate<T> other) -> bool
+override Trulic.Runtime.FieldUpdate<T>.Equals(object? obj) -> bool
+Trulic.Runtime.FieldUpdate<T>.FieldUpdate() -> void
+override Trulic.Runtime.FieldUpdate<T>.GetHashCode() -> int
+Trulic.Runtime.FieldUpdate<T>.IsSet.get -> bool
+override Trulic.Runtime.FieldUpdate<T>.ToString() -> string!
+Trulic.Runtime.FieldUpdate<T>.Value.get -> T
+static Trulic.Runtime.FieldUpdate<T>.implicit operator Trulic.Runtime.FieldUpdate<T>(T value) -> Trulic.Runtime.FieldUpdate<T>
+static Trulic.Runtime.FieldUpdate<T>.operator !=(Trulic.Runtime.FieldUpdate<T> left, Trulic.Runtime.FieldUpdate<T> right) -> bool
+static Trulic.Runtime.FieldUpdate<T>.operator ==(Trulic.Runtime.FieldUpdate<T> left, Trulic.Runtime.FieldUpdate<T> right) -> bool
 Trulic.Runtime.Option<T>.Filter(System.Func<T, bool>! predicate) -> Trulic.Runtime.Option<T>
 Trulic.Runtime.Option<T>.GetOrElse(System.Func<T>! fallback) -> T
 Trulic.Runtime.Option<T>.Fold<TResult>(TResult ifNone, System.Func<T, TResult>! fold) -> TResult
@@ -555,3 +574,9 @@ static Trulic.Runtime.Internal.TrulicParseSupport.Unwrap(object? raw) -> object?
 Trulic.Runtime.Internal.Verification.IVerificationExceptionRecorder
 Trulic.Runtime.Internal.Verification.IVerificationExceptionRecorder.RecordException(System.Exception! exception) -> void
 static Trulic.Runtime.Internal.Verification.VerificationContext.RecordException(System.Exception! exception) -> void
+static Trulic.Runtime.Internal.Verification.VerificationContext.RequireToken() -> Trulic.Runtime.Internal.Verification.VerificationToken!
+Trulic.Runtime.Internal.Verification.VerificationToken
+Trulic.Runtime.Internal.RestorationToken
+static Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(System.Text.Json.JsonSerializerOptions? options) -> Trulic.Runtime.Internal.RestorationToken?
+static Trulic.Runtime.Internal.TrulicJson.IsRestoration(System.Text.Json.JsonSerializerOptions? options) -> bool
+static Trulic.Runtime.Internal.TrulicJson.TryGetRestorationToken(System.Text.Json.JsonSerializerOptions? options, out Trulic.Runtime.Internal.RestorationToken? token) -> bool

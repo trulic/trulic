@@ -39,7 +39,11 @@ internal static class GenericParameterEmission
         var memberNames = new HashSet<string>(RecordMembers, StringComparer.Ordinal);
         memberNames.UnionWith(fields);
         memberNames.UnionWith(examples);
-        if (emitsValidation) memberNames.Add("Create");
+        if (emitsValidation)
+        {
+            memberNames.Add("Create");
+            memberNames.Add("With");
+        }
         if (emitsParsers)
         {
             memberNames.Add("Parse");

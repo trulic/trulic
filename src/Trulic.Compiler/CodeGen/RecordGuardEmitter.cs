@@ -15,26 +15,23 @@ internal static class RecordGuardEmitter
         CheckOwnerEmitter owner,
         string type,
         string createError,
-        Func<BoundCheck, string?>? rejectionIdentity)
+        Func<BoundCheck, string?>? rejectionIdentity,
+        bool governed = false,
+        string? initTargetField = null,
+        string? initStateExpr = null)
     {
         if (owner.Checks.Count == 0)
             return;
 
         var name = owner.Name;
         owner.WriteMembers(writer);
-        var parameters = string.Join(", ", owner.Parameters.Select(f => $"{f.Type} {f.Name}"));
-        var arguments = string.Join(", ", owner.Parameters.Select(f => f.Name));
+        var parameters = string.Join(", ", owner.Parameters.Select(f => $"{f.Type} {CSharpSpelling.EscapeCSharpIdentifier(f.Name)}"));
+        var arguments = string.Join(", ", owner.Parameters.Select(f => CSharpSpelling.EscapeCSharpIdentifier(f.Name)));
         var own = string.Join(", ", owner.Parameters.Select(f => $"this.{f.Name}"));
 
         writer.WriteLine();
-        writer.WriteLine("// The validating constructor (§3.6): the first check the arguments fail throws.");
-        writer.WriteLine($"private readonly bool __guarded = __Guard({arguments});");
-        writer.WriteLine();
-        writer.WriteLine("[global::System.ThreadStatic] private static int __unguarded;");
-        writer.WriteLine();
         using (writer.Block($"private static bool __Guard({parameters})"))
         {
-            writer.WriteLine("if (__unguarded > 0) return true;");
             foreach (var check in owner.Checks)
             {
                 var failure = check.Declared.Failure(
@@ -69,40 +66,109 @@ internal static class RecordGuardEmitter
         writer.WriteLine();
 
         var result = $"{EmittedTypeNames.Result}<{type}, {createError}>";
-        writer.WriteLine("/// <summary>The record, or the rejection of the first check its fields fail.</summary>");
-        using (writer.Block($"public static {result} Create({parameters})"))
-        {
-            foreach (var check in owner.Checks)
-            {
-                writer.WriteRenderedLine($"if (!({owner.Condition(check)}))");
-                using (writer.Indent())
-                    writer.WriteRenderedLine($"return {EmittedTypeNames.Result}.Error<{type}, {createError}>({TypeEmitter.AsCreateError(createError, CreateValueOf(session, owner, check, name))});");
-            }
-            writer.WriteLine("__unguarded++;");
-            writer.WriteLine($"try {{ return {EmittedTypeNames.Result}.Ok<{type}, {createError}>(new {type}({arguments})); }}");
-            writer.WriteLine("finally { __unguarded--; }");
-        }
-        writer.WriteLine();
+        var accepts = "global::System.Func<object, bool> __accepts";
+        var landed = $"catch ({EmittedTypeNames.RecordValidationException} __failed) when (__failed.Rejection is {{ }} __kind && __accepts(__kind))";
+        var rethrow = $"throw new {EmittedTypeNames.LandingRejectionException}(__kind, __failed);";
 
-        writer.WriteLine("/// <summary>This value, after every check has run over it again: Trulic's");
-        writer.WriteLine("/// <c>with</c> re-runs them (§3.6), and the first that fails throws.</summary>");
+        if (!governed)
+        {
+            writer.WriteLine("/// <summary>The record, or the rejection of the first check its fields fail.</summary>");
+            using (writer.Block($"public static {result} Create({parameters})"))
+            {
+                foreach (var check in owner.Checks)
+                {
+                    writer.WriteRenderedLine($"if (!({owner.Condition(check)}))");
+                    using (writer.Indent())
+                        writer.WriteRenderedLine($"return {EmittedTypeNames.Result}.Error<{type}, {createError}>({TypeEmitter.AsCreateError(createError, CreateValueOf(session, owner, check, name))});");
+                }
+                writer.WriteLine($"return {EmittedTypeNames.Result}.Ok<{type}, {createError}>(new {type}({arguments}));");
+            }
+            writer.WriteLine();
+
+            var withParams = string.Join(", ", owner.Parameters.Select(f =>
+                $"{EmittedTypeNames.FieldUpdate}<{f.Type}> {CSharpSpelling.EscapeCSharpIdentifier(f.Name)} = default"));
+            var appliedArgs = string.Join(", ", owner.Parameters.Select(f =>
+                $"{CSharpSpelling.EscapeCSharpIdentifier(f.Name)}.ApplyOr(this.{f.Name})"));
+            writer.WriteLine("/// <summary>Returns a copy with the specified fields updated after all checks pass once (#1764).</summary>");
+            writer.WriteLine($"public {result} With({withParams}) => Create({appliedArgs});");
+            writer.WriteLine();
+
+            writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+            using (writer.Block($"public static {type} __Checked({parameters})"))
+            {
+                writer.WriteLine($"__Guard({arguments});");
+                writer.WriteLine($"return new {type}({arguments});");
+            }
+            writer.WriteLine();
+
+            writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+            writer.WriteLine($"public {type} __WithChecked({withParams}) => __Checked({appliedArgs});");
+            writer.WriteLine();
+
+            var withLandedParams = withParams.Length == 0 ? accepts : $"{accepts}, {withParams}";
+            var landArgs = arguments.Length == 0 ? "__accepts" : $"{appliedArgs}, __accepts";
+            writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+            writer.WriteLine($"public {type} __WithLanded({withLandedParams}) => __Land({landArgs});");
+            writer.WriteLine();
+
+            writer.WriteLine("/// <summary>Builds the record where a function's clause carries a rejection its checks name.</summary>");
+            writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+            using (writer.Block($"public static {type} __Land({(parameters.Length == 0 ? accepts : $"{parameters}, {accepts}")})"))
+            {
+                writer.WriteLine($"try {{ __Guard({arguments}); return new {type}({arguments}); }}");
+                writer.WriteLine(landed);
+                writer.WriteLine($"{{ {rethrow} }}");
+            }
+            writer.WriteLine();
+        }
+        else if (initTargetField is not null && initStateExpr is not null)
+        {
+            var nonTarget = owner.Parameters.Where(f => !string.Equals(f.Name, initTargetField, StringComparison.Ordinal)).ToList();
+            var nonTargetParams = string.Join(", ", nonTarget.Select(f => $"{f.Type} {CSharpSpelling.EscapeCSharpIdentifier(f.Name)}"));
+            var allArgsWithInit = string.Join(", ", owner.Parameters.Select(f =>
+                string.Equals(f.Name, initTargetField, StringComparison.Ordinal)
+                    ? initStateExpr
+                    : CSharpSpelling.EscapeCSharpIdentifier(f.Name)));
+
+            writer.WriteLine("/// <summary>Creates a new value in its declared initial state, or returns the first check rejection (#1765).</summary>");
+            using (writer.Block($"public static {result} Create({nonTargetParams})"))
+            {
+                var targetParam = owner.Parameters.First(f => string.Equals(f.Name, initTargetField, StringComparison.Ordinal));
+                writer.WriteLine($"{targetParam.Type} {CSharpSpelling.EscapeCSharpIdentifier(initTargetField)} = {initStateExpr};");
+                foreach (var check in owner.Checks)
+                {
+                    writer.WriteRenderedLine($"if (!({owner.Condition(check)}))");
+                    using (writer.Indent())
+                        writer.WriteRenderedLine($"return {EmittedTypeNames.Result}.Error<{type}, {createError}>({TypeEmitter.AsCreateError(createError, CreateValueOf(session, owner, check, name))});");
+                }
+                writer.WriteLine($"return {EmittedTypeNames.Result}.Ok<{type}, {createError}>(new {type}({arguments}));");
+            }
+            writer.WriteLine();
+
+            writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+            using (writer.Block($"public static {type} __CreateInitialChecked({nonTargetParams})"))
+            {
+                writer.WriteLine($"__Guard({allArgsWithInit});");
+                writer.WriteLine($"return new {type}({allArgsWithInit});");
+            }
+            writer.WriteLine();
+
+            writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+            using (writer.Block($"public static {type} __LandInitial({(nonTargetParams.Length == 0 ? accepts : $"{nonTargetParams}, {accepts}")})"))
+            {
+                writer.WriteLine($"try {{ __Guard({allArgsWithInit}); return new {type}({allArgsWithInit}); }}");
+                writer.WriteLine(landed);
+                writer.WriteLine($"{{ {rethrow} }}");
+            }
+            writer.WriteLine();
+        }
+
+        writer.WriteLine("/// <summary>This value, after every check has run over it again.</summary>");
         writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
         using (writer.Block($"public {type} __Rechecked()"))
         {
             writer.WriteLine($"__Guard({own});");
             writer.WriteLine("return this;");
-        }
-        writer.WriteLine();
-        var accepts = "global::System.Func<object, bool> __accepts";
-        var landed = $"catch ({EmittedTypeNames.RecordValidationException} __failed) when (__failed.Rejection is {{ }} __kind && __accepts(__kind))";
-        var rethrow = $"throw new {EmittedTypeNames.LandingRejectionException}(__kind, __failed);";
-        writer.WriteLine("/// <summary>Builds the record where a function's clause carries a rejection its checks name.</summary>");
-        writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
-        using (writer.Block($"public static {type} __Land({(parameters.Length == 0 ? accepts : $"{parameters}, {accepts}")})"))
-        {
-            writer.WriteLine($"try {{ return new {type}({arguments}); }}");
-            writer.WriteLine(landed);
-            writer.WriteLine($"{{ {rethrow} }}");
         }
         writer.WriteLine();
         writer.WriteLine("/// <summary>This value after every check, where a function's clause carries a rejection they name.</summary>");
@@ -112,13 +178,6 @@ internal static class RecordGuardEmitter
             writer.WriteLine($"try {{ __Guard({own}); return this; }}");
             writer.WriteLine(landed);
             writer.WriteLine($"{{ {rethrow} }}");
-        }
-        writer.WriteLine();
-        using (writer.Block($"private static {type} __Unguarded(global::System.Func<{type}> build)"))
-        {
-            writer.WriteLine("__unguarded++;");
-            writer.WriteLine("try { return build(); }");
-            writer.WriteLine("finally { __unguarded--; }");
         }
     }
 

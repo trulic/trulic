@@ -220,13 +220,20 @@ internal sealed class CapturingRunContext
             for (var i = 0; i < capabilities.Length; i++)
                 capabilities[i] = new CallCapability(CapabilityNames[i], Render(Capabilities[i]));
 
+            var (receiverCase, receiverFieldCases) = Arguments.Length > 0 ? InspectReceiverState(Arguments[0]) : (null, null);
+
             if (Exit is not { } exit)
             {
                 return new CallRecord(
                     Function, arguments, capabilities,
                     ChecksReached: 0, BodyEntered: false, LastLine: 0,
                     Exit: null, Result: null,
-                    PathFrom: PathFrom, PathTo: pathEnd, Parent: Parent) { CheckClause = CheckClause };
+                    PathFrom: PathFrom, PathTo: pathEnd, Parent: Parent)
+                {
+                    CheckClause = CheckClause,
+                    ReceiverCase = receiverCase,
+                    ReceiverFieldCases = receiverFieldCases,
+                };
             }
             var bodyEntered = CheckClause is null && Stage >= Checks;
             return new CallRecord(
@@ -242,7 +249,59 @@ internal sealed class CapturingRunContext
             {
                 CheckClause = CheckClause,
                 RejectionType = exit == CallExit.Rejected ? RejectedType(Result) : null,
+                ReceiverCase = receiverCase,
+                ReceiverFieldCases = receiverFieldCases,
             };
+        }
+
+        private static (string? CaseName, IReadOnlyDictionary<string, string>? FieldCases) InspectReceiverState(object? receiver)
+        {
+            if (receiver is null)
+                return (null, null);
+            try
+            {
+                if (CaseNameOf(receiver) is { } direct)
+                    return (direct, null);
+                var type = receiver.GetType();
+                if (!System.Attribute.IsDefined(type, typeof(Trulic.Runtime.Internal.TrulicGeneratedAttribute), inherit: false))
+                    return (null, null);
+                Dictionary<string, string>? fields = null;
+                foreach (var prop in type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+                {
+                    if (prop.GetIndexParameters().Length != 0)
+                        continue;
+                    var val = prop.GetValue(receiver);
+                    if (CaseNameOf(val) is { } fieldCase)
+                    {
+                        fields ??= new Dictionary<string, string>(StringComparer.Ordinal);
+                        fields[prop.Name] = fieldCase;
+                    }
+                }
+                return (null, fields);
+            }
+            catch (Exception)
+            {
+                return (null, null);
+            }
+        }
+
+        private static string? CaseNameOf(object? value)
+        {
+            if (value is null)
+                return null;
+            if (value is Trulic.Runtime.Internal.IDeclaredVariant)
+                return value.GetType().Name;
+            var type = value.GetType();
+            if (type.IsEnum)
+                return value.ToString();
+            if (type.IsValueType
+                && System.Attribute.IsDefined(type, typeof(Trulic.Runtime.Internal.TrulicGeneratedAttribute), inherit: false)
+                && type.GetProperty("Case", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance) is { PropertyType: var pt } caseProp
+                && pt == typeof(string))
+            {
+                return caseProp.GetValue(value) as string;
+            }
+            return null;
         }
 
         private static string? RejectedType(object? value)

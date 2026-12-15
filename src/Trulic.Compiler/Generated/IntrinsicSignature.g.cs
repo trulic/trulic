@@ -74,8 +74,14 @@ public sealed record IntrinsicSignature(
     public static global::Trulic.Runtime.ParseResult<IntrinsicSignature> Parse(object? input) => input is global::Trulic.Runtime.Input<IntrinsicSignature> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<IntrinsicSignature> Parse(global::Trulic.Runtime.Input<IntrinsicSignature>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<IntrinsicSignature> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<IntrinsicSignature>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<IntrinsicSignature> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<IntrinsicSignature> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<IntrinsicSignature> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<IntrinsicSignature> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<IntrinsicSignature> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
@@ -89,9 +95,13 @@ public sealed record IntrinsicSignature(
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract>(__raw_Receiver, out global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract __hv_Receiver)) { Receiver = __hv_Receiver; _ = true; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract> __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.ParseAt(__raw_Receiver, __TrulicParseSupport.Combine(path, "Receiver"), draft);
-            if (__r_0.IsSuccess) { Receiver = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_Receiver is global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Receiver = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract> __r_0 = __restoreToken is not null ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.__RestoreAt(__raw_Receiver, __TrulicParseSupport.Combine(path, "Receiver"), __restoreToken) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.ParseAt(__raw_Receiver, __TrulicParseSupport.Combine(path, "Receiver"), draft);
+                if (__r_0.IsSuccess) { Receiver = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
         // Arguments
         global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> Arguments = default!;
@@ -114,13 +124,17 @@ public sealed record IntrinsicSignature(
                     if (__TrulicParseSupport.IsNull(__list_1[__i_1])) errors.Add(new global::Trulic.Runtime.ParseError(__elemPath_1, "MissingRequired"));
                     else
                     {
-                        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> __r_2 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.ParseAt(__list_1[__i_1], __elemPath_1, draft);
-                        if (__r_2.IsSuccess) { __elem_1 = __r_2.Value; __elemOk_1 = true; }
-                        else foreach (global::Trulic.Runtime.ParseError __e_2 in __r_2.Errors) errors.Add(__e_2);
+                        if (__list_1[__i_1] is global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract __existing_2) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_2); __elem_1 = __existing_2; __elemOk_1 = true; }
+                        else
+                        {
+                            global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> __r_2 = __restoreToken is not null ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.__RestoreAt(__list_1[__i_1], __elemPath_1, __restoreToken) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.ParseAt(__list_1[__i_1], __elemPath_1, draft);
+                            if (__r_2.IsSuccess) { __elem_1 = __r_2.Value; __elemOk_1 = true; }
+                            else foreach (global::Trulic.Runtime.ParseError __e_2 in __r_2.Errors) errors.Add(__e_2);
+                        }
                     }
-                    if (__elemOk_1) __acc_1.Add(__elem_1); else __listOk_1 = false;
+                    if (__elemOk_1) { if (!draft) __acc_1.Add(__elem_1); } else __listOk_1 = false;
                 }
-                if (__listOk_1) { Arguments = global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(__acc_1.ToArray()); _ = true; }
+                if (__listOk_1) { if (!draft) Arguments = global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(__acc_1.ToArray()); _ = true; }
             }
         }
         // Returns
@@ -131,9 +145,13 @@ public sealed record IntrinsicSignature(
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract>(__raw_Returns, out global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract __hv_Returns)) { Returns = __hv_Returns; _ = true; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract> __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.ParseAt(__raw_Returns, __TrulicParseSupport.Combine(path, "Returns"), draft);
-            if (__r_0.IsSuccess) { Returns = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_Returns is global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Returns = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract> __r_0 = __restoreToken is not null ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.__RestoreAt(__raw_Returns, __TrulicParseSupport.Combine(path, "Returns"), __restoreToken) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.ParseAt(__raw_Returns, __TrulicParseSupport.Combine(path, "Returns"), draft);
+                if (__r_0.IsSuccess) { Returns = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
         // AllowsProperty
         bool AllowsProperty = default!;
@@ -165,11 +183,15 @@ public sealed record IntrinsicSignature(
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>(__raw_Mutation, out global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract __hv_Mutation)) { Mutation = __hv_Mutation; _ = true; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract> __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ParseAt(__raw_Mutation, __TrulicParseSupport.Combine(path, "Mutation"), draft);
-            if (__r_0.IsSuccess) { Mutation = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_Mutation is global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Mutation = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract> __r_0 = __restoreToken is not null ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.__RestoreAt(__raw_Mutation, __TrulicParseSupport.Combine(path, "Mutation"), __restoreToken) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ParseAt(__raw_Mutation, __TrulicParseSupport.Combine(path, "Mutation"), draft);
+                if (__r_0.IsSuccess) { Mutation = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<IntrinsicSignature>(new IntrinsicSignature(Receiver, Arguments, Returns, AllowsProperty, RequiresDeclaredEquality, Mutation)) : global::Trulic.Runtime.ParseResult.Failure<IntrinsicSignature>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<IntrinsicSignature>(draft ? default! : new IntrinsicSignature(Receiver, Arguments, Returns, AllowsProperty, RequiresDeclaredEquality, Mutation)) : global::Trulic.Runtime.ParseResult.Failure<IntrinsicSignature>(errors);
     }
 }
 
@@ -183,7 +205,7 @@ internal sealed class __Trulic18IntrinsicSignatureWireForm : global::System.Text
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.__RestoreAt(document.RootElement, "", __rt) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(document.RootElement, "", false)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -209,7 +231,7 @@ internal sealed class __Trulic18IntrinsicSignatureWireForm : global::System.Text
 
     private static global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.__RestoreAt(root, "", __rt0) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(root, "", false));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(6, global::System.StringComparer.Ordinal);
         string __k_Receiver = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Receiver") : "Receiver");
         if (root.TryGetProperty(__k_Receiver, out global::System.Text.Json.JsonElement __p_Receiver))
@@ -249,7 +271,7 @@ internal sealed class __Trulic18IntrinsicSignatureWireForm : global::System.Text
         }
         global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(__map, "", false);
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.__RestoreAt(__map, "", __rt) : global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(__map, "", false));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;

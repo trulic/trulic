@@ -161,16 +161,16 @@ public sealed class CoreWrittenValueExecutionTests
 
             import Links.Data as D { Subject }
 
-            pure LastSample(): Option<Integer>
-              verify "last" { () == Some(2) }
+            pure LastSample(items: List<Integer>): Option<Integer>
+              verify "last" { (D.Subject.Sample.Items) == Some(2) }
             {
-              return D.Subject.Sample.Items.Last;
+              return items.Last;
             }
 
-            pure CountSample(): Integer
-              verify "count" { () == 2 }
+            pure CountSample(items: List<Integer>): Integer
+              verify "count" { (D.Subject.Sample.Items) == 2 }
             {
-              return D.Subject.Sample.Items.Length;
+              return items.Length;
             }
             """;
 
@@ -433,16 +433,16 @@ public sealed class CoreWrittenValueExecutionTests
             module Probe.Use
             import Probe.Lib as Uuid
 
-            pure UuidLen(): Integer
-              verify "len" { () == 3 }
+            pure UuidLen(s: String): Integer
+              verify "len" { (Uuid.Empty.Sample.S) == 3 }
             {
-              return Uuid.Empty.Sample.S.Length;
+              return s.Length;
             }
 
-            pure UuidHas(): Boolean
-              verify "has" { () == true }
+            pure UuidHas(s: String): Boolean
+              verify "has" { (Uuid.Empty.Sample.S) == true }
             {
-              return Uuid.Empty.Sample.S.contains("b");
+              return s.contains("b");
             }
             """;
 

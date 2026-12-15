@@ -584,10 +584,10 @@ public class CodeGenExecutionTests
             }
             pure UfcsOperator(): Boolean { return ("a" + "b").HasPrefix("a"); }
             pure DirectWith(): Boolean {
-              return (Box.Sample with { Text: "new" }).Text.startsWith("n");
+              return (Box { Text: "old" } with { Text: "new" }).Text.startsWith("n");
             }
             pure UfcsWith(): Boolean {
-              return (Box.Sample with { Text: "new" }).Text.HasPrefix("n");
+              return (Box { Text: "old" } with { Text: "new" }).Text.HasPrefix("n");
             }
             """);
 
@@ -1196,6 +1196,16 @@ public class CodeGenExecutionTests
         }
         """;
 
+    private static object RestoreRecord(Type type, params (string Name, object? Value)[] fields)
+    {
+        var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var (k, v) in fields) dict[k] = v;
+        var res = typeof(DomainRestorer).GetMethod(nameof(DomainRestorer.Restore))!
+            .MakeGenericMethod(type).Invoke(new DomainRestorer(), [dict])!;
+        Assert.True((bool)PropertyOf(res, "IsSuccess")!, $"Restore<{type.Name}> failed");
+        return PropertyOf(res, "Value")!;
+    }
+
     [Fact]
     public void Transition_FromValidSourceState_MovesToTargetState()
     {
@@ -1203,7 +1213,7 @@ public class CodeGenExecutionTests
         var light = EmittedType(asm, "Test.Trans.Light");
         var signal = EmittedType(asm, "Test.Trans.Signal");
 
-        var redSignal = Activator.CreateInstance(signal, StaticMember(light, "Red"));
+        var redSignal = RestoreRecord(signal, ("State", StaticMember(light, "Red")));
         var result = InvokeStatic(EmittedType(asm, "Test.Trans.SignalTransitions"), "Go", redSignal)!;
 
         Assert.True((bool)PropertyOf(result, "IsOk")!);
@@ -1221,7 +1231,7 @@ public class CodeGenExecutionTests
         var light = EmittedType(asm, "Test.Trans.Light");
         var signal = EmittedType(asm, "Test.Trans.Signal");
 
-        var greenSignal = Activator.CreateInstance(signal, StaticMember(light, "Green"));
+        var greenSignal = RestoreRecord(signal, ("State", StaticMember(light, "Green")));
         var result = InvokeStatic(EmittedType(asm, "Test.Trans.SignalTransitions"), "Go", greenSignal)!;
 
         Assert.False((bool)PropertyOf(result, "IsOk")!);
@@ -1235,7 +1245,7 @@ public class CodeGenExecutionTests
         var vault = EmittedType(asm, "Test.Trans.Vault");
         var transitions = EmittedType(asm, "Test.Trans.VaultTransitions");
 
-        var locked = Activator.CreateInstance(vault, StaticMember(light, "Red"), 1234);
+        var locked = RestoreRecord(vault, ("State", StaticMember(light, "Red")), ("Pin", 1234L));
 
         var wrong = InvokeStatic(transitions, "Open", locked, 9999)!;
         Assert.False((bool)PropertyOf(wrong, "IsOk")!);
@@ -1262,21 +1272,21 @@ public class CodeGenExecutionTests
         // arrives as the channel's Rejected member, carrying the DocError
         // variant (#744).
         var noTitle = InvokeStatic(transitions, "Publish",
-            Activator.CreateInstance(doc, "", "", draft))!;
+            RestoreRecord(doc, ("Title", ""), ("Body", ""), ("State", draft)))!;
         Assert.False((bool)PropertyOf(noTitle, "IsOk")!);
         var titleError = PropertyOf(PropertyOf(noTitle, "Error")!, "RejectedError")!;
         Assert.IsAssignableFrom(docError, titleError);
         Assert.Equal("BadTitle", titleError.GetType().Name);
 
         var noBody = InvokeStatic(transitions, "Publish",
-            Activator.CreateInstance(doc, "Title", "", draft))!;
+            RestoreRecord(doc, ("Title", "Title"), ("Body", ""), ("State", draft)))!;
         Assert.False((bool)PropertyOf(noBody, "IsOk")!);
         var bodyError = PropertyOf(PropertyOf(noBody, "Error")!, "RejectedError")!;
         Assert.IsAssignableFrom(docError, bodyError);
         Assert.Equal("BadBody", bodyError.GetType().Name);
 
         var ok = InvokeStatic(transitions, "Publish",
-            Activator.CreateInstance(doc, "Title", "Body", draft))!;
+            RestoreRecord(doc, ("Title", "Title"), ("Body", "Body"), ("State", draft)))!;
         Assert.True((bool)PropertyOf(ok, "IsOk")!);
         Assert.Equal(StaticMember(status, "Published"),
             PropertyOf(PropertyOf(ok, "Value")!, "State"));
@@ -1294,7 +1304,7 @@ public class CodeGenExecutionTests
 
         var originalLeaf = Activator.CreateInstance(leaf, "todo");
         var originalNested = Activator.CreateInstance(nested, originalLeaf);
-        var originalOuter = Activator.CreateInstance(outer, StaticMember(light, "Red"), originalNested);
+        var originalOuter = RestoreRecord(outer, ("State", StaticMember(light, "Red")), ("Nested", originalNested));
         var result = InvokeStatic(transitions, "Complete", originalOuter)!;
 
         Assert.True((bool)PropertyOf(result, "IsOk")!);
@@ -1315,7 +1325,7 @@ public class CodeGenExecutionTests
         var accessError = EmittedType(asm, "Test.Trans.AccessError");
         var transitions = EmittedType(asm, "Test.Trans.VaultTransitions");
 
-        var locked = Activator.CreateInstance(vault, StaticMember(light, "Red"), 1234);
+        var locked = RestoreRecord(vault, ("State", StaticMember(light, "Red")), ("Pin", 1234L));
         var wrong = InvokeStatic(transitions, "Open", locked, 9999)!;
 
         var error = PropertyOf(wrong, "Error")!;
@@ -1337,7 +1347,7 @@ public class CodeGenExecutionTests
         var transitions = EmittedType(asm, "Test.Trans.VaultTransitions");
 
         // Open declares only `Red => Green`; invoked on a Green vault it is not allowed.
-        var open = Activator.CreateInstance(vault, StaticMember(light, "Green"), 1234);
+        var open = RestoreRecord(vault, ("State", StaticMember(light, "Green")), ("Pin", 1234L));
         var result = InvokeStatic(transitions, "Open", open, 1234)!;
 
         Assert.False((bool)PropertyOf(result, "IsOk")!);
@@ -1357,7 +1367,7 @@ public class CodeGenExecutionTests
         var light = EmittedType(asm, "Test.Trans.Light");
         var signal = EmittedType(asm, "Test.Trans.Signal");
 
-        var greenSignal = Activator.CreateInstance(signal, StaticMember(light, "Green"));
+        var greenSignal = RestoreRecord(signal, ("State", StaticMember(light, "Green")));
         var result = InvokeStatic(EmittedType(asm, "Test.Trans.SignalTransitions"), "Go", greenSignal)!;
 
         Assert.False((bool)PropertyOf(result, "IsOk")!);
@@ -1828,7 +1838,7 @@ public class CodeGenExecutionTests
     [Fact]
     public void QualifiedExampleField_RetainsItsOwnedGenericArguments()
     {
-        var asm = CompileToAssembly("""
+        var rows = ListSlotElementGridTests.RunRows(["""
             module Test.QualifiedExampleField
 
             shape Subject {
@@ -1839,15 +1849,16 @@ public class CodeGenExecutionTests
               }
             }
 
-            pure LastSample(): Option<Integer> {
-              return Subject.Sample.Items.Last;
+            pure LastSample(items: List<Integer>): Option<Integer>
+              verify "last" {
+                (Subject.Sample.Items) == Some(2)
+              }
+            {
+              return items.Last;
             }
-            """);
+            """], withActual: true);
 
-        var result = GetFunction(asm, "Test.QualifiedExampleField", "LastSample")
-            .Invoke(null, [])!;
-        Assert.True((bool)PropertyOf(result, "IsSome")!);
-        Assert.Equal(2L, PropertyOf(result, "Value"));
+        Assert.Equal(["last: Pass"], rows);
     }
 
     [Fact]

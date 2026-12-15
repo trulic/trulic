@@ -202,7 +202,6 @@ public sealed class DocsIndexTests : IDisposable
 
     [Theory]
     [InlineData("Item", "shape", "let item = Item { V: n }; return item.V;")]
-    [InlineData("Item", "shape", "return Item.One.V * n;")]
     [InlineData("Flag", "enum", "let flag = Flag.On; return n;")]
     public void BodyOnlyTypeReferences_KeepTheImportUsedThroughDocsOutput(string name, string kind, string body)
     {
@@ -310,6 +309,11 @@ public sealed class DocsIndexTests : IDisposable
         // module: presenting this entry as `verified` is exactly the rendering
         // #407 closed one altitude down. Alpha's summary is the first
         // sentence of its rationale only.
+        var actual = File.ReadAllText(Path.Combine(output, "README.md"));
+        var lines = actual.Split('\n');
+        var revisionLine = Assert.Single(lines, l => l.StartsWith("_Revision: source `", StringComparison.Ordinal));
+        var normalized = actual.Replace(revisionLine + "\n\n", "", StringComparison.Ordinal);
+
         Assert.Equal(
             """
             # Modules
@@ -328,7 +332,7 @@ public sealed class DocsIndexTests : IDisposable
             **Evidence:** no decision · CC 2; mutation: 5 variants · 5 by rows
 
             """.ReplaceLineEndings("\n"),
-            File.ReadAllText(Path.Combine(output, "README.md")));
+            normalized);
     }
 
     private static string EntryOf(string output, string module) =>

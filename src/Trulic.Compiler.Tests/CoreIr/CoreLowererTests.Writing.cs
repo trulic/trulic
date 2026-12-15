@@ -120,10 +120,9 @@ public sealed partial class CoreLowererTests
           return n;
         }
 
-        pure LastSample(): Option<Integer>
-          verify "last" { () == Some(2) }
-        {
-          return Subject.Sample.Items.Last;
+        shape LastView {
+          Last: Option<Integer>
+          example Sample { Last: Subject.Sample.Items.Last }
         }
 
         pure LowMessage(): String
@@ -202,7 +201,8 @@ public sealed partial class CoreLowererTests
     [Fact]
     public void ExampleFieldPath_ReadsTheExample_ThenItsField()
     {
-        var last = Assert.IsType<CoreIntrinsicCall>(Returned(Written("LastSample")));
+        var view = Declaration<CoreShape>(Lower(Writing), "LastView");
+        var last = Assert.IsType<CoreIntrinsicCall>(view.Examples.Single().Fields.Single().Value);
         Assert.Equal("Last", last.Name);
         var items = Assert.IsType<CoreMember>(Assert.Single(last.Arguments));
         Assert.Equal("Items", items.Member);
@@ -255,12 +255,15 @@ public sealed partial class CoreLowererTests
         var use = """
             module Links.Reader
             import Links.Data as D { Subject }
-            pure LastSample(): Option<Integer> verify "last" { () == Some(2) } { return D.Subject.Sample.Items.Last; }
+            shape LastView {
+              Last: Option<Integer>
+              example Sample { Last: D.Subject.Sample.Items.Last }
+            }
             """;
         var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(data), TrulicParser.Parse(use)]);
         Assert.Empty(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
-        var read = CoreLowerer.Lower(result.Hir.Single(module => module.Name == "Links.Reader")).DeclarationsOf<CoreFunction>().Single();
-        var last = Assert.IsType<CoreIntrinsicCall>(Returned(read));
+        var view = CoreLowerer.Lower(result.Hir.Single(module => module.Name == "Links.Reader")).DeclarationsOf<CoreShape>().Single();
+        var last = Assert.IsType<CoreIntrinsicCall>(view.Examples.Single().Fields.Single().Value);
         Assert.Equal("Last", last.Name);
         var items = Assert.IsType<CoreMember>(Assert.Single(last.Arguments));
         Assert.Equal("Items", items.Member);

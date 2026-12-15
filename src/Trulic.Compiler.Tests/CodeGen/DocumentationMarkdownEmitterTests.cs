@@ -387,9 +387,9 @@ public class DocumentationMarkdownEmitterTests
             + "**Verified transitions:**\n"
             + "\n"
             + "- **publishing** _[not run]_\n"
-            + "  - `Publish(Draft)` == Post.Published\n"
-            + "  - `Publish` is not allowed while `Archived`\n"
-            + "  - `Archive` is not allowed while `Archived`\n"
+            + "  - `Publish(Draft)` == Post.Published _(assumed start)_\n"
+            + "  - `Publish` is not allowed while `Archived` _(assumed start)_\n"
+            + "  - `Archive` is not allowed while `Archived` _(assumed start)_\n"
             + "\n",
             md[start..md.IndexOf("## Trust", start, StringComparison.Ordinal)].ReplaceLineEndings("\n"));
     }
@@ -432,7 +432,7 @@ public class DocumentationMarkdownEmitterTests
             "**Verified transitions:**\n"
             + "\n"
             + "- **refusal** _[not run]_\n"
-            + "  - `Reopen` is not allowed on `Doc.Fresh`\n"
+            + "  - `Reopen` is not allowed on `Doc.Fresh` _(assumed start)_\n"
             + "\n",
             next < 0 ? section : section[..(next + 1)]);
     }
@@ -1620,6 +1620,7 @@ public class DocumentationMarkdownEmitterTests
                 "module Shop.Billing.Invoices"),
             false, false);
 
+        var revisionLine = Assert.Single(md.Split('\n'), l => l.StartsWith("_Revision: source `", StringComparison.Ordinal));
         Assert.Equal(
             """
             # Modules
@@ -1641,7 +1642,7 @@ public class DocumentationMarkdownEmitterTests
             - [`Refunds`](Shop.Billing.Refunds.md)
 
             """.ReplaceLineEndings("\n"),
-            md);
+            md.Replace(revisionLine + "\n\n", "", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -43,7 +43,9 @@ internal static class HostMemberNameAnalyzer
             var nested = GeneratedByChecks(declaration, moduleName, hir.Analysis).ToList();
             var byBlock = GeneratedByTransitions(moduleName, declaration, governedUnions);
             var generic = declaration is BoundRecordDecl { TypeParameters.Length: > 0 };
-            if (reserved.Contains(name) || byBlock.Contains(name))
+            var emitsWith = declaration is BoundRecordDecl { Checks.Length: > 0, Transitions: null };
+            IReadOnlyCollection<string> effectiveReserved = emitsWith ? [.. reserved, "With"] : reserved;
+            if (effectiveReserved.Contains(name) || byBlock.Contains(name))
                 yield return new Diagnostic(
                     DiagnosticCodes.HostMemberName,
                     $"{kind} `{name}` emits as a C# {form} with a member `{name}` it declares or inherits, and inside "
@@ -60,7 +62,7 @@ internal static class HostMemberNameAnalyzer
                     + $", and a type cannot declare a member of its own name. Rename the {kind}.",
                     DiagnosticSeverity.Error,
                     declaration.Location);
-            IReadOnlyCollection<string> declared = generic ? reserved : [.. reserved, .. nested];
+            IReadOnlyCollection<string> declared = generic ? effectiveReserved : [.. effectiveReserved, .. nested];
             if (fields is { } fieldList)
             {
                 foreach (var field in fieldList)

@@ -32,7 +32,13 @@ public static partial class DocSystemBuilder
 
     private sealed record RowRedaction(Func<BoundVerifyRow, IReadOnlyCollection<int>?> Inputs, bool Result);
 
-    private sealed record RowHost(string Target, string Owner, Func<string, string, int, int, string> EntryName, bool TransitionRows);
+    private sealed record RowHost(
+        string Target,
+        string Owner,
+        Func<string, string, int, int, string> EntryName,
+        bool TransitionRows,
+        BoundDecl? TransitionHost = null,
+        BoundTransitions? Transitions = null);
 
     private static DocVerification Verification(
         ModuleScope scope,
@@ -44,7 +50,8 @@ public static partial class DocSystemBuilder
             Docs(block.Doc),
             ResultOf(scope, host.Target, DocVerificationStatus.Verify, block.Location),
             [.. block.Rows.Select((row, index) => Assertion(scope, row, redaction, notAllowed,
-                Taken(scope, new DocEvidenceReference(host.Target, host.EntryName(host.Owner, block.Name, index, block.Rows.Length), DocEvidenceReferenceKind.Row)), host.TransitionRows))],
+                Taken(scope, new DocEvidenceReference(host.Target, host.EntryName(host.Owner, block.Name, index, block.Rows.Length), DocEvidenceReferenceKind.Row)),
+                host.TransitionRows, host.TransitionHost, host.Transitions))],
             block.Fulfills.ToList());
 
     private static IReadOnlyList<DocOutcomeId>? Taken(ModuleScope scope, DocEvidenceReference row) =>
@@ -67,7 +74,7 @@ public static partial class DocSystemBuilder
 
     private static DocAssertion Assertion(
         ModuleScope scope, BoundVerifyRow row, RowRedaction? redaction, Func<DisclosedRow, DocNotAllowed?>? notAllowed,
-        IReadOnlyList<DocOutcomeId>? taken, bool transitionRows)
+        IReadOnlyList<DocOutcomeId>? taken, bool transitionRows, BoundDecl? transitionHost = null, BoundTransitions? transitions = null)
     {
         var shown = DocRowDisclosure.Disclose(
             row, redaction?.Inputs(row), redaction?.Result == true, transitionRows,
@@ -96,7 +103,221 @@ public static partial class DocSystemBuilder
             Expected(scope, row.Expectation, shown),
             inferred,
             notAllowed?.Invoke(shown),
-            taken);
+            taken)
+        {
+            StartKind = transitionRows && transitions is not null
+                ? ClassifyStartKind(row, shown.From, transitionHost, transitions)
+                : null,
+        };
+    }
+
+    /// <summary>Classifies how a transition verification row obtained its starting state (#1767):
+    /// <c>demonstrated</c> (chained from a prior transition call or <c>Replay</c> from <c>init</c>),
+    /// <c>initial</c> (starts directly in the declared <c>init</c> state / creation entry), or
+    /// <c>assumed</c> (starts from a non-initial fixture, <c>example</c>, or <c>with</c> edit).</summary>
+    private static string? ClassifyStartKind(
+        BoundVerifyRow row,
+        string? fromState,
+        BoundDecl? host,
+        BoundTransitions transitions)
+    {
+        var initState = transitions.InitState;
+        if (fromState is not null)
+        {
+            // Fact replay row: `from State: [Event1, Event2]`.
+            if (string.Equals(fromState, DocTransitionGraph.Entry, StringComparison.Ordinal)
+                || (initState is not null && string.Equals(fromState, initState, StringComparison.Ordinal)))
+                return "demonstrated";
+            return "assumed";
+        }
+        if (row.Inputs.Length == 0)
+            return null;
+
+        var callExpr = HirBinder.Unwrap(row.Inputs[0].Value);
+        if (callExpr is BoundCall call)
+        {
+            var calleeName = (call.Callee as BoundReference)?.Name
+                ?? (call.Callee as BoundMemberAccess)?.Member;
+            // Replay([Pay(...), Ship]) starts from init and demonstrates the full sequence.
+            if (string.Equals(calleeName, "Replay", StringComparison.Ordinal))
+                return "demonstrated";
+            var allArgs = call.AllArguments;
+            // Creation transition (`Create(...)` with `init => ...`) starts from init.
+            var entry = calleeName is not null ? SelectTransitionEntry(transitions, calleeName, allArgs.Length) : null;
+            if (entry is { IsCreation: true })
+                return "initial";
+
+            if (allArgs.Length == 0)
+                return null;
+            var subject = HirBinder.Unwrap(allArgs[0]);
+            // If the receiver chain is produced by this machine's own transitions starting from init
+            // (e.g. Ship(Pay(Order.Draft, 20.00).unwrap())), it demonstrates the sequence rather than assuming it.
+            if (IsDemonstratedReceiver(subject, host, transitions))
+                return "demonstrated";
+
+            // Check if the subject is known to start in the declared init state.
+            if (initState is not null && StartsInInitState(subject, initState, host, transitions))
+                return "initial";
+
+            return "assumed";
+        }
+
+        // Fact sequence starting implicitly from init seed (`[Created, Paid]`).
+        if (callExpr is BoundList)
+            return transitions.InitRecord is not null || initState is not null ? "demonstrated" : "assumed";
+
+        return null;
+    }
+
+    private static bool IsDemonstratedReceiver(BoundExpr expr, BoundDecl? host, BoundTransitions transitions)
+    {
+        var current = UnwrapReceiverWrappers(expr);
+        if (current is not BoundCall call)
+            return false;
+
+        var callee = HirBinder.Unwrap(call.Callee);
+        var sym = BoundModule.SymbolOf(callee) ?? call.Target;
+
+        // Any call bound to an ordinary function/declaration (e.g. `Other.Pay()` or a helper) is not a transition of this machine.
+        if (sym is BoundDeclarationSymbol or BoundVariantSymbol or BoundExampleSymbol)
+            return false;
+
+        string? transitionName = null;
+        if (sym is BoundTransitionSymbol ts)
+        {
+            if (ts.Owner?.Identity is BoundTypeIdentity.Declared d
+                && host is not null
+                && !string.Equals(d.Name, host.Name, StringComparison.Ordinal))
+                return false;
+            transitionName = ts.Name;
+        }
+        else if (sym is null && callee is BoundReference bare)
+        {
+            // Bare call inside the transitions block's own verify scope.
+            transitionName = bare.Name;
+        }
+        else if (sym is null && callee is BoundMemberAccess ma
+            && host is not null
+            && HirBinder.Unwrap(ma.Object) is BoundReference targetRef
+            && string.Equals(targetRef.Name, host.Name + "Transitions", StringComparison.Ordinal))
+        {
+            transitionName = ma.Member;
+        }
+
+        if (transitionName is null)
+            return false;
+
+        if (string.Equals(transitionName, "Replay", StringComparison.Ordinal))
+            return transitions.InitRecord is not null
+                || transitions.InitState is not null
+                || transitions.Entries.Any(e => e.IsCreation);
+
+        var args = call.AllArguments;
+        var entry = SelectTransitionEntry(transitions, transitionName, args.Length);
+        var isApply = string.Equals(transitionName, "Apply", StringComparison.Ordinal);
+        if (entry is null && !isApply)
+            return false;
+
+        if (entry is { IsCreation: true })
+            return true;
+
+        if (args.Length == 0)
+            return false;
+        var prevSubject = HirBinder.Unwrap(args[0]);
+        if (transitions.InitState is { } initState && StartsInInitState(prevSubject, initState, host, transitions))
+            return true;
+        return IsDemonstratedReceiver(prevSubject, host, transitions);
+    }
+
+    private static BoundTransitionEntry? SelectTransitionEntry(BoundTransitions transitions, string name, int argCount)
+    {
+        var capCount = transitions.CapabilitiesInForce.Length;
+        BoundTransitionEntry? capMatch = null;
+        foreach (var candidate in transitions.Entries)
+        {
+            if (!string.Equals(candidate.Name, name, StringComparison.Ordinal))
+                continue;
+            var fixedCount = (candidate.IsCreation ? 0 : 1) + candidate.Parameters.Length;
+            if (argCount == fixedCount)
+                return candidate;
+            if (capMatch is null && argCount > fixedCount && argCount <= fixedCount + capCount)
+                capMatch = candidate;
+        }
+        return capMatch;
+    }
+
+    private static BoundExpr UnwrapReceiverWrappers(BoundExpr expr)
+    {
+        var current = HirBinder.Unwrap(expr);
+        while (true)
+        {
+            if (current is BoundMemberAccess { Member: "Value" or "value" } ma)
+            {
+                current = HirBinder.Unwrap(ma.Object);
+                continue;
+            }
+            if (current is BoundCall unwrapCall
+                && unwrapCall.AllArguments.Length == 1
+                && (BoundModule.SymbolOf(HirBinder.Unwrap(unwrapCall.Callee)) ?? unwrapCall.Target) is BoundIntrinsicSymbol { Name: "unwrap" or "Value" })
+            {
+                current = HirBinder.Unwrap(unwrapCall.AllArguments[0]);
+                continue;
+            }
+            return current;
+        }
+    }
+
+    private static bool StartsInInitState(BoundExpr subject, string initState, BoundDecl? host, BoundTransitions transitions)
+    {
+        // Direct variant reference for a governed union: `MarkForReview(NotAttempted)`.
+        if (BoundModule.SymbolOf(subject) is BoundVariantSymbol variant)
+            return string.Equals(variant.Name, initState, StringComparison.Ordinal);
+
+        // `with` copy: starts in init only if it does not set TargetField to a non-init state and base starts in init.
+        if (subject is BoundWith with)
+        {
+            var tf = transitions.TargetField;
+            if (tf is not null)
+            {
+                var statusUpdate = with.Updates.OfType<BoundFieldInit>()
+                    .FirstOrDefault(u => u.Path.Length > 0 && string.Equals(u.Path[0], tf, StringComparison.Ordinal));
+                if (statusUpdate is not null)
+                    return BoundModule.SymbolOf(HirBinder.Unwrap(statusUpdate.Value)) is BoundVariantSymbol v
+                        && string.Equals(v.Name, initState, StringComparison.Ordinal);
+            }
+            return StartsInInitState(HirBinder.Unwrap(with.Base), initState, host, transitions);
+        }
+
+        // Example reference on a governed record: inspect the example's TargetField assignment.
+        if ((subject is BoundExampleReference || BoundModule.SymbolOf(subject) is BoundExampleSymbol)
+            && host is BoundRecordDecl record
+            && transitions.TargetField is { } targetField)
+        {
+            var exampleName = subject is BoundExampleReference er
+                ? er.Name
+                : ((BoundExampleSymbol)BoundModule.SymbolOf(subject)!).Name;
+            var ex = record.Examples.FirstOrDefault(e => string.Equals(e.Name, exampleName, StringComparison.Ordinal));
+            if (ex is not null)
+            {
+                var statusField = ex.Fields.FirstOrDefault(f => f.Path.Length > 0 && string.Equals(f.Path[0], targetField, StringComparison.Ordinal));
+                if (statusField is null)
+                    return true;
+                return BoundModule.SymbolOf(HirBinder.Unwrap(statusField.Value)) is BoundVariantSymbol ev
+                    && string.Equals(ev.Name, initState, StringComparison.Ordinal);
+            }
+        }
+
+        // Direct record construction: starts in init if TargetField is omitted or equals initState.
+        if (subject is BoundRecord rec && transitions.TargetField is { } rtf)
+        {
+            var statusField = rec.Fields.FirstOrDefault(f => f.Path.Length > 0 && string.Equals(f.Path[0], rtf, StringComparison.Ordinal));
+            if (statusField is null)
+                return true;
+            return BoundModule.SymbolOf(HirBinder.Unwrap(statusField.Value)) is BoundVariantSymbol rv
+                && string.Equals(rv.Name, initState, StringComparison.Ordinal);
+        }
+
+        return false;
     }
 
     private static DocComparison Comparison(string op) => op switch

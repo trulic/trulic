@@ -186,7 +186,8 @@ internal sealed partial class ExpressionEmitSession
         var verifierParameters = string.Concat(typeParameters.Select(parameter =>
             $", {EmittedFrameworkTypeNames.Action}<{Spell(BoundType.Made(parameter.Name, parameter, [], new SourceLocation(0, 0)))}>? {VerifierOf(parameter)}"));
 
-        var isStruct = declaration is Hir.BoundUnionDecl { TypeCases.Length: > 0 };
+        var hasTypeCases = declaration is Hir.BoundUnionDecl { TypeCases.Length: > 0 };
+        var isStruct = hasTypeCases && declaration is Hir.BoundUnionDecl { Transitions: null };
         sb.AppendLine();
         sb.AppendLine("    /// <summary>Re-runs every check this value holds, at any depth, fail-fast (§3.6).</summary>");
         sb.AppendLine("    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
@@ -221,7 +222,7 @@ internal sealed partial class ExpressionEmitSession
                     var caseType = @case.TypeCase
                         ? Spell(@case.Payload[0].Type)
                         : $"Variants.{CSharpSpelling.EscapeCSharpIdentifier(@case.Name)}";
-                    sb.AppendLine(isStruct
+                    sb.AppendLine(hasTypeCases
                         ? $"        if (value.TryGet(out {caseType} {held}))"
                         : $"        if (value is {caseType} {held})");
                     sb.AppendLine("        {");

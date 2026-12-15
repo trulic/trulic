@@ -17,7 +17,7 @@ public abstract record Phase : global::System.IComparable<Phase>
     private Phase() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -61,8 +61,14 @@ public abstract record Phase : global::System.IComparable<Phase>
     public static global::Trulic.Runtime.ParseResult<Phase> Parse(object? input) => input is global::Trulic.Runtime.Input<Phase> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Phase> Parse(global::Trulic.Runtime.Input<Phase>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Phase> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Phase>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Phase> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Phase> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Phase> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Phase> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Phase> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Phase>(errors); }
@@ -111,7 +117,7 @@ internal sealed class __Trulic5PhaseWireForm : global::System.Text.Json.Serializ
         global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Phase> parsed;
         try
         {
-            parsed = global::Test.TransitionPatternShadow.Phase.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.TransitionPatternShadow.Phase.__RestoreAt(document.RootElement, "", __rt) : global::Test.TransitionPatternShadow.Phase.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -153,7 +159,7 @@ internal sealed class __Trulic5Phase4OpenCaseWireForm : global::System.Text.Json
         global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Phase.Variants.Open> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -175,7 +181,7 @@ internal sealed class __Trulic5Phase4OpenCaseWireForm : global::System.Text.Json
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Phase.Variants.Open> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Phase.Variants.Open> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.Phase.Variants.Open>(errors); }
@@ -194,7 +200,7 @@ internal sealed class __Trulic5Phase6ClosedCaseWireForm : global::System.Text.Js
         global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Phase.Variants.Closed> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -216,7 +222,7 @@ internal sealed class __Trulic5Phase6ClosedCaseWireForm : global::System.Text.Js
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Phase.Variants.Closed> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Phase.Variants.Closed> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.Phase.Variants.Closed>(errors); }
@@ -244,7 +250,7 @@ public abstract record Payload : global::System.IComparable<Payload>
     private Payload() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -320,8 +326,14 @@ public abstract record Payload : global::System.IComparable<Payload>
     public static global::Trulic.Runtime.ParseResult<Payload> Parse(object? input) => input is global::Trulic.Runtime.Input<Payload> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Payload> Parse(global::Trulic.Runtime.Input<Payload>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Payload> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Payload>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Payload> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Payload> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Payload> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Payload> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Payload> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Payload>(errors); }
@@ -341,7 +353,7 @@ public abstract record Payload : global::System.IComparable<Payload>
                     if (__TrulicParseSupport.TryLong(__raw_V, out long __v_0)) { V = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "V"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_V)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Payload>(global::Test.TransitionPatternShadow.Payload.Wrapped(V)) : global::Trulic.Runtime.ParseResult.Failure<Payload>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Payload>(draft ? default! : global::Test.TransitionPatternShadow.Payload.Wrapped(V)) : global::Trulic.Runtime.ParseResult.Failure<Payload>(errors);
             }
             case "Empty":
             {
@@ -364,7 +376,7 @@ internal sealed class __Trulic7PayloadWireForm : global::System.Text.Json.Serial
         global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Payload> parsed;
         try
         {
-            parsed = global::Test.TransitionPatternShadow.Payload.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.TransitionPatternShadow.Payload.__RestoreAt(document.RootElement, "", __rt) : global::Test.TransitionPatternShadow.Payload.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -408,7 +420,7 @@ internal sealed class __Trulic7Payload7WrappedCaseWireForm : global::System.Text
         global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Payload.Variants.Wrapped> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -430,7 +442,7 @@ internal sealed class __Trulic7Payload7WrappedCaseWireForm : global::System.Text
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Payload.Variants.Wrapped> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Payload.Variants.Wrapped> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.Payload.Variants.Wrapped>(errors); }
@@ -444,14 +456,14 @@ internal sealed class __Trulic7Payload7WrappedCaseWireForm : global::System.Text
             if (__TrulicParseSupport.TryLong(__raw_V, out long __v_0)) { V = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_V)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionPatternShadow.Payload.Variants.Wrapped>(new global::Test.TransitionPatternShadow.Payload.Variants.Wrapped(V)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.Payload.Variants.Wrapped>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionPatternShadow.Payload.Variants.Wrapped>(draft ? default! : new global::Test.TransitionPatternShadow.Payload.Variants.Wrapped(V)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.Payload.Variants.Wrapped>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "V" };
 
     private static global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Payload.Variants.Wrapped> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_V = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("V") : "V");
         if (root.TryGetProperty(__k_V, out global::System.Text.Json.JsonElement __p_V))
@@ -460,7 +472,7 @@ internal sealed class __Trulic7Payload7WrappedCaseWireForm : global::System.Text
         }
         global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Payload.Variants.Wrapped> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.Payload.Variants.Wrapped>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -486,7 +498,7 @@ internal sealed class __Trulic7Payload5EmptyCaseWireForm : global::System.Text.J
         global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Payload.Variants.Empty> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -508,7 +520,7 @@ internal sealed class __Trulic7Payload5EmptyCaseWireForm : global::System.Text.J
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Payload.Variants.Empty> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Payload.Variants.Empty> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.Payload.Variants.Empty>(errors); }
@@ -535,7 +547,7 @@ public abstract record ShadowError : global::System.IComparable<ShadowError>
     private ShadowError() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -611,7 +623,7 @@ internal sealed class __Trulic11ShadowError8TooSmallCaseWireForm : global::Syste
         global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -633,7 +645,7 @@ internal sealed class __Trulic11ShadowError8TooSmallCaseWireForm : global::Syste
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall>(errors); }
@@ -647,14 +659,14 @@ internal sealed class __Trulic11ShadowError8TooSmallCaseWireForm : global::Syste
             if (__TrulicParseSupport.TryString(__raw_Reason, out string __v_0)) { Reason = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Reason"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Reason)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall>(new global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall(Reason)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall>(draft ? default! : new global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall(Reason)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Reason" };
 
     private static global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Reason = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Reason") : "Reason");
         if (root.TryGetProperty(__k_Reason, out global::System.Text.Json.JsonElement __p_Reason))
@@ -663,7 +675,7 @@ internal sealed class __Trulic11ShadowError8TooSmallCaseWireForm : global::Syste
         }
         global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.ShadowError.Variants.TooSmall>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -693,11 +705,19 @@ namespace Test.TransitionPatternShadow;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic3BoxWireForm))]
-public sealed record Box(
-    Phase Stage,
-    long V,
-    Payload Body) : global::System.IComparable<Box>
+public sealed class Box : global::System.IEquatable<Box>, global::System.IComparable<Box>
 {
+    public Phase Stage { get; }
+    public long V { get; }
+    public Payload Body { get; }
+
+    private Box(Phase Stage, long V, Payload Body)
+    {
+        this.Stage = Stage;
+        this.V = V;
+        this.Body = Body;
+    }
+
     public bool Equals(Box? other)
     {
         if (other is null) return false;
@@ -716,12 +736,28 @@ public sealed record Box(
         return hash;
     }
 
-    private bool PrintMembers(global::System.Text.StringBuilder builder)
+    public override bool Equals(object? obj) => obj is Box other && Equals(other);
+
+    public static bool operator ==(Box? left, Box? right) => left is null ? right is null : left.Equals(right);
+
+    public static bool operator !=(Box? left, Box? right) => !(left == right);
+
+    public override string ToString()
     {
+        global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
+        builder.Append("Box { ");
         builder.Append("Stage = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Stage));
         builder.Append(", V = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.V));
         builder.Append(", Body = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Body));
-        return true;
+        builder.Append(" }");
+        return builder.ToString();
+    }
+
+    public void Deconstruct(out Phase Stage, out long V, out Payload Body)
+    {
+        Stage = this.Stage;
+        V = this.V;
+        Body = this.Body;
     }
 
 
@@ -736,34 +772,36 @@ public sealed record Box(
         if (comparison2 != 0) return comparison2;
         return 0;
     }
-    /// <summary>
-    /// Example: BigPayloadSmallField
-    /// </summary>
-    public static Box BigPayloadSmallField => __example_BigPayloadSmallField ??= new(
-        Stage: Phase.Open,
-        V: 1,
-        Body: Payload.Wrapped(500)
-    );
-    private static Box? __example_BigPayloadSmallField;
 
-    /// <summary>
-    /// Example: SmallPayloadBigField
-    /// </summary>
-    public static Box SmallPayloadBigField => __example_SmallPayloadBigField ??= new(
-        Stage: Phase.Open,
-        V: 999,
-        Body: Payload.Wrapped(5)
-    );
-    private static Box? __example_SmallPayloadBigField;
+    private Box __TransitionCopy(global::Trulic.Runtime.FieldUpdate<Phase> Stage = default, global::Trulic.Runtime.FieldUpdate<long> V = default, global::Trulic.Runtime.FieldUpdate<Payload> Body = default)
+    {
+        return new Box(Stage.ApplyOr(this.Stage), V.ApplyOr(this.V), Body.ApplyOr(this.Body));
+    }
 
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static Box __VerifyNew(global::Trulic.Runtime.Internal.Verification.VerificationToken __token, Phase Stage, long V, Payload Body)
+    {
+        if (__token is null) throw new global::System.ArgumentNullException(nameof(__token));
+        return new Box(Stage, V, Body);
+    }
+
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public Box __VerifyWith(global::Trulic.Runtime.Internal.Verification.VerificationToken __token, global::Trulic.Runtime.FieldUpdate<Phase> Stage = default, global::Trulic.Runtime.FieldUpdate<long> V = default, global::Trulic.Runtime.FieldUpdate<Payload> Body = default) => __VerifyNew(__token, Stage.ApplyOr(this.Stage), V.ApplyOr(this.V), Body.ApplyOr(this.Body));
 
     public static global::Trulic.Runtime.ParseResult<Box> Parse(object? input) => input is global::Trulic.Runtime.Input<Box> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Box> Parse(global::Trulic.Runtime.Input<Box>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Box> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Box>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Box> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Box> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Box> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Box> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Box> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__restoreToken is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "CreationNotAllowed", "'Box' declares no initial state for creation")); return global::Trulic.Runtime.ParseResult.Failure<Box>(errors); }
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
         if (__TrulicParseSupport.IsNull(input)) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Box>(errors); }
@@ -775,9 +813,13 @@ public sealed record Box(
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.TransitionPatternShadow.Phase>(__raw_Stage, out global::Test.TransitionPatternShadow.Phase __hv_Stage)) { Stage = __hv_Stage; _ = true; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Phase> __r_0 = global::Test.TransitionPatternShadow.Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
-            if (__r_0.IsSuccess) { Stage = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_Stage is global::Test.TransitionPatternShadow.Phase __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Stage = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Phase> __r_0 = __restoreToken is not null ? global::Test.TransitionPatternShadow.Phase.__RestoreAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), __restoreToken) : global::Test.TransitionPatternShadow.Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
+                if (__r_0.IsSuccess) { Stage = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
         // V
         long V = default!;
@@ -798,11 +840,15 @@ public sealed record Box(
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.TransitionPatternShadow.Payload>(__raw_Body, out global::Test.TransitionPatternShadow.Payload __hv_Body)) { Body = __hv_Body; _ = true; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Payload> __r_0 = global::Test.TransitionPatternShadow.Payload.ParseAt(__raw_Body, __TrulicParseSupport.Combine(path, "Body"), draft);
-            if (__r_0.IsSuccess) { Body = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_Body is global::Test.TransitionPatternShadow.Payload __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Body = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Payload> __r_0 = __restoreToken is not null ? global::Test.TransitionPatternShadow.Payload.__RestoreAt(__raw_Body, __TrulicParseSupport.Combine(path, "Body"), __restoreToken) : global::Test.TransitionPatternShadow.Payload.ParseAt(__raw_Body, __TrulicParseSupport.Combine(path, "Body"), draft);
+                if (__r_0.IsSuccess) { Body = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Box>(new Box(Stage, V, Body)) : global::Trulic.Runtime.ParseResult.Failure<Box>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Box>(draft ? default! : new Box(Stage, V, Body)) : global::Trulic.Runtime.ParseResult.Failure<Box>(errors);
     }
 
     /// <summary>A command of this type's transitions block: one record per transition, with its parameters.</summary>
@@ -816,6 +862,118 @@ public sealed record Box(
         /// <summary>The <c>Guarded</c> transition.</summary>
         public sealed record Guarded() : Command;
     }
+
+    [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    internal static class __Transitions
+    {
+        public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Seal(Box self)
+        {
+            global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
+            long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.TransitionPatternShadow.Box.Seal", 0, new object?[] { self }) : -1;
+            long __line = 0;
+            try
+            {
+                global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> __result = __Run();
+                return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(__call, 0, __line, __result);
+                global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> __Run()
+                {
+                    return self.Stage switch
+                    {
+                        Phase.Variants.Closed => (((__line = 42) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self.__TransitionCopy(Stage: ((__line = 42) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()))) : throw new global::System.InvalidOperationException()),
+                        Phase.Variants.Open =>
+                            (((__line = 43) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 44) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(2, 0, 1, ((global::System.Func<bool>)(() =>
+        {
+            global::Test.TransitionPatternShadow.Payload @__trulic_match_subject0 = self.Body;
+            {
+                if (@__trulic_match_subject0 is global::Test.TransitionPatternShadow.Payload.Variants.Wrapped __m0 && __m0.V is var v)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 0) ? (v > 100) : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject0 is global::Test.TransitionPatternShadow.Payload.Variants.Empty)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 1) ? false : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))()))))
+                                ? global::Trulic.Runtime.Result.Error<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.Rejected(ShadowError.TooSmall("payload too small")))
+                                :
+                            global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self.__TransitionCopy(Stage: ((__line = 43) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()))) : throw new global::System.InvalidOperationException()),
+                        _ => global::Trulic.Runtime.Result.Error<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.NotAllowed(self.Stage, "Seal")),
+                    };
+                }
+            }
+            catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+            { throw; }
+        }
+
+        public static bool CanSeal(Box self) => Seal(self).IsOk;
+
+        public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Guarded(Box self)
+        {
+            global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
+            long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.TransitionPatternShadow.Box.Guarded", 0, new object?[] { self }) : -1;
+            long __line = 0;
+            try
+            {
+                global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> __result = __Run();
+                return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(__call, 0, __line, __result);
+                global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> __Run()
+                {
+                    return self.Stage switch
+                    {
+                        Phase.Variants.Closed => (((__line = 52) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self.__TransitionCopy(Stage: ((__line = 52) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()))) : throw new global::System.InvalidOperationException()),
+                        Phase.Variants.Open =>
+                            (((__line = 53) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 54) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(2, 0, 1, ((global::System.Func<bool>)(() =>
+        {
+            global::Test.TransitionPatternShadow.Payload @__trulic_match_subject1 = self.Body;
+            {
+                if (@__trulic_match_subject1 is global::Test.TransitionPatternShadow.Payload.Variants.Wrapped __m1 && __m1.V is var v && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(4, 0, 1, (v > 100))))
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 0) ? true : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject1 is global::Test.TransitionPatternShadow.Payload.Variants.Wrapped)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 1) ? false : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject1 is global::Test.TransitionPatternShadow.Payload.Variants.Empty)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 2) ? false : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))()))))
+                                ? global::Trulic.Runtime.Result.Error<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.Rejected(ShadowError.TooSmall("payload too small")))
+                                :
+                            global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self.__TransitionCopy(Stage: ((__line = 53) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()))) : throw new global::System.InvalidOperationException()),
+                        _ => global::Trulic.Runtime.Result.Error<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.NotAllowed(self.Stage, "Guarded")),
+                    };
+                }
+            }
+            catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+            { throw; }
+        }
+
+        public static bool CanGuarded(Box self) => Guarded(self).IsOk;
+
+        public static bool IsTerminal(Box self) => self.Stage is Phase.Variants.Closed;
+
+        /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
+        public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Apply(Box self, Box.Command command) => command switch
+        {
+            Box.Command.Seal _ => Seal(self),
+            Box.Command.Guarded _ => Guarded(self),
+            _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
+        };
+
+    }
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -828,7 +986,7 @@ internal sealed class __Trulic3BoxWireForm : global::System.Text.Json.Serializat
         global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Box> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Test.TransitionPatternShadow.Box.ParseAt(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.TransitionPatternShadow.Box.__RestoreAt(document.RootElement, "", __rt) : global::Test.TransitionPatternShadow.Box.ParseAt(document.RootElement, "", false)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -854,7 +1012,7 @@ internal sealed class __Trulic3BoxWireForm : global::System.Text.Json.Serializat
 
     private static global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Box> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Test.TransitionPatternShadow.Box.ParseAt(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Test.TransitionPatternShadow.Box.__RestoreAt(root, "", __rt0) : global::Test.TransitionPatternShadow.Box.ParseAt(root, "", false));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(3, global::System.StringComparer.Ordinal);
         string __k_Stage = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Stage") : "Stage");
         if (root.TryGetProperty(__k_Stage, out global::System.Text.Json.JsonElement __p_Stage))
@@ -877,7 +1035,7 @@ internal sealed class __Trulic3BoxWireForm : global::System.Text.Json.Serializat
         }
         global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Box> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Test.TransitionPatternShadow.Box.ParseAt(__map, "", false);
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.TransitionPatternShadow.Box.__RestoreAt(__map, "", __rt) : global::Test.TransitionPatternShadow.Box.ParseAt(__map, "", false));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Test.TransitionPatternShadow.Box>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -953,111 +1111,16 @@ internal sealed class __Trulic3BoxWireForm : global::System.Text.Json.Serializat
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 public static class BoxTransitions
 {
-    public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Seal(Box self)
-    {
-        global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
-        long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.TransitionPatternShadow.Box.Seal", 0, new object?[] { self }) : -1;
-        long __line = 0;
-        try
-        {
-            global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> __result = __Run();
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(__call, 0, __line, __result);
-            global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> __Run()
-            {
-                return self.Stage switch
-                {
-                    Phase.Variants.Closed => (((__line = 42) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = ((__line = 42) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
-                    Phase.Variants.Open =>
-                        (((__line = 43) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 44) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(2, 0, 1, ((global::System.Func<bool>)(() =>
-        {
-            global::Test.TransitionPatternShadow.Payload @__trulic_match_subject0 = self.Body;
-            {
-                if (@__trulic_match_subject0 is global::Test.TransitionPatternShadow.Payload.Variants.Wrapped __m0 && __m0.V is var v)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 0) ? (v > 100) : default!);
-                }
-            }
-            {
-                if (@__trulic_match_subject0 is global::Test.TransitionPatternShadow.Payload.Variants.Empty)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 1) ? false : default!);
-                }
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))()))))
-                            ? global::Trulic.Runtime.Result.Error<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.Rejected(ShadowError.TooSmall("payload too small")))
-                            :
-                        global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = ((__line = 43) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
-                    _ => global::Trulic.Runtime.Result.Error<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.NotAllowed(self.Stage, "Seal")),
-                };
-            }
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
-        { throw; }
-    }
+    public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Seal(Box self) => Box.__Transitions.Seal(self);
+    public static bool CanSeal(Box self) => Box.__Transitions.CanSeal(self);
 
-    public static bool CanSeal(Box self) => Seal(self).IsOk;
+    public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Guarded(Box self) => Box.__Transitions.Guarded(self);
+    public static bool CanGuarded(Box self) => Box.__Transitions.CanGuarded(self);
 
-    public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Guarded(Box self)
-    {
-        global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
-        long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.TransitionPatternShadow.Box.Guarded", 0, new object?[] { self }) : -1;
-        long __line = 0;
-        try
-        {
-            global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> __result = __Run();
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(__call, 0, __line, __result);
-            global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> __Run()
-            {
-                return self.Stage switch
-                {
-                    Phase.Variants.Closed => (((__line = 52) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = ((__line = 52) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
-                    Phase.Variants.Open =>
-                        (((__line = 53) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 54) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(2, 0, 1, ((global::System.Func<bool>)(() =>
-        {
-            global::Test.TransitionPatternShadow.Payload @__trulic_match_subject1 = self.Body;
-            {
-                if (@__trulic_match_subject1 is global::Test.TransitionPatternShadow.Payload.Variants.Wrapped __m1 && __m1.V is var v && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(4, 0, 1, (v > 100))))
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 0) ? true : default!);
-                }
-            }
-            {
-                if (@__trulic_match_subject1 is global::Test.TransitionPatternShadow.Payload.Variants.Wrapped)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 1) ? false : default!);
-                }
-            }
-            {
-                if (@__trulic_match_subject1 is global::Test.TransitionPatternShadow.Payload.Variants.Empty)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 2) ? false : default!);
-                }
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))()))))
-                            ? global::Trulic.Runtime.Result.Error<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.Rejected(ShadowError.TooSmall("payload too small")))
-                            :
-                        global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = ((__line = 53) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
-                    _ => global::Trulic.Runtime.Result.Error<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.NotAllowed(self.Stage, "Guarded")),
-                };
-            }
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
-        { throw; }
-    }
-
-    public static bool CanGuarded(Box self) => Guarded(self).IsOk;
-
-    public static bool IsTerminal(Box self) => self.Stage is Phase.Variants.Closed;
+    public static bool IsTerminal(Box self) => Box.__Transitions.IsTerminal(self);
 
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Apply(Box self, Box.Command command) => command switch
-    {
-        Box.Command.Seal _ => Seal(self),
-        Box.Command.Guarded _ => Guarded(self),
-        _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
-    };
+    public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Apply(Box self, Box.Command command) => Box.__Transitions.Apply(self, command);
 
 }
 

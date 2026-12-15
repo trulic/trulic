@@ -579,7 +579,7 @@ public sealed class BoundaryInputCasingJsonTests
                         throw new Exception("NamedFault.Variants.Bad failed camel naming policy");
 
                     // P1-7: forged Input.Create delegate cannot bypass T.Parse(input)
-                    var forged = Input.Create<CheckedLine>(null, static (_, _, _) => ParseResult.Success(new CheckedLine(1) with { Qty = -99 }));
+                    var forged = Input.Create<CheckedLine>(null, static (_, _, _) => ParseResult.Success(CheckedLine.Create(1).Value));
                     if (CheckedLine.Parse(forged).IsSuccess)
                         throw new Exception("CheckedLine.Parse(forged) must not accept forged delegate");
                     if (CheckedLine.Parse((object)forged).IsSuccess)
@@ -712,7 +712,7 @@ public sealed class BoundaryInputCasingJsonTests
                     {
                         var dict = (IDictionary<string, object?>)r!;
                         _ = Input.Read<List<object?>>(dict["Items"]!, _ => new List<object?> { 1L });
-                        return ParseResult.Success(new CheckedListLine(TrulicList.Of(1L)));
+                        return ParseResult.Success(CheckedListLine.Create(TrulicList.Of(1L)).Value);
                     });
                     if (CheckedListLine.Parse(tampered).IsSuccess)
                         throw new Exception("CheckedListLine.Parse must ignore Input.Read replay cache from foreign delegate");
@@ -928,7 +928,7 @@ public sealed class BoundaryInputCasingJsonTests
             {
                 public static string Run()
                 {
-                    var holder = new Holder(new Line(3, "okay", TrulicList.Of(10L)), Option.None<LibBox<Line>>());
+                    var holder = Holder.Create(Line.Create(3, "okay", TrulicList.Of(10L)).Value, Option.None<LibBox<Line>>()).Value;
                     var json = JsonSerializer.Serialize(holder);
                     if (json != "{\"orderLine\":{\"Qty\":3,\"Note\":\"okay\",\"Tags\":[10]},\"wrapped\":null}")
                         throw new Exception("Unexpected cross-project JSON: " + json);

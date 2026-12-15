@@ -29,12 +29,6 @@ trait Billable {
 error OrderError {
   InvalidStateTransition(From: String, To: String)
   InvalidPayment(Expected: Money, Received: Money)
-}
-
-/// Rejections produced by item-level operations. Kept separate from
-/// OrderError so each function declares exactly the rejections it can
-/// produce — whole-module verification checks this (rejection completeness).
-error ItemLimitError {
   TooManyItems(Current: Integer, Max: Integer)
 }
 
@@ -131,6 +125,17 @@ entity Order : Billable {
 
   transitions on Status {
     using [Moment]
+    init Draft
+
+    AddItem(item: LineItem): Draft => unchanged
+      check Items.Length < 10 rejects OrderError.TooManyItems { Current: Items.Length + 1, Max: 10 }
+      with {
+        Items: Items.add(item),
+        Total: Total + item.UnitPrice * item.Quantity,
+      }
+
+    MarkPriority: [Draft, Confirmed] => unchanged
+      with { Flags.Priority: true }
 
     Confirm: Draft => Confirmed
 
@@ -149,6 +154,18 @@ entity Order : Billable {
     never Cancelled => Paid because "Payment cannot process on cancelled orders"
 
     verify "lifecycle transitions" {
+      AddItem(Order.Draft, LineItem.Standard) is {
+        Items.Length: 2,
+        Total: > 30.00,
+        Items.contains(LineItem.Standard),
+      }
+      AddItem(Order.Draft with {
+        Items: List.Repeat(LineItem.Standard, 10),
+      }, LineItem.Standard) rejects OrderError.TooManyItems { Current: 11, Max: 10 }
+      MarkPriority(Order.Draft) is {
+        Flags.Priority: true,
+        Flags.GiftWrap: false,
+      }
       Confirm(Order.Draft) is { Status: OrderStatus.Confirmed }
       Pay(Order.Confirmed, 20.00) is { Status: OrderStatus.Paid }
       Pay(Order.Confirmed, 19.99) rejects OrderError.InvalidPayment
@@ -262,43 +279,6 @@ union DeletionStatus {
 // -----------------------------------------------------------------------------
 // Pure Functions
 // -----------------------------------------------------------------------------
-
-pure AddItem(order: Order, item: LineItem): Order
-  rejects ItemLimitError
-  check order.Items.Length < 10
-    rejects ItemLimitError.TooManyItems { Current: order.Items.Length + 1, Max: 10 }
-  verify "Add Item" {
-    (Order.Draft, LineItem.Standard) is {
-      Items.Length: 2,
-      Total: > 30.00,
-      Items.contains(LineItem.Standard),
-    }
-  }
-  verify "Item limit rejects" {
-    (Order.Draft with {
-      Items: List.Repeat(LineItem.Standard, 10),
-    }, LineItem.Standard) rejects ItemLimitError.TooManyItems { Current: 11, Max: 10 }
-  }
-{
-  let lineTotal = item.UnitPrice * item.Quantity;
-  return order with {
-    Items: order.Items.add(item),
-    Total: order.Total + lineTotal,
-  };
-}
-
-pure MarkPriority(order: Order): Order
-  verify "Mark Priority via Deep Path" {
-    (Order.Draft) is {
-      Flags.Priority: true,
-      Flags.GiftWrap: false,
-    }
-  }
-{
-  return order with {
-    Flags.Priority: true,
-  };
-}
 
 // Trait-polymorphic function: works on any Billable shape
 pure ApplyDiscount(item: Billable, rate: Rate): Money

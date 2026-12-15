@@ -1298,6 +1298,9 @@ public static class TransitionAnalyzer
                 }
                 break;
             case BoundRecordDecl record:
+                foreach (var field in record.Fields)
+                    if (field.Default is not null)
+                        yield return field.Default;
                 foreach (var check in record.Checks)
                 {
                     yield return check.Condition;
@@ -1320,6 +1323,11 @@ public static class TransitionAnalyzer
                     yield return check.Condition;
                     yield return check.Rejects;
                 }
+                break;
+            case BoundProjectionDecl projection:
+                yield return projection.Init;
+                foreach (var handler in projection.Handlers)
+                    yield return handler.Body;
                 break;
         }
     }
@@ -1585,14 +1593,12 @@ public static class TransitionAnalyzer
         SourceLocation location,
         List<Diagnostic> diagnostics)
     {
-        var (declKind, declName, wholeRecord) = governed;
+        var (declKind, declName, _) = governed;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TransitionGovernedFieldWrite,
-            $"Field '{field}' of {declKind} '{declName}' is governed by its " +
-            (wholeRecord ? "'transitions' block, which governs the whole record," : $"'transitions on {field}' block") +
-            " and cannot be assigned in a 'with' update; " +
-            "state changes must go through a declared transition — only construction " +
-            $"('{declName} {{ … }}') may set the initial state",
+            $"Field '{field}' of {declKind} '{declName}' is governed by its 'transitions' block " +
+            "and cannot be assigned in a 'with' update; " +
+            $"every change to '{declName}' must go through a declared transition",
             DiagnosticSeverity.Error,
             location));
     }
@@ -1600,16 +1606,295 @@ public static class TransitionAnalyzer
     private static (string DeclKind, string DeclName, bool WholeRecord)? GovernedBy(
         BoundType type, string fieldName, ModuleAnalysis analysis)
     {
-        static bool Governs(TransitionsBlockSyntax? block, string field) =>
-            block is not null && (block.WholeRecord || block.TargetField == field);
         return analysis.ResolvedDeclarationOf(type)?.Declaration switch
         {
-            ShapeDeclarationSyntax shape when Governs(shape.Transitions, fieldName) =>
-                ("shape", shape.Name ?? "", shape.Transitions!.WholeRecord),
-            EntityDeclarationSyntax entity when Governs(entity.Transitions, fieldName) =>
-                ("entity", entity.Name ?? "", entity.Transitions!.WholeRecord),
+            ShapeDeclarationSyntax { Transitions: { } block } shape =>
+                ("shape", shape.Name ?? "", block.WholeRecord),
+            EntityDeclarationSyntax { Transitions: { } block } entity =>
+                ("entity", entity.Name ?? "", block.WholeRecord),
             _ => null,
         };
+    }
+
+    /// <summary>Enforces declared creation rules (#1763) in production code: governed records with
+    /// <c>init State</c> accept omitted or matching initial states and reject any other state or null; governed
+    /// records without <c>init State</c> (including read-model seeds and no-<c>init</c> records) refuse direct
+    /// construction; governed standalone unions permit only their <c>init State</c> outside their own transition
+    /// arrow targets.</summary>
+    internal static IReadOnlyList<Diagnostic> CheckGovernedCreations(BoundModule hir)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var analysis = hir.Analysis;
+
+        // Arrow targets of a union's own transitions block (or a record decorating that union) legitimately construct
+        // non-initial cases of that union.
+        var allowedUnionTargets = new Dictionary<BoundNode, UnionDeclarationSyntax>(
+            RejectionSites.ReferenceComparer<BoundNode>.Instance);
+        foreach (var decl in hir.Declarations)
+        {
+            if (decl is BoundUnionDecl { Transitions: { } ut } unionDecl
+                && unionDecl.Syntax is { } uNode
+                && SyntaxView.Of(uNode) is UnionDeclarationSyntax uSyntax)
+            {
+                RegisterAllowedTargets(ut, uSyntax, allowedUnionTargets);
+            }
+            else if (decl is BoundRecordDecl { Transitions: { WholeRecord: false, TargetField: { } tf } rt } recordDecl
+                && !IsRefusedDecoration(recordDecl, rt, hir))
+            {
+                var field = recordDecl.Fields.FirstOrDefault(f => string.Equals(f.Name, tf, StringComparison.Ordinal));
+                if (field?.Type.Bind(analysis) is { } fieldBound
+                    && analysis.ResolvedDeclarationOf(fieldBound)?.Declaration is UnionDeclarationSyntax { Transitions: not null } decorated)
+                {
+                    RegisterAllowedTargets(rt, decorated, allowedUnionTargets);
+                }
+            }
+        }
+
+        var skipCallee = new HashSet<BoundNode>(RejectionSites.ReferenceComparer<BoundNode>.Instance);
+        foreach (var root in CodeHirRoots(hir))
+        {
+            foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
+            {
+                if (node is BoundConversion conv)
+                {
+                    if (ToCaseOf(conv.Conversion) is { } toCase)
+                    {
+                        CheckGovernedUnionConstruction(conv, toCase.Union, toCase.Case, analysis, allowedUnionTargets, diagnostics);
+                        continue;
+                    }
+                    if (HasContentsConversion(conv.Conversion) && conv.Operand.Type is { } srcType && conv.Type is { } dstType)
+                    {
+                        CheckGovernedContentsConversion(conv, srcType, dstType, analysis, allowedUnionTargets, diagnostics);
+                        continue;
+                    }
+                }
+
+                if (node is BoundCall call)
+                {
+                    var callee = HirBinder.Unwrap(call.Callee);
+                    if ((BoundModule.SymbolOf(callee) ?? call.Target) is BoundVariantSymbol variant)
+                    {
+                        skipCallee.Add(callee);
+                        CheckGovernedUnionConstruction(call, variant.Owner, variant.Name, analysis, allowedUnionTargets, diagnostics);
+                    }
+                    continue;
+                }
+
+                if (node is BoundRecord record)
+                {
+                    var caseInfo = CaseConstructionOf(record, hir, analysis);
+                    if (caseInfo is { } ci)
+                    {
+                        CheckGovernedUnionConstruction(record, ci.Owner, ci.CaseName, analysis, allowedUnionTargets, diagnostics);
+                    }
+                    else
+                    {
+                        CheckGovernedRecordConstruction(record, hir, analysis, diagnostics);
+                    }
+                    continue;
+                }
+
+                if ((node is BoundReference or BoundMemberAccess or BoundPath)
+                    && !skipCallee.Contains(node)
+                    && BoundModule.SymbolOf(node) is BoundVariantSymbol unitVariant)
+                {
+                    CheckGovernedUnionConstruction(node, unitVariant.Owner, unitVariant.Name, analysis, allowedUnionTargets, diagnostics);
+                }
+            }
+        }
+
+        return diagnostics;
+    }
+
+    private static void RegisterAllowedTargets(
+        BoundTransitions transitions,
+        UnionDeclarationSyntax union,
+        Dictionary<BoundNode, UnionDeclarationSyntax> allowed)
+    {
+        foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(g => g.Facts)))
+        {
+            foreach (var arrow in entry.Arrows)
+            {
+                if (!arrow.Inherited && arrow.Target is not null)
+                {
+                    allowed[arrow.Target] = union;
+                    allowed[HirBinder.Unwrap(arrow.Target)] = union;
+                }
+            }
+        }
+    }
+
+    private static BoundConversionKind.ToCase? ToCaseOf(BoundConversionKind kind) => kind switch
+    {
+        BoundConversionKind.ToCase toCase => toCase,
+        BoundConversionKind.Path path => ToCaseOf(path.Then) ?? ToCaseOf(path.First),
+        _ => null,
+    };
+
+    private static bool HasContentsConversion(BoundConversionKind kind) => kind switch
+    {
+        BoundConversionKind.Contents => true,
+        BoundConversionKind.Path path => HasContentsConversion(path.First) || HasContentsConversion(path.Then),
+        _ => false,
+    };
+
+    private static void CheckGovernedContentsConversion(
+        BoundNode site,
+        BoundType source,
+        BoundType target,
+        ModuleAnalysis analysis,
+        Dictionary<BoundNode, UnionDeclarationSyntax> allowedUnionTargets,
+        List<Diagnostic> diagnostics,
+        HashSet<string>? visited = null)
+    {
+        visited ??= new HashSet<string>(StringComparer.Ordinal);
+        if (!visited.Add($"{source}->{target}"))
+            return;
+        var srcBase = analysis.ResolveBaseType(source)?.Base ?? source;
+        var dstBase = analysis.ResolveBaseType(target)?.Base ?? target;
+        if (dstBase.Identity is BoundTypeIdentity.Declared
+            && analysis.VariantDomainOf(dstBase, analysis.VariantInjectionScope()) is { HasTypeCases: true }
+            && Binding.ConversionLattice.ElementCase(source, target, analysis) is { } caseType)
+        {
+            var caseName = UnionCases.NameOf(caseType.Name);
+            CheckGovernedUnionConstruction(site, dstBase, caseName, analysis, allowedUnionTargets, diagnostics);
+            CheckGovernedContentsConversion(site, source, caseType, analysis, allowedUnionTargets, diagnostics, visited);
+            return;
+        }
+        if (srcBase.TypeArguments.Count > 0 && srcBase.TypeArguments.Count == dstBase.TypeArguments.Count)
+        {
+            for (var i = 0; i < srcBase.TypeArguments.Count; i++)
+                CheckGovernedContentsConversion(site, srcBase.TypeArguments[i], dstBase.TypeArguments[i], analysis, allowedUnionTargets, diagnostics, visited);
+        }
+    }
+
+    private static (BoundType? Owner, string CaseName)? CaseConstructionOf(
+        BoundRecord record, BoundModule hir, ModuleAnalysis analysis)
+    {
+        if (hir.WrittenCase(record.Written, record.Type) is { } written)
+            return (written.Owner, written.Case);
+        if (record.Written.Type?.Identity is BoundTypeIdentity.Case writtenCase)
+            return (analysis.BindTypeNamedIn(writtenCase.UnionName, writtenCase.ModuleName) ?? record.Type, writtenCase.CaseName);
+        if (record.Type?.Identity is BoundTypeIdentity.Case typedCase)
+            return (analysis.BindTypeNamedIn(typedCase.UnionName, typedCase.ModuleName), typedCase.CaseName);
+        return null;
+    }
+
+    private static void CheckGovernedRecordConstruction(
+        BoundRecord record,
+        BoundModule hir,
+        ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
+    {
+        var type = record.Type ?? record.Written.Type;
+        if (type is null)
+            return;
+        if (analysis.ResolvedDeclarationOf(type)?.Declaration is not RecordDeclarationSyntax { Transitions: { } transitions } decl)
+            return;
+
+        var declKind = decl is EntityDeclarationSyntax ? "entity" : "shape";
+        var declName = decl.Name ?? "";
+
+        if (!transitions.WholeRecord && transitions.InitRecord is null && transitions.InitState is { } initState && transitions.TargetField is { } targetField)
+        {
+            var assigned = record.Fields.FirstOrDefault(f =>
+                f.Path.Length > 0 && string.Equals(f.Path[0], targetField, StringComparison.Ordinal));
+            if (assigned is null)
+                return;
+
+            if (!IsStaticInitState(assigned.Value, initState, hir))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.GovernedCreationStateNotInitial,
+                    $"Construction of {declKind} '{declName}' must set governed field '{targetField}' to its declared initial state '{initState}' (or omit '{targetField}')",
+                    DiagnosticSeverity.Error,
+                    assigned.Location)
+                {
+                    Help = $"omit '{targetField}' to supply '{initState}' automatically, or assign '{initState}' explicitly",
+                });
+            }
+            return;
+        }
+
+        var help = transitions.InitRecord is not null
+            ? $"start from the declared seed via '{declName}Transitions.Initial' instead of constructing '{declName}' directly"
+            : $"declare 'init <State>' in '{declName}'s transitions block to allow public creation";
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.GovernedCreationNotAllowed,
+            $"Direct construction of {declKind} '{declName}' is not allowed because its 'transitions' block declares no 'init <State>' entry",
+            DiagnosticSeverity.Error,
+            record.Location)
+        {
+            Help = help,
+        });
+    }
+
+    private static void CheckGovernedUnionConstruction(
+        BoundNode node,
+        BoundType? owner,
+        string caseName,
+        ModuleAnalysis analysis,
+        Dictionary<BoundNode, UnionDeclarationSyntax> allowedUnionTargets,
+        List<Diagnostic> diagnostics)
+    {
+        if (owner is null)
+            return;
+        if (analysis.ResolvedDeclarationOf(owner)?.Declaration is not UnionDeclarationSyntax { Transitions: { } transitions } union)
+            return;
+        if (allowedUnionTargets.TryGetValue(node, out var allowedUnion) && ReferenceEquals(allowedUnion.Node, union.Node))
+            return;
+
+        var unionName = union.Name ?? "";
+        if (transitions.InitState is { } initState)
+        {
+            if (string.Equals(caseName, initState, StringComparison.Ordinal))
+                return;
+
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.GovernedCreationStateNotInitial,
+                $"Case '{caseName}' of governed union '{unionName}' is not its declared initial state '{initState}' and cannot be constructed directly in production code",
+                DiagnosticSeverity.Error,
+                node.Location)
+            {
+                Help = $"start from '{unionName}.{initState}' and move through a declared transition",
+            });
+            return;
+        }
+
+        var hasInitArrows = transitions.Entries.Any(e => e.Arrows.Any(a => a.FromInit));
+        var help = hasInitArrows
+            ? $"call a declared 'init => ...' creation transition on '{unionName}' instead"
+            : $"declare 'init <State>' or an 'init => ...' transition on '{unionName}' to allow creation";
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.GovernedCreationNotAllowed,
+            $"Direct construction of governed union '{unionName}' case '{caseName}' is not allowed without a declared 'init <State>'",
+            DiagnosticSeverity.Error,
+            node.Location)
+        {
+            Help = help,
+        });
+    }
+
+    private static bool IsStaticInitState(BoundExpr value, string initState, BoundModule hir)
+    {
+        var unwrapped = HirBinder.Unwrap(value);
+        if (unwrapped is BoundLiteral { Kind: LiteralKind.None })
+            return false;
+        if (BoundModule.SymbolOf(unwrapped) is BoundVariantSymbol variant)
+            return string.Equals(variant.Name, initState, StringComparison.Ordinal);
+        if (unwrapped is BoundCall call
+            && (BoundModule.SymbolOf(HirBinder.Unwrap(call.Callee)) ?? call.Target) is BoundVariantSymbol calledVariant)
+            return string.Equals(calledVariant.Name, initState, StringComparison.Ordinal);
+        if (unwrapped is BoundRecord rec)
+        {
+            if (hir.WrittenCase(rec.Written, rec.Type) is { } written)
+                return string.Equals(written.Case, initState, StringComparison.Ordinal);
+            if (rec.Written.Type?.Identity is BoundTypeIdentity.Case wc)
+                return string.Equals(wc.CaseName, initState, StringComparison.Ordinal);
+            if (rec.Type?.Identity is BoundTypeIdentity.Case tc)
+                return string.Equals(tc.CaseName, initState, StringComparison.Ordinal);
+        }
+        return false;
     }
 
     internal static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(

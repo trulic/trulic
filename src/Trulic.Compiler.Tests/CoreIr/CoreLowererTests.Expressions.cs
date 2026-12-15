@@ -325,16 +325,16 @@ public sealed partial class CoreLowererTests
         type MaybeDecimals: Option<Decimal>
           check value == Some(1.0) rejects Missing("must hold one")
 
-        pure ListIntoAlias(): Decimals
-          verify "lands" { () == [1.0] }
+        pure ListIntoAlias(holder: Holder): Decimals
+          verify "lands" { (Holder.One) == [1.0] }
         {
-          return Holder.One.Items;
+          return holder.Items;
         }
 
-        pure OptionIntoAlias(): MaybeDecimals
-          verify "lands" { () == Some(1.0) }
+        pure OptionIntoAlias(holder: Holder): MaybeDecimals
+          verify "lands" { (Holder.One) == Some(1.0) }
         {
-          return Holder.One.Maybe;
+          return holder.Maybe;
         }
 
         pure Count(items: Decimals): Integer

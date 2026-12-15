@@ -20,6 +20,9 @@ public static class EmittedTypeNames
     public const string DayOfWeek = RuntimeNamespace + "DayOfWeek";
     public const string DaylightSavingFault = RuntimeNamespace + "DaylightSavingFault";
     public const string DomainOutcome = RuntimeNamespace + "DomainOutcome";
+    public const string DomainRestorer = RuntimeNamespace + "DomainRestorer";
+    public const string FieldUpdate = RuntimeNamespace + "FieldUpdate";
+    public const string RestorationToken = RuntimeInternalNamespace + "RestorationToken";
     public const string ExternFault = RuntimeNamespace + "ExternFault";
     public const string IDeclaredVariant = RuntimeInternalNamespace + "IDeclaredVariant";
     public const string IDomainEvent = RuntimeNamespace + "IDomainEvent";
@@ -62,7 +65,42 @@ public static class EmittedTypeNames
     public const string ClaimKind = RuntimeVerificationNamespace + "ClaimKind";
     public const string VerificationContext = RuntimeVerificationNamespace + "VerificationContext";
     public const string VerificationRunContext = RuntimeVerificationNamespace + "IVerificationRunContext";
+    public const string VerificationToken = RuntimeVerificationNamespace + "VerificationToken";
     public const string VerifyEntry = RuntimeVerificationNamespace + "VerifyEntry";
+
+    public static string ExampleMethod(string ownerName, string exampleName) =>
+        $"__Example_{ownerName.Length}_{ownerName}_{exampleName.Length}_{exampleName}";
+
+    public static string ExampleCacheField(string ownerName, string exampleName) =>
+        $"__cache_{ownerName.Length}_{ownerName}_{exampleName.Length}_{exampleName}";
+
+    /// <summary>Turns a union case name (including generic type-case spellings such as <c>Box&lt;Integer&gt;</c>)
+    /// into a valid C# method-name suffix.</summary>
+    public static string SafeCaseMethodSuffix(string caseName)
+    {
+        var simple = true;
+        foreach (var ch in caseName)
+        {
+            if (!(char.IsLetterOrDigit(ch) || ch == '_'))
+            {
+                simple = false;
+                break;
+            }
+        }
+        if (simple)
+            return caseName;
+
+        var sb = new System.Text.StringBuilder(caseName.Length + 6);
+        uint hash = 2166136261u;
+        foreach (var ch in caseName)
+        {
+            hash = unchecked((hash ^ ch) * 16777619u);
+            sb.Append(char.IsLetterOrDigit(ch) || ch == '_' ? ch : '_');
+        }
+        sb.Append('_');
+        sb.Append((hash & 0xFFFFu).ToString("x4", System.Globalization.CultureInfo.InvariantCulture));
+        return sb.ToString();
+    }
 
     public static string ForTrait(string traitName) => "I" + traitName;
 

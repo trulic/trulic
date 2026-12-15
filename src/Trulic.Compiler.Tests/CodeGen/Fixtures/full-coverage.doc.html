@@ -103,6 +103,7 @@ blockquote { margin: 0 0 16px; padding: 2px 16px; background: var(--wash); borde
 <body>
 <nav id="sidebar">
 <div class="brand"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path class="lintel" d="M4 15h92L85 29H15zM19 41h62v10H19z"/><path class="pillar" d="M33 29h13v56H33zM54 29h13v56H54z"/></svg><span>Documentation</span></div>
+<div class="revision-meta" data-source-digest="84c4620f009bd43305cf60f21df91e20988acb19c4364a262b6dfc3ebe367408" data-logic-digest="f172674c223644d47bcb2dd2148bd2100b6720008b85c5a49520b5830c1ca2e0">Revision <code>84c4620f009b</code></div>
 <div class="filter">
 <input id="filter" type="search" placeholder="Filter" aria-label="Filter declarations" autocomplete="off">
 <span class="help" tabindex="0" title="Plain text matches declaration names and requirement ids. @Tag matches declarations that carry the tag. trust: matches declarations with trust entries; trust:sampled names one kind. missing: matches functions with an unmet obligation; missing:Variant names one. Several terms must all match.">?</span>
@@ -330,6 +331,23 @@ ReservationToken: [redacted]
 <tr><td><code>Total</code></td><td><code>Integer</code></td></tr>
 </tbody>
 </table>
+<p><strong>Creation and restoration:</strong></p>
+<ul>
+<li><strong>Creation mode:</strong> <code>seed</code></li>
+<li><strong>Create:</strong> <code>OrderCountTransitions.Initial</code> (complete declared <code>init</code> seed; direct <code>Parse</code> / JSON creation returns <code>CreationNotAllowed</code>)</li>
+<li><strong>Restore:</strong> <code>DomainRestorer.Restore&lt;OrderCount&gt;(...)</code> and <code>JsonSerializer</code> with <code>restorer.CreateJsonOptions()</code></li>
+<li><strong>Restore:</strong> Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without <code>init</code>)</li>
+<li><strong>Host choice:</strong> Host chooses creation (<code>Parse</code>, <code>Input&lt;T&gt;</code>, ordinary <code>JsonSerializer</code>) for new external input, or explicit persistence restoration (<code>DomainRestorer.Restore&lt;T&gt;</code> / <code>restorer.CreateJsonOptions()</code>) for saved state.</li>
+</ul>
+<p><strong>Action field effects:</strong></p>
+<table>
+<thead>
+<tr><th>Action</th><th>From</th><th><code>Total</code></th></tr>
+</thead>
+<tbody>
+<tr><td><code>OrderPlaced</code></td><td><code>_</code></td><td>changed</td></tr>
+</tbody>
+</table>
 <p><strong>Built from:</strong> <code>OrderEvent</code></p>
 <p><strong>Initial record:</strong> <code>Total: 0</code></p>
 <table>
@@ -344,7 +362,7 @@ ReservationToken: [redacted]
 <ul>
 <li><strong>counts placements</strong> <em>[not run]</em> — fulfills <code>SPEC-COUNT-001</code>
 <ul>
-<li><code>[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]</code> is { Total: 1 }</li>
+<li><code>[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]</code> is { Total: 1 } <em>(demonstrated sequence)</em></li>
 </ul>
 </li>
 </ul>
@@ -373,6 +391,26 @@ Status: OrderStatus.Draft
 Total: 20.00
 Items: [LineItem.Standard]
 </pre>
+<p><strong>Creation and restoration:</strong></p>
+<ul>
+<li><strong>Creation mode:</strong> <code>none</code></li>
+<li><strong>Create:</strong> No public creation (<code>init</code> is absent; direct <code>Parse</code> / JSON creation returns <code>CreationNotAllowed</code>)</li>
+<li><strong>Restore:</strong> <code>DomainRestorer.Restore&lt;Order&gt;(...)</code> and <code>JsonSerializer</code> with <code>restorer.CreateJsonOptions()</code></li>
+<li><strong>Restore:</strong> Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without <code>init</code>)</li>
+<li><strong>Host choice:</strong> Host chooses creation (<code>Parse</code>, <code>Input&lt;T&gt;</code>, ordinary <code>JsonSerializer</code>) for new external input, or explicit persistence restoration (<code>DomainRestorer.Restore&lt;T&gt;</code> / <code>restorer.CreateJsonOptions()</code>) for saved state.</li>
+<li><strong>Reachable from creation:</strong> <em>none</em></li>
+<li><strong>Restorable only (not reachable from creation):</strong> <code>Draft</code>, <code>Confirmed</code>, <code>Paid</code>, <code>Cancelled</code></li>
+</ul>
+<p><strong>Action field effects:</strong></p>
+<table>
+<thead>
+<tr><th>Action</th><th>From</th><th><code>Id</code></th><th><code>Status</code></th><th><code>Total</code></th><th><code>Items</code></th></tr>
+</thead>
+<tbody>
+<tr><td><code>Confirm</code></td><td><code>Draft</code></td><td>preserved</td><td>changed</td><td>preserved</td><td>preserved</td></tr>
+<tr><td><code>Pay</code></td><td><code>Confirmed</code></td><td>preserved</td><td>changed</td><td>preserved</td><td>preserved</td></tr>
+</tbody>
+</table>
 <p><strong>Commands by state:</strong></p>
 <table>
 <thead>
@@ -407,7 +445,7 @@ flowchart LR
 <ul>
 <li><strong>lifecycle</strong> <em>[not run]</em> — fulfills <code>SPEC-LIFE-001</code>
 <ul>
-<li><code>Confirm(Order.Draft)</code> is { Status: OrderStatus.Confirmed } — inferred: <code>Confirm(Order.Draft): Order</code></li>
+<li><code>Confirm(Order.Draft)</code> is { Status: OrderStatus.Confirmed } — inferred: <code>Confirm(Order.Draft): Order</code> <em>(assumed start)</em></li>
 </ul>
 </li>
 </ul>

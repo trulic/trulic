@@ -20,7 +20,7 @@ public abstract record Grade : global::System.IComparable<Grade>
     private Grade() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -64,8 +64,14 @@ public abstract record Grade : global::System.IComparable<Grade>
     public static global::Trulic.Runtime.ParseResult<Grade> Parse(object? input) => input is global::Trulic.Runtime.Input<Grade> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Grade> Parse(global::Trulic.Runtime.Input<Grade>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Grade> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Grade>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Grade> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Grade> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Grade> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Grade> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Grade> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Grade>(errors); }
@@ -98,7 +104,7 @@ internal sealed class __Trulic5GradeWireForm : global::System.Text.Json.Serializ
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> parsed;
         try
         {
-            parsed = global::Test.ReadModelMatch.Grade.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.ReadModelMatch.Grade.__RestoreAt(document.RootElement, "", __rt) : global::Test.ReadModelMatch.Grade.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -140,7 +146,7 @@ internal sealed class __Trulic5Grade4PassCaseWireForm : global::System.Text.Json
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade.Variants.Pass> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -162,7 +168,7 @@ internal sealed class __Trulic5Grade4PassCaseWireForm : global::System.Text.Json
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade.Variants.Pass> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade.Variants.Pass> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.Grade.Variants.Pass>(errors); }
@@ -181,7 +187,7 @@ internal sealed class __Trulic5Grade4FailCaseWireForm : global::System.Text.Json
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade.Variants.Fail> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -203,7 +209,7 @@ internal sealed class __Trulic5Grade4FailCaseWireForm : global::System.Text.Json
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade.Variants.Fail> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade.Variants.Fail> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.Grade.Variants.Fail>(errors); }
@@ -237,7 +243,7 @@ public abstract record Phase : global::System.IComparable<Phase>
     private Phase() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -281,8 +287,14 @@ public abstract record Phase : global::System.IComparable<Phase>
     public static global::Trulic.Runtime.ParseResult<Phase> Parse(object? input) => input is global::Trulic.Runtime.Input<Phase> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Phase> Parse(global::Trulic.Runtime.Input<Phase>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Phase> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Phase>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Phase> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Phase> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Phase> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Phase> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Phase> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Phase>(errors); }
@@ -315,7 +327,7 @@ internal sealed class __Trulic5PhaseWireForm : global::System.Text.Json.Serializ
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Phase> parsed;
         try
         {
-            parsed = global::Test.ReadModelMatch.Phase.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.ReadModelMatch.Phase.__RestoreAt(document.RootElement, "", __rt) : global::Test.ReadModelMatch.Phase.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -357,7 +369,7 @@ internal sealed class __Trulic5Phase4OpenCaseWireForm : global::System.Text.Json
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Phase.Variants.Open> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -379,7 +391,7 @@ internal sealed class __Trulic5Phase4OpenCaseWireForm : global::System.Text.Json
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Phase.Variants.Open> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Phase.Variants.Open> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.Phase.Variants.Open>(errors); }
@@ -398,7 +410,7 @@ internal sealed class __Trulic5Phase6ClosedCaseWireForm : global::System.Text.Js
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Phase.Variants.Closed> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -420,7 +432,7 @@ internal sealed class __Trulic5Phase6ClosedCaseWireForm : global::System.Text.Js
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Phase.Variants.Closed> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Phase.Variants.Closed> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.Phase.Variants.Closed>(errors); }
@@ -451,7 +463,7 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
     private ReviewEvent() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -643,8 +655,14 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
     public static global::Trulic.Runtime.ParseResult<ReviewEvent> Parse(object? input) => input is global::Trulic.Runtime.Input<ReviewEvent> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<ReviewEvent> Parse(global::Trulic.Runtime.Input<ReviewEvent>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<ReviewEvent> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<ReviewEvent>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<ReviewEvent> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<ReviewEvent> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<ReviewEvent> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<ReviewEvent> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<ReviewEvent> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors); }
@@ -661,11 +679,15 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                 else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.ReadModelMatch.Grade>(__raw_G, out global::Test.ReadModelMatch.Grade __hv_G)) { G = __hv_G; }
                 else
                 {
-                    global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
-                    if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
-                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    if (__raw_G is global::Test.ReadModelMatch.Grade __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); G = __existing_0; _ = true; }
+                    else
+                    {
+                        global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = __restoreToken is not null ? global::Test.ReadModelMatch.Grade.__RestoreAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), __restoreToken) : global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                        if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
+                        else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(global::Test.ReadModelMatch.ReviewEvent.Scored(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(draft ? default! : global::Test.ReadModelMatch.ReviewEvent.Scored(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
             case "Weighted":
             {
@@ -676,9 +698,13 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                 else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.ReadModelMatch.Grade>(__raw_G, out global::Test.ReadModelMatch.Grade __hv_G)) { G = __hv_G; }
                 else
                 {
-                    global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
-                    if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
-                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    if (__raw_G is global::Test.ReadModelMatch.Grade __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); G = __existing_0; _ = true; }
+                    else
+                    {
+                        global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = __restoreToken is not null ? global::Test.ReadModelMatch.Grade.__RestoreAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), __restoreToken) : global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                        if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
+                        else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    }
                 }
                 long Weight = default!;
                 bool __present_Weight = map.TryGetValue("Weight", out object? __raw_Weight);
@@ -689,7 +715,7 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                     if (__TrulicParseSupport.TryLong(__raw_Weight, out long __v_1)) { Weight = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Weight"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Weight)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(global::Test.ReadModelMatch.ReviewEvent.Weighted(G, Weight)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(draft ? default! : global::Test.ReadModelMatch.ReviewEvent.Weighted(G, Weight)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
             case "Tabled":
             {
@@ -700,11 +726,15 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                 else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.ReadModelMatch.Grade>(__raw_G, out global::Test.ReadModelMatch.Grade __hv_G)) { G = __hv_G; }
                 else
                 {
-                    global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
-                    if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
-                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    if (__raw_G is global::Test.ReadModelMatch.Grade __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); G = __existing_0; _ = true; }
+                    else
+                    {
+                        global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = __restoreToken is not null ? global::Test.ReadModelMatch.Grade.__RestoreAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), __restoreToken) : global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                        if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
+                        else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(global::Test.ReadModelMatch.ReviewEvent.Tabled(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(draft ? default! : global::Test.ReadModelMatch.ReviewEvent.Tabled(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
             case "Bound":
             {
@@ -715,11 +745,15 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                 else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.ReadModelMatch.Grade>(__raw_G, out global::Test.ReadModelMatch.Grade __hv_G)) { G = __hv_G; }
                 else
                 {
-                    global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
-                    if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
-                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    if (__raw_G is global::Test.ReadModelMatch.Grade __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); G = __existing_0; _ = true; }
+                    else
+                    {
+                        global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = __restoreToken is not null ? global::Test.ReadModelMatch.Grade.__RestoreAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), __restoreToken) : global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                        if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
+                        else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    }
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(global::Test.ReadModelMatch.ReviewEvent.Bound(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(draft ? default! : global::Test.ReadModelMatch.ReviewEvent.Bound(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
             case "Closed":
             {
@@ -742,7 +776,7 @@ internal sealed class __Trulic11ReviewEventWireForm : global::System.Text.Json.S
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent> parsed;
         try
         {
-            parsed = global::Test.ReadModelMatch.ReviewEvent.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.ReadModelMatch.ReviewEvent.__RestoreAt(document.RootElement, "", __rt) : global::Test.ReadModelMatch.ReviewEvent.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -819,7 +853,7 @@ internal sealed class __Trulic11ReviewEvent6ScoredCaseWireForm : global::System.
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Scored> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -841,7 +875,7 @@ internal sealed class __Trulic11ReviewEvent6ScoredCaseWireForm : global::System.
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Scored> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Scored> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Scored>(errors); }
@@ -852,18 +886,22 @@ internal sealed class __Trulic11ReviewEvent6ScoredCaseWireForm : global::System.
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.ReadModelMatch.Grade>(__raw_G, out global::Test.ReadModelMatch.Grade __hv_G)) { G = __hv_G; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(path, "G"), draft);
-            if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_G is global::Test.ReadModelMatch.Grade __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); G = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = __restoreToken is not null ? global::Test.ReadModelMatch.Grade.__RestoreAt(__raw_G, __TrulicParseSupport.Combine(path, "G"), __restoreToken) : global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(path, "G"), draft);
+                if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Scored>(new global::Test.ReadModelMatch.ReviewEvent.Variants.Scored(G)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Scored>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Scored>(draft ? default! : new global::Test.ReadModelMatch.ReviewEvent.Variants.Scored(G)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Scored>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "G" };
 
     private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Scored> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_G = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("G") : "G");
         if (root.TryGetProperty(__k_G, out global::System.Text.Json.JsonElement __p_G))
@@ -874,7 +912,7 @@ internal sealed class __Trulic11ReviewEvent6ScoredCaseWireForm : global::System.
         }
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Scored> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Scored>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -918,7 +956,7 @@ internal sealed class __Trulic11ReviewEvent8WeightedCaseWireForm : global::Syste
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -940,7 +978,7 @@ internal sealed class __Trulic11ReviewEvent8WeightedCaseWireForm : global::Syste
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted>(errors); }
@@ -951,9 +989,13 @@ internal sealed class __Trulic11ReviewEvent8WeightedCaseWireForm : global::Syste
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.ReadModelMatch.Grade>(__raw_G, out global::Test.ReadModelMatch.Grade __hv_G)) { G = __hv_G; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(path, "G"), draft);
-            if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_G is global::Test.ReadModelMatch.Grade __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); G = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = __restoreToken is not null ? global::Test.ReadModelMatch.Grade.__RestoreAt(__raw_G, __TrulicParseSupport.Combine(path, "G"), __restoreToken) : global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(path, "G"), draft);
+                if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
         long Weight = default!;
         bool __present_Weight = map.TryGetValue("Weight", out object? __raw_Weight);
@@ -964,14 +1006,14 @@ internal sealed class __Trulic11ReviewEvent8WeightedCaseWireForm : global::Syste
             if (__TrulicParseSupport.TryLong(__raw_Weight, out long __v_1)) { Weight = __v_1; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Weight"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Weight)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted>(new global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted(G, Weight)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted>(draft ? default! : new global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted(G, Weight)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "G", "Weight" };
 
     private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(2, global::System.StringComparer.Ordinal);
         string __k_G = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("G") : "G");
         if (root.TryGetProperty(__k_G, out global::System.Text.Json.JsonElement __p_G))
@@ -987,7 +1029,7 @@ internal sealed class __Trulic11ReviewEvent8WeightedCaseWireForm : global::Syste
         }
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -1034,7 +1076,7 @@ internal sealed class __Trulic11ReviewEvent6TabledCaseWireForm : global::System.
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -1056,7 +1098,7 @@ internal sealed class __Trulic11ReviewEvent6TabledCaseWireForm : global::System.
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled>(errors); }
@@ -1067,18 +1109,22 @@ internal sealed class __Trulic11ReviewEvent6TabledCaseWireForm : global::System.
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.ReadModelMatch.Grade>(__raw_G, out global::Test.ReadModelMatch.Grade __hv_G)) { G = __hv_G; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(path, "G"), draft);
-            if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_G is global::Test.ReadModelMatch.Grade __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); G = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = __restoreToken is not null ? global::Test.ReadModelMatch.Grade.__RestoreAt(__raw_G, __TrulicParseSupport.Combine(path, "G"), __restoreToken) : global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(path, "G"), draft);
+                if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled>(new global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled(G)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled>(draft ? default! : new global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled(G)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "G" };
 
     private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_G = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("G") : "G");
         if (root.TryGetProperty(__k_G, out global::System.Text.Json.JsonElement __p_G))
@@ -1089,7 +1135,7 @@ internal sealed class __Trulic11ReviewEvent6TabledCaseWireForm : global::System.
         }
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -1133,7 +1179,7 @@ internal sealed class __Trulic11ReviewEvent5BoundCaseWireForm : global::System.T
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Bound> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -1155,7 +1201,7 @@ internal sealed class __Trulic11ReviewEvent5BoundCaseWireForm : global::System.T
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Bound> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Bound> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Bound>(errors); }
@@ -1166,18 +1212,22 @@ internal sealed class __Trulic11ReviewEvent5BoundCaseWireForm : global::System.T
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.ReadModelMatch.Grade>(__raw_G, out global::Test.ReadModelMatch.Grade __hv_G)) { G = __hv_G; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(path, "G"), draft);
-            if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_G is global::Test.ReadModelMatch.Grade __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); G = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = __restoreToken is not null ? global::Test.ReadModelMatch.Grade.__RestoreAt(__raw_G, __TrulicParseSupport.Combine(path, "G"), __restoreToken) : global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(path, "G"), draft);
+                if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Bound>(new global::Test.ReadModelMatch.ReviewEvent.Variants.Bound(G)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Bound>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.ReadModelMatch.ReviewEvent.Variants.Bound>(draft ? default! : new global::Test.ReadModelMatch.ReviewEvent.Variants.Bound(G)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Bound>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "G" };
 
     private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Bound> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_G = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("G") : "G");
         if (root.TryGetProperty(__k_G, out global::System.Text.Json.JsonElement __p_G))
@@ -1188,7 +1238,7 @@ internal sealed class __Trulic11ReviewEvent5BoundCaseWireForm : global::System.T
         }
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Bound> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Bound>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -1232,7 +1282,7 @@ internal sealed class __Trulic11ReviewEvent6ClosedCaseWireForm : global::System.
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Closed> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -1254,7 +1304,7 @@ internal sealed class __Trulic11ReviewEvent6ClosedCaseWireForm : global::System.
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Closed> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent.Variants.Closed> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.ReviewEvent.Variants.Closed>(errors); }
@@ -1277,11 +1327,19 @@ namespace Test.ReadModelMatch;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5TallyWireForm))]
-public sealed record Tally(
-    long Passed,
-    long Failed,
-    Phase Stage) : global::System.IComparable<Tally>
+public sealed class Tally : global::System.IEquatable<Tally>, global::System.IComparable<Tally>
 {
+    public long Passed { get; }
+    public long Failed { get; }
+    public Phase Stage { get; }
+
+    private Tally(long Passed, long Failed, Phase Stage)
+    {
+        this.Passed = Passed;
+        this.Failed = Failed;
+        this.Stage = Stage;
+    }
+
     public bool Equals(Tally? other)
     {
         if (other is null) return false;
@@ -1300,12 +1358,28 @@ public sealed record Tally(
         return hash;
     }
 
-    private bool PrintMembers(global::System.Text.StringBuilder builder)
+    public override bool Equals(object? obj) => obj is Tally other && Equals(other);
+
+    public static bool operator ==(Tally? left, Tally? right) => left is null ? right is null : left.Equals(right);
+
+    public static bool operator !=(Tally? left, Tally? right) => !(left == right);
+
+    public override string ToString()
     {
+        global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
+        builder.Append("Tally { ");
         builder.Append("Passed = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Passed));
         builder.Append(", Failed = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Failed));
         builder.Append(", Stage = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Stage));
-        return true;
+        builder.Append(" }");
+        return builder.ToString();
+    }
+
+    public void Deconstruct(out long Passed, out long Failed, out Phase Stage)
+    {
+        Passed = this.Passed;
+        Failed = this.Failed;
+        Stage = this.Stage;
     }
 
 
@@ -1321,13 +1395,35 @@ public sealed record Tally(
         return 0;
     }
 
+    private Tally __TransitionCopy(global::Trulic.Runtime.FieldUpdate<long> Passed = default, global::Trulic.Runtime.FieldUpdate<long> Failed = default, global::Trulic.Runtime.FieldUpdate<Phase> Stage = default)
+    {
+        return new Tally(Passed.ApplyOr(this.Passed), Failed.ApplyOr(this.Failed), Stage.ApplyOr(this.Stage));
+    }
+
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static Tally __VerifyNew(global::Trulic.Runtime.Internal.Verification.VerificationToken __token, long Passed, long Failed, Phase Stage)
+    {
+        if (__token is null) throw new global::System.ArgumentNullException(nameof(__token));
+        return new Tally(Passed, Failed, Stage);
+    }
+
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public Tally __VerifyWith(global::Trulic.Runtime.Internal.Verification.VerificationToken __token, global::Trulic.Runtime.FieldUpdate<long> Passed = default, global::Trulic.Runtime.FieldUpdate<long> Failed = default, global::Trulic.Runtime.FieldUpdate<Phase> Stage = default) => __VerifyNew(__token, Passed.ApplyOr(this.Passed), Failed.ApplyOr(this.Failed), Stage.ApplyOr(this.Stage));
+
     public static global::Trulic.Runtime.ParseResult<Tally> Parse(object? input) => input is global::Trulic.Runtime.Input<Tally> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Tally> Parse(global::Trulic.Runtime.Input<Tally>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Tally> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Tally>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Tally> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Tally> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Tally> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Tally> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Tally> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__restoreToken is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "CreationNotAllowed", "'Tally' declares no initial state for creation")); return global::Trulic.Runtime.ParseResult.Failure<Tally>(errors); }
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
         if (__TrulicParseSupport.IsNull(input)) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Tally>(errors); }
@@ -1361,11 +1457,237 @@ public sealed record Tally(
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<global::Test.ReadModelMatch.Phase>(__raw_Stage, out global::Test.ReadModelMatch.Phase __hv_Stage)) { Stage = __hv_Stage; _ = true; }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Phase> __r_0 = global::Test.ReadModelMatch.Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
-            if (__r_0.IsSuccess) { Stage = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            if (__raw_Stage is global::Test.ReadModelMatch.Phase __existing_0) { global::Trulic.Runtime.Internal.EntryVerify.Value(__existing_0); Stage = __existing_0; _ = true; }
+            else
+            {
+                global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Phase> __r_0 = __restoreToken is not null ? global::Test.ReadModelMatch.Phase.__RestoreAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), __restoreToken) : global::Test.ReadModelMatch.Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
+                if (__r_0.IsSuccess) { Stage = __r_0.Value; _ = true; }
+                else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            }
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Tally>(new Tally(Passed, Failed, Stage)) : global::Trulic.Runtime.ParseResult.Failure<Tally>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Tally>(draft ? default! : new Tally(Passed, Failed, Stage)) : global::Trulic.Runtime.ParseResult.Failure<Tally>(errors);
+    }
+
+    [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    internal static class __Transitions
+    {
+        /// <summary>The record the block's <c>init</c> seeds.</summary>
+        public static Tally Initial => new Tally(Passed: 0, Failed: 0, Stage: Phase.Open);
+
+        /// <summary>Takes the fact <paramref name="event"/> into <paramref name="self"/>.</summary>
+        public static Tally Apply(Tally self, global::Test.ReadModelMatch.ReviewEvent @event)
+        {
+            global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
+            long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.ReadModelMatch.Tally.handles:ReviewEvent", 0, new object?[] { self, @event }) : -1;
+            long __line = 0;
+            try
+            {
+                Tally __result = __Run();
+                return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Tally>(__call, 0, __line, __result);
+                Tally __Run()
+                {
+                    switch (@event)
+                    {
+                        case global::Test.ReadModelMatch.ReviewEvent.Variants.Scored __fact:
+                        {
+                            return self switch
+                            {
+                                _ when (@event is global::Test.ReadModelMatch.ReviewEvent.Variants.Scored __m0 && __m0 is var evt) => (((__line = 42) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(2, 0)) ? self.__TransitionCopy(Passed: ((__line = 43) >= 0 ? ((global::System.Func<long>)(() =>
+        {
+            global::Test.ReadModelMatch.Grade @__trulic_match_subject0 = evt.G;
+            {
+                if (@__trulic_match_subject0 is global::Test.ReadModelMatch.Grade.Variants.Pass)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Passed, 1) : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject0 is global::Test.ReadModelMatch.Grade.Variants.Fail)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? self.Passed : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : throw new global::System.InvalidOperationException()), Failed: ((__line = 47) >= 0 ? ((global::System.Func<long>)(() =>
+        {
+            global::Test.ReadModelMatch.Grade @__trulic_match_subject1 = evt.G;
+            {
+                if (@__trulic_match_subject1 is global::Test.ReadModelMatch.Grade.Variants.Pass)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(1, 0) ? self.Failed : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject1 is global::Test.ReadModelMatch.Grade.Variants.Fail)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(1, 1) ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Failed, 1) : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : throw new global::System.InvalidOperationException())) : throw new global::System.InvalidOperationException()),
+                                _ => throw new global::System.InvalidOperationException("the fact 'Scored' has no arrow from this state"),
+                            };
+                        }
+                        case global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted __fact:
+                        {
+                            return self switch
+                            {
+                                _ when (@event is global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted __m1 && __m1 is var evt) => (((__line = 55) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(7, 0)) ? self.__TransitionCopy(Passed: ((__line = 56) >= 0 ? ((global::System.Func<long>)(() =>
+        {
+            global::Test.ReadModelMatch.Grade @__trulic_match_subject2 = evt.G;
+            {
+                if (@__trulic_match_subject2 is global::Test.ReadModelMatch.Grade.Variants.Pass && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(4, 0, 1, (evt.Weight > 10))))
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 0) ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Passed, evt.Weight) : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject2 is global::Test.ReadModelMatch.Grade.Variants.Pass)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 1) ? ((global::System.Func<long>)(() =>
+        {
+            global::Test.ReadModelMatch.Phase @__trulic_match_subject3 = self.Stage;
+            {
+                if (@__trulic_match_subject3 is global::Test.ReadModelMatch.Phase.Variants.Open)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(5, 0) ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Passed, 1) : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject3 is global::Test.ReadModelMatch.Phase.Variants.Closed)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(5, 1) ? self.Passed : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject2 is global::Test.ReadModelMatch.Grade.Variants.Fail)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 2) ? self.Passed : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : throw new global::System.InvalidOperationException()), Failed: ((__line = 64) >= 0 ? ((global::System.Func<long>)(() =>
+        {
+            global::Test.ReadModelMatch.Grade @__trulic_match_subject4 = evt.G;
+            {
+                if (@__trulic_match_subject4 is global::Test.ReadModelMatch.Grade.Variants.Pass)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(6, 0) ? self.Failed : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject4 is global::Test.ReadModelMatch.Grade.Variants.Fail)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(6, 1) ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Failed, 1) : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : throw new global::System.InvalidOperationException())) : throw new global::System.InvalidOperationException()),
+                                _ => throw new global::System.InvalidOperationException("the fact 'Weighted' has no arrow from this state"),
+                            };
+                        }
+                        case global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled __fact:
+                        {
+                            return self switch
+                            {
+                                _ when (@event is global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled __m2 && __m2 is var evt) => (((__line = 72) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(8, 0)) ? self.__TransitionCopy(Passed: ((__line = 73) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Passed, global::Test.ReadModelMatch.ReadModelMatchFunctions.TablePassed(evt.G, self.Stage)) : throw new global::System.InvalidOperationException()), Failed: ((__line = 74) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Failed, global::Test.ReadModelMatch.ReadModelMatchFunctions.TableFailed(evt.G, self.Stage)) : throw new global::System.InvalidOperationException())) : throw new global::System.InvalidOperationException()),
+                                _ => throw new global::System.InvalidOperationException("the fact 'Tabled' has no arrow from this state"),
+                            };
+                        }
+                        case global::Test.ReadModelMatch.ReviewEvent.Variants.Bound __fact:
+                        {
+                            return self switch
+                            {
+                                _ when (@event is global::Test.ReadModelMatch.ReviewEvent.Variants.Bound __m3 && __m3 is var evt) => (((__line = 78) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(11, 0)) ? self.__TransitionCopy(Passed: ((__line = 79) >= 0 ? ((global::System.Func<long>)(() =>
+        {
+            global::Test.ReadModelMatch.Grade @__trulic_match_subject5 = evt.G;
+            {
+                if (@__trulic_match_subject5 is global::Test.ReadModelMatch.Grade.Variants.Pass)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(9, 0) ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Passed, 5) : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject5 is global::Test.ReadModelMatch.Grade.Variants.Fail)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(9, 1) ? self.Passed : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : throw new global::System.InvalidOperationException()), Failed: ((__line = 83) >= 0 ? ((global::System.Func<long>)(() =>
+        {
+            global::Test.ReadModelMatch.Grade @__trulic_match_subject6 = evt.G;
+            {
+                if (@__trulic_match_subject6 is global::Test.ReadModelMatch.Grade.Variants.Pass)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(10, 0) ? self.Failed : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject6 is global::Test.ReadModelMatch.Grade.Variants.Fail)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(10, 1) ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Failed, 5) : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : throw new global::System.InvalidOperationException())) : throw new global::System.InvalidOperationException()),
+                                _ => throw new global::System.InvalidOperationException("the fact 'Bound' has no arrow from this state"),
+                            };
+                        }
+                        case global::Test.ReadModelMatch.ReviewEvent.Variants.Closed __fact:
+                        {
+                            return self switch
+                            {
+                                _ when (@event is global::Test.ReadModelMatch.ReviewEvent.Variants.Closed) => (((__line = 90) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(13, 0)) ? self.__TransitionCopy(Stage: ((__line = 91) >= 0 ? ((global::System.Func<Phase>)(() =>
+        {
+            global::Test.ReadModelMatch.Phase @__trulic_match_subject7 = self.Stage;
+            {
+                if (@__trulic_match_subject7 is global::Test.ReadModelMatch.Phase.Variants.Open)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(12, 0) ? Phase.Closed : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject7 is global::Test.ReadModelMatch.Phase.Variants.Closed)
+                {
+                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(12, 1) ? Phase.Closed : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : throw new global::System.InvalidOperationException())) : throw new global::System.InvalidOperationException()),
+                                _ => throw new global::System.InvalidOperationException("the fact 'Closed' has no arrow from this state"),
+                            };
+                        }
+                        default:
+                            throw new global::System.ArgumentException("not a fact of this block", nameof(@event));
+                    }
+                }
+            }
+            catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+            { throw; }
+        }
+
+        /// <summary>Takes <paramref name="events"/> in order into <paramref name="state"/>.</summary>
+        public static Tally Replay(Tally state, global::System.Collections.Generic.IEnumerable<global::Test.ReadModelMatch.ReviewEvent> events)
+        {
+            global::Trulic.Runtime.Internal.Verification.VerificationContext.ReplayBegins();
+            if (events is null) throw new global::System.ArgumentNullException(nameof(events));
+            Tally __state = state;
+            foreach (global::Test.ReadModelMatch.ReviewEvent __event in events)
+            {
+                __state = Apply(__state, __event);
+            }
+            return __state;
+        }
+
+        /// <summary>Takes <paramref name="events"/> in order from the block's <c>init</c>.</summary>
+        public static Tally Replay(global::System.Collections.Generic.IEnumerable<global::Test.ReadModelMatch.ReviewEvent> events) => Replay(Initial, events);
+
     }
 }
 
@@ -1379,7 +1701,7 @@ internal sealed class __Trulic5TallyWireForm : global::System.Text.Json.Serializ
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Tally> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Test.ReadModelMatch.Tally.ParseAt(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.ReadModelMatch.Tally.__RestoreAt(document.RootElement, "", __rt) : global::Test.ReadModelMatch.Tally.ParseAt(document.RootElement, "", false)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -1405,7 +1727,7 @@ internal sealed class __Trulic5TallyWireForm : global::System.Text.Json.Serializ
 
     private static global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Tally> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Test.ReadModelMatch.Tally.ParseAt(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Test.ReadModelMatch.Tally.__RestoreAt(root, "", __rt0) : global::Test.ReadModelMatch.Tally.ParseAt(root, "", false));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(3, global::System.StringComparer.Ordinal);
         string __k_Passed = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Passed") : "Passed");
         if (root.TryGetProperty(__k_Passed, out global::System.Text.Json.JsonElement __p_Passed))
@@ -1426,7 +1748,7 @@ internal sealed class __Trulic5TallyWireForm : global::System.Text.Json.Serializ
         }
         global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Tally> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Test.ReadModelMatch.Tally.ParseAt(__map, "", false);
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.ReadModelMatch.Tally.__RestoreAt(__map, "", __rt) : global::Test.ReadModelMatch.Tally.ParseAt(__map, "", false));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Test.ReadModelMatch.Tally>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -1483,220 +1805,12 @@ internal sealed class __Trulic5TallyWireForm : global::System.Text.Json.Serializ
 public static class TallyTransitions
 {
     /// <summary>The record the block's <c>init</c> seeds.</summary>
-    public static Tally Initial => new Tally(Passed: 0, Failed: 0, Stage: Phase.Open);
+    public static Tally Initial => Tally.__Transitions.Initial;
 
     /// <summary>Takes the fact <paramref name="event"/> into <paramref name="self"/>.</summary>
-    public static Tally Apply(Tally self, global::Test.ReadModelMatch.ReviewEvent @event)
-    {
-        global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
-        long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Test.ReadModelMatch.Tally.handles:ReviewEvent", 0, new object?[] { self, @event }) : -1;
-        long __line = 0;
-        try
-        {
-            Tally __result = __Run();
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Tally>(__call, 0, __line, __result);
-            Tally __Run()
-            {
-                switch (@event)
-                {
-                    case global::Test.ReadModelMatch.ReviewEvent.Variants.Scored __fact:
-                    {
-                        return self switch
-                        {
-                            _ when (@event is global::Test.ReadModelMatch.ReviewEvent.Variants.Scored __m0 && __m0 is var evt) => (((__line = 42) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(2, 0)) ? self with { Passed = ((__line = 43) >= 0 ? ((global::System.Func<long>)(() =>
-        {
-            global::Test.ReadModelMatch.Grade @__trulic_match_subject0 = evt.G;
-            {
-                if (@__trulic_match_subject0 is global::Test.ReadModelMatch.Grade.Variants.Pass)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0) ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Passed, 1) : default!);
-                }
-            }
-            {
-                if (@__trulic_match_subject0 is global::Test.ReadModelMatch.Grade.Variants.Fail)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 1) ? self.Passed : default!);
-                }
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))() : throw new global::System.InvalidOperationException()), Failed = ((__line = 47) >= 0 ? ((global::System.Func<long>)(() =>
-        {
-            global::Test.ReadModelMatch.Grade @__trulic_match_subject1 = evt.G;
-            {
-                if (@__trulic_match_subject1 is global::Test.ReadModelMatch.Grade.Variants.Pass)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(1, 0) ? self.Failed : default!);
-                }
-            }
-            {
-                if (@__trulic_match_subject1 is global::Test.ReadModelMatch.Grade.Variants.Fail)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(1, 1) ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Failed, 1) : default!);
-                }
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))() : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
-                            _ => throw new global::System.InvalidOperationException("the fact 'Scored' has no arrow from this state"),
-                        };
-                    }
-                    case global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted __fact:
-                    {
-                        return self switch
-                        {
-                            _ when (@event is global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted __m1 && __m1 is var evt) => (((__line = 55) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(7, 0)) ? self with { Passed = ((__line = 56) >= 0 ? ((global::System.Func<long>)(() =>
-        {
-            global::Test.ReadModelMatch.Grade @__trulic_match_subject2 = evt.G;
-            {
-                if (@__trulic_match_subject2 is global::Test.ReadModelMatch.Grade.Variants.Pass && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(4, 0, 1, (evt.Weight > 10))))
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 0) ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Passed, evt.Weight) : default!);
-                }
-            }
-            {
-                if (@__trulic_match_subject2 is global::Test.ReadModelMatch.Grade.Variants.Pass)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 1) ? ((global::System.Func<long>)(() =>
-        {
-            global::Test.ReadModelMatch.Phase @__trulic_match_subject3 = self.Stage;
-            {
-                if (@__trulic_match_subject3 is global::Test.ReadModelMatch.Phase.Variants.Open)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(5, 0) ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Passed, 1) : default!);
-                }
-            }
-            {
-                if (@__trulic_match_subject3 is global::Test.ReadModelMatch.Phase.Variants.Closed)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(5, 1) ? self.Passed : default!);
-                }
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))() : default!);
-                }
-            }
-            {
-                if (@__trulic_match_subject2 is global::Test.ReadModelMatch.Grade.Variants.Fail)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(3, 2) ? self.Passed : default!);
-                }
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))() : throw new global::System.InvalidOperationException()), Failed = ((__line = 64) >= 0 ? ((global::System.Func<long>)(() =>
-        {
-            global::Test.ReadModelMatch.Grade @__trulic_match_subject4 = evt.G;
-            {
-                if (@__trulic_match_subject4 is global::Test.ReadModelMatch.Grade.Variants.Pass)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(6, 0) ? self.Failed : default!);
-                }
-            }
-            {
-                if (@__trulic_match_subject4 is global::Test.ReadModelMatch.Grade.Variants.Fail)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(6, 1) ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Failed, 1) : default!);
-                }
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))() : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
-                            _ => throw new global::System.InvalidOperationException("the fact 'Weighted' has no arrow from this state"),
-                        };
-                    }
-                    case global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled __fact:
-                    {
-                        return self switch
-                        {
-                            _ when (@event is global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled __m2 && __m2 is var evt) => (((__line = 72) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(8, 0)) ? self with { Passed = ((__line = 73) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Passed, global::Test.ReadModelMatch.ReadModelMatchFunctions.TablePassed(evt.G, self.Stage)) : throw new global::System.InvalidOperationException()), Failed = ((__line = 74) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Failed, global::Test.ReadModelMatch.ReadModelMatchFunctions.TableFailed(evt.G, self.Stage)) : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
-                            _ => throw new global::System.InvalidOperationException("the fact 'Tabled' has no arrow from this state"),
-                        };
-                    }
-                    case global::Test.ReadModelMatch.ReviewEvent.Variants.Bound __fact:
-                    {
-                        return self switch
-                        {
-                            _ when (@event is global::Test.ReadModelMatch.ReviewEvent.Variants.Bound __m3 && __m3 is var evt) => (((__line = 78) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(11, 0)) ? self with { Passed = ((__line = 79) >= 0 ? ((global::System.Func<long>)(() =>
-        {
-            global::Test.ReadModelMatch.Grade @__trulic_match_subject5 = evt.G;
-            {
-                if (@__trulic_match_subject5 is global::Test.ReadModelMatch.Grade.Variants.Pass)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(9, 0) ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Passed, 5) : default!);
-                }
-            }
-            {
-                if (@__trulic_match_subject5 is global::Test.ReadModelMatch.Grade.Variants.Fail)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(9, 1) ? self.Passed : default!);
-                }
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))() : throw new global::System.InvalidOperationException()), Failed = ((__line = 83) >= 0 ? ((global::System.Func<long>)(() =>
-        {
-            global::Test.ReadModelMatch.Grade @__trulic_match_subject6 = evt.G;
-            {
-                if (@__trulic_match_subject6 is global::Test.ReadModelMatch.Grade.Variants.Pass)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(10, 0) ? self.Failed : default!);
-                }
-            }
-            {
-                if (@__trulic_match_subject6 is global::Test.ReadModelMatch.Grade.Variants.Fail)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(10, 1) ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Failed, 5) : default!);
-                }
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))() : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
-                            _ => throw new global::System.InvalidOperationException("the fact 'Bound' has no arrow from this state"),
-                        };
-                    }
-                    case global::Test.ReadModelMatch.ReviewEvent.Variants.Closed __fact:
-                    {
-                        return self switch
-                        {
-                            _ when (@event is global::Test.ReadModelMatch.ReviewEvent.Variants.Closed) => (((__line = 90) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(13, 0)) ? self with { Stage = ((__line = 91) >= 0 ? ((global::System.Func<Phase>)(() =>
-        {
-            global::Test.ReadModelMatch.Phase @__trulic_match_subject7 = self.Stage;
-            {
-                if (@__trulic_match_subject7 is global::Test.ReadModelMatch.Phase.Variants.Open)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(12, 0) ? Phase.Closed : default!);
-                }
-            }
-            {
-                if (@__trulic_match_subject7 is global::Test.ReadModelMatch.Phase.Variants.Closed)
-                {
-                    return (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(12, 1) ? Phase.Closed : default!);
-                }
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))() : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
-                            _ => throw new global::System.InvalidOperationException("the fact 'Closed' has no arrow from this state"),
-                        };
-                    }
-                    default:
-                        throw new global::System.ArgumentException("not a fact of this block", nameof(@event));
-                }
-            }
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
-        { throw; }
-    }
-
-    /// <summary>Takes <paramref name="events"/> in order into <paramref name="state"/>.</summary>
-    public static Tally Replay(Tally state, global::System.Collections.Generic.IEnumerable<global::Test.ReadModelMatch.ReviewEvent> events)
-    {
-        global::Trulic.Runtime.Internal.Verification.VerificationContext.ReplayBegins();
-        if (events is null) throw new global::System.ArgumentNullException(nameof(events));
-        Tally __state = state;
-        foreach (global::Test.ReadModelMatch.ReviewEvent __event in events)
-        {
-            __state = Apply(__state, __event);
-        }
-        return __state;
-    }
-
-    /// <summary>Takes <paramref name="events"/> in order from the block's <c>init</c>.</summary>
-    public static Tally Replay(global::System.Collections.Generic.IEnumerable<global::Test.ReadModelMatch.ReviewEvent> events) => Replay(Initial, events);
+    public static Tally Apply(Tally self, global::Test.ReadModelMatch.ReviewEvent @event) => Tally.__Transitions.Apply(self, @event);
+    public static Tally Replay(Tally state, global::System.Collections.Generic.IEnumerable<global::Test.ReadModelMatch.ReviewEvent> events) => Tally.__Transitions.Replay(state, events);
+    public static Tally Replay(global::System.Collections.Generic.IEnumerable<global::Test.ReadModelMatch.ReviewEvent> events) => Tally.__Transitions.Replay(events);
 
 }
 

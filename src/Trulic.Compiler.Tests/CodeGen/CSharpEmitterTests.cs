@@ -261,12 +261,12 @@ public class CSharpEmitterTests
             [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
             [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
             [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4ItemWireForm))]
-            public sealed record Item(
+            public sealed class Item
             """.ReplaceLineEndings("\n"),
             source,
             StringComparison.Ordinal);
         Assert.DoesNotContain("<remarks>", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("an item has a name", source.Split("public sealed record Item(")[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("an item has a name", source.Split("public sealed class Item")[0], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -561,7 +561,7 @@ public class CSharpEmitterTests
     [Fact]
     public void HexByteLiteral_EmitsSinglePrefix()
     {
-        var output = EmitCombined("""
+        var module = TrulicParser.Parse("""
             module Test.Bytes
             shape Attachment {
               Content: Bytes
@@ -570,6 +570,7 @@ public class CSharpEmitterTests
               }
             }
             """);
+        var output = string.Join("\n", CodeGenPipeline.EmitProject([module], ["bytes.trulic"], config: null, EmitMode.Verification).Select(o => o.SourceText));
         Assert.Contains("0x48", output);
         Assert.Contains("0x69", output);
         Assert.DoesNotContain("0x0x", output);
@@ -581,7 +582,7 @@ public class CSharpEmitterTests
         // String literals for `Uuid`/`Instant` fields have no implicit C#
         // conversion, so the example emitter wraps them at the field's type;
         // a `Bytes` field's list literal becomes a `byte[]`.
-        var output = EmitCombined("""
+        var module = TrulicParser.Parse("""
             module Test.Coerce
             shape Record {
               Id: Uuid
@@ -594,6 +595,7 @@ public class CSharpEmitterTests
               }
             }
             """);
+        var output = string.Join("\n", CodeGenPipeline.EmitProject([module], ["coerce.trulic"], config: null, EmitMode.Verification).Select(o => o.SourceText));
         Assert.Contains("new global::System.Guid(", output);
         Assert.Contains("global::System.DateTimeOffset.Parse(", output);
         Assert.Contains("new byte[]", output);

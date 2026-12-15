@@ -57,16 +57,19 @@ internal static class ShapeEmitter
         string? SubstituteTypeParameter(string source) =>
             GenericParameterEmission.Substitute(genericParameterNames, source);
 
+        var isGoverned = decl.Transitions is not null;
+        var isClosedClass = checks.Length > 0 || isGoverned;
+
         var recordWireForm = WireFormWriter.RecordConverter(decl, parserRegistry);
         string PropertyAttributes(BoundField f) => session.Common.EmitFieldTagAttributes(f.Tags, context.TagDecls);
         var positionalAttrs = !isEntity || identityFields!.Count > 0;
-        var paramList = string.Join(",\n    ",
-            fields.Select(f =>
-                $"{(positionalAttrs ? CommonEmitter.PositionalPropertyAttributes(f, PropertyAttributes) : PropertyAttributes(f))}{session.Common.ResolveType(f.Type, context, SubstituteTypeParameter)} {f.Name}"));
+        var selfType = name + typeParamStr;
 
         var baseTypes = decl.Traits.Select(t => session.Common.ResolveType(t, context)).ToList();
+        if (isClosedClass)
+            baseTypes.Add($"{EmittedFrameworkTypeNames.IEquatable}<{selfType}>");
         if (!isEntity)
-            baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{name}{typeParamStr}>");
+            baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{selfType}>");
         if (session.Expressions.DeclarationVerifies(decl))
             baseTypes.Add(ExpressionEmitSession.RecheckedInterface);
         var baseClause = baseTypes.Count > 0 ? $" : {string.Join(", ", baseTypes)}" : "";
@@ -75,48 +78,158 @@ internal static class ShapeEmitter
             .Select(f => (Name: f.Name, Type: session.Common.ResolveType(f.Type, context, SubstituteTypeParameter)))
             .ToList();
         var owner = CheckOwnerEmitter.OfRecord(session, name, checks, members);
-        var coreExamples = ExamplesOf(session, name, decl.Examples);
+
+        string? initTargetField = null;
+        string? initStateExpr = null;
+        if (decl.Transitions is { WholeRecord: false, InitRecord: null, InitState: { } initState, TargetField: { } targetField })
+        {
+            var targetBound = fields.FirstOrDefault(f => string.Equals(f.Name, targetField, StringComparison.Ordinal));
+            if (targetBound is not null)
+            {
+                initTargetField = targetField;
+                var targetCs = session.Common.ResolveType(targetBound.Type, context, SubstituteTypeParameter);
+                initStateExpr = $"{targetCs}.{CSharpSpelling.EscapeCSharpIdentifier(initState)}";
+            }
+        }
 
         writer.WriteRendered(CommonEmitter.EmitDocText(decl.Doc, crefs: docCrefs));
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
         writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
         if (recordWireForm is { } wireFormAttr)
             writer.WriteLine(wireFormAttr.Attribute);
-        writer.WriteLine($"{visibility.CSharpAccessibility()} sealed record {name}{typeParamStr}(");
-        using (writer.Indent())
-            writer.WriteRenderedLine($"{paramList}){baseClause}");
+        if (!isClosedClass)
+        {
+            var paramList = string.Join(",\n    ",
+                fields.Select(f =>
+                    $"{(positionalAttrs ? CommonEmitter.PositionalPropertyAttributes(f, PropertyAttributes) : PropertyAttributes(f))}{session.Common.ResolveType(f.Type, context, SubstituteTypeParameter)} {f.Name}"));
+            writer.WriteLine($"{visibility.CSharpAccessibility()} sealed record {selfType}(");
+            using (writer.Indent())
+                writer.WriteRenderedLine($"{paramList}){baseClause}");
+        }
+        else
+        {
+            writer.WriteLine($"{visibility.CSharpAccessibility()} sealed class {selfType}{baseClause}");
+        }
         using (writer.Block())
         {
             var fieldNames = fields.Select(f => f.Name).ToList();
-            if (!isEntity)
+            if (!isClosedClass)
             {
-                WriteRendered(writer, sb => CommonEmitter.EmitInstantNormalization(sb, fields, attributes: PropertyAttributes));
-                WriteRendered(writer, sb => CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", members, derived: false));
-                WriteRendered(writer, sb => CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false));
-                WriteComparison(writer, name + typeParamStr, members);
-                WriteAliasedTraitFields(session, writer, decl.Implementations, decl.Traits, context, SubstituteTypeParameter);
+                if (!isEntity)
+                {
+                    WriteRendered(writer, sb => CommonEmitter.EmitInstantNormalization(sb, fields, attributes: PropertyAttributes));
+                    WriteRendered(writer, sb => CommonEmitter.EmitValueEquality(sb, selfType, members, derived: false));
+                    WriteRendered(writer, sb => CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false));
+                    WriteComparison(writer, selfType, members);
+                    WriteAliasedTraitFields(session, writer, decl.Implementations, decl.Traits, context, SubstituteTypeParameter);
+                }
+                else
+                {
+                    WriteAliasedTraitFields(session, writer, decl.Implementations, decl.Traits, context, SubstituteTypeParameter);
+                    if (identityFields!.Count > 0)
+                    {
+                        WriteRendered(writer, sb => CommonEmitter.EmitInstantNormalization(sb, fields, attributes: PropertyAttributes));
+                        var idMembers = identityFields
+                            .Select(id => (id, session.Common.ResolveType(fields.First(f => f.Name == id).Type, context, SubstituteTypeParameter)))
+                            .ToList();
+                        WriteRendered(writer, sb => CommonEmitter.EmitValueEquality(sb, selfType, idMembers, derived: false));
+                        WriteRendered(writer, sb => CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false));
+                    }
+                }
             }
             else
             {
-                WriteAliasedTraitFields(session, writer, decl.Implementations, decl.Traits, context, SubstituteTypeParameter);
-                if (identityFields!.Count > 0)
+                foreach (var f in fields)
                 {
-                    WriteRendered(writer, sb => CommonEmitter.EmitInstantNormalization(sb, fields, attributes: PropertyAttributes));
-                    var idMembers = identityFields
+                    var fType = session.Common.ResolveType(f.Type, context, SubstituteTypeParameter);
+                    var attrs = PropertyAttributes(f);
+                    if (attrs.Length > 0)
+                        writer.WriteLine(attrs.TrimEnd());
+                    writer.WriteLine($"public {fType} {f.Name} {{ get; }}");
+                }
+                writer.WriteLine();
+
+                var ctorParams = string.Join(", ", fields.Select(f =>
+                    $"{session.Common.ResolveType(f.Type, context, SubstituteTypeParameter)} {CSharpSpelling.EscapeCSharpIdentifier(f.Name)}"));
+                using (writer.Block($"private {name}({ctorParams})"))
+                {
+                    foreach (var f in fields)
+                    {
+                        var pName = CSharpSpelling.EscapeCSharpIdentifier(f.Name);
+                        var assigned = CommonEmitter.NormalizeInstantExpr(f.Type, pName) ?? pName;
+                        writer.WriteLine($"this.{f.Name} = {assigned};");
+                    }
+                }
+                writer.WriteLine();
+
+                var eqMembers = isEntity && identityFields!.Count > 0
+                    ? identityFields
                         .Select(id => (id, session.Common.ResolveType(fields.First(f => f.Name == id).Type, context, SubstituteTypeParameter)))
-                        .ToList();
-                    WriteRendered(writer, sb => CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", idMembers, derived: false));
-                    WriteRendered(writer, sb => CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false));
+                        .ToList()
+                    : members;
+                WriteRendered(writer, sb => CommonEmitter.EmitClassValueMembers(sb, name, selfType, eqMembers, members));
+                if (!isEntity)
+                    WriteComparison(writer, selfType, members);
+                WriteAliasedTraitFields(session, writer, decl.Implementations, decl.Traits, context, SubstituteTypeParameter);
+            }
+
+            WriteGuard(session, writer, owner, selfType, typeParams, rejectionIdentity, isGoverned, initTargetField, initStateExpr);
+
+            if (isGoverned)
+            {
+                if (checks.Length == 0 && initTargetField is not null && initStateExpr is not null)
+                {
+                    var nonTarget = members.Where(m => !string.Equals(m.Name, initTargetField, StringComparison.Ordinal)).ToList();
+                    var nonTargetParams = string.Join(", ", nonTarget.Select(m => $"{m.Type} {CSharpSpelling.EscapeCSharpIdentifier(m.Name)}"));
+                    var allArgsWithInit = string.Join(", ", members.Select(m =>
+                        string.Equals(m.Name, initTargetField, StringComparison.Ordinal)
+                            ? initStateExpr
+                            : CSharpSpelling.EscapeCSharpIdentifier(m.Name)));
+                    writer.WriteLine();
+                    writer.WriteLine("/// <summary>Creates a new value in its declared initial state (#1765).</summary>");
+                    writer.WriteLine($"public static {selfType} Create({nonTargetParams}) => new {selfType}({allArgsWithInit});");
+                }
+
+                var withParams = string.Join(", ", members.Select(m =>
+                    $"{EmittedTypeNames.FieldUpdate}<{m.Type}> {CSharpSpelling.EscapeCSharpIdentifier(m.Name)} = default"));
+                var appliedArgs = string.Join(", ", members.Select(m =>
+                    $"{CSharpSpelling.EscapeCSharpIdentifier(m.Name)}.ApplyOr(this.{m.Name})"));
+                writer.WriteLine();
+                using (writer.Block($"private {selfType} __TransitionCopy({withParams})"))
+                {
+                    if (checks.Length > 0)
+                        writer.WriteLine($"__Guard({appliedArgs});");
+                    writer.WriteLine($"return new {selfType}({appliedArgs});");
+                }
+
+                if (session.EmitVerificationBridge)
+                {
+                    var allParams = string.Join(", ", members.Select(m => $"{m.Type} {CSharpSpelling.EscapeCSharpIdentifier(m.Name)}"));
+                    var allArgs = string.Join(", ", members.Select(m => CSharpSpelling.EscapeCSharpIdentifier(m.Name)));
+                    var verifyNewParams = allParams.Length == 0
+                        ? $"{EmittedTypeNames.VerificationToken} __token"
+                        : $"{EmittedTypeNames.VerificationToken} __token, {allParams}";
+                    var verifyWithParams = withParams.Length == 0
+                        ? $"{EmittedTypeNames.VerificationToken} __token"
+                        : $"{EmittedTypeNames.VerificationToken} __token, {withParams}";
+                    var verifyWithArgs = appliedArgs.Length == 0 ? "__token" : $"__token, {appliedArgs}";
+                    writer.WriteLine();
+                    writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+                    using (writer.Block($"public static {selfType} __VerifyNew({verifyNewParams})"))
+                    {
+                        writer.WriteLine("if (__token is null) throw new global::System.ArgumentNullException(nameof(__token));");
+                        if (checks.Length > 0)
+                            writer.WriteLine($"__Guard({allArgs});");
+                        writer.WriteLine($"return new {selfType}({allArgs});");
+                    }
+                    writer.WriteLine();
+                    writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+                    writer.WriteLine($"public {selfType} __VerifyWith({verifyWithParams}) => __VerifyNew({verifyWithArgs});");
                 }
             }
 
-            WriteGuard(session, writer, owner, name + typeParamStr, typeParams, rejectionIdentity);
             if (session.Expressions.EmittingModuleName is { } module)
-                WriteRendered(writer, sb => session.Expressions.EmitDeclarationVerify(sb, module, decl, name + typeParamStr, checks.Length > 0));
-
-            if (typeParams.Length == 0)
-                foreach (var (core, example) in coreExamples)
-                    WriteExample(session, writer, name, core, example, docCrefs);
+                WriteRendered(writer, sb => session.Expressions.EmitDeclarationVerify(sb, module, decl, selfType, checks.Length > 0));
 
             if (parserRegistry is not null)
             {
@@ -134,27 +247,10 @@ internal static class ShapeEmitter
                 writer.WriteRendered(nestedMembers!);
             }
         }
-        WriteExampleCompanion(session, writer, name, visibility, typeParams, coreExamples, context, docCrefs);
-        WriteRejectionCompanion(session, writer, name, visibility, typeParams, checks, decl.Examples.Length > 0);
+        WriteRejectionCompanion(session, writer, name, visibility, typeParams, checks);
         if (recordWireForm is { } wireFormClass)
             writer.WriteRendered(wireFormClass.Class);
         return writer.ToString();
-    }
-
-    /// <summary>The examples of the record <paramref name="name"/> from its core IR, each paired with the block it
-    /// lowers.</summary>
-    private static List<(CoreExample Core, BoundExample Declared)> ExamplesOf(
-        CodeGenSession session, string name, ImmutableArray<BoundExample> examples)
-    {
-        var core = session.Core?.DeclarationsOf<CoreRecordDecl>()
-                .FirstOrDefault(record => string.Equals(record.Name, name, StringComparison.Ordinal))
-            ?? throw new InvalidOperationException($"'{name}' has no core IR in the module being emitted");
-        if (core.Examples.Length != examples.Length)
-            throw new InvalidOperationException($"'{name}' declares {examples.Length} examples and lowers {core.Examples.Length}");
-        return [.. core.Examples.Select((example, i) =>
-            example.Origin.Location == examples[i].Location && example.Fields.Length == examples[i].Fields.Length
-                ? (example, examples[i])
-                : throw new InvalidOperationException($"the example '{examples[i].Name}' at {examples[i].Location} lowers to '{example.Name}'"))];
     }
 
     private static void WriteRendered(IndentedCodeWriter writer, Action<StringBuilder> render)
@@ -164,39 +260,9 @@ internal static class ShapeEmitter
         writer.WriteRendered(sb.ToString());
     }
 
-    private static void WriteExampleCompanion(
-        CodeGenSession session,
-        IndentedCodeWriter writer,
-        string name,
-        Visibility visibility,
-        IReadOnlyList<string> typeParams,
-        List<(CoreExample Core, BoundExample Declared)> examples,
-        EmitContext context,
-        IReadOnlyDictionary<string, string>? crefs)
-    {
-        if (typeParams.Count == 0 || examples.Count == 0)
-            return;
-
-        writer.WriteLine();
-        writer.WriteLine($"/// <summary>The examples of the generic <c>{name}</c>.</summary>");
-        writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
-        writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
-        writer.WriteLine($"{visibility.CSharpAccessibility()} static partial class {name}");
-        using (writer.Block())
-        {
-            foreach (var (core, example) in examples)
-            {
-                if (example.Type is not { } spelled || spelled.Arity != typeParams.Count)
-                    continue;
-                WriteExample(session, writer, session.Common.ResolveType(spelled, context), core, example, crefs);
-            }
-        }
-    }
-
     private static void WriteRejectionCompanion(
         CodeGenSession session,
-        IndentedCodeWriter writer, string name, Visibility visibility, IReadOnlyList<string> typeParams, ImmutableArray<BoundCheck> checks,
-        bool hasExamples)
+        IndentedCodeWriter writer, string name, Visibility visibility, IReadOnlyList<string> typeParams, ImmutableArray<BoundCheck> checks)
     {
         if (typeParams.Count == 0 || checks.Length == 0)
             return;
@@ -208,11 +274,8 @@ internal static class ShapeEmitter
 
         writer.WriteLine();
         writer.WriteLine($"/// <summary>The rejections the checks of the generic <c>{name}</c> name.</summary>");
-        if (!hasExamples)
-        {
-            writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
-            writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
-        }
+        writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+        writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
         writer.WriteLine($"{visibility.CSharpAccessibility()} static partial class {name}");
         using (writer.Block())
             writer.WriteRendered(members.ToString());
@@ -221,7 +284,7 @@ internal static class ShapeEmitter
     private static void WriteGuard(
         CodeGenSession session,
         IndentedCodeWriter writer, CheckOwnerEmitter owner, string type, IReadOnlyList<string> typeParams,
-        Func<BoundCheck, string?>? rejectionIdentity)
+        Func<BoundCheck, string?>? rejectionIdentity, bool governed, string? initTargetField, string? initStateExpr)
     {
         if (owner.Checks.Count == 0)
             return;
@@ -234,7 +297,7 @@ internal static class ShapeEmitter
             TypeEmitter.WriteInlineRejections(writer, owner.Name, checks);
             writer.WriteRendered(createMembers);
         }
-        RecordGuardEmitter.Write(session, writer, owner, type, createError, rejectionIdentity);
+        RecordGuardEmitter.Write(session, writer, owner, type, createError, rejectionIdentity, governed, initTargetField, initStateExpr);
     }
 
     private static void WriteComparison(
@@ -289,35 +352,4 @@ internal static class ShapeEmitter
             }
         }
     }
-
-    /// <summary>Writes the cached member of an example: each field its core IR names takes its core IR value.</summary>
-    private static void WriteExample(CodeGenSession session, IndentedCodeWriter writer, string shapeName, CoreExample core,
-        BoundExample example, IReadOnlyDictionary<string, string>? crefs)
-    {
-        var exampleDoc = example.Doc is null ? "" : DocCommentNormalizer.Normalize(example.Doc);
-        var summary = exampleDoc.Length == 0
-            ? $"Example: {core.Name}"
-            : $"Example: {core.Name} - {exampleDoc}";
-        writer.WriteRendered(CommonEmitter.EmitDocText(summary, writer.CurrentIndent, crefs));
-        var cache = ExampleCacheField(core.Name);
-        writer.WriteLine($"public static {shapeName} {core.Name} => {cache} ??= new(");
-
-        var assignments = core.Fields.Select((field, i) =>
-        {
-            var path = string.Join(".", example.Fields[i].Path);
-            if (!string.Equals(field.Field, path, StringComparison.Ordinal))
-                throw new InvalidOperationException($"the field '{path}' of the example '{core.Name}' lowers to '{field.Field}'");
-            return $"{field.Field}: {session.Expressions.Value(field.Value)}";
-        });
-        if (core.Fields.Length == 0)
-            writer.WriteLine();
-        else
-            using (writer.Indent())
-                writer.WriteRenderedLine(string.Join(",\n" + writer.CurrentIndent, assignments));
-        writer.WriteLine(");");
-        writer.WriteLine($"private static {shapeName}? {cache};");
-        writer.WriteLine();
-    }
-
-    internal static string ExampleCacheField(string exampleName) => $"__example_{exampleName}";
 }

@@ -143,6 +143,8 @@ public static class DocumentationMarkdownEmitter
         sb.Append("so do not edit or add files here.\n");
         // One numeric model holds for every module of the system (#1383).
         sb.Append("\n_Numeric model: `").Append(docs.NumericModel).Append("` (language reference §4.8)._\n");
+        if (docs.Revision is { } rev)
+            WriteRevisionSummary(sb, rev);
 
         if (failed is not null)
             WriteBuildFailureSections(sb, docs, failed, badgeMark);
@@ -738,6 +740,8 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("- **`").Append(typeCase.Name).Append("`** _(type case: ")
                   .Append(page.Type(typeCase.Type!)).Append(")_\n");
             WriteVariantList(page, u.Variants);
+            if (u.Lifecycle is { } lifecycle)
+                WriteLifecycleSection(sb, lifecycle);
             if (u.TransitionGraph is { } graph)
                 WriteTransitions(page, graph, u.TransitionCoverage, DocEvidenceLinks.Base("unions", u.Name));
             WriteEvidence(page, u.Name, function: false);
@@ -803,6 +807,8 @@ public static class DocumentationMarkdownEmitter
             WriteImplementBlocks(sb, s.ImplementBlocks);
             if (s.Examples.Count > 0)
                 WriteExamplesSection(sb, s.Examples);
+            if (s.Lifecycle is { } lifecycle)
+                WriteLifecycleSection(sb, lifecycle);
             if (s.TransitionGraph is { } graph)
                 WriteTransitions(page, graph, s.TransitionCoverage, DocEvidenceLinks.Base("shapes", s.Name));
             WriteEvidence(page, s.Name, function: false);
@@ -831,6 +837,8 @@ public static class DocumentationMarkdownEmitter
             WriteImplementBlocks(sb, e.ImplementBlocks);
             if (e.Examples.Count > 0)
                 WriteExamplesSection(sb, e.Examples);
+            if (e.Lifecycle is { } lifecycle)
+                WriteLifecycleSection(sb, lifecycle);
             if (e.TransitionGraph is { } graph)
                 WriteTransitions(page, graph, e.TransitionCoverage, DocEvidenceLinks.Base("entities", e.Name));
             WriteEvidence(page, e.Name, function: false);
@@ -1056,8 +1064,19 @@ public static class DocumentationMarkdownEmitter
                 sb.Append(" — fulfills ").Append(page.References(v.Fulfills));
             sb.Append('\n');
             for (var row = 0; row < v.Assertions.Count; row++)
+            {
+                var assertion = v.Assertions[row];
+                var startBadge = assertion.StartKind switch
+                {
+                    "initial" => " _(starts in `init`)_",
+                    "demonstrated" => " _(demonstrated sequence)_",
+                    "assumed" => " _(assumed start)_",
+                    _ => "",
+                };
                 sb.Append("  - ").Append(page.AnchorAt(DocEvidenceLinks.RowAnchor(anchorBase, block, row)))
-                  .Append(NotAllowedSentence(v.Assertions[row].NotAllowed) ?? FormatVerifyAssertion(v.Assertions[row])).Append('\n');
+                  .Append(NotAllowedSentence(assertion.NotAllowed) ?? FormatVerifyAssertion(assertion))
+                  .Append(startBadge).Append('\n');
+            }
         }
     }
 
@@ -1165,6 +1184,73 @@ public static class DocumentationMarkdownEmitter
                 sb.Append('\n');
             }
             sb.Append("```\n\n");
+        }
+    }
+
+    private static void WriteRevisionSummary(StringBuilder sb, DocRevision rev)
+    {
+        var shortSource = rev.SourceDigest.Length > 12 ? rev.SourceDigest.Substring(0, 12) : rev.SourceDigest;
+        var shortLogic = rev.LogicDigest.Length > 12 ? rev.LogicDigest.Substring(0, 12) : rev.LogicDigest;
+        sb.Append("\n_Revision: source `").Append(shortSource)
+          .Append("` · logic `").Append(shortLogic)
+          .Append("` · toolchain `").Append(rev.Toolchain).Append("`._\n");
+        if (rev.StaleEvidence)
+        {
+            sb.Append("\n> **Stale evidence:** recorded evidence revision `")
+              .Append(rev.EvidenceRevision ?? "unknown")
+              .Append("` does not match this domain revision. Stale verdicts are withheld rather than mixed with current rules.\n");
+        }
+    }
+
+    private static void WriteLifecycleSection(StringBuilder sb, DocLifecycle lifecycle)
+    {
+        sb.Append("**Creation and restoration:**\n\n");
+        sb.Append("- **Creation mode:** `").Append(lifecycle.CreationMode).Append('`');
+        if (lifecycle.InitState is { } init)
+            sb.Append(" (`init ").Append(init).Append("`)");
+        sb.Append('\n');
+        foreach (var input in lifecycle.CreationInputs)
+            sb.Append("- **Create:** ").Append(input).Append('\n');
+        foreach (var input in lifecycle.RestorationInputs)
+            sb.Append("- **Restore:** ").Append(input).Append('\n');
+        sb.Append("- **Host choice:** ").Append(lifecycle.HostChoicePoint).Append('\n');
+        if (lifecycle.ReachableStates.Count > 0 || lifecycle.RestorableOnlyStates.Count > 0)
+        {
+            sb.Append("- **Reachable from creation:** ")
+              .Append(lifecycle.ReachableStates.Count == 0
+                  ? "_none_"
+                  : string.Join(", ", lifecycle.ReachableStates.Select(s => $"`{s}`")))
+              .Append('\n');
+            sb.Append("- **Restorable only (not reachable from creation):** ")
+              .Append(lifecycle.RestorableOnlyStates.Count == 0
+                  ? "_none_"
+                  : string.Join(", ", lifecycle.RestorableOnlyStates.Select(s => $"`{s}`")))
+              .Append('\n');
+        }
+        sb.Append('\n');
+
+        if (lifecycle.FieldEffects.Count > 0 && lifecycle.FieldEffects[0].Fields.Count > 0)
+        {
+            var fields = lifecycle.FieldEffects[0].Fields.Select(f => f.Field).ToList();
+            sb.Append("**Action field effects:**\n\n| Action | From |");
+            foreach (var f in fields)
+                sb.Append(" `").Append(EscapePipe(f)).Append("` |");
+            sb.Append("\n| --- | --- |");
+            foreach (var _ in fields)
+                sb.Append(" --- |");
+            sb.Append('\n');
+            foreach (var action in lifecycle.FieldEffects)
+            {
+                var from = action.FromStates.Count == 0
+                    ? "—"
+                    : string.Join(", ", action.FromStates.Select(s => $"`{EscapePipe(s)}`"));
+                var label = action.PreservesStatus ? $"`{EscapePipe(action.Action)}` _(keeps status)_" : $"`{EscapePipe(action.Action)}`";
+                sb.Append("| ").Append(label).Append(" | ").Append(from).Append(" |");
+                foreach (var effect in action.Fields)
+                    sb.Append(' ').Append(effect.Effect).Append(" |");
+                sb.Append('\n');
+            }
+            sb.Append('\n');
         }
     }
 

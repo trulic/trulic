@@ -18,6 +18,13 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.46 — Domain revision, lifecycle creation/restoration/field-effect tables, start-kind provenance, and per-source-state citations (#1767, #1740)
+
+- Add optional `revision` (`DocRevision`: `sourceDigest`, `logicDigest`, `toolchain`, `evidenceRevision`, `staleEvidence`) to `DocSystem`. When supplied evidence carries a mismatched revision, `staleEvidence` is true and stale verdicts are withheld rather than mixed with current rules.
+- Add optional `lifecycle` (`DocLifecycle`: `creationMode`, `initState`, `creationInputs`, `restorationInputs`, `hostChoicePoint`, `reachableStates`, `restorableOnlyStates`, and `fieldEffects`) to `DocShape`, `DocEntity`, and `DocUnion`, showing how values start, change per field (including `=> unchanged` edits), and restore through `DomainRestorer`, separating reachability from restoration.
+- Add optional `startKind` (`initial`, `demonstrated`, or `assumed`) to `DocAssertion` for transition verification rows so readers distinguish a demonstrated transition sequence from an assumed fixture start.
+- Filter transition coverage row citations by actual runtime source state (#1740) while preserving the shared outcome obligation for multi-source arrows.
+
 ## 0.45 — Build outcome, diagnostics, and unavailable modules on failed builds (#939)
 
 - Add the optional `build` object to the root artifact (`outcome`: `passed` or `failed`, and on failure optional `reasons`, `diagnostics`, and `unavailableModules`). `trulic compile` always sets `build` so readers and tools can separate the build outcome from per-claim verdicts and confirm whether a documentation set came from a passing build.

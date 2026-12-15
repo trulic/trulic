@@ -552,7 +552,7 @@ public class TransitionHandlesTests
             }
             """), d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.StartsWith(
-            "Field 'Visits' of shape 'Counter' is governed by its 'transitions' block, which governs the whole record,",
+            "Field 'Visits' of shape 'Counter' is governed by its 'transitions' block and cannot be assigned in a 'with' update;",
             error.Message, StringComparison.Ordinal);
     }
 

@@ -17,7 +17,7 @@ public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
     private LedgerEvent() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -122,8 +122,14 @@ public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
     public static global::Trulic.Runtime.ParseResult<LedgerEvent> Parse(object? input) => input is global::Trulic.Runtime.Input<LedgerEvent> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<LedgerEvent> Parse(global::Trulic.Runtime.Input<LedgerEvent>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<LedgerEvent> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<LedgerEvent>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<LedgerEvent> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<LedgerEvent> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<LedgerEvent> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<LedgerEvent> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<LedgerEvent> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors); }
@@ -143,7 +149,7 @@ public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
                     if (__TrulicParseSupport.TryLong(__raw_Amount, out long __v_0)) { Amount = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Amount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Amount)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LedgerEvent>(global::Snapshot.RejectingReadModels.LedgerEvent.Deposited(Amount)) : global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LedgerEvent>(draft ? default! : global::Snapshot.RejectingReadModels.LedgerEvent.Deposited(Amount)) : global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors);
             }
             case "Withdrawn":
             {
@@ -157,7 +163,7 @@ public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
                     if (__TrulicParseSupport.TryLong(__raw_Amount, out long __v_0)) { Amount = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Amount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Amount)));
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LedgerEvent>(global::Snapshot.RejectingReadModels.LedgerEvent.Withdrawn(Amount)) : global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<LedgerEvent>(draft ? default! : global::Snapshot.RejectingReadModels.LedgerEvent.Withdrawn(Amount)) : global::Trulic.Runtime.ParseResult.Failure<LedgerEvent>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Deposited, Withdrawn" }));
@@ -176,7 +182,7 @@ internal sealed class __Trulic11LedgerEventWireForm : global::System.Text.Json.S
         global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerEvent> parsed;
         try
         {
-            parsed = global::Snapshot.RejectingReadModels.LedgerEvent.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.RejectingReadModels.LedgerEvent.__RestoreAt(document.RootElement, "", __rt) : global::Snapshot.RejectingReadModels.LedgerEvent.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -222,7 +228,7 @@ internal sealed class __Trulic11LedgerEvent9DepositedCaseWireForm : global::Syst
         global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -244,7 +250,7 @@ internal sealed class __Trulic11LedgerEvent9DepositedCaseWireForm : global::Syst
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited>(errors); }
@@ -258,14 +264,14 @@ internal sealed class __Trulic11LedgerEvent9DepositedCaseWireForm : global::Syst
             if (__TrulicParseSupport.TryLong(__raw_Amount, out long __v_0)) { Amount = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Amount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Amount)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited>(new global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited(Amount)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited>(draft ? default! : new global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited(Amount)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Amount" };
 
     private static global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Amount = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Amount") : "Amount");
         if (root.TryGetProperty(__k_Amount, out global::System.Text.Json.JsonElement __p_Amount))
@@ -274,7 +280,7 @@ internal sealed class __Trulic11LedgerEvent9DepositedCaseWireForm : global::Syst
         }
         global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -300,7 +306,7 @@ internal sealed class __Trulic11LedgerEvent9WithdrawnCaseWireForm : global::Syst
         global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -322,7 +328,7 @@ internal sealed class __Trulic11LedgerEvent9WithdrawnCaseWireForm : global::Syst
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn>(errors); }
@@ -336,14 +342,14 @@ internal sealed class __Trulic11LedgerEvent9WithdrawnCaseWireForm : global::Syst
             if (__TrulicParseSupport.TryLong(__raw_Amount, out long __v_0)) { Amount = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Amount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Amount)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn>(new global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn(Amount)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn>(draft ? default! : new global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn(Amount)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Amount" };
 
     private static global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Amount = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Amount") : "Amount");
         if (root.TryGetProperty(__k_Amount, out global::System.Text.Json.JsonElement __p_Amount))
@@ -352,7 +358,7 @@ internal sealed class __Trulic11LedgerEvent9WithdrawnCaseWireForm : global::Syst
         }
         global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -386,7 +392,7 @@ public abstract record LedgerError : global::System.IComparable<LedgerError>
     private LedgerError() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -462,7 +468,7 @@ internal sealed class __Trulic11LedgerError9OverdrawnCaseWireForm : global::Syst
         global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -484,7 +490,7 @@ internal sealed class __Trulic11LedgerError9OverdrawnCaseWireForm : global::Syst
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn>(errors); }
@@ -498,14 +504,14 @@ internal sealed class __Trulic11LedgerError9OverdrawnCaseWireForm : global::Syst
             if (__TrulicParseSupport.TryLong(__raw_Attempted, out long __v_0)) { Attempted = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Attempted"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Attempted)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn>(new global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn(Attempted)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn>(draft ? default! : new global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn(Attempted)) : global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Attempted" };
 
     private static global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Attempted = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Attempted") : "Attempted");
         if (root.TryGetProperty(__k_Attempted, out global::System.Text.Json.JsonElement __p_Attempted))
@@ -514,7 +520,7 @@ internal sealed class __Trulic11LedgerError9OverdrawnCaseWireForm : global::Syst
         }
         global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.LedgerError.Variants.Overdrawn>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -544,9 +550,15 @@ namespace Snapshot.RejectingReadModels;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
 [global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6LedgerWireForm))]
-public sealed record Ledger(
-    long Balance) : global::System.IComparable<Ledger>
+public sealed class Ledger : global::System.IEquatable<Ledger>, global::System.IComparable<Ledger>
 {
+    public long Balance { get; }
+
+    private Ledger(long Balance)
+    {
+        this.Balance = Balance;
+    }
+
     public bool Equals(Ledger? other)
     {
         if (other is null) return false;
@@ -561,10 +573,24 @@ public sealed record Ledger(
         return hash;
     }
 
-    private bool PrintMembers(global::System.Text.StringBuilder builder)
+    public override bool Equals(object? obj) => obj is Ledger other && Equals(other);
+
+    public static bool operator ==(Ledger? left, Ledger? right) => left is null ? right is null : left.Equals(right);
+
+    public static bool operator !=(Ledger? left, Ledger? right) => !(left == right);
+
+    public override string ToString()
     {
+        global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
+        builder.Append("Ledger { ");
         builder.Append("Balance = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Balance));
-        return true;
+        builder.Append(" }");
+        return builder.ToString();
+    }
+
+    public void Deconstruct(out long Balance)
+    {
+        Balance = this.Balance;
     }
 
 
@@ -576,13 +602,35 @@ public sealed record Ledger(
         return 0;
     }
 
+    private Ledger __TransitionCopy(global::Trulic.Runtime.FieldUpdate<long> Balance = default)
+    {
+        return new Ledger(Balance.ApplyOr(this.Balance));
+    }
+
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static Ledger __VerifyNew(global::Trulic.Runtime.Internal.Verification.VerificationToken __token, long Balance)
+    {
+        if (__token is null) throw new global::System.ArgumentNullException(nameof(__token));
+        return new Ledger(Balance);
+    }
+
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public Ledger __VerifyWith(global::Trulic.Runtime.Internal.Verification.VerificationToken __token, global::Trulic.Runtime.FieldUpdate<long> Balance = default) => __VerifyNew(__token, Balance.ApplyOr(this.Balance));
+
     public static global::Trulic.Runtime.ParseResult<Ledger> Parse(object? input) => input is global::Trulic.Runtime.Input<Ledger> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Ledger> Parse(global::Trulic.Runtime.Input<Ledger>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Ledger> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Ledger>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Ledger> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Ledger> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Ledger> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Ledger> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Ledger> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (__restoreToken is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "CreationNotAllowed", "'Ledger' declares no initial state for creation")); return global::Trulic.Runtime.ParseResult.Failure<Ledger>(errors); }
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
         if (__TrulicParseSupport.IsNull(input)) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Ledger>(errors); }
@@ -597,7 +645,76 @@ public sealed record Ledger(
             if (__TrulicParseSupport.TryLong(__raw_Balance, out long __v_0)) { Balance = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Balance"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Balance)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Ledger>(new Ledger(Balance)) : global::Trulic.Runtime.ParseResult.Failure<Ledger>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Ledger>(draft ? default! : new Ledger(Balance)) : global::Trulic.Runtime.ParseResult.Failure<Ledger>(errors);
+    }
+
+    [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    internal static class __Transitions
+    {
+        /// <summary>The record the block's <c>init</c> seeds.</summary>
+        public static Ledger Initial => new Ledger(Balance: 0);
+
+        /// <summary>Takes the fact <paramref name="event"/> into <paramref name="self"/>.</summary>
+        public static global::Trulic.Runtime.Result<Ledger, LedgerError> Apply(Ledger self, global::Snapshot.RejectingReadModels.LedgerEvent @event)
+        {
+            global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
+            long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.RejectingReadModels.Ledger.handles:LedgerEvent", 0, new object?[] { self, @event }) : -1;
+            long __line = 0;
+            try
+            {
+                global::Trulic.Runtime.Result<Ledger, LedgerError> __result = __Run();
+                return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Ledger, LedgerError>(__call, 0, __line, __result);
+                global::Trulic.Runtime.Result<Ledger, LedgerError> __Run()
+                {
+                    switch (@event)
+                    {
+                        case global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited __fact:
+                        {
+                            return self switch
+                            {
+                                _ when (@event is global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited __m0 && __m0 is var evt) => (((__line = 24) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>(self.__TransitionCopy(Balance: ((__line = 24) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Balance, evt.Amount) : throw new global::System.InvalidOperationException()))) : throw new global::System.InvalidOperationException()),
+                                _ => throw new global::System.InvalidOperationException("the fact 'Deposited' has no arrow from this state"),
+                            };
+                        }
+                        case global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn __fact:
+                        {
+                            return self switch
+                            {
+                                _ when (@event is global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn __m1 && __m1 is var evt) => (((__line = 25) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 26) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(2, 0, 1, (evt.Amount <= self.Balance)))))
+                                        ? global::Trulic.Runtime.Result.Error<Ledger, LedgerError>(LedgerError.Overdrawn(evt.Amount))
+                                        :
+                                    global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>(self.__TransitionCopy(Balance: ((__line = 25) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.SubtractInteger(self.Balance, evt.Amount) : throw new global::System.InvalidOperationException()))) : throw new global::System.InvalidOperationException()),
+                                _ => throw new global::System.InvalidOperationException("the fact 'Withdrawn' has no arrow from this state"),
+                            };
+                        }
+                        default:
+                            throw new global::System.ArgumentException("not a fact of this block", nameof(@event));
+                    }
+                }
+            }
+            catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+            { throw; }
+        }
+
+        /// <summary>Takes <paramref name="events"/> in order into <paramref name="state"/>; the first rejection is the result.</summary>
+        public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(Ledger state, global::System.Collections.Generic.IEnumerable<global::Snapshot.RejectingReadModels.LedgerEvent> events)
+        {
+            global::Trulic.Runtime.Internal.Verification.VerificationContext.ReplayBegins();
+            if (events is null) throw new global::System.ArgumentNullException(nameof(events));
+            Ledger __state = state;
+            foreach (global::Snapshot.RejectingReadModels.LedgerEvent __event in events)
+            {
+                global::Trulic.Runtime.Result<Ledger, LedgerError> __step = Apply(__state, __event);
+                if (!__step.IsOk) return __step;
+                __state = __step.Value;
+            }
+            return global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>(__state);
+        }
+
+        /// <summary>Takes <paramref name="events"/> in order from the block's <c>init</c>; the first rejection is the result.</summary>
+        public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(global::System.Collections.Generic.IEnumerable<global::Snapshot.RejectingReadModels.LedgerEvent> events) => Replay(Initial, events);
+
     }
 }
 
@@ -611,7 +728,7 @@ internal sealed class __Trulic6LedgerWireForm : global::System.Text.Json.Seriali
         global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.Ledger> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Snapshot.RejectingReadModels.Ledger.ParseAt(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.RejectingReadModels.Ledger.__RestoreAt(document.RootElement, "", __rt) : global::Snapshot.RejectingReadModels.Ledger.ParseAt(document.RootElement, "", false)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -637,7 +754,7 @@ internal sealed class __Trulic6LedgerWireForm : global::System.Text.Json.Seriali
 
     private static global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.Ledger> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Snapshot.RejectingReadModels.Ledger.ParseAt(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Snapshot.RejectingReadModels.Ledger.__RestoreAt(root, "", __rt0) : global::Snapshot.RejectingReadModels.Ledger.ParseAt(root, "", false));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Balance = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Balance") : "Balance");
         if (root.TryGetProperty(__k_Balance, out global::System.Text.Json.JsonElement __p_Balance))
@@ -646,7 +763,7 @@ internal sealed class __Trulic6LedgerWireForm : global::System.Text.Json.Seriali
         }
         global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.Ledger> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Snapshot.RejectingReadModels.Ledger.ParseAt(__map, "", false);
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.RejectingReadModels.Ledger.__RestoreAt(__map, "", __rt) : global::Snapshot.RejectingReadModels.Ledger.ParseAt(__map, "", false));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Snapshot.RejectingReadModels.Ledger>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -675,67 +792,12 @@ internal sealed class __Trulic6LedgerWireForm : global::System.Text.Json.Seriali
 public static class LedgerTransitions
 {
     /// <summary>The record the block's <c>init</c> seeds.</summary>
-    public static Ledger Initial => new Ledger(Balance: 0);
+    public static Ledger Initial => Ledger.__Transitions.Initial;
 
     /// <summary>Takes the fact <paramref name="event"/> into <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Apply(Ledger self, global::Snapshot.RejectingReadModels.LedgerEvent @event)
-    {
-        global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
-        long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.RejectingReadModels.Ledger.handles:LedgerEvent", 0, new object?[] { self, @event }) : -1;
-        long __line = 0;
-        try
-        {
-            global::Trulic.Runtime.Result<Ledger, LedgerError> __result = __Run();
-            return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Ledger, LedgerError>(__call, 0, __line, __result);
-            global::Trulic.Runtime.Result<Ledger, LedgerError> __Run()
-            {
-                switch (@event)
-                {
-                    case global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited __fact:
-                    {
-                        return self switch
-                        {
-                            _ when (@event is global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited __m0 && __m0 is var evt) => (((__line = 24) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>(self with { Balance = ((__line = 24) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.AddInteger(self.Balance, evt.Amount) : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
-                            _ => throw new global::System.InvalidOperationException("the fact 'Deposited' has no arrow from this state"),
-                        };
-                    }
-                    case global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn __fact:
-                    {
-                        return self switch
-                        {
-                            _ when (@event is global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn __m1 && __m1 is var evt) => (((__line = 25) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 26) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(2, 0, 1, (evt.Amount <= self.Balance)))))
-                                    ? global::Trulic.Runtime.Result.Error<Ledger, LedgerError>(LedgerError.Overdrawn(evt.Amount))
-                                    :
-                                global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>(self with { Balance = ((__line = 25) >= 0 ? global::Trulic.Runtime.Internal.TrulicMath.SubtractInteger(self.Balance, evt.Amount) : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
-                            _ => throw new global::System.InvalidOperationException("the fact 'Withdrawn' has no arrow from this state"),
-                        };
-                    }
-                    default:
-                        throw new global::System.ArgumentException("not a fact of this block", nameof(@event));
-                }
-            }
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
-        { throw; }
-    }
-
-    /// <summary>Takes <paramref name="events"/> in order into <paramref name="state"/>; the first rejection is the result.</summary>
-    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(Ledger state, global::System.Collections.Generic.IEnumerable<global::Snapshot.RejectingReadModels.LedgerEvent> events)
-    {
-        global::Trulic.Runtime.Internal.Verification.VerificationContext.ReplayBegins();
-        if (events is null) throw new global::System.ArgumentNullException(nameof(events));
-        Ledger __state = state;
-        foreach (global::Snapshot.RejectingReadModels.LedgerEvent __event in events)
-        {
-            global::Trulic.Runtime.Result<Ledger, LedgerError> __step = Apply(__state, __event);
-            if (!__step.IsOk) return __step;
-            __state = __step.Value;
-        }
-        return global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>(__state);
-    }
-
-    /// <summary>Takes <paramref name="events"/> in order from the block's <c>init</c>; the first rejection is the result.</summary>
-    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(global::System.Collections.Generic.IEnumerable<global::Snapshot.RejectingReadModels.LedgerEvent> events) => Replay(Initial, events);
+    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Apply(Ledger self, global::Snapshot.RejectingReadModels.LedgerEvent @event) => Ledger.__Transitions.Apply(self, @event);
+    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(Ledger state, global::System.Collections.Generic.IEnumerable<global::Snapshot.RejectingReadModels.LedgerEvent> events) => Ledger.__Transitions.Replay(state, events);
+    public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(global::System.Collections.Generic.IEnumerable<global::Snapshot.RejectingReadModels.LedgerEvent> events) => Ledger.__Transitions.Replay(events);
 
 }
 

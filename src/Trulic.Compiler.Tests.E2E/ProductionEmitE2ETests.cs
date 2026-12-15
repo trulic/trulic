@@ -29,6 +29,7 @@ public sealed class ProductionEmitE2ETests
               Status: Status
 
               transitions on Status {
+                init Draft
                 Complete(min: Integer): Draft => Done
                   check Amount >= min rejects DemoError.BadAmount
 
@@ -74,8 +75,12 @@ public sealed class ProductionEmitE2ETests
             Assert.Equal(0L, fn.Invoke(null, [0L]));
 
             var orderType = asm.GetType("Demo.ProdEmit.Order")!;
-            var sample = orderType.GetProperty("Sample")?.GetValue(null)
-                ?? orderType.GetField("Sample")!.GetValue(null)!;
+            Assert.Null(orderType.GetProperty("Sample"));
+            Assert.Null(orderType.GetField("Sample"));
+            var positiveType = asm.GetType("Demo.ProdEmit.Positive")!;
+            var amountRes = positiveType.GetMethod("Create")!.Invoke(null, [10L])!;
+            var amount = amountRes.GetType().GetProperty("Value")!.GetValue(amountRes)!;
+            var sample = orderType.GetMethod("Create")!.Invoke(null, [1L, amount])!;
             var complete = asm.GetType("Demo.ProdEmit.OrderTransitions")!.GetMethod("Complete")!;
             var ok = complete.Invoke(null, [sample, 5L])!;
             Assert.Equal(true, ok.GetType().GetProperty("IsOk")!.GetValue(ok));

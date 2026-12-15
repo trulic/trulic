@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.45",
+      "const": "0.46",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -66,9 +66,46 @@
     "build": {
       "$ref": "#/$defs/buildStatus",
       "description": "The outcome of the `trulic compile` attempt that produced this documentation set, reported separately from per-claim verdicts. Present when written by a build."
+    },
+    "revision": {
+      "$ref": "#/$defs/revision",
+      "description": "Identity of the domain revision these views describe, used to match evidence and release records without mixing stale results (#1767)."
     }
   },
   "$defs": {
+    "actionFieldEffects": {
+      "type": "object",
+      "required": [
+        "action",
+        "fromStates",
+        "fields"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "The transition action name."
+        },
+        "fromStates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Source states from which this action can run (or `init` / `_`)."
+        },
+        "preservesStatus": {
+          "type": "boolean",
+          "description": "True when at least one arrow of this action leaves the governed status unchanged (`=> unchanged`)."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fieldEffect"
+          },
+          "description": "Per-field effect across every declared field of the record, in declaration order."
+        }
+      }
+    },
     "assertion": {
       "type": "object",
       "required": [
@@ -116,6 +153,10 @@
             "$ref": "#/$defs/outcomeId"
           },
           "description": "The outcomes the row's subject took when the build ran it, each with the owner whose body holds it, sorted: the outcomes coverage credits to the row. A call the row's inputs or expected value make takes none. Absent when the build did not run the row; a forall claim's rows have none, since a proof or a sample runs no row."
+        },
+        "startKind": {
+          "type": "string",
+          "description": "For a transition verification row: `initial` (starts in declared `init`), `demonstrated` (chained through prior transitions or `Replay`), or `assumed` (starts directly from a non-initial example, `with` copy, or literal without exercising prior transitions) (#1767)."
         }
       }
     },
@@ -858,6 +899,10 @@
         "transitionCoverage": {
           "$ref": "#/$defs/transitionCoverage",
           "description": "The coverage matrix of the declaration's `transitions` block: what each command does from each state. Omitted when the declaration has no block, the block declares no command, or the governed union's states are not known in this module."
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle",
+          "description": "Creation, restoration, reachability, and action-by-field mutation summary (#1767)."
         }
       },
       "allOf": [
@@ -1386,6 +1431,23 @@
         }
       }
     },
+    "fieldEffect": {
+      "type": "object",
+      "required": [
+        "field",
+        "effect"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "effect": {
+          "type": "string",
+          "description": "`changed` when the action updates this field, or `preserved` when it leaves the field intact."
+        }
+      }
+    },
     "forallClaim": {
       "type": "object",
       "description": "A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions whose `compares` expectation may use `==`, `!=`, `<`, `<=`, `>`, or `>=`.",
@@ -1756,6 +1818,65 @@
         },
         "type": {
           "type": "string"
+        }
+      }
+    },
+    "lifecycle": {
+      "type": "object",
+      "required": [
+        "creationMode",
+        "creationInputs",
+        "restorationInputs",
+        "hostChoicePoint"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "creationMode": {
+          "type": "string",
+          "description": "How new values enter the domain: `init-state`, `seed`, `creation-arrows`, `checked`, or `none`."
+        },
+        "initState": {
+          "type": "string",
+          "description": "Declared initial state (`init <State>`), when present."
+        },
+        "creationInputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Accepted creation inputs and entry points."
+        },
+        "restorationInputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Accepted restoration inputs through `DomainRestorer`."
+        },
+        "hostChoicePoint": {
+          "type": "string",
+          "description": "Host choice point separating ordinary creation readers from explicit persistence restoration."
+        },
+        "reachableStates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "States reachable from the declared creation entry through declared transitions."
+        },
+        "restorableOnlyStates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Declared states not reachable from `init` through transitions, but restorable through `DomainRestorer` if they pass current checks."
+        },
+        "fieldEffects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionFieldEffects"
+          },
+          "description": "For records with transitions: per-action field mutation table showing which fields each action changes and which it preserves (including `=> unchanged` edits)."
         }
       }
     },
@@ -2694,6 +2815,37 @@
         }
       ]
     },
+    "revision": {
+      "type": "object",
+      "required": [
+        "sourceDigest",
+        "logicDigest",
+        "toolchain"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "sourceDigest": {
+          "type": "string",
+          "description": "SHA-256 hex digest of the canonical Trulic source texts in this system."
+        },
+        "logicDigest": {
+          "type": "string",
+          "description": "SHA-256 hex digest of the combined logic hashes across executable targets in this system."
+        },
+        "toolchain": {
+          "type": "string",
+          "description": "Trulic toolchain version that generated this artifact."
+        },
+        "evidenceRevision": {
+          "type": "string",
+          "description": "Revision digest recorded by the verification evidence, when supplied."
+        },
+        "staleEvidence": {
+          "type": "boolean",
+          "description": "True when the supplied evidence revision differs from this revision; stale evidence is excluded rather than mixed with current results."
+        }
+      }
+    },
     "rowInput": {
       "type": "object",
       "required": [
@@ -3044,6 +3196,10 @@
         "transitionCoverage": {
           "$ref": "#/$defs/transitionCoverage",
           "description": "The coverage matrix of the declaration's `transitions` block: what each command does from each state. Omitted when the declaration has no block, the block declares no command, or the governed union's states are not known in this module."
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle",
+          "description": "Creation, restoration, reachability, and action-by-field mutation summary (#1767)."
         }
       },
       "allOf": [
@@ -3812,6 +3968,10 @@
         "transitionCoverage": {
           "$ref": "#/$defs/transitionCoverage",
           "description": "The coverage matrix of the declaration's `transitions` block: what each command does from each state. Omitted when the declaration has no block, the block declares no command, or the governed union's states are not known in this module."
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle",
+          "description": "Creation, restoration, reachability, and host choice point summary for governed unions (#1767)."
         }
       },
       "allOf": [

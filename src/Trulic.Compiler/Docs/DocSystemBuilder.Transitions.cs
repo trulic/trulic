@@ -39,7 +39,7 @@ public static partial class DocSystemBuilder
         var verifications = transitions.Verify.Select(block =>
         {
             CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
-            return Verification(scope, block, new RowHost(target, host.Name, VerifyEntryNaming.EntryName, TransitionRows: true),
+            return Verification(scope, block, new RowHost(target, host.Name, VerifyEntryNaming.EntryName, TransitionRows: true, TransitionHost: host, Transitions: transitions),
                 redaction: null, row => NotAllowed(row, stateUnion));
         }).ToList();
         var foralls = transitions.Forall.Select(block =>

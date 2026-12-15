@@ -189,9 +189,9 @@ internal sealed partial class ExpressionEmitSession
             case (CoreSymbolKind.Function, BoundDeclarationSymbol function):
                 return FunctionTarget(function.Module, function.Name);
             case (CoreSymbolKind.Example, BoundExampleSymbol example):
-                return $"{ExampleOwnerSpelling(example.Owner)}.{CSharpSpelling.EscapeCSharpIdentifier(example.Name)}";
+                return ExampleCall(example.Owner, example.Name);
             case (CoreSymbolKind.Member, BoundMemberSymbol member) when member.ExampleOwner is { } exampleOwner:
-                return $"{OwnerSpelling(exampleOwner)}.{CSharpSpelling.EscapeCSharpIdentifier(member.Name)}";
+                return ExampleCall(exampleOwner, member.Name);
             case (CoreSymbolKind.Member, BoundMemberSymbol member) when member.Owner is { } owner:
                 return $"{OwnerSpelling(owner)}.{CSharpSpelling.EscapeCSharpIdentifier(member.Name)}";
             case (CoreSymbolKind.Intrinsic, _) when IntrinsicValueOf(symbol) is { } builtIn:
@@ -232,12 +232,18 @@ internal sealed partial class ExpressionEmitSession
             : Common.ResolveType(resolved);
     }
 
-    /// <summary>The class that holds the examples of <paramref name="owner"/>: a generic record's examples live on the
-    /// record's name without its type arguments.</summary>
-    private string ExampleOwnerSpelling(BoundType? owner) =>
-        BaseOf(owner) is { TypeArguments.Count: > 0, Identity: BoundTypeIdentity.Declared declared }
-            ? Common.ResolveEmissionTypeName(declared.ModuleName, declared.Name)
-            : OwnerSpelling(owner);
+    /// <summary>Calls the verification-only example factory in the owner module's manifest (#1762).</summary>
+    private string ExampleCall(BoundType? owner, string exampleName)
+    {
+        var resolved = BaseOf(owner) ?? owner;
+        if (resolved?.Identity is not BoundTypeIdentity.Declared declared)
+            throw new InvalidOperationException($"example '{exampleName}' has no declared owner");
+        var ns = _boundTypeNamespaces is not null && _boundTypeNamespaces.TryGetValue(declared.ModuleName, out var found)
+            ? found
+            : declared.ModuleName;
+        var manifest = $"global::{ns}.{EmittedTypeNames.ManifestSubNamespace}.{EmittedTypeNames.ManifestClass}";
+        return $"{manifest}.{EmittedTypeNames.ExampleMethod(declared.Name, exampleName)}({EmittedTypeNames.VerificationContext}.RequireToken())";
+    }
 
     private string DeclaredName(BoundType type, string name) =>
         _typeAnalysis?.DeclarationOf(type)?.Kind == TypeDeclarationKind.Trait ? EmittedTypeNames.ForTrait(name) : name;
@@ -513,13 +519,42 @@ internal sealed partial class ExpressionEmitSession
     private string CaseValue(CoreCaseConstruct construct)
     {
         var owner = construct.Owner ?? construct.Type;
+        var resolvedOwner = owner is null ? null : BaseOf(owner) ?? owner;
+        var ownerUnion = resolvedOwner is null ? null : _typeAnalysis?.ResolvedDeclarationOf(resolvedOwner)?.Declaration as Syntax.Views.UnionDeclarationSyntax;
+        var isGovernedUnion = ownerUnion?.Transitions is not null;
+
+        if (isGovernedUnion && resolvedOwner?.Identity is BoundTypeIdentity.Declared declaredUnion)
+        {
+            var inOwnTransitions = _transitionOwner is { } to
+                && string.Equals(to.Name, declaredUnion.Name, StringComparison.Ordinal)
+                && (to.Module is null || string.Equals(to.Module, declaredUnion.ModuleName, StringComparison.Ordinal));
+            var instance = construct.Type is { TypeArguments.Count: > 0 } typed && owner is not null
+                && typed.Identity == resolvedOwner.Identity
+                    ? BaseOf(typed) ?? typed
+                    : owner;
+            var isTypeCase = owner is not null && TypeCaseHolding(owner, construct.Case) is not null;
+            var payloadArgs = isTypeCase
+                ? construct.Payload.Select(field => Value(field.Value)).ToList()
+                : OrderedPayload(owner, construct).Select(Value).ToList();
+            var safeCase = EmittedTypeNames.SafeCaseMethodSuffix(construct.Case);
+            if (inOwnTransitions)
+                return $"__New_{safeCase}({string.Join(", ", payloadArgs)})";
+            if (_row is not null)
+            {
+                var verifyArgs = payloadArgs.Count == 0
+                    ? $"{EmittedTypeNames.VerificationContext}.RequireToken()"
+                    : $"{EmittedTypeNames.VerificationContext}.RequireToken(), {string.Join(", ", payloadArgs)}";
+                return $"{OwnerSpelling(instance)}.__VerifyCase_{safeCase}({verifyArgs})";
+            }
+        }
+
         if (owner is not null && TypeCaseHolding(owner, construct.Case) is { } union)
             return $"new {Spelled(union)}({string.Join(", ", construct.Payload.Select(field => Value(field.Value)))})";
-        var instance = construct.Type is { TypeArguments.Count: > 0 } typed && owner is not null
-            && typed.Identity == (BaseOf(owner) ?? owner).Identity
-                ? BaseOf(typed) ?? typed
+        var defaultInstance = construct.Type is { TypeArguments.Count: > 0 } defaultTyped && owner is not null
+            && defaultTyped.Identity == (BaseOf(owner) ?? owner).Identity
+                ? BaseOf(defaultTyped) ?? defaultTyped
                 : owner;
-        var spelled = $"{OwnerSpelling(instance)}.{CSharpSpelling.EscapeCSharpIdentifier(construct.Case)}";
+        var spelled = $"{OwnerSpelling(defaultInstance)}.{CSharpSpelling.EscapeCSharpIdentifier(construct.Case)}";
         if (construct.Payload.Length == 0 && !CaseTakesPayload(owner, construct.Case))
             return spelled;
         return $"{spelled}({string.Join(", ", OrderedPayload(owner, construct).Select(Value))})";
@@ -553,22 +588,81 @@ internal sealed partial class ExpressionEmitSession
             : throw new InvalidOperationException($"the case `{construct.Case}` is built without `{field.Name}`"));
     }
 
-    /// <summary>A shape or an entity, built through its constructor, or through its landing when a failed check
-    /// rejects through the caller.</summary>
+    /// <summary>A shape or an entity, built through its constructor (unconstrained records), through
+    /// <c>__Checked</c>/<c>__Land</c> (checked records, #1764), or through <c>Create</c>/<c>__CreateInitialChecked</c>/
+    /// <c>__VerifyNew</c> (governed records, #1765).</summary>
     private string RecordValue(CoreRecord record)
     {
         if (record.Type is not { } type)
             throw new InvalidOperationException($"the record at {record.Origin.Location} has no type");
         var resolved = BaseOf(type) ?? type;
         var typeName = Spelled(resolved);
-        var assignments = record.Fields.Select(field => $"{field.Field}: {Value(field.Value)}").ToList();
-        if (record.Recheck.Failure == CoreCheckFailure.RejectsToCaller && _lambdaDepth == 0
-            && AcceptedRecordPatterns(resolved) is { Count: > 0 } accepted)
+        var ctorType = record.Type.TypeArguments.Count > 0 || IsLocalSpelling(resolved)
+            ? Common.ResolveType(resolved)
+            : typeName;
+        var (isClosedClass, isGoverned, decl) = RecordGovernanceOf(resolved);
+        var assignments = record.Fields.Select(field => $"{CSharpSpelling.EscapeCSharpIdentifier(field.Field!)}: {Value(field.Value)}").ToList();
+
+        string built;
+        if (!isClosedClass)
         {
-            assignments.Add($"__accepts: static (object __k) => __k is {string.Join(" or ", accepted)}");
-            return $"{typeName}.__Land({string.Join(", ", assignments)})";
+            if (record.Recheck.Failure == CoreCheckFailure.RejectsToCaller && _lambdaDepth == 0
+                && AcceptedRecordPatterns(resolved) is { Count: > 0 } accepted)
+            {
+                assignments.Add($"__accepts: static (object __k) => __k is {string.Join(" or ", accepted)}");
+                return $"{typeName}.__Land({string.Join(", ", assignments)})";
+            }
+            built = $"new {ctorType}({string.Join(", ", assignments)})";
         }
-        var built = $"new {(record.Type.TypeArguments.Count > 0 || IsLocalSpelling(resolved) ? Common.ResolveType(resolved) : typeName)}({string.Join(", ", assignments)})";
+        else if (isGoverned)
+        {
+            if (_row is not null)
+            {
+                var verifyArgs = assignments.Count == 0
+                    ? $"{EmittedTypeNames.VerificationContext}.RequireToken()"
+                    : $"{EmittedTypeNames.VerificationContext}.RequireToken(), {string.Join(", ", assignments)}";
+                built = $"{ctorType}.__VerifyNew({verifyArgs})";
+            }
+            else
+            {
+                var targetField = decl?.Transitions is { WholeRecord: false, InitRecord: null, InitState: not null, TargetField: { } tf }
+                    ? tf
+                    : null;
+                var nonTarget = targetField is null
+                    ? assignments
+                    : record.Fields
+                        .Where(f => !string.Equals(f.Field, targetField, StringComparison.Ordinal))
+                        .Select(f => $"{CSharpSpelling.EscapeCSharpIdentifier(f.Field!)}: {Value(f.Value)}")
+                        .ToList();
+                var hasChecks = decl?.Checks.Count > 0;
+                if (!hasChecks)
+                {
+                    built = $"{ctorType}.Create({string.Join(", ", nonTarget)})";
+                }
+                else if (record.Recheck.Failure == CoreCheckFailure.RejectsToCaller && _lambdaDepth == 0
+                    && AcceptedRecordPatterns(resolved) is { Count: > 0 } accepted)
+                {
+                    nonTarget.Add($"__accepts: static (object __k) => __k is {string.Join(" or ", accepted)}");
+                    return $"{ctorType}.__LandInitial({string.Join(", ", nonTarget)})";
+                }
+                else
+                {
+                    built = $"{ctorType}.__CreateInitialChecked({string.Join(", ", nonTarget)})";
+                }
+            }
+        }
+        else
+        {
+            // Tier 2: checked non-governed record.
+            if (record.Recheck.Failure == CoreCheckFailure.RejectsToCaller && _lambdaDepth == 0
+                && AcceptedRecordPatterns(resolved) is { Count: > 0 } accepted)
+            {
+                assignments.Add($"__accepts: static (object __k) => __k is {string.Join(" or ", accepted)}");
+                return $"{ctorType}.__Land({string.Join(", ", assignments)})";
+            }
+            built = $"{ctorType}.__Checked({string.Join(", ", assignments)})";
+        }
+
         return _typeAnalysis?.ResolveBaseType(type) is { AliasHops: > 0 } aliased ? LandUpThePath(built, aliased) : built;
     }
 

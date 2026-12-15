@@ -472,7 +472,11 @@ public sealed class SemanticAnalyzer
         }
 
         foreach (var i in TargetIndices())
+        {
+            AddModuleDiagnostics(inputs[i].Name, ExampleIsolationAnalyzer.Analyze(hir[i]));
             AddModuleDiagnostics(inputs[i].Name, TransitionAnalyzer.CheckGovernedFieldWrites(hir[i]));
+            AddModuleDiagnostics(inputs[i].Name, TransitionAnalyzer.CheckGovernedCreations(hir[i]));
+        }
 
         // Phase 11: entity identity resolution
         foreach (var i in TargetIndices())

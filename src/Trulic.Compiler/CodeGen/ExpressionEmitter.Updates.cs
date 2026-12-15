@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Naming;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.CodeGen;
@@ -83,11 +84,60 @@ internal sealed partial class ExpressionEmitSession
             .Select(field => $"{field.Field} = {EmitUpdatedField(field, scope, type)}")];
     }
 
-    /// <summary><c>(root with { … })</c> and the re-check <paramref name="update"/> runs.</summary>
+    /// <summary>The fields <paramref name="update"/> sets on <paramref name="root"/>, each as named call argument
+    /// <c>Field: value</c>; used for <c>__WithChecked</c>, <c>__TransitionCopy</c>, and <c>__VerifyWith</c>.</summary>
+    internal IReadOnlyList<string> EmitUpdatedFieldArguments(
+        CoreRecordUpdate update, string root, UpdateScope scope, BoundType? type, string? skip = null)
+    {
+        scope.Bind(update.Receiver, root);
+        return [.. update.Updates
+            .Where(field => skip is null || !string.Equals(field.Field, skip, StringComparison.Ordinal))
+            .Select(field => $"{CSharpSpelling.EscapeCSharpIdentifier(field.Field!)}: {EmitUpdatedField(field, scope, type)}")];
+    }
+
+    /// <summary>Whether <paramref name="type"/> resolves to a checked or governed record (emitted as a sealed class
+    /// rather than a C# record).</summary>
+    private (bool IsClosedClass, bool IsGoverned, Syntax.Views.RecordDeclarationSyntax? Decl) RecordGovernanceOf(BoundType? type)
+    {
+        if (type is null || _typeAnalysis is null)
+            return (false, false, null);
+        if (_typeAnalysis.ResolvedDeclarationOf(type)?.Declaration is Syntax.Views.RecordDeclarationSyntax decl)
+        {
+            var isGoverned = decl.Transitions is not null;
+            var isClosed = decl.Checks.Count > 0 || isGoverned;
+            return (isClosed, isGoverned, decl);
+        }
+        return (false, false, null);
+    }
+
+    /// <summary><c>(root with { … })</c> for unconstrained records, or validated <c>__WithChecked</c>/<c>__WithLanded</c>/
+    /// <c>__VerifyWith</c> for checked and governed records (#1764, #1765).</summary>
     private string EmitRecordUpdate(CoreRecordUpdate update, string root, UpdateScope scope, BoundType? type, bool parenthesize)
     {
-        var fields = string.Join(", ", EmitUpdatedFields(update, root, scope, type));
-        return Rechecked(parenthesize ? $"({root} with {{ {fields} }})" : $"{root} with {{ {fields} }}", update.Recheck, type);
+        var (isClosedClass, isGoverned, _) = RecordGovernanceOf(type ?? update.Type);
+        if (!isClosedClass)
+        {
+            var fields = string.Join(", ", EmitUpdatedFields(update, root, scope, type));
+            return Rechecked(parenthesize ? $"({root} with {{ {fields} }})" : $"{root} with {{ {fields} }}", update.Recheck, type);
+        }
+
+        var args = EmitUpdatedFieldArguments(update, root, scope, type);
+        if (isGoverned)
+        {
+            var verifyArgs = args.Count == 0
+                ? $"{EmittedTypeNames.VerificationContext}.RequireToken()"
+                : $"{EmittedTypeNames.VerificationContext}.RequireToken(), {string.Join(", ", args)}";
+            return $"({root}).__VerifyWith({verifyArgs})";
+        }
+
+        if (update.Recheck.Failure == CoreCheckFailure.RejectsToCaller
+            && AcceptedRecordPatterns(type ?? update.Type) is { Count: > 0 } accepted)
+        {
+            var accepts = $"static (object __k) => __k is {string.Join(" or ", accepted)}";
+            var landArgs = args.Count == 0 ? accepts : $"{accepts}, {string.Join(", ", args)}";
+            return $"({root}).__WithLanded({landArgs})";
+        }
+        return $"({root}).__WithChecked({string.Join(", ", args)})";
     }
 
     /// <summary><paramref name="built"/>, re-running the checks of <paramref name="type"/> when

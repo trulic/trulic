@@ -1511,7 +1511,9 @@ public sealed class IntrinsicCallAnalyzerTests
     {
         var modules = sources.Select(TrulicParser.Parse).ToList();
         return SemanticAnalyzer.Analyze(modules).Diagnostics
-            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                // Example-isolation tests own TRULIC2199 (#1762); these fixtures test intrinsic typing on example paths.
+                && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.ExampleReferencedInProduction)
             .ToList();
     }
 }

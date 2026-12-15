@@ -40,6 +40,18 @@ public static partial class DocSystemBuilder
         }
 
         var systems = members.Select(member => member.Build.System).ToList();
+        var revisions = systems.Select(s => s.Revision).Where(r => r is not null).ToList();
+        DocRevision? mergedRevision = revisions.Count == 0
+            ? null
+            : new DocRevision(
+                HashStrings(revisions.Select(r => r!.SourceDigest)),
+                HashStrings(revisions.Select(r => r!.LogicDigest)),
+                revisions[0]!.Toolchain,
+                revisions.Any(r => r!.EvidenceRevision is not null)
+                    ? string.Join(",", revisions.Select(r => r!.EvidenceRevision ?? ""))
+                    : null,
+                revisions.Any(r => r!.StaleEvidence));
+
         return new DocSystem(
             DocSystem.ArtifactVersion,
             DocSystem.ExactNumericModel,
@@ -66,6 +78,7 @@ public static partial class DocSystemBuilder
             trackers)
         {
             Build = buildStatus,
+            Revision = mergedRevision,
         };
     }
 

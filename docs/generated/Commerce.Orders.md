@@ -140,12 +140,31 @@ DueAt: "2026-03-01T00:00:00Z"
 Status: OrderStatus.Draft
 ```
 
+**Creation and restoration:**
+
+- **Creation mode:** `init-state` (`init Draft`)
+- **Create:** `Order.Create(...)` (supplies `Status = Draft`)
+- **Create:** `Order.Parse(...)`, `Input<Order>`, and ordinary JSON accept omitted or explicit `Status: Draft` and reject other states or `null`
+- **Restore:** `DomainRestorer.Restore<Order>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`
+- **Restore:** Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)
+- **Host choice:** Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.
+- **Reachable from creation:** `Draft`, `Paid`, `Shipped`, `Cancelled`
+- **Restorable only (not reachable from creation):** _none_
+
+**Action field effects:**
+
+| Action | From | `Id` | `Total` | `DueAt` | `Status` |
+| --- | --- | --- | --- | --- | --- |
+| `Pay` | `Draft` | preserved | preserved | preserved | changed |
+| `Ship` | `Paid` | preserved | preserved | preserved | changed |
+| `Cancel` | `Draft`, `Paid` | preserved | preserved | preserved | changed |
+
 **Commands by state:**
 
 | State | `Pay` | `Ship` | `Cancel` |
 | --- | --- | --- | --- |
 | `Draft` | → `Paid` `check amount == Total rejects OrderError.InvalidPayment { Expected: Total, Received: amount }` \[["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1), ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2)\] | not allowed | → `Cancelled` \[["lifecycle", row 5](Commerce.Orders.md#/entities/Order/verify/1/row/5)\] |
-| `Paid` | not allowed | → `Shipped` (plain arrow; no row owed) \[["lifecycle", row 3](Commerce.Orders.md#/entities/Order/verify/1/row/3)\] | → `Cancelled` \[["lifecycle", row 5](Commerce.Orders.md#/entities/Order/verify/1/row/5)\] |
+| `Paid` | not allowed | → `Shipped` (plain arrow; no row owed) \[["lifecycle", row 3](Commerce.Orders.md#/entities/Order/verify/1/row/3)\] | → `Cancelled` |
 | `Shipped` | not allowed | not allowed | not allowed |
 | `Cancelled` | not allowed | not allowed | not allowed |
 
@@ -157,13 +176,17 @@ flowchart LR
     Paid
     Shipped
     Cancelled
+    __start((" "))
+    __start --> Draft
     Draft -->|"Pay"| Paid
     Paid -->|"Ship"| Shipped
     Draft -->|"Cancel"| Cancelled
     Paid -->|"Cancel"| Cancelled
     Shipped -.->|"never, by any route: A shipped order cannot return to draft"| Draft
-    linkStyle 4 stroke:red,stroke-dasharray:5 5
+    linkStyle 5 stroke:red,stroke-dasharray:5 5
 ```
+
+**Starts as:** `Draft`
 
 **Final states:** `Shipped`, `Cancelled`
 
@@ -174,11 +197,11 @@ flowchart LR
 **Verified transitions:**
 
 - **lifecycle** _[verified]_ — listed examples checked
-  - <a id="/entities/Order/verify/1/row/1"></a>`Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Draft, 20.00): Order`
-  - <a id="/entities/Order/verify/1/row/2"></a>`Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Draft, 19.99): Order`
-  - <a id="/entities/Order/verify/1/row/3"></a>`Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Draft with { Status: OrderStatus.Paid }): Order`
-  - `Ship` is not allowed on `Order.Draft`
-  - <a id="/entities/Order/verify/1/row/5"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled { Reason: "customer request" } } — inferred: `Cancel(Order.Draft, "customer request"): Order`
+  - <a id="/entities/Order/verify/1/row/1"></a>`Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Draft, 20.00): Order` _(starts in `init`)_
+  - <a id="/entities/Order/verify/1/row/2"></a>`Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Draft, 19.99): Order` _(starts in `init`)_
+  - <a id="/entities/Order/verify/1/row/3"></a>`Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Draft with { Status: OrderStatus.Paid }): Order` _(assumed start)_
+  - `Ship` is not allowed on `Order.Draft` _(starts in `init`)_
+  - <a id="/entities/Order/verify/1/row/5"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled { Reason: "customer request" } } — inferred: `Cancel(Order.Draft, "customer request"): Order` _(starts in `init`)_
 
 **Evidence:**
 

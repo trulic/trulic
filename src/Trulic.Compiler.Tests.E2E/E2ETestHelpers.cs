@@ -35,15 +35,14 @@ internal static class ListSlotElementGridTests
             return EmittedManifest.EntriesIn(assembly)
                 .Select(entry =>
                 {
-                    var context = new RecordingRunContext();
-                    entry.Run(context);
+                    var result = Trulic.Verification.VerificationExecutor.RunSingle(entry);
                     var row = fullNames ? entry.Name : entry.Name.Split('_')[^1];
-                    return context.Outcome switch
+                    return result.State switch
                     {
-                        VerifyOutcome.Pass => $"{row}: Pass",
-                        VerifyOutcome.Fail when withActual => $"{row}: Fail {context.Actual}",
-                        VerifyOutcome.Fail => $"{row}: Fail",
-                        _ => $"{row}: {context.Outcome} {context.Message}",
+                        Trulic.Verification.VerificationState.Verified => $"{row}: Pass",
+                        Trulic.Verification.VerificationState.Failed when withActual => $"{row}: Fail {result.Actual}",
+                        Trulic.Verification.VerificationState.Failed => $"{row}: Fail",
+                        _ => $"{row}: {result.State} {result.Message}",
                     };
                 })
                 .ToList();
@@ -95,8 +94,14 @@ internal static class VerifyPredicateEmitGridTests
             Assert.True(entries.Count > 0, "The emitted manifest carries no verify row.");
             return entries.Select(entry =>
             {
+                var result = Trulic.Verification.VerificationExecutor.RunSingle(entry);
                 var ctx = new RecordingRunContext();
-                entry.Run(ctx);
+                if (result.State == Trulic.Verification.VerificationState.Verified)
+                    ctx.Pass();
+                else if (result.State == Trulic.Verification.VerificationState.Failed)
+                    ctx.Fail(result.Actual ?? "", result.Expected ?? "");
+                else
+                    ctx.Unverified(result.Message ?? result.State.ToString());
                 return new RowResult(entry.Name, ctx.Outcome, ctx);
             }).ToList();
         });
@@ -128,10 +133,9 @@ internal static class BuiltInHeadE2ETests
             Assert.Equal(rows, entries.Count);
             foreach (var entry in entries)
             {
-                var context = new RecordingRunContext();
-                entry.Run(context);
-                Assert.True(context.Outcome == VerifyOutcome.Pass,
-                    $"'{entry.Name}': {context.Outcome}, actual {context.Actual}, expected {context.Expected}");
+                var result = Trulic.Verification.VerificationExecutor.RunSingle(entry);
+                Assert.True(result.State == Trulic.Verification.VerificationState.Verified,
+                    $"'{entry.Name}': {result.State}, actual {result.Actual}, expected {result.Expected}, message {result.Message}");
             }
         });
     }

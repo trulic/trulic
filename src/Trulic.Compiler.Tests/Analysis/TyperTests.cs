@@ -119,14 +119,14 @@ public class TyperTests
             """
             module App.Q
 
-            import Lib.Items as L { LibTotal }
+            import Lib.Items as L { LibTotal, Item }
 
-            pure T(): Integer
+            pure T(i: Item): Integer
               verify "a" {
-                () == 4
+                (L.Item.Ex) == 4
               }
             {
-              return L.LibTotal(L.Item.Ex);
+              return L.LibTotal(i);
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);

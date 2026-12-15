@@ -15,7 +15,7 @@ public abstract record UnusedInline<T> : global::System.IComparable<UnusedInline
     private UnusedInline() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -83,8 +83,14 @@ public abstract record UnusedInline<T> : global::System.IComparable<UnusedInline
     public static global::Trulic.Runtime.ParseResult<UnusedInline<T>> Parse(object? input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => input is global::Trulic.Runtime.Input<UnusedInline<T>> __in ? __in.ParseWith<T>(ParseAt, __parse_T) : ParseAt(input, "", false, __parse_T);
     public static global::Trulic.Runtime.ParseResult<UnusedInline<T>> Parse(global::Trulic.Runtime.Input<UnusedInline<T>>? input) => input is not null ? input.ParseWith<T>(ParseAt, global::Trulic.Runtime.Input.ElementParser<T>()) : throw new global::System.ArgumentNullException(nameof(input));
     public static global::Trulic.Runtime.Input<UnusedInline<T>> ParseInput(object? input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => global::Trulic.Runtime.Input.Create<UnusedInline<T>, T>(input, ParseAt, __parse_T);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<UnusedInline<T>> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => __RestoreAt(input, "", __token, __parse_T);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<UnusedInline<T>> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => __token is not null ? __ParseCore(input, path, false, __token, __parse_T) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<UnusedInline<T>> ParseAt(object? input, string path, bool draft, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T)
+    internal static global::Trulic.Runtime.ParseResult<UnusedInline<T>> ParseAt(object? input, string path, bool draft, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => __ParseCore(input, path, draft, null, __parse_T);
+
+    private static global::Trulic.Runtime.ParseResult<UnusedInline<T>> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<UnusedInline<T>>(errors); }
@@ -104,7 +110,7 @@ public abstract record UnusedInline<T> : global::System.IComparable<UnusedInline
                         if (!draft || __present_Value)
                         {
                             global::Trulic.Runtime.ParseResult<T> __r_0 = __parse_T((__present_Value ? __raw_Value : null), __TrulicParseSupport.Combine(__vp, "Value"), draft);
-                            if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
+                            if (__r_0.IsSuccess) { if (!draft || typeof(T).IsValueType || !object.ReferenceEquals(__r_0.Value, null)) { Value = __r_0.Value; _ = true; } }
                             else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                         }
                     }
@@ -114,10 +120,10 @@ public abstract record UnusedInline<T> : global::System.IComparable<UnusedInline
                 else
                 {
                     global::Trulic.Runtime.ParseResult<T> __r_1 = __parse_T(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
-                    if (__r_1.IsSuccess) { Value = __r_1.Value; _ = true; }
+                    if (__r_1.IsSuccess) { if (!draft || typeof(T).IsValueType || !object.ReferenceEquals(__r_1.Value, null)) { Value = __r_1.Value; _ = true; } }
                     else foreach (global::Trulic.Runtime.ParseError __e_1 in __r_1.Errors) errors.Add(__e_1);
                 }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<UnusedInline<T>>(global::Probe.Control.UnusedInline<T>.Item(Value)) : global::Trulic.Runtime.ParseResult.Failure<UnusedInline<T>>(errors);
+                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<UnusedInline<T>>(draft ? default! : global::Probe.Control.UnusedInline<T>.Item(Value)) : global::Trulic.Runtime.ParseResult.Failure<UnusedInline<T>>(errors);
             }
             default:
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Item" }));
@@ -150,7 +156,7 @@ internal sealed class __Trulic12UnusedInlineWireForm<__T0> : global::System.Text
         global::Trulic.Runtime.ParseResult<global::Probe.Control.UnusedInline<__T0>> parsed;
         try
         {
-            parsed = global::Probe.Control.UnusedInline<__T0>.ParseAt(document.RootElement.Clone(), "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options));
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Probe.Control.UnusedInline<__T0>.__RestoreAt(document.RootElement.Clone(), "", __rt, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)) : global::Probe.Control.UnusedInline<__T0>.ParseAt(document.RootElement.Clone(), "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -237,7 +243,7 @@ internal sealed class __Trulic12UnusedInline4ItemCaseWireForm<__T0> : global::Sy
         global::Trulic.Runtime.ParseResult<global::Probe.Control.UnusedInline<__T0>.Variants.Item> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement.Clone(), options) : ParseCase(document.RootElement.Clone(), "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement.Clone(), options) : ParseCase(document.RootElement.Clone(), "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options), (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -259,7 +265,7 @@ internal sealed class __Trulic12UnusedInline4ItemCaseWireForm<__T0> : global::Sy
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Probe.Control.UnusedInline<__T0>.Variants.Item> ParseCase(object? input, string path, bool draft, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<__T0>> __parse_T)
+    private static global::Trulic.Runtime.ParseResult<global::Probe.Control.UnusedInline<__T0>.Variants.Item> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<__T0>> __parse_T)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Probe.Control.UnusedInline<__T0>.Variants.Item>(errors); }
@@ -273,7 +279,7 @@ internal sealed class __Trulic12UnusedInline4ItemCaseWireForm<__T0> : global::Sy
                 if (!draft || __present_Value)
                 {
                     global::Trulic.Runtime.ParseResult<__T0> __r_0 = __parse_T((__present_Value ? __raw_Value : null), __TrulicParseSupport.Combine(path, "Value"), draft);
-                    if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
+                    if (__r_0.IsSuccess) { if (!draft || typeof(__T0).IsValueType || !object.ReferenceEquals(__r_0.Value, null)) { Value = __r_0.Value; _ = true; } }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
             }
@@ -283,17 +289,17 @@ internal sealed class __Trulic12UnusedInline4ItemCaseWireForm<__T0> : global::Sy
         else
         {
             global::Trulic.Runtime.ParseResult<__T0> __r_1 = __parse_T(__raw_Value, __TrulicParseSupport.Combine(path, "Value"), draft);
-            if (__r_1.IsSuccess) { Value = __r_1.Value; _ = true; }
+            if (__r_1.IsSuccess) { if (!draft || typeof(__T0).IsValueType || !object.ReferenceEquals(__r_1.Value, null)) { Value = __r_1.Value; _ = true; } }
             else foreach (global::Trulic.Runtime.ParseError __e_1 in __r_1.Errors) errors.Add(__e_1);
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Probe.Control.UnusedInline<__T0>.Variants.Item>(new global::Probe.Control.UnusedInline<__T0>.Variants.Item(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Probe.Control.UnusedInline<__T0>.Variants.Item>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Probe.Control.UnusedInline<__T0>.Variants.Item>(draft ? default! : new global::Probe.Control.UnusedInline<__T0>.Variants.Item(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Probe.Control.UnusedInline<__T0>.Variants.Item>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Value" };
 
     private static global::Trulic.Runtime.ParseResult<global::Probe.Control.UnusedInline<__T0>.Variants.Item> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options));
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options), (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Value = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Value") : "Value");
         if (root.TryGetProperty(__k_Value, out global::System.Text.Json.JsonElement __p_Value))
@@ -302,7 +308,7 @@ internal sealed class __Trulic12UnusedInline4ItemCaseWireForm<__T0> : global::Sy
         }
         global::Trulic.Runtime.ParseResult<global::Probe.Control.UnusedInline<__T0>.Variants.Item> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options));
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options), (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Probe.Control.UnusedInline<__T0>.Variants.Item>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -411,8 +417,14 @@ public sealed record Simple(
     public static global::Trulic.Runtime.ParseResult<Simple> Parse(object? input) => input is global::Trulic.Runtime.Input<Simple> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Simple> Parse(global::Trulic.Runtime.Input<Simple>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Simple> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Simple>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Simple> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Simple> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Simple> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Simple> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Simple> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
@@ -429,7 +441,7 @@ public sealed record Simple(
             if (__TrulicParseSupport.TryLong(__raw_Qty, out long __v_0)) { Qty = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Qty"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Qty)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Simple>(new Simple(Qty)) : global::Trulic.Runtime.ParseResult.Failure<Simple>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Simple>(draft ? default! : new Simple(Qty)) : global::Trulic.Runtime.ParseResult.Failure<Simple>(errors);
     }
 }
 
@@ -443,7 +455,7 @@ internal sealed class __Trulic6SimpleWireForm : global::System.Text.Json.Seriali
         global::Trulic.Runtime.ParseResult<global::Probe.Control.Simple> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Probe.Control.Simple.ParseAt(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Probe.Control.Simple.__RestoreAt(document.RootElement, "", __rt) : global::Probe.Control.Simple.ParseAt(document.RootElement, "", false)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -469,7 +481,7 @@ internal sealed class __Trulic6SimpleWireForm : global::System.Text.Json.Seriali
 
     private static global::Trulic.Runtime.ParseResult<global::Probe.Control.Simple> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Probe.Control.Simple.ParseAt(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Probe.Control.Simple.__RestoreAt(root, "", __rt0) : global::Probe.Control.Simple.ParseAt(root, "", false));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Qty = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Qty") : "Qty");
         if (root.TryGetProperty(__k_Qty, out global::System.Text.Json.JsonElement __p_Qty))
@@ -478,7 +490,7 @@ internal sealed class __Trulic6SimpleWireForm : global::System.Text.Json.Seriali
         }
         global::Trulic.Runtime.ParseResult<global::Probe.Control.Simple> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Probe.Control.Simple.ParseAt(__map, "", false);
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Probe.Control.Simple.__RestoreAt(__map, "", __rt) : global::Probe.Control.Simple.ParseAt(__map, "", false));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Probe.Control.Simple>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;
@@ -559,8 +571,14 @@ public sealed record Holder<T>(
     public static global::Trulic.Runtime.ParseResult<Holder<T>> Parse(object? input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => input is global::Trulic.Runtime.Input<Holder<T>> __in ? __in.ParseWith<T>(ParseAt, __parse_T) : ParseAt(input, "", false, __parse_T);
     public static global::Trulic.Runtime.ParseResult<Holder<T>> Parse(global::Trulic.Runtime.Input<Holder<T>>? input) => input is not null ? input.ParseWith<T>(ParseAt, global::Trulic.Runtime.Input.ElementParser<T>()) : throw new global::System.ArgumentNullException(nameof(input));
     public static global::Trulic.Runtime.Input<Holder<T>> ParseInput(object? input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => global::Trulic.Runtime.Input.Create<Holder<T>, T>(input, ParseAt, __parse_T);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Holder<T>> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => __RestoreAt(input, "", __token, __parse_T);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Holder<T>> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => __token is not null ? __ParseCore(input, path, false, __token, __parse_T) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Holder<T>> ParseAt(object? input, string path, bool draft, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T)
+    internal static global::Trulic.Runtime.ParseResult<Holder<T>> ParseAt(object? input, string path, bool draft, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => __ParseCore(input, path, draft, null, __parse_T);
+
+    private static global::Trulic.Runtime.ParseResult<Holder<T>> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
@@ -577,7 +595,7 @@ public sealed record Holder<T>(
                 if (!draft || __present_Item)
                 {
                     global::Trulic.Runtime.ParseResult<T> __r_0 = __parse_T((__present_Item ? __raw_Item : null), __TrulicParseSupport.Combine(path, "Item"), draft);
-                    if (__r_0.IsSuccess) { Item = __r_0.Value; _ = true; }
+                    if (__r_0.IsSuccess) { if (!draft || typeof(T).IsValueType || !object.ReferenceEquals(__r_0.Value, null)) { Item = __r_0.Value; _ = true; } }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
             }
@@ -587,10 +605,10 @@ public sealed record Holder<T>(
         else
         {
             global::Trulic.Runtime.ParseResult<T> __r_1 = __parse_T(__raw_Item, __TrulicParseSupport.Combine(path, "Item"), draft);
-            if (__r_1.IsSuccess) { Item = __r_1.Value; _ = true; }
+            if (__r_1.IsSuccess) { if (!draft || typeof(T).IsValueType || !object.ReferenceEquals(__r_1.Value, null)) { Item = __r_1.Value; _ = true; } }
             else foreach (global::Trulic.Runtime.ParseError __e_1 in __r_1.Errors) errors.Add(__e_1);
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Holder<T>>(new Holder<T>(Item)) : global::Trulic.Runtime.ParseResult.Failure<Holder<T>>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Holder<T>>(draft ? default! : new Holder<T>(Item)) : global::Trulic.Runtime.ParseResult.Failure<Holder<T>>(errors);
     }
 }
 
@@ -604,7 +622,7 @@ internal sealed class __Trulic6HolderWireForm<__T0> : global::System.Text.Json.S
         global::Trulic.Runtime.ParseResult<global::Probe.Control.Holder<__T0>> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement.Clone(), options) : global::Probe.Control.Holder<__T0>.ParseAt(document.RootElement.Clone(), "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement.Clone(), options) : (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Probe.Control.Holder<__T0>.__RestoreAt(document.RootElement.Clone(), "", __rt, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)) : global::Probe.Control.Holder<__T0>.ParseAt(document.RootElement.Clone(), "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options))));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -630,7 +648,7 @@ internal sealed class __Trulic6HolderWireForm<__T0> : global::System.Text.Json.S
 
     private static global::Trulic.Runtime.ParseResult<global::Probe.Control.Holder<__T0>> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return global::Probe.Control.Holder<__T0>.ParseAt(root, "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options));
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt0 ? global::Probe.Control.Holder<__T0>.__RestoreAt(root, "", __rt0, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)) : global::Probe.Control.Holder<__T0>.ParseAt(root, "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Item = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Item") : "Item");
         if (root.TryGetProperty(__k_Item, out global::System.Text.Json.JsonElement __p_Item))
@@ -639,7 +657,7 @@ internal sealed class __Trulic6HolderWireForm<__T0> : global::System.Text.Json.S
         }
         global::Trulic.Runtime.ParseResult<global::Probe.Control.Holder<__T0>> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = global::Probe.Control.Holder<__T0>.ParseAt(__map, "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options));
+            __parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Probe.Control.Holder<__T0>.__RestoreAt(__map, "", __rt, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)) : global::Probe.Control.Holder<__T0>.ParseAt(__map, "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Probe.Control.Holder<__T0>>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;

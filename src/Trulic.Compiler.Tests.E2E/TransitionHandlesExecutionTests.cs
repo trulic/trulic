@@ -57,9 +57,13 @@ public class TransitionHandlesExecutionTests
         public Type Owner { get; } = assembly.GetType($"{module}.{owner}")!;
         public Type Transitions { get; } = assembly.GetType($"{module}.{owner}Transitions")!;
 
-        public object Variant(string union, string name) =>
-            Assembly.GetType($"{Owner.Namespace}.{union}")!
-                .GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        public object Variant(string union, string name)
+        {
+            var type = Assembly.GetType($"{Owner.Namespace}.{union}")!;
+            if (type.GetField(name, BindingFlags.Public | BindingFlags.Static) is { } field)
+                return field.GetValue(null)!;
+            return Restore(type, name);
+        }
 
         public object Call(string name, params object[] args)
         {
@@ -79,10 +83,31 @@ public class TransitionHandlesExecutionTests
             return list;
         }
 
-        /// <summary>A variant with a payload, built from its backing record.</summary>
-        public object Variant(string union, string name, params object[] payload) =>
-            Activator.CreateInstance(
-                Assembly.GetType($"{Owner.Namespace}.{union}")!.GetNestedType("Variants")!.GetNestedType(name)!, payload)!;
+        /// <summary>A variant with a payload, built from its backing record or restored through DomainRestorer.</summary>
+        public object Variant(string union, string name, params object[] payload)
+        {
+            var unionType = Assembly.GetType($"{Owner.Namespace}.{union}")!;
+            var variantType = unionType.GetNestedType("Variants")!.GetNestedType(name)!;
+            var publicCtor = variantType.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
+                .FirstOrDefault(c => c.GetParameters().Length == payload.Length);
+            if (publicCtor is not null)
+                return publicCtor.Invoke(payload);
+            var privateCtor = variantType.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance)
+                .Single(c => c.GetParameters().Length == payload.Length);
+            var fields = new Dictionary<string, object?>(StringComparer.Ordinal) { ["$type"] = name };
+            var parms = privateCtor.GetParameters();
+            for (var i = 0; i < parms.Length; i++)
+                fields[parms[i].Name!] = payload[i];
+            return Restore(unionType, fields);
+        }
+
+        public static object Restore(Type type, object? raw)
+        {
+            var result = typeof(DomainRestorer).GetMethod(nameof(DomainRestorer.Restore))!
+                .MakeGenericMethod(type).Invoke(new DomainRestorer(), [raw])!;
+            Assert.True((bool)Property(result, "IsSuccess"), $"Restore<{type.Name}> failed");
+            return Property(result, "Value");
+        }
 
         public object Command(string entry, params object[] args) =>
             Activator.CreateInstance(Owner.GetNestedType("Command")!.GetNestedType(entry)!, args)!;
@@ -114,7 +139,7 @@ public class TransitionHandlesExecutionTests
     public void AWholeRecordCommand_AppliesToTheRecord_AndIsAlwaysAllowed()
     {
         var host = new Host(Compile(Counter), "Probe.Counter", "Counter");
-        var busy = Activator.CreateInstance(host.Owner, 4L, 2L)!;
+        var busy = Host.Restore(host.Owner, new Dictionary<string, object?> { ["Visits"] = 4L, ["Skips"] = 2L });
 
         Assert.True((bool)host.Call("CanReset", busy));
         var reset = host.Call("Apply", busy, host.Command("Reset"));
@@ -1311,9 +1336,8 @@ public class TransitionHandlesExecutionTests
         EmittedManifest.EntriesIn(Compile(source))
             .Select(entry =>
             {
-                var context = new RecordingRunContext();
-                entry.Run(context);
-                return (entry.Block, context.Outcome == VerifyOutcome.Pass);
+                var result = Trulic.Verification.VerificationExecutor.RunSingle(entry);
+                return (entry.Block, result.State == Trulic.Verification.VerificationState.Verified);
             })
             .ToList();
 

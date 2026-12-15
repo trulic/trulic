@@ -112,7 +112,7 @@ public sealed class BoundaryParserCoercionTests
             "missing-later" => independent ? "0:0" : "0:0,1:1",
             "draft-failed" => "0:0,1:1",
             "missing-earlier" => independent ? "1:1" : "",
-            "success" => "0:1,1:1,2:1,0:1,1:1,2:1",
+            "success" => "0:1,1:1,2:1",
             "draft-missing" when independent => "0:1",
             _ => "0:1,1:1",
         };

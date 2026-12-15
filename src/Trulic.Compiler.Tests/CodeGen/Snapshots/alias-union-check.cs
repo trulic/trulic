@@ -141,16 +141,24 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>, g
     public static global::Trulic.Runtime.ParseResult<Accepted> Parse(object? input) => input is global::Trulic.Runtime.Input<Accepted> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Accepted> Parse(global::Trulic.Runtime.Input<Accepted>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Accepted> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Accepted>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Accepted> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Accepted> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Accepted> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Accepted> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Accepted> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Accepted>(errors); }
-        global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade> __bv = global::Test.AliasUnionCheck.Grade.ParseAt(input, path, draft);
+        global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade> __bv;
+        if (input is global::Test.AliasUnionCheck.Grade __exb) { global::Trulic.Runtime.Internal.EntryVerify.Value(__exb); __bv = global::Trulic.Runtime.ParseResult.Success<global::Test.AliasUnionCheck.Grade>(__exb); }
+        else __bv = __restoreToken is not null ? global::Test.AliasUnionCheck.Grade.__RestoreAt(input, path, __restoreToken) : global::Test.AliasUnionCheck.Grade.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (global::Trulic.Runtime.ParseError __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<Accepted>(errors); }
         global::Test.AliasUnionCheck.Grade value = __bv.Value;
-        if (!(__Check0(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:NotAccepted", "a failing grade is not accepted"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Accepted>(new Accepted(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Accepted>(errors);
+        if (!draft && !(__Check0(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:NotAccepted", "a failing grade is not accepted"));
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Accepted>((draft ? default : new Accepted(value, __checked: true))) : global::Trulic.Runtime.ParseResult.Failure<Accepted>(errors);
     }
 }
 
@@ -164,7 +172,7 @@ internal sealed class __Trulic8AcceptedWireForm : global::System.Text.Json.Seria
         global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Accepted> parsed;
         try
         {
-            parsed = global::Test.AliasUnionCheck.Accepted.ParseAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.AliasUnionCheck.Accepted.__RestoreAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", __rt) : global::Test.AliasUnionCheck.Accepted.ParseAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -228,7 +236,7 @@ public abstract record Grade : global::System.IComparable<Grade>
     private Grade() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -280,8 +288,14 @@ public abstract record Grade : global::System.IComparable<Grade>
     public static global::Trulic.Runtime.ParseResult<Grade> Parse(object? input) => input is global::Trulic.Runtime.Input<Grade> __in ? Parse(__in) : ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Grade> Parse(global::Trulic.Runtime.Input<Grade>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
     public static global::Trulic.Runtime.Input<Grade> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<Grade>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Grade> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<Grade> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
 
-    internal static global::Trulic.Runtime.ParseResult<Grade> ParseAt(object? input, string path, bool draft)
+    internal static global::Trulic.Runtime.ParseResult<Grade> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<Grade> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Grade>(errors); }
@@ -318,7 +332,7 @@ internal sealed class __Trulic5GradeWireForm : global::System.Text.Json.Serializ
         global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade> parsed;
         try
         {
-            parsed = global::Test.AliasUnionCheck.Grade.ParseAt(document.RootElement, "", false);
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.AliasUnionCheck.Grade.__RestoreAt(document.RootElement, "", __rt) : global::Test.AliasUnionCheck.Grade.ParseAt(document.RootElement, "", false));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -363,7 +377,7 @@ internal sealed class __Trulic5Grade4PassCaseWireForm : global::System.Text.Json
         global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade.Variants.Pass> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -385,7 +399,7 @@ internal sealed class __Trulic5Grade4PassCaseWireForm : global::System.Text.Json
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade.Variants.Pass> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade.Variants.Pass> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.Grade.Variants.Pass>(errors); }
@@ -404,7 +418,7 @@ internal sealed class __Trulic5Grade5MeritCaseWireForm : global::System.Text.Jso
         global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade.Variants.Merit> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -426,7 +440,7 @@ internal sealed class __Trulic5Grade5MeritCaseWireForm : global::System.Text.Jso
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade.Variants.Merit> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade.Variants.Merit> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.Grade.Variants.Merit>(errors); }
@@ -445,7 +459,7 @@ internal sealed class __Trulic5Grade4FailCaseWireForm : global::System.Text.Json
         global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade.Variants.Fail> parsed;
         try
         {
-            parsed = ParseCase(document.RootElement, "", false);
+            parsed = ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -467,7 +481,7 @@ internal sealed class __Trulic5Grade4FailCaseWireForm : global::System.Text.Json
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade.Variants.Fail> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade.Variants.Fail> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.Grade.Variants.Fail>(errors); }
@@ -494,7 +508,7 @@ public abstract record GradeError : global::System.IComparable<GradeError>
     private GradeError() { }
 
     /// <summary>
-    /// Backing records for each variant. Nested so the public surface —
+    /// Backing types for each variant. Nested so the public surface —
     /// factory members and <c>match</c> patterns — uses the declared
     /// variant name (<c>Name</c>), never a decorated codegen detail.
     /// </summary>
@@ -570,7 +584,7 @@ internal sealed class __Trulic10GradeError11NotAcceptedCaseWireForm : global::Sy
         global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted> parsed;
         try
         {
-            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options)));
         }
         catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
         {
@@ -592,7 +606,7 @@ internal sealed class __Trulic10GradeError11NotAcceptedCaseWireForm : global::Sy
         }
     }
 
-    private static global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted> ParseCase(object? input, string path, bool draft)
+    private static global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted> ParseCase(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (__TrulicParseSupport.IsNull(input)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>(errors); }
@@ -606,14 +620,14 @@ internal sealed class __Trulic10GradeError11NotAcceptedCaseWireForm : global::Sy
             if (__TrulicParseSupport.TryString(__raw_Reason, out string __v_0)) { Reason = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Reason"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Reason)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>(new global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted(Reason)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>(draft ? default! : new global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted(Reason)) : global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>(errors);
     }
 
     private static readonly string[] __WireNames = new string[] { "Reason" };
 
     private static global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted> ReadWithHostOptions(global::System.Text.Json.JsonElement root, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false);
+        if (root.ValueKind != global::System.Text.Json.JsonValueKind.Object) return ParseCase(root, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         global::System.Collections.Generic.Dictionary<string, object?> __map = new global::System.Collections.Generic.Dictionary<string, object?>(1, global::System.StringComparer.Ordinal);
         string __k_Reason = (options.PropertyNamingPolicy is not null ? options.PropertyNamingPolicy.ConvertName("Reason") : "Reason");
         if (root.TryGetProperty(__k_Reason, out global::System.Text.Json.JsonElement __p_Reason))
@@ -622,7 +636,7 @@ internal sealed class __Trulic10GradeError11NotAcceptedCaseWireForm : global::Sy
         }
         global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted> __parsed;
         using (global::Trulic.Runtime.Internal.TrulicJson.HostJsonReadScope __scope = global::Trulic.Runtime.Internal.TrulicJson.BeginHostJsonRead())
-            __parsed = ParseCase(__map, "", false);
+            __parsed = ParseCase(__map, "", false, global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options));
         if (!__parsed.IsSuccess && options.PropertyNamingPolicy is not null)
             return global::Trulic.Runtime.ParseResult.Failure<global::Test.AliasUnionCheck.GradeError.Variants.NotAccepted>(global::Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(__parsed.Errors, options.PropertyNamingPolicy, __WireNames));
         return __parsed;

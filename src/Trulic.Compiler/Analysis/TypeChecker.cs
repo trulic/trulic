@@ -430,10 +430,18 @@ public sealed partial class TypeChecker
         var fields = resolved is RecordDeclarationSyntax recordDecl ? recordDecl.Fields : null;
         if (fields is not null)
         {
+            var autoInitField = resolved is RecordDeclarationSyntax
+            {
+                Transitions: { WholeRecord: false, InitRecord: null, InitState: not null, TargetField: { } tf }
+            }
+                ? tf
+                : null;
             var assigned = new HashSet<string>(
                 assignments.Where(a => a.Path.Length > 0).Select(a => a.Path[0]), StringComparer.Ordinal);
             var missing = fields
-                .Where(f => f.Name is { } fieldName && !assigned.Contains(fieldName))
+                .Where(f => f.Name is { } fieldName
+                    && !assigned.Contains(fieldName)
+                    && !string.Equals(fieldName, autoInitField, StringComparison.Ordinal))
                 .Select(f => $"'{f.Name}'")
                 .ToList();
             if (missing.Count > 0)

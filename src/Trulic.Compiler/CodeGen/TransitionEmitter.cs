@@ -44,6 +44,189 @@ internal sealed class TransitionEmitSession
         }
     }
 
+    internal (string NestedTransitions, string PublicForwarding) EmitPair(
+        BoundRecordDecl record, EmitContext? context = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
+        IReadOnlyDictionary<string, string>? declarationTypeParameterNames = null,
+        BoundTypeDeclaration? stateUnion = null)
+    {
+        var gp = declarationTypeParameterNames ?? GenericParameterEmission.For(record, emitsParsers: true);
+        var nested = EmitNested(record.Name, record.TypeParameters, record.Fields, record.Transitions,
+            record.Checks.Length > 0, OwnerVerifies(record), context, calleeCapabilities, gp, stateUnion);
+        var forwarding = EmitForwarding(record.Name, record.TypeParameters, record.Fields, record.Transitions,
+            context, gp, stateUnion);
+        return (nested, forwarding);
+    }
+
+    internal (string NestedTransitions, string PublicForwarding) EmitPair(
+        BoundUnionDecl union, EmitContext? context = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null)
+    {
+        var gp = union.TypeParameters.ToDictionary(p => p, p => p, StringComparer.Ordinal);
+        var stateUnion = _session.Core!.Source.TypeDeclarationOf(union);
+        var nested = EmitNested(union.Name, union.TypeParameters, [], union.Transitions,
+            ownerChecked: false, OwnerVerifies(union), context, calleeCapabilities, gp, stateUnion);
+        var forwarding = EmitForwarding(union.Name, union.TypeParameters, [], union.Transitions,
+            context, gp, stateUnion);
+        return (nested, forwarding);
+    }
+
+    private string EmitNested(
+        string declName,
+        IReadOnlyList<string> typeParams,
+        System.Collections.Immutable.ImmutableArray<BoundField> fields,
+        BoundTransitions? transitions,
+        bool ownerChecked,
+        bool ownerVerifies,
+        EmitContext? context,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities,
+        IReadOnlyDictionary<string, string> declarationTypeParameterNames,
+        BoundTypeDeclaration? stateUnion)
+    {
+        if (transitions is null) return "";
+        var outerChecked = _ownerChecked;
+        var outerVerifies = _ownerVerifies;
+        var outerInside = _emittingInsideOwner;
+        _ownerChecked = ownerChecked;
+        _ownerVerifies = ownerVerifies;
+        _emittingInsideOwner = true;
+        try
+        {
+            using var ownerScope = Expressions.InTransitionOwner(Expressions.EmittingModuleName, declName);
+            var body = EmitCore(declName, typeParams, fields, transitions, context, calleeCapabilities,
+                declarationTypeParameterNames, stateUnion, baseIndent: 2);
+            var writer = new IndentedCodeWriter(level: 1);
+            writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+            writer.WriteLine("[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+            writer.WriteLine("internal static class __Transitions");
+            using (writer.Block())
+                writer.WriteRendered(body);
+            return writer.ToString();
+        }
+        finally
+        {
+            _ownerChecked = outerChecked;
+            _ownerVerifies = outerVerifies;
+            _emittingInsideOwner = outerInside;
+        }
+    }
+
+    private string EmitForwarding(
+        string declName,
+        IReadOnlyList<string> typeParams,
+        System.Collections.Immutable.ImmutableArray<BoundField> fields,
+        BoundTransitions? transitions,
+        EmitContext? context,
+        IReadOnlyDictionary<string, string> declarationTypeParameterNames,
+        BoundTypeDeclaration? stateUnion)
+    {
+        if (transitions is null) return "";
+        var writer = new IndentedCodeWriter(level: 1);
+        var machine = MachineOf(declName);
+        var statusField = transitions.TargetField;
+        var capabilities = transitions.CapabilitiesInForce;
+        var operations = OperationsOf(machine, transitions);
+        var decorated = _session.FoldDecorations && transitions.Decorated;
+
+        foreach (var (operation, entry) in operations)
+        {
+            var renames = RenamedTypeParams(typeParams, entry, capabilities, declarationTypeParameterNames);
+            var typeParamList = TypeParameterList(typeParams, renames);
+            var selfType = declName + typeParamList;
+            var state = StateOf(selfType, fields, statusField);
+            var errorType = ChannelTypeOf(transitions, state.Type);
+            var arguments = TransitionSurface.EntryArguments(entry.IsCreation, entry.Parameters.Length, capabilities.Length).ToList();
+            string Parameter(BoundParameter p)
+            {
+                var tagAttrs = Common.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
+                var paramType = Common.ResolveType(p.Type, context, n => Respell(renames, n));
+                return $"{tagAttrs}{paramType} {CSharpSpelling.EscapeCSharpIdentifier(p.Name)}";
+            }
+            var parameters = arguments.Select(argument => argument.Kind switch
+            {
+                TransitionSurface.EntryArgumentKind.State => $"{selfType} {TransitionSurface.StateParameterName}",
+                TransitionSurface.EntryArgumentKind.Parameter => Parameter(entry.Parameters[argument.Index]),
+                _ => CommonEmitter.CapabilityParameter(capabilities[argument.Index]),
+            }).ToList();
+            var callArgs = arguments.Select(argument => EntryArgumentReference(entry, capabilities, argument)).ToList();
+            var paramStr = string.Join(", ", parameters);
+            var callArgStr = string.Join(", ", callArgs);
+            var result = $"{EmittedTypeNames.Result}<{selfType}, {errorType}>";
+            var access = decorated ? "internal" : "public";
+            var target = $"{OwnerSpelling(selfType)}.__Transitions";
+            writer.WriteLine($"{access} static {result} {entry.Name}{typeParamList}({paramStr}) => {target}.{entry.Name}({callArgStr});");
+            writer.WriteLine($"public static bool {CanName(entry.Name)}{typeParamList}({paramStr}) => {target}.{CanName(entry.Name)}({callArgStr});");
+            writer.WriteLine();
+        }
+
+        var plan = TransitionSurface.PlanOf(typeParams, transitions);
+        if (plan.IsTerminal)
+        {
+            var typeParamList = GenericParameterEmission.TypeParameterList(typeParams, declarationTypeParameterNames);
+            var selfType = declName + typeParamList;
+            writer.WriteLine($"public static bool IsTerminal{typeParamList}({selfType} self) => {OwnerSpelling(selfType)}.__Transitions.IsTerminal(self);");
+            writer.WriteLine();
+        }
+
+        string? seed = null;
+        if (plan.InitialRecord && machine.Init is { Record: CoreRecord })
+        {
+            seed = "Initial";
+            writer.WriteLine("/// <summary>The record the block's <c>init</c> seeds.</summary>");
+            writer.WriteLine($"public static {declName} Initial => {OwnerSpelling(declName)}.__Transitions.Initial;");
+            writer.WriteLine();
+        }
+        else if (plan.SeedState && transitions.StartState is { } initState)
+        {
+            seed = $"{OwnerSpelling(declName)}.{initState}";
+        }
+
+        if (plan.Commands)
+        {
+            var state = StateOf(declName, fields, statusField);
+            var channel = ChannelTypeOf(transitions, state.Type);
+            var commandType = declName + "." + CommandUnion;
+            var applyParams = new List<string> { $"{declName} self", $"{commandType} command" };
+            applyParams.AddRange(capabilities.Select(CommonEmitter.CapabilityParameter));
+            var applyArgs = new List<string> { "self", "command" };
+            applyArgs.AddRange(capabilities.Select(CSharpSpelling.CapabilityReference));
+            var target = $"{OwnerSpelling(declName)}.__Transitions";
+            writer.WriteLine("/// <summary>Runs the transition <paramref name=\"command\"/> names on <paramref name=\"self\"/>.</summary>");
+            writer.WriteLine($"public static {EmittedTypeNames.Result}<{declName}, {channel}> Apply({string.Join(", ", applyParams)}) => {target}.Apply({string.Join(", ", applyArgs)});");
+            writer.WriteLine();
+            if (seed is not null || plan.CommandReplay)
+            {
+                var replayParams = new List<string> { $"{EmittedFrameworkTypeNames.IEnumerable}<{commandType}> commands" };
+                replayParams.AddRange(capabilities.Select(CommonEmitter.CapabilityParameter));
+                var replayArgs = new List<string> { "commands" };
+                replayArgs.AddRange(capabilities.Select(CSharpSpelling.CapabilityReference));
+                writer.WriteLine($"public static {EmittedTypeNames.Result}<{declName}, {channel}> Replay({string.Join(", ", replayParams)}) => {target}.Replay({string.Join(", ", replayArgs)});");
+                writer.WriteLine();
+            }
+        }
+
+        if (plan.Facts)
+        {
+            var target = $"{OwnerSpelling(declName)}.__Transitions";
+            foreach (var (_, group) in FactsOf(machine, transitions))
+            {
+                var eventType = Expressions.ResolveBaseType(group.Union);
+                var errorType = FactErrorOf(group);
+                var stepType = errorType is null ? declName : $"{EmittedTypeNames.Result}<{declName}, {errorType}>";
+                writer.WriteLine("/// <summary>Takes the fact <paramref name=\"event\"/> into <paramref name=\"self\"/>.</summary>");
+                writer.WriteLine($"public static {stepType} Apply({declName} self, {eventType} @event) => {target}.Apply(self, @event);");
+                writer.WriteLine($"public static {stepType} Replay({declName} state, {EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events) => {target}.Replay(state, events);");
+                if (seed is not null)
+                    writer.WriteLine($"public static {stepType} Replay({EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events) => {target}.Replay(events);");
+                writer.WriteLine();
+            }
+        }
+
+        return writer.ToString();
+    }
+
+    private bool _emittingInsideOwner;
+
     private bool _ownerVerifies;
 
     private bool OwnerVerifies(BoundDecl owner) =>
@@ -214,11 +397,12 @@ internal sealed class TransitionEmitSession
         EmitContext? context,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities,
         IReadOnlyDictionary<string, string> declarationTypeParameterNames,
-        BoundTypeDeclaration? stateUnion)
+        BoundTypeDeclaration? stateUnion,
+        int baseIndent = 1)
     {
         if (transitions is null) return "";
 
-        var writer = new IndentedCodeWriter(level: 1);
+        var writer = new IndentedCodeWriter(level: baseIndent);
         var machine = MachineOf(declName);
         var outerChecks = _entryChecks;
         var outerLends = _unionLends;
@@ -369,10 +553,12 @@ internal sealed class TransitionEmitSession
         _context = context;
         foreach (var (operation, entry) in operations)
         {
-            var renames = RenamedTypeParams(
-                typeParams, entry, capabilities, declarationTypeParameterNames);
-            var typeParamList = TypeParameterList(typeParams, renames);
-            var selfType = declName + typeParamList;
+            var renames = _emittingInsideOwner
+                ? declarationTypeParameterNames
+                : RenamedTypeParams(typeParams, entry, capabilities, declarationTypeParameterNames);
+            var enclosingTypeParamList = TypeParameterList(typeParams, renames);
+            var methodTypeParamList = _emittingInsideOwner ? "" : enclosingTypeParamList;
+            var selfType = declName + enclosingTypeParamList;
             var state = StateOf(selfType, fields, statusField);
             var errorType = ChannelTypeOf(trans, state.Type);
             var target = CoreStateMachine.TargetOf(machine, operation);
@@ -380,7 +566,7 @@ internal sealed class TransitionEmitSession
             try
             {
                 EmitTransitionMethod(
-                    writer, operation, entry, selfType, typeParamList, fields, state, errorType,
+                    writer, operation, entry, selfType, methodTypeParamList, fields, state, errorType,
                     capabilities, renames, context, _session.FoldDecorations && trans.Decorated, stateUnion);
             }
             finally
@@ -465,8 +651,11 @@ internal sealed class TransitionEmitSession
     {
         using var body = Expressions.InBody(CoreLocalNames.ForOperation(new CoreEmitContext(_session.Core!, writer, context), locals, [record], []));
         var args = record.Fields.Select(field => $"{CSharpSpelling.EscapeCSharpIdentifier(field.Field!)}: {Expressions.Value(field.Value)}");
+        var built = $"new {selfType}({string.Join(", ", args)})";
+        if (_ownerChecked)
+            built = $"({built}).__Rechecked()";
         writer.WriteLine("/// <summary>The record the block's <c>init</c> seeds.</summary>");
-        writer.WriteRenderedLine($"public static {selfType} Initial => new {selfType}({string.Join(", ", args)});");
+        writer.WriteRenderedLine($"public static {selfType} Initial => {built};");
         writer.WriteLine();
     }
 
@@ -495,7 +684,7 @@ internal sealed class TransitionEmitSession
             }
             writer.WriteLine();
         }
-        using (writer.Block($"{(checks is null ? "public static" : "internal static")} {stepType} {(checks is null ? "Apply" : "Apply__Body")}({selfType} self, {eventType} @event)"))
+        using (writer.Block($"{(checks is null ? "public static" : (_emittingInsideOwner ? "private static" : "internal static"))} {stepType} {(checks is null ? "Apply" : "Apply__Body")}({selfType} self, {eventType} @event)"))
         {
             EmitSubjectMark(writer, replay: false);
             WriteFramed(writer, stepType, ["self", "@event"], errorType is null ? null : $"{selfType}, {errorType}", () =>
@@ -793,7 +982,7 @@ internal sealed class TransitionEmitSession
             if (checks.Commands)
                 EmitVerifyCommand(writer, commandType, commands);
         }
-        var applyName = checks is null ? "public static" : "internal static";
+        var applyName = checks is null ? "public static" : (_emittingInsideOwner ? "private static" : "internal static");
         var applyMethod = checks is null ? "Apply" : "Apply__Body";
         using (writer.Block($"{applyName} {EmittedTypeNames.Result}<{selfType}, {channel}> {applyMethod}({string.Join(", ", parameters)}) => command switch", closingSuffix: ";"))
         {
@@ -973,6 +1162,7 @@ internal sealed class TransitionEmitSession
     {
         var finals = stateUnion is null ? [] : transitions.FinalStatesOf(stateUnion, EmittingAnalysis());
         var typeParamList = GenericParameterEmission.TypeParameterList(typeParams, declarationTypeParameterNames);
+        var methodTypeParamList = _emittingInsideOwner ? "" : typeParamList;
         var selfType = declName + typeParamList;
         var state = StateOf(selfType, fields, transitions.TargetField);
         var body = finals.Count == 0
@@ -981,7 +1171,7 @@ internal sealed class TransitionEmitSession
                 finals.Select(f => StatePattern(state, f, stateUnion)));
         if (_entryChecks is { State: true } checks)
         {
-            using (writer.Block($"public static bool IsTerminal{typeParamList}({selfType} self)"))
+            using (writer.Block($"public static bool IsTerminal{methodTypeParamList}({selfType} self)"))
             {
                 checks.WriteStateCheck(writer, Expressions, selfType, "self");
                 writer.WriteLine($"return {body};");
@@ -989,7 +1179,7 @@ internal sealed class TransitionEmitSession
         }
         else
         {
-            writer.WriteLine($"public static bool IsTerminal{typeParamList}({selfType} self) => {body};");
+            writer.WriteLine($"public static bool IsTerminal{methodTypeParamList}({selfType} self) => {body};");
         }
         writer.WriteLine();
     }
@@ -1089,7 +1279,7 @@ internal sealed class TransitionEmitSession
                 writer.WriteLine($"return {BodyName(entry.Name)}{typeParamList}({string.Join(", ", args)});");
             }
             writer.WriteLine();
-            access = "internal";
+            access = _emittingInsideOwner ? "private" : "internal";
         }
         var methodName = _entryChecks is null ? entry.Name : BodyName(entry.Name);
         using (writer.Block($"{access} static {result} {methodName}{typeParamList}({paramStr})"))
@@ -1253,6 +1443,13 @@ internal sealed class TransitionEmitSession
         if (next is not CoreRecordUpdate update)
             return LineValue(Expressions.Value(next), next.Origin.Location);
         var scope = ExpressionEmitSession.UpdateScope.ForCore((value, _) => LineValue(Expressions.Value(value), value.Origin.Location));
+        if (_emittingInsideOwner)
+        {
+            var args = Expressions.EmitUpdatedFieldArguments(update, "self", scope, update.Type);
+            if (args.Count == 0)
+                return "self";
+            return $"self.__TransitionCopy({string.Join(", ", args)})";
+        }
         var fields = Expressions.EmitUpdatedFields(update, "self", scope, update.Type);
         if (fields.Count == 0)
             return "self";
