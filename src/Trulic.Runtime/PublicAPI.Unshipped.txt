@@ -503,6 +503,7 @@ static Trulic.Runtime.Internal.TrulicJson.BeginOperation(bool civilTime) -> Trul
 Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation.CivilTimeOperation() -> void
 static Trulic.Runtime.Internal.TrulicJson.WriteInteger(System.Text.Json.Utf8JsonWriter! writer, long value, System.Text.Json.JsonSerializerOptions! options, bool listElement = false) -> void
 static Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure(string! label, System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>! errors, bool nestedInHost = false) -> System.Exception!
+static Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(System.Text.Json.JsonException! ex, bool nestedInHost) -> System.Text.Json.JsonException!
 static Trulic.Runtime.Internal.TrulicJson.ApplyNamingPolicy(System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>! errors, System.Text.Json.JsonNamingPolicy? policy, string![]! declaredWireNames) -> System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>!
 static Trulic.Runtime.Internal.TrulicJson.AllowsNullArgument<T>() -> bool
 static Trulic.Runtime.Internal.TrulicJson.ReadArgument<TArgument>(object? raw, string! path, System.Text.Json.JsonSerializerOptions! options, bool civilTime) -> Trulic.Runtime.ParseResult<TArgument>

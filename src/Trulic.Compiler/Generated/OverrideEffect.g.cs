@@ -136,7 +136,15 @@ internal sealed class __Trulic14OverrideEffectWireForm : global::System.Text.Jso
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect> parsed = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect> parsed;
+        try
+        {
+            parsed = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("OverrideEffect", parsed.Errors, __depth > 0);
     }
@@ -191,7 +199,15 @@ internal sealed class __Trulic14OverrideEffect7DroppedCaseWireForm : global::Sys
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Dropped> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Dropped> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("OverrideEffect.Dropped", parsed.Errors, __depth > 0);
     }
@@ -224,7 +240,15 @@ internal sealed class __Trulic14OverrideEffect8AdjustedCaseWireForm : global::Sy
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("OverrideEffect.Adjusted", parsed.Errors, __depth > 0);
     }

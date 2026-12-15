@@ -183,7 +183,15 @@ internal sealed class __Trulic16ReceiverContractWireForm : global::System.Text.J
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract> parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract> parsed;
+        try
+        {
+            parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ReceiverContract", parsed.Errors, __depth > 0);
     }
@@ -231,7 +239,15 @@ internal sealed class __Trulic16ReceiverContract15NumericReceiverCaseWireForm : 
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.NumericReceiver> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.NumericReceiver> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ReceiverContract.NumericReceiver", parsed.Errors, __depth > 0);
     }
@@ -264,7 +280,15 @@ internal sealed class __Trulic16ReceiverContract5ExactCaseWireForm : global::Sys
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.Exact> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.Exact> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ReceiverContract.Exact", parsed.Errors, __depth > 0);
     }
@@ -334,7 +358,15 @@ internal sealed class __Trulic16ReceiverContract12ListReceiverCaseWireForm : glo
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.ListReceiver> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.ListReceiver> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ReceiverContract.ListReceiver", parsed.Errors, __depth > 0);
     }
@@ -367,7 +399,15 @@ internal sealed class __Trulic16ReceiverContract18StringListReceiverCaseWireForm
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.StringListReceiver> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.StringListReceiver> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ReceiverContract.StringListReceiver", parsed.Errors, __depth > 0);
     }
@@ -400,7 +440,15 @@ internal sealed class __Trulic16ReceiverContract18NestedListReceiverCaseWireForm
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.NestedListReceiver> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.NestedListReceiver> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ReceiverContract.NestedListReceiver", parsed.Errors, __depth > 0);
     }
@@ -433,7 +481,15 @@ internal sealed class __Trulic16ReceiverContract11MapReceiverCaseWireForm : glob
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.MapReceiver> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.MapReceiver> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ReceiverContract.MapReceiver", parsed.Errors, __depth > 0);
     }

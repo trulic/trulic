@@ -113,7 +113,15 @@ internal sealed class __Trulic11JoinOutcomeWireForm : global::System.Text.Json.S
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome> parsed = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome> parsed;
+        try
+        {
+            parsed = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome", parsed.Errors, __depth > 0);
     }
@@ -150,7 +158,15 @@ internal sealed class __Trulic11JoinOutcome6JoinedCaseWireForm : global::System.
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Joined> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Joined> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome.Joined", parsed.Errors, __depth > 0);
     }
@@ -183,7 +199,15 @@ internal sealed class __Trulic11JoinOutcome11NoCandidateCaseWireForm : global::S
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.NoCandidate> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.NoCandidate> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome.NoCandidate", parsed.Errors, __depth > 0);
     }
@@ -216,7 +240,15 @@ internal sealed class __Trulic11JoinOutcome9AmbiguousCaseWireForm : global::Syst
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Ambiguous> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Variants.Ambiguous> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("JoinOutcome.Ambiguous", parsed.Errors, __depth > 0);
     }

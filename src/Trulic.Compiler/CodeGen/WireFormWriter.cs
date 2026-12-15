@@ -553,7 +553,15 @@ internal static class WireFormWriter
         sb.AppendLine("    {");
         sb.AppendLine("        int __depth = reader.CurrentDepth;");
         sb.AppendLine($"        using {EmittedFrameworkTypeNames.JsonDocument} document = {EmittedFrameworkTypeNames.JsonDocument}.ParseValue(ref reader);");
-        sb.AppendLine($"        {EmittedTypeNames.ParseResult}<{self}> parsed = {parseCall};");
+        sb.AppendLine($"        {EmittedTypeNames.ParseResult}<{self}> parsed;");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine($"            parsed = {parseCall};");
+        sb.AppendLine("        }");
+        sb.AppendLine($"        catch ({EmittedFrameworkTypeNames.JsonException} __jex) when (__depth > 0)");
+        sb.AppendLine("        {");
+        sb.AppendLine($"            throw {EmittedTypeNames.TrulicJson}.PrepareBoundaryException(__jex, nestedInHost: true);");
+        sb.AppendLine("        }");
         sb.AppendLine("        if (parsed.IsSuccess) return parsed.Value;");
         sb.AppendLine($"        throw {EmittedTypeNames.TrulicJson}.ThrowParseFailure({UnionEmitter.Quote(errorLabel)}, parsed.Errors, __depth > 0);");
         sb.AppendLine("    }");

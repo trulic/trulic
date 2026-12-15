@@ -150,7 +150,15 @@ internal sealed class __Trulic14ArgumentLookupWireForm : global::System.Text.Jso
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup> parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup> parsed;
+        try
+        {
+            parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ArgumentLookup", parsed.Errors, __depth > 0);
     }
@@ -217,7 +225,15 @@ internal sealed class __Trulic14ArgumentLookup5FoundCaseWireForm : global::Syste
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Found> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : ParseCase(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ArgumentLookup.Found", parsed.Errors, __depth > 0);
     }
@@ -337,7 +353,15 @@ internal sealed class __Trulic14ArgumentLookup7UnknownCaseWireForm : global::Sys
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Unknown> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Variants.Unknown> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ArgumentLookup.Unknown", parsed.Errors, __depth > 0);
     }

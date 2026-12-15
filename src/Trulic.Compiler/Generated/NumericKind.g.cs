@@ -93,7 +93,15 @@ internal sealed class __Trulic11NumericKindWireForm : global::System.Text.Json.S
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind> parsed = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.ParseAt(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind> parsed;
+        try
+        {
+            parsed = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.ParseAt(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericKind", parsed.Errors, __depth > 0);
     }
@@ -127,7 +135,15 @@ internal sealed class __Trulic11NumericKind7IntegerCaseWireForm : global::System
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Integer> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Integer> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericKind.Integer", parsed.Errors, __depth > 0);
     }
@@ -160,7 +176,15 @@ internal sealed class __Trulic11NumericKind7DecimalCaseWireForm : global::System
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Decimal> parsed = ParseCase(document.RootElement, "", false);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Decimal> parsed;
+        try
+        {
+            parsed = ParseCase(document.RootElement, "", false);
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("NumericKind.Decimal", parsed.Errors, __depth > 0);
     }

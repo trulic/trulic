@@ -97,13 +97,25 @@ public abstract record UnusedInline<T> : global::System.IComparable<UnusedInline
                 string __vp = __TrulicParseSupport.Combine(path, "Item");
                 T Value = default!;
                 bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
-                if (__TrulicParseSupport.IsNull(__raw_Value)) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
+                if (__TrulicParseSupport.IsNull(__raw_Value))
+                {
+                    if (global::Trulic.Runtime.Internal.TrulicJson.AllowsNullArgument<T>())
+                    {
+                        if (!draft || __present_Value)
+                        {
+                            global::Trulic.Runtime.ParseResult<T> __r_0 = __parse_T((__present_Value ? __raw_Value : null), __TrulicParseSupport.Combine(__vp, "Value"), draft);
+                            if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
+                            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                        }
+                    }
+                    else if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired"));
+                }
                 else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<T>(__raw_Value, out T __hv_Value)) { Value = __hv_Value; }
                 else
                 {
-                    global::Trulic.Runtime.ParseResult<T> __r_0 = __parse_T(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
-                    if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
-                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    global::Trulic.Runtime.ParseResult<T> __r_1 = __parse_T(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
+                    if (__r_1.IsSuccess) { Value = __r_1.Value; _ = true; }
+                    else foreach (global::Trulic.Runtime.ParseError __e_1 in __r_1.Errors) errors.Add(__e_1);
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<UnusedInline<T>>(global::Probe.Control.UnusedInline<T>.Item(Value)) : global::Trulic.Runtime.ParseResult.Failure<UnusedInline<T>>(errors);
             }
@@ -135,7 +147,15 @@ internal sealed class __Trulic12UnusedInlineWireForm<__T0> : global::System.Text
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Probe.Control.UnusedInline<__T0>> parsed = global::Probe.Control.UnusedInline<__T0>.ParseAt(document.RootElement.Clone(), "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options));
+        global::Trulic.Runtime.ParseResult<global::Probe.Control.UnusedInline<__T0>> parsed;
+        try
+        {
+            parsed = global::Probe.Control.UnusedInline<__T0>.ParseAt(document.RootElement.Clone(), "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("UnusedInline", parsed.Errors, __depth > 0);
     }
@@ -214,7 +234,15 @@ internal sealed class __Trulic12UnusedInline4ItemCaseWireForm<__T0> : global::Sy
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Probe.Control.UnusedInline<__T0>.Variants.Item> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement.Clone(), options) : ParseCase(document.RootElement.Clone(), "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)));
+        global::Trulic.Runtime.ParseResult<global::Probe.Control.UnusedInline<__T0>.Variants.Item> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement.Clone(), options) : ParseCase(document.RootElement.Clone(), "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("UnusedInline.Item", parsed.Errors, __depth > 0);
     }
@@ -238,13 +266,25 @@ internal sealed class __Trulic12UnusedInline4ItemCaseWireForm<__T0> : global::Sy
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<global::Probe.Control.UnusedInline<__T0>.Variants.Item>(errors); }
         __T0 Value = default!;
         bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
-        if (__TrulicParseSupport.IsNull(__raw_Value)) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Value"), "MissingRequired")); }
+        if (__TrulicParseSupport.IsNull(__raw_Value))
+        {
+            if (global::Trulic.Runtime.Internal.TrulicJson.AllowsNullArgument<__T0>())
+            {
+                if (!draft || __present_Value)
+                {
+                    global::Trulic.Runtime.ParseResult<__T0> __r_0 = __parse_T((__present_Value ? __raw_Value : null), __TrulicParseSupport.Combine(path, "Value"), draft);
+                    if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
+                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+                }
+            }
+            else if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Value"), "MissingRequired"));
+        }
         else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<__T0>(__raw_Value, out __T0 __hv_Value)) { Value = __hv_Value; }
         else
         {
-            global::Trulic.Runtime.ParseResult<__T0> __r_0 = __parse_T(__raw_Value, __TrulicParseSupport.Combine(path, "Value"), draft);
-            if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
-            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
+            global::Trulic.Runtime.ParseResult<__T0> __r_1 = __parse_T(__raw_Value, __TrulicParseSupport.Combine(path, "Value"), draft);
+            if (__r_1.IsSuccess) { Value = __r_1.Value; _ = true; }
+            else foreach (global::Trulic.Runtime.ParseError __e_1 in __r_1.Errors) errors.Add(__e_1);
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Probe.Control.UnusedInline<__T0>.Variants.Item>(new global::Probe.Control.UnusedInline<__T0>.Variants.Item(Value)) : global::Trulic.Runtime.ParseResult.Failure<global::Probe.Control.UnusedInline<__T0>.Variants.Item>(errors);
     }
@@ -400,7 +440,15 @@ internal sealed class __Trulic6SimpleWireForm : global::System.Text.Json.Seriali
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Probe.Control.Simple> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Probe.Control.Simple.ParseAt(document.RootElement, "", false));
+        global::Trulic.Runtime.ParseResult<global::Probe.Control.Simple> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement, options) : global::Probe.Control.Simple.ParseAt(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Simple", parsed.Errors, __depth > 0);
     }
@@ -553,7 +601,15 @@ internal sealed class __Trulic6HolderWireForm<__T0> : global::System.Text.Json.S
     {
         int __depth = reader.CurrentDepth;
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-        global::Trulic.Runtime.ParseResult<global::Probe.Control.Holder<__T0>> parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement.Clone(), options) : global::Probe.Control.Holder<__T0>.ParseAt(document.RootElement.Clone(), "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)));
+        global::Trulic.Runtime.ParseResult<global::Probe.Control.Holder<__T0>> parsed;
+        try
+        {
+            parsed = (options.PropertyNamingPolicy is not null || options.Converters.Count > 0 ? ReadWithHostOptions(document.RootElement.Clone(), options) : global::Probe.Control.Holder<__T0>.ParseAt(document.RootElement.Clone(), "", false, (object? __raw, string __path, bool __draft) => __TrulicParseSupport.ReadArgument<__T0>(__raw, __path, options)));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
         if (parsed.IsSuccess) return parsed.Value;
         throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("Holder", parsed.Errors, __depth > 0);
     }

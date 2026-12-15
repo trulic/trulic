@@ -89,6 +89,7 @@ public sealed class Input<T>
 public static class Input
 {
     [ThreadStatic] private static InputReads? _current;
+    [ThreadStatic] private static bool _inSystemFactory;
 
     private static readonly ConcurrentDictionary<Type, Func<object?, object>> Factories = new();
     private static readonly ConcurrentDictionary<Type, Delegate> ElementParsers = new();
@@ -99,7 +100,16 @@ public static class Input
     public static Input<T> From<T>(object? raw)
     {
         var factory = Factories.GetOrAdd(typeof(T), static type => BuildFactory(type));
-        return (Input<T>)factory(raw);
+        var previous = _inSystemFactory;
+        _inSystemFactory = true;
+        try
+        {
+            return (Input<T>)factory(raw);
+        }
+        finally
+        {
+            _inSystemFactory = previous;
+        }
     }
 
     /// <summary>Creates an <see cref="Input{T}"/> from raw data and its generated boundary parser delegate.</summary>
@@ -108,17 +118,24 @@ public static class Input
     {
         if (parse is null) throw new ArgumentNullException(nameof(parse));
 
+        var trustedReplay = _inSystemFactory;
+        _inSystemFactory = false;
         var retainedRaw = raw is JsonElement je && je.ValueKind != JsonValueKind.Undefined
             ? (object)je.Clone()
             : raw;
-        var reads = new InputReads();
-        var partial = Run(reads, retainedRaw, parse, draft: true);
+        var outerRecording = _current is { IsRecording: true } active ? active : null;
+        var reads = outerRecording ?? new InputReads();
+        var partial = outerRecording is not null
+            ? parse(retainedRaw, string.Empty, true)
+            : Run(reads, retainedRaw, parse, draft: true);
         var errors = partial.IsSuccess ? Array.Empty<ParseError>() : partial.Errors;
         return new Input<T>(
             retainedRaw,
             errors,
             () => Run(reads.Replay(), retainedRaw, parse, draft: false),
-            generatedParse => Run(reads.Replay(), retainedRaw, generatedParse, draft: false));
+            generatedParse => (trustedReplay || Equals(generatedParse, parse))
+                ? Run(reads.Replay(), retainedRaw, generatedParse, draft: false)
+                : generatedParse(retainedRaw, string.Empty, false));
     }
 
     /// <summary>Resolves the boundary element parser delegate for <typeparamref name="TArg"/> (supports partial and full modes).</summary>
@@ -382,7 +399,7 @@ public static class Input
                 var elemPath = TrulicParseSupport.Index(path, i);
                 if (TrulicParseSupport.IsNull(items[i]))
                 {
-                    if (typeof(TElem).IsGenericType && typeof(TElem).GetGenericTypeDefinition() == typeof(Option<>))
+                    if (TrulicJson.AllowsNullArgument<TElem>())
                     {
                         var r = inner(items[i], elemPath, draft);
                         if (r.IsSuccess) acc.Add(r.Value);
@@ -423,7 +440,7 @@ public static class Input
                 ParseResult<TVal> vr;
                 if (TrulicParseSupport.IsNull(vRaw))
                 {
-                    vr = typeof(TVal).IsGenericType && typeof(TVal).GetGenericTypeDefinition() == typeof(Option<>)
+                    vr = TrulicJson.AllowsNullArgument<TVal>()
                         ? valParser(vRaw, entryPath, draft)
                         : ParseResult.Failure<TVal>(new ParseError(entryPath, "MissingRequired"));
                 }
@@ -481,6 +498,8 @@ public static class Input
         private readonly List<(object Input, object Retained)> _retained = recorded?._retained ?? new();
         private Dictionary<string, object?>? _keys = recorded?._keys;
         private int _nextRetained;
+
+        public bool IsRecording => _positions is null;
 
         public InputReads Replay() => new(this);
 

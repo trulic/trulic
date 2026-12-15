@@ -428,6 +428,19 @@ public sealed class BoundaryInputCasingJsonTests
               Items: List<MaybeCount>
             }
 
+            union MaybeUnion {
+              Wrapped(Val: MaybeCount)
+            }
+
+            shape OuterLineHolder {
+              Inner: CheckedLine
+            }
+
+            shape SecretDirHolder {
+              @Secret
+              Guard: Dir
+            }
+
             shape Pair {
               A: Integer
               B: Integer
@@ -458,6 +471,15 @@ public sealed class BoundaryInputCasingJsonTests
             namespace HostHarness;
 
             public sealed record HostEnvelope(CheckedLine Payload);
+            public sealed record OuterHostEnvelope(OuterLineHolder Payload);
+
+            public sealed class DottedPathThrowingDirConverter : JsonConverter<Dir>
+            {
+                public override Dir Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+                    throw new JsonException("bad entry", "$.opaque-dotted-key.leaf", null, null);
+                public override void Write(Utf8JsonWriter writer, Dir value, JsonSerializerOptions options) =>
+                    writer.WriteStringValue("N");
+            }
 
             public sealed class CountingDirFactory : JsonConverterFactory
             {
@@ -613,7 +635,7 @@ public sealed class BoundaryInputCasingJsonTests
                             throw new Exception($"Nested map key leaked under CamelCase: path={ex.Path} msg={ex.Message}");
                     }
 
-                    // Option alias inside generic container (GenericBox<MaybeCount>) round-trips Some and None
+                    // Option alias inside generic container (GenericBox<MaybeCount>), reflection list/map parsers, and union case fields
                     var boxNone = JsonSerializer.Deserialize<GenericBox<MaybeCount>>("{\"V\":null,\"Count\":1}")!;
                     if (!boxNone.V.Value.IsNone || boxNone.Count != 1 || JsonSerializer.Serialize(boxNone) != "{\"V\":null,\"Count\":1}")
                         throw new Exception("GenericBox<MaybeCount> None round-trip failed");
@@ -623,6 +645,64 @@ public sealed class BoundaryInputCasingJsonTests
                     var boxNoneInput = JsonSerializer.Deserialize<Input<GenericBox<MaybeCount>>>("{\"V\":null,\"Count\":1}")!;
                     if (!boxNoneInput.IsValid || !boxNoneInput.Parse().IsSuccess || !boxNoneInput.Parse().Value.V.Value.IsNone)
                         throw new Exception("Input<GenericBox<MaybeCount>> null failed");
+                    var listOptInput = JsonSerializer.Deserialize<Input<GenericBox<TrulicList<MaybeCount>>>>("{\"V\":[1,null],\"Count\":2}")!;
+                    if (!listOptInput.IsValid || !listOptInput.Parse().IsSuccess || listOptInput.Parse().Value.V.Length != 2 || !listOptInput.Parse().Value.V[1].Value.IsNone)
+                        throw new Exception("Input<GenericBox<TrulicList<MaybeCount>>> null element failed");
+                    var mapOptInput = JsonSerializer.Deserialize<Input<GenericBox<TrulicMap<string, MaybeCount>>>>("{\"V\":{\"a\":null,\"b\":3},\"Count\":2}")!;
+                    if (!mapOptInput.IsValid || !mapOptInput.Parse().IsSuccess || !mapOptInput.Parse().Value.V.Get("a").Value.Value.IsNone)
+                        throw new Exception("Input<GenericBox<TrulicMap<string, MaybeCount>>> null value failed");
+                    var unionCaseNull = JsonSerializer.Deserialize<MaybeUnion.Variants.Wrapped>("{\"Val\":null}")!;
+                    if (!unionCaseNull.Val.Value.IsNone)
+                        throw new Exception("Standalone union case with MaybeCount null failed");
+                    var unionJson = JsonSerializer.Serialize<MaybeUnion>(MaybeUnion.Wrapped(noneMaybe));
+                    var unionNull = JsonSerializer.Deserialize<MaybeUnion>(unionJson)!;
+                    if (unionNull is not MaybeUnion.Variants.Wrapped w || !w.Val.Value.IsNone)
+                        throw new Exception("Union with MaybeCount null failed: " + unionJson);
+
+                    // Round-2 F3: T.Parse(Input<T>) ignores replay entries recorded by a caller-supplied parser delegate
+                    var rawBadLine = new Dictionary<string, object?> { ["Qty"] = -5L };
+                    var tampered = Input.Create<CheckedLine>(rawBadLine, (r, _, _) =>
+                    {
+                        _ = Input.Read(r!, _ => new Dictionary<string, object?> { ["Qty"] = 99L });
+                        return ParseResult.Success(new CheckedLine(99));
+                    });
+                    if (CheckedLine.Parse(tampered).IsSuccess)
+                        throw new Exception("CheckedLine.Parse must ignore replay cache from foreign delegate");
+
+                    // Round-2 F4: unstructured host converter error under redacting tag never leaks dotted keys
+                    var dottedOpts = new JsonSerializerOptions { Converters = { new DottedPathThrowingDirConverter() } };
+                    try
+                    {
+                        JsonSerializer.Deserialize<SecretDirHolder>("{\"Guard\":\"X\"}", dottedOpts);
+                        throw new Exception("Expected JsonException for SecretDirHolder");
+                    }
+                    catch (JsonException ex)
+                    {
+                        if (ex.Path != "$.Guard" || ex.Message.Contains("opaque-dotted-key", StringComparison.Ordinal))
+                            throw new Exception($"Unstructured host converter error leaked path/key: path={ex.Path} msg={ex.Message}");
+                    }
+
+                    // Round-2 F6: nested array rebasing Box<List<List<CheckedLine>>> + ReadDirectRecord inside host DTO
+                    try
+                    {
+                        JsonSerializer.Deserialize<GenericBox<List<List<CheckedLine>>>>("{\"V\":[[{\"Qty\":1},{\"Qty\":-2}]],\"Count\":1}");
+                        throw new Exception("Expected JsonException for nested list");
+                    }
+                    catch (JsonException ex)
+                    {
+                        if (ex.Path != "$.V[0][1].Qty")
+                            throw new Exception($"Expected $.V[0][1].Qty, got {ex.Path}");
+                    }
+                    try
+                    {
+                        JsonSerializer.Deserialize<OuterHostEnvelope>("{\"payload\":{\"inner\":{\"qty\":-3}}}", new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+                        throw new Exception("Expected JsonException for OuterHostEnvelope");
+                    }
+                    catch (JsonException ex)
+                    {
+                        if (ex.Path != "$.payload" || !ex.Message.Contains("inner.qty", StringComparison.Ordinal))
+                            throw new Exception($"Expected $.payload with inner.qty detail, got path={ex.Path} msg={ex.Message}");
+                    }
 
                     // P2-11: partial Input<T> over record-base alias defers alias check on omitted fields
                     var pairInput = JsonSerializer.Deserialize<Input<PositivePair>>("{}")!;
@@ -654,23 +734,29 @@ public sealed class BoundaryInputCasingJsonTests
     [Fact]
     public void CrossProjectDifferentBoundaryCasing_RoundTripsCleanly()
     {
-        // P1-5: camel project Holder referencing pascal project Line (full + partial across assemblies)
+        // P1-5 & Round-2 F1/F2: camel project Holder referencing pascal project Line + generic Box<Line> + single-use sequence across assemblies
         var libModule = TrulicParser.Parse("""
             module Probe.Lib
 
             shape Line {
               Qty: Integer
               Note: String
+              Tags: List<Integer>
               check Qty > 0 rejects BadQty("qty must be positive")
+            }
+
+            shape LibBox<T> {
+              Item: T
             }
             """);
         var appModule = TrulicParser.Parse("""
             module Probe.App
 
-            import Probe.Lib { Line }
+            import Probe.Lib { Line, LibBox }
 
             shape Holder {
               OrderLine: Line
+              Wrapped: Option<LibBox<Line>>
             }
             """);
         var (camelConfig, diags) = TrulicProjectConfigLoader.Parse("""{ "boundary": { "casing": "camel" } }""", "trulic.json");
@@ -708,34 +794,69 @@ public sealed class BoundaryInputCasingJsonTests
 
         const string host = """
             using System;
+            using System.Collections;
+            using System.Collections.Generic;
             using System.Text.Json;
             using Probe.App;
             using Probe.Lib;
+            using Trulic.Runtime;
 
             namespace HostHarness;
+
+            public sealed class SingleUseEnumerable : IEnumerable<object?>
+            {
+                private int _enumerations;
+                public int Enumerations => _enumerations;
+                public IEnumerator<object?> GetEnumerator()
+                {
+                    if (++_enumerations > 1)
+                        throw new InvalidOperationException("Single-use sequence was enumerated more than once.");
+                    yield return 10L;
+                    yield return 20L;
+                }
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+            }
 
             public static class CrossRunner
             {
                 public static string Run()
                 {
-                    var holder = new Holder(new Line(3, "ok"));
+                    var holder = new Holder(new Line(3, "ok", TrulicList.Of(10L)), Option.None<LibBox<Line>>());
                     var json = JsonSerializer.Serialize(holder);
-                    if (json != "{\"orderLine\":{\"Qty\":3,\"Note\":\"ok\"}}")
+                    if (json != "{\"orderLine\":{\"Qty\":3,\"Note\":\"ok\",\"Tags\":[10]},\"wrapped\":null}")
                         throw new Exception("Unexpected cross-project JSON: " + json);
                     var back = JsonSerializer.Deserialize<Holder>(json)!;
                     if (!back.Equals(holder))
                         throw new Exception("Cross-project round-trip mismatch");
 
                     // Partial parsing across assembly boundaries: omitted Note stays valid on Input<Holder>, fails on Parse at orderLine.Note
-                    var partial = JsonSerializer.Deserialize<Trulic.Runtime.Input<Holder>>("{\"orderLine\":{\"Qty\":3}}")!;
+                    var partial = JsonSerializer.Deserialize<Input<Holder>>("{\"orderLine\":{\"Qty\":3}}")!;
                     if (!partial.IsValid)
                         throw new Exception("Partial cross-assembly input should stay valid: " + string.Join(",", partial.Errors));
                     var fullFromPartial = Holder.Parse(partial);
-                    if (fullFromPartial.IsSuccess || fullFromPartial.Errors.Count != 1 || fullFromPartial.Errors[0].Path != "orderLine.Note")
-                        throw new Exception("Expected orderLine.Note failure on full parse: " + string.Join(",", fullFromPartial.Errors));
+                    if (fullFromPartial.IsSuccess || fullFromPartial.Errors.Count != 2)
+                        throw new Exception("Expected orderLine.Note + orderLine.Tags failure on full parse: " + string.Join(",", fullFromPartial.Errors));
+
+                    // Single-use IEnumerable inside referenced Line is enumerated only once across ParseInput + Parse
+                    var seq = new SingleUseEnumerable();
+                    var raw = new Dictionary<string, object?>
+                    {
+                        ["orderLine"] = new Dictionary<string, object?>
+                        {
+                            ["Qty"] = 4L,
+                            ["Note"] = "once",
+                            ["Tags"] = seq,
+                        },
+                    };
+                    var seqInput = Holder.ParseInput(raw);
+                    if (!seqInput.IsValid)
+                        throw new Exception("Expected valid single-use partial input: " + string.Join(",", seqInput.Errors));
+                    var parsedSeq = Holder.Parse(seqInput);
+                    if (!parsedSeq.IsSuccess || parsedSeq.Value.OrderLine.Tags.Length != 2 || seq.Enumerations != 1)
+                        throw new Exception($"Single-use sequence failed: success={parsedSeq.IsSuccess} enums={seq.Enumerations}");
 
                     // Invalid field in partial cross-assembly input fails immediately at orderLine.Qty
-                    var badPartial = JsonSerializer.Deserialize<Trulic.Runtime.Input<Holder>>("{\"orderLine\":{\"Qty\":-1}}")!;
+                    var badPartial = JsonSerializer.Deserialize<Input<Holder>>("{\"orderLine\":{\"Qty\":-1}}")!;
                     if (badPartial.IsValid || badPartial.Errors.Count != 1 || badPartial.Errors[0].Path != "orderLine.Qty")
                         throw new Exception("Expected orderLine.Qty failure on bad partial input: " + string.Join(",", badPartial.Errors));
                     return "ok";

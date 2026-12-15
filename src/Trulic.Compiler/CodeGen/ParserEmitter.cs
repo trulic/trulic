@@ -479,7 +479,7 @@ public static class ParserEmitter
             var elemDelegates = "";
             if (parser.Arity > 0 && type.Arity > 0)
             {
-                if (!TryBuildElementParsers(type, registry, render, out elemDelegates, typeParams))
+                if (!TryBuildElementParsers(type, registry, render, out elemDelegates, typeParams, ctr))
                 {
                     sb.AppendLine($"#error Trulic: cannot generate a parser for generic field type '{type.Head}' with an unsupported type argument");
                     sb.AppendLine($"{ind}errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"InvalidFormat\"));");
@@ -488,7 +488,8 @@ public static class ParserEmitter
             }
             if (parser.IsExternal)
             {
-                sb.AppendLine($"{ind}if ({EmittedTypeNames.TrulicJson}.TryParseExternal<{render(type)}>({rawExpr}, {pathExpr}, draft, __raw => {parser.CSharpType}.Parse(__raw{elemDelegates}), __raw => {parser.CSharpType}.ParseInput(__raw{elemDelegates}), out {render(type)} __ev{t}, out {EmittedFrameworkTypeNames.IReadOnlyList}<{EmittedTypeNames.ParseError}>? __ee{t})) {{ {assignTo} = __ev{t}; {okFlag} = true; }}");
+                var p = ctr.Next();
+                sb.AppendLine($"{ind}if ({EmittedTypeNames.TrulicJson}.TryParseExternal<{render(type)}>({rawExpr}, {pathExpr}, draft, __raw{p} => {parser.CSharpType}.Parse(__raw{p}{elemDelegates}), __raw{p} => {parser.CSharpType}.ParseInput(__raw{p}{elemDelegates}), out {render(type)} __ev{t}, out {EmittedFrameworkTypeNames.IReadOnlyList}<{EmittedTypeNames.ParseError}>? __ee{t})) {{ {assignTo} = __ev{t}; {okFlag} = true; }}");
                 sb.AppendLine(redact
                     ? $"{ind}else if (__ee{t} is not null) {{ foreach ({EmittedTypeNames.ParseError} __e{t} in __ee{t}) errors.Add({EmittedTypeNames.ParseSupportClass}.Redact(__e{t})); }}"
                     : $"{ind}else if (__ee{t} is not null) {{ foreach ({EmittedTypeNames.ParseError} __e{t} in __ee{t}) errors.Add(__e{t}); }}");
@@ -636,12 +637,13 @@ public static class ParserEmitter
 
     private static bool TryBuildElementParsers(
         BoundTypeRef type, Registry registry, Func<BoundTypeRef, string> render, out string args,
-        HashSet<string>? typeParams = null)
+        HashSet<string>? typeParams = null, Ctr? ctr = null)
     {
+        ctr ??= new Ctr();
         var sb = new StringBuilder();
         foreach (var arg in type.Arguments)
         {
-            if (!TryBuildElementParser(arg, registry, render, out var expr, typeParams))
+            if (!TryBuildElementParser(arg, registry, render, out var expr, typeParams, ctr))
             {
                 args = "";
                 return false;
@@ -654,7 +656,7 @@ public static class ParserEmitter
 
     private static bool TryBuildElementParser(
         BoundTypeRef arg, Registry registry, Func<BoundTypeRef, string> render, out string expr,
-        HashSet<string>? typeParams)
+        HashSet<string>? typeParams, Ctr ctr)
     {
         if (arg.Arity == 0 && typeParams is not null && typeParams.Contains(arg.Head))
         {
@@ -667,7 +669,7 @@ public static class ParserEmitter
             var nested = "";
             if (parser.Arity > 0 && arg.Arity > 0)
             {
-                if (!TryBuildElementParsers(arg, registry, render, out nested, typeParams))
+                if (!TryBuildElementParsers(arg, registry, render, out nested, typeParams, ctr))
                 {
                     expr = "";
                     return false;
@@ -675,22 +677,28 @@ public static class ParserEmitter
             }
             if (parser.IsExternal)
             {
-                expr = $"(object? __o, string __p, bool __d) => {EmittedTypeNames.TrulicJson}.ParseExternal<{cs}>(__o, __p, __d, __raw => {parser.CSharpType}.Parse(__raw{nested}), __raw => {parser.CSharpType}.ParseInput(__raw{nested}))";
+                var p = ctr.Next();
+                expr = $"(object? __o{p}, string __p{p}, bool __d{p}) => {EmittedTypeNames.TrulicJson}.ParseExternal<{cs}>(__o{p}, __p{p}, __d{p}, __r{p} => {parser.CSharpType}.Parse(__r{p}{nested}), __r{p} => {parser.CSharpType}.ParseInput(__r{p}{nested}))";
                 return true;
             }
-            expr = parser.Arity == 0 || arg.Arity == 0
-                ? $"{parser.CSharpType}.ParseAt"
-                : $"(object? __o, string __p, bool __d) => {parser.CSharpType}.ParseAt(__o, __p, __d{nested})";
+            if (parser.Arity == 0 || arg.Arity == 0)
+            {
+                expr = $"{parser.CSharpType}.ParseAt";
+                return true;
+            }
+            var q = ctr.Next();
+            expr = $"(object? __o{q}, string __p{q}, bool __d{q}) => {parser.CSharpType}.ParseAt(__o{q}, __p{q}, __d{q}{nested})";
             return true;
         }
         if (arg.Type?.Identity is BoundTypeIdentity.BuiltIn
             && ParserSurface.TryScalarSupport(arg.Head, out var tryMethod, out var scalarCs))
         {
+            var s = ctr.Next();
             expr = tryMethod == InstantTryMethod
-                ? $"(object? __o, string __p, bool __d) => {EmittedTypeNames.ParseSupportClass}.{tryMethod}(__o, out {scalarCs} __sv, out string __sc) "
-                    + $"? {EmittedTypeNames.ParseResult}.Success<{cs}>(__sv) : {EmittedTypeNames.ParseResult}.Failure<{cs}>(new {EmittedTypeNames.ParseError}(__p, __sc))"
-                : $"(object? __o, string __p, bool __d) => {EmittedTypeNames.ParseSupportClass}.{tryMethod}(__o, out {scalarCs} __sv) "
-                    + $"? {EmittedTypeNames.ParseResult}.Success<{cs}>(__sv) : {EmittedTypeNames.ParseResult}.Failure<{cs}>(new {EmittedTypeNames.ParseError}(__p, \"InvalidFormat\"))";
+                ? $"(object? __o{s}, string __p{s}, bool __d{s}) => {EmittedTypeNames.ParseSupportClass}.{tryMethod}(__o{s}, out {scalarCs} __sv{s}, out string __sc{s}) "
+                    + $"? {EmittedTypeNames.ParseResult}.Success<{cs}>(__sv{s}) : {EmittedTypeNames.ParseResult}.Failure<{cs}>(new {EmittedTypeNames.ParseError}(__p{s}, __sc{s}))"
+                : $"(object? __o{s}, string __p{s}, bool __d{s}) => {EmittedTypeNames.ParseSupportClass}.{tryMethod}(__o{s}, out {scalarCs} __sv{s}) "
+                    + $"? {EmittedTypeNames.ParseResult}.Success<{cs}>(__sv{s}) : {EmittedTypeNames.ParseResult}.Failure<{cs}>(new {EmittedTypeNames.ParseError}(__p{s}, \"InvalidFormat\"))";
             return true;
         }
         expr = "";
@@ -734,14 +742,26 @@ public static class ParserEmitter
             sb.AppendLine($"            case {Quote(typeCase.CaseName)}:");
             sb.AppendLine("            {");
             sb.AppendLine($"                {caseType} __value = default!;");
-            sb.AppendLine(IsOption(typeCase)
-                ? $"                if ({NullExpr("__raw")}) {{ __value = {NoneOf(typeCase, registry)}; }}"
-                : $"                if ({NullExpr("__raw")}) {{ if (!draft || __present) errors.Add(new {EmittedTypeNames.ParseError}(__vp, \"MissingRequired\")); }}");
-            sb.AppendLine("                else");
-            sb.AppendLine("                {");
-            EmitParseValue(sb, "                    ", "__raw", "__vp", typeCase, "__value",
-                registry, tpSet, type => registry.Render(type), redact: false, "_", ctr);
-            sb.AppendLine("                }");
+            if (registry.IsOptionAlias(typeCase))
+            {
+                sb.AppendLine("                if (!__present && draft) { }");
+                sb.AppendLine("                else");
+                sb.AppendLine("                {");
+                EmitParseValue(sb, "                    ", "(__present ? __raw : null)", "__vp", typeCase, "__value",
+                    registry, tpSet, type => registry.Render(type), redact: false, "_", ctr);
+                sb.AppendLine("                }");
+            }
+            else
+            {
+                sb.AppendLine(IsOption(typeCase)
+                    ? $"                if ({NullExpr("__raw")}) {{ __value = {NoneOf(typeCase, registry)}; }}"
+                    : $"                if ({NullExpr("__raw")}) {{ if (!draft || __present) errors.Add(new {EmittedTypeNames.ParseError}(__vp, \"MissingRequired\")); }}");
+                sb.AppendLine("                else");
+                sb.AppendLine("                {");
+                EmitParseValue(sb, "                    ", "__raw", "__vp", typeCase, "__value",
+                    registry, tpSet, type => registry.Render(type), redact: false, "_", ctr);
+                sb.AppendLine("                }");
+            }
             sb.AppendLine($"                return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>(new {resultType}(__value)) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
             sb.AppendLine("            }");
         }
@@ -834,18 +854,57 @@ public static class ParserEmitter
             {
                 sb.AppendLine($"{indent}{mapVar}.TryGetValue({Quote(wireName)}, out object? __raw_{f.Name});");
                 sb.AppendLine($"{indent}if ({NullExpr($"__raw_{f.Name}")}) {{ {fLocal} = {EmittedTypeNames.Option}.None<{render(f.Type.Arguments[0])}>(); }}");
+                sb.AppendLine($"{indent}else if ({EmittedTypeNames.TrulicJson}.TryUnwrapHostValue<{fieldCs}>(__raw_{f.Name}, out {fieldCs} __hv_{f.Name})) {{ {fLocal} = __hv_{f.Name}; }}");
+                sb.AppendLine($"{indent}else");
+                sb.AppendLine($"{indent}{{");
+                EmitParseValue(sb, indent + "    ", $"__raw_{f.Name}", fPath, f.Type, fLocal,
+                    registry, tpSet, render, redact, "_", ctr);
+                sb.AppendLine($"{indent}}}");
+            }
+            else if (registry.IsOptionAlias(f.Type))
+            {
+                sb.AppendLine($"{indent}bool __present_{f.Name} = {mapVar}.TryGetValue({Quote(wireName)}, out object? __raw_{f.Name});");
+                sb.AppendLine($"{indent}if (!__present_{f.Name} && draft) {{ }}");
+                sb.AppendLine($"{indent}else if (__present_{f.Name} && {EmittedTypeNames.TrulicJson}.TryUnwrapHostValue<{fieldCs}>(__raw_{f.Name}, out {fieldCs} __hv_{f.Name})) {{ {fLocal} = __hv_{f.Name}; }}");
+                sb.AppendLine($"{indent}else");
+                sb.AppendLine($"{indent}{{");
+                EmitParseValue(sb, indent + "    ", $"(__present_{f.Name} ? __raw_{f.Name} : null)", fPath, f.Type, fLocal,
+                    registry, tpSet, render, redact, "_", ctr);
+                sb.AppendLine($"{indent}}}");
+            }
+            else if (f.Type.Arity == 0 && tpSet.Contains(f.Type.Head))
+            {
+                sb.AppendLine($"{indent}bool __present_{f.Name} = {mapVar}.TryGetValue({Quote(wireName)}, out object? __raw_{f.Name});");
+                sb.AppendLine($"{indent}if ({NullExpr($"__raw_{f.Name}")})");
+                sb.AppendLine($"{indent}{{");
+                sb.AppendLine($"{indent}    if ({EmittedTypeNames.TrulicJson}.AllowsNullArgument<{fieldCs}>())");
+                sb.AppendLine($"{indent}    {{");
+                sb.AppendLine($"{indent}        if (!draft || __present_{f.Name})");
+                sb.AppendLine($"{indent}        {{");
+                EmitParseValue(sb, indent + "            ", $"(__present_{f.Name} ? __raw_{f.Name} : null)", fPath, f.Type, fLocal,
+                    registry, tpSet, render, redact, "_", ctr);
+                sb.AppendLine($"{indent}        }}");
+                sb.AppendLine($"{indent}    }}");
+                sb.AppendLine($"{indent}    else if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\"));");
+                sb.AppendLine($"{indent}}}");
+                sb.AppendLine($"{indent}else if ({EmittedTypeNames.TrulicJson}.TryUnwrapHostValue<{fieldCs}>(__raw_{f.Name}, out {fieldCs} __hv_{f.Name})) {{ {fLocal} = __hv_{f.Name}; }}");
+                sb.AppendLine($"{indent}else");
+                sb.AppendLine($"{indent}{{");
+                EmitParseValue(sb, indent + "    ", $"__raw_{f.Name}", fPath, f.Type, fLocal,
+                    registry, tpSet, render, redact, "_", ctr);
+                sb.AppendLine($"{indent}}}");
             }
             else
             {
                 sb.AppendLine($"{indent}bool __present_{f.Name} = {mapVar}.TryGetValue({Quote(wireName)}, out object? __raw_{f.Name});");
                 sb.AppendLine($"{indent}if ({NullExpr($"__raw_{f.Name}")}) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
+                sb.AppendLine($"{indent}else if ({EmittedTypeNames.TrulicJson}.TryUnwrapHostValue<{fieldCs}>(__raw_{f.Name}, out {fieldCs} __hv_{f.Name})) {{ {fLocal} = __hv_{f.Name}; }}");
+                sb.AppendLine($"{indent}else");
+                sb.AppendLine($"{indent}{{");
+                EmitParseValue(sb, indent + "    ", $"__raw_{f.Name}", fPath, f.Type, fLocal,
+                    registry, tpSet, render, redact, "_", ctr);
+                sb.AppendLine($"{indent}}}");
             }
-            sb.AppendLine($"{indent}else if ({EmittedTypeNames.TrulicJson}.TryUnwrapHostValue<{fieldCs}>(__raw_{f.Name}, out {fieldCs} __hv_{f.Name})) {{ {fLocal} = __hv_{f.Name}; }}");
-            sb.AppendLine($"{indent}else");
-            sb.AppendLine($"{indent}{{");
-            EmitParseValue(sb, indent + "    ", $"__raw_{f.Name}", fPath, f.Type, fLocal,
-                registry, tpSet, render, redact, "_", ctr);
-            sb.AppendLine($"{indent}}}");
         }
         var ctorArgs = string.Join(", ", variant.Fields.Select(f => CSharpSpelling.EscapeCSharpIdentifier(f.Name)));
         sb.AppendLine($"{indent}return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>({buildResult(ctorArgs)}) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
@@ -1020,18 +1079,20 @@ public static class ParserEmitter
         {
             var callTarget = parser.CSharpType;
             var baseCs = registry.Render(baseType);
+            var ctr = new Ctr();
             var elemArgs = "";
             if (parser.Arity > 0 && baseType.Arity > 0)
             {
-                if (!TryBuildElementParsers(baseType, registry, type => registry.Render(type), out elemArgs))
+                if (!TryBuildElementParsers(baseType, registry, type => registry.Render(type), out elemArgs, ctr: ctr))
                 {
                     sb.AppendLine($"#error Trulic: cannot generate a parser for generic alias base '{baseType.Head}' with an unsupported type argument");
                     sb.AppendLine($"{ind}{onFail(Quote("InvalidFormat"))}");
                     return;
                 }
             }
+            var p = ctr.Next();
             sb.AppendLine(parser.IsExternal
-                ? $"{ind}{EmittedTypeNames.ParseResult}<{baseCs}> __bv = {EmittedTypeNames.TrulicJson}.ParseExternal<{baseCs}>({rawExpr}, path, draft, __raw => {callTarget}.Parse(__raw{elemArgs}), __raw => {callTarget}.ParseInput(__raw{elemArgs}));"
+                ? $"{ind}{EmittedTypeNames.ParseResult}<{baseCs}> __bv = {EmittedTypeNames.TrulicJson}.ParseExternal<{baseCs}>({rawExpr}, path, draft, __r{p} => {callTarget}.Parse(__r{p}{elemArgs}), __r{p} => {callTarget}.ParseInput(__r{p}{elemArgs}));"
                 : $"{ind}{EmittedTypeNames.ParseResult}<{baseCs}> __bv = {callTarget}.ParseAt({rawExpr}, path, draft{elemArgs});");
             sb.AppendLine($"{ind}if (!__bv.IsSuccess) {{ foreach ({EmittedTypeNames.ParseError} __e in __bv.Errors) errors.Add(__e); return {EmittedTypeNames.ParseResult}.Failure<{resultTypeName}>(errors); }}");
             sb.AppendLine($"{ind}{baseCs} {assignTo} = __bv.Value;");

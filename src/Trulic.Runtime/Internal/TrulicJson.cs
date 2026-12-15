@@ -30,7 +30,7 @@ public static partial class TrulicJson
     private static bool UseHostCivilTime => CurrentCivilTime.Value?.UseHostCivilTime == true;
 
     private static readonly ConditionalWeakTable<JsonException, IReadOnlyList<ParseError>> ParseFailureErrors = new();
-    private static readonly ConditionalWeakTable<JsonSerializerOptions, ConcurrentDictionary<Type, JsonConverter?>> HostConverterCache = new();
+    private static readonly ConditionalWeakTable<JsonSerializerOptions, ConcurrentDictionary<Type, Lazy<JsonConverter?>>> HostConverterCache = new();
     [ThreadStatic] private static int _hostJsonReadDepth;
     [ThreadStatic] private static int _nestedBoundaryReadDepth;
 
@@ -197,17 +197,24 @@ public static partial class TrulicJson
         {
             foreach (var item in array.EnumerateArray())
             {
+                var itemPath = TrulicParseSupport.Index(path, index);
                 try
                 {
                     _ = JsonSerializer.Deserialize(item, elementType, exact);
                 }
                 catch (JsonException itemEx) when (TryGetParseErrors(itemEx, out var itemErrors))
                 {
-                    return RebaseErrors(TrulicParseSupport.Index(path, index), itemErrors);
+                    if (item.ValueKind == JsonValueKind.Array && TryGetArrayElementType(elementType, out var nestedElemType))
+                    {
+                        var nestedIndexed = TryRebaseFailingArrayElement(item, nestedElemType!, itemPath, exact, civilTime);
+                        if (nestedIndexed is not null)
+                            return nestedIndexed;
+                    }
+                    return RebaseErrors(itemPath, itemErrors);
                 }
                 catch (JsonException)
                 {
-                    return [new ParseError(TrulicParseSupport.Index(path, index), "InvalidFormat")];
+                    return [new ParseError(itemPath, "InvalidFormat")];
                 }
                 index++;
             }
@@ -273,21 +280,8 @@ public static partial class TrulicJson
         }
 
         var input = parseInput(raw);
-        if (input.Errors.Count > 0)
-        {
-            value = default!;
-            errors = RebaseErrors(path, input.Errors);
-            return false;
-        }
-        var full = input.Parse();
-        if (full.IsSuccess)
-        {
-            value = full.Value;
-            errors = null;
-            return true;
-        }
         value = default!;
-        errors = null;
+        errors = input.Errors.Count > 0 ? RebaseErrors(path, input.Errors) : null;
         return false;
     }
 
@@ -363,12 +357,14 @@ public static partial class TrulicJson
             converter = ResolveHostConverter(options, type);
             return converter is not null;
         }
-        var cache = HostConverterCache.GetValue(options, static _ => new ConcurrentDictionary<Type, JsonConverter?>());
-        if (!cache.TryGetValue(type, out converter))
+        var cache = HostConverterCache.GetValue(options, static _ => new ConcurrentDictionary<Type, Lazy<JsonConverter?>>());
+        if (!cache.TryGetValue(type, out var lazy))
         {
-            converter = ResolveHostConverter(options, type);
-            cache.TryAdd(type, converter);
+            lazy = cache.GetOrAdd(
+                type,
+                new Lazy<JsonConverter?>(() => ResolveHostConverter(options, type), LazyThreadSafetyMode.ExecutionAndPublication));
         }
+        converter = lazy.Value;
         return converter is not null;
     }
 
@@ -469,11 +465,22 @@ public static partial class TrulicJson
             var rebased = RebaseErrors(propertyName, redacted);
             return (JsonException)ThrowParseFailure(propertyName, rebased, nestedInHost: false);
         }
-        var combined = CombineJsonPath("$." + propertyName, ex.Path);
-        var mapKeyIdx = combined.IndexOf("[\"", StringComparison.Ordinal);
-        if (mapKeyIdx >= 0)
-            combined = combined.Substring(0, mapKeyIdx);
-        return new JsonException($"Invalid value at '{combined}'", combined, lineNumber: null, bytePositionInLine: null);
+        var fieldPath = "$." + propertyName;
+        return new JsonException($"Invalid value at '{fieldPath}'", fieldPath, lineNumber: null, bytePositionInLine: null);
+    }
+
+    /// <summary>Clears the inner JSON path when a boundary read fails directly inside an external host DTO so System.Text.Json attaches the enclosing host path.</summary>
+    public static JsonException PrepareBoundaryException(JsonException ex, bool nestedInHost)
+    {
+        if (!nestedInHost || _nestedBoundaryReadDepth > 0 || string.IsNullOrEmpty(ex.Path))
+            return ex;
+        var message = ex.Message.Contains(ex.Path, StringComparison.Ordinal)
+            ? ex.Message
+            : $"{ex.Message} (at '{ex.Path}')";
+        var wrapped = new JsonException(message, path: null, ex.LineNumber, ex.BytePositionInLine, ex);
+        if (ParseFailureErrors.TryGetValue(ex, out var errors))
+            ParseFailureErrors.Add(wrapped, errors);
+        return wrapped;
     }
 
     /// <summary>Writes a nested Trulic record under host options and rebases any <see cref="JsonException"/> path.</summary>
