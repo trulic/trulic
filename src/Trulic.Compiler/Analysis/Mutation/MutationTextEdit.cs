@@ -430,7 +430,7 @@ internal static class StructuralHir
                 return new BoundSome(syntax, null, some.Value is null ? MissingExpr(some.Location) : Expression(some.Value));
             case NoneExpressionSyntax:
                 return new BoundNone(syntax, null);
-            case IfExpressionSyntax conditional:
+            case ConditionalExpressionSyntax conditional:
                 return new BoundConditional(
                     syntax, null,
                     conditional.Condition is null ? MissingExpr(conditional.Location) : Expression(conditional.Condition),

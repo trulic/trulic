@@ -30,43 +30,48 @@ before a proof, a proof before a sample, a sample before an Unverified
 row, any of them before a dead path, and a dead path before nothing
 (Unestablished).
 
-**Rule:** `if (byRow) { OutcomeEvidence.ByExample } else { if (byProof) { OutcomeEvidence.ByProofOnly } else { if (bySample) { OutcomeEvidence.SampledOnly } else { if (byUnverified) { OutcomeEvidence.UnverifiedOnly } else { if (dead) { OutcomeEvidence.Dead } else { OutcomeEvidence.Unestablished } } } } }`
+**Rule:** conditional
+
+| when | result | shown by |
+|---|---|---|
+| `byRow` | `OutcomeEvidence.ByExample` | ["Evidence precedence over every combination", row 1](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/1), ["Evidence precedence over every combination", row 10](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/10), ["Evidence precedence over every combination", row 11](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/11), ["Evidence precedence over every combination", row 12](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/12), ["Evidence precedence over every combination", row 13](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/13), ["Evidence precedence over every combination", row 14](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/14), ["Evidence precedence over every combination", row 15](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/15), ["Evidence precedence over every combination", row 16](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/16), ["Evidence precedence over every combination", row 2](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/2), ["Evidence precedence over every combination", row 3](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/3), ["Evidence precedence over every combination", row 4](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/4), ["Evidence precedence over every combination", row 5](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/5), ["Evidence precedence over every combination", row 6](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/6), ["Evidence precedence over every combination", row 7](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/7), ["Evidence precedence over every combination", row 8](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/8), ["Evidence precedence over every combination", row 9](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/9) |
+| _otherwise_ | `if (byProof) { OutcomeEvidence.ByProofOnly } else { if (bySample) { OutcomeEvidence.SampledOnly } else { if (byUnverified) { OutcomeEvidence.UnverifiedOnly } else { if (dead) { OutcomeEvidence.Dead } else { OutcomeEvidence.Unestablished } } } }` | ["Evidence precedence over every combination", row 17](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/17), ["Evidence precedence over every combination", row 18](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/18), ["Evidence precedence over every combination", row 19](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/19), ["Evidence precedence over every combination", row 20](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/20), ["Evidence precedence over every combination", row 21](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/21), ["Evidence precedence over every combination", row 22](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/22), ["Evidence precedence over every combination", row 23](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/23), ["Evidence precedence over every combination", row 24](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/24), ["Evidence precedence over every combination", row 25](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/25), ["Evidence precedence over every combination", row 26](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/26), ["Evidence precedence over every combination", row 27](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/27), ["Evidence precedence over every combination", row 28](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/28), ["Evidence precedence over every combination", row 29](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/29), ["Evidence precedence over every combination", row 30](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/30), ["Evidence precedence over every combination", row 31](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/31), ["Evidence precedence over every combination", row 32](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/32) |
 
 **Verified behaviors:**
 
 - **Evidence precedence over every combination** _[verified]_ — listed examples checked
-  - `(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
-  - `(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
-  - `(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.ByProofOnly
-  - `(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.SampledOnly
-  - `(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.SampledOnly
-  - `(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.SampledOnly
-  - `(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.SampledOnly
-  - `(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.UnverifiedOnly
-  - `(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.UnverifiedOnly
-  - `(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.Dead
-  - `(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.Unestablished
+  - <a id="/functions/EvidenceOf/verify/1/row/1"></a>`(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/2"></a>`(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/3"></a>`(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/4"></a>`(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/5"></a>`(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/6"></a>`(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/7"></a>`(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/8"></a>`(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/9"></a>`(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/10"></a>`(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/11"></a>`(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/12"></a>`(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/13"></a>`(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/14"></a>`(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/15"></a>`(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/16"></a>`(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
+  - <a id="/functions/EvidenceOf/verify/1/row/17"></a>`(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByProofOnly
+  - <a id="/functions/EvidenceOf/verify/1/row/18"></a>`(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByProofOnly
+  - <a id="/functions/EvidenceOf/verify/1/row/19"></a>`(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByProofOnly
+  - <a id="/functions/EvidenceOf/verify/1/row/20"></a>`(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.ByProofOnly
+  - <a id="/functions/EvidenceOf/verify/1/row/21"></a>`(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.ByProofOnly
+  - <a id="/functions/EvidenceOf/verify/1/row/22"></a>`(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.ByProofOnly
+  - <a id="/functions/EvidenceOf/verify/1/row/23"></a>`(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.ByProofOnly
+  - <a id="/functions/EvidenceOf/verify/1/row/24"></a>`(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.ByProofOnly
+  - <a id="/functions/EvidenceOf/verify/1/row/25"></a>`(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.SampledOnly
+  - <a id="/functions/EvidenceOf/verify/1/row/26"></a>`(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.SampledOnly
+  - <a id="/functions/EvidenceOf/verify/1/row/27"></a>`(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.SampledOnly
+  - <a id="/functions/EvidenceOf/verify/1/row/28"></a>`(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.SampledOnly
+  - <a id="/functions/EvidenceOf/verify/1/row/29"></a>`(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.UnverifiedOnly
+  - <a id="/functions/EvidenceOf/verify/1/row/30"></a>`(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.UnverifiedOnly
+  - <a id="/functions/EvidenceOf/verify/1/row/31"></a>`(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.Dead
+  - <a id="/functions/EvidenceOf/verify/1/row/32"></a>`(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.Unestablished
 
 **Evidence:** 10 outcomes · 10 by rows · CC 6
 

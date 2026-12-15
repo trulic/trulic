@@ -317,7 +317,12 @@ block-level status: failed > unverified > refused > verified.
 
 Fold two outcomes into the one that dominates the block badge.
 
-**Rule:** `if (SeverityRank(a) >= SeverityRank(b)) { a } else { b }`
+**Rule:** conditional
+
+| when | result | shown by |
+|---|---|---|
+| `SeverityRank(a) >= SeverityRank(b)` | `a` | ["Unanswered claim contributes Unverified", row 7](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/7), ["Unanswered claim contributes Unverified", row 8](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/8), ["Worst outcome wins", row 2](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/2), ["Worst outcome wins", row 3](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/3), ["Worst outcome wins", row 4](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/4) |
+| _otherwise_ | `b` | ["Unanswered claim contributes Unverified", row 5](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/5), ["Unanswered claim contributes Unverified", row 6](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/6), ["Worst outcome wins", row 1](Trulic.Verification.VerificationPolicy.md#/functions/WorstOf/verify/1/row/1) |
 
 **Calls:** [Trulic.Verification.VerificationPolicy.SeverityRank](Trulic.Verification.VerificationPolicy.md#/declarations/function/536576657269747952616e6b)
 
@@ -344,17 +349,22 @@ declares a claim the run never answered (ADR-0002, #930, #940). An
 unanswered claim contributes Unverified, so Failed still dominates while
 Verified and Refused cannot hide an unanswered claim.
 
-**Rule:** `if (hasUnanswered) { WorstOf(answered, VerificationState.Unverified) } else { answered }`
+**Rule:** conditional
+
+| when | result | shown by |
+|---|---|---|
+| `hasUnanswered` | `WorstOf(answered, VerificationState.Unverified)` | ["Unanswered claim contributes Unverified", row 5](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/5), ["Unanswered claim contributes Unverified", row 6](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/6), ["Unanswered claim contributes Unverified", row 7](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/7), ["Unanswered claim contributes Unverified", row 8](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/8) |
+| _otherwise_ | `answered` | ["Unanswered claim contributes Unverified", row 1](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/1), ["Unanswered claim contributes Unverified", row 2](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/2), ["Unanswered claim contributes Unverified", row 3](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/3), ["Unanswered claim contributes Unverified", row 4](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/4) |
 
 **Calls:** [Trulic.Verification.VerificationPolicy.WorstOf](Trulic.Verification.VerificationPolicy.md#/declarations/function/576f7273744f66)
 
 **Verified behaviors:**
 
 - **Unanswered claim contributes Unverified** _[verified]_ — listed examples checked
-  - `(answered: VerificationState.Verified, hasUnanswered: false)` == VerificationState.Verified
-  - `(answered: VerificationState.Refused, hasUnanswered: false)` == VerificationState.Refused
-  - `(answered: VerificationState.Unverified, hasUnanswered: false)` == VerificationState.Unverified
-  - `(answered: VerificationState.Failed, hasUnanswered: false)` == VerificationState.Failed
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/1"></a>`(answered: VerificationState.Verified, hasUnanswered: false)` == VerificationState.Verified
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/2"></a>`(answered: VerificationState.Refused, hasUnanswered: false)` == VerificationState.Refused
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/3"></a>`(answered: VerificationState.Unverified, hasUnanswered: false)` == VerificationState.Unverified
+  - <a id="/functions/FoldWithUnanswered/verify/1/row/4"></a>`(answered: VerificationState.Failed, hasUnanswered: false)` == VerificationState.Failed
   - <a id="/functions/FoldWithUnanswered/verify/1/row/5"></a>`(answered: VerificationState.Verified, hasUnanswered: true)` == VerificationState.Unverified
   - <a id="/functions/FoldWithUnanswered/verify/1/row/6"></a>`(answered: VerificationState.Refused, hasUnanswered: true)` == VerificationState.Unverified
   - <a id="/functions/FoldWithUnanswered/verify/1/row/7"></a>`(answered: VerificationState.Unverified, hasUnanswered: true)` == VerificationState.Unverified
@@ -432,19 +442,24 @@ refusal standing, so the claim stays Refused and still warns.
 
 Resource loss leaves no completed verification outcome.
 
-**Rule:** `if (resourceLoss) { VerificationState.Unverified } else { state }`
+**Rule:** conditional
+
+| when | result | shown by |
+|---|---|---|
+| `resourceLoss` | `VerificationState.Unverified` | ["Reported state", row 5](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/5), ["Reported state", row 6](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/6), ["Reported state", row 7](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/7), ["Reported state", row 8](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/8) |
+| _otherwise_ | `state` | ["Reported state", row 1](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/1), ["Reported state", row 2](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/2), ["Reported state", row 3](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/3), ["Reported state", row 4](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/4) |
 
 **Verified behaviors:**
 
 - **Reported state** _[verified]_ — listed examples checked
-  - `(VerificationState.Verified, false)` == VerificationState.Verified
-  - `(VerificationState.Failed, false)` == VerificationState.Failed
-  - `(VerificationState.Refused, false)` == VerificationState.Refused
-  - `(VerificationState.Unverified, false)` == VerificationState.Unverified
-  - `(VerificationState.Verified, true)` == VerificationState.Unverified
-  - `(VerificationState.Failed, true)` == VerificationState.Unverified
-  - `(VerificationState.Refused, true)` == VerificationState.Unverified
-  - `(VerificationState.Unverified, true)` == VerificationState.Unverified
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/1"></a>`(VerificationState.Verified, false)` == VerificationState.Verified
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/2"></a>`(VerificationState.Failed, false)` == VerificationState.Failed
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/3"></a>`(VerificationState.Refused, false)` == VerificationState.Refused
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/4"></a>`(VerificationState.Unverified, false)` == VerificationState.Unverified
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/5"></a>`(VerificationState.Verified, true)` == VerificationState.Unverified
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/6"></a>`(VerificationState.Failed, true)` == VerificationState.Unverified
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/7"></a>`(VerificationState.Refused, true)` == VerificationState.Unverified
+  - <a id="/functions/StateAfterResourceLoss/verify/1/row/8"></a>`(VerificationState.Unverified, true)` == VerificationState.Unverified
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -664,21 +679,26 @@ so it counts only when `"sampled"` is opted in too.
 The `trulic compile` process exit code: non-zero iff any state counted
 by the `verify.failOn` policy occurred.
 
-**Rule:** `if (FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnUnverified, failOnRefused, failOnSampled) > 0) { 1 } else { 0 }`
+**Rule:** conditional
+
+| when | result | shown by |
+|---|---|---|
+| `FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnUnverified, failOnRefused, failOnSampled) > 0` | `1` | ["Exit code decision", row 2](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/2), ["Exit code decision", row 4](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/4), ["Exit code decision", row 6](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/6), ["Exit code decision", row 8](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/8) |
+| _otherwise_ | `0` | ["Exit code decision", row 1](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/1), ["Exit code decision", row 3](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/3), ["Exit code decision", row 5](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/5), ["Exit code decision", row 7](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/7) |
 
 **Calls:** [Trulic.Verification.VerificationPolicy.FailingCount](Trulic.Verification.VerificationPolicy.md#/declarations/function/4661696c696e67436f756e74)
 
 **Verified behaviors:**
 
 - **Exit code decision** _[verified]_ — listed examples checked
-  - `(failed: 0, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
-  - `(failed: 1, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1
-  - `(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
-  - `(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: false)` == 1
-  - `(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
-  - `(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: true)` == 1
-  - `(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: false, failOnRefused: false, failOnSampled: false)` == 0
-  - `(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1
+  - <a id="/functions/VerifyExitCode/verify/1/row/1"></a>`(failed: 0, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
+  - <a id="/functions/VerifyExitCode/verify/1/row/2"></a>`(failed: 1, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1
+  - <a id="/functions/VerifyExitCode/verify/1/row/3"></a>`(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
+  - <a id="/functions/VerifyExitCode/verify/1/row/4"></a>`(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: false)` == 1
+  - <a id="/functions/VerifyExitCode/verify/1/row/5"></a>`(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
+  - <a id="/functions/VerifyExitCode/verify/1/row/6"></a>`(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: true)` == 1
+  - <a id="/functions/VerifyExitCode/verify/1/row/7"></a>`(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: false, failOnRefused: false, failOnSampled: false)` == 0
+  - <a id="/functions/VerifyExitCode/verify/1/row/8"></a>`(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

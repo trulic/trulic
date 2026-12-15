@@ -20,6 +20,13 @@ public static partial class DocSystemBuilder
         };
         switch (returned is null ? null : HirBinder.Unwrap(returned))
         {
+            case BoundConditional conditional:
+                return new DocRule.Conditional(
+                    disclosure.Value(conditional.Condition, [], ModuleScope.FormatExpression),
+                    disclosure.Result(conditional.Then, [], ModuleScope.FormatExpression),
+                    disclosure.Result(conditional.Else, [], ModuleScope.FormatExpression),
+                    Outcome(target, conditional.Location, BranchSiteKind.If, 1),
+                    Outcome(target, conditional.Location, BranchSiteKind.If, 0));
             case BoundTable table:
             {
                 var hidden = table.Inputs.Select(column => disclosure.Reads(column, [])).ToArray();

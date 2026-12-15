@@ -46,6 +46,8 @@ internal sealed class SyntaxTreeBuilder
 
     public void Token(int index) => AddEvent(Event.TokenAt(index));
 
+    public void Token(int index, TokenKind contextualKind) => AddEvent(Event.ContextualTokenAt(index, contextualKind));
+
     /// <summary>A position in the events to open a node at later, with <see cref="OpenAt"/>.</summary>
     public int Checkpoint()
     {
@@ -212,6 +214,7 @@ internal sealed class SyntaxTreeBuilder
                         break;
                     }
                     case EventType.Token:
+                    case EventType.ContextualToken:
                         if (e.Data < next)
                             throw new InvalidOperationException($"the parser recorded token {e.Data} twice");
                         if (e.Data > next)
@@ -219,10 +222,11 @@ internal sealed class SyntaxTreeBuilder
                             var skippedCount = e.Data - next;
                             var skipped = new GreenElement[skippedCount];
                             for (var k = 0; k < skippedCount; k++)
-                                skipped[k] = GreenTokenAt(tokens, source, trivia, next++);
+                                skipped[k] = GreenTokenAt(tokens, source, trivia, next++, kindOverride: null);
                             buffer.Add(new GreenNode(SyntaxKind.Error, skipped));
                         }
-                        buffer.Add(GreenTokenAt(tokens, source, trivia, next++));
+                        buffer.Add(GreenTokenAt(tokens, source, trivia, next++,
+                            e.Type == EventType.ContextualToken ? e.TokenKind : null));
                         break;
                 }
             }
@@ -241,10 +245,10 @@ internal sealed class SyntaxTreeBuilder
                 {
                     var rest = new GreenElement[errorCount];
                     for (var k = 0; k < errorCount; k++)
-                        rest[k] = GreenTokenAt(tokens, source, trivia, next++);
+                        rest[k] = GreenTokenAt(tokens, source, trivia, next++, kindOverride: null);
                     buffer.Add(new GreenNode(SyntaxKind.Error, rest));
                 }
-                buffer.Add(GreenTokenAt(tokens, source, trivia, next++));
+                buffer.Add(GreenTokenAt(tokens, source, trivia, next++, kindOverride: null));
             }
 
             // A parser that recorded its own root yields one SourceFile child; unwrap it.
@@ -301,7 +305,7 @@ internal sealed class SyntaxTreeBuilder
     }
 
     private static GreenToken GreenTokenAt(
-        IReadOnlyList<Token> tokens, string source, TriviaSplitter.Pieces trivia, int index)
+        IReadOnlyList<Token> tokens, string source, TriviaSplitter.Pieces trivia, int index, TokenKind? kindOverride)
     {
         var token = tokens[index];
         var len = token.End - token.Start;
@@ -317,7 +321,7 @@ internal sealed class SyntaxTreeBuilder
         else
             text = source.Substring(token.Start, len);
         return new GreenToken(
-            token.Kind,
+            kindOverride ?? token.Kind,
             text,
             token.Value,
             trivia.Leading[index],
@@ -332,6 +336,7 @@ internal sealed class SyntaxTreeBuilder
         ForwardedStart,
         Finish,
         Token,
+        ContextualToken,
         Anchor,
         Tombstone,
     }
@@ -351,7 +356,17 @@ internal sealed class SyntaxTreeBuilder
             LogicalStart = logicalStart;
         }
 
+        private Event(EventType type, TokenKind tokenKind, int data)
+        {
+            Type = type;
+            _kind = (ushort)tokenKind;
+            Data = data;
+            LogicalStart = -1;
+        }
+
         public SyntaxKind Kind => (SyntaxKind)_kind;
+
+        public TokenKind TokenKind => (TokenKind)_kind;
 
         public Event WithKind(SyntaxKind kind) => new(Type, kind, Data, LogicalStart);
 
@@ -362,7 +377,9 @@ internal sealed class SyntaxTreeBuilder
 
         public static Event Finish(int startIndex) => new(EventType.Finish, default, startIndex, -1);
 
-        public static Event TokenAt(int index) => new(EventType.Token, default, index, -1);
+        public static Event TokenAt(int index) => new(EventType.Token, default(SyntaxKind), index, -1);
+
+        public static Event ContextualTokenAt(int index, TokenKind tokenKind) => new(EventType.ContextualToken, tokenKind, index);
 
         public static Event Anchor(int headIndex) => new(EventType.Anchor, default, headIndex, -1);
 

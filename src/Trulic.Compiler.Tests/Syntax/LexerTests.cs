@@ -17,56 +17,96 @@ public class LexerTests
     [Theory]
     [InlineData("module", TokenKind.Module)]
     [InlineData("import", TokenKind.Import)]
-    [InlineData("as", TokenKind.As)]
     [InlineData("type", TokenKind.Type)]
     [InlineData("shape", TokenKind.Shape)]
     [InlineData("entity", TokenKind.Entity)]
     [InlineData("union", TokenKind.Union)]
+    [InlineData("enum", TokenKind.Enum)]
     [InlineData("trait", TokenKind.Trait)]
     [InlineData("error", TokenKind.Error)]
     [InlineData("pure", TokenKind.Pure)]
     [InlineData("contextual", TokenKind.Contextual)]
-    [InlineData("verify", TokenKind.Verify)]
-    [InlineData("example", TokenKind.Example)]
-    [InlineData("tag", TokenKind.Tag)]
-    [InlineData("projection", TokenKind.Projection)]
-    [InlineData("transitions", TokenKind.Transitions)]
-    [InlineData("check", TokenKind.Check)]
-    [InlineData("rejects", TokenKind.Rejects)]
+    [InlineData("extern", TokenKind.Extern)]
     [InlineData("return", TokenKind.Return)]
     [InlineData("reject", TokenKind.Reject)]
     [InlineData("emit", TokenKind.Emit)]
-    [InlineData("emits", TokenKind.Emits)]
     [InlineData("match", TokenKind.Match)]
     [InlineData("if", TokenKind.If)]
     [InlineData("else", TokenKind.Else)]
     [InlineData("let", TokenKind.Let)]
     [InlineData("table", TokenKind.Table)]
-    [InlineData("with", TokenKind.With)]
-    [InlineData("using", TokenKind.Using)]
-    [InlineData("because", TokenKind.Because)]
-    [InlineData("rationale", TokenKind.Rationale)]
-    [InlineData("when", TokenKind.When)]
-    [InlineData("init", TokenKind.Init)]
+    [InlineData("true", TokenKind.True)]
+    [InlineData("false", TokenKind.False)]
     [InlineData("private", TokenKind.Private)]
-    [InlineData("handles", TokenKind.Handles)]
-    [InlineData("on", TokenKind.On)]
-    [InlineData("propagates", TokenKind.Propagates)]
-    [InlineData("blocks", TokenKind.Blocks)]
-    [InlineData("is", TokenKind.Is)]
-    [InlineData("not", TokenKind.Not)]
-    [InlineData("tagged", TokenKind.Tagged)]
-    [InlineData("fulfills", TokenKind.Fulfills)]
-    [InlineData("rounded", TokenKind.Rounded)]
-    [InlineData("to", TokenKind.To)]
-    [InlineData("by", TokenKind.By)]
-    [InlineData("never", TokenKind.Never)]
-    [InlineData("forall", TokenKind.Forall)]
+    [InlineData("public", TokenKind.Public)]
     public void Keyword_TokenizesCorrectly(string keyword, TokenKind expected)
     {
         var token = FirstNonNewline(keyword);
         Assert.Equal(expected, token.Kind);
         Assert.Equal(keyword, token.Value);
+    }
+
+    [Theory]
+    [InlineData("as")]
+    [InlineData("verify")]
+    [InlineData("example")]
+    [InlineData("tag")]
+    [InlineData("projection")]
+    [InlineData("transitions")]
+    [InlineData("check")]
+    [InlineData("rejects")]
+    [InlineData("emits")]
+    [InlineData("with")]
+    [InlineData("using")]
+    [InlineData("because")]
+    [InlineData("rationale")]
+    [InlineData("when")]
+    [InlineData("init")]
+    [InlineData("handles")]
+    [InlineData("on")]
+    [InlineData("propagates")]
+    [InlineData("blocks")]
+    [InlineData("is")]
+    [InlineData("not")]
+    [InlineData("tagged")]
+    [InlineData("fulfills")]
+    [InlineData("rounded")]
+    [InlineData("to")]
+    [InlineData("by")]
+    [InlineData("forall")]
+    [InlineData("implement")]
+    [InlineData("never")]
+    [InlineData("where")]
+    [InlineData("impl")]
+    [InlineData("it")]
+    public void ContextualLowercaseKeywords_TokenizeAsIdentifiers(string word)
+    {
+        var token = FirstNonNewline(word);
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal(word, token.Value);
+    }
+
+    [Theory]
+    [InlineData("Ceiling")]
+    [InlineData("Floor")]
+    [InlineData("HalfUp")]
+    [InlineData("HalfDown")]
+    [InlineData("HalfEven")]
+    [InlineData("Truncate")]
+    [InlineData("Away")]
+    public void ContextualRoundingModes_TokenizeAsTypeIdentifiers(string word)
+    {
+        var token = FirstNonNewline(word);
+        Assert.Equal(TokenKind.TypeIdentifier, token.Kind);
+        Assert.Equal(word, token.Value);
+    }
+
+    [Fact]
+    public void QuestionMark_TokenizesAsQuestion()
+    {
+        var token = FirstNonNewline("?");
+        Assert.Equal(TokenKind.Question, token.Kind);
+        Assert.Equal("?", token.Value);
     }
 
     [Fact]
@@ -137,22 +177,6 @@ public class LexerTests
         var token = FirstNonNewline(word);
         Assert.Equal(expected, token.Kind);
         Assert.Equal(word, token.Value);
-    }
-
-    // --- Rounding modes ---
-
-    [Theory]
-    [InlineData("Ceiling", TokenKind.Ceiling)]
-    [InlineData("Floor", TokenKind.Floor)]
-    [InlineData("HalfUp", TokenKind.HalfUp)]
-    [InlineData("HalfDown", TokenKind.HalfDown)]
-    [InlineData("HalfEven", TokenKind.HalfEven)]
-    [InlineData("Truncate", TokenKind.Truncate)]
-    [InlineData("Away", TokenKind.Away)]
-    public void RoundingMode_TokenizesCorrectly(string mode, TokenKind expected)
-    {
-        var token = FirstNonNewline(mode);
-        Assert.Equal(expected, token.Kind);
     }
 
     // -----------------------------------------------------------------------
@@ -1448,7 +1472,7 @@ public class LexerTests
         // The pre-scan bails out; the body is lexed as ordinary tokens and no
         // RationaleText token is produced.
         var tokens = Lex("rationale /* never closed { body }");
-        Assert.Equal(TokenKind.Rationale, tokens[0].Kind);
+        Assert.Equal(TokenKind.Identifier, tokens[0].Kind);
         Assert.DoesNotContain(tokens, t => t.Kind == TokenKind.RationaleText);
     }
 
@@ -1456,7 +1480,7 @@ public class LexerTests
     public void Rationale_WithoutBrace_FallsBackToNormalLexing()
     {
         var tokens = Lex("rationale shape");
-        Assert.Equal(TokenKind.Rationale, tokens[0].Kind);
+        Assert.Equal(TokenKind.Identifier, tokens[0].Kind);
         Assert.Equal(TokenKind.Shape, tokens[1].Kind);
         Assert.DoesNotContain(tokens, t => t.Kind == TokenKind.RationaleText);
     }
@@ -1465,8 +1489,16 @@ public class LexerTests
     public void Rationale_UnbalancedBraces_FallsBackToNormalLexing()
     {
         var tokens = Lex("rationale { never closed");
-        Assert.Equal(TokenKind.Rationale, tokens[0].Kind);
+        Assert.Equal(TokenKind.Identifier, tokens[0].Kind);
         Assert.DoesNotContain(tokens, t => t.Kind == TokenKind.RationaleText);
+    }
+
+    [Fact]
+    public void Rationale_AfterDeclarationInWhereClause_DoesNotCaptureProse()
+    {
+        var tokens = Lex("module M\npure F(rationale: Boolean): Boolean\n  verify \"v\" forall (rationale) where rationale { (rationale) == true }\n{ return rationale; }");
+        Assert.DoesNotContain(tokens, t => t.Kind == TokenKind.RationaleText);
+        Assert.DoesNotContain(tokens, t => t.Kind == TokenKind.Rationale);
     }
 
     [Fact]

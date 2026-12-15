@@ -88,7 +88,7 @@ internal sealed partial class HirReader
         var unwrapped = UnwrapParens(node);
         var value = unwrapped is ExpressionStatementSyntax { Expression: { } inner } ? inner : unwrapped;
         if (value is null) return false;
-        if (value is IfExpressionSyntax conditional)
+        if (value is ConditionalExpressionSyntax conditional)
         {
             return conditional.ThenBranch is { } thenBranch
                 && conditional.ElseBranch is { } elseBranch
@@ -229,7 +229,7 @@ internal sealed partial class HirReader
             return ConversionLattice.CommonType(candidates, analysis) is { } common ? analysis.Relocate(common, node.Location) : null;
         }
 
-        if (node is IfExpressionSyntax conditional)
+        if (node is ConditionalExpressionSyntax conditional)
         {
             var results = new List<BoundType>();
             return IfResultTypes(conditional, scope, types, boundTypes, analysis, binders, results)
@@ -998,7 +998,7 @@ internal sealed partial class HirReader
     {
         var unwrapped = UnwrapParens(node);
         if (unwrapped is null) return false;
-        if (unwrapped is IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or WithExpressionSyntax
+        if (unwrapped is ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or WithExpressionSyntax
             or BinaryExpressionSyntax or UnaryExpressionSyntax or ListExpressionSyntax) return true;
         if (analysis is not null
             && unwrapped is CallExpressionSyntax { Target: { } aliasTarget }
@@ -2300,6 +2300,7 @@ internal sealed partial class HirReader
         // A call result as written, with its arguments elided (#1110).
         CallExpressionSyntax c => $"{DescribeInput(c.Target)}({(c.Arguments.Count == 0 ? "" : "…")})",
         IfExpressionSyntax => "if (…)",
+        TernaryExpressionSyntax => "… ? … : …",
         MatchExpressionSyntax => "match …",
         TableExpressionSyntax => "table (…)",
         _ => "column",
@@ -2386,7 +2387,7 @@ internal sealed partial class HirReader
                 return null;
             case ExpressionStatementSyntax { Expression: { } expr }:
                 return ArithmeticResult(expr, baseOf);
-            case IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax:
+            case ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax:
             {
                 var results = new List<string>();
                 foreach (var leaf in ResultFlow.Leaves(node))

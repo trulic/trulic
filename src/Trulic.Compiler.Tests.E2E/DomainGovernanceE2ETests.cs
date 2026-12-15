@@ -709,7 +709,7 @@ public sealed class DomainGovernanceE2ETests
         Assert.Contains("**Action field effects:**", md, StringComparison.Ordinal);
         Assert.Contains("`Archived`", md, StringComparison.Ordinal);
         Assert.Contains("_(keeps status)_", md, StringComparison.Ordinal);
-        Assert.Contains("\"version\": \"0.46\"", json, StringComparison.Ordinal);
+        Assert.Contains($"\"version\": \"{Trulic.Compiler.Docs.DocSystem.ArtifactVersion}\"", json, StringComparison.Ordinal);
     }
 
     [Fact]

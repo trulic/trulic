@@ -2210,14 +2210,23 @@ names an alias or record rejection outside its clause.</p>
 <h3><code>pure OwnRowsOwed</code>(isPublic: <code>Boolean</code>): <code>Integer</code></h3>
 <p>The verify rows a function owes of its own: one for a public function,
 none for a private one.</p>
-<p><strong>Rule:</strong> <code>if (isPublic) { 1 } else { 0 }</code></p>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>isPublic</code></td><td><code>1</code></td><td><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/1">"Own rows before the run", row 1</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/2">"Own rows before the run", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/3">"Own rows before the run", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/OwnRowsOwed/verify/1/row/1">"Own rows per visibility", row 1</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>0</code></td><td><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/4">"Own rows before the run", row 4</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/5">"Own rows before the run", row 5</a>, <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/functions/OwnRowsOwed/verify/1/row/2">"Own rows per visibility", row 2</a></td></tr>
+</tbody>
+</table>
 <p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/function/4a756467654f776e526f7773">Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Own rows per visibility</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>true</code> == 1</li>
-<li><code>false</code> == 0</li>
+<li><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/functions/OwnRowsOwed/verify/1/row/1"></a><code>true</code> == 1</li>
+<li><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/functions/OwnRowsOwed/verify/1/row/2"></a><code>false</code> == 0</li>
 </ul>
 </li>
 </ul>
@@ -2245,11 +2254,11 @@ rows of its own than it owes has nothing guarding it.</p>
 <ul>
 <li><strong>Own rows before the run</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(true, 0)</code> == HappyPathObligation.MissingHappyPath</li>
-<li><code>(true, 1)</code> == HappyPathObligation.Satisfied</li>
-<li><code>(true, 3)</code> == HappyPathObligation.Satisfied</li>
-<li><code>(false, 0)</code> == HappyPathObligation.Satisfied</li>
-<li><code>(false, 2)</code> == HappyPathObligation.Satisfied</li>
+<li><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/1"></a><code>(true, 0)</code> == HappyPathObligation.MissingHappyPath</li>
+<li><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/2"></a><code>(true, 1)</code> == HappyPathObligation.Satisfied</li>
+<li><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/3"></a><code>(true, 3)</code> == HappyPathObligation.Satisfied</li>
+<li><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/4"></a><code>(false, 0)</code> == HappyPathObligation.Satisfied</li>
+<li><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/functions/JudgeOwnRows/verify/1/row/5"></a><code>(false, 2)</code> == HappyPathObligation.Satisfied</li>
 </ul>
 </li>
 </ul>
@@ -3183,15 +3192,24 @@ built-in. Empty for a name that is no known foreign spelling.</p>
 <p><a id="m-Trulic.Compiler.Analysis.VisibilityPolicy/declarations/function/4353686172704163636573736962696c697479"></a></p>
 <h3><code>pure CSharpAccessibility</code>(value: <a href="#m-Trulic.Compiler.Analysis.VisibilityPolicy/declarations/enum/4465636c61726174696f6e5669736962696c697479">DeclarationVisibility</a>): <code>String</code></h3>
 <p>The accessibility keyword of the emitted declaration.</p>
-<p><strong>Rule:</strong> <code>if (EmitsPublic(value)) { "public" } else { "internal" }</code></p>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>EmitsPublic(value)</code></td><td><code>"public"</code></td><td><a href="#m-Trulic.Compiler.Analysis.VisibilityPolicy/functions/CSharpAccessibility/verify/1/row/1">"emitted accessibility", row 1</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>"internal"</code></td><td><a href="#m-Trulic.Compiler.Analysis.VisibilityPolicy/functions/CSharpAccessibility/verify/1/row/2">"emitted accessibility", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.VisibilityPolicy/functions/CSharpAccessibility/verify/1/row/3">"emitted accessibility", row 3</a></td></tr>
+</tbody>
+</table>
 <p><strong>Calls:</strong> <a href="#m-Trulic.Compiler.Analysis.VisibilityPolicy/declarations/function/456d6974735075626c6963">Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>emitted accessibility</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>DeclarationVisibility.Public</code> == "public"</li>
-<li><code>DeclarationVisibility.Internal</code> == "internal"</li>
-<li><code>DeclarationVisibility.Private</code> == "internal"</li>
+<li><a id="m-Trulic.Compiler.Analysis.VisibilityPolicy/functions/CSharpAccessibility/verify/1/row/1"></a><code>DeclarationVisibility.Public</code> == "public"</li>
+<li><a id="m-Trulic.Compiler.Analysis.VisibilityPolicy/functions/CSharpAccessibility/verify/1/row/2"></a><code>DeclarationVisibility.Internal</code> == "internal"</li>
+<li><a id="m-Trulic.Compiler.Analysis.VisibilityPolicy/functions/CSharpAccessibility/verify/1/row/3"></a><code>DeclarationVisibility.Private</code> == "internal"</li>
 </ul>
 </li>
 </ul>
@@ -4273,7 +4291,16 @@ block-level status: failed &gt; unverified &gt; refused &gt; verified.</p>
 <p><a id="m-Trulic.Verification.VerificationPolicy/declarations/function/576f7273744f66"></a></p>
 <h3><code>pure WorstOf</code>(a: <a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/566572696669636174696f6e5374617465">VerificationState</a>, b: <a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/566572696669636174696f6e5374617465">VerificationState</a>): <a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/566572696669636174696f6e5374617465">VerificationState</a></h3>
 <p>Fold two outcomes into the one that dominates the block badge.</p>
-<p><strong>Rule:</strong> <code>if (SeverityRank(a) &gt;= SeverityRank(b)) { a } else { b }</code></p>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>SeverityRank(a) &gt;= SeverityRank(b)</code></td><td><code>a</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/7">"Unanswered claim contributes Unverified", row 7</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/8">"Unanswered claim contributes Unverified", row 8</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/2">"Worst outcome wins", row 2</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/3">"Worst outcome wins", row 3</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/4">"Worst outcome wins", row 4</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>b</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/5">"Unanswered claim contributes Unverified", row 5</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/6">"Unanswered claim contributes Unverified", row 6</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/WorstOf/verify/1/row/1">"Worst outcome wins", row 1</a></td></tr>
+</tbody>
+</table>
 <p><strong>Calls:</strong> <a href="#m-Trulic.Verification.VerificationPolicy/declarations/function/536576657269747952616e6b">Trulic.Verification.VerificationPolicy.SeverityRank</a></p>
 <p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Verification.VerificationPolicy/declarations/function/466f6c6457697468556e616e737765726564">Trulic.Verification.VerificationPolicy.FoldWithUnanswered</a></p>
 <p><strong>Verified behaviors:</strong></p>
@@ -4297,16 +4324,25 @@ block-level status: failed &gt; unverified &gt; refused &gt; verified.</p>
 declares a claim the run never answered (ADR-0002, #930, #940). An
 unanswered claim contributes Unverified, so Failed still dominates while
 Verified and Refused cannot hide an unanswered claim.</p>
-<p><strong>Rule:</strong> <code>if (hasUnanswered) { WorstOf(answered, VerificationState.Unverified) } else { answered }</code></p>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>hasUnanswered</code></td><td><code>WorstOf(answered, VerificationState.Unverified)</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/5">"Unanswered claim contributes Unverified", row 5</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/6">"Unanswered claim contributes Unverified", row 6</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/7">"Unanswered claim contributes Unverified", row 7</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/8">"Unanswered claim contributes Unverified", row 8</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>answered</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/1">"Unanswered claim contributes Unverified", row 1</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/2">"Unanswered claim contributes Unverified", row 2</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/3">"Unanswered claim contributes Unverified", row 3</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/4">"Unanswered claim contributes Unverified", row 4</a></td></tr>
+</tbody>
+</table>
 <p><strong>Calls:</strong> <a href="#m-Trulic.Verification.VerificationPolicy/declarations/function/576f7273744f66">Trulic.Verification.VerificationPolicy.WorstOf</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Unanswered claim contributes Unverified</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(answered: VerificationState.Verified, hasUnanswered: false)</code> == VerificationState.Verified</li>
-<li><code>(answered: VerificationState.Refused, hasUnanswered: false)</code> == VerificationState.Refused</li>
-<li><code>(answered: VerificationState.Unverified, hasUnanswered: false)</code> == VerificationState.Unverified</li>
-<li><code>(answered: VerificationState.Failed, hasUnanswered: false)</code> == VerificationState.Failed</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/1"></a><code>(answered: VerificationState.Verified, hasUnanswered: false)</code> == VerificationState.Verified</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/2"></a><code>(answered: VerificationState.Refused, hasUnanswered: false)</code> == VerificationState.Refused</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/3"></a><code>(answered: VerificationState.Unverified, hasUnanswered: false)</code> == VerificationState.Unverified</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/4"></a><code>(answered: VerificationState.Failed, hasUnanswered: false)</code> == VerificationState.Failed</li>
 <li><a id="m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/5"></a><code>(answered: VerificationState.Verified, hasUnanswered: true)</code> == VerificationState.Unverified</li>
 <li><a id="m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/6"></a><code>(answered: VerificationState.Refused, hasUnanswered: true)</code> == VerificationState.Unverified</li>
 <li><a id="m-Trulic.Verification.VerificationPolicy/functions/FoldWithUnanswered/verify/1/row/7"></a><code>(answered: VerificationState.Unverified, hasUnanswered: true)</code> == VerificationState.Unverified</li>
@@ -4389,19 +4425,28 @@ refusal standing, so the claim stays Refused and still warns.</p>
 <p><a id="m-Trulic.Verification.VerificationPolicy/declarations/function/537461746541667465725265736f757263654c6f7373"></a></p>
 <h3><code>pure StateAfterResourceLoss</code>(state: <a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/566572696669636174696f6e5374617465">VerificationState</a>, resourceLoss: <code>Boolean</code>): <a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/566572696669636174696f6e5374617465">VerificationState</a></h3>
 <p>Resource loss leaves no completed verification outcome.</p>
-<p><strong>Rule:</strong> <code>if (resourceLoss) { VerificationState.Unverified } else { state }</code></p>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>resourceLoss</code></td><td><code>VerificationState.Unverified</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/5">"Reported state", row 5</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/6">"Reported state", row 6</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/7">"Reported state", row 7</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/8">"Reported state", row 8</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>state</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/1">"Reported state", row 1</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/2">"Reported state", row 2</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/3">"Reported state", row 3</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/4">"Reported state", row 4</a></td></tr>
+</tbody>
+</table>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Reported state</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(VerificationState.Verified, false)</code> == VerificationState.Verified</li>
-<li><code>(VerificationState.Failed, false)</code> == VerificationState.Failed</li>
-<li><code>(VerificationState.Refused, false)</code> == VerificationState.Refused</li>
-<li><code>(VerificationState.Unverified, false)</code> == VerificationState.Unverified</li>
-<li><code>(VerificationState.Verified, true)</code> == VerificationState.Unverified</li>
-<li><code>(VerificationState.Failed, true)</code> == VerificationState.Unverified</li>
-<li><code>(VerificationState.Refused, true)</code> == VerificationState.Unverified</li>
-<li><code>(VerificationState.Unverified, true)</code> == VerificationState.Unverified</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/1"></a><code>(VerificationState.Verified, false)</code> == VerificationState.Verified</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/2"></a><code>(VerificationState.Failed, false)</code> == VerificationState.Failed</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/3"></a><code>(VerificationState.Refused, false)</code> == VerificationState.Refused</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/4"></a><code>(VerificationState.Unverified, false)</code> == VerificationState.Unverified</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/5"></a><code>(VerificationState.Verified, true)</code> == VerificationState.Unverified</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/6"></a><code>(VerificationState.Failed, true)</code> == VerificationState.Unverified</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/7"></a><code>(VerificationState.Refused, true)</code> == VerificationState.Unverified</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/StateAfterResourceLoss/verify/1/row/8"></a><code>(VerificationState.Unverified, true)</code> == VerificationState.Unverified</li>
 </ul>
 </li>
 </ul>
@@ -4627,20 +4672,29 @@ so it counts only when <code>"sampled"</code> is opted in too.</p>
 <h3><code>pure VerifyExitCode</code>(failed: <code>Integer</code>, unverified: <code>Integer</code>, refused: <code>Integer</code>, sampled: <code>Integer</code>, failOnFailed: <code>Boolean</code>, failOnUnverified: <code>Boolean</code>, failOnRefused: <code>Boolean</code>, failOnSampled: <code>Boolean</code>): <code>Integer</code></h3>
 <p>The <code>trulic compile</code> process exit code: non-zero iff any state counted
 by the <code>verify.failOn</code> policy occurred.</p>
-<p><strong>Rule:</strong> <code>if (FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnUnverified, failOnRefused, failOnSampled) &gt; 0) { 1 } else { 0 }</code></p>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnUnverified, failOnRefused, failOnSampled) &gt; 0</code></td><td><code>1</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/2">"Exit code decision", row 2</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/4">"Exit code decision", row 4</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/6">"Exit code decision", row 6</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/8">"Exit code decision", row 8</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>0</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/1">"Exit code decision", row 1</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/3">"Exit code decision", row 3</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/5">"Exit code decision", row 5</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/7">"Exit code decision", row 7</a></td></tr>
+</tbody>
+</table>
 <p><strong>Calls:</strong> <a href="#m-Trulic.Verification.VerificationPolicy/declarations/function/4661696c696e67436f756e74">Trulic.Verification.VerificationPolicy.FailingCount</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Exit code decision</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(failed: 0, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 0</li>
-<li><code>(failed: 1, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 1</li>
-<li><code>(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 0</li>
-<li><code>(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: false)</code> == 1</li>
-<li><code>(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 0</li>
-<li><code>(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: true)</code> == 1</li>
-<li><code>(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: false, failOnRefused: false, failOnSampled: false)</code> == 0</li>
-<li><code>(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 1</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/1"></a><code>(failed: 0, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 0</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/2"></a><code>(failed: 1, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 1</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/3"></a><code>(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 0</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/4"></a><code>(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: false)</code> == 1</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/5"></a><code>(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 0</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/6"></a><code>(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: true)</code> == 1</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/7"></a><code>(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: false, failOnRefused: false, failOnSampled: false)</code> == 0</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/VerifyExitCode/verify/1/row/8"></a><code>(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 1</li>
 </ul>
 </li>
 </ul>
@@ -4819,43 +4873,52 @@ C# adapter translates vocabulary only.</p>
 before a proof, a proof before a sample, a sample before an Unverified
 row, any of them before a dead path, and a dead path before nothing
 (Unestablished).</p>
-<p><strong>Rule:</strong> <code>if (byRow) { OutcomeEvidence.ByExample } else { if (byProof) { OutcomeEvidence.ByProofOnly } else { if (bySample) { OutcomeEvidence.SampledOnly } else { if (byUnverified) { OutcomeEvidence.UnverifiedOnly } else { if (dead) { OutcomeEvidence.Dead } else { OutcomeEvidence.Unestablished } } } } }</code></p>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>byRow</code></td><td><code>OutcomeEvidence.ByExample</code></td><td><a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/1">"Evidence precedence over every combination", row 1</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/10">"Evidence precedence over every combination", row 10</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/11">"Evidence precedence over every combination", row 11</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/12">"Evidence precedence over every combination", row 12</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/13">"Evidence precedence over every combination", row 13</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/14">"Evidence precedence over every combination", row 14</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/15">"Evidence precedence over every combination", row 15</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/16">"Evidence precedence over every combination", row 16</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/2">"Evidence precedence over every combination", row 2</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/3">"Evidence precedence over every combination", row 3</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/4">"Evidence precedence over every combination", row 4</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/5">"Evidence precedence over every combination", row 5</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/6">"Evidence precedence over every combination", row 6</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/7">"Evidence precedence over every combination", row 7</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/8">"Evidence precedence over every combination", row 8</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/9">"Evidence precedence over every combination", row 9</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>if (byProof) { OutcomeEvidence.ByProofOnly } else { if (bySample) { OutcomeEvidence.SampledOnly } else { if (byUnverified) { OutcomeEvidence.UnverifiedOnly } else { if (dead) { OutcomeEvidence.Dead } else { OutcomeEvidence.Unestablished } } } }</code></td><td><a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/17">"Evidence precedence over every combination", row 17</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/18">"Evidence precedence over every combination", row 18</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/19">"Evidence precedence over every combination", row 19</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/20">"Evidence precedence over every combination", row 20</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/21">"Evidence precedence over every combination", row 21</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/22">"Evidence precedence over every combination", row 22</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/23">"Evidence precedence over every combination", row 23</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/24">"Evidence precedence over every combination", row 24</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/25">"Evidence precedence over every combination", row 25</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/26">"Evidence precedence over every combination", row 26</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/27">"Evidence precedence over every combination", row 27</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/28">"Evidence precedence over every combination", row 28</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/29">"Evidence precedence over every combination", row 29</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/30">"Evidence precedence over every combination", row 30</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/31">"Evidence precedence over every combination", row 31</a>, <a href="#m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/32">"Evidence precedence over every combination", row 32</a></td></tr>
+</tbody>
+</table>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Evidence precedence over every combination</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: true)</code> == OutcomeEvidence.SampledOnly</li>
-<li><code>(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: false)</code> == OutcomeEvidence.SampledOnly</li>
-<li><code>(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: true)</code> == OutcomeEvidence.SampledOnly</li>
-<li><code>(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: false)</code> == OutcomeEvidence.SampledOnly</li>
-<li><code>(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: true)</code> == OutcomeEvidence.UnverifiedOnly</li>
-<li><code>(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: false)</code> == OutcomeEvidence.UnverifiedOnly</li>
-<li><code>(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: true)</code> == OutcomeEvidence.Dead</li>
-<li><code>(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: false)</code> == OutcomeEvidence.Unestablished</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/1"></a><code>(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/2"></a><code>(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/3"></a><code>(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/4"></a><code>(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/5"></a><code>(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/6"></a><code>(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/7"></a><code>(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/8"></a><code>(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/9"></a><code>(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/10"></a><code>(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/11"></a><code>(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/12"></a><code>(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/13"></a><code>(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/14"></a><code>(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/15"></a><code>(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/16"></a><code>(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/17"></a><code>(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/18"></a><code>(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/19"></a><code>(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/20"></a><code>(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/21"></a><code>(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/22"></a><code>(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/23"></a><code>(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/24"></a><code>(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/25"></a><code>(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: true)</code> == OutcomeEvidence.SampledOnly</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/26"></a><code>(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: false)</code> == OutcomeEvidence.SampledOnly</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/27"></a><code>(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: true)</code> == OutcomeEvidence.SampledOnly</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/28"></a><code>(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: false)</code> == OutcomeEvidence.SampledOnly</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/29"></a><code>(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: true)</code> == OutcomeEvidence.UnverifiedOnly</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/30"></a><code>(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: false)</code> == OutcomeEvidence.UnverifiedOnly</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/31"></a><code>(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: true)</code> == OutcomeEvidence.Dead</li>
+<li><a id="m-Trulic.Verification.CoveragePolicy/functions/EvidenceOf/verify/1/row/32"></a><code>(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: false)</code> == OutcomeEvidence.Unestablished</li>
 </ul>
 </li>
 </ul>
@@ -5208,25 +5271,27 @@ finding of its own (the mirroring tautology made visible); otherwise
 the folded row evidence decides. A variant whose site no oracle row
 reaches executes nothing, folds the identity (Agrees), and is honestly
 Indistinguishable.</p>
-<p><strong>Rule:</strong></p>
-<pre class="code" data-lang="trulic">
-if (analysisRejected) { MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis) } else { if (oracleEmpty) { MutationOutcome.NoIndependentOracle } else { match folded {
-    Distinguishes(channel) =&gt; MutationOutcome.Distinguished(channel)
-    NoEvidence =&gt; MutationOutcome.Unassessed
-    Agrees =&gt; MutationOutcome.Indistinguishable
-} } }
-</pre>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>analysisRejected</code></td><td><code>MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/Classify/verify/1/row/1">"Variant classification", row 1</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/Classify/verify/1/row/2">"Variant classification", row 2</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>if (oracleEmpty) { MutationOutcome.NoIndependentOracle } else { match folded { Distinguishes(channel) =&gt; MutationOutcome.Distinguished(channel) NoEvidence =&gt; MutationOutcome.Unassessed Agrees =&gt; MutationOutcome.Indistinguishable } }</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/Classify/verify/1/row/3">"Variant classification", row 3</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/Classify/verify/1/row/4">"Variant classification", row 4</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/Classify/verify/1/row/5">"Variant classification", row 5</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/Classify/verify/1/row/6">"Variant classification", row 6</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/Classify/verify/1/row/7">"Variant classification", row 7</a></td></tr>
+</tbody>
+</table>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Variant classification</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees)</code> == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)</li>
-<li><code>(analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees)</code> == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)</li>
-<li><code>(analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees)</code> == MutationOutcome.NoIndependentOracle</li>
-<li><code>(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))</code> == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)</li>
-<li><code>(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect))</code> == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)</li>
-<li><code>(analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence)</code> == MutationOutcome.Unassessed</li>
-<li><code>(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees)</code> == MutationOutcome.Indistinguishable</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/Classify/verify/1/row/1"></a><code>(analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees)</code> == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/Classify/verify/1/row/2"></a><code>(analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees)</code> == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/Classify/verify/1/row/3"></a><code>(analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees)</code> == MutationOutcome.NoIndependentOracle</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/Classify/verify/1/row/4"></a><code>(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))</code> == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/Classify/verify/1/row/5"></a><code>(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect))</code> == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/Classify/verify/1/row/6"></a><code>(analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence)</code> == MutationOutcome.Unassessed</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/Classify/verify/1/row/7"></a><code>(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees)</code> == MutationOutcome.Indistinguishable</li>
 </ul>
 </li>
 </ul>
@@ -5410,18 +5475,27 @@ doing the work, and a proved-equivalent variant carries a certificate —
 so a denominator only they empty is no loss. Which gate the caller
 selected plays no part: this is what the run measured, and every output
 reads it, and the build fails on VariantsLost and NothingAssessed.</p>
-<p><strong>Rule:</strong> <code>if (derived == 0) { MutationLoss.NothingDerived } else { if (unassessed &gt; 0) { MutationLoss.VariantsLost } else { if (noIndependentOracle &gt; 0 &amp;&amp; denominator == 0) { MutationLoss.NothingAssessed } else { MutationLoss.NoLoss } } }</code></p>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>derived == 0</code></td><td><code>MutationLoss.NothingDerived</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/1">"Measurement loss", row 1</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>if (unassessed &gt; 0) { MutationLoss.VariantsLost } else { if (noIndependentOracle &gt; 0 &amp;&amp; denominator == 0) { MutationLoss.NothingAssessed } else { MutationLoss.NoLoss } }</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/2">"Measurement loss", row 2</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/3">"Measurement loss", row 3</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/4">"Measurement loss", row 4</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/5">"Measurement loss", row 5</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/6">"Measurement loss", row 6</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/7">"Measurement loss", row 7</a></td></tr>
+</tbody>
+</table>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Measurement loss</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0)</code> == MutationLoss.NothingDerived</li>
-<li><code>(unassessed: 0, noIndependentOracle: 0, denominator: 1, derived: 1)</code> == MutationLoss.NoLoss</li>
-<li><code>(unassessed: 1, noIndependentOracle: 0, denominator: 0, derived: 1)</code> == MutationLoss.VariantsLost</li>
-<li><code>(unassessed: 0, noIndependentOracle: 1, denominator: 0, derived: 1)</code> == MutationLoss.NothingAssessed</li>
-<li><code>(unassessed: 0, noIndependentOracle: 1, denominator: 1, derived: 2)</code> == MutationLoss.NoLoss</li>
-<li><code>(unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2)</code> == MutationLoss.VariantsLost</li>
-<li><code>(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1)</code> == MutationLoss.NoLoss</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/1"></a><code>(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0)</code> == MutationLoss.NothingDerived</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/2"></a><code>(unassessed: 0, noIndependentOracle: 0, denominator: 1, derived: 1)</code> == MutationLoss.NoLoss</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/3"></a><code>(unassessed: 1, noIndependentOracle: 0, denominator: 0, derived: 1)</code> == MutationLoss.VariantsLost</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/4"></a><code>(unassessed: 0, noIndependentOracle: 1, denominator: 0, derived: 1)</code> == MutationLoss.NothingAssessed</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/5"></a><code>(unassessed: 0, noIndependentOracle: 1, denominator: 1, derived: 2)</code> == MutationLoss.NoLoss</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/6"></a><code>(unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2)</code> == MutationLoss.VariantsLost</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/MutateMeasurementLoss/verify/1/row/7"></a><code>(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1)</code> == MutationLoss.NoLoss</li>
 </ul>
 </li>
 </ul>
@@ -5507,15 +5581,24 @@ nothing either way.</p>
 <p><a id="m-Trulic.Verification.MutationPolicy/declarations/function/4578656375746564526f77526561736f6e"></a></p>
 <h3><code>pure ExecutedRowReason</code>(noOutcome: <code>Boolean</code>, operationalFailure: <code>Boolean</code>): <a href="#m-Trulic.Verification.MutationPolicy/declarations/union/526f77526561736f6e">RowReason</a></h3>
 <p>Operational failure and missing outcomes carry no mutation evidence.</p>
-<p><strong>Rule:</strong> <code>if (noOutcome || operationalFailure) { RowReason.Infrastructure } else { RowReason.Defect }</code></p>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>noOutcome || operationalFailure</code></td><td><code>RowReason.Infrastructure</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/ExecutedRowReason/verify/1/row/2">"all executed row loss states", row 2</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ExecutedRowReason/verify/1/row/3">"all executed row loss states", row 3</a>, <a href="#m-Trulic.Verification.MutationPolicy/functions/ExecutedRowReason/verify/1/row/4">"all executed row loss states", row 4</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>RowReason.Defect</code></td><td><a href="#m-Trulic.Verification.MutationPolicy/functions/ExecutedRowReason/verify/1/row/1">"all executed row loss states", row 1</a></td></tr>
+</tbody>
+</table>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>all executed row loss states</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(noOutcome: false, operationalFailure: false)</code> == RowReason.Defect</li>
-<li><code>(noOutcome: true, operationalFailure: false)</code> == RowReason.Infrastructure</li>
-<li><code>(noOutcome: false, operationalFailure: true)</code> == RowReason.Infrastructure</li>
-<li><code>(noOutcome: true, operationalFailure: true)</code> == RowReason.Infrastructure</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/ExecutedRowReason/verify/1/row/1"></a><code>(noOutcome: false, operationalFailure: false)</code> == RowReason.Defect</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/ExecutedRowReason/verify/1/row/2"></a><code>(noOutcome: true, operationalFailure: false)</code> == RowReason.Infrastructure</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/ExecutedRowReason/verify/1/row/3"></a><code>(noOutcome: false, operationalFailure: true)</code> == RowReason.Infrastructure</li>
+<li><a id="m-Trulic.Verification.MutationPolicy/functions/ExecutedRowReason/verify/1/row/4"></a><code>(noOutcome: true, operationalFailure: true)</code> == RowReason.Infrastructure</li>
 </ul>
 </li>
 </ul>
@@ -6908,15 +6991,24 @@ calls the functions generated from this module.</p>
 <h3><code>pure ProgressStyleOf</code>(outputRedirected: <code>Boolean</code>, consoleInteractive: <code>Boolean</code>): <a href="#m-Trulic.Cli.OutputPolicy/declarations/union/50726f67726573735374796c65">ProgressStyle</a></h3>
 <p>Redraw in place only on a terminal: a redirected or CI log keeps every
 frame a live display draws.</p>
-<p><strong>Rule:</strong> <code>if (!outputRedirected &amp;&amp; consoleInteractive) { ProgressStyle.Live } else { ProgressStyle.Lines }</code></p>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>!outputRedirected &amp;&amp; consoleInteractive</code></td><td><code>ProgressStyle.Live</code></td><td><a href="#m-Trulic.Cli.OutputPolicy/functions/ProgressStyleOf/verify/1/row/1">"every console", row 1</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>ProgressStyle.Lines</code></td><td><a href="#m-Trulic.Cli.OutputPolicy/functions/ProgressStyleOf/verify/1/row/2">"every console", row 2</a>, <a href="#m-Trulic.Cli.OutputPolicy/functions/ProgressStyleOf/verify/1/row/3">"every console", row 3</a>, <a href="#m-Trulic.Cli.OutputPolicy/functions/ProgressStyleOf/verify/1/row/4">"every console", row 4</a></td></tr>
+</tbody>
+</table>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>every console</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>(outputRedirected: false, consoleInteractive: true)</code> == ProgressStyle.Live</li>
-<li><code>(outputRedirected: false, consoleInteractive: false)</code> == ProgressStyle.Lines</li>
-<li><code>(outputRedirected: true, consoleInteractive: true)</code> == ProgressStyle.Lines</li>
-<li><code>(outputRedirected: true, consoleInteractive: false)</code> == ProgressStyle.Lines</li>
+<li><a id="m-Trulic.Cli.OutputPolicy/functions/ProgressStyleOf/verify/1/row/1"></a><code>(outputRedirected: false, consoleInteractive: true)</code> == ProgressStyle.Live</li>
+<li><a id="m-Trulic.Cli.OutputPolicy/functions/ProgressStyleOf/verify/1/row/2"></a><code>(outputRedirected: false, consoleInteractive: false)</code> == ProgressStyle.Lines</li>
+<li><a id="m-Trulic.Cli.OutputPolicy/functions/ProgressStyleOf/verify/1/row/3"></a><code>(outputRedirected: true, consoleInteractive: true)</code> == ProgressStyle.Lines</li>
+<li><a id="m-Trulic.Cli.OutputPolicy/functions/ProgressStyleOf/verify/1/row/4"></a><code>(outputRedirected: true, consoleInteractive: false)</code> == ProgressStyle.Lines</li>
 </ul>
 </li>
 </ul>
@@ -9947,14 +10039,23 @@ the oracle has done its job.</p>
 <p><a id="m-Examples.MutationStrengthened/declarations/function/50617263656c466565"></a></p>
 <h3><code>pure ParcelFee</code>(weightKg: <code>Integer</code>): <code>Integer</code></h3>
 <p>Flat shipping fee: parcels over 20 kg pay the bulk rate.</p>
-<p><strong>Rule:</strong> <code>if (weightKg &gt; 20) { 12 } else { 5 }</code></p>
+<p><strong>Rule:</strong> conditional</p>
+<table>
+<thead>
+<tr><th>when</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>weightKg &gt; 20</code></td><td><code>12</code></td><td><a href="#m-Examples.MutationStrengthened/functions/ParcelFee/verify/1/row/1">"Bulk and standard rates", row 1</a></td></tr>
+<tr><td><em>otherwise</em></td><td><code>5</code></td><td><a href="#m-Examples.MutationStrengthened/functions/ParcelFee/verify/1/row/2">"Bulk and standard rates", row 2</a>, <a href="#m-Examples.MutationStrengthened/functions/ParcelFee/verify/1/row/3">"Bulk and standard rates", row 3</a></td></tr>
+</tbody>
+</table>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Bulk and standard rates</strong> <span class="badge verified">verified</span> — listed examples checked
 <ul>
-<li><code>30</code> == 12</li>
-<li><code>20</code> == 5</li>
-<li><code>10</code> == 5</li>
+<li><a id="m-Examples.MutationStrengthened/functions/ParcelFee/verify/1/row/1"></a><code>30</code> == 12</li>
+<li><a id="m-Examples.MutationStrengthened/functions/ParcelFee/verify/1/row/2"></a><code>20</code> == 5</li>
+<li><a id="m-Examples.MutationStrengthened/functions/ParcelFee/verify/1/row/3"></a><code>10</code> == 5</li>
 </ul>
 </li>
 </ul>

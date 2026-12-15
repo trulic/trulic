@@ -1,5 +1,5 @@
 {
-  "version": "0.46",
+  "version": "0.47",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 903,
@@ -96798,10 +96798,32 @@
             }
           ],
           "rule": {
-            "kind": "formula",
-            "text": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "if (isPublic) { 1 } else { 0 }"
+              "text": "isPublic"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "1"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "0"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
+              "line": 35,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
+              "line": 35,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -117261,10 +117283,32 @@
             }
           ],
           "rule": {
-            "kind": "formula",
-            "text": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "if (EmitsPublic(value)) { \"public\" } else { \"internal\" }"
+              "text": "EmitsPublic(value)"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "\"public\""
+            },
+            "else": {
+              "kind": "shown",
+              "text": "\"internal\""
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility",
+              "line": 40,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility",
+              "line": 40,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -145543,10 +145587,32 @@
             }
           ],
           "rule": {
-            "kind": "formula",
-            "text": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "if (SeverityRank(a) >= SeverityRank(b)) { a } else { b }"
+              "text": "SeverityRank(a) >= SeverityRank(b)"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "a"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "b"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Verification.VerificationPolicy.WorstOf",
+              "line": 282,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Verification.VerificationPolicy.WorstOf",
+              "line": 282,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -145801,10 +145867,32 @@
             }
           ],
           "rule": {
-            "kind": "formula",
-            "text": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "if (hasUnanswered) { WorstOf(answered, VerificationState.Unverified) } else { answered }"
+              "text": "hasUnanswered"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "WorstOf(answered, VerificationState.Unverified)"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "answered"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Verification.VerificationPolicy.FoldWithUnanswered",
+              "line": 301,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Verification.VerificationPolicy.FoldWithUnanswered",
+              "line": 301,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -146774,10 +146862,32 @@
             }
           ],
           "rule": {
-            "kind": "formula",
-            "text": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "if (resourceLoss) { VerificationState.Unverified } else { state }"
+              "text": "resourceLoss"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "VerificationState.Unverified"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "state"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
+              "line": 359,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss",
+              "line": 359,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -151885,10 +151995,32 @@
             }
           ],
           "rule": {
-            "kind": "formula",
-            "text": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "if (FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnUnverified, failOnRefused, failOnSampled) > 0) { 1 } else { 0 }"
+              "text": "FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnUnverified, failOnRefused, failOnSampled) > 0"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "1"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "0"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
+              "line": 654,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
+              "line": 654,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -156268,10 +156400,32 @@
             }
           ],
           "rule": {
-            "kind": "formula",
-            "text": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "if (byRow) { OutcomeEvidence.ByExample } else { if (byProof) { OutcomeEvidence.ByProofOnly } else { if (bySample) { OutcomeEvidence.SampledOnly } else { if (byUnverified) { OutcomeEvidence.UnverifiedOnly } else { if (dead) { OutcomeEvidence.Dead } else { OutcomeEvidence.Unestablished } } } } }"
+              "text": "byRow"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "OutcomeEvidence.ByExample"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "if (byProof) { OutcomeEvidence.ByProofOnly } else { if (bySample) { OutcomeEvidence.SampledOnly } else { if (byUnverified) { OutcomeEvidence.UnverifiedOnly } else { if (dead) { OutcomeEvidence.Dead } else { OutcomeEvidence.Unestablished } } } }"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Verification.CoveragePolicy.EvidenceOf",
+              "line": 81,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Verification.CoveragePolicy.EvidenceOf",
+              "line": 81,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -170754,10 +170908,32 @@
             }
           ],
           "rule": {
-            "kind": "formula",
-            "text": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "if (analysisRejected) { MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis) } else { if (oracleEmpty) { MutationOutcome.NoIndependentOracle } else { match folded {\n    Distinguishes(channel) => MutationOutcome.Distinguished(channel)\n    NoEvidence => MutationOutcome.Unassessed\n    Agrees => MutationOutcome.Indistinguishable\n} } }"
+              "text": "analysisRejected"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "if (oracleEmpty) { MutationOutcome.NoIndependentOracle } else { match folded {\n    Distinguishes(channel) => MutationOutcome.Distinguished(channel)\n    NoEvidence => MutationOutcome.Unassessed\n    Agrees => MutationOutcome.Indistinguishable\n} }"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Verification.MutationPolicy.Classify",
+              "line": 159,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Verification.MutationPolicy.Classify",
+              "line": 159,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -172799,10 +172975,32 @@
             }
           ],
           "rule": {
-            "kind": "formula",
-            "text": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "if (derived == 0) { MutationLoss.NothingDerived } else { if (unassessed > 0) { MutationLoss.VariantsLost } else { if (noIndependentOracle > 0 && denominator == 0) { MutationLoss.NothingAssessed } else { MutationLoss.NoLoss } } }"
+              "text": "derived == 0"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "MutationLoss.NothingDerived"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "if (unassessed > 0) { MutationLoss.VariantsLost } else { if (noIndependentOracle > 0 && denominator == 0) { MutationLoss.NothingAssessed } else { MutationLoss.NoLoss } }"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Verification.MutationPolicy.MutateMeasurementLoss",
+              "line": 362,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Verification.MutationPolicy.MutateMeasurementLoss",
+              "line": 362,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -174103,10 +174301,32 @@
             }
           ],
           "rule": {
-            "kind": "formula",
-            "text": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "if (noOutcome || operationalFailure) { RowReason.Infrastructure } else { RowReason.Defect }"
+              "text": "noOutcome || operationalFailure"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "RowReason.Infrastructure"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "RowReason.Defect"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Verification.MutationPolicy.ExecutedRowReason",
+              "line": 422,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Verification.MutationPolicy.ExecutedRowReason",
+              "line": 422,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -201415,10 +201635,32 @@
             }
           ],
           "rule": {
-            "kind": "formula",
-            "text": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "if (!outputRedirected && consoleInteractive) { ProgressStyle.Live } else { ProgressStyle.Lines }"
+              "text": "!outputRedirected && consoleInteractive"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "ProgressStyle.Live"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "ProgressStyle.Lines"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+              "line": 28,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Cli.OutputPolicy.ProgressStyleOf",
+              "line": 28,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [
@@ -237143,10 +237385,32 @@
             }
           ],
           "rule": {
-            "kind": "formula",
-            "text": {
+            "kind": "conditional",
+            "condition": {
               "kind": "shown",
-              "text": "if (weightKg > 20) { 12 } else { 5 }"
+              "text": "weightKg > 20"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "12"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "5"
+            },
+            "thenOutcome": {
+              "owner": "Examples.MutationStrengthened.ParcelFee",
+              "line": 20,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Examples.MutationStrengthened.ParcelFee",
+              "line": 20,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 0
             }
           },
           "verifications": [

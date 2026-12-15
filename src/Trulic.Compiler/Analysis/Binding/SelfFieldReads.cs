@@ -169,6 +169,7 @@ internal static class SelfFieldReads
         or SyntaxKind.ArgumentList
         or SyntaxKind.IfExpression
         or SyntaxKind.ElseExpressionClause
+        or SyntaxKind.TernaryExpression
         or SyntaxKind.SomeExpression
         or SyntaxKind.MatchExpression
         or SyntaxKind.MatchArm

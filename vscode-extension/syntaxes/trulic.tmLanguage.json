@@ -1806,10 +1806,6 @@
           "match": "\\b(pure|contextual|extern)\\b"
         },
         {
-          "name": "storage.type.tag.trulic",
-          "match": "\\b(tag)\\b"
-        },
-        {
           "name": "storage.type.entity.trulic",
           "match": "\\b(entity)\\b"
         },
@@ -1859,13 +1855,16 @@
           }
         },
         {
-          "comment": "A rounding clause broken over lines: `rounded HalfUp` on one line and `to 2` on the next. Both fall through to here, so each half still colours. The one-line rule above matches first and keeps its captures.",
-          "name": "keyword.operator.rounding.trulic",
-          "match": "\\b(rounded)\\b"
-        },
-        {
-          "name": "support.constant.rounding-mode.trulic",
-          "match": "\\b(HalfUp|HalfEven|HalfDown|Truncate|Floor|Ceiling|Away)\\b"
+          "comment": "A rounding clause broken over lines: `rounded HalfUp` on one line and `to 2` on the next. The one-line rule above matches first and keeps its captures; standalone `Floor`/`Ceiling`/`Away` remain ordinary identifiers.",
+          "match": "\\b(rounded)\\s+(HalfUp|HalfEven|HalfDown|Truncate|Floor|Ceiling|Away)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.rounding.trulic"
+            },
+            "2": {
+              "name": "support.constant.rounding-mode.trulic"
+            }
+          }
         },
         {
           "name": "keyword.declaration.trulic",
@@ -1873,7 +1872,7 @@
         },
         {
           "name": "keyword.other.trulic",
-          "match": "\\b(let|using|to|by|as|is|propagates|blocks|tagged|not|on)\\b"
+          "match": "\\b(let|using|as|is|propagates|blocks|tagged|not)\\b"
         },
         {
           "name": "variable.language.subject.trulic",
@@ -1965,6 +1964,10 @@
         {
           "name": "keyword.operator.arithmetic.trulic",
           "match": "\\+|-|\\*|/"
+        },
+        {
+          "name": "keyword.operator.ternary.trulic",
+          "match": "\\?"
         },
         {
           "name": "punctuation.separator.keyvalue.trulic",

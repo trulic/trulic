@@ -29,7 +29,7 @@ internal sealed partial class HirReader
     {
         var results = expression switch
         {
-            IfExpressionSyntax conditional =>
+            ConditionalExpressionSyntax conditional =>
                 new[] { conditional.ThenBranch, conditional.ElseBranch }.OfType<SyntaxView>().ToList(),
             MatchExpressionSyntax match =>
                 match.Arms.Select(arm => arm.Body).OfType<SyntaxView>().ToList(),
@@ -610,7 +610,7 @@ internal sealed partial class HirReader
                         ifs.Condition is { } elseCond ? Append(guards, new PathGuard(elseCond, true)) : guards,
                         select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 break;
-            case IfExpressionSyntax ife:
+            case ConditionalExpressionSyntax ife:
                 Visit(ife.Condition, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 Visit(ife.ThenBranch, scope, types, lets, bindingInitializers, sites, analysis,
                     ife.Condition is { } thenCond ? Append(guards, new PathGuard(thenCond, false)) : guards,

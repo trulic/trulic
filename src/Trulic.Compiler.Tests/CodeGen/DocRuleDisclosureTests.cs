@@ -90,7 +90,7 @@ public partial class DocRuleDisclosureTests
     }
 
     /// <summary>The rule forms.</summary>
-    public enum Form { Formula, Table, Cases, Source }
+    public enum Form { Formula, Conditional, Table, Cases, Source }
 
     public static TheoryData<Protection, Form> Cells()
     {
@@ -103,7 +103,7 @@ public partial class DocRuleDisclosureTests
 
     [Fact]
     public void TheGrid_CrossesEveryProtectionWithEveryForm() =>
-        Assert.Equal(22 * 4, Cells().Count);
+        Assert.Equal(22 * 5, Cells().Count);
 
     private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -166,6 +166,8 @@ public partial class DocRuleDisclosureTests
     {
         var hides = protection is Protection.SecretInput or Protection.CustomInput;
         string Formula(string text) => $"{{\"kind\":\"formula\",\"text\":{text}}}";
+        string Conditional(Func<int, string> at, string condition, string then, string @else) =>
+            $"{{\"kind\":\"conditional\",\"condition\":{condition},\"then\":{then},\"else\":{@else},\"thenOutcome\":{at(1)},\"elseOutcome\":{at(0)}}}";
         string Row(string cell, string result, string outcome) => $"{{\"cells\":[{cell}],\"result\":{result},\"outcome\":{outcome}}}";
         string Table(Func<int, string> at, params (string Cell, string Result)[] rows) =>
             $"{{\"kind\":\"table\",\"columns\":[{Shown("x")}],\"rows\":[{string.Join(",", rows.Select((row, i) => Row(row.Cell, row.Result, at(i))))}]}}";
@@ -182,6 +184,8 @@ public partial class DocRuleDisclosureTests
             return form switch
             {
                 Form.Formula => ($"return 1 + {Indented(match, "  ")};", _ => Formula(hidesName ? Hidden : Shown($"1 + ({match})"))),
+                Form.Conditional => ($"return x > 0 ? {Indented(match, "  ")} : 2;",
+                    at => Conditional(at, Shown("x > 0"), hidesName ? Hidden : Shown(match), Shown("2"))),
                 Form.Table => ($"return table (x) {{\n    (1) => {Indented(match, "    ")}\n    (_) => 2\n  }};",
                     at => Table(at, (Shown("1"), hidesName ? Hidden : Shown(match)), (Shown("_"), Shown("2")))),
                 Form.Cases => ($"return {Indented(match, "  ")};",
@@ -194,6 +198,8 @@ public partial class DocRuleDisclosureTests
             return form switch
             {
                 Form.Formula => ($"return {call} + 1;", _ => Formula(Shown($"{shown} + 1"))),
+                Form.Conditional => ($"return x > 0 ? {call} : 2;",
+                    at => Conditional(at, Shown("x > 0"), Shown(shown), Shown("2"))),
                 Form.Table => ($"return table (x) {{\n    (1) => {call}\n    (_) => 2\n  }};",
                     at => Table(at, (Shown("1"), Shown(shown)), (Shown("_"), Shown("2")))),
                 Form.Cases => ($"return match x {{\n    1 => {call}\n    _ => 2\n  }};",
@@ -205,6 +211,8 @@ public partial class DocRuleDisclosureTests
             {
                 Form.Formula => ("return 1 + match Payment.Card(9137) {\n    _ => 1\n  };",
                     _ => Formula(Shown("1 + (match Payment.Card([redacted]) {\n    _ => 1\n})"))),
+                Form.Conditional => ("return x > 0 ? match Payment.Card(9137) {\n    _ => 1\n  } : 2;",
+                    at => Conditional(at, Shown("x > 0"), Shown("match Payment.Card([redacted]) {\n    _ => 1\n}"), Shown("2"))),
                 Form.Table => ("return table (x) {\n    (1) => match Payment.Card(9137) {\n      _ => 1\n    }\n    (_) => 2\n  };",
                     at => Table(at, (Shown("1"), Shown("match Payment.Card([redacted]) {\n    _ => 1\n}")), (Shown("_"), Shown("2")))),
                 Form.Cases => ("return match Payment.Card(9137) {\n    _ => 1\n  };",
@@ -216,6 +224,8 @@ public partial class DocRuleDisclosureTests
             return form switch
             {
                 Form.Formula => ("return x == 9137;", _ => Formula(hides ? Hidden : Shown("x == 9137"))),
+                Form.Conditional => ("return x == 9137 ? 1 : 2;",
+                    at => Conditional(at, hides ? Hidden : Shown("x == 9137"), Shown("1"), Shown("2"))),
                 Form.Table => ("return table (x) {\n    (9137) => 1\n    (_) => 2\n  };",
                     at => Table(at, (hides ? Hidden : Shown("9137"), Shown("1")), (Shown("_"), Shown("2")))),
                 Form.Cases => ("return match x {\n    9137 => 1\n    n when n > 9137 => 2\n    _ => 3\n  };",
@@ -227,6 +237,8 @@ public partial class DocRuleDisclosureTests
         return (protection, form) switch
         {
             (Protection.SecretReturn, Form.Formula) => ("return x + 9137;", _ => Formula(Hidden)),
+            (Protection.SecretReturn, Form.Conditional) => ("return x > 0 ? 9137 : 2;",
+                at => Conditional(at, Shown("x > 0"), Hidden, Hidden)),
             (Protection.SecretReturn, Form.Table) => ("return table (x) {\n    (1) => 9137\n    (_) => 2\n  };",
                 at => Table(at, (Shown("1"), Hidden), (Shown("_"), Hidden))),
             (Protection.SecretReturn, Form.Cases) => ("return match x {\n    1 => 9137\n    _ => 2\n  };",
@@ -234,6 +246,8 @@ public partial class DocRuleDisclosureTests
             (Protection.SecretReturn, _) => ("let y = x + 9137;\n  return y;", _ => Source(Hidden)),
 
             (Protection.NamedField, Form.Formula) => ("return User { Pin: 9137, N: x };", _ => Formula(Shown("User { Pin: [redacted], N: x }"))),
+            (Protection.NamedField, Form.Conditional) => ("return x > 0 ? User { Pin: 9137, N: 1 } : User { Pin: 0, N: x };",
+                at => Conditional(at, Shown("x > 0"), Shown("User { Pin: [redacted], N: 1 }"), Shown("User { Pin: [redacted], N: x }"))),
             (Protection.NamedField, Form.Table) => ("return table (x) {\n    (1) => User { Pin: 9137, N: 1 }\n    (_) => User { Pin: 0, N: x }\n  };",
                 at => Table(at, (Shown("1"), Shown("User { Pin: [redacted], N: 1 }")), (Shown("_"), Shown("User { Pin: [redacted], N: x }")))),
             (Protection.NamedField, Form.Cases) => ("return match x {\n    1 => User { Pin: 9137, N: 1 }\n    _ => User { Pin: 0, N: x }\n  };",
@@ -242,6 +256,8 @@ public partial class DocRuleDisclosureTests
                 _ => Source(Shown("{\n    let u = User { Pin: [redacted], N: x };\n    return u;\n}"))),
 
             (Protection.PositionalField, Form.Formula) => ("return Payment.Card(9137);", _ => Formula(Shown("Payment.Card([redacted])"))),
+            (Protection.PositionalField, Form.Conditional) => ("return x > 0 ? Payment.Card(9137) : Payment.Cash;",
+                at => Conditional(at, Shown("x > 0"), Shown("Payment.Card([redacted])"), Shown("Payment.Cash"))),
             (Protection.PositionalField, Form.Table) => ("return table (x) {\n    (1) => Payment.Card(9137)\n    (_) => Payment.Cash\n  };",
                 at => Table(at, (Shown("1"), Shown("Payment.Card([redacted])")), (Shown("_"), Shown("Payment.Cash")))),
             (Protection.PositionalField, Form.Cases) => ("return match x {\n    1 => Payment.Card(9137)\n    _ => Payment.Cash\n  };",
@@ -249,7 +265,9 @@ public partial class DocRuleDisclosureTests
             (Protection.PositionalField, _) => ("let p = Payment.Card(9137);\n  return p;",
                 _ => Source(Shown("{\n    let p = Payment.Card([redacted]);\n    return p;\n}"))),
 
-            (Protection.FieldRead, Form.Formula) => ("return if (u.Pin == 9137) { 1 } else { 2 };", _ => Formula(Hidden)),
+            (Protection.FieldRead, Form.Formula) => ("return u.Pin + 9137;", _ => Formula(Hidden)),
+            (Protection.FieldRead, Form.Conditional) => ("return u.Pin == 9137 ? 1 : 2;",
+                at => Conditional(at, Hidden, Shown("1"), Shown("2"))),
             (Protection.FieldRead, Form.Table) => ("return table (x) {\n    (1) => if (u.Pin == 9137) { 1 } else { 0 }\n    (_) => 2\n  };",
                 at => Table(at, (Shown("1"), Hidden), (Shown("_"), Shown("2")))),
             (Protection.FieldRead, Form.Cases) => ("return match u.Pin {\n    9137 => 1\n    _ => 2\n  };",
@@ -257,6 +275,8 @@ public partial class DocRuleDisclosureTests
             (Protection.FieldRead, _) => ("if (u.Pin == 9137) {\n    return 1;\n  }\n  return 2;", _ => Source(Hidden)),
 
             (Protection.HiddenCall, Form.Formula) => ("return Token(x) == 9137;", _ => Formula(Hidden)),
+            (Protection.HiddenCall, Form.Conditional) => ("return Token(x) == 9137 ? 1 : 2;",
+                at => Conditional(at, Hidden, Shown("1"), Shown("2"))),
             (Protection.HiddenCall, Form.Table) => ("return table (x) {\n    (1) => if (Token(x) == 9137) { 1 } else { 0 }\n    (_) => 2\n  };",
                 at => Table(at, (Shown("1"), Hidden), (Shown("_"), Shown("2")))),
             (Protection.HiddenCall, Form.Cases) => ("return match Token(x) {\n    9137 => 1\n    _ => 2\n  };",
@@ -349,6 +369,7 @@ public partial class DocRuleDisclosureTests
     {
         var site = form switch
         {
+            Form.Conditional => "return ",
             Form.Table => "table (x)",
             Form.Cases => "match ",
             _ => null,
@@ -358,10 +379,17 @@ public partial class DocRuleDisclosureTests
         {
             var index = source.IndexOf("pure Rule", StringComparison.Ordinal);
             index = source.IndexOf(site, index, StringComparison.Ordinal);
+            if (form == Form.Conditional)
+                index += "return ".Length;
             var before = source[..index];
             at = (before.Count(c => c == '\n') + 1, index - (before.LastIndexOf('\n') + 1) + 1);
         }
-        var kind = form == Form.Table ? "Table" : "Match";
+        var kind = form switch
+        {
+            Form.Conditional => "If",
+            Form.Table => "Table",
+            _ => "Match",
+        };
         return Case(protection, form).Rule(ordinal =>
             $"{{\"owner\":\"Probe.Hide.Rule\",\"line\":{at.Line},\"column\":{at.Column},\"kind\":\"{kind}\",\"ordinal\":{ordinal}}}");
     }
@@ -527,16 +555,16 @@ public partial class DocRuleDisclosureTests
     [Fact]
     public void DeclaredCells_CrossEveryLegalScopeRouteProtectionAndForm()
     {
-        Assert.Equal(304, DeclaredCells().Count);
-        Assert.Equal(64, DeclaredCells().Count(cell => (ParameterScope)cell[0] == ParameterScope.LocalBuiltin));
+        Assert.Equal(380, DeclaredCells().Count);
+        Assert.Equal(80, DeclaredCells().Count(cell => (ParameterScope)cell[0] == ParameterScope.LocalBuiltin));
         foreach (var scope in new[] { ParameterScope.AliasVisible, ParameterScope.AliasOmitted, ParameterScope.AliasShadowed })
-            Assert.Equal(80, DeclaredCells().Count(cell => (ParameterScope)cell[0] == scope));
+            Assert.Equal(100, DeclaredCells().Count(cell => (ParameterScope)cell[0] == scope));
         foreach (var protection in Enum.GetValues<ParameterProtection>())
-            Assert.Equal(76, DeclaredCells().Count(cell => (ParameterProtection)cell[2] == protection));
+            Assert.Equal(95, DeclaredCells().Count(cell => (ParameterProtection)cell[2] == protection));
         foreach (var form in Enum.GetValues<Form>())
             Assert.Equal(76, DeclaredCells().Count(cell => (Form)cell[3] == form));
         foreach (var route in Enum.GetValues<ParameterRoute>())
-            Assert.Equal(route == ParameterRoute.ImportAlias ? 48 : 64, DeclaredCells().Count(cell => (ParameterRoute)cell[1] == route));
+            Assert.Equal(route == ParameterRoute.ImportAlias ? 60 : 80, DeclaredCells().Count(cell => (ParameterRoute)cell[1] == route));
     }
 
     [Theory]

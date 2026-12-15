@@ -21,14 +21,19 @@ _Project: `examples`_
 
 Flat shipping fee: parcels over 20 kg pay the bulk rate.
 
-**Rule:** `if (weightKg > 20) { 12 } else { 5 }`
+**Rule:** conditional
+
+| when | result | shown by |
+|---|---|---|
+| `weightKg > 20` | `12` | ["Bulk and standard rates", row 1](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/1) |
+| _otherwise_ | `5` | ["Bulk and standard rates", row 2](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/2), ["Bulk and standard rates", row 3](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/3) |
 
 **Verified behaviors:**
 
 - **Bulk and standard rates** _[verified]_ — listed examples checked
-  - `30` == 12
-  - `20` == 5
-  - `10` == 5
+  - <a id="/functions/ParcelFee/verify/1/row/1"></a>`30` == 12
+  - <a id="/functions/ParcelFee/verify/1/row/2"></a>`20` == 5
+  - <a id="/functions/ParcelFee/verify/1/row/3"></a>`10` == 5
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 

@@ -31,6 +31,7 @@ public class InferredTypeHoverTests
         { nameof(SomeExpressionSyntax), "let v = ‸Some(n);", "Option<Integer>" },
         { nameof(NoneExpressionSyntax), "let v: Option<Integer> = ‸None;", "Option<Integer>" },
         { nameof(IfExpressionSyntax), "let v = ‸if (n > 0) { 1 } else { 2 };", "Integer" },
+        { nameof(TernaryExpressionSyntax), "let v = n > 0 ‸? 1 : 2;", "Integer" },
         { nameof(ListExpressionSyntax), "let v = ‸[n, 2];", "List<Integer>" },
         { nameof(LambdaExpressionSyntax), "let v = xs.sum(x ‸=> x.Amount);", "(x: Money) => Decimal" },
         { nameof(RoundedExpressionSyntax), "let v = 1.0 / 3.0 ‸rounded HalfUp to 2;", "Rational" },

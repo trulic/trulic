@@ -141,6 +141,7 @@ public enum SyntaxKind
     WithUpdateList,
     IfExpression,
     ElseExpressionClause,
+    TernaryExpression,
     MatchExpression,
     MatchArm,
     TableExpression,

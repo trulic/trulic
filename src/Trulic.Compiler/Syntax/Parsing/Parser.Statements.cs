@@ -151,6 +151,22 @@ public sealed partial class Parser
 
     private void ParseExpressionStatement()
     {
+        if (IsContextual("check") && Peek().Kind is TokenKind.Identifier or TokenKind.TypeIdentifier
+            or TokenKind.StringLiteral or TokenKind.IntegerLiteral or TokenKind.DecimalLiteral
+            or TokenKind.True or TokenKind.False or TokenKind.Bang or TokenKind.Minus)
+        {
+            throw Error(
+                $"expected a statement, found {DescribeActual(Current)}",
+                Current,
+                help: "`check` clauses appear after the function signature, before the body — they are not statements");
+        }
+        if (IsContextual("rejects") && Peek().Kind == TokenKind.TypeIdentifier)
+        {
+            throw Error(
+                $"expected a statement, found {DescribeActual(Current)}",
+                Current,
+                help: "`rejects` is declared on the function signature, not inside the body");
+        }
         using var node = Node(SyntaxKind.ExpressionStatement);
         _ = ParseExpr();
     }

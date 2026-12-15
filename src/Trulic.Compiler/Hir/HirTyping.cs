@@ -1673,7 +1673,7 @@ internal sealed partial class HirTyping
             if (!_inherited.Add(node)) return;
             IEnumerable<SyntaxView> parts = node switch
             {
-                IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax or ExpressionStatementSyntax =>
+                ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax or ExpressionStatementSyntax =>
                     ResultFlow.Leaves(node).Where(leaf => !leaf.Equals(node)),
                 ListExpressionSyntax list => list.Elements,
                 VerifyFactSequenceSyntax seq => seq.Elements,
@@ -2028,7 +2028,7 @@ internal sealed partial class HirTyping
             ListExpressionSyntax list => list.Elements.SelectMany(EvidenceLets),
             VerifyFactSequenceSyntax seq => seq.Elements.SelectMany(EvidenceLets),
             SomeExpressionSyntax { Value: { } val } => EvidenceLets(val),
-            IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax => ResultFlow.Leaves(value).SelectMany(EvidenceLets),
+            ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax => ResultFlow.Leaves(value).SelectMany(EvidenceLets),
             _ => [],
         };
 
@@ -2395,7 +2395,7 @@ internal sealed partial class HirTyping
                 held |= results.Contains(node) && received.Contains(node);
                 if (off || held) received.Add(node);
                 if (inField && inResult) nested.Add(node);
-                if (node is IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax)
+                if (node is ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax)
                     foreach (var result in BranchResults(node).Select(result => result is BlockSyntax block ? block.TrailingExpr : result).OfType<SyntaxView>().Select(Unwrap))
                     {
                         results.Add(result);
@@ -2495,7 +2495,7 @@ internal sealed partial class HirTyping
                 && list.Elements.All(element => _typed.TypeOf(element) is not null)
             || node is VerifyFactSequenceSyntax { Elements.Count: > 1 } seq && _typed.TypeOf(seq) is null
                 && seq.Elements.All(element => _typed.TypeOf(element) is not null)
-            || node is IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax && _typed.JoinAt(node) is { Agrees: false, Unknown: false }
+            || node is ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax && _typed.JoinAt(node) is { Agrees: false, Unknown: false }
             || _mapJoins.Contains(node)
             || SyntaxWalk.Children(node).Any(JoinFailsBelow);
 
@@ -2779,7 +2779,7 @@ internal sealed partial class HirTyping
                 _typed.ForgetMisfit(node);
             }
             // A branch walked again at a slot no longer joins its results.
-            if (node is IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax)
+            if (node is ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax)
                 _typed.ForgetJoin(node);
             if (typer._rowSlots.Contains(node))
                 foreach (var part in node switch
@@ -3102,8 +3102,10 @@ internal sealed partial class HirTyping
                     Hole(node, null);
                 else if (NamesAType(node))
                     Hole(node, $"`{SyntaxSpelling.Spell(node)}` names a type, not a value");
-                else if (node is IfExpressionSyntax)
-                    Hole(node, "the branches of this `if` share no type", branchJoin: true);
+                else if (node is ConditionalExpressionSyntax)
+                    Hole(node, node is TernaryExpressionSyntax
+                        ? "the branches of this `? :` conditional share no type"
+                        : "the branches of this `if` share no type", branchJoin: true);
                 else if (node is MatchExpressionSyntax)
                     Hole(node, "the arms of this `match` share no type", branchJoin: true);
                 else if (node is TableExpressionSyntax)
@@ -3784,7 +3786,7 @@ internal sealed partial class HirTyping
             if (node is NameExpressionSyntax && _typed.SymbolOf(node) is Symbol.ArmBinder { Binder: var armBinder }
                 && _typed.TypeOf(armBinder) is { } armType)
                 return armType;
-            if ((node is TableExpressionSyntax || node is MatchExpressionSyntax or IfExpressionSyntax && !Statements(node)) && expected is null
+            if ((node is TableExpressionSyntax || node is MatchExpressionSyntax or ConditionalExpressionSyntax && !Statements(node)) && expected is null
                 && JoinTypeOf(ResultFlow.Leaves(node)) is not null)
                 return ResultJoin(node);
             if (_current is { } site
@@ -3852,7 +3854,7 @@ internal sealed partial class HirTyping
                     ExternContracts.GetEffectiveRejects(callee) is not null
                         ? _analysis.BindType(ExternContracts.GetSuccessType(callee))
                         : callee.ReturnType is { } returnType ? _analysis.BindType(returnType) : null,
-                MatchExpressionSyntax or IfExpressionSyntax when Statements(node) => _analysis.BuiltInType("Unit", node.Location),
+                MatchExpressionSyntax or ConditionalExpressionSyntax when Statements(node) => _analysis.BuiltInType("Unit", node.Location),
                 FieldAssignmentSyntax { Path.Count: 1, Value: { } namedVal } => _typed.TypeOf(namedVal),
                 MemberAccessExpressionSyntax { Object: NameExpressionSyntax { Name: { } bindingName } binding, MemberName: { } accessName }
                     when eventBinding is { } handled
@@ -3871,9 +3873,9 @@ internal sealed partial class HirTyping
                     && typer.Reader.TypeNameOf(node, declaredSite.Scope, _analysis) is { } declared
                     && _analysis.BindTypeNamed(declared, node.Location) is { } named
                     && !HirReader.OpenContainer(named) => named,
-                MatchExpressionSyntax or TableExpressionSyntax or IfExpressionSyntax when OwnedResultType(node) is { } owned => owned,
-                MatchExpressionSyntax or TableExpressionSyntax or IfExpressionSyntax when expected is not null => expected,
-                MatchExpressionSyntax or TableExpressionSyntax or IfExpressionSyntax => ResultJoin(node),
+                MatchExpressionSyntax or TableExpressionSyntax or ConditionalExpressionSyntax when OwnedResultType(node) is { } owned => owned,
+                MatchExpressionSyntax or TableExpressionSyntax or ConditionalExpressionSyntax when expected is not null => expected,
+                MatchExpressionSyntax or TableExpressionSyntax or ConditionalExpressionSyntax => ResultJoin(node),
                 _ => null,
             };
         }
@@ -3986,7 +3988,7 @@ internal sealed partial class HirTyping
 
         private BoundType? HostJoin(SyntaxView branch) => Results(branch switch
         {
-            IfExpressionSyntax conditional => IfBranchResults(conditional),
+            ConditionalExpressionSyntax conditional => IfBranchResults(conditional),
             MatchExpressionSyntax match => match.Arms.Select(arm => arm.Body).OfType<SyntaxView>(),
             TableExpressionSyntax table => table.Rows.Select(row => row.Result).OfType<SyntaxView>(),
             _ => [],
@@ -4266,7 +4268,7 @@ internal sealed partial class HirTyping
                 case BlockSyntax { TrailingExpr: { } trailing }:
                     foreach (var merge in ReadMerges(trailing)) yield return merge;
                     break;
-                case IfExpressionSyntax conditional when !Statements(conditional):
+                case ConditionalExpressionSyntax conditional when !Statements(conditional):
                     yield return conditional;
                     foreach (var merge in IfBranchResults(conditional).SelectMany(ReadMerges)) yield return merge;
                     break;
@@ -4289,7 +4291,7 @@ internal sealed partial class HirTyping
             IEnumerable<SyntaxView> branches = node switch
             {
                 MatchExpressionSyntax match => match.Arms.Select(arm => arm.Body).OfType<SyntaxView>(),
-                IfExpressionSyntax conditional => IfBranchResults(conditional),
+                ConditionalExpressionSyntax conditional => IfBranchResults(conditional),
                 _ => [],
             };
             return branches.All(StatementBranch);
@@ -4299,7 +4301,7 @@ internal sealed partial class HirTyping
             Unwrap(branch) switch
             {
                 BlockSyntax { TrailingExpr: null } => true,
-                BlockSyntax { TrailingExpr: MatchExpressionSyntax or IfExpressionSyntax } block => Statements(block.TrailingExpr!),
+                BlockSyntax { TrailingExpr: MatchExpressionSyntax or ConditionalExpressionSyntax } block => Statements(block.TrailingExpr!),
                 MatchExpressionSyntax nested => Statements(nested),
                 ReturnStatementSyntax or RejectStatementSyntax or EmitStatementSyntax or LetStatementSyntax or IfStatementSyntax => true,
                 _ => false,
@@ -4505,7 +4507,7 @@ internal sealed partial class HirTyping
             VerifyFactSequenceSyntax seq => seq.Elements.All(HoleShaped),
             SomeExpressionSyntax { Value: { } someVal } => HoleShaped(someVal),
             SomePatternSyntax { Value: { } somePatVal } => HoleShaped(somePatVal),
-            IfExpressionSyntax conditional => HoleShaped(conditional.ThenBranch) && HoleShaped(conditional.ElseBranch),
+            ConditionalExpressionSyntax conditional => HoleShaped(conditional.ThenBranch) && HoleShaped(conditional.ElseBranch),
             MatchExpressionSyntax match => match.Arms.All(arm => HoleShaped(arm.Body)),
             CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts: ["List", "Repeat"] }, Arguments: [var repeated, _] } =>
                 HoleShaped(repeated),
@@ -4714,7 +4716,7 @@ internal sealed partial class HirTyping
                 ListExpressionSyntax list => list.Elements,
                 VerifyFactSequenceSyntax seq => seq.Elements,
                 ConstructExpressionSyntax map when OpenMap(map) => map.Assignments.Select(entry => entry.Value).OfType<SyntaxView>().ToList(),
-                IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax => ResultFlow.Leaves(node).ToList(),
+                ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax => ResultFlow.Leaves(node).ToList(),
                 _ => [],
             };
             if (given is not null)
@@ -4770,7 +4772,7 @@ internal sealed partial class HirTyping
         {
             IEnumerable<IEnumerable<SyntaxView>> groups = node switch
             {
-                IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax => [ResultFlow.Leaves(node)],
+                ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax => [ResultFlow.Leaves(node)],
                 ListExpressionSyntax list => [list.Elements],
                 VerifyFactSequenceSyntax seq => [seq.Elements],
                 ConstructExpressionSyntax map when OpenMap(map) =>
@@ -5062,10 +5064,10 @@ internal sealed partial class HirTyping
                     Value(unaryPatOp, env,
                         unaryPat.Operator is "not" or "!" ? Condition(unaryPatOp, $"the operand of `{unaryPat.Operator}`") : null);
                     return;
-                case IfExpressionSyntax conditional:
+                case ConditionalExpressionSyntax conditional:
                 {
                     if (conditional.Condition is { } cond)
-                        Value(cond, env, Condition(cond, "an `if` condition"));
+                        Value(cond, env, Condition(cond, conditional is TernaryExpressionSyntax ? "a `? :` condition" : "an `if` condition"));
                     if (conditional.ThenBranch is not { } thenBranch || conditional.ElseBranch is not { } elseBranch)
                     {
                         if (conditional.ThenBranch is { } onlyThen) Value(onlyThen, env, expected);
@@ -6559,7 +6561,7 @@ internal sealed partial class HirTyping
         }
 
         private static bool LandsPartByPart(SyntaxView node) =>
-            node is SomeExpressionSyntax or IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax
+            node is SomeExpressionSyntax or ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax
                 or VerifyFactSequenceSyntax
             || ListBuilders.Builds(node);
 
@@ -6644,7 +6646,7 @@ internal sealed partial class HirTyping
         private (string Code, string Message)? DeclaredSlotMisfit(BoundType type, BoundType slot, SyntaxView node)
         {
             if (_typed.IsOperand(node) || typer._equalityComparisons.Contains(node) || typer._rejectionTargets.Contains(node)
-                || node is SomeExpressionSyntax or IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax
+                || node is SomeExpressionSyntax or ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax
                     or VerifyFactSequenceSyntax
                 || ListBuilders.Builds(node)
                 || ConversionLattice.Between(type, slot, _analysis) is not null

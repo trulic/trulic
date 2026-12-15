@@ -321,7 +321,7 @@ internal sealed partial class HirBinder
                 return new BoundSome(syntax, type, somePat.Value is null ? MissingExpr(somePat.Location) : BindExpr(somePat.Value));
             case NoneExpressionSyntax or NonePatternSyntax:
                 return new BoundNone(syntax, type);
-            case IfExpressionSyntax conditional:
+            case ConditionalExpressionSyntax conditional:
                 return new BoundConditional(
                     syntax, type,
                     conditional.Condition is null ? MissingExpr(conditional.Location) : BindExpr(conditional.Condition),

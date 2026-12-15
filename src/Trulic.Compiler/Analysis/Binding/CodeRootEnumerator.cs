@@ -531,7 +531,7 @@ internal static class CodeRootEnumerator
 
     private static bool HasBranchingExpr(SyntaxView view)
     {
-        if (view is IfExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax)
+        if (view is ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax)
             return true;
         foreach (var child in SyntaxWalk.Children(view))
             if (HasBranchingExpr(child))

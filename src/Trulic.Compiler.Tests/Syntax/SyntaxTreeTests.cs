@@ -88,7 +88,11 @@ public class SyntaxTreeTests
             for (var i = 0; i < lexed.Count; i++)
             {
                 var location = tree[i].Location;
-                if (tree[i].Kind != lexed[i].Kind || location.Line != lexed[i].Line || location.Column != lexed[i].Column)
+                var kindMatches = tree[i].Kind == lexed[i].Kind
+                    || (lexed[i].Kind is TokenKind.Identifier or TokenKind.TypeIdentifier
+                        && Token.ContextualKeywords.TryGetValue(lexed[i].Value, out var contextual)
+                        && tree[i].Kind == contextual);
+                if (!kindMatches || location.Line != lexed[i].Line || location.Column != lexed[i].Column)
                 {
                     failures.Add($"{name}: token {i} {tree[i].Kind} at {location.Line}:{location.Column}, lexed {lexed[i].Kind} at {lexed[i].Line}:{lexed[i].Column}");
                     break;

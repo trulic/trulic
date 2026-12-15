@@ -137,6 +137,8 @@ internal sealed partial class TreeDocBuilder
                 return T(TypeText(node.ChildNode(SyntaxKind.TypeReference)!));
             case SyntaxKind.IfExpression:
                 return BuildIfExpression(node);
+            case SyntaxKind.TernaryExpression:
+                return BuildTernaryExpression(node);
             case SyntaxKind.ListExpression:
             case SyntaxKind.ListPattern:
                 var elements = node.ChildNodes().Select(Expr).ToList();
@@ -220,6 +222,20 @@ internal sealed partial class TreeDocBuilder
 
     private Doc ConstructFields(SyntaxNode list) =>
         BraceFields(list.ChildNodes().Select(BuildFieldAssignment).ToList(), HasTrailingComma(list, TokenKind.RBrace));
+
+    private Doc BuildTernaryExpression(SyntaxNode ternary)
+    {
+        var nodes = ternary.ChildNodes().ToList();
+        return Doc.Concat(
+            TernaryPart(nodes[0]),
+            T(" ? "),
+            TernaryPart(nodes[1]),
+            T(" : "),
+            TernaryPart(nodes[2]));
+    }
+
+    private Doc TernaryPart(SyntaxNode part) =>
+        ParenIf(part, Unwrap(part).Kind is SyntaxKind.TernaryExpression or SyntaxKind.RoundedExpression or SyntaxKind.LambdaExpression);
 
     private Doc BuildIfExpression(SyntaxNode ife)
     {
@@ -502,7 +518,9 @@ internal sealed partial class TreeDocBuilder
                 or SyntaxKind.FieldComparisonExpectation => OpPrec(BinaryParts(node).Op),
             SyntaxKind.UnaryExpression or SyntaxKind.UnaryPattern => 7,
             SyntaxKind.RoundedExpression => 5,
-            SyntaxKind.WithExpression or SyntaxKind.LambdaExpression => 0,
+            SyntaxKind.WithExpression => 0,
+            SyntaxKind.TernaryExpression => -1,
+            SyntaxKind.LambdaExpression => -2,
             _ => PostfixLevel,
         };
     }

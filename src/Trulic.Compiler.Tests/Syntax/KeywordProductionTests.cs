@@ -97,6 +97,7 @@ public class KeywordProductionTests
     public void EveryKeywordInTokenKeywords_HasAParserProduction()
     {
         var missing = Token.Keywords
+            .Concat(Token.ContextualKeywords)
             .Where(pair => !Witnesses.ContainsKey(pair.Value))
             .Select(pair => $"{pair.Key} ({pair.Value})")
             .OrderBy(s => s, StringComparer.Ordinal)
@@ -104,69 +105,108 @@ public class KeywordProductionTests
 
         Assert.True(
             missing.Count == 0,
-            "Keywords in Token.Keywords with no parser-production witness: " + string.Join(", ", missing));
+            "Keywords in Token.Keywords/ContextualKeywords with no parser-production witness: " + string.Join(", ", missing));
 
         var stale = Witnesses.Keys
-            .Where(kind => !Token.Keywords.ContainsValue(kind))
+            .Where(kind => !Token.Keywords.ContainsValue(kind) && !Token.ContextualKeywords.ContainsValue(kind))
             .Select(kind => kind.ToString())
             .OrderBy(s => s, StringComparer.Ordinal)
             .ToList();
 
         Assert.True(
             stale.Count == 0,
-            "Stale witnesses no longer in Token.Keywords: " + string.Join(", ", stale));
+            "Stale witnesses no longer in Token.Keywords/ContextualKeywords: " + string.Join(", ", stale));
 
         var failures = new List<string>();
         foreach (var (lexeme, kind) in Token.Keywords.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
-            var source = Witnesses[kind];
-
-            var lex = Lexer.Tokenize(source);
-            if (lex.Diagnostics.Count > 0)
-            {
-                failures.Add($"`{lexeme}` ({kind}) failed to lex: {string.Join("; ", lex.Diagnostics.Select(d => d.Message))}");
-                continue;
-            }
-            if (!lex.Tokens.Any(t => t.Kind == kind && t.Value == lexeme))
-            {
-                failures.Add($"`{lexeme}` ({kind}) witness did not lex to {kind}");
-                continue;
-            }
-
-            var (module, diagnostics) = TrulicParser.TryParse(source);
-            if (diagnostics.Count > 0 || module is null)
-            {
-                failures.Add($"`{lexeme}` ({kind}) failed to parse: {string.Join("; ", diagnostics.Select(d => d.Message))}");
-                continue;
-            }
-
-            // Prove the parser actually consumes `kind` as a keyword, not merely as an identifier.
-            var placeholder = char.IsUpper(lexeme[0]) ? "NotAKeyword" : "notAKeyword";
-            if (BuiltInGenericTypeKeywords.Contains(kind))
-            {
-                // Built-in generic type names are accepted by IsTypeNameStart in type positions
-                // and refused as user declaration names, unlike ordinary TypeIdentifiers.
-                var (_, declDiagnostics) = TrulicParser.TryParse($"module M\nshape {lexeme} {{ X: Integer }}");
-                if (declDiagnostics.Count == 0)
-                    failures.Add($"Built-in type keyword `{lexeme}` ({kind}) was accepted as a shape declaration name.");
-                continue;
-            }
-
-            var replacedSource = ReplaceToken(source, lex.Tokens.First(t => t.Kind == kind), placeholder);
-            var (replacedModule, replacedDiagnostics) = TrulicParser.TryParse(replacedSource);
-
-            var rejectedByParser = replacedDiagnostics.Count > 0 || replacedModule is null;
-            var changedAstShape = !rejectedByParser
-                && !NodeKinds(module).SequenceEqual(NodeKinds(replacedModule!));
-
-            if (!rejectedByParser && !changedAstShape)
-            {
-                failures.Add(
-                    $"Replacing `{lexeme}` ({kind}) with `{placeholder}` still parsed to the same AST node kinds; " +
-                    "the witness does not prove a keyword production.");
-            }
+            VerifyWitness(lexeme, kind, contextual: false, failures);
         }
 
+        foreach (var (lexeme, kind) in Token.ContextualKeywords.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            VerifyWitness(lexeme, kind, contextual: true, failures);
+        }
+
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+    }
+
+    private static void VerifyWitness(string lexeme, TokenKind kind, bool contextual, List<string> failures)
+    {
+        var source = Witnesses[kind];
+
+        var lex = Lexer.Tokenize(source);
+        if (lex.Diagnostics.Count > 0)
+        {
+            failures.Add($"`{lexeme}` ({kind}) failed to lex: {string.Join("; ", lex.Diagnostics.Select(d => d.Message))}");
+            return;
+        }
+        var expectedLexKind = contextual && kind != TokenKind.Rationale
+            ? (char.IsUpper(lexeme[0]) ? TokenKind.TypeIdentifier : TokenKind.Identifier)
+            : kind;
+        var lexToken = lex.Tokens.FirstOrDefault(t => t.Kind == expectedLexKind && t.Value == lexeme);
+        if (lexToken is null)
+        {
+            failures.Add($"`{lexeme}` ({kind}) witness did not lex to {expectedLexKind}");
+            return;
+        }
+
+        var (module, diagnostics) = TrulicParser.TryParse(source);
+        if (diagnostics.Count > 0 || module is null)
+        {
+            failures.Add($"`{lexeme}` ({kind}) failed to parse: {string.Join("; ", diagnostics.Select(d => d.Message))}");
+            return;
+        }
+
+        // Confirm the CST records the contextual keyword's semantic TokenKind in its grammatical slot.
+        if (contextual && !module.Syntax.Node.DescendantTokens().Any(t => t.Kind == kind && t.Value == lexeme))
+        {
+            failures.Add($"Contextual keyword `{lexeme}` ({kind}) was not classified as {kind} in the CST.");
+            return;
+        }
+
+        // Prove the parser actually consumes `kind` as a keyword, not merely as an identifier.
+        var placeholder = char.IsUpper(lexeme[0]) ? "NotAKeyword" : "notAKeyword";
+        if (BuiltInGenericTypeKeywords.Contains(kind))
+        {
+            // Built-in generic type names are accepted by IsTypeNameStart in type positions
+            // and refused as user declaration names, unlike ordinary TypeIdentifiers.
+            var (_, declDiagnostics) = TrulicParser.TryParse($"module M\nshape {lexeme} {{ X: Integer }}");
+            if (declDiagnostics.Count == 0)
+                failures.Add($"Built-in type keyword `{lexeme}` ({kind}) was accepted as a shape declaration name.");
+            return;
+        }
+
+        var replacedSource = ReplaceToken(source, lexToken, placeholder);
+        var (replacedModule, replacedDiagnostics) = TrulicParser.TryParse(replacedSource);
+
+        var rejectedByParser = replacedDiagnostics.Count > 0 || replacedModule is null;
+        var changedAstShape = !rejectedByParser
+            && !NodeKinds(module).SequenceEqual(NodeKinds(replacedModule!));
+
+        if (!rejectedByParser && !changedAstShape)
+        {
+            failures.Add(
+                $"Replacing `{lexeme}` ({kind}) with `{placeholder}` still parsed to the same AST node kinds; " +
+                "the witness does not prove a keyword production.");
+        }
+    }
+
+    [Fact]
+    public void EveryContextualKeyword_ParsesAsIdentifierInNonKeywordPosition()
+    {
+        var failures = new List<string>();
+        foreach (var (lexeme, kind) in Token.ContextualKeywords.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            var source = char.IsUpper(lexeme[0])
+                ? $"module M\nshape Lease {{\n  {lexeme}: Integer\n}}\nenum Side {{\n  Home\n  {lexeme}\n}}"
+                : $"module M\npure Transfer({lexeme}: Integer): Integer {{\n  let v = {lexeme};\n  return v;\n}}";
+            var (_, diagnostics) = TrulicParser.TryParse(source);
+            if (diagnostics.Count > 0)
+            {
+                failures.Add($"`{lexeme}` ({kind}) failed as an ordinary identifier: {string.Join("; ", diagnostics.Select(d => d.Message))}");
+            }
+        }
         Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
 

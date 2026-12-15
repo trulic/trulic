@@ -989,6 +989,17 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("**Rule:**\n\n");
                 WriteCode(sb, ValueText(formula.Text));
                 break;
+            case DocRule.Conditional conditional:
+                sb.Append("**Rule:** conditional\n\n");
+                WriteTable(sb,
+                    [("when", "---", false), ("result", "---", false), ("shown by", "---", true)],
+                    [
+                        [CodeCell(conditional.Condition), CodeCell(conditional.Then), measured ? ShownBy(page, conditional.ThenOutcome) : null],
+                        ["_otherwise_", CodeCell(conditional.Else), measured ? ShownBy(page, conditional.ElseOutcome) : null],
+                    ]);
+                if (!measured)
+                    sb.Append("_No run joined these outcomes to examples._\n\n");
+                break;
             case DocRule.Table table:
                 sb.Append("**Rule:** decision table\n\n");
                 WriteTable(sb,

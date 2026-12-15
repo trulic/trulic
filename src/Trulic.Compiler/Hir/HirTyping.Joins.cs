@@ -322,14 +322,14 @@ internal sealed partial class HirTyping
 
     internal static IEnumerable<SyntaxView> BranchResults(SyntaxView branch) => Unwrap(branch) switch
     {
-        IfExpressionSyntax conditional => IfBranchResults(conditional),
+        ConditionalExpressionSyntax conditional => IfBranchResults(conditional),
         MatchExpressionSyntax match => match.Arms.Select(arm => arm.Body).OfType<SyntaxView>().Select(Unwrap),
         TableExpressionSyntax table => table.Rows.Select(row => row.Result).OfType<SyntaxView>().Select(Unwrap),
         BlockSyntax { TrailingExpr: { } trailing } => [Unwrap(trailing)],
         _ => [],
     };
 
-    private static IEnumerable<SyntaxView> IfBranchResults(IfExpressionSyntax conditional)
+    private static IEnumerable<SyntaxView> IfBranchResults(ConditionalExpressionSyntax conditional)
     {
         if (conditional.ThenBranch is { } thenBranch) yield return Unwrap(thenBranch);
         if (conditional.ElseBranch is { } elseBranch) yield return Unwrap(elseBranch);

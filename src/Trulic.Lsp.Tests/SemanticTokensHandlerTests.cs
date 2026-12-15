@@ -336,20 +336,70 @@ public class SemanticTokensHandlerTests
     }
 
     [Fact]
-    public void TheSameKeywordOutsideAMemberPosition_LeavesTextMateUntouched()
+    public void ContextualKeywords_HighlightAsKeywordInKeywordPosition_AndIdentifierElsewhere()
     {
-        var tokens = Tokenize(
-            "module T.M\npure F(x: Integer): Integer\n  verify \"p\" forall (x) { (x) == x }\n{ return x; }");
-        var rows = Decode(SemanticTokensEncoder.Encode(tokens));
+        const string source = """
+            module T.M
 
-        var forallToken = tokens.Single(t => t.Value == "forall");
+            shape Lease {
+              Floor: Integer
+              Ceiling: Integer
+            }
 
-        Assert.DoesNotContain(rows, row => row.Line == forallToken.Line - 1 && row.Char == forallToken.Column - 1);
+            enum Side {
+              Home
+              Away
+            }
+
+            pure Transfer(to: Decimal, by: Decimal): Decimal
+              verify "p" forall (a, b) where a > 0 { (a, b) == ((a + b) / 2 rounded Floor to 2) }
+            {
+              return (to + by) / 2 rounded Floor to 2;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///ctx.trulic", source);
+        var encoded = SemanticTokensEncoder.Encode(
+            workspace.GetTokens("file:///ctx.trulic"),
+            workspace.GetSymbolTable("file:///ctx.trulic"),
+            workspace.GetSyntaxTree("file:///ctx.trulic"));
+        var rows = Decode(encoded);
+        var lines = source.Replace("\r\n", "\n").Split('\n');
+
+        int TypeAt(int lineIndex, string word, int occurrence = 0)
+        {
+            var col = -1;
+            for (var i = 0; i <= occurrence; i++)
+                col = lines[lineIndex].IndexOf(word, col + 1, StringComparison.Ordinal);
+            Assert.True(col >= 0, $"could not find '{word}' on line {lineIndex}");
+            var row = Assert.Single(rows, r => r.Line == lineIndex && r.Char == col && r.Length == word.Length);
+            return row.Type;
+        }
+
+        // Non-keyword positions: shape field, enum member, parameters in signature and body.
+        Assert.NotEqual(TrulicSemanticTokenTypes.Keyword, TypeAt(3, "Floor"));
+        Assert.NotEqual(TrulicSemanticTokenTypes.Keyword, TypeAt(4, "Ceiling"));
+        Assert.Equal(TrulicSemanticTokenTypes.EnumMember, TypeAt(9, "Away"));
+        Assert.NotEqual(TrulicSemanticTokenTypes.Keyword, TypeAt(12, "to"));
+        Assert.NotEqual(TrulicSemanticTokenTypes.Keyword, TypeAt(12, "by"));
+        Assert.Equal(TrulicSemanticTokenTypes.Parameter, TypeAt(15, "to", occurrence: 0));
+        Assert.Equal(TrulicSemanticTokenTypes.Parameter, TypeAt(15, "by"));
+
+        // Keyword positions: verify, forall, where, rounded, Floor, to.
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(13, "verify"));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(13, "forall"));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(13, "where"));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(15, "rounded"));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(15, "Floor"));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(15, "to", occurrence: 1));
     }
 
     [Theory]
     [InlineData("in")]
     [InlineData("exists")]
+    [InlineData("forall")]
+    [InlineData("to")]
+    [InlineData("by")]
     public void ReleasedMemberNames_ColourAsFunctionAfterDotAndVariableElsewhere(string name)
     {
         var memberTokens = Tokenize($"module T.M\npure F(): Boolean {{ return x.{name}(y); }}");

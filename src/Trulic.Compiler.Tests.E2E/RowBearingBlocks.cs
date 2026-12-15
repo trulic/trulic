@@ -26,7 +26,20 @@ internal static class RowBearingBlocks
     /// token stream rather than an AST.
     /// </summary>
     internal static IReadOnlySet<TokenKind> TokenKinds { get; } =
-        Keywords.Select(k => Token.Keywords[k]).ToHashSet();
+        Keywords.Select(k => Token.Keywords.TryGetValue(k, out var kind) ? kind : Token.ContextualKeywords[k]).ToHashSet();
+
+    /// <summary>Matches a lexed token that spells one of <see cref="Keywords"/>, whether reserved or contextual.</summary>
+    internal static bool IsRowBearingToken(Token token) =>
+        TokenKinds.Contains(token.Kind)
+        || (token.Kind == TokenKind.Identifier
+            && Token.ContextualKeywords.TryGetValue(token.Value, out var kind)
+            && TokenKinds.Contains(kind));
+
+    /// <summary>The row-bearing keyword <see cref="TokenKind"/> of <paramref name="token"/>, if any.</summary>
+    internal static TokenKind? RowBearingKind(Token token) =>
+        TokenKinds.Contains(token.Kind) ? token.Kind
+        : token.Kind == TokenKind.Identifier && Token.ContextualKeywords.TryGetValue(token.Value, out var kind) && TokenKinds.Contains(kind) ? kind
+        : null;
 
     /// <summary>
     /// The keyword that OPENS a block of the kind <paramref name="keyword"/>

@@ -638,20 +638,28 @@ describe("P9 — an import alias", () => {
   });
 });
 
-describe("P10 — a rounding clause broken across lines", () => {
-  it("scopes `rounded` and the mode when `to` is on the next line", () => {
-    const all = tokens(["  return a / b rounded HalfUp", "    to 2;"].join("\n"));
-    expect(scopeOf(all, "rounded")).toBe("keyword.operator.rounding.trulic");
-    expect(scopeOf(all, "HalfUp")).toBe("support.constant.rounding-mode.trulic");
-  });
-
+describe("P10 — a rounding clause broken across lines and contextual rounding modes", () => {
   it.each(["HalfUp", "HalfEven", "HalfDown", "Truncate", "Floor", "Ceiling", "Away"])(
-    "scopes the mode %s standing alone",
+    "scopes `rounded` and %s when `to` is on the next line",
     (mode) => {
-      const all = tokens(`    ${mode}`);
+      const all = tokens([`  return a / b rounded ${mode}`, "    to 2;"].join("\n"));
+      expect(scopeOf(all, "rounded")).toBe("keyword.operator.rounding.trulic");
       expect(scopeOf(all, mode)).toBe("support.constant.rounding-mode.trulic");
     },
   );
+
+  it.each(["HalfUp", "HalfEven", "HalfDown", "Truncate", "Floor", "Ceiling", "Away"])(
+    "leaves %s an ordinary identifier outside `rounded`",
+    (mode) => {
+      const all = tokens(`    ${mode}`);
+      expect(scopeOf(all, mode)).not.toBe("support.constant.rounding-mode.trulic");
+    },
+  );
+
+  it("scopes `?` in a ternary expression", () => {
+    const all = tokens("  return x > 0 ? x : 0;");
+    expect(scopeOf(all, "?")).toBe("keyword.operator.ternary.trulic");
+  });
 });
 
 describe("P11 — built-in error names", () => {

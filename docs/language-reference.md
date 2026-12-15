@@ -765,6 +765,25 @@ one canonical spelling. Type and value constructors are PascalCase (`Option`,
 identifier, not a reserved word. Case-based classification means a script
 without case (Hangul, CJK) yields identifiers, not type names.
 
+**Reserved and contextual keywords.** Only 30 words are reserved everywhere:
+
+- Structural and control words: `module`, `import`, `pure`, `contextual`, `extern`, `shape`, `entity`, `union`, `enum`, `error`, `trait`, `type`, `let`, `if`, `else`, `match`, `table`, `return`, `reject`, `emit`, `true`, `false`
+- Visibility modifiers: `private`, `public`
+- Built-in type and option constructors: `Some`, `None`, `Option`, `Result`, `List`, `Map`
+
+Every other keyword in the grammar — including clause words (`as`, `check`,
+`rejects`, `emits`, `with`, `using`, `because`, `when`, `where`, `on`, `to`,
+`by`, `rounded`, `fulfills`, `impl`, `implement`, `transitions`, `init`,
+`handles`, `never`, `propagates`, `blocks`, `verify`, `example`, `tag`,
+`rationale`, `is`, `not`, `tagged`, `forall`, `it`) and the seven rounding
+modes (`Ceiling`, `Floor`, `HalfUp`, `HalfDown`, `HalfEven`, `Truncate`,
+`Away`) — is **contextual**. Outside its grammatical slot, a contextual word is
+an ordinary identifier: shapes may declare fields named `Floor` or `Ceiling`,
+enums may declare `Home` and `Away`, functions may take parameters named `to`,
+`by`, or `on`, and `it` names the subject only inside `verify` blocks. A
+module-level `rationale { … }` block still lexes raw prose before the first
+declaration.
+
 **`self` names no binder.** `self` names the host, and `self.Field` reads the
 host's field wherever it is written (§3.6.1). So no binder takes the name: a
 parameter, a `let`, a lambda parameter, an arm binding or a `forall` binding
@@ -6719,6 +6738,41 @@ When a branching expression is the condition of an `if`, each of its results
 can fill the `Boolean` slot. This includes results of different aliases of
 `Boolean`.
 
+**Ternary conditional (`cond ? a : b`).** Value selection also takes the
+ternary form `cond ? a : b`. The condition must be `Boolean`, both branches
+must share a common type, and only the selected branch executes.
+
+- **Precedence.** `?:` sits below `||` and above `=>` lambdas, so
+  `x => x > 0 ? x : 0` and `a || b ? c : d` need no outer parentheses. `with`
+  binds tighter than `?:`, so `cond ? r with { A: 1 } : r` updates only the
+  true branch, while `(cond ? r1 : r2) with { A: 1 }` updates the selected
+  record.
+- **No unparenthesized nesting.** Writing another `?:` directly inside the
+  condition, `?` branch, or `:` branch without parentheses is a syntax error.
+  Parenthesize nested ternaries or prefer `match` or `table` for multi-way
+  selection.
+- **Rounding operands.** A `rounded` expression directly inside `?:` must be
+  parenthesized (`TRULIC1012`), e.g. `cond ? (a / b rounded HalfUp to 2) : 0.00`.
+- **No `??` or `?.`.** Optionality uses `Option<T>` and `match`, not null
+  coalescing or optional chaining.
+- **Living documentation.** When a function returns a conditional expression
+  directly, generated documentation renders it as a two-row `when` /
+  `_otherwise_` table linked to covering verification rows. An inline ternary
+  inside a larger formula renders in canonical `cond ? a : b` syntax.
+
+```trulic emit
+module Docs.TernaryConditional
+
+pure DiscountRate(vip: Boolean): Rational
+  verify "rates" {
+    (true) == 0.20
+    (false) == 0.00
+  }
+{
+  return vip ? 0.20 : 0.00;
+}
+```
+
 ```trulic emit
 module Docs.IfChains
 
@@ -6766,7 +6820,7 @@ over an emitting call all see the value.
 
 A call the statement evaluates only on SOME paths cannot be hoisted ahead of the
 test without running it when the program says it must not. A rejecting or
-emitting call in an `if` expression branch, an arm of a `match` expression, a
+emitting call in a conditional expression branch (`if` or `?:`), an arm of a `match` expression, a
 guard of a `match` of either form, the right operand of `&&` or `||`, a lambda
 body or a decision-table row is therefore refused with
 **`TRULIC2139`**.
