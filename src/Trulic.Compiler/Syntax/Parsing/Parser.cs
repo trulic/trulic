@@ -488,11 +488,7 @@ public sealed partial class Parser
             }
             else if (ContinuesAnExpressionOnly(Kind))
             {
-                throw Error(
-                    $"a line break ends the item above, so this line cannot start with `{Current.Value}`",
-                    Current,
-                    label: "an item cannot start here",
-                    help: $"in an item list, end the line above with `{Current.Value}`, or put the value in parentheses");
+                throw ItemCannotStartHere();
             }
             return true;
         }
@@ -500,9 +496,17 @@ public sealed partial class Parser
         return false;
     }
 
+    /// <summary>The error for a line in an item list that starts with a token only an expression can continue with.</summary>
+    private ParseFailureException ItemCannotStartHere() => Error(
+        $"a line break ends the item above, so this line cannot start with `{Current.Value}`",
+        Current,
+        label: "an item cannot start here",
+        help: $"in an item list, end the line above with `{Current.Value}`, or put the value in parentheses");
+
     /// <summary>A token that can continue an expression but cannot start an item of a braced list. A relational
     /// operator is absent because it starts a comparison pattern.</summary>
     private static bool ContinuesAnExpressionOnly(TokenKind kind) => kind is TokenKind.Dot or TokenKind.Question
+        or TokenKind.Colon
         or TokenKind.Plus or TokenKind.Star or TokenKind.Slash or TokenKind.EqualEqual or TokenKind.NotEqual
         or TokenKind.AndAnd or TokenKind.OrOr;
 

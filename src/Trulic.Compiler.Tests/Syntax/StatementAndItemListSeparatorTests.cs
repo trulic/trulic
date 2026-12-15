@@ -55,6 +55,61 @@ public sealed class StatementAndItemListSeparatorTests
     }
 
     [Fact]
+    public void AStatementWrapsAfterAKeyword_AroundADot_AndBeforeALambdaArrow()
+    {
+        var f = Function("""
+            module Probe.Wrap
+
+            union Choice { A, B }
+
+            pure F(flag: Boolean, k: Integer, xs: List<Integer>): Choice
+            {
+              let total = xs.
+                sum(x
+                  => x)
+              let some = Some
+                (total)
+              let row = table
+                (k) { (1) => 2, (_) => 3 }
+              let picked = match
+                k { 1 => 1, _ => 2 }
+              if
+                (flag) { return Choice
+                  .A }
+              return Choice.
+                B
+            }
+            """, "F");
+
+        var statements = f.Body!.Statements;
+        Assert.Equal(6, statements.Count);
+        var total = Assert.IsType<CallExpressionSyntax>(Assert.IsType<LetStatementSyntax>(statements[0]).Value);
+        Assert.Equal("sum", Assert.IsType<MemberAccessExpressionSyntax>(total.Target).MemberName);
+        Assert.IsType<LambdaExpressionSyntax>(Assert.Single(total.Arguments));
+        Assert.IsType<SomeExpressionSyntax>(Assert.IsType<LetStatementSyntax>(statements[1]).Value);
+        Assert.IsType<TableExpressionSyntax>(Assert.IsType<LetStatementSyntax>(statements[2]).Value);
+        Assert.IsType<MatchExpressionSyntax>(Assert.IsType<LetStatementSyntax>(statements[3]).Value);
+        var thenReturn = Assert.IsType<ReturnStatementSyntax>(
+            Assert.Single(Assert.IsType<IfStatementSyntax>(statements[4]).ThenBlock!.Statements));
+        Assert.Equal(["Choice", "A"], Assert.IsType<QualifiedNameExpressionSyntax>(thenReturn.Value).Parts);
+        Assert.Equal(["Choice", "B"],
+            Assert.IsType<QualifiedNameExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(statements[5]).Value).Parts);
+    }
+
+    [Fact]
+    public void AnIfOrMatchStatementEndsAtItsBrace()
+    {
+        var statements = Function(
+            "module Probe.Brace\npure F(k: Integer): Integer {\n  if (k > 9) { return 9 } match k { 1 => return 1, _ => {} } return k\n}\n",
+            "F").Body!.Statements;
+
+        Assert.Collection(statements,
+            s => Assert.IsType<IfStatementSyntax>(s),
+            s => Assert.IsType<MatchExpressionSyntax>(Assert.IsType<ExpressionStatementSyntax>(s).Expression),
+            s => Assert.IsType<ReturnStatementSyntax>(s));
+    }
+
+    [Fact]
     public void SemicolonsAreOptional_AndSeparateStatementsOnOneLine()
     {
         const string withSemicolons = "module Probe.Semi\npure F(x: Integer): Integer {\n  let y = x + 1;\n  return y;\n}\n";
@@ -167,6 +222,16 @@ public sealed class StatementAndItemListSeparatorTests
     }
 
     [Fact]
+    public void AFieldValueThatWrapsBeforeTheColonOfAConditional_IsAnError()
+    {
+        var error = FirstError(
+            "module Probe.Fields\nshape Line { Qty: Integer }\npure F(on: Boolean): Line {\n  return Line {\n    Qty: on ? 1\n      : 2\n  }\n}\n");
+
+        Assert.Equal("a line break ends the item above, so this line cannot start with `:`", error.Message);
+        Assert.Equal((6, 7), (error.Location.Line, error.Location.Column));
+    }
+
+    [Fact]
     public void FieldsOnOneLineWithoutAComma_AskForACommaOrALineBreak()
     {
         var error = FirstError("module Probe.Fields\nshape Line { Sku: String\n Qty: Integer }\npure F(n: Integer): Line {\n  return Line { Sku: \"a\" Qty: n }\n}\n");
@@ -246,6 +311,58 @@ public sealed class StatementAndItemListSeparatorTests
                   }
                 }
               }
+            }
+
+            """;
+
+        _ = Module(source);
+        Assert.Equal(source, Formatter.FormatOrThrow(source, new FormattingOptions(100, IndentStyle.Spaces2)), StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("example One { A: 1, B: 2 }", "example One {\n    A: 1\n    B: 2\n  }")]
+    [InlineData("init { A: 0, B: 0 }", "init {\n    A: 0\n    B: 0\n  }")]
+    public void Fix_KeepsTheWrittenLayoutOfAnExampleAndAProjectionInit(string oneLine, string multiline)
+    {
+        var host = oneLine.StartsWith("example", StringComparison.Ordinal)
+            ? "shape P {\n  A: Integer\n  B: Integer\n\n  {0}\n}\n"
+            : "union Ev {\n  Made\n}\n\nprojection View handles Ev {\n  {0}\n\n  when Made(e) {\n    return state\n  }\n}\n";
+        foreach (var list in new[] { oneLine, multiline })
+        {
+            var source = "module Probe.Layout\n\n" + host.Replace("{0}", list, StringComparison.Ordinal);
+            _ = Module(source);
+            Assert.Equal(source, Formatter.FormatOrThrow(source, new FormattingOptions(100, IndentStyle.Spaces2)), StringComparer.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Fix_KeepsANestedExpectationOnOneLineOrOnePerLine_AsWritten()
+    {
+        const string source = """
+            module Probe.Nested
+
+            shape C {
+              Name: String
+              Age: Integer
+            }
+
+            shape P {
+              Customer: C
+              Other: C
+            }
+
+            pure F(c: C): P
+              verify "v" {
+                (C { Name: "x", Age: 3 }) is {
+                  Customer: {
+                    Name: "x"
+                    Age: 3
+                  }
+                  Other: { Name: "x", Age: 3 }
+                }
+              }
+            {
+              return P { Customer: c, Other: c }
             }
 
             """;

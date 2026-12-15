@@ -913,13 +913,6 @@ public static class NumericNarrowingAnalyzer
         if (block.Result is null)
             return;
 
-        if (UnwrapExpr(block.Result) is BoundMatch trailingMatch
-            && BodyFlow.IsStatementShaped(trailingMatch))
-        {
-            WalkMatchReturns(trailingMatch, returnType, isReturnPosition, ctx);
-            return;
-        }
-
         if (isReturnPosition)
             CheckValue(block.Result, returnType, ctx);
     }

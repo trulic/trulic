@@ -649,6 +649,16 @@ describe("P10 — a rounding clause broken across lines and contextual rounding 
   );
 
   it.each(["HalfUp", "HalfEven", "HalfDown", "Truncate", "Floor", "Ceiling", "Away"])(
+    "scopes `rounded`, %s and `to` when the mode starts the next line",
+    (mode) => {
+      const all = tokens(["  return a / b rounded", `    ${mode} to 2`].join("\n"));
+      expect(scopeOf(all, "rounded")).toBe("keyword.operator.rounding.trulic");
+      expect(scopeOf(all, mode)).toBe("support.constant.rounding-mode.trulic");
+      expect(scopeOf(all, "to")).toBe("keyword.operator.rounding.trulic");
+    },
+  );
+
+  it.each(["HalfUp", "HalfEven", "HalfDown", "Truncate", "Floor", "Ceiling", "Away"])(
     "leaves %s an ordinary identifier outside `rounded`",
     (mode) => {
       const all = tokens(`    ${mode}`);

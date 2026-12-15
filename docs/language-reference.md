@@ -4057,7 +4057,8 @@ one for the statements of a block, and one for item lists.
 function gives its value with `return`. Inside a statement, a line break is
 whitespace, so a long expression wraps before or after an operator, `.`, `(`,
 `[`, `?`, `:`, `with`, or `rounded`. `;` is optional. Two statements on one line
-need `;` between them. `trulic compile fix` removes each `;` that ends a
+need `;` between them, except after the `}` that ends an `if` or `match`
+statement. `trulic compile fix` removes each `;` that ends a
 line, and it joins a wrapped expression onto one line.
 
 ```trulic emit

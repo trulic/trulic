@@ -103,8 +103,11 @@ public sealed partial class Parser
                 $"write `… ? ({SourceSlice(thenStart, thenEnd)}) : …`");
         }
 
-        if (Kind == TokenKind.Newline && PeekNonNewline().Kind == TokenKind.Colon)
+        if (!TryAdvancePastNewlineTo(TokenKind.Colon) && Kind == TokenKind.Newline && PeekNonNewline().Kind == TokenKind.Colon)
+        {
             SkipNewlines();
+            throw ItemCannotStartHere();
+        }
         var colon = Expect(TokenKind.Colon, "between the true and false branches of the `? :` conditional",
             help: "conditionals are written `condition ? whenTrue : whenFalse`");
 
@@ -646,12 +649,14 @@ public sealed partial class Parser
 
     private ExprInfo ParseCallArg()
     {
-        if ((IsAnyName(Kind) || Kind == TokenKind.Underscore) && Peek().Kind == TokenKind.Arrow)
+        if ((IsAnyName(Kind) || Kind == TokenKind.Underscore)
+            && (AllowLeadingNewlineInExpr ? NextNonNewlineToken(_pos + 1) : Peek()).Kind == TokenKind.Arrow)
         {
             if (_verifyBlockDepth > 0 && Current.Value == "it")
                 throw ItCannotBeBinderError(Current);
             using var node = Node(SyntaxKind.LambdaExpression);
             Advance();
+            SkipNewlines();
             Advance(); // =>
             SkipNewlines();
             _ = ParseCallArg();
@@ -706,14 +711,7 @@ public sealed partial class Parser
                 return ExprInfo.LeafBinder;
 
             case TokenKind.If:
-                var ifToken = Current;
-                // Consumed so recovery skips the branches instead of reparsing them as an `if` statement.
-                Advance();
-                throw Error(
-                    "`if` is a statement and cannot be used as an expression",
-                    ifToken,
-                    label: "`if` cannot appear in an expression",
-                    help: "use `condition ? whenTrue : whenFalse` for a conditional value, or move `if` to a statement");
+                throw IfAsValueError();
 
             case TokenKind.Match:
                 ParseMatchExpr();
@@ -817,12 +815,15 @@ public sealed partial class Parser
     private void ParseSomeExpr()
     {
         var savedCanFollow = _canFollowWithMatchGuard;
+        var wraps = AllowLeadingNewlineInExpr;
         _canFollowWithMatchGuard = false;
         try
         {
             using var newlines = Newlines(NewlineMode.Whitespace);
             using var node = Node(ExprOrPattern(SyntaxKind.SomeExpression));
             Advance(); // Some
+            if (wraps)
+                SkipNewlines();
             Expect(TokenKind.LParen, "after `Some` (option values are written `Some(value)`)");
             SkipNewlines();
             _ = ParseExpr();
@@ -1034,6 +1035,62 @@ public sealed partial class Parser
         return -1;
     }
 
+    /// <summary>The error for an <c>if</c> where a value belongs, after the whole chain, so that recovery resumes after
+    /// it instead of reparsing its branches as statements.</summary>
+    private ParseFailureException IfAsValueError()
+    {
+        var ifToken = Current;
+        SkipIfChain();
+        return Error(
+            "`if` is a statement, so a conditional value is written `condition ? whenTrue : whenFalse`",
+            ifToken,
+            label: "`if` cannot appear in an expression",
+            help: "write the value with `?:`, or move the `if` to a statement");
+    }
+
+    /// <summary>Advances past <c>if (…) { … } else if (…) { … } else { … }</c> without parsing it.</summary>
+    private void SkipIfChain()
+    {
+        while (true)
+        {
+            Advance(); // if
+            SkipNewlines();
+            SkipBalanced(TokenKind.LParen, TokenKind.RParen);
+            SkipNewlines();
+            SkipBalanced(TokenKind.LBrace, TokenKind.RBrace);
+            var afterBranch = Mark();
+            SkipNewlines();
+            if (Kind != TokenKind.Else)
+            {
+                Reset(afterBranch);
+                return;
+            }
+            Advance(); // else
+            SkipNewlines();
+            if (Kind != TokenKind.If)
+            {
+                SkipBalanced(TokenKind.LBrace, TokenKind.RBrace);
+                return;
+            }
+        }
+    }
+
+    private void SkipBalanced(TokenKind open, TokenKind close)
+    {
+        if (Kind != open)
+            return;
+        var depth = 0;
+        do
+        {
+            if (Kind == open)
+                depth++;
+            else if (Kind == close)
+                depth--;
+            Advance();
+        }
+        while (depth > 0 && Kind != TokenKind.Eof);
+    }
+
     private Token NextNonNewlineToken(int startIdx) => TokenAt(NextNonNewlineIndex(startIdx));
 
     private int NextNonNewlineIndex(int startIdx)
@@ -1143,9 +1200,16 @@ public sealed partial class Parser
         var firstName = Advance();
         var partCount = 1;
 
-        while (Kind == TokenKind.Dot && IsAnyName(Peek().Kind))
+        while (true)
         {
-            Advance();
+            var beforeDot = Mark();
+            if (!TryAdvancePastNewlineTo(TokenKind.Dot) || !IsAnyName(NextNonNewlineToken(_pos + 1).Kind))
+            {
+                Reset(beforeDot);
+                break;
+            }
+            Advance(); // .
+            SkipNewlines();
             Advance();
             partCount++;
         }
@@ -1416,6 +1480,8 @@ public sealed partial class Parser
     {
         using var node = Node(SyntaxKind.MatchExpression);
         Advance(); // match
+        if (AllowLeadingNewlineInExpr)
+            SkipNewlines();
         _ = ParseExpr();
         if (Kind == TokenKind.Newline && PeekNonNewline().Kind == TokenKind.LBrace)
             SkipNewlines();
@@ -1499,6 +1565,8 @@ public sealed partial class Parser
             return;
         }
 
+        if (Kind == TokenKind.If)
+            throw IfAsValueError();
         ParseStandaloneStatement();
     }
 
@@ -1506,6 +1574,8 @@ public sealed partial class Parser
     {
         using var node = Node(SyntaxKind.TableExpression);
         Advance(); // table
+        if (AllowLeadingNewlineInExpr)
+            SkipNewlines();
         ParseTableInputs();
         if (Kind == TokenKind.Newline && PeekNonNewline().Kind == TokenKind.LBrace)
             SkipNewlines();

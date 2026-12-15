@@ -42,7 +42,8 @@ public sealed partial class Parser
         {
             case null:
                 throw UnexpectedBlockItemError();
-            case SyntaxKind.IfStatement:
+            // A statement that ends with its own `}` needs no separator before the next one on its line.
+            case SyntaxKind.IfStatement or SyntaxKind.ExpressionStatement:
                 if (Kind == TokenKind.Semicolon)
                 {
                     Advance();
@@ -112,8 +113,7 @@ public sealed partial class Parser
         SyntaxKind.LetStatement => "after the `let` binding",
         SyntaxKind.ReturnStatement => "after the `return` statement",
         SyntaxKind.RejectStatement => "after the `reject` statement",
-        SyntaxKind.EmitStatement => "after the `emit` statement",
-        _ => "after the `match` statement",
+        _ => "after the `emit` statement",
     };
 
     private ParseFailureException UnexpectedBlockItemError()
@@ -241,6 +241,8 @@ public sealed partial class Parser
     {
         using var node = Node(SyntaxKind.IfStatement);
         Advance(); // if
+        if (AllowLeadingNewlineInExpr)
+            SkipNewlines();
 
         Expect(TokenKind.LParen, "after `if` (conditions are parenthesized)",
             help: "write the condition in parentheses: `if (condition)`");

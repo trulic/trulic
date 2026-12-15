@@ -154,10 +154,7 @@ internal sealed partial class TreeDocBuilder
     {
         var type = ex.ChildNode(SyntaxKind.TypeReference) is { } t ? ": " + TypeText(t) : "";
         var header = T("example " + NameOf(ex) + type);
-        var fields = ex.ChildNodes(SyntaxKind.FieldAssignment)
-            .Select(f => Member(f, () => BuildFieldAssignment(f)))
-            .ToList();
-        return WithDocAndTags(ex, BracedMembers(header, SelfLine(ex), fields, Closing(ex)));
+        return WithDocAndTags(ex, BracedFieldList(header, ex));
     }
 
     private static Doc BuildImplementBlock(SyntaxNode b)
@@ -286,13 +283,22 @@ internal sealed partial class TreeDocBuilder
         return BracedMembers(header, SelfLine(p), entries, Closing(p), blankBetween: true);
     }
 
-    private Doc BuildInitBlock(SyntaxNode init)
+    private Doc BuildInitBlock(SyntaxNode init) => BracedFieldList(T("init"), init);
+
+    /// <summary>A braced field list after <paramref name="header"/>, on one line with commas when the author wrote
+    /// its fields on one line, otherwise one field on each line.</summary>
+    private Doc BracedFieldList(Doc header, SyntaxNode node)
     {
-        var fields = init.ChildNodes(SyntaxKind.FieldAssignment)
-            .Select(f => Member(f, () => BuildFieldAssignment(f)))
-            .ToList();
-        return BracedMembers(T("init"), SelfLine(init), fields, Closing(init));
+        var assignments = node.ChildNodes(SyntaxKind.FieldAssignment).ToList();
+        if (assignments.Count > 0 && !BreaksAfterOpeningBrace(node))
+            return Doc.Concat(header, T(" "), BraceFields(assignments.Select(BuildFieldAssignment).ToList(), forceBreak: false));
+        var fields = assignments.Select(f => Member(f, () => BuildFieldAssignment(f))).ToList();
+        return BracedMembers(header, SelfLine(node), fields, Closing(node));
     }
+
+    private static bool BreaksAfterOpeningBrace(SyntaxNode node) =>
+        node.Children.SkipWhile(child => child is not SyntaxToken { Kind: TokenKind.LBrace })
+            .Any(child => child is SyntaxToken { Kind: TokenKind.Newline });
 
     private Doc BuildWhenHandler(SyntaxNode h)
     {

@@ -1,7 +1,7 @@
-error[TRULIC1001]: `if` is a statement and cannot be used as an expression
+error[TRULIC1001]: `if` is a statement, so a conditional value is written `condition ? whenTrue : whenFalse`
   --> expr-if-as-value.trulic:5:10
   |
 5 |   return if (a > b) { a } else { b }
   |          ^^ `if` cannot appear in an expression
   |
-help: use `condition ? whenTrue : whenFalse` for a conditional value, or move `if` to a statement
+help: write the value with `?:`, or move the `if` to a statement

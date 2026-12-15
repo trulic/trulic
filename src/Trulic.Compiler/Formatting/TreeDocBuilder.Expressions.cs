@@ -186,6 +186,8 @@ internal sealed partial class TreeDocBuilder
                 case SyntaxToken { Kind: TokenKind.Dot }:
                     sb.Append('.');
                     break;
+                case SyntaxToken { Kind: TokenKind.Newline }:
+                    break;
                 case SyntaxToken token:
                     sb.Append(token.Value);
                     break;

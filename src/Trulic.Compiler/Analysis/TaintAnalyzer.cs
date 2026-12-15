@@ -503,13 +503,6 @@ public static class TaintAnalyzer
         if (block.Result is null)
             return;
 
-        if (HirBinder.Unwrap(block.Result) is BoundMatch trailingMatch &&
-            BodyFlow.IsStatementShaped(trailingMatch))
-        {
-            WalkMatchStatement(trailingMatch, isReturnPosition, func, ctx, locals, declaredReturnTags, diagnostics);
-            return;
-        }
-
         WalkExpression(block.Result, func, ctx, locals, declaredReturnTags, diagnostics);
         if (isReturnPosition && declaredReturnTags is not null)
         {
@@ -1475,13 +1468,6 @@ public static class TaintAnalyzer
 
         if (block.Result is null)
             return;
-
-        if (HirBinder.Unwrap(block.Result) is BoundMatch trailingMatch &&
-            BodyFlow.IsStatementShaped(trailingMatch))
-        {
-            CollectMatchStatementReturnTags(trailingMatch, isReturnPosition, func, ctx, locals, output);
-            return;
-        }
 
         if (isReturnPosition)
             output.UnionWith(InferExpressionTags(block.Result, func, ctx, locals));

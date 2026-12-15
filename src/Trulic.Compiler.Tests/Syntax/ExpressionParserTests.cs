@@ -383,18 +383,34 @@ public class ExpressionParserTests
     // `if` is a statement
     // -----------------------------------------------------------------------
 
-    [Fact]
-    public void IfInExpressionPosition_IsOneErrorThatPointsToTheConditionalOperator()
+    [Theory]
+    [InlineData("if (a > b) { a } else { b }")]
+    [InlineData("if (a > b) { a } else if (a < b) { b } else { 0 }")]
+    [InlineData("if (a > b) {\n    a\n  }\n  else if (a < b) {\n    b\n  }\n  else {\n    0\n  }")]
+    public void IfInExpressionPosition_IsOneErrorThatPointsToTheConditionalOperator(string conditional)
     {
         var (_, diagnostics) = TrulicParser.TryParse(
-            "module Test.If\npure F(a: Integer, b: Integer): Integer {\n  return if (a > b) { a } else { b }\n}");
+            $"module Test.If\npure F(a: Integer, b: Integer): Integer {{\n  return {conditional}\n}}");
 
-        var reported = Assert.Single(diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
-        Assert.Equal("`if` is a statement and cannot be used as an expression", reported.Message);
-        Assert.Equal((3, 10), (reported.Location.Line, reported.Location.Column));
+        var reported = Assert.Single(diagnostics);
         Assert.Equal(
-            "use `condition ? whenTrue : whenFalse` for a conditional value, or move `if` to a statement",
-            reported.Help);
+            "`if` is a statement, so a conditional value is written `condition ? whenTrue : whenFalse`",
+            reported.Message);
+        Assert.Equal((3, 10), (reported.Location.Line, reported.Location.Column));
+        Assert.Equal("write the value with `?:`, or move the `if` to a statement", reported.Help);
+    }
+
+    [Fact]
+    public void IfAsAValueMatchArm_IsTheSameOneError()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse(
+            "module Test.If\npure F(a: Integer): Integer {\n  return match a {\n    0 => if (a > 1) { 1 } else { 2 }\n    _ => 3\n  }\n}");
+
+        var reported = Assert.Single(diagnostics);
+        Assert.Equal(
+            "`if` is a statement, so a conditional value is written `condition ? whenTrue : whenFalse`",
+            reported.Message);
+        Assert.Equal((4, 10), (reported.Location.Line, reported.Location.Column));
     }
 
     // -----------------------------------------------------------------------

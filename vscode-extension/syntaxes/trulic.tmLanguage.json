@@ -1885,6 +1885,23 @@
           }
         },
         {
+          "comment": "A rounding clause broken before its mode: `rounded` ends one line and `HalfUp to 2` starts the next.",
+          "name": "keyword.operator.rounding.trulic",
+          "match": "\\b(rounded)\\s*(?=$|//)"
+        },
+        {
+          "comment": "The next line of that clause: a rounding mode that starts a line and is followed by `to` or `by`.",
+          "match": "^\\s*(HalfUp|HalfEven|HalfDown|Truncate|Floor|Ceiling|Away)\\s+(to|by)\\b",
+          "captures": {
+            "1": {
+              "name": "support.constant.rounding-mode.trulic"
+            },
+            "2": {
+              "name": "keyword.operator.rounding.trulic"
+            }
+          }
+        },
+        {
           "name": "keyword.declaration.trulic",
           "match": "\\b(verify|example|rationale|transitions|init|when|implement|never)\\b"
         },

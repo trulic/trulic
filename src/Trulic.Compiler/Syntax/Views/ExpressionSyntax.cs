@@ -494,7 +494,7 @@ internal static class QualifiedNames
         List<SyntaxToken>? tokens = null;
         for (var i = 0; i < children.Length; i++)
         {
-            if (children[i] is SyntaxToken token && token.Kind != TokenKind.Dot)
+            if (children[i] is SyntaxToken token && token.Kind is not (TokenKind.Dot or TokenKind.Newline))
             {
                 tokens ??= [];
                 tokens.Add(token);

@@ -61,7 +61,7 @@ internal sealed partial class TreeDocBuilder
                 return T(DocRedaction.Placeholder);
             return AsNestedExpectation(NestedPredicate(expectation, path)) is { } nested
                 ? Doc.Concat(T(string.Join(".", nested.Path) + ": "),
-                    BraceFields(nested.Entries.Select(BuildNestedEntry).ToList(), forceBreak: false))
+                    BraceFields(nested.Entries.Select(BuildNestedEntry).ToList(), IsWrittenMultiline(expectation)))
                 : Expr(expectation);
         }
 
