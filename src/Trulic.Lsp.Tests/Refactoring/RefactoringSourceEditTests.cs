@@ -205,12 +205,12 @@ public class RefactoringSourceEditTests
     public void ExtractFunction_CrOnlyModule_Extracts()
     {
         var source = Lines("\r", "module Ex.Body", "", "pure Price(quantity: Integer, unitPrice: Decimal): Decimal", "{",
-            "  return quantity * unitPrice;", "}", "");
+            "  return quantity * unitPrice", "}", "");
 
         Assert.Equal(
             Lines("\r", "module Ex.Body", "", "pure Price(quantity: Integer, unitPrice: Decimal): Decimal", "{",
-                "  return Subtotal(quantity, unitPrice);", "}", "",
-                "pure Subtotal(quantity: Integer, unitPrice: Decimal): Rational", "{", "  return quantity * unitPrice;", "}", ""),
+                "  return Subtotal(quantity, unitPrice)", "}", "",
+                "pure Subtotal(quantity: Integer, unitPrice: Decimal): Rational", "{", "  return quantity * unitPrice", "}", ""),
             ExtractFunction(source, 5, 10, 5, 30, "Subtotal"));
     }
 
