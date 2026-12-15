@@ -378,6 +378,19 @@ public sealed class ContextualKeywordsAndTernaryTests
               } : "a`b`c";
             }
 
+            pure DoubleBacktick(flag: Boolean, x: Integer): String
+              verify "double backticks" {
+                (true, 0) == "zero"
+                (true, 1) == "other"
+                (false, 0) == "a``b"
+              }
+            {
+              return flag ? match x {
+                0 => "zero"
+                _ => "other"
+              } : "a``b";
+            }
+
             pure InlineTable(flag: Boolean): String
               verify "inline backticks" {
                 (true) == "ok"
@@ -397,26 +410,40 @@ public sealed class ContextualKeywordsAndTernaryTests
         var docMod = Assert.Single(system.Modules);
         var markdown = DocumentationMarkdownEmitter.Emit(system, docMod);
 
-        Assert.DoesNotContain("match x { 0 => \"zero\" _ => \"other\" }", markdown, StringComparison.Ordinal);
-        var fenceStart = markdown.IndexOf("```trulic\nmatch x", StringComparison.Ordinal);
-        Assert.True(fenceStart >= 0, $"Expected fenced multiline match block in:\n{markdown}");
+        var multilineStart = markdown.IndexOf("### `pure Multiline`", StringComparison.Ordinal);
+        var doubleStart = markdown.IndexOf("### `pure DoubleBacktick`", StringComparison.Ordinal);
+        var inlineStart = markdown.IndexOf("### `pure InlineTable`", StringComparison.Ordinal);
+        Assert.True(multilineStart >= 0 && doubleStart > multilineStart && inlineStart > doubleStart);
+
+        var multilineSection = markdown[multilineStart..doubleStart];
+        var doubleSection = markdown[doubleStart..inlineStart];
+        var inlineSection = markdown[inlineStart..];
+
+        Assert.DoesNotContain("match x { 0 => \"zero\" _ => \"other\" }", multilineSection, StringComparison.Ordinal);
+        var fenceStart = multilineSection.IndexOf("```trulic\nmatch x", StringComparison.Ordinal);
+        Assert.True(fenceStart >= 0, $"Expected fenced multiline match block in:\n{multilineSection}");
         var bodyStart = fenceStart + "```trulic\n".Length;
-        var fenceEnd = markdown.IndexOf("\n```", bodyStart, StringComparison.Ordinal);
+        var fenceEnd = multilineSection.IndexOf("\n```", bodyStart, StringComparison.Ordinal);
         Assert.True(fenceEnd > bodyStart);
-        var renderedMatch = markdown[bodyStart..fenceEnd];
+        var renderedMatch = multilineSection[bodyStart..fenceEnd];
         Assert.Contains('\n', renderedMatch);
         var reparsed = TrulicParser.TryParse($"module Probe.Reparse\npure F(x: Integer): String {{ return {renderedMatch}; }}");
         Assert.DoesNotContain(reparsed.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
-        // Both multiline and 2-row table layouts fence literal backticks so HTML keeps `"a`b`c"`.
-        Assert.Contains("``\"a`b`c\"``", markdown, StringComparison.Ordinal);
-        Assert.Contains("| _otherwise_ | ``\"a`b`c\"`` |", markdown, StringComparison.Ordinal);
+        // Pin each section independently so a regression in either WriteConditionalBranch or CodeCell fails.
+        Assert.Contains("_otherwise_:\n\n``\"a`b`c\"``\n", multilineSection, StringComparison.Ordinal);
+        Assert.Contains("_otherwise_:\n\n```\"a``b\"```\n", doubleSection, StringComparison.Ordinal);
+        Assert.Contains("| _otherwise_ | ``\"a`b`c\"`` |", inlineSection, StringComparison.Ordinal);
+
         var html = DocumentationHtmlEmitter.Emit(
             system,
             [new HtmlDocPage("m-" + docMod.Name, docMod.Name, markdown, docMod.Name)],
             "");
-        Assert.Contains("<code>\"a`b`c\"</code>", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"abc\"", html, StringComparison.Ordinal);
+        Assert.Contains("<p><code>\"a`b`c\"</code></p>", html, StringComparison.Ordinal);
+        Assert.Contains("<p><code>\"a``b\"</code></p>", html, StringComparison.Ordinal);
+        Assert.Contains("<td><code>\"a`b`c\"</code></td>", html, StringComparison.Ordinal);
+        Assert.Contains("<h3><code>pure InlineTable</code>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<code>\"a</code>b<code>c\"</code>", html, StringComparison.Ordinal);
     }
 
     [Fact]
