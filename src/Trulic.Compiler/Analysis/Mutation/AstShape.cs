@@ -10,7 +10,6 @@ using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis.Mutation;
 
@@ -27,7 +26,7 @@ internal static class AstShape
     {
         if (expected is BoundNode expectedBound && actual is BoundNode actualBound)
             return BoundDifference(expectedBound, actualBound, path);
-        if (expected is ModuleDecl expectedMod && actual is ModuleDecl actualMod)
+        if (expected is ParsedModule expectedMod && actual is ParsedModule actualMod)
         {
             if (!string.Equals(expectedMod.Name, actualMod.Name, StringComparison.Ordinal))
                 return $"{path}.Name: {actualMod.Name}, expected {expectedMod.Name}";

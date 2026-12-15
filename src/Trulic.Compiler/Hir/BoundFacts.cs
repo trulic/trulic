@@ -4,7 +4,6 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -33,9 +32,9 @@ internal sealed class BoundFacts
     private readonly NodeTable<Hole> _holeNodes = new();
     private readonly Dictionary<SyntaxNode, BoundType?> _fieldOwners = new(ByReference.Instance);
 
-    internal BoundFacts(ModuleDecl module) => Module = module;
+    internal BoundFacts(ParsedModule module) => Module = module;
 
-    internal ModuleDecl Module { get; }
+    internal ParsedModule Module { get; }
 
     internal IEnumerable<Diagnostic> Diagnostics => _holes.Select(hole => hole.Diagnostic);
 

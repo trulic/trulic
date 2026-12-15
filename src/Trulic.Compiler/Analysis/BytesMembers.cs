@@ -6,7 +6,6 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -73,7 +72,7 @@ public static class BytesMembers
         [.. TemporalMembers.CallNames.Where(name => !ByName.ContainsKey(name))];
 
     internal static IReadOnlyDictionary<Site, Found> Collect(
-        ModuleDecl module, ModuleAnalysis analysis)
+        ParsedModule module, ModuleAnalysis analysis)
     {
         var sites = new Dictionary<Site, Found>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))

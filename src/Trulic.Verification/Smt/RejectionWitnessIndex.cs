@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Smt;
 
 internal static class RejectionWitnessIndex
 {
     public static IReadOnlySet<string> Build(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<VerificationResult> executedResults)
     {
         var passed = PassedSet(executedResults);

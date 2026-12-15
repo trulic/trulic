@@ -700,7 +700,7 @@ internal sealed record BoundTransitions(
     /// <summary>The <c>handles</c> group whose facts the fact-sequence row <paramref name="row"/> folds, with unions read
     /// from <paramref name="module"/> and <paramref name="modules"/>.</summary>
     public BoundHandlesGroup? FactGroupOf(
-        BoundVerifyRow row, ModuleAnalysis analysis, Ast.ModuleDecl module, IReadOnlyList<Ast.ModuleDecl> modules) =>
+        BoundVerifyRow row, ModuleAnalysis analysis, Syntax.ParsedModule module, IReadOnlyList<Syntax.ParsedModule> modules) =>
         TransitionFacts.SequenceOf(row) is { } sequence
             ? TransitionFacts.GroupOf(this, sequence, analysis, TransitionFacts.UnionsIn(module, modules))
             : null;

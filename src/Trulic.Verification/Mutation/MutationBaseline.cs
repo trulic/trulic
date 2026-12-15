@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Runtime;
 using Trulic.Verification.Coverage;
@@ -22,7 +21,7 @@ internal sealed record MutationBaselineRejection(string Reason, IReadOnlyList<st
 internal sealed class MutationBaseline
 {
     private MutationBaseline(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         IReadOnlyList<string> absolutePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
@@ -62,13 +61,13 @@ internal sealed class MutationBaseline
 
     public IReadOnlyDictionary<string, ulong> TargetHashes => _targetHashes.Value;
 
-    public IReadOnlyList<ModuleDecl> Modules { get; }
+    public IReadOnlyList<ParsedModule> Modules { get; }
 
     /// <summary>The parsed text of each module, by module name, when the run kept it.</summary>
     public IReadOnlyDictionary<string, SourceModule> Sources { get; private init; } = new Dictionary<string, SourceModule>();
 
     /// <summary>The parsed text of <paramref name="module"/>, or null.</summary>
-    public SourceModule? SourceOf(ModuleDecl module) => Sources.TryGetValue(module.Name, out var source) ? source : null;
+    public SourceModule? SourceOf(ParsedModule module) => Sources.TryGetValue(module.Name, out var source) ? source : null;
 
     public IReadOnlyList<string> ModulePaths { get; }
 
@@ -191,7 +190,7 @@ internal sealed class MutationBaseline
         return targets;
     }
 
-    public (ModuleDecl Module, string Path, BoundFunctionDecl? Function)? Locate(string targetFqn)
+    public (ParsedModule Module, string Path, BoundFunctionDecl? Function)? Locate(string targetFqn)
     {
         var split = targetFqn.LastIndexOf('.');
         if (split <= 0) return null;

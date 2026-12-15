@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 
@@ -41,10 +40,10 @@ internal static class ExpressionRootEnumerator
         new Dictionary<string, string>(0, StringComparer.Ordinal);
 
     public static IEnumerable<ExpressionRoot> Enumerate(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null, TransitionFold? fold = null) =>
+        ParsedModule module, IReadOnlyList<ParsedModule>? modules = null, TransitionFold? fold = null) =>
         Roots(module, RootFilter.None, modules, fold);
 
-    internal static IEnumerable<SyntaxView> WrittenNodes(ModuleDecl module)
+    internal static IEnumerable<SyntaxView> WrittenNodes(ParsedModule module)
     {
         foreach (var root in Enumerate(module))
             yield return root.Node;
@@ -73,7 +72,7 @@ internal static class ExpressionRootEnumerator
     }
 
     public static IEnumerable<ExpressionRoot> EmittedRoots(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null, TransitionFold? fold = null) =>
+        ParsedModule module, IReadOnlyList<ParsedModule>? modules = null, TransitionFold? fold = null) =>
         Roots(module, RootFilter.Emitted, modules, fold);
 
     internal static IEnumerable<ExpressionRoot> EmittedSpecificationRoots(DeclarationSyntax decl) =>
@@ -83,17 +82,17 @@ internal static class ExpressionRootEnumerator
 
     private const int PerModule = 8;
 
-    private sealed class RootCacheEntry(ModuleDecl[] modules, RootFilter filter, ExpressionRoot[] roots)
+    private sealed class RootCacheEntry(ParsedModule[] modules, RootFilter filter, ExpressionRoot[] roots)
     {
-        public ModuleDecl[] Modules { get; } = modules;
+        public ParsedModule[] Modules { get; } = modules;
         public RootFilter Filter { get; } = filter;
         public ExpressionRoot[] Roots { get; } = roots;
     }
 
-    private static readonly ConditionalWeakTable<ModuleDecl, List<RootCacheEntry>> RootsCache = new();
+    private static readonly ConditionalWeakTable<ParsedModule, List<RootCacheEntry>> RootsCache = new();
 
     private static ExpressionRoot[] Roots(
-        ModuleDecl module, RootFilter filter, IReadOnlyList<ModuleDecl>? modules, TransitionFold? fold = null)
+        ParsedModule module, RootFilter filter, IReadOnlyList<ParsedModule>? modules, TransitionFold? fold = null)
     {
         var skipCache = ReferenceEquals(fold, TransitionFold.WithoutFold);
         var entries = skipCache ? null : RootsCache.GetOrCreateValue(module);
@@ -130,7 +129,7 @@ internal static class ExpressionRootEnumerator
         var roots = list.ToArray();
         if (entries is not null)
         {
-            var key = modules is null || modules.Count == 0 ? Array.Empty<ModuleDecl>() : modules.ToArray();
+            var key = modules is null || modules.Count == 0 ? Array.Empty<ParsedModule>() : modules.ToArray();
             lock (entries)
             {
                 for (var i = 0; i < entries.Count; i++)
@@ -144,7 +143,7 @@ internal static class ExpressionRootEnumerator
         return roots;
     }
 
-    private static bool SameModules(ModuleDecl[] cached, IReadOnlyList<ModuleDecl>? modules)
+    private static bool SameModules(ParsedModule[] cached, IReadOnlyList<ParsedModule>? modules)
     {
         var count = modules?.Count ?? 0;
         if (cached.Length != count) return false;
@@ -154,10 +153,10 @@ internal static class ExpressionRootEnumerator
         return true;
     }
 
-    public static IEnumerable<ExpressionRoot> EmittedNonExecutableValueRoots(ModuleDecl module) =>
+    public static IEnumerable<ExpressionRoot> EmittedNonExecutableValueRoots(ParsedModule module) =>
         NonExecutableRoots(module, RootFilter.Emitted | RootFilter.ValueReferencesOnly);
 
-    public static IEnumerable<ExpressionRoot> ClaimValueRoots(ModuleDecl module)
+    public static IEnumerable<ExpressionRoot> ClaimValueRoots(ParsedModule module)
     {
         if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
             yield break;
@@ -166,7 +165,7 @@ internal static class ExpressionRootEnumerator
                 yield return root;
     }
 
-    public static IEnumerable<ExpressionRoot> ClaimRoots(ModuleDecl module)
+    public static IEnumerable<ExpressionRoot> ClaimRoots(ParsedModule module)
     {
         if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
             yield break;
@@ -205,7 +204,7 @@ internal static class ExpressionRootEnumerator
     }
 
     private static IEnumerable<ExpressionRoot> NonExecutableRoots(
-        ModuleDecl module, RootFilter filter, TransitionFold? fold = null)
+        ParsedModule module, RootFilter filter, TransitionFold? fold = null)
     {
         if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
             yield break;
@@ -398,7 +397,7 @@ internal static class ExpressionRootEnumerator
         ForallBlockSyntax block, FunctionDeclarationSyntax owner) =>
         QuantifiedRoots(block.Bindings, block.Where, block.Assertions, owner, RootFilter.ValueReferencesOnly);
 
-    internal static IEnumerable<ExpressionRoot> TransitionClaimValueRoots(ModuleDecl module)
+    internal static IEnumerable<ExpressionRoot> TransitionClaimValueRoots(ParsedModule module)
     {
         if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
             yield break;

@@ -2,7 +2,6 @@ using System.Collections;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
@@ -21,8 +20,8 @@ internal sealed class SampleProgram
 {
     private const int Kept = 16;
     private static readonly object Gate = new();
-    private static readonly LinkedList<(ModuleDecl[] Modules, SampleProgram Program)> Recent = new();
-    private static readonly LinkedList<(ModuleDecl[] Modules, BoundFunctionDecl Extra, SampleProgram Program)> RecentExtra = new();
+    private static readonly LinkedList<(ParsedModule[] Modules, SampleProgram Program)> Recent = new();
+    private static readonly LinkedList<(ParsedModule[] Modules, BoundFunctionDecl Extra, SampleProgram Program)> RecentExtra = new();
 
     private SampleProgram(CoreProgram program)
     {
@@ -38,7 +37,7 @@ internal sealed class SampleProgram
     public CoreEvaluator Evaluator() => CoreEvaluator.Over(Program, Sites);
 
     /// <summary>The program of <paramref name="modules"/>.</summary>
-    public static SampleProgram Of(IReadOnlyList<ModuleDecl> modules)
+    public static SampleProgram Of(IReadOnlyList<ParsedModule> modules)
     {
         var key = modules.ToArray();
         lock (Gate)
@@ -120,7 +119,7 @@ internal sealed class SampleProgram
         return result;
     }
 
-    internal static IReadOnlyList<ModuleDecl> ModulesFor(BoundModule hir)
+    internal static IReadOnlyList<ParsedModule> ModulesFor(BoundModule hir)
     {
         var modules = hir.Analysis.BuiltOver.Count > 0 ? hir.Analysis.BuiltOver.ToList() : [hir.Syntax];
         var at = modules.FindIndex(module => string.Equals(module.Name, hir.Name, StringComparison.Ordinal));
@@ -129,7 +128,7 @@ internal sealed class SampleProgram
         return modules;
     }
 
-    private static bool Same(ModuleDecl[] left, ModuleDecl[] right)
+    private static bool Same(ParsedModule[] left, ParsedModule[] right)
     {
         if (left.Length != right.Length)
             return false;

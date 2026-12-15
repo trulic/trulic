@@ -5,7 +5,6 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -29,12 +28,12 @@ public sealed partial class TypeChecker
     private List<VariantDomain>? _visibleDomains;
     private Dictionary<string, FunctionDeclarationSyntax>? _bareModuleFunctions;
 
-    private static List<ModuleDecl> ImportClosure(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> scope, IReadOnlyDictionary<string, ModuleDecl>? lookup)
+    private static List<ParsedModule> ImportClosure(
+        ParsedModule module, IReadOnlyList<ParsedModule> scope, IReadOnlyDictionary<string, ParsedModule>? lookup)
     {
-        var closure = new List<ModuleDecl>();
+        var closure = new List<ParsedModule>();
         var seen = new HashSet<string>(StringComparer.Ordinal) { module.Name };
-        var queue = new Queue<ModuleDecl>();
+        var queue = new Queue<ParsedModule>();
         queue.Enqueue(module);
         while (queue.Count > 0)
         {
@@ -51,7 +50,7 @@ public sealed partial class TypeChecker
         return closure;
     }
 
-    internal static IEnumerable<ExpressionRoot> BareVariantRoots(ModuleDecl module) =>
+    internal static IEnumerable<ExpressionRoot> BareVariantRoots(ParsedModule module) =>
         ExpressionRootEnumerator.EmittedRoots(module)
             .Concat(ExpressionRootEnumerator.ClaimRoots(module));
 
@@ -92,7 +91,7 @@ public sealed partial class TypeChecker
     internal static SourceLocation BareVariantNameLocation(BoundExpr value) =>
         HirBinder.Unwrap(value) is BoundCall call ? call.Callee.Location : value.Location;
 
-    internal static HashSet<SourceLocation> SlottedBareRejections(ModuleDecl module)
+    internal static HashSet<SourceLocation> SlottedBareRejections(ParsedModule module)
     {
         var locations = new HashSet<SourceLocation>();
         if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
@@ -117,7 +116,7 @@ public sealed partial class TypeChecker
         }
     }
 
-    internal static HashSet<SourceLocation> HeadLocations(ModuleDecl module)
+    internal static HashSet<SourceLocation> HeadLocations(ParsedModule module)
     {
         var heads = new HashSet<SourceLocation>();
         void AddHead(SyntaxView? head)
@@ -381,7 +380,7 @@ public sealed partial class TypeChecker
         string position,
         Dictionary<string, string> scope,
         HashSet<string>? boundNames,
-        ModuleDecl? origin)
+        ParsedModule? origin)
     {
         var key = BareVariantNameLocation(value);
         if (_judgedBareVariants.Contains(key))

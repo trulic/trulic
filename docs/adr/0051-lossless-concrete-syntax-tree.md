@@ -1,10 +1,16 @@
 ---
 status: accepted
 date: 2026-12-13
-amended: 2026-12-13
+amended: 2026-12-15
 ---
 
 # A lossless concrete syntax tree
+
+> **Amendment 2026-12-15 (#1651, #1652 — migration complete).** The migration is complete. `src/Trulic.Compiler/Ast/`,
+> `AstSyntaxMap`, `AstSyntaxKinds`, `AstWalk`, `TrulicExpressionFormatter`, `TriviaCursor`, `AstBridge`, and
+> `Hir/UnboundHir` are deleted. `Parser` builds only the lossless concrete syntax tree (`Syntax/Tree/`), and
+> `ParsedModule` wraps `SyntaxTree` directly (`Syntax/Views/` provides typed views, `SyntaxSpelling` spells nodes).
+> The compiler now runs the three-tier pipeline: `Source → Lossless CST (Syntax/Tree + Syntax/Views + ParsedModule) → Typed HIR (BoundModule) → Lowered Core IR (CoreModule)`.
 
 > **Amendment 2026-12-13 (#1651).** The decision now states how the readers of `Ast/` move. A rule that
 > judges what was written reads typed views of the tree and the typing. A generator reads the typed IR

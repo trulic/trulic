@@ -4,7 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -16,7 +16,7 @@ public static class EntityIdentityAnalyzer
     };
 
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module,
+        ParsedModule module,
         out Dictionary<string, IReadOnlyList<string>> resolved) =>
         Analyze(HirBinder.Bind([module])[0], out resolved);
 

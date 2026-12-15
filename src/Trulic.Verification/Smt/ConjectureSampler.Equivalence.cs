@@ -3,7 +3,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Naming;
@@ -337,7 +336,7 @@ public sealed partial class ConjectureSampler
 
     private static AnalyzedEquivalenceRow? AnalyzeEquivalenceRowFromSyntax(
         string row, BoundFunctionDecl function, BoundModule hir, string? aliasOwner,
-        ModuleDecl module, SyntaxTree tree, ModuleSyntax syntax)
+        ParsedModule module, SyntaxTree tree, ModuleSyntax syntax)
     {
         DeclarationSyntax? owner = aliasOwner is null
             ? syntax.Declarations.OfType<FunctionDeclarationSyntax>()

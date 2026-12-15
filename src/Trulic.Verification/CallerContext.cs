@@ -4,8 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Verification.Coverage;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification;
 
@@ -33,7 +33,7 @@ public sealed class CallerContext
         return context;
     }
 
-    public void Update(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<FunctionCoverage> coverage,
+    public void Update(IReadOnlyList<ParsedModule> modules, IReadOnlyList<FunctionCoverage> coverage,
         bool completePopulation = true)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -46,7 +46,7 @@ public sealed class CallerContext
     }
 
     internal void Update(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<FunctionCoverage> coverage,
         bool completePopulation,
         IReadOnlyDictionary<string, ulong> hashes,

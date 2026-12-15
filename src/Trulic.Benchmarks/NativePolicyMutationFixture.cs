@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -226,7 +225,7 @@ internal sealed class NativePolicyMutationFixture
     {
         var type = variant.GetType();
         object? Read(string property) => type.GetProperty(property)!.GetValue(variant);
-        var module = (ModuleDecl)Read("Module")!;
+        var module = (ParsedModule)Read("Module")!;
         var boundModule = HirBinder.Bind([module])[0];
         AssertVariantModule(boundModule, original);
         var target = (string)Read("TargetFqn")!;

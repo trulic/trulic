@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 
@@ -42,17 +41,17 @@ internal static class CodeRootEnumerator
 {
     private const int PerModule = 8;
 
-    private sealed class RootCacheEntry(ModuleDecl[] modules, bool boundaryParser, CodeRoot[] roots)
+    private sealed class RootCacheEntry(ParsedModule[] modules, bool boundaryParser, CodeRoot[] roots)
     {
-        public ModuleDecl[] Modules { get; } = modules;
+        public ParsedModule[] Modules { get; } = modules;
         public bool BoundaryParser { get; } = boundaryParser;
         public CodeRoot[] Roots { get; } = roots;
     }
 
-    private static readonly ConditionalWeakTable<ModuleDecl, List<RootCacheEntry>> EnumerateCache = new();
+    private static readonly ConditionalWeakTable<ParsedModule, List<RootCacheEntry>> EnumerateCache = new();
 
     public static IEnumerable<CodeRoot> Enumerate(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null, bool boundaryParser = false, TransitionFold? fold = null)
+        ParsedModule module, IReadOnlyList<ParsedModule>? modules = null, bool boundaryParser = false, TransitionFold? fold = null)
     {
         var skipCache = ReferenceEquals(fold, TransitionFold.WithoutFold);
         var entries = skipCache ? null : EnumerateCache.GetOrCreateValue(module);
@@ -84,7 +83,7 @@ internal static class CodeRootEnumerator
         var roots = list.ToArray();
         if (entries is not null)
         {
-            var key = modules is null || modules.Count == 0 ? Array.Empty<ModuleDecl>() : modules.ToArray();
+            var key = modules is null || modules.Count == 0 ? Array.Empty<ParsedModule>() : modules.ToArray();
             lock (entries)
             {
                 for (var i = 0; i < entries.Count; i++)
@@ -98,7 +97,7 @@ internal static class CodeRootEnumerator
         return roots;
     }
 
-    private static bool SameModules(ModuleDecl[] cached, IReadOnlyList<ModuleDecl>? modules)
+    private static bool SameModules(ParsedModule[] cached, IReadOnlyList<ParsedModule>? modules)
     {
         var count = modules?.Count ?? 0;
         if (cached.Length != count) return false;
@@ -109,7 +108,7 @@ internal static class CodeRootEnumerator
     }
 
     public static IEnumerable<CodeRoot> Enumerate(
-        ModuleDecl module, DeclarationSyntax decl, IReadOnlyList<ModuleDecl>? modules = null, bool boundaryParser = false, TransitionFold? fold = null)
+        ParsedModule module, DeclarationSyntax decl, IReadOnlyList<ParsedModule>? modules = null, bool boundaryParser = false, TransitionFold? fold = null)
     {
         switch (decl)
         {
@@ -160,8 +159,8 @@ internal static class CodeRootEnumerator
     }
 
     private static IEnumerable<CodeRoot> ShapeRoots(
-        ModuleDecl module, string name, IReadOnlyList<FieldDeclarationSyntax> fields,
-        IReadOnlyList<CheckClauseSyntax> checks, TransitionsBlockSyntax? transitions, IReadOnlyList<ModuleDecl>? modules,
+        ParsedModule module, string name, IReadOnlyList<FieldDeclarationSyntax> fields,
+        IReadOnlyList<CheckClauseSyntax> checks, TransitionsBlockSyntax? transitions, IReadOnlyList<ParsedModule>? modules,
         TransitionFold.Decoration? decoration = null)
     {
         var target = $"{module.Name}.{name}";
@@ -177,8 +176,8 @@ internal static class CodeRootEnumerator
     }
 
     public static IEnumerable<CodeRoot> TransitionRoots(
-        ModuleDecl module, string name, IReadOnlyList<FieldDeclarationSyntax> fields, TransitionsBlockSyntax transitions,
-        IReadOnlyList<ModuleDecl>? modules = null, TransitionFold.Decoration? decoration = null)
+        ParsedModule module, string name, IReadOnlyList<FieldDeclarationSyntax> fields, TransitionsBlockSyntax transitions,
+        IReadOnlyList<ParsedModule>? modules = null, TransitionFold.Decoration? decoration = null)
     {
         if (decoration is { Refused: true })
             yield break;

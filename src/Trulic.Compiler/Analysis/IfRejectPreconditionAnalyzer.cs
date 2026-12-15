@@ -7,7 +7,6 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -15,10 +14,10 @@ public static class IfRejectPreconditionAnalyzer
 {
     public sealed record Finding(Diagnostic Diagnostic, PreconditionRewrite? Rewrite);
 
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, IReadOnlyList<ModuleDecl>? scopeModules = null) =>
+    public static IReadOnlyList<Diagnostic> Analyze(ParsedModule module, IReadOnlyList<ParsedModule>? scopeModules = null) =>
         Collect(module, scopeModules).Select(f => f.Diagnostic).ToList();
 
-    public static IReadOnlyList<Finding> Collect(ModuleDecl module, IReadOnlyList<ModuleDecl>? scopeModules = null)
+    public static IReadOnlyList<Finding> Collect(ParsedModule module, IReadOnlyList<ParsedModule>? scopeModules = null)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         if (scopeModules?.Count(other => other.Name == module.Name) > 1)
@@ -32,7 +31,7 @@ public static class IfRejectPreconditionAnalyzer
     }
 
     internal static IReadOnlyList<Finding> CollectFile(
-        ModuleDecl module, ModuleAnalysis analysis, ModuleAnalysisSet analyses, IReadOnlyList<Diagnostic> errors) =>
+        ParsedModule module, ModuleAnalysis analysis, ModuleAnalysisSet analyses, IReadOnlyList<Diagnostic> errors) =>
         CollectFile(HirBinder.BindOver(module, analysis), analyses, errors);
 
     internal static IReadOnlyList<Finding> CollectFile(

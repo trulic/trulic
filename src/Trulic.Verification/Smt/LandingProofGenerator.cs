@@ -9,7 +9,6 @@ using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -22,7 +21,7 @@ internal static partial class LandingProofGenerator
         BoundNode BoundNode,
         BoundExpr Value,
         CheckedType Type,
-        ModuleDecl Declaring,
+        ParsedModule Declaring,
         IReadOnlyList<BoundCheck> Checks,
         bool InLambda,
         BoundFunctionDecl? Function,
@@ -42,7 +41,7 @@ internal static partial class LandingProofGenerator
         LandingProofCache? cache = null,
         bool proveOnly = false,
         Func<string, bool>? rootFilter = null,
-        ModuleDecl? unstrippedModule = null)
+        ParsedModule? unstrippedModule = null)
     {
         var subjects = new List<ModuleVcSubject>();
         foreach (var root in hir.CodeRoots())
@@ -235,7 +234,7 @@ internal static partial class LandingProofGenerator
         _ => null,
     };
 
-    private static Func<BoundExpr, BoundExpr, bool> SameName(BoundModule hir, ModuleDecl declaring) =>
+    private static Func<BoundExpr, BoundExpr, bool> SameName(BoundModule hir, ParsedModule declaring) =>
         (_, guard) =>
         {
             var bound = hir.Node(guard.Syntax);
@@ -459,7 +458,7 @@ internal static partial class LandingProofGenerator
         BoundSite Site,
         BoundExpr SiteNode,
         BoundExpr Known,
-        IReadOnlyList<(CheckedType Type, ModuleDecl Declaring)> Types,
+        IReadOnlyList<(CheckedType Type, ParsedModule Declaring)> Types,
         bool InLambda,
         int Order)
     {
@@ -622,7 +621,7 @@ internal static partial class LandingProofGenerator
     private static List<Outcome> ProveRoot(
         CodeRoot root, RootSites sites, IReadOnlyList<(Owed Landing, LandingSite Site)> owed,
         BoundModule hir, string sourceFile, bool proveOnly = false,
-        ModuleDecl? unstrippedModule = null)
+        ParsedModule? unstrippedModule = null)
     {
         if (proveOnly && root.Kind == CodeRootKind.FunctionBody)
         {

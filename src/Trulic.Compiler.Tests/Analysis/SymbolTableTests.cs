@@ -1,6 +1,5 @@
 using System.Text;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -29,7 +28,7 @@ public class SymbolTableTests
     private static string TraitSource(string name) =>
         $"trait {name} {{\n  Id: String\n}}";
 
-    private static ModuleDecl ParseModule(string moduleName, params string[] decls) =>
+    private static ParsedModule ParseModule(string moduleName, params string[] decls) =>
         TrulicParser.Parse($"module {moduleName}\n\n{string.Join("\n\n", decls)}\n");
 
     // =========================================================================

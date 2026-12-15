@@ -3,13 +3,12 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Verification;
 
 internal static class EvidenceLocationFingerprint
 {
-    public static ulong Compute(IReadOnlyList<ModuleDecl> modules) =>
+    public static ulong Compute(IReadOnlyList<ParsedModule> modules) =>
         Compute(HirBinder.Bind(modules));
 
     public static ulong Compute(IReadOnlyList<BoundModule> modules)

@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
@@ -352,7 +351,7 @@ internal static class MutationGateRunner
     public static string? SourceFileOf(string rootDirectory, MutationBaseline baseline, string targetFqn) =>
         baseline.Locate(targetFqn) is { } site ? Path.GetRelativePath(rootDirectory, site.Path) : null;
 
-    private static ModuleDecl ModuleOf(MutationBaseline baseline, string targetFqn) =>
+    private static ParsedModule ModuleOf(MutationBaseline baseline, string targetFqn) =>
         baseline.Modules
             .Where(module => targetFqn.StartsWith(module.Name + ".", StringComparison.Ordinal))
             .OrderByDescending(module => module.Name.Length)

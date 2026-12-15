@@ -1,5 +1,4 @@
 using Trulic.Compiler;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 
@@ -181,7 +180,7 @@ public class KeywordProductionTests
         return string.Join('\n', lines);
     }
 
-    private static List<Type> NodeKinds(ModuleDecl module)
+    private static List<Type> NodeKinds(ParsedModule module)
     {
         var kinds = new List<Type> { module.Syntax.GetType() };
         foreach (var decl in module.Declarations)

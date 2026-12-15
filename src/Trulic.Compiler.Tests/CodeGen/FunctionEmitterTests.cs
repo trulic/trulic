@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Naming;
@@ -17,7 +16,7 @@ public class FunctionEmitterTests
     }
 
     private static string EmitFunction(
-        ModuleDecl module,
+        ParsedModule module,
         IReadOnlyDictionary<string, string>? inferredEmits = null,
         EmitContext? context = null)
     {

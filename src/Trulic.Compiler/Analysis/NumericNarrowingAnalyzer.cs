@@ -10,7 +10,6 @@ using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -23,7 +22,7 @@ public static class NumericNarrowingAnalyzer
     private static readonly Dictionary<string, BoundType> NoBoundTypes = new(0, StringComparer.Ordinal);
 
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null)
+        ParsedModule module, SymbolTable symbols, IReadOnlyList<ParsedModule>? allModules = null)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (symbols is null) throw new ArgumentNullException(nameof(symbols));
@@ -42,9 +41,9 @@ public static class NumericNarrowingAnalyzer
 
         var diagnostics = new List<Diagnostic>();
         var analysis = hir.Analysis;
-        IReadOnlyList<ModuleDecl> modules = analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [analysis.Module];
+        IReadOnlyList<ParsedModule> modules = analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [analysis.Module];
 
-        var lookup = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        var lookup = new Dictionary<string, ParsedModule>(StringComparer.Ordinal);
         foreach (var m in modules)
             if (!lookup.ContainsKey(m.Name))
                 lookup[m.Name] = m;
@@ -802,7 +801,7 @@ public static class NumericNarrowingAnalyzer
         BoundModule Hir,
         SymbolTable Symbols,
         ModuleAnalysis Analysis,
-        IReadOnlyDictionary<string, ModuleDecl> ModuleLookup,
+        IReadOnlyDictionary<string, ParsedModule> ModuleLookup,
         string ConsumingModule,
         HashSet<BoundNode> NotCalls,
         List<Diagnostic> Diagnostics)
@@ -2463,7 +2462,7 @@ public static class NumericNarrowingAnalyzer
         private VisibleAliases(HashSet<string> names) => _names = names;
 
         public static VisibleAliases For(
-            ModuleDecl module, IReadOnlyList<ModuleDecl>? scope)
+            ParsedModule module, IReadOnlyList<ParsedModule>? scope)
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
             var moduleSyntax = VariantDomains.TryModuleSyntax(module);
@@ -2475,7 +2474,7 @@ public static class NumericNarrowingAnalyzer
             if (scope is null || moduleSyntax is null)
                 return new VisibleAliases(names);
 
-            var byPath = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+            var byPath = new Dictionary<string, ParsedModule>(StringComparer.Ordinal);
             foreach (var other in scope)
                 if (!ReferenceEquals(other, module) && !byPath.ContainsKey(other.Name))
                     byPath[other.Name] = other;

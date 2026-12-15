@@ -7,7 +7,6 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -27,11 +26,11 @@ public static class RejectionRowAnalyzer
         bool ThrowingCheck = false);
 
     public static IEnumerable<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules) =>
+        ParsedModule module, IReadOnlyList<ParsedModule> scopeModules) =>
         Analyze(module, scopeModules, analysis: null);
 
     internal static IEnumerable<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules, ModuleAnalysis? analysis)
+        ParsedModule module, IReadOnlyList<ParsedModule> scopeModules, ModuleAnalysis? analysis)
     {
         var hir = analysis is not null
             ? HirBinder.BindOver(module, analysis)
@@ -412,7 +411,7 @@ public static class RejectionRowAnalyzer
 
     private static IEnumerable<Row> Rows(
         BoundModule hir,
-        IReadOnlyList<ModuleDecl> scopeModules,
+        IReadOnlyList<ParsedModule> scopeModules,
         RejectionScope names,
         ModuleAnalysis analysis)
     {
@@ -479,7 +478,7 @@ public static class RejectionRowAnalyzer
     private static HashSet<string> AliasKinds(
         BoundTypeAliasDecl alias,
         BoundModule hir,
-        IReadOnlyList<ModuleDecl> scopeModules,
+        IReadOnlyList<ParsedModule> scopeModules,
         RejectionScope names,
         ModuleAnalysis analysis)
     {
@@ -505,7 +504,7 @@ public static class RejectionRowAnalyzer
     }
 
     private static IEnumerable<Row> TransitionRows(
-        BoundTransitions block, string ownerName, ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules, ModuleAnalysis analysis)
+        BoundTransitions block, string ownerName, ParsedModule module, IReadOnlyList<ParsedModule> scopeModules, ModuleAnalysis analysis)
     {
         foreach (var verifyRow in block.Verify.SelectMany(b => b.Rows))
         {

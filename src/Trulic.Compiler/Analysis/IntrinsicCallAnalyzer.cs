@@ -8,7 +8,6 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -444,7 +443,7 @@ public static class IntrinsicCallAnalyzer
     }
 
     internal static IEnumerable<(LiteralExpressionSyntax Literal, string TypeName)> TargetTypedArgumentLiterals(
-        ModuleDecl module, ModuleAnalysis analysis)
+        ParsedModule module, ModuleAnalysis analysis)
     {
         var hir = HirBinder.BindOver(module, analysis);
         foreach (var node in MemberCallAnalyzer.MemberOperations(hir))

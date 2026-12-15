@@ -8,7 +8,6 @@ using System.Runtime.Loader;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime.Internal.Verification;
@@ -21,7 +20,7 @@ namespace Trulic.Verification.Internal;
 internal static class VerificationPipeline
 {
     public static List<(string HintName, string SourceText)> EmitAll(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config = null)
     {
@@ -30,7 +29,7 @@ internal static class VerificationPipeline
     }
 
     public static List<(string HintName, string SourceText)> EmitAll(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         out IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables)
@@ -47,14 +46,14 @@ internal static class VerificationPipeline
     }
 
     public static List<(string HintName, string SourceText)> CollectExternImplSources(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         out IReadOnlyList<CompilerDiagnostic> diagnostics,
         out IReadOnlySet<string> implHintNames) =>
         CollectExternImplSources(modules, modulePaths, out diagnostics, out implHintNames, out _);
 
     public static List<(string HintName, string SourceText)> CollectExternImplSources(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         out IReadOnlyList<CompilerDiagnostic> diagnostics,
         out IReadOnlySet<string> implHintNames,

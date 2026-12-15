@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
@@ -82,7 +81,7 @@ public class DocumentationHtmlEmitterTests
 
     private static string Emit(string script = "/* mermaid */")
     {
-        List<ModuleDecl> modules = [TrulicParser.Parse(Host), TrulicParser.Parse(Domain)];
+        List<ParsedModule> modules = [TrulicParser.Parse(Host), TrulicParser.Parse(Domain)];
         var pages = modules.Select(m => new HtmlDocPage(
             "m-" + m.Name,
             m.Name,
@@ -144,7 +143,7 @@ public class DocumentationHtmlEmitterTests
         // sampled forall claim, a sampled mutation equivalence and no rows.
         // Each heading carries only its own declaration's facts, and the
         // trust report links each row to its own declaration's heading.
-        List<ModuleDecl> modules = [TrulicParser.Parse("""
+        List<ParsedModule> modules = [TrulicParser.Parse("""
             module Test.Same
 
             tag Secret
@@ -255,7 +254,7 @@ public class DocumentationHtmlEmitterTests
     [Fact]
     public void AnEmptySystem_SaysItHasNoTrustEntries()
     {
-        List<ModuleDecl> modules = [TrulicParser.Parse("module Test.Empty")];
+        List<ParsedModule> modules = [TrulicParser.Parse("module Test.Empty")];
 
         var html = DocRender.Html(modules, [], buildTrust: null, "");
 
@@ -284,7 +283,7 @@ public class DocumentationHtmlEmitterTests
     [Fact]
     public void ALinkToACheckAnchor_LandsOnTheAnchor_OnItsModulesSection()
     {
-        List<ModuleDecl> modules = [TrulicParser.Parse("module Test.Empty")];
+        List<ParsedModule> modules = [TrulicParser.Parse("module Test.Empty")];
         var pages = new List<HtmlDocPage>
         {
             new("index", "Index", "[check](Test.Empty.md#/types/Q/check/positive) [module](Test.Empty.md#functions) [gone](Gone.md)\n", null),

@@ -424,7 +424,7 @@ public sealed class HandlingEmittingMatchE2ETests
     }
 
     private static Assembly CompileAndLoad(
-        IReadOnlyList<Ast.ModuleDecl> modules, IReadOnlyList<string> paths, string name)
+        IReadOnlyList<Syntax.ParsedModule> modules, IReadOnlyList<string> paths, string name)
     {
         var emitted = CodeGenPipeline.EmitProject(modules, paths, config: null).ToList();
         Assert.NotEmpty(emitted);

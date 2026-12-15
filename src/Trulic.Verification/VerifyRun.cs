@@ -15,8 +15,8 @@ public sealed record VerifyRun(
     public IReadOnlyDictionary<string, string> ModuleFiles { get; init; } =
         new Dictionary<string, string>();
 
-    public IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> Modules { get; init; } =
-        System.Array.Empty<Trulic.Compiler.Ast.ModuleDecl>();
+    public IReadOnlyList<Trulic.Compiler.Syntax.ParsedModule> Modules { get; init; } =
+        System.Array.Empty<Trulic.Compiler.Syntax.ParsedModule>();
 
     public AnalysisResult? Analysis { get; init; }
 
@@ -54,7 +54,7 @@ public sealed record VerifyRun(
     /// the run reports, measures and documents none of them.</summary>
     public IReadOnlySet<string> ReferenceModules { get; init; } = new HashSet<string>();
 
-    public IEnumerable<Trulic.Compiler.Ast.ModuleDecl> OwnModules =>
+    public IEnumerable<Trulic.Compiler.Syntax.ParsedModule> OwnModules =>
         ReferenceModules.Count == 0 ? Modules : Modules.Where(m => !ReferenceModules.Contains(m.Name));
 
     /// <summary>Whether a target (<c>Module.Name</c>) belongs to the project under compile.</summary>

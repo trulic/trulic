@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -218,7 +217,7 @@ internal static class RejectionSites
 
     public static VariantDomain? ErrorDomainOf(
         RejectionHandling handling,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+        IReadOnlyDictionary<string, ParsedModule> moduleLookup)
     {
         if (handling.Owners is { } owners)
         {
@@ -253,7 +252,7 @@ internal static class RejectionSites
     public static VariantDomain? ErrorDomainOfArm(
         RejectionHandling handling,
         SyntaxView? pattern,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+        IReadOnlyDictionary<string, ParsedModule> moduleLookup)
     {
         if (handling.Owners is null)
             return ErrorDomainOf(handling, moduleLookup);
@@ -267,7 +266,7 @@ internal static class RejectionSites
     public static VariantDomain? ErrorDomainOfArm(
         RejectionHandling handling,
         SyntaxNode pattern,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
+        IReadOnlyDictionary<string, ParsedModule> moduleLookup) =>
         ErrorDomainOfArm(handling, SyntaxView.Of(pattern), moduleLookup);
 
     public static RejectionHandling? ArmOwner(RejectionHandling handling, SyntaxView? pattern)
@@ -557,7 +556,7 @@ internal static class RejectionSites
         return null;
     }
 
-    public static Dictionary<string, FunctionDeclarationSyntax> IndexModuleFunctions(ModuleDecl module) =>
+    public static Dictionary<string, FunctionDeclarationSyntax> IndexModuleFunctions(ParsedModule module) =>
         module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
             ? IndexModuleFunctions(syntax)
             : new Dictionary<string, FunctionDeclarationSyntax>(StringComparer.Ordinal);

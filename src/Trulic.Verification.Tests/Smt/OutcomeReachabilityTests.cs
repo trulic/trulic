@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Coverage;
@@ -97,7 +96,7 @@ public class OutcomeReachabilityTests
             OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir));
     }
 
-    private static (ModuleDecl Module, BoundFunctionDecl Fn, BoundModule Hir) Parse(string source, int deadMembers = 0)
+    private static (ParsedModule Module, BoundFunctionDecl Fn, BoundModule Hir) Parse(string source, int deadMembers = 0)
     {
         var module = TrulicParser.Parse(source);
         // The gate production applies: a fixture analysis refuses is a
@@ -891,9 +890,9 @@ public class OutcomeReachabilityTests
     /// claim, as the module and the function the
     /// questions are asked in, with every module in the system, under the
     /// same gate as <see cref="Parse"/>.</summary>
-    private static (ModuleDecl Module, BoundFunctionDecl Fn, BoundModule Hir) ParseSystem(params string[] sources)
+    private static (ParsedModule Module, BoundFunctionDecl Fn, BoundModule Hir) ParseSystem(params string[] sources)
     {
-        List<ModuleDecl> system = [.. sources.Select(TrulicParser.Parse)];
+        List<ParsedModule> system = [.. sources.Select(TrulicParser.Parse)];
         Assert.DoesNotContain(
             SemanticAnalyzer.Analyze(system).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
@@ -1083,7 +1082,7 @@ public class OutcomeReachabilityTests
     /// <summary>Review R9 and R9c (pass 5, N13): a function over a library
     /// <c>Bag</c> whose check is <paramref name="check"/>, and an integer
     /// its decisions alone read.</summary>
-    private static (ModuleDecl, BoundFunctionDecl, BoundModule) BagAndCount(string check) => ParseSystem($$"""
+    private static (ParsedModule, BoundFunctionDecl, BoundModule) BagAndCount(string check) => ParseSystem($$"""
         module Test.Lib
 
         error E {

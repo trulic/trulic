@@ -1,6 +1,5 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -262,13 +261,13 @@ public class SampledEquivalenceTests
 
     private sealed class RefusingProver : IEquivalenceProver
     {
-        public EquivalenceAssessment Check(ModuleDecl module, IReadOnlyList<ModuleDecl> modules,
+        public EquivalenceAssessment Check(ParsedModule module, IReadOnlyList<ParsedModule> modules,
             MutationVariant variant, CancellationToken cancellationToken) => EquivalenceAssessment.Refused("TRULIC3015", "solver unknown");
     }
 
     private sealed class ResourceProver : IEquivalenceProver
     {
-        public EquivalenceAssessment Check(ModuleDecl module, IReadOnlyList<ModuleDecl> modules,
+        public EquivalenceAssessment Check(ParsedModule module, IReadOnlyList<ParsedModule> modules,
             MutationVariant variant, CancellationToken cancellationToken) =>
             new(EquivalenceVerdict.Refused, DiagnosticCodes.ProofUndischarged, "encoding budget exhausted",
                 Reason: VerificationFailureReason.OperationalResourceFailure);

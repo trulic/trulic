@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Lsp.Verification;
 using Trulic.Verification;
@@ -222,7 +221,7 @@ public class VerifyCodeLensProviderTests
         Assert.Equal("verified", verifiedLens.Title);
     }
 
-    private static ModuleDecl Parse(string source)
+    private static ParsedModule Parse(string source)
     {
         var (module, _) = TrulicParser.TryParse(source);
         Assert.NotNull(module);

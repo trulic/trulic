@@ -1,11 +1,10 @@
-using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 
-namespace Trulic.Compiler.Ast;
+namespace Trulic.Compiler.Syntax;
 
 /// <summary>A parsed Trulic module backed directly by its lossless <see cref="SyntaxTree"/>.</summary>
-public sealed record ModuleDecl(
+public sealed record ParsedModule(
     string Name,
     SyntaxTree SyntaxTree,
     SourceLocation Location,

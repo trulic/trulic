@@ -57,7 +57,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         return result.Value;
     }
 
-    private static void AssertAnalysisClean(params Trulic.Compiler.Ast.ModuleDecl[] modules)
+    private static void AssertAnalysisClean(params Trulic.Compiler.Syntax.ParsedModule[] modules)
     {
         var analysis = Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze(modules);
         Assert.DoesNotContain(analysis.Diagnostics,
@@ -1509,7 +1509,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     private static MutationVariant Variant(
-        Trulic.Compiler.Ast.ModuleDecl mutatedModule,
+        Trulic.Compiler.Syntax.ParsedModule mutatedModule,
         Trulic.Compiler.Syntax.Views.FunctionDeclarationSyntax original) =>
         new(
             mutatedModule,

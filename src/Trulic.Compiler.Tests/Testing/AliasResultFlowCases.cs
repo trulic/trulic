@@ -1,5 +1,5 @@
-using Trulic.Compiler.Ast;
 using System.Collections.Generic;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Testing;
 
@@ -9,7 +9,7 @@ public static class AliasResultFlowCases
         ["leaf", "if", "match", "table", "some", "list", "repeat", "add-receiver", "add-item", "add-fixed", "map", "map-direct", "nested-map",
             "fixed-add-map", "filter", "reverse", "mapped-add"];
 
-    public static ModuleDecl ApplyRoute(ModuleDecl module, string route) => module;
+    public static ParsedModule ApplyRoute(ParsedModule module, string route) => module;
 
     public static (string Type, string Expected, string Literal) Wrap(
         string route, string inner, string other, string valid, string flag, string literal, bool reverseBranches = false)

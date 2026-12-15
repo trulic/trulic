@@ -5,7 +5,6 @@ using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
@@ -613,7 +612,7 @@ public class ContextualCapabilityThreadingTests
     public void EveryCapabilityRelationEmitsItsDeclaredResult(string cellName)
     {
         var cell = Cells[cellName];
-        var modules = new List<ModuleDecl> { TrulicParser.Parse(cell.Source) };
+        var modules = new List<ParsedModule> { TrulicParser.Parse(cell.Source) };
 
         var analysis = SemanticAnalyzer.Analyze(modules);
         var analysisErrors = analysis.Diagnostics
@@ -664,7 +663,7 @@ public class ContextualCapabilityThreadingTests
     [Fact]
     public void TheLoweredPrimitiveReceiverCall_KeepsItsReceiverAndAnswersBothWays()
     {
-        var modules = new List<ModuleDecl>
+        var modules = new List<ParsedModule>
         {
             TrulicParser.Parse(Prog("using [Moment]", "using [Moment]",
                 $"    (1, Moment: \"{Moment}\") == 1\n    (0, Moment: \"{Moment}\") == 2",
@@ -708,7 +707,7 @@ public class ContextualCapabilityThreadingTests
     [Fact]
     public void TheRemedyTheDiagnosticNames_BuildsAndAnswers()
     {
-        var refused = new List<ModuleDecl> { TrulicParser.Parse(PureCaller("using [Moment]", "Stamp(s)")) };
+        var refused = new List<ParsedModule> { TrulicParser.Parse(PureCaller("using [Moment]", "Stamp(s)")) };
         Assert.Contains(
             SemanticAnalyzer.Analyze(refused).Diagnostics,
             d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.CallerLacksCalleeCapability);
@@ -716,7 +715,7 @@ public class ContextualCapabilityThreadingTests
         var remedied = PureCaller("using [Moment]", "Stamp(s)")
             .Replace("pure Caller(s: String): String", "contextual Caller(s: String): String\n  using [Moment]", StringComparison.Ordinal)
             .Replace("    (\"p\") == \"p\"", $"    (\"p\", Moment: \"{Moment}\") == \"p\"", StringComparison.Ordinal);
-        var modules = new List<ModuleDecl> { TrulicParser.Parse(remedied) };
+        var modules = new List<ParsedModule> { TrulicParser.Parse(remedied) };
 
         Assert.DoesNotContain(
             SemanticAnalyzer.Analyze(modules).Diagnostics,

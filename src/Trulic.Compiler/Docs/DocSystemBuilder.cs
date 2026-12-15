@@ -9,7 +9,6 @@ using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Docs;
 
@@ -50,24 +49,24 @@ public static partial class DocSystemBuilder
     /// <param name="linkable">The modules, by name, that a page links to beside the documented ones: in a
     /// workspace, the modules another member renders. Null for the documented ones only.</param>
     public static DocBuild Build(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         AnalysisResult? analysis = null,
         TrulicProjectConfig? config = null,
         DocRunFacts? run = null,
         ISet<string>? documented = null,
         ISet<string>? linkable = null,
-        IReadOnlyDictionary<ModuleDecl, SyntaxTree>? syntaxTrees = null) =>
+        IReadOnlyDictionary<ParsedModule, SyntaxTree>? syntaxTrees = null) =>
         Build(modules, analysis is null ? DocInferredTypes.None : DocInferredTypes.From(analysis), analysis, config, run, documented, linkable);
 
     internal static DocBuild Build(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         DocInferredTypes inferred,
         TrulicProjectConfig? config,
         DocRunFacts? run) =>
         Build(modules, inferred, analysis: null, config, run, documented: null, linkable: null);
 
     private static DocBuild Build(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         DocInferredTypes inferred,
         AnalysisResult? analysis,
         TrulicProjectConfig? config,
@@ -158,7 +157,7 @@ public static partial class DocSystemBuilder
     ];
 
     /// <summary>The typed IR the pages read for <paramref name="modules"/>.</summary>
-    private static IReadOnlyList<BoundModule> HirOver(AnalysisResult analysis, IReadOnlyList<ModuleDecl> modules)
+    private static IReadOnlyList<BoundModule> HirOver(AnalysisResult analysis, IReadOnlyList<ParsedModule> modules)
     {
         var inputs = analysis.Inputs ?? analysis.Modules;
         var analysed = inputs.Count == modules.Count && inputs.Select((module, i) => ReferenceEquals(module, modules[i])).All(same => same);
@@ -167,15 +166,15 @@ public static partial class DocSystemBuilder
 
     private sealed class Context
     {
-        private readonly IReadOnlyList<ModuleDecl> _modules;
-        private readonly Dictionary<ModuleDecl, BoundModule> _hirOf;
+        private readonly IReadOnlyList<ParsedModule> _modules;
+        private readonly Dictionary<ParsedModule, BoundModule> _hirOf;
 
         public Context(
-            IReadOnlyList<ModuleDecl> modules, DocInferredTypes inferred, IReadOnlyDictionary<string, int> complexities,
+            IReadOnlyList<ParsedModule> modules, DocInferredTypes inferred, IReadOnlyDictionary<string, int> complexities,
             IReadOnlyList<BoundModule> hir, TrulicProjectConfig config, DocRunFacts run)
         {
             _modules = modules;
-            _hirOf = new Dictionary<ModuleDecl, BoundModule>(ModuleIdentity.Instance);
+            _hirOf = new Dictionary<ParsedModule, BoundModule>(ModuleIdentity.Instance);
             for (var i = 0; i < modules.Count; i++)
                 if (!_hirOf.ContainsKey(modules[i]))
                     _hirOf[modules[i]] = hir[i];
@@ -211,13 +210,13 @@ public static partial class DocSystemBuilder
 
         public HashSet<string> RedactingFunctions { get; }
 
-        public IReadOnlyDictionary<string, ModuleDecl> ModuleLookup { get; }
+        public IReadOnlyDictionary<string, ParsedModule> ModuleLookup { get; }
 
         /// <summary>The typed IR of the module that declares <paramref name="declaration"/>, bound over this build's
         /// modules when the build holds no such module.</summary>
         public BoundModule HirOfDeclaring(BoundTypeDeclaration declaration) => HirOf(declaration.Module);
 
-        private BoundModule HirOf(ModuleDecl module) =>
+        private BoundModule HirOf(ParsedModule module) =>
             _hirOf.TryGetValue(module, out var known) ? known : _hirOf[module] = HirBinder.Bind(module, _modules);
 
         /// <summary>The union a <c>transitions</c> block over a field of <paramref name="owner"/> moves, as the module
@@ -228,11 +227,11 @@ public static partial class DocSystemBuilder
                 ? (governed, union)
                 : null;
 
-        private sealed class ModuleIdentity : IEqualityComparer<ModuleDecl>
+        private sealed class ModuleIdentity : IEqualityComparer<ParsedModule>
         {
             public static readonly ModuleIdentity Instance = new();
-            public bool Equals(ModuleDecl? x, ModuleDecl? y) => ReferenceEquals(x, y);
-            public int GetHashCode(ModuleDecl obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+            public bool Equals(ParsedModule? x, ParsedModule? y) => ReferenceEquals(x, y);
+            public int GetHashCode(ParsedModule obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
         }
     }
 

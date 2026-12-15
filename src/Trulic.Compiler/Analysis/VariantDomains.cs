@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 
@@ -65,15 +64,15 @@ internal sealed class VariantDomainIndex
     private readonly Dictionary<string, VariantDomain> _byName;
     private readonly List<VariantDomain> _aliasRejections;
     private readonly Dictionary<string, VariantDomain> _aliasRejectionsByName;
-    private readonly ModuleDecl? _module;
-    private readonly IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
+    private readonly ParsedModule? _module;
+    private readonly IReadOnlyDictionary<string, ParsedModule>? _moduleLookup;
     private ImportBindings? _bindings;
 
     internal VariantDomainIndex(
         List<VariantDomain> domains,
         List<VariantDomain>? aliasRejections = null,
-        ModuleDecl? module = null,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
+        ParsedModule? module = null,
+        IReadOnlyDictionary<string, ParsedModule>? moduleLookup = null,
         ISet<VariantDomain>? hidden = null,
         IEnumerable<string>? nameableTypes = null)
     {
@@ -121,7 +120,7 @@ internal sealed class VariantDomainIndex
         return (domains, aliasRejections);
     }
 
-    internal ModuleDecl? Module => _module;
+    internal ParsedModule? Module => _module;
 
     internal bool KnowsType(string name)
     {
@@ -179,7 +178,7 @@ internal sealed class ImportBindings
 
     /// <summary>The qualifiers a name in <paramref name="module"/> can be written with: the module's own name and the
     /// names its imports bind.</summary>
-    internal static HashSet<string> ModuleQualifiers(ModuleDecl module)
+    internal static HashSet<string> ModuleQualifiers(ParsedModule module)
     {
         var qualifiers = new HashSet<string>(StringComparer.Ordinal) { module.Name };
         if (VariantDomains.TryModuleSyntax(module) is { } syntax)
@@ -231,7 +230,7 @@ internal sealed class ImportBindings
     internal static ImportBindings Empty { get; } = new([]);
 
     internal static ImportBindings For(
-        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+        ParsedModule module, IReadOnlyDictionary<string, ParsedModule>? moduleLookup)
     {
         var bound = new Dictionary<(string, string), string>();
         var hidden = new Dictionary<(string, string), string>();
@@ -246,7 +245,7 @@ internal sealed class ImportBindings
         }
 
         void BindMembers(
-            Dictionary<(string, string), string> into, string prefix, ModuleDecl target, HashSet<string>? listed,
+            Dictionary<(string, string), string> into, string prefix, ParsedModule target, HashSet<string>? listed,
             bool listedOnly)
         {
             if (string.IsNullOrEmpty(prefix))
@@ -304,7 +303,7 @@ internal sealed class ImportBindings
         return new ImportBindings(bound, hiddenOnly, modules);
     }
 
-    private static IEnumerable<string> DeclaredTypeNames(ModuleDecl module)
+    private static IEnumerable<string> DeclaredTypeNames(ParsedModule module)
     {
         if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
             yield break;
@@ -354,7 +353,7 @@ internal static class VariantDomains
     private static readonly ConditionalWeakTable<ErrorDeclarationSyntax, VariantCase[]> SyntaxErrorVariants = new();
     private static readonly ConditionalWeakTable<EnumDeclarationSyntax, VariantCase[]> SyntaxEnumVariants = new();
 
-    internal static ModuleSyntax? TryModuleSyntax(ModuleDecl module) =>
+    internal static ModuleSyntax? TryModuleSyntax(ParsedModule module) =>
         module.SyntaxTree is { } tree ? ModuleSyntax.Of(tree) : null;
 
     internal static TDomain? ResolveThroughAliases<TDomain>(
@@ -434,7 +433,7 @@ internal static class VariantDomains
 
         public HashSet<(string Module, string Name)> Injected { get; }
 
-        public static InjectionScope Build(IReadOnlyList<ModuleDecl> visibleModules) =>
+        public static InjectionScope Build(IReadOnlyList<ParsedModule> visibleModules) =>
             new(ExternContracts.InjectedErrors(visibleModules));
     }
 
@@ -535,14 +534,14 @@ internal static class VariantDomains
     internal static VariantDomain? DomainThroughAliases(
         string typeName,
         SymbolTable symbols,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        IReadOnlyDictionary<string, ParsedModule> moduleLookup,
         string consumingModule)
         => DomainThroughAliases(typeName, symbols, moduleLookup, consumingModule, out _);
 
     internal static VariantDomain? DomainThroughAliases(
         string typeName,
         SymbolTable symbols,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        IReadOnlyDictionary<string, ParsedModule> moduleLookup,
         string consumingModule,
         out TerminalType? terminalName)
     {
@@ -603,8 +602,8 @@ internal static class VariantDomains
         return domain;
     }
 
-    private static (WrittenType Base, ModuleDecl Declaring)? VisibleAlias(
-        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    private static (WrittenType Base, ParsedModule Declaring)? VisibleAlias(
+        ParsedModule owner, string name, IReadOnlyDictionary<string, ParsedModule> moduleLookup)
     {
         if (TypeDeclaringModule(owner, name, moduleLookup) is not { } declaring
             || TryModuleSyntax(declaring) is not { } syntax)
@@ -618,25 +617,25 @@ internal static class VariantDomains
     }
 
     internal static bool BindsTypeName(
-        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+        ParsedModule owner, string name, IReadOnlyDictionary<string, ParsedModule> moduleLookup)
     {
         var resolution = ResolveTypeOwnership(owner, name, moduleLookup);
         return resolution.Declaring is not null || resolution.IsContested;
     }
 
-    internal readonly record struct TypeOwnership(ModuleDecl? Declaring, bool IsAccessible, bool IsContested)
+    internal readonly record struct TypeOwnership(ParsedModule? Declaring, bool IsAccessible, bool IsContested)
     {
         internal bool HasVisibleContest { get; init; }
     }
 
-    internal static ModuleDecl? TypeDeclaringModule(
-        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
+    internal static ParsedModule? TypeDeclaringModule(
+        ParsedModule owner, string name, IReadOnlyDictionary<string, ParsedModule> moduleLookup) =>
         ResolveTypeOwnership(owner, name, moduleLookup).Declaring;
 
     /// <summary>The union <paramref name="name"/> names where <paramref name="owner"/> reads it; null when the name names
     /// no union there.</summary>
     internal static BoundTypeDeclaration? UnionNamed(
-        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+        ParsedModule owner, string name, IReadOnlyDictionary<string, ParsedModule> moduleLookup)
     {
         if (TypeDeclaringModule(owner, name, moduleLookup) is not { } declaring
             || TryModuleSyntax(declaring) is not { } syntax
@@ -645,16 +644,16 @@ internal static class VariantDomains
         return new BoundTypeDeclaration(declaring, unionSyntax, unionSyntax.TypeParams.Count);
     }
 
-    internal static ModuleDecl? VisibleTypeDeclaringModule(
-        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    internal static ParsedModule? VisibleTypeDeclaringModule(
+        ParsedModule owner, string name, IReadOnlyDictionary<string, ParsedModule> moduleLookup)
     {
         var resolution = ResolveTypeOwnership(owner, name, moduleLookup);
         return resolution.IsAccessible && !resolution.IsContested ? resolution.Declaring : null;
     }
 
     internal static TypeOwnership ResolveTypeOwnership(
-        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
-        ModuleDecl? qualifiedFrom = null)
+        ParsedModule owner, string name, IReadOnlyDictionary<string, ParsedModule> moduleLookup,
+        ParsedModule? qualifiedFrom = null)
     {
         if (TryModuleSyntax(owner) is not { } ownerSyntax)
             return new(null, false, false);
@@ -663,9 +662,9 @@ internal static class VariantDomains
             return new(owner, qualifiedFrom is null || ReferenceEquals(owner, qualifiedFrom)
                 || IsImportable(localSyntax), false);
 
-        ModuleDecl? recovery = null;
-        var visible = new HashSet<ModuleDecl>();
-        var inaccessible = new HashSet<ModuleDecl>();
+        ParsedModule? recovery = null;
+        var visible = new HashSet<ParsedModule>();
+        var inaccessible = new HashSet<ParsedModule>();
 
         var imports = ownerSyntax.Imports;
         for (var i = 0; i < imports.Count; i++)
@@ -694,8 +693,8 @@ internal static class VariantDomains
             : new(recovery, false, inaccessible.Count > 1);
     }
 
-    internal static bool SameTypeOwner(ModuleDecl left, ModuleDecl right, string name,
-        IReadOnlyDictionary<string, ModuleDecl> modules)
+    internal static bool SameTypeOwner(ParsedModule left, ParsedModule right, string name,
+        IReadOnlyDictionary<string, ParsedModule> modules)
     {
         var a = TypeDeclaringModule(left, name, modules);
         var b = TypeDeclaringModule(right, name, modules);
@@ -704,14 +703,14 @@ internal static class VariantDomains
             && !BindsTypeName(left, name, modules) && !BindsTypeName(right, name, modules);
     }
 
-    internal static IReadOnlyList<(WrittenType Base, ModuleDecl Scope)> AliasBaseChain(
+    internal static IReadOnlyList<(WrittenType Base, ParsedModule Scope)> AliasBaseChain(
         string aliasName,
-        ModuleDecl declaringModule,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+        ParsedModule declaringModule,
+        IReadOnlyDictionary<string, ParsedModule> moduleLookup)
     {
-        var chain = new List<(WrittenType, ModuleDecl)>();
+        var chain = new List<(WrittenType, ParsedModule)>();
 
-        (object? Domain, WrittenType? AliasBase, string? DeclaringModule) Step(ModuleDecl scope, string name)
+        (object? Domain, WrittenType? AliasBase, string? DeclaringModule) Step(ParsedModule scope, string name)
         {
             if (VisibleAlias(scope, name, moduleLookup) is not { } alias)
                 return (null, null, null);
@@ -733,11 +732,11 @@ internal static class VariantDomains
     }
 
     internal static IReadOnlyCollection<string> ReboundBuiltInNames(
-        ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
+        ParsedModule owner, IReadOnlyDictionary<string, ParsedModule> moduleLookup) =>
         BuiltInNamesDeclared(owner, moduleLookup, ownedInCSharpOnly: false);
 
     internal static IReadOnlyCollection<string> BuiltInNamesOwnedInCSharp(
-        ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
+        ParsedModule owner, IReadOnlyDictionary<string, ParsedModule> moduleLookup) =>
         BuiltInNamesDeclared(owner, moduleLookup, ownedInCSharpOnly: true);
 
     internal static bool TakesTheCSharpName(DeclarationSyntax declaration) => declaration switch
@@ -751,12 +750,12 @@ internal static class VariantDomains
     };
 
     private static HashSet<string> BuiltInNamesDeclared(
-        ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        ParsedModule owner, IReadOnlyDictionary<string, ParsedModule> moduleLookup,
         bool ownedInCSharpOnly)
     {
         var rebound = new HashSet<string>(StringComparer.Ordinal);
 
-        void Scan(ModuleDecl source, IReadOnlyList<string>? selected)
+        void Scan(ParsedModule source, IReadOnlyList<string>? selected)
         {
             if (TryModuleSyntax(source) is not { } sourceSyntax)
                 return;
@@ -793,11 +792,11 @@ internal static class VariantDomains
     }
 
     internal static IReadOnlyCollection<string> DeclarationClaimedBuiltInNames(
-        ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+        ParsedModule owner, IReadOnlyDictionary<string, ParsedModule> moduleLookup)
     {
         var claimed = new HashSet<string>(StringComparer.Ordinal);
 
-        void Scan(ModuleDecl source, IReadOnlyList<string>? selected)
+        void Scan(ParsedModule source, IReadOnlyList<string>? selected)
         {
             if (TryModuleSyntax(source) is not { } sourceSyntax)
                 return;
@@ -846,19 +845,19 @@ internal static class VariantDomains
         _ => null,
     };
 
-    internal static bool DeclaresType(ModuleDecl module, string name) =>
+    internal static bool DeclaresType(ParsedModule module, string name) =>
         TryModuleSyntax(module) is { } syntax && FindDeclaredType(syntax, name) is not null;
 
     internal static VariantDomainIndex BuildIndex(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules = null,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
+        ParsedModule module,
+        IReadOnlyList<ParsedModule>? allModules = null,
+        IReadOnlyDictionary<string, ParsedModule>? moduleLookup = null,
         bool honorSelectiveImports = true)
     {
         var lookup = moduleLookup
             ?? (allModules is not null ? ModuleVisibility.BuildModuleLookup(allModules) : null);
         var visibleModules = allModules
-            ?? (lookup is not null ? lookup.Values.ToList() : (IReadOnlyList<ModuleDecl>)[module]);
+            ?? (lookup is not null ? lookup.Values.ToList() : (IReadOnlyList<ParsedModule>)[module]);
         var scope = InjectionScope.Build(visibleModules);
 
         var domains = new List<VariantDomain>();
@@ -887,7 +886,7 @@ internal static class VariantDomains
         return new VariantDomainIndex(domains, aliasRejections, module, lookup, hidden, nameable);
     }
 
-    internal static VariantDomainIndex BuildIndex(IReadOnlyList<ModuleDecl> scopeModules, ModuleDecl? owner)
+    internal static VariantDomainIndex BuildIndex(IReadOnlyList<ParsedModule> scopeModules, ParsedModule? owner)
     {
         var scope = InjectionScope.Build(scopeModules);
         var domains = new List<VariantDomain>();
@@ -904,7 +903,7 @@ internal static class VariantDomains
         return new VariantDomainIndex(domains, aliasRejections, hidden: hidden, nameableTypes: nameable);
     }
 
-    private static List<string> NameableTypes(ModuleDecl module, HashSet<string>? nameFilter, bool owned)
+    private static List<string> NameableTypes(ParsedModule module, HashSet<string>? nameFilter, bool owned)
     {
         var result = new List<string>();
         if (TryModuleSyntax(module) is not { } syntax)
@@ -934,7 +933,7 @@ internal static class VariantDomains
 
     private static void AddDomains(
         List<VariantDomain> domains, List<VariantDomain> aliasRejections,
-        ModuleDecl module, HashSet<string>? nameFilter, InjectionScope scope, HashSet<VariantDomain>? hidden = null)
+        ParsedModule module, HashSet<string>? nameFilter, InjectionScope scope, HashSet<VariantDomain>? hidden = null)
     {
         if (TryModuleSyntax(module) is { } syntax)
             AddDomains(domains, aliasRejections, module.Name, syntax, nameFilter, scope, hidden);

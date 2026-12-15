@@ -2,11 +2,11 @@ using System;
 using System.IO;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Smt;
 using Xunit;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Tests;
 
@@ -435,7 +435,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
     /// <summary>Z3's discharge of the claim on <paramref name="function"/> in
     /// <c>Test.ForeignPredicate</c>, read without the run.</summary>
     private static ProofDischargeEngine.Result ProofTier(
-        System.Collections.Generic.IReadOnlyList<ModuleDecl> modules, string function)
+        System.Collections.Generic.IReadOnlyList<ParsedModule> modules, string function)
     {
         var module = Assert.Single(modules, m => m.Name == "Test.ForeignPredicate");
         var hir = HirBinder.Bind(module, modules);

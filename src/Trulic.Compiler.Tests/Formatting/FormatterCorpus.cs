@@ -1,5 +1,4 @@
 using System.IO;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
@@ -46,7 +45,7 @@ internal static class FormatterCorpus
     /// fixture the parser cannot read would silently contribute no node kinds
     /// to the convergence gate.
     /// </summary>
-    public static ModuleDecl Parse(string source, string what)
+    public static ParsedModule Parse(string source, string what)
     {
         var (module, diagnostics) = TrulicParser.TryParse(source);
         Assert.True(module is not null && diagnostics.Count == 0,
@@ -75,7 +74,7 @@ internal static class FormatterCorpus
     }
 
     /// <summary>Every syntax view of a module, the module itself included.</summary>
-    public static IEnumerable<SyntaxView> Walk(ModuleDecl module) => Walk(module.Syntax.Node);
+    public static IEnumerable<SyntaxView> Walk(ParsedModule module) => Walk(module.Syntax.Node);
 
     /// <summary>Every syntax view in the subtree rooted at <paramref name="root"/>.</summary>
     public static IEnumerable<SyntaxView> Walk(SyntaxView root) => Walk(root.Node);

@@ -2,13 +2,13 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class GuardCapabilityAnalyzer
 {
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
+    public static IReadOnlyList<Diagnostic> Analyze(ParsedModule module)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         return Analyze(HirBinder.Bind([module])[0]);

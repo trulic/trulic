@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
@@ -50,7 +49,7 @@ internal static class ExternContracts
 
     /// <summary>The name of the error type each function of <paramref name="modules"/> that rejects rejects with, by
     /// function name; the first function of a name wins.</summary>
-    internal static Dictionary<string, string> RejectingFunctions(IEnumerable<ModuleDecl> modules)
+    internal static Dictionary<string, string> RejectingFunctions(IEnumerable<ParsedModule> modules)
     {
         var rejecting = new Dictionary<string, string>();
         foreach (var module in modules)
@@ -83,7 +82,7 @@ internal static class ExternContracts
     }
 
     internal static (string Module, string Name)? InjectedError(
-        ModuleDecl externModule, FunctionDeclarationSyntax func, Func<string, ModuleDecl?> moduleByName)
+        ParsedModule externModule, FunctionDeclarationSyntax func, Func<string, ParsedModule?> moduleByName)
     {
         if (externModule is null) throw new ArgumentNullException(nameof(externModule));
         if (func is null) throw new ArgumentNullException(nameof(func));
@@ -97,7 +96,7 @@ internal static class ExternContracts
     }
 
     internal static (string Module, string Name)? InjectedError(
-        ModuleDecl externModule, BoundFunctionDecl func, Func<string, ModuleDecl?> moduleByName)
+        ParsedModule externModule, BoundFunctionDecl func, Func<string, ParsedModule?> moduleByName)
     {
         if (externModule is null) throw new ArgumentNullException(nameof(externModule));
         if (func is null) throw new ArgumentNullException(nameof(func));
@@ -110,7 +109,7 @@ internal static class ExternContracts
     }
 
     private static (string Module, string Name)? InjectedErrorForSpelling(
-        ModuleDecl externModule, string spelling, Func<string, ModuleDecl?> moduleByName)
+        ParsedModule externModule, string spelling, Func<string, ParsedModule?> moduleByName)
     {
         var split = spelling.LastIndexOf('.');
         var name = split < 0 ? spelling : spelling.Substring(split + 1);
@@ -179,15 +178,15 @@ internal static class ExternContracts
         return injected;
     }
 
-    internal static HashSet<(string Module, string Name)> InjectedErrors(IEnumerable<ModuleDecl> modules)
+    internal static HashSet<(string Module, string Name)> InjectedErrors(IEnumerable<ParsedModule> modules)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
-        var list = modules as IReadOnlyList<ModuleDecl> ?? modules.ToList();
-        var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        var list = modules as IReadOnlyList<ParsedModule> ?? modules.ToList();
+        var byName = new Dictionary<string, ParsedModule>(StringComparer.Ordinal);
         foreach (var module in list)
             if (!byName.ContainsKey(module.Name))
                 byName[module.Name] = module;
-        ModuleDecl? Lookup(string n) => byName.TryGetValue(n, out var found) ? found : null;
+        ParsedModule? Lookup(string n) => byName.TryGetValue(n, out var found) ? found : null;
         var injected = new HashSet<(string, string)>();
         foreach (var module in list)
         {
@@ -203,7 +202,7 @@ internal static class ExternContracts
         return injected;
     }
 
-    private static bool DeclaresError(ModuleDecl module, string name) =>
+    private static bool DeclaresError(ParsedModule module, string name) =>
         VariantDomains.TryModuleSyntax(module) is { } syntax && DeclaresError(syntax, name);
 
     private static bool DeclaresError(ModuleSyntax syntax, string name)

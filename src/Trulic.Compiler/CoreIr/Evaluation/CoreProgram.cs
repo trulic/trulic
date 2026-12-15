@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.CoreIr.Evaluation;
 
@@ -25,7 +25,7 @@ internal sealed class CoreProgramModule
 
     public ModuleAnalysis Analysis { get; }
 
-    public ModuleDecl Syntax => Core.Source.Syntax;
+    public ParsedModule Syntax => Core.Source.Syntax;
 
     public string Name => Core.Name;
 
@@ -92,13 +92,13 @@ internal sealed class CoreProgram
     private readonly Dictionary<string, CoreProgramFunction> _functions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (CoreProgramModule Module, CoreDecl Decl)> _declarations = new(StringComparer.Ordinal);
 
-    private readonly Dictionary<string, ModuleDecl>? _unlowered;
-    private readonly Func<ModuleDecl, CoreProgramModule>? _lower;
+    private readonly Dictionary<string, ParsedModule>? _unlowered;
+    private readonly Func<ParsedModule, CoreProgramModule>? _lower;
     private List<CoreProgramModule>? _modulesInOrder;
 
     private CoreProgram(
         IReadOnlyList<CoreProgramModule> modules,
-        IReadOnlyList<ModuleDecl> syntax,
+        IReadOnlyList<ParsedModule> syntax,
         HashSet<string> eventUnions,
         IReadOnlyDictionary<string, List<Hir.BoundFunctionDecl>>? extrasByModule = null)
     {
@@ -109,12 +109,12 @@ internal sealed class CoreProgram
             Add(module, extrasByModule is not null && extrasByModule.TryGetValue(module.Name, out var extras) ? extras : null);
     }
 
-    private CoreProgram(IReadOnlyList<ModuleDecl> syntax, Func<ModuleDecl, CoreProgramModule> lower)
+    private CoreProgram(IReadOnlyList<ParsedModule> syntax, Func<ParsedModule, CoreProgramModule> lower)
     {
         Syntax = syntax;
         EventUnions = new HashSet<string>(StringComparer.Ordinal);
         _lower = lower;
-        _unlowered = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        _unlowered = new Dictionary<string, ParsedModule>(StringComparer.Ordinal);
         foreach (var module in syntax)
             if (!_unlowered.ContainsKey(module.Name))
                 _unlowered[module.Name] = module;
@@ -152,7 +152,7 @@ internal sealed class CoreProgram
     }
 
     /// <summary>The syntax of every module, which emitted names and rejections resolve through.</summary>
-    public IReadOnlyList<ModuleDecl> Syntax { get; }
+    public IReadOnlyList<ParsedModule> Syntax { get; }
 
     /// <summary>The unions the project emits as domain events, as <c>Module.Name</c>.</summary>
     public HashSet<string> EventUnions { get; }
@@ -162,7 +162,7 @@ internal sealed class CoreProgram
     /// does. A module that <paramref name="typed"/> holds is bound over the typing that analysis already did; every other
     /// module is bound and typed as the emitter binds it.</summary>
     public static CoreProgram Build(
-        IReadOnlyList<ModuleDecl> written,
+        IReadOnlyList<ParsedModule> written,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
         ModuleAnalysisSet? typed = null)
@@ -188,7 +188,7 @@ internal sealed class CoreProgram
 
     /// <summary>Lowers <paramref name="modules"/> into a program without re-binding them. Any
     /// <paramref name="extraFunctions"/> (such as synthesized transition-claim functions) are lowered and registered
-    /// under their named module without mutating <see cref="ModuleDecl.Declarations"/> or
+    /// under their named module without mutating <see cref="ParsedModule.Declarations"/> or
     /// <see cref="Hir.BoundModule.Declarations"/>.</summary>
     public static CoreProgram Build(
         IReadOnlyList<Hir.BoundModule> modules,
@@ -232,7 +232,7 @@ internal sealed class CoreProgram
     /// <summary>A program of the declared types of <paramref name="modules"/>: no function has core IR, so a run that
     /// calls one refuses. Each module is lowered from the typed IR <paramref name="bind"/> gives when a run first reads
     /// it. The program is for one thread at a time.</summary>
-    public static CoreProgram OfDeclaredTypes(IReadOnlyList<ModuleDecl> modules, Func<ModuleDecl, Hir.BoundModule> bind) =>
+    public static CoreProgram OfDeclaredTypes(IReadOnlyList<ParsedModule> modules, Func<ParsedModule, Hir.BoundModule> bind) =>
         new(modules, module =>
         {
             var bound = bind(module);

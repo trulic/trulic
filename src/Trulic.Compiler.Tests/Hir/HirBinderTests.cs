@@ -1,6 +1,5 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
@@ -1054,7 +1053,7 @@ public sealed class HirBinderTests
     [Fact]
     public void TransitionOwners_ReadFromTheFold_NameEachOverloadTheBlockTakesOver()
     {
-        IReadOnlyList<ModuleDecl> modules = [TrulicParser.Parse(Lending), TrulicParser.Parse(RefusedBench)];
+        IReadOnlyList<ParsedModule> modules = [TrulicParser.Parse(Lending), TrulicParser.Parse(RefusedBench)];
         (string Target, string Host)[] expected =
         [
             ("Hir.Lending.Gate.Make", "Hir.Lending.Gate"),

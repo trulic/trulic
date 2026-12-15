@@ -3,7 +3,6 @@ using Microsoft.Z3;
 using Trulic.Cli;
 using Trulic.Cli.ProofChecking;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
@@ -29,7 +28,7 @@ public class ProofDischargeBenchmarks : IDisposable
 {
     private const string IncrementalSimplifierName = "propagate-ineqs";
 
-    private ModuleDecl _proofModule = null!;
+    private ParsedModule _proofModule = null!;
     private BoundModule _proofHir = null!;
     private string[] _modulePaths = null!;
     private IReadOnlyDictionary<string, ulong> _targetHashes = null!;

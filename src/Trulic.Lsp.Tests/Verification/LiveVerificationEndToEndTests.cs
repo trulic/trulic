@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
 using Trulic.Lsp.Verification;

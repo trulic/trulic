@@ -6,13 +6,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Lsp.Verification;
 
@@ -168,7 +168,7 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
     }
 
     private static Dictionary<string, (string Logic, string Rows)> ExtractMeasuredHashes(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         HashSet<string> targetSet)
     {
         var current = MutationStatus.CurrentHashes(modules);
@@ -190,7 +190,7 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
     /// <param name="BaselineRefusal">Why the evaluator did not run the baseline of a pure closure, if it did not.</param>
     private sealed record CapturedBaseline(
         Trulic.Runtime.Result<MutationBaseline, MutationBaselineRejection> Baseline,
-        IReadOnlyList<ModuleDecl> Modules,
+        IReadOnlyList<ParsedModule> Modules,
         IReadOnlyDictionary<string, string> HostStamps,
         bool Evaluated,
         IReadOnlyList<string> BaselineModules,
@@ -203,7 +203,7 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var modules = new List<ModuleDecl>();
+        var modules = new List<ParsedModule>();
         var paths = new List<string>();
         for (var i = 0; i < request.AllModules.Count && i < request.AllModulePaths.Count; i++)
         {

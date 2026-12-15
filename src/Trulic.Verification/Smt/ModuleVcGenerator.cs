@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -16,7 +15,7 @@ public static class ModuleVcGenerator
         IReadOnlyList<Diagnostic> Diagnostics);
 
     public static Output Run(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         IReadOnlyDictionary<string, VerificationResult>? verifiedProofs = null,
         IReadOnlySet<string>? limitToModules = null,
@@ -33,7 +32,7 @@ public static class ModuleVcGenerator
     }
 
     internal static IReadOnlyList<ModuleVcSubject> CollectSubjects(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         IReadOnlySet<string>? limitToModules = null,
         LandingProofCache? landingCache = null,
@@ -41,7 +40,7 @@ public static class ModuleVcGenerator
         CollectSubjects(modules, modulePaths, limitToModules, landingCache, claimFilter: null, cancellationToken: cancellationToken);
 
     internal static IReadOnlyList<ModuleVcSubject> CollectSubjects(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         IReadOnlySet<string>? limitToModules,
         LandingProofCache? landingCache,

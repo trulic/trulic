@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Internal;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Mutation;
 
@@ -98,7 +98,7 @@ internal static class MutationEvaluatorStage
     /// <paramref name="runModules"/>, bound over the typing of <paramref name="typed"/> where it holds a module. Returns
     /// null, with the reason in <paramref name="refusal"/>, when the evaluator refuses the program or any selected row.</summary>
     public static ExecutionStage.RunFragment? RunVariant(
-        IReadOnlyList<ModuleDecl> runModules,
+        IReadOnlyList<ParsedModule> runModules,
         IReadOnlyList<string> runModulePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         ModuleAnalysisSet? typed,
@@ -132,7 +132,7 @@ internal static class MutationEvaluatorStage
     }
 
     private static CoreEvaluator? TryBuild(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         ModuleAnalysisSet? typed,

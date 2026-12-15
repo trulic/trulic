@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -345,7 +345,7 @@ internal static class TransitionPatterns
         return scope;
     }
 
-    public static IEnumerable<(FactGroupSyntax Group, FactSyntax Fact)> Facts(ModuleDecl module) =>
+    public static IEnumerable<(FactGroupSyntax Group, FactSyntax Fact)> Facts(ParsedModule module) =>
         VariantDomains.TryModuleSyntax(module) is { } syntax ? Facts(syntax) : [];
 
     public static IEnumerable<(BoundHandlesGroup Group, BoundTransitionEntry Fact)> Facts(BoundModule module) =>

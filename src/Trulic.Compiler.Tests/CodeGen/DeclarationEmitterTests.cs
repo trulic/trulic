@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
@@ -44,7 +43,7 @@ public sealed class DeclarationEmitterTests
         }
         """;
 
-    private static readonly ModuleDecl Module = TrulicParser.Parse(Source);
+    private static readonly ParsedModule Module = TrulicParser.Parse(Source);
     private static readonly CodeGenSession Session = CodeGenSession.ForModule(Module);
 
     private static T Declaration<T>() where T : BoundDecl => Session.Core!.Source.DeclarationsOf<T>().Single();

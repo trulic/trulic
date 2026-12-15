@@ -9,7 +9,6 @@ using Trulic.Compiler.Naming;
 using Trulic.Compiler.Naming.TypeMappingPolicy;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -152,7 +151,7 @@ internal static class OperatorAnalyzer
     private static readonly HashSet<string> StringLiteralScalars =
         new(HostTypeMapping.StringLiteralScalarNames, StringComparer.Ordinal);
 
-    internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable? table, ModuleAnalysis analysis)
+    internal static IReadOnlyList<Diagnostic> Analyze(ParsedModule module, SymbolTable? table, ModuleAnalysis analysis)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (analysis is null) throw new ArgumentNullException(nameof(analysis));

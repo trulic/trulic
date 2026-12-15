@@ -4,16 +4,16 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification.Internal;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Mutation;
 
 internal sealed record MutationScope(
     IReadOnlyList<int> Indices,
-    IReadOnlyList<ModuleDecl> Modules,
+    IReadOnlyList<ParsedModule> Modules,
     IReadOnlyList<string> ModulePaths,
     IReadOnlyList<string> AbsolutePaths,
     string? ConfigDirectory,
@@ -39,7 +39,7 @@ internal sealed record MutationScope(
     }
 
     public static MutationScope Of(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         IReadOnlyList<string> absolutePaths,
         string? configDirectory,
@@ -84,7 +84,7 @@ internal sealed record MutationScope(
         return null;
     }
 
-    public List<ModuleDecl> ForRun(IReadOnlyList<ModuleDecl> analyzed, IReadOnlyList<ModuleDecl> baselineModules)
+    public List<ParsedModule> ForRun(IReadOnlyList<ParsedModule> analyzed, IReadOnlyList<ParsedModule> baselineModules)
     {
         ArgumentNullException.ThrowIfNull(analyzed);
         ArgumentNullException.ThrowIfNull(baselineModules);
@@ -93,16 +93,16 @@ internal sealed record MutationScope(
         return RunIndices.Select(i => byIndex.TryGetValue(i, out var module) ? module : baselineModules[i]).ToList();
     }
 
-    internal static IReadOnlyList<int> RunIndicesOf(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<int> indices) =>
+    internal static IReadOnlyList<int> RunIndicesOf(IReadOnlyList<ParsedModule> modules, IReadOnlyList<int> indices) =>
         indices.Any(i => modules[i].ImplPaths.Count > 0) ? Enumerable.Range(0, modules.Count).ToList() : indices;
 
-    public List<ModuleDecl> Substitute(int moduleIndex, ModuleDecl replacement) =>
+    public List<ParsedModule> Substitute(int moduleIndex, ParsedModule replacement) =>
         Indices.Select((index, k) => index == moduleIndex ? replacement : Modules[k]).ToList();
 
     public string Key => string.Join(",", Indices);
 
     public static IReadOnlyList<IReadOnlySet<int>> HostNamesOf(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> modulePaths)
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<string> modulePaths)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(modulePaths);
@@ -131,7 +131,7 @@ internal sealed record MutationScope(
     private static string LastSegment(string moduleName) => moduleName[(moduleName.LastIndexOf('.') + 1)..];
 
     internal static IReadOnlyList<int> IndicesOf(
-        IReadOnlyList<ModuleDecl> modules, int moduleIndex, IReadOnlyList<IReadOnlySet<int>>? hostNames = null)
+        IReadOnlyList<ParsedModule> modules, int moduleIndex, IReadOnlyList<IReadOnlySet<int>>? hostNames = null)
     {
         var byName = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = 0; i < modules.Count; i++)

@@ -223,7 +223,7 @@ internal static class Synthesis
         SyntaxKind.UnionVariant => "UnionVariant",
         SyntaxKind.EnumMember => "EnumMember",
         SyntaxKind.Import => "ImportDecl",
-        SyntaxKind.Module => "ModuleDecl",
+        SyntaxKind.Module => "ParsedModule",
         _ => node.Kind.ToString(),
     };
 }

@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Coverage;
@@ -56,7 +55,7 @@ public static class ProofConjectureDispatcher
     }
 
     public static Output Run(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         ProofCache? cache = null,
         IReadOnlyDictionary<string, ulong>? targetHashes = null,
@@ -70,7 +69,7 @@ public static class ProofConjectureDispatcher
             collectProofEvidence, verifiedProofQuerySink: null, maxParallelSmt, skipTargets, cancellationToken);
 
     internal static Output RunWithProofQueries(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         ProofCache? cache,
         IReadOnlyDictionary<string, ulong>? targetHashes,
@@ -85,7 +84,7 @@ public static class ProofConjectureDispatcher
             collectProofEvidence, verifiedProofQuerySink, maxParallelSmt, skipTargets, cancellationToken);
 
     internal static Output RunForTarget(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         string moduleName,
         string targetName,
@@ -98,7 +97,7 @@ public static class ProofConjectureDispatcher
             skipTargets: null, cancellationToken, limitToTarget: $"{moduleName}.{targetName}");
 
     private static Output RunCore(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         ProofCache? cache,
         IReadOnlyDictionary<string, ulong>? targetHashes,

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -29,7 +28,7 @@ public static class RowSuggestion
     }
 
     public static RowBatch Rows(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>> untaken,
         CancellationToken cancellationToken = default)
     {
@@ -181,7 +180,7 @@ public static class RowSuggestion
     /// the rows as written, the plan is on a formatted copy: <c>Source</c> is the text the insertion applies
     /// to.</summary>
     public static (string Source, TextChange Insertion, bool Formatted)? PlanOne(
-        SyntaxTree tree, ModuleDecl module, string function, IReadOnlyList<string> rows,
+        SyntaxTree tree, ParsedModule module, string function, IReadOnlyList<string> rows,
         Compiler.Formatting.FormattingOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(tree);

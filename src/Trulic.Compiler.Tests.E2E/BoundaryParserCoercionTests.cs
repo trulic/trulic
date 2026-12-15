@@ -152,7 +152,7 @@ public sealed class BoundaryParserCoercionTests
         Assert.Equal(4, mapped);
     }
 
-    private static (Assembly Assembly, IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> Tables, Trulic.Compiler.Ast.ModuleDecl Module) CompileCheckParsers(bool independent = false)
+    private static (Assembly Assembly, IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> Tables, Trulic.Compiler.Syntax.ParsedModule Module) CompileCheckParsers(bool independent = false)
     {
         var source = """
             module Review.Parser

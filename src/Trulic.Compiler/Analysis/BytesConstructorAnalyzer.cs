@@ -4,19 +4,18 @@ using System.Linq;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class BytesConstructorAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null) =>
+        ParsedModule module, IReadOnlyList<ParsedModule>? allModules = null) =>
         Analyze(module, allModules, ModuleAnalysis.BuildWithoutCallReturnTypes);
 
     internal static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules,
-        Func<ModuleDecl, IReadOnlyList<ModuleDecl>, ModuleAnalysis> buildAnalysis)
+        ParsedModule module, IReadOnlyList<ParsedModule>? allModules,
+        Func<ParsedModule, IReadOnlyList<ParsedModule>, ModuleAnalysis> buildAnalysis)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)

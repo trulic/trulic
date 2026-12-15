@@ -1,6 +1,5 @@
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -21,9 +20,9 @@ internal static class ModuleVisibility
     }
 
     /// <summary>The modules of <paramref name="modules"/> by name; the first module of a name wins.</summary>
-    public static IReadOnlyDictionary<string, ModuleDecl> BuildModuleLookup(IReadOnlyList<ModuleDecl> modules)
+    public static IReadOnlyDictionary<string, ParsedModule> BuildModuleLookup(IReadOnlyList<ParsedModule> modules)
     {
-        var lookup = new Dictionary<string, ModuleDecl>(modules.Count, StringComparer.Ordinal);
+        var lookup = new Dictionary<string, ParsedModule>(modules.Count, StringComparer.Ordinal);
         foreach (var m in modules)
         {
             if (!lookup.ContainsKey(m.Name))
@@ -59,7 +58,7 @@ internal static class ModuleVisibility
     /// <summary>The types and functions <paramref name="module"/> declares, in declaration order: each by name, with its
     /// kind (null for a function) and its type parameters.</summary>
     public static IEnumerable<(string Name, TypeDeclarationKind? Kind, IReadOnlyList<string> TypeParameters)> DeclaredNamesIn(
-        ModuleDecl module) =>
+        ParsedModule module) =>
         VariantDomains.TryModuleSyntax(module) is { } syntax
             ? DeclaredNamesIn(syntax)
             : [];
@@ -74,7 +73,7 @@ internal static class ModuleVisibility
             StringComparer.Ordinal);
 
     /// <summary>The names of the traits <paramref name="modules"/> declare.</summary>
-    public static ISet<string> TraitNamesIn(IEnumerable<ModuleDecl> modules)
+    public static ISet<string> TraitNamesIn(IEnumerable<ParsedModule> modules)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var module in modules)
@@ -90,7 +89,7 @@ internal static class ModuleVisibility
 
     /// <summary>Whether each function of <paramref name="modules"/>, by module and name, emits events.</summary>
     public static IReadOnlyDictionary<(string Module, string Function), bool> BuildCalleeEmits(
-        IReadOnlyList<ModuleDecl> modules)
+        IReadOnlyList<ParsedModule> modules)
     {
         var emits = new Dictionary<(string Module, string Function), bool>();
         var lookup = BuildModuleLookup(modules);
@@ -142,10 +141,10 @@ internal static class ModuleVisibility
 
     /// <summary>The declarations <paramref name="module"/> sees, each with the module that declares it: its own, then
     /// the importable declarations of each module it imports, filtered by a selective import's list.</summary>
-    public static IEnumerable<(DeclarationSyntax Decl, ModuleDecl Owner)> VisibleDeclarations(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    public static IEnumerable<(DeclarationSyntax Decl, ParsedModule Owner)> VisibleDeclarations(
+        ParsedModule module,
+        IReadOnlyList<ParsedModule>? allModules,
+        IReadOnlyDictionary<string, ParsedModule>? moduleLookup)
     {
         if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
             yield break;
@@ -195,9 +194,9 @@ internal static class ModuleVisibility
 
     /// <summary>The capabilities each contextual function <paramref name="module"/> sees takes, by name.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> VisibleCalleeCapabilities(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+        ParsedModule module,
+        IReadOnlyList<ParsedModule>? allModules,
+        IReadOnlyDictionary<string, ParsedModule>? moduleLookup)
     {
         var capabilities = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         foreach (var (decl, _) in VisibleDeclarations(module, allModules, moduleLookup))

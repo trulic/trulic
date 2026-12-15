@@ -5,7 +5,6 @@ using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Benchmarks;
 
@@ -88,7 +87,7 @@ public class BindingPipelineBenchmarks
         return output;
     }
 
-    private static void AssertRoots(ModuleDecl module, BoundRecordDecl declaration,
+    private static void AssertRoots(ParsedModule module, BoundRecordDecl declaration,
         (CodeRootKind Kind, int Width, int Count)[] expected)
     {
         var roots = CodeRootEnumerator.Enumerate(module, (DeclarationSyntax)declaration.View!).ToArray();

@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis.Mutation;
@@ -18,10 +17,10 @@ internal enum MutationSubjectKind
 /// first read of <see cref="Module"/>, so a reader that needs only the identity parses nothing.</summary>
 internal sealed record MutationVariant
 {
-    private readonly Lazy<ModuleDecl> _module;
+    private readonly Lazy<ParsedModule> _module;
 
     public MutationVariant(
-        ModuleDecl Module,
+        ParsedModule Module,
         string TargetFqn,
         MutationOp Op,
         SourceLocation Location,
@@ -48,7 +47,7 @@ internal sealed record MutationVariant
         MutationSubjectKind subjectKind = MutationSubjectKind.Unknown,
         string? removedOperand = null,
         string? removedConnective = null) =>
-        new(new Lazy<ModuleDecl>(edit.Apply, LazyThreadSafetyMode.ExecutionAndPublication),
+        new(new Lazy<ParsedModule>(edit.Apply, LazyThreadSafetyMode.ExecutionAndPublication),
             targetFqn, op, location, end, original, replacement, subjectKind, removedOperand, removedConnective)
         {
             Edit = edit,
@@ -66,14 +65,14 @@ internal sealed record MutationVariant
         MutationSubjectKind subjectKind = MutationSubjectKind.Unknown,
         string? removedOperand = null,
         string? removedConnective = null) =>
-        new(new Lazy<ModuleDecl>(
+        new(new Lazy<ParsedModule>(
                 () => throw new InvalidOperationException(
                     $"The {op} variant of {targetFqn} was listed without the module's text, so it has no module."),
                 LazyThreadSafetyMode.PublicationOnly),
             targetFqn, op, location, end, original, replacement, subjectKind, removedOperand, removedConnective);
 
     private MutationVariant(
-        Lazy<ModuleDecl> module,
+        Lazy<ParsedModule> module,
         string targetFqn,
         MutationOp op,
         SourceLocation location,
@@ -96,15 +95,15 @@ internal sealed record MutationVariant
         RemovedConnective = removedConnective;
     }
 
-    private static Lazy<ModuleDecl> Constant(ModuleDecl module) =>
+    private static Lazy<ParsedModule> Constant(ParsedModule module) =>
         new(() => module, LazyThreadSafetyMode.PublicationOnly);
 
     /// <summary>The mutated module: the original module with the edited declaration in place of its own. Throws for a
     /// variant listed without the module's text (<see cref="Unwritten"/>).</summary>
-    public ModuleDecl Module => _module.Value;
+    public ParsedModule Module => _module.Value;
 
     /// <summary>This variant's identity over <paramref name="module"/>, a module a reader builds from the variant's.</summary>
-    public MutationVariant WithModule(ModuleDecl module) =>
+    public MutationVariant WithModule(ParsedModule module) =>
         new(module, TargetFqn, Op, Location, End, Original, Replacement, SubjectKind, RemovedOperand, RemovedConnective);
 
     /// <summary>The text edit that writes this variant, or null for one listed without the module's text or built

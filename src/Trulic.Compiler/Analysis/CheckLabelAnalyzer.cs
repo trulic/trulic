@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -9,7 +9,7 @@ public static class CheckLabelAnalyzer
 {
     private const int MaxLabelLength = 48;
 
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
+    public static IReadOnlyList<Diagnostic> Analyze(ParsedModule module)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         return module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax

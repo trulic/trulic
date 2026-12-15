@@ -1,19 +1,19 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
 using Trulic.Verification.Mutation;
 using Trulic.Verification.Smt;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification;
 
 public static class DocTrustEntries
 {
     public static IReadOnlyList<ModuleTrustEntry> FromRun(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<VerificationResult> results)
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<VerificationResult> results)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(results);
@@ -60,7 +60,7 @@ public static class DocTrustEntries
     }
 
     internal static IReadOnlyList<ModuleTrustEntry> SampledEquivalences(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyDictionary<string, MutationRatchet.Entry> evidence)
+        IReadOnlyList<ParsedModule> modules, IReadOnlyDictionary<string, MutationRatchet.Entry> evidence)
     {
         var entries = new List<ModuleTrustEntry>();
         var redaction = new DocMutationRedaction(modules);

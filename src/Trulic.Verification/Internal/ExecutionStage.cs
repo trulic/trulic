@@ -7,7 +7,6 @@ using System.Runtime.Loader;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Trulic.Compiler.Ast;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
@@ -46,7 +45,7 @@ internal sealed class ExecutionStage : IDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "Ownership of the stage transfers to the caller via the returned LoadResult; the caller unloads the ALC by disposing it.")]
     public static LoadResult Load(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         MetadataReference[] references,
@@ -61,7 +60,7 @@ internal sealed class ExecutionStage : IDisposable
     public static LoadResult LoadEmitted(
         List<(string HintName, string SourceText)> sources,
         IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         MetadataReference[] references,
         CancellationToken cancellationToken,
@@ -93,7 +92,7 @@ internal sealed class ExecutionStage : IDisposable
     public static LoadResult LoadEmittedTrees(
         SyntaxTree[] syntaxTrees,
         IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         MetadataReference[] references,
         CancellationToken cancellationToken,
@@ -135,7 +134,7 @@ internal sealed class ExecutionStage : IDisposable
 
     internal static (byte[]? PeBytes, IReadOnlyList<CompilerDiagnostic> Diagnostics) CompileEmittedTreesToPe(
         SyntaxTree[] syntaxTrees,
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         MetadataReference[] references,
         CancellationToken cancellationToken,
@@ -206,7 +205,7 @@ internal sealed class ExecutionStage : IDisposable
     }
 
     public static RunFragment Run(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         MetadataReference[] references,
@@ -275,7 +274,7 @@ internal sealed class ExecutionStage : IDisposable
 
     internal sealed class IncrementalVariantRunner
     {
-        private readonly IReadOnlyList<ModuleDecl> _baselineModules;
+        private readonly IReadOnlyList<ParsedModule> _baselineModules;
         private readonly int[] _mutableIndices;
         private readonly IReadOnlySet<string>? _manifestModuleNames;
         private readonly CodeGenPipeline.BaselineEmitState _emitState;
@@ -296,7 +295,7 @@ internal sealed class ExecutionStage : IDisposable
         }
 
         public IncrementalVariantRunner(
-            IReadOnlyList<ModuleDecl> baselineModules,
+            IReadOnlyList<ParsedModule> baselineModules,
             IReadOnlyList<string> baselinePaths,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
@@ -507,7 +506,7 @@ internal sealed class ExecutionStage : IDisposable
         }
 
         public RunFragment Run(
-            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<ParsedModule> modules,
             IReadOnlyList<string> modulePaths,
             Func<VerifyEntry, bool>? entryFilter,
             CancellationToken cancellationToken,
@@ -519,7 +518,7 @@ internal sealed class ExecutionStage : IDisposable
                     _implDiagnostics, Array.Empty<VerificationResult>(), _emitState.BaselineBranchTables, Executed: false);
             }
 
-            var activeModules = new ModuleDecl[_mutableIndices.Length];
+            var activeModules = new ParsedModule[_mutableIndices.Length];
             var activePaths = new string[_mutableIndices.Length];
             for (var k = 0; k < _mutableIndices.Length; k++)
             {

@@ -7,7 +7,6 @@ using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -15,7 +14,7 @@ public static class EmitNamespaceCollisionAnalyzer
 {
     internal readonly record struct EmittedType(
         string Name,
-        ModuleDecl Module,
+        ParsedModule Module,
         SourceLocation Location,
         string Origin = "",
         bool Declared = false,
@@ -31,11 +30,11 @@ public static class EmitNamespaceCollisionAnalyzer
         int Arity = 0);
 
     public static IReadOnlyList<ModuleDiagnostic> Analyze(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         TrulicProjectConfig? config)
     {
         var syntaxes = new List<ModuleSyntax>(modules.Count);
-        var declBySyntax = new Dictionary<ModuleSyntax, ModuleDecl>();
+        var declBySyntax = new Dictionary<ModuleSyntax, ParsedModule>();
         foreach (var module in modules)
         {
             if (module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
@@ -171,7 +170,7 @@ public static class EmitNamespaceCollisionAnalyzer
     }
 
     internal static void CollectEmittedTypeNames(
-        ModuleDecl module, List<EmittedType> emitted, IReadOnlyList<ModuleDecl>? modules = null)
+        ParsedModule module, List<EmittedType> emitted, IReadOnlyList<ParsedModule>? modules = null)
     {
         if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
             return;

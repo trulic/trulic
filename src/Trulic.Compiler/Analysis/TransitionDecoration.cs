@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
@@ -12,7 +11,7 @@ namespace Trulic.Compiler.Analysis;
 
 public static class TransitionDecoration
 {
-    private readonly record struct SyntaxModuleInfo(string Name, ModuleSyntax Syntax, ModuleDecl? Decl = null);
+    private readonly record struct SyntaxModuleInfo(string Name, ModuleSyntax Syntax, ParsedModule? Decl = null);
 
     private readonly record struct SyntaxGovernor(
         SyntaxModuleInfo Module,
@@ -22,12 +21,12 @@ public static class TransitionDecoration
         UnionDeclarationSyntax Union);
 
     private static IEnumerable<(UnionDeclarationSyntax Union, IReadOnlyList<TransitionOwnership.Governor> Governors)> Decorations(
-        IReadOnlyList<ModuleDecl> modules) =>
+        IReadOnlyList<ParsedModule> modules) =>
         TransitionOwnership.Governors(modules).Values
             .Where(governors => governors[0].Union.Transitions is not null)
             .Select(governors => (governors[0].Union, governors));
 
-    public static IReadOnlyList<ModuleDiagnostic> Check(IReadOnlyList<ModuleDecl> modules)
+    public static IReadOnlyList<ModuleDiagnostic> Check(IReadOnlyList<ParsedModule> modules)
     {
         var analyses = new UnionAnalyses(modules);
         var syntaxes = CollectSyntax(modules);
@@ -48,7 +47,7 @@ public static class TransitionDecoration
     internal static IEnumerable<ModuleDiagnostic> UngovernedGraphFields(IReadOnlyList<ModuleSyntax> modules) =>
         UngovernedGraphFields(ToSyntaxInfos(modules));
 
-    private static List<SyntaxModuleInfo> CollectSyntax(IReadOnlyList<ModuleDecl> modules)
+    private static List<SyntaxModuleInfo> CollectSyntax(IReadOnlyList<ParsedModule> modules)
     {
         var syntaxes = new List<SyntaxModuleInfo>(modules.Count);
         for (var i = 0; i < modules.Count; i++)
@@ -457,30 +456,30 @@ public static class TransitionDecoration
             }
     }
 
-    private sealed class UnionAnalyses(IReadOnlyList<ModuleDecl> modules)
+    private sealed class UnionAnalyses(IReadOnlyList<ParsedModule> modules)
     {
-        private readonly Dictionary<ModuleDecl, ModuleAnalysis> _built = new(ModuleReference.Instance);
+        private readonly Dictionary<ParsedModule, ModuleAnalysis> _built = new(ModuleReference.Instance);
 
-        public ModuleAnalysis For(ModuleDecl module)
+        public ModuleAnalysis For(ParsedModule module)
         {
             if (!_built.TryGetValue(module, out var analysis))
                 _built[module] = analysis = ModuleAnalysis.BuildWithoutFold(module, modules);
             return analysis;
         }
 
-        private sealed class ModuleReference : IEqualityComparer<ModuleDecl>
+        private sealed class ModuleReference : IEqualityComparer<ParsedModule>
         {
             public static readonly ModuleReference Instance = new();
-            public bool Equals(ModuleDecl? x, ModuleDecl? y) => ReferenceEquals(x, y);
-            public int GetHashCode(ModuleDecl obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+            public bool Equals(ParsedModule? x, ParsedModule? y) => ReferenceEquals(x, y);
+            public int GetHashCode(ParsedModule obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
         }
     }
 
     /// <summary>How each decorating block of <paramref name="modules"/> folds into the block it decorates.</summary>
-    public static TransitionFold Fold(IReadOnlyList<ModuleDecl> modules) =>
+    public static TransitionFold Fold(IReadOnlyList<ParsedModule> modules) =>
         !AnyUnionWithTransitions(modules) ? TransitionFold.Empty : Fold(modules, new UnionAnalyses(modules));
 
-    private static TransitionFold Fold(IReadOnlyList<ModuleDecl> modules, UnionAnalyses analyses)
+    private static TransitionFold Fold(IReadOnlyList<ParsedModule> modules, UnionAnalyses analyses)
     {
         var refused = new HashSet<RecordDeclarationSyntax>(
             Refusals(CollectSyntax(modules), analyses).Select(r => r.Governor.Host));
@@ -513,7 +512,7 @@ public static class TransitionDecoration
             })]);
     }
 
-    private static bool AnyUnionWithTransitions(IReadOnlyList<ModuleDecl> modules)
+    private static bool AnyUnionWithTransitions(IReadOnlyList<ParsedModule> modules)
     {
         for (var i = 0; i < modules.Count; i++)
         {

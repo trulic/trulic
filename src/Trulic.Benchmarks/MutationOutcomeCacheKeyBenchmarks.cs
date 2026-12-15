@@ -2,7 +2,6 @@ using System.Text;
 using BenchmarkDotNet.Attributes;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Mutation;
 using TrulicDiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
@@ -14,7 +13,7 @@ namespace Trulic.Benchmarks;
 /// rows prepared outside the timed methods. The <c>_Baseline</c> methods time
 /// the production path (<see cref="LogicHasher.BaselineHashState"/>, used by
 /// <see cref="MutationRunner"/>); the <c>_Full</c> methods time
-/// <c>Key(IReadOnlyList&lt;ModuleDecl&gt;, ...)</c> as a reference path (only
+/// <c>Key(IReadOnlyList&lt;ParsedModule&gt;, ...)</c> as a reference path (only
 /// tests call it) and serve the full-vs-baseline
 /// equality check in setup. Covers a small dependency set inside a multi-module
 /// system, several row subjects sharing a large cross-module dependency graph,
@@ -27,21 +26,21 @@ public class MutationOutcomeCacheKeyBenchmarks
     private string _root = null!;
     private MutationOutcomeCache _cache = null!;
 
-    private IReadOnlyList<ModuleDecl> _smallSubstituted = null!;
+    private IReadOnlyList<ParsedModule> _smallSubstituted = null!;
     private LogicHasher.BaselineHashState _smallBaseline = null!;
-    private ModuleDecl _smallReplacement = null!;
+    private ParsedModule _smallReplacement = null!;
     private string _smallTargetFqn = null!;
     private (string TargetFunction, string EntryName)[] _smallSelected = null!;
 
-    private IReadOnlyList<ModuleDecl> _sharedSubstituted = null!;
+    private IReadOnlyList<ParsedModule> _sharedSubstituted = null!;
     private LogicHasher.BaselineHashState _sharedBaseline = null!;
-    private ModuleDecl _sharedReplacement = null!;
+    private ParsedModule _sharedReplacement = null!;
     private string _sharedTargetFqn = null!;
     private (string TargetFunction, string EntryName)[] _sharedSelected = null!;
 
-    private IReadOnlyList<ModuleDecl> _wideSubstituted = null!;
+    private IReadOnlyList<ParsedModule> _wideSubstituted = null!;
     private LogicHasher.BaselineHashState _wideBaseline = null!;
-    private ModuleDecl _wideReplacement = null!;
+    private ParsedModule _wideReplacement = null!;
     private string _wideTargetFqn = null!;
     private (string TargetFunction, string EntryName)[] _wideSelected = null!;
 
@@ -384,7 +383,7 @@ public class MutationOutcomeCacheKeyBenchmarks
         AssertKeyReady(_wideSubstituted, _wideBaseline, 0, _wideReplacement, _wideTargetFqn, _wideSelected, "wide");
     }
 
-    private static (List<ModuleDecl> Analyzed, List<SourceModule> Parsed) AnalyzeClean(IReadOnlyList<string> sources, string corpus)
+    private static (List<ParsedModule> Analyzed, List<SourceModule> Parsed) AnalyzeClean(IReadOnlyList<string> sources, string corpus)
     {
         var parsed = new List<SourceModule>(sources.Count);
         for (var i = 0; i < sources.Count; i++)
@@ -406,24 +405,24 @@ public class MutationOutcomeCacheKeyBenchmarks
         return (analysis.Modules.ToList(), parsed);
     }
 
-    private static (List<ModuleDecl> Substituted, ModuleDecl Replacement) FirstVariantSubstituted(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<SourceModule> parsed, int moduleIndex, string targetFqn)
+    private static (List<ParsedModule> Substituted, ParsedModule Replacement) FirstVariantSubstituted(
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<SourceModule> parsed, int moduleIndex, string targetFqn)
     {
         var variants = MutationVariantGenerator.Generate(modules[moduleIndex], modules, parsed[moduleIndex]);
         var variant = variants.FirstOrDefault(v => string.Equals(v.TargetFqn, targetFqn, StringComparison.Ordinal))
             ?? throw new InvalidOperationException($"No mutation variant generated for '{targetFqn}'.");
 
-        var substituted = new List<ModuleDecl>(modules.Count);
+        var substituted = new List<ParsedModule>(modules.Count);
         for (var i = 0; i < modules.Count; i++)
             substituted.Add(i == moduleIndex ? variant.Module : modules[i]);
         return (substituted, variant.Module);
     }
 
     private void AssertKeyReady(
-        IReadOnlyList<ModuleDecl> substituted,
+        IReadOnlyList<ParsedModule> substituted,
         LogicHasher.BaselineHashState baseline,
         int moduleIndex,
-        ModuleDecl replacement,
+        ParsedModule replacement,
         string targetFqn,
         (string TargetFunction, string EntryName)[] selected,
         string corpus)

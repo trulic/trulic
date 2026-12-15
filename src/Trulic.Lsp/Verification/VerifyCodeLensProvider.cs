@@ -1,8 +1,8 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Lsp.Verification;
 
@@ -16,7 +16,7 @@ public sealed record VerifyCodeLens(
 public static class VerifyCodeLensProvider
 {
     public static IReadOnlyList<VerifyCodeLens> GetCodeLenses(
-        ModuleDecl module,
+        ParsedModule module,
         string sourceFile,
         VerificationStateStore store)
     {

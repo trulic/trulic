@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -28,7 +27,7 @@ internal sealed class CodeGenSession
 
     /// <summary>A session for an emitter called on its own: it lowers <paramref name="module"/>, read in
     /// <paramref name="modules"/> or alone, to the core IR.</summary>
-    internal static CodeGenSession ForModule(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null)
+    internal static CodeGenSession ForModule(ParsedModule module, IReadOnlyList<ParsedModule>? modules = null)
     {
         var session = new CodeGenSession();
         session.Lower(module, modules);
@@ -54,7 +53,7 @@ internal sealed class CodeGenSession
         ?? throw new InvalidOperationException($"'{name}' has no typed declaration in the module being emitted");
 
     /// <summary>Lowers <paramref name="module"/> to the core IR when the session has none yet.</summary>
-    internal void Lower(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null)
+    internal void Lower(ParsedModule module, IReadOnlyList<ParsedModule>? modules = null)
     {
         if (Core is not null)
             return;

@@ -5,13 +5,12 @@ using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Runtime.Internal.Verification;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class VerifyLabelAnalyzer
 {
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
+    public static IReadOnlyList<Diagnostic> Analyze(ParsedModule module)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         return module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax

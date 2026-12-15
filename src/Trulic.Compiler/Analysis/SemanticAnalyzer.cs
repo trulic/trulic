@@ -5,7 +5,6 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -13,7 +12,7 @@ public record AnalysisResult(
     SymbolTable SymbolTable,
     IReadOnlyList<Diagnostic> Diagnostics,
     IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics,
-    IReadOnlyList<ModuleDecl> Modules)
+    IReadOnlyList<ParsedModule> Modules)
 {
     internal ModuleAnalysisSet? Analyses { get; init; }
 
@@ -24,12 +23,12 @@ public record AnalysisResult(
     internal ProgramFacts? Program { get; init; }
 
     /// <summary>The modules the analysis typed, in the order they were passed.</summary>
-    internal IReadOnlyList<ModuleDecl>? Expanded { get; init; }
+    internal IReadOnlyList<ParsedModule>? Expanded { get; init; }
 
     /// <summary>The modules as the caller passed them to the analysis, before any rewrite.</summary>
-    internal IReadOnlyList<ModuleDecl>? Inputs { get; init; }
+    internal IReadOnlyList<ParsedModule>? Inputs { get; init; }
 
-    private sealed record HirCache(IReadOnlyList<ModuleDecl> Inputs, IReadOnlyList<Hir.BoundModule> Bound);
+    private sealed record HirCache(IReadOnlyList<ParsedModule> Inputs, IReadOnlyList<Hir.BoundModule> Bound);
 
     private HirCache? _hir;
 
@@ -69,18 +68,18 @@ internal sealed record ProgramFacts(
 public sealed class SemanticAnalyzer
 {
     public static AnalysisResult Analyze(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         Config.TrulicProjectConfig? config = null,
         IReadOnlyList<string>? modulePaths = null,
         string? configDirectory = null,
         ProjectBoundaries? projects = null) =>
         AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: true, projects: projects);
 
-    internal static AnalysisResult AnalyzeWithoutPreconditionAdvice(IReadOnlyList<ModuleDecl> modules) =>
+    internal static AnalysisResult AnalyzeWithoutPreconditionAdvice(IReadOnlyList<ParsedModule> modules) =>
         AnalyzeCore(modules, null, null, null, preconditionAdvice: false);
 
     internal static AnalysisResult AnalyzeForMutation(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         Config.TrulicProjectConfig? config,
         IReadOnlyList<string>? modulePaths,
         string? configDirectory) =>
@@ -89,7 +88,7 @@ public sealed class SemanticAnalyzer
     /// <summary>The analysis of <paramref name="program"/>, a full analysis's program with one function body
     /// changed, over the changed module only (<see cref="IncrementalAnalysis"/>).</summary>
     internal static AnalysisResult AnalyzeChange(
-        IReadOnlyList<ModuleDecl> program, Config.TrulicProjectConfig? config, IncrementalAnalysis.Change change) =>
+        IReadOnlyList<ParsedModule> program, Config.TrulicProjectConfig? config, IncrementalAnalysis.Change change) =>
         AnalyzeCore(program, config, null, null, preconditionAdvice: false, change);
 
     internal static bool PreconditionAdviceCanReject(Config.TrulicProjectConfig? config) =>
@@ -169,7 +168,7 @@ public sealed class SemanticAnalyzer
     }
 
     private static AnalysisResult AnalyzeCore(
-        IReadOnlyList<ModuleDecl> modules, Config.TrulicProjectConfig? config,
+        IReadOnlyList<ParsedModule> modules, Config.TrulicProjectConfig? config,
         IReadOnlyList<string>? modulePaths, string? configDirectory, bool preconditionAdvice,
         IncrementalAnalysis.Change? change = null, ProjectBoundaries? projects = null)
     {
@@ -181,7 +180,7 @@ public sealed class SemanticAnalyzer
         // changed module is a target: a step over each module runs over the targets, and a step over the whole program
         // that a change to one function body does not reach keeps the baseline's result.
         IReadOnlyList<int> TargetIndices() => change is null ? Enumerable.Range(0, modules.Count).ToList() : [change.ModuleIndex];
-        IReadOnlyList<ModuleDecl> Targets() => change is null ? modules : [modules[change.ModuleIndex]];
+        IReadOnlyList<ParsedModule> Targets() => change is null ? modules : [modules[change.ModuleIndex]];
 
         void AddModuleDiagnostics(string moduleName, IEnumerable<Diagnostic> newDiagnostics,
             IReadOnlyDictionary<Diagnostic, SyntaxNode>? deferred = null)
@@ -706,13 +705,13 @@ public sealed class SemanticAnalyzer
         return analysed;
     }
 
-    private static bool HasTypeUnion(ModuleDecl module) =>
+    private static bool HasTypeUnion(ParsedModule module) =>
         VariantDomains.TryModuleSyntax(module)?.Declarations.OfType<UnionDeclarationSyntax>().Any(u => u.TypeCases.Count > 0) == true;
 
-    private static bool HasMultiTraitRecord(ModuleDecl module) =>
+    private static bool HasMultiTraitRecord(ParsedModule module) =>
         VariantDomains.TryModuleSyntax(module)?.Declarations.OfType<RecordDeclarationSyntax>().Any(r => r.TraitImpls.Count >= 2) == true;
 
-    private static bool HasVerifyOrForallRows(ModuleDecl module)
+    private static bool HasVerifyOrForallRows(ParsedModule module)
     {
         if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
             return false;
@@ -731,7 +730,7 @@ public sealed class SemanticAnalyzer
 
     private static string? FindMovedModule(
         ImportSyntax import,
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         Dictionary<string, SymbolTable> tables)
     {
         if (import.ModulePath is not { } modulePath)

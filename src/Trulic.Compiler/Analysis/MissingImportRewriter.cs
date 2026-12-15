@@ -5,7 +5,6 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -41,7 +40,7 @@ public static class MissingImportRewriter
     /// <summary>The insertions that import <paramref name="missing"/>, planned on <paramref name="tree"/>, the
     /// parsed source of <paramref name="module"/>. A caller that plans more than one import for the same
     /// source parses it once and gives each plan the same tree.</summary>
-    public static IReadOnlyList<TextChange> Plan(SyntaxTree tree, ModuleDecl module, IEnumerable<MissingImport> missing)
+    public static IReadOnlyList<TextChange> Plan(SyntaxTree tree, ParsedModule module, IEnumerable<MissingImport> missing)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         return Plan(tree, missing);

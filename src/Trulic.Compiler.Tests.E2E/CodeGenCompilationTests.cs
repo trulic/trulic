@@ -2166,7 +2166,7 @@ public class CodeGenCompilationTests
         Path.Combine(AppContext.BaseDirectory, "examples");
 
     private static void AssertModulesCompile(
-        IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules,
+        IReadOnlyList<Trulic.Compiler.Syntax.ParsedModule> modules,
         bool includeManifests = false)
     {
         var analysisErrors = Analysis.SemanticAnalyzer.Analyze(modules).Diagnostics
@@ -2413,7 +2413,7 @@ public class CodeGenCompilationTests
             public extern Decode(text: String): Result<Bytes, SharedError>
             """);
 
-        var modules = new List<Trulic.Compiler.Ast.ModuleDecl> { errorsModule, externModule };
+        var modules = new List<Trulic.Compiler.Syntax.ParsedModule> { errorsModule, externModule };
 
         var analysisErrors = Analysis.SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
@@ -2513,7 +2513,7 @@ public class CodeGenCompilationTests
             }
             """);
 
-        var modules = new List<Trulic.Compiler.Ast.ModuleDecl> { shared, consumer };
+        var modules = new List<Trulic.Compiler.Syntax.ParsedModule> { shared, consumer };
 
         var analysisErrors = Analysis.SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)

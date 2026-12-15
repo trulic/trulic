@@ -6,7 +6,6 @@ using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -982,7 +981,7 @@ public sealed partial class TypeChecker
         WrittenType requiredType,
         string position,
         Dictionary<string, string> scope,
-        ModuleDecl? origin = null) =>
+        ParsedModule? origin = null) =>
         CheckValueFlow(value, requiredType, position, scope, boundNames: null, origin);
 
     private void CheckValueFlow(
@@ -991,7 +990,7 @@ public sealed partial class TypeChecker
         string position,
         Dictionary<string, string> scope,
         HashSet<string>? boundNames,
-        ModuleDecl? origin,
+        ParsedModule? origin,
         bool unionRule = true)
     {
         switch (HirBinder.Unwrap(value))
@@ -1185,7 +1184,7 @@ public sealed partial class TypeChecker
         string position,
         Dictionary<string, string> scope,
         HashSet<string>? boundNames,
-        ModuleDecl? origin,
+        ParsedModule? origin,
         bool unionRule = true)
     {
         var unwrapped = HirBinder.Unwrap(value);
@@ -1327,7 +1326,7 @@ public sealed partial class TypeChecker
             + (moduleAliasRemedy is not null ? $". {moduleAliasRemedy}." : $"; {fix}.");
     }
 
-    private VariantDomain? ResolveUnionEntry(string typeName, ModuleDecl? origin)
+    private VariantDomain? ResolveUnionEntry(string typeName, ParsedModule? origin)
     {
         if (origin is not null && !ReferenceEquals(origin, _currentModule))
             return ResolveUnionInOrigin(typeName, origin);
@@ -1349,7 +1348,7 @@ public sealed partial class TypeChecker
             out _);
     }
 
-    private VariantDomain? ResolveUnionInOrigin(string typeName, ModuleDecl origin)
+    private VariantDomain? ResolveUnionInOrigin(string typeName, ParsedModule origin)
     {
         return VariantDomains.ResolveThroughAliases<VariantDomain>(
             typeName,
@@ -1360,7 +1359,7 @@ public sealed partial class TypeChecker
     }
 
     private (VariantDomain? Domain, WrittenType? AliasBase, string? DeclaringModule) StepInOrigin(
-        string name, ModuleDecl origin)
+        string name, ParsedModule origin)
     {
         var scope = OriginScopeOf(origin);
         if (scope.LookupDomain(name) is { } domain)
@@ -1448,14 +1447,14 @@ public sealed partial class TypeChecker
                 : null;
     }
 
-    private sealed record Aggregate(IReadOnlyList<FieldDeclarationSyntax> Fields, ModuleDecl Owner);
+    private sealed record Aggregate(IReadOnlyList<FieldDeclarationSyntax> Fields, ParsedModule Owner);
 
-    private Dictionary<ModuleDecl, OriginScope>? _originScopes;
-    private IReadOnlyDictionary<string, ModuleDecl>? _allModuleLookup;
+    private Dictionary<ParsedModule, OriginScope>? _originScopes;
+    private IReadOnlyDictionary<string, ParsedModule>? _allModuleLookup;
 
-    private OriginScope OriginScopeOf(ModuleDecl origin)
+    private OriginScope OriginScopeOf(ParsedModule origin)
     {
-        _originScopes ??= new Dictionary<ModuleDecl, OriginScope>(NodeIdentityComparer.Instance);
+        _originScopes ??= new Dictionary<ParsedModule, OriginScope>(NodeIdentityComparer.Instance);
         if (_originScopes.TryGetValue(origin, out var cached))
             return cached;
         var placeholder = new OriginScope(
@@ -1486,7 +1485,7 @@ public sealed partial class TypeChecker
             ? new HashSet<string>(StringComparer.Ordinal)
             : new HashSet<string>(originTable.ContestedFunctionNames, StringComparer.Ordinal);
 
-        void AddDeclarations(ModuleDecl module, HashSet<string>? nameFilter)
+        void AddDeclarations(ParsedModule module, HashSet<string>? nameFilter)
         {
             if (VariantDomains.TryModuleSyntax(module) is not { } moduleSyntax)
                 return;
@@ -1544,7 +1543,7 @@ public sealed partial class TypeChecker
         return scope;
     }
 
-    private ModuleDecl? ModuleNamed(string? moduleName)
+    private ParsedModule? ModuleNamed(string? moduleName)
     {
         if (moduleName is null)
             return null;
@@ -1559,7 +1558,7 @@ public sealed partial class TypeChecker
         return null;
     }
 
-    private ModuleDecl? _currentModule;
+    private ParsedModule? _currentModule;
 
     private VariantDomain? ResolveValueOwner(string ownerName) =>
         ResolveValueOwner(ownerName, out _);
@@ -1572,7 +1571,7 @@ public sealed partial class TypeChecker
             DiagnosticSeverity.Error,
             location));
 
-    private VariantDomain? ResolveValueOwner(string ownerName, out ModuleDecl? declaringModule)
+    private VariantDomain? ResolveValueOwner(string ownerName, out ParsedModule? declaringModule)
     {
         var domain = ownerName.IndexOf('.') >= 0 && _activeAnalysis is { } analysis
             ? analysis.ConstructType(WrittenType.Simple(ownerName)) is { } qualified
@@ -1627,11 +1626,11 @@ public sealed partial class TypeChecker
         };
     }
 
-    private sealed class NodeIdentityComparer : IEqualityComparer<ModuleDecl>
+    private sealed class NodeIdentityComparer : IEqualityComparer<ParsedModule>
     {
         public static readonly NodeIdentityComparer Instance = new();
-        public bool Equals(ModuleDecl? x, ModuleDecl? y) => ReferenceEquals(x, y);
-        public int GetHashCode(ModuleDecl obj) =>
+        public bool Equals(ParsedModule? x, ParsedModule? y) => ReferenceEquals(x, y);
+        public int GetHashCode(ParsedModule obj) =>
             System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
@@ -1639,7 +1638,7 @@ public sealed partial class TypeChecker
         string rootTypeName,
         ImmutableArray<BoundPathSegment> segments,
         ModuleAnalysis analysis,
-        out ModuleDecl? origin)
+        out ParsedModule? origin)
     {
         var currentName = rootTypeName;
         WrittenType? current = null;
@@ -1692,7 +1691,7 @@ public sealed partial class TypeChecker
         return changed ? WrittenType.Of(new TypeName(type.Head, args), type.Location) : type;
     }
 
-    private WrittenType ResolveContainerShape(WrittenType declared, ModuleDecl? origin)
+    private WrittenType ResolveContainerShape(WrittenType declared, ParsedModule? origin)
     {
         var foreign = origin is not null && !ReferenceEquals(origin, _currentModule)
             ? OriginScopeOf(origin)
@@ -1724,7 +1723,7 @@ public sealed partial class TypeChecker
         return declared;
     }
 
-    private string ResolveScalarBaseName(WrittenType declared, ModuleDecl? origin)
+    private string ResolveScalarBaseName(WrittenType declared, ParsedModule? origin)
     {
         var foreign = origin is not null && !ReferenceEquals(origin, _currentModule)
             ? OriginScopeOf(origin)
@@ -1757,7 +1756,7 @@ public sealed partial class TypeChecker
     }
 
     private void CheckScalarLiteralText(
-        BoundExpr value, WrittenType requiredType, string position, ModuleDecl? origin)
+        BoundExpr value, WrittenType requiredType, string position, ParsedModule? origin)
     {
         if (value is not BoundLiteral { Kind: Syntax.LiteralKind.String } literal)
             return;
@@ -1781,8 +1780,8 @@ public sealed partial class TypeChecker
         string rootTypeName,
         ImmutableArray<string> path,
         ModuleAnalysis analysis,
-        out ModuleDecl? origin,
-        ModuleDecl? rootOrigin = null)
+        out ParsedModule? origin,
+        ParsedModule? rootOrigin = null)
     {
         var currentName = rootTypeName;
         WrittenType? current = null;
@@ -1815,7 +1814,7 @@ public sealed partial class TypeChecker
         return current;
     }
 
-    private Aggregate? ResolveAggregate(string typeName, ModuleDecl? origin)
+    private Aggregate? ResolveAggregate(string typeName, ParsedModule? origin)
     {
         if (origin is null || ReferenceEquals(origin, _currentModule))
         {

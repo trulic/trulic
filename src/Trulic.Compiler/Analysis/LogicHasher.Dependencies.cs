@@ -5,7 +5,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Trulic.Compiler.Hir;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -15,11 +15,11 @@ public static partial class LogicHasher
 
     private sealed class SourceHashes : Dictionary<string, ulong>
     {
-        internal ModuleDecl[] Modules { get; }
+        internal ParsedModule[] Modules { get; }
         internal ConcurrentDictionary<string, ModuleAnalysis> Analyses { get; } = new(StringComparer.Ordinal);
         internal ConcurrentDictionary<string, BoundModule> BoundModules { get; } = new(StringComparer.Ordinal);
 
-        internal SourceHashes(Dictionary<string, ulong> values, IReadOnlyList<ModuleDecl> modules)
+        internal SourceHashes(Dictionary<string, ulong> values, IReadOnlyList<ParsedModule> modules)
             : base(values, StringComparer.Ordinal) => Modules = modules.ToArray();
 
         internal SourceHashes(Dictionary<string, ulong> values, IReadOnlyList<BoundModule> modules)
@@ -70,7 +70,7 @@ public static partial class LogicHasher
         return seed;
     }
 
-    internal static ModuleAnalysisSet ReferenceAnalyses(IReadOnlyList<ModuleDecl> modules) =>
+    internal static ModuleAnalysisSet ReferenceAnalyses(IReadOnlyList<ParsedModule> modules) =>
         ModuleAnalysisSet.Build(Written(modules));
 
     internal static HashSet<string> BoundReferences(BoundNode node, ModuleAnalysis analysis)

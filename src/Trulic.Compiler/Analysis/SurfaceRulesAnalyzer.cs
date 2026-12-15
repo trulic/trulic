@@ -11,7 +11,6 @@ using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -81,7 +80,7 @@ internal static class SurfaceRulesAnalyzer
         return diagnostics;
     }
 
-    internal static IEnumerable<Diagnostic> TableRowWidths(ModuleDecl module) =>
+    internal static IEnumerable<Diagnostic> TableRowWidths(ParsedModule module) =>
         module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
             ? TableRowWidths(syntax)
             : [];
@@ -223,7 +222,7 @@ internal static class SurfaceRulesAnalyzer
         }
     }
 
-    internal static IReadOnlyList<Diagnostic> ValueNameCases(ModuleDecl module) =>
+    internal static IReadOnlyList<Diagnostic> ValueNameCases(ParsedModule module) =>
         module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
             ? ValueNameCases(syntax)
             : [];
@@ -263,7 +262,7 @@ internal static class SurfaceRulesAnalyzer
         return diagnostics;
     }
 
-    internal static IReadOnlyList<Diagnostic> ReservedVariantNames(ModuleDecl module, IReadOnlyCollection<string>? governedUnions = null)
+    internal static IReadOnlyList<Diagnostic> ReservedVariantNames(ParsedModule module, IReadOnlyCollection<string>? governedUnions = null)
     {
         if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
             return [];

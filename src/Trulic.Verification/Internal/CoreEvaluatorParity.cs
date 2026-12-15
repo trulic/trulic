@@ -63,7 +63,7 @@ internal static class CoreEvaluatorParity
     /// <summary>Runs every row of <paramref name="modules"/> as emitted C# and on the evaluator, and compares each row the
     /// evaluator runs.</summary>
     internal static Comparison Compare(
-        IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules, IReadOnlyList<string> paths, Trulic.Compiler.Config.TrulicProjectConfig? config,
+        IReadOnlyList<Trulic.Compiler.Syntax.ParsedModule> modules, IReadOnlyList<string> paths, Trulic.Compiler.Config.TrulicProjectConfig? config,
         CancellationToken cancellationToken = default)
     {
         var emitted = ExecutionStage.Run(

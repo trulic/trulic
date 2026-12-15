@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -14,7 +13,7 @@ internal sealed record CheckOwnerInput(string Name, WrittenType Type, SourceLoca
 
 /// <summary>A function, or a checked type alias, shape or entity whose checks are read as one owner. Each
 /// evaluates its checks over its <see cref="Inputs"/>. It reads the declaration as written, so a checked type
-/// has no <see cref="Body"/> and is no function. <see cref="CheckOwners.Of(ModuleDecl)"/> lists the owners of a module.</summary>
+/// has no <see cref="Body"/> and is no function. <see cref="CheckOwners.Of(ParsedModule)"/> lists the owners of a module.</summary>
 public sealed class CheckOwner
 {
     private CheckOwner(string module, SyntaxNode declaration, string name, Visibility visibility,
@@ -106,7 +105,7 @@ public static class CheckOwners
 
     /// <summary>Each function of <paramref name="module"/>, and each type alias, shape and entity with checks, in
     /// declaration order.</summary>
-    public static IEnumerable<CheckOwner> Of(ModuleDecl module)
+    public static IEnumerable<CheckOwner> Of(ParsedModule module)
     {
         if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
             yield break;

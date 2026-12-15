@@ -8,14 +8,13 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
 internal static class OptionPresence
 {
     internal static ISet<SyntaxNode> PresentReads(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, TransitionFold? fold = null)
+        ParsedModule module, IReadOnlyList<ParsedModule> modules, TransitionFold? fold = null)
     {
         var present = new HashSet<SyntaxNode>(ByIdentity.Instance);
         foreach (var (root, facts, byName) in Roots(module, modules, fold))
@@ -23,7 +22,7 @@ internal static class OptionPresence
         return present;
     }
 
-    internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis) =>
+    internal static IReadOnlyList<Diagnostic> Analyze(ParsedModule module, ModuleAnalysis analysis) =>
         Analyze(HirBinder.BindOver(module, analysis));
 
     internal static IReadOnlyList<Diagnostic> Analyze(BoundModule hir)
@@ -579,7 +578,7 @@ internal static class OptionPresence
     /// <summary>Each expression root of <paramref name="module"/> with the facts that hold on entry to it, and those
     /// of them that read <c>self.Field</c> as the field <c>Field</c>.</summary>
     internal static IEnumerable<(BoundNode Root, IReadOnlyList<BoundExpr> Facts, ISet<BoundExpr>? ByName)> Roots(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, TransitionFold? fold = null)
+        ParsedModule module, IReadOnlyList<ParsedModule> modules, TransitionFold? fold = null)
     {
         var codeRoots = CodeRootEnumerator.Enumerate(module, modules, boundaryParser: true, fold: fold).ToList();
         var filters = ClaimFilters(module);
@@ -984,7 +983,7 @@ internal static class OptionPresence
             SynthesizedAt = location,
         };
 
-    private static Dictionary<SyntaxNode, SyntaxView> ClaimFilters(ModuleDecl module)
+    private static Dictionary<SyntaxNode, SyntaxView> ClaimFilters(ParsedModule module)
     {
         var filters = new Dictionary<SyntaxNode, SyntaxView>(ByIdentity.Instance);
         if (VariantDomains.TryModuleSyntax(module) is not { } syntax)

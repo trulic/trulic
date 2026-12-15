@@ -1,11 +1,10 @@
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>A function of a module an analysis reads, with the facts a caller of it needs.</summary>
-internal sealed record DeclaredFunction(ModuleDecl Module, FunctionDeclarationSyntax Declaration)
+internal sealed record DeclaredFunction(ParsedModule Module, FunctionDeclarationSyntax Declaration)
 {
     public string Name => Declaration.Name ?? "";
 

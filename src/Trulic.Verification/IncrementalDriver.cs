@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
@@ -235,7 +234,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
 
     private List<DeadOutcomeReport> AskDeadOutcomes(
         List<EntryDescriptor> requested,
-        List<ModuleDecl> moduleList,
+        List<ParsedModule> moduleList,
         List<string> pathList,
         IReadOnlyList<VerifyEntry> manifestEntries,
         List<VerificationResult> results,
@@ -442,7 +441,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         return LogicHasher.Combine(hash, DeadOutcomeRule.Fingerprint(fn.AsBoundFunction()));
     }
 
-    public static IReadOnlyDictionary<string, ulong> DeadOutcomeHashes(IReadOnlyList<ModuleDecl> modules)
+    public static IReadOnlyDictionary<string, ulong> DeadOutcomeHashes(IReadOnlyList<ParsedModule> modules)
     {
         ArgumentNullException.ThrowIfNull(modules);
         var boundModules = HirBinder.Bind(modules);
@@ -465,13 +464,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
         return hashes;
     }
 
-    public static ulong? DeadOutcomeEntryHash(IReadOnlyList<ModuleDecl> modules, string targetFunction)
+    public static ulong? DeadOutcomeEntryHash(IReadOnlyList<ParsedModule> modules, string targetFunction)
     {
         ArgumentNullException.ThrowIfNull(targetFunction);
         return DeadOutcomeEntryHashes(modules)(targetFunction);
     }
 
-    public static Func<string, ulong?> DeadOutcomeEntryHashes(IReadOnlyList<ModuleDecl> modules)
+    public static Func<string, ulong?> DeadOutcomeEntryHashes(IReadOnlyList<ParsedModule> modules)
     {
         ArgumentNullException.ThrowIfNull(modules);
         var boundModules = HirBinder.Bind(modules);
@@ -642,7 +641,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
     }
 
     private bool EnsureStageLoaded(
-        List<ModuleDecl> moduleList,
+        List<ParsedModule> moduleList,
         List<string> pathList,
         Trulic.Compiler.Config.TrulicProjectConfig? severities,
         List<CompilerDiagnostic> diagnostics,
@@ -711,7 +710,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
 
     private sealed record ModuleSnapshot(string FilePath, SourceModule Source)
     {
-        public ModuleDecl Module => Source.Module;
+        public ParsedModule Module => Source.Module;
     }
 
     private sealed record LoadedStage(

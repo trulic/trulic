@@ -6,7 +6,6 @@ using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -28,7 +27,7 @@ public static class IfRejectRewriter
         public bool Changed => Edits is { Count: > 0 } && Applied > 0;
     }
 
-    public static RewriteResult Rewrite(string source, FormattingOptions? options = null, int? onlyGuardLine = null, IReadOnlyList<ModuleDecl>? scopeModules = null)
+    public static RewriteResult Rewrite(string source, FormattingOptions? options = null, int? onlyGuardLine = null, IReadOnlyList<ParsedModule>? scopeModules = null)
     {
         if (source == null) throw new ArgumentNullException(nameof(source));
 
@@ -48,7 +47,7 @@ public static class IfRejectRewriter
         return new RewriteResult(TextChange.Apply(source, plan.Edits), plan.Applied, plan.Diagnostics);
     }
 
-    public static EditResult PlanEdits(string source, FormattingOptions? options = null, int? onlyGuardLine = null, IReadOnlyList<ModuleDecl>? scopeModules = null)
+    public static EditResult PlanEdits(string source, FormattingOptions? options = null, int? onlyGuardLine = null, IReadOnlyList<ParsedModule>? scopeModules = null)
     {
         if (source == null) throw new ArgumentNullException(nameof(source));
         options ??= FormattingOptions.Default;

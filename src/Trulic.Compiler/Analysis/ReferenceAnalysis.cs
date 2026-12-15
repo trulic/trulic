@@ -2,7 +2,6 @@ using System.IO;
 using System.Threading;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -36,8 +35,8 @@ public static class ReferenceAnalysis
     /// <param name="paths">The full path of each module's file, in the same order.</param>
     public static Ownership Own(
         ProjectBoundaries projects,
-        IReadOnlyList<ModuleDecl> written,
-        IReadOnlyList<ModuleDecl> resolved,
+        IReadOnlyList<ParsedModule> written,
+        IReadOnlyList<ParsedModule> resolved,
         IReadOnlyList<string> paths)
     {
         ProjectBoundaries.Project? ReferenceOf(string file) =>
@@ -89,8 +88,8 @@ public static class ReferenceAnalysis
     /// such as a host implementation file that its own build requires.</param>
     public static IEnumerable<ModuleDiagnostic> Failures(
         ProjectBoundaries projects,
-        IEnumerable<(string Path, ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics)> sources,
-        Func<IReadOnlyList<ModuleDecl>, IReadOnlyList<string>, IEnumerable<(string? File, Diagnostic Diagnostic)>>? hostChecks,
+        IEnumerable<(string Path, ParsedModule? Module, IReadOnlyList<Diagnostic> Diagnostics)> sources,
+        Func<IReadOnlyList<ParsedModule>, IReadOnlyList<string>, IEnumerable<(string? File, Diagnostic Diagnostic)>>? hostChecks,
         CancellationToken cancellationToken)
     {
         var files = sources.ToList();
@@ -99,7 +98,7 @@ public static class ReferenceAnalysis
         {
             cancellationToken.ThrowIfCancellationRequested();
             var scope = projects.SeenFrom(reference);
-            var modules = new List<ModuleDecl>();
+            var modules = new List<ParsedModule>();
             var paths = new List<string>();
             foreach (var (path, module, fileDiagnostics) in files)
             {

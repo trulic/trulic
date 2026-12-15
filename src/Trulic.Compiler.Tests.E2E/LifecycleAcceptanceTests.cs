@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -72,7 +71,7 @@ public class LifecycleAcceptanceTests
         }
         """;
 
-    private static (ModuleDecl Module, UnionDeclarationSyntax Lifecycle, string Source) Load()
+    private static (ParsedModule Module, UnionDeclarationSyntax Lifecycle, string Source) Load()
     {
         var source = LifecycleSource.ReplaceLineEndings("\n");
         var module = TrulicParser.Parse(source);

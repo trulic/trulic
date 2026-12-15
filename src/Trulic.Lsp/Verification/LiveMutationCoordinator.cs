@@ -5,7 +5,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
@@ -16,6 +15,7 @@ using Trulic.Verification.Mutation;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax.Views;
 using Policy = Trulic.Lsp.MutationFeedbackPolicy;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Lsp.Verification;
 
@@ -1466,7 +1466,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
     }
 
     private static void ComputeImplToTargets(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         string? configDirectory,
         IReadOnlySet<string> owned,
@@ -1511,16 +1511,16 @@ internal sealed class LiveMutationCoordinator : IDisposable
     }
 
     private static HashSet<string> ComputeHostReachableModules(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths)
     {
         var hostNames = MutationScope.HostNamesOf(modules, modulePaths);
-        var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        var byName = new Dictionary<string, ParsedModule>(StringComparer.Ordinal);
         foreach (var m in modules)
             byName.TryAdd(m.Name, m);
 
         var reachable = new HashSet<string>(StringComparer.Ordinal);
-        var pending = new Stack<ModuleDecl>();
+        var pending = new Stack<ParsedModule>();
         for (var i = 0; i < modules.Count; i++)
         {
             if (modules[i].ImplPaths.Count == 0) continue;
@@ -1591,7 +1591,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
     }
 
     /// <summary>The module that declares <paramref name="target"/>: the longest module name it starts with.</summary>
-    private static string ModuleOf(string target, IReadOnlyList<ModuleDecl> modules)
+    private static string ModuleOf(string target, IReadOnlyList<ParsedModule> modules)
     {
         var best = "";
         foreach (var module in modules)

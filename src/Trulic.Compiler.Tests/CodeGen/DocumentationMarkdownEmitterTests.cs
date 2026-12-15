@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Config;
@@ -17,7 +16,7 @@ public class DocumentationMarkdownEmitterTests
         return DocRender.Markdown(module);
     }
 
-    private static List<ModuleDecl> ParseModules(params string[] sources) =>
+    private static List<ParsedModule> ParseModules(params string[] sources) =>
         sources.Select(TrulicParser.Parse).ToList();
 
     [Fact]

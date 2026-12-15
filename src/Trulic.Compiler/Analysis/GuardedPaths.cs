@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -15,7 +14,7 @@ internal static class GuardedPaths
         new Dictionary<SourceLocation, Expansion>();
 
     internal static Dictionary<SourceLocation, (int PartCount, List<int> Segments)> FindCandidates(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, TransitionFold? fold = null)
+        ParsedModule module, IReadOnlyList<ParsedModule> modules, TransitionFold? fold = null)
     {
         var found = new Dictionary<SourceLocation, (int, List<int>)>();
         foreach (var (root, facts, byName) in OptionPresence.Roots(module, modules, fold))
@@ -61,7 +60,7 @@ internal static class GuardedPaths
     }
 
     internal static Dictionary<SourceLocation, Expansion> Typed(
-        ModuleDecl module, ModuleAnalysis analysis,
+        ParsedModule module, ModuleAnalysis analysis,
         Dictionary<SourceLocation, (int PartCount, List<int> Segments)> candidates)
     {
         var expansions = new Dictionary<SourceLocation, Expansion>();

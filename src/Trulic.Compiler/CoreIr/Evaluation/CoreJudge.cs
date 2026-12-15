@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -22,12 +21,12 @@ internal sealed class CoreJudge
     private readonly object _gate = new();
     private readonly CoreInterpreter _interpreter;
     private readonly CoreProgram _program;
-    private readonly IReadOnlyList<ModuleDecl> _modules;
-    private readonly Func<ModuleDecl, ModuleAnalysis> _analysisOf;
-    private readonly Dictionary<ModuleDecl, BoundModule> _bound = new(CoreInterpreter.ReferenceComparer<ModuleDecl>.Instance);
+    private readonly IReadOnlyList<ParsedModule> _modules;
+    private readonly Func<ParsedModule, ModuleAnalysis> _analysisOf;
+    private readonly Dictionary<ParsedModule, BoundModule> _bound = new(CoreInterpreter.ReferenceComparer<ParsedModule>.Instance);
     private Dictionary<SyntaxNode, string>? _declaringModule;
 
-    private CoreJudge(IReadOnlyList<ModuleDecl> modules, Func<ModuleDecl, ModuleAnalysis> analysisOf)
+    private CoreJudge(IReadOnlyList<ParsedModule> modules, Func<ParsedModule, ModuleAnalysis> analysisOf)
     {
         _modules = modules;
         _analysisOf = analysisOf;
@@ -45,7 +44,7 @@ internal sealed class CoreJudge
                 && !string.Equals(module.Name, anchor.Module.Name, StringComparison.Ordinal))],
             anchor.InModule));
 
-    private BoundModule Bound(ModuleDecl module)
+    private BoundModule Bound(ParsedModule module)
     {
         if (!_bound.TryGetValue(module, out var bound))
             _bound[module] = bound = HirBinder.BindOver(module, _analysisOf(module));

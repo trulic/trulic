@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Coverage;
@@ -32,7 +31,7 @@ public static class DeadOutcomeRule
     }
 
     internal static IReadOnlyList<VerificationResult> ResourceResults(
-        Output output, IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths) =>
+        Output output, IReadOnlyList<ParsedModule> modules, IReadOnlyList<string> paths) =>
         output.OperationalLosses.Select(loss => new VerificationResult(
             "vc.outcomes." + loss.Owner.Name, paths[loss.ModuleIndex],
             loss.Owner.Location.Line, loss.Owner.Location.Column, VerificationState.Unverified,
@@ -41,7 +40,7 @@ public static class DeadOutcomeRule
             Reason: VerificationFailureReason.OperationalResourceFailure)).ToArray();
 
     public static Output Run(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? reachable = null,
         int maxParallelSmt = 1,
         IReadOnlySet<string>? targets = null,

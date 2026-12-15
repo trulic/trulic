@@ -2,16 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Microsoft.CodeAnalysis;
-using Trulic.Compiler.Ast;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Internal;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Mutation;
 
 internal interface IVariantExecutionStage
 {
     ExecutionStage.RunFragment Run(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         MetadataReference[] references,
@@ -22,7 +22,7 @@ internal interface IVariantExecutionStage
 internal sealed class ExecutionStageAdapter : IVariantExecutionStage
 {
     public ExecutionStage.RunFragment Run(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         MetadataReference[] references,
@@ -34,12 +34,12 @@ internal sealed class ExecutionStageAdapter : IVariantExecutionStage
 internal interface IMutationVariantSource
 {
     IReadOnlyList<Trulic.Compiler.Analysis.Mutation.MutationVariant> VariantsOf(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, Trulic.Compiler.Syntax.SourceModule? source);
+        ParsedModule module, IReadOnlyList<ParsedModule> allModules, Trulic.Compiler.Syntax.SourceModule? source);
 }
 
 internal sealed class GeneratorVariantSource : IMutationVariantSource
 {
     public IReadOnlyList<Trulic.Compiler.Analysis.Mutation.MutationVariant> VariantsOf(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, Trulic.Compiler.Syntax.SourceModule? source) =>
+        ParsedModule module, IReadOnlyList<ParsedModule> allModules, Trulic.Compiler.Syntax.SourceModule? source) =>
         Trulic.Compiler.Analysis.Mutation.MutationVariantGenerator.Generate(module, allModules, source);
 }

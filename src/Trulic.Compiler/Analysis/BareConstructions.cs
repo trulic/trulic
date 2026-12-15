@@ -4,7 +4,6 @@ using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -13,11 +12,11 @@ internal static class BareConstructions
     internal static readonly IReadOnlyDictionary<SourceLocation, string> None =
         new Dictionary<SourceLocation, string>();
 
-    internal static bool HasCandidates(ModuleDecl module) =>
+    internal static bool HasCandidates(ParsedModule module) =>
         Roots(module).Any(root => Bare(root).Any());
 
     internal static IReadOnlyDictionary<SourceLocation, string> Read(
-        ModuleDecl rewritten, ModuleDecl original, ModuleAnalysis analysis)
+        ParsedModule rewritten, ParsedModule original, ModuleAnalysis analysis)
     {
         var resolved = new Dictionary<SourceLocation, string>();
         foreach (var root in Roots(rewritten))
@@ -29,14 +28,14 @@ internal static class BareConstructions
         return resolved;
     }
 
-    internal static string? TypeOf(ConstructExpressionSyntax construct, ModuleDecl module, ModuleAnalysis analysis) =>
+    internal static string? TypeOf(ConstructExpressionSyntax construct, ParsedModule module, ModuleAnalysis analysis) =>
         analysis.Facts.TypeOf(construct) is { } type
         && analysis.DeclarationOf(type) is { } declaration
         && declaration.Declaration is RecordDeclarationSyntax { Name: { } name }
             ? Spelling(module, declaration.Module.Name, name)
             : null;
 
-    private static IEnumerable<SyntaxView> Roots(ModuleDecl module) =>
+    private static IEnumerable<SyntaxView> Roots(ParsedModule module) =>
         ExpressionRootEnumerator.EmittedRoots(module)
             .Concat(ExpressionRootEnumerator.ClaimRoots(module))
             .Select(root => root.Node);
@@ -50,7 +49,7 @@ internal static class BareConstructions
                 yield return found;
     }
 
-    private static string Spelling(ModuleDecl module, string owner, string name)
+    private static string Spelling(ParsedModule module, string owner, string name)
     {
         if (string.Equals(owner, module.Name, StringComparison.Ordinal))
             return name;

@@ -6,7 +6,6 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -37,7 +36,7 @@ public static class ValueNameCase
             : suggestion;
     }
 
-    public static IReadOnlyList<ValueNameSite> Sites(ModuleDecl module)
+    public static IReadOnlyList<ValueNameSite> Sites(ParsedModule module)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (VariantDomains.TryModuleSyntax(module) is not { } syntax)

@@ -1,6 +1,5 @@
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -18,7 +17,7 @@ public static class DocOutcomeOwners
                 owner.Complexity(hir.Analysis), owner.Lent?.Location ?? owner.Command?.Location ?? owner.Facts!.Location);
     }
 
-    internal static IEnumerable<DocOutcomeOwner> Of(ModuleDecl module, ModuleAnalysis analysis) =>
+    internal static IEnumerable<DocOutcomeOwner> Of(ParsedModule module, ModuleAnalysis analysis) =>
         Of(HirBinder.BindOver(module, analysis));
 
     internal static IReadOnlyDictionary<string, int> Complexities(AnalysisResult analysis)

@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
@@ -7,7 +6,7 @@ namespace Trulic.Compiler.Syntax;
 
 public static class TrulicParser
 {
-    public static ModuleDecl Parse(string source)
+    public static ParsedModule Parse(string source)
     {
         var (module, diagnostics) = TryParse(source);
         if (module is not null)
@@ -20,9 +19,9 @@ public static class TrulicParser
         throw new ParseException("Parse error.");
     }
 
-    public static ModuleDecl ParseModule(string source) => Parse(source);
+    public static ParsedModule ParseModule(string source) => Parse(source);
 
-    public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics) TryParse(string source)
+    public static (ParsedModule? Module, IReadOnlyList<Diagnostic> Diagnostics) TryParse(string source)
     {
         var (module, diagnostics, _) = TryParseWithLex(source);
         return (module, diagnostics);
@@ -31,7 +30,7 @@ public static class TrulicParser
     /// <summary>The module of <paramref name="source"/>, as <see cref="TryParse"/>, without the rules the parser
     /// applies to how code is written (such as a rounded division by 1): only a lexer or grammar error fails it. The
     /// text of a mutation variant parses this way, since no author wrote it.</summary>
-    internal static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics) TryParseByGrammar(string source)
+    internal static (ParsedModule? Module, IReadOnlyList<Diagnostic> Diagnostics) TryParseByGrammar(string source)
     {
         var lexResult = Lexer.Tokenize(source);
         if (lexResult.Diagnostics.Count > 0)
@@ -43,7 +42,7 @@ public static class TrulicParser
         return (parsed, diagnostics);
     }
 
-    public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, LexResult Lex) TryParseWithLex(string source)
+    public static (ParsedModule? Module, IReadOnlyList<Diagnostic> Diagnostics, LexResult Lex) TryParseWithLex(string source)
     {
         var lexResult = Lexer.Tokenize(source);
         if (lexResult.Diagnostics.Count > 0)
@@ -65,10 +64,10 @@ public static class TrulicParser
 
     /// <summary>The module of <paramref name="source"/>, as <see cref="TryParse"/>, and the lossless tree of
     /// the same parse.</summary>
-    public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, SyntaxTree Tree) TryParseWithTree(string source) =>
+    public static (ParsedModule? Module, IReadOnlyList<Diagnostic> Diagnostics, SyntaxTree Tree) TryParseWithTree(string source) =>
         ParseWithTree(source, keepModule: true);
 
-    private static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, SyntaxTree Tree) ParseWithTree(
+    private static (ParsedModule? Module, IReadOnlyList<Diagnostic> Diagnostics, SyntaxTree Tree) ParseWithTree(
         string source, bool keepModule)
     {
         if (source == null) throw new ArgumentNullException(nameof(source));
@@ -83,11 +82,11 @@ public static class TrulicParser
         return (parsed, diagnostics, tree);
     }
 
-    private static ModuleDecl? BuildModule(SyntaxTree tree, IReadOnlyList<Diagnostic> diagnostics)
+    private static ParsedModule? BuildModule(SyntaxTree tree, IReadOnlyList<Diagnostic> diagnostics)
     {
         if (HasErrors(diagnostics) || ModuleSyntax.Of(tree) is not { } syntax)
             return null;
-        return new ModuleDecl(syntax.Name ?? "", tree, syntax.Location, syntax.IsExtern)
+        return new ParsedModule(syntax.Name ?? "", tree, syntax.Location, syntax.IsExtern)
         {
             ImplPaths = syntax.ImplPaths,
         };

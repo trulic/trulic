@@ -10,7 +10,6 @@ using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Parsing;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -31,11 +30,11 @@ public static class UndefinedReferenceAnalyzer
         return "";
     }
 
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable symbols) =>
+    public static IReadOnlyList<Diagnostic> Analyze(ParsedModule module, SymbolTable symbols) =>
         Analyze(module, symbols, [module]);
 
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules)
+        ParsedModule module, SymbolTable symbols, IReadOnlyList<ParsedModule> allModules)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (symbols is null) throw new ArgumentNullException(nameof(symbols));
@@ -53,7 +52,7 @@ public static class UndefinedReferenceAnalyzer
 
         var diagnostics = new List<Diagnostic>();
         var analysis = hir.Analysis;
-        IReadOnlyList<ModuleDecl> allModules = analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [analysis.Module];
+        IReadOnlyList<ParsedModule> allModules = analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [analysis.Module];
 
         var context = new Context(
             hir,
@@ -1060,9 +1059,9 @@ public static class UndefinedReferenceAnalyzer
 
     private sealed record Context(
         BoundModule Hir,
-        ModuleDecl Module,
+        ParsedModule Module,
         SymbolTable Symbols,
-        IReadOnlyDictionary<string, ModuleDecl> ModuleLookup,
+        IReadOnlyDictionary<string, ParsedModule> ModuleLookup,
         List<Diagnostic> Diagnostics,
         EmitContext EmitContext)
     {
@@ -1117,7 +1116,7 @@ public static class UndefinedReferenceAnalyzer
                 : _qualifiedHeads ??= CollectQualifiedHeads(Module, Symbols, ModuleLookup, includeValueBindings: true);
 
         private static Dictionary<string, List<(string Alias, string? Module)>> CollectHiddenBaseHeads(
-            SymbolTable symbols, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, string moduleName)
+            SymbolTable symbols, IReadOnlyDictionary<string, ParsedModule> moduleLookup, string moduleName)
         {
             var heads = new Dictionary<string, List<(string, string?)>>(StringComparer.Ordinal);
             foreach (var entry in symbols.AllTypes)
@@ -1133,7 +1132,7 @@ public static class UndefinedReferenceAnalyzer
         }
 
         private static HashSet<string> CollectQualifiedHeads(
-            ModuleDecl module, SymbolTable symbols, IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+            ParsedModule module, SymbolTable symbols, IReadOnlyDictionary<string, ParsedModule> moduleLookup,
             bool includeValueBindings)
         {
             var heads = new HashSet<string>(StringComparer.Ordinal);

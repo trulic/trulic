@@ -6,7 +6,6 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
@@ -14,7 +13,7 @@ using Trulic.Compiler.Syntax;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using CompilerSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 using ConfigEntry = (Trulic.Compiler.Config.TrulicProjectConfig? Config, System.Collections.Generic.IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> Diagnostics, string Path, Microsoft.CodeAnalysis.Text.SourceText? Text);
-using ModuleEntry = (Trulic.Compiler.Ast.ModuleDecl? Module, System.Collections.Generic.IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> Diagnostics, string Path, Microsoft.CodeAnalysis.Text.SourceText? Text);
+using ModuleEntry = (Trulic.Compiler.Syntax.ParsedModule? Module, System.Collections.Generic.IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> Diagnostics, string Path, Microsoft.CodeAnalysis.Text.SourceText? Text);
 
 namespace Trulic.SourceGenerator;
 
@@ -166,7 +165,7 @@ internal static class ProjectBuild
             .Distinct(ProjectFolders.Comparer)
             .ToList();
 
-        var parsed = new List<ModuleDecl>();
+        var parsed = new List<ParsedModule>();
         var paths = new List<string>();
         var texts = new List<SourceText?>();
         foreach (var path in files)

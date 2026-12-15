@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -9,9 +9,9 @@ namespace Trulic.Compiler.Analysis;
 /// none.</summary>
 internal static class BoundTypeWrittenScopes
 {
-    private static readonly ConditionalWeakTable<BoundType, ModuleDecl> Scopes = new();
+    private static readonly ConditionalWeakTable<BoundType, ParsedModule> Scopes = new();
 
-    internal static void Record(BoundType type, ModuleDecl scope)
+    internal static void Record(BoundType type, ParsedModule scope)
     {
         lock (Scopes)
         {
@@ -26,5 +26,5 @@ internal static class BoundTypeWrittenScopes
             Record(fresh, scope);
     }
 
-    internal static ModuleDecl? Of(BoundType type) => Scopes.TryGetValue(type, out var scope) ? scope : null;
+    internal static ParsedModule? Of(BoundType type) => Scopes.TryGetValue(type, out var scope) ? scope : null;
 }

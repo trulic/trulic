@@ -1,4 +1,3 @@
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
@@ -1045,7 +1044,7 @@ public class ManifestEmitterTests
 
     // Two modules with a cross-module call, so the transitive Logic Hash folds
     // a callee from another module and is non-trivial / non-zero.
-    private static (ModuleDecl Lib, ModuleDecl App, ModuleDecl[] All) TwoModuleProject()
+    private static (ParsedModule Lib, ParsedModule App, ParsedModule[] All) TwoModuleProject()
     {
         var lib = TrulicParser.Parse("""
             module Test.Lib

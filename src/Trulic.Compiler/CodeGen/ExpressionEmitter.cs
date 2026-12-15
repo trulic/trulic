@@ -150,14 +150,14 @@ internal sealed partial class ExpressionEmitSession
 
     internal void SetCalleeScope(
         Hir.BoundModule hir,
-        IReadOnlyList<Ast.ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, Ast.ModuleDecl>? moduleLookup)
+        IReadOnlyList<Syntax.ParsedModule>? allModules,
+        IReadOnlyDictionary<string, Syntax.ParsedModule>? moduleLookup)
     {
         var emittingModule = hir.Syntax;
         var rejects = new Dictionary<string, ErrorChannel>(StringComparer.Ordinal);
         var domainsByModule = new Dictionary<string, Analysis.VariantDomainIndex>(StringComparer.Ordinal);
 
-        Analysis.VariantDomainIndex DomainsOf(Ast.ModuleDecl module)
+        Analysis.VariantDomainIndex DomainsOf(Syntax.ParsedModule module)
         {
             if (!domainsByModule.TryGetValue(module.Name, out var index))
             {

@@ -1,6 +1,5 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
@@ -12,7 +11,7 @@ namespace Trulic.Verification;
 
 internal sealed class DocMutationRedaction
 {
-    private readonly IReadOnlyList<ModuleDecl> _modules;
+    private readonly IReadOnlyList<ParsedModule> _modules;
     private readonly HashSet<string> _redacting;
     private readonly DocTaggedFields _fields;
     private readonly HashSet<string> _secretSubjects = new(StringComparer.Ordinal);
@@ -20,7 +19,7 @@ internal sealed class DocMutationRedaction
     private readonly Dictionary<string, IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), bool>> _edits =
         new(StringComparer.Ordinal);
 
-    public DocMutationRedaction(IReadOnlyList<ModuleDecl> modules)
+    public DocMutationRedaction(IReadOnlyList<ParsedModule> modules)
     {
         _modules = modules;
         var bound = HirBinder.Bind(modules);
@@ -76,7 +75,7 @@ internal sealed class DocMutationRedaction
             Policy.EditText.Expression, Policy.EditPosition.Value, DocRowDisclosure.RedactsResult(function, _redacting));
     }
 
-    private IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), bool> EditsOf(ModuleDecl module)
+    private IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), bool> EditsOf(ParsedModule module)
     {
         if (_edits.TryGetValue(module.Name, out var known))
             return known;

@@ -1,10 +1,10 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Cli.Build;
 
@@ -42,7 +42,7 @@ internal static class FailedBuildDocs
     ];
 
     internal static DocBuildStatus BuildPostExecutionStatus(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<AttributedDiagnostic> errorDiagnostics,
         int failed,
         int unverified,
@@ -123,7 +123,7 @@ internal static class FailedBuildDocs
         }
 
         // Map own parsed modules (resolved names from run.Modules) with their paths and any bound extern impl files.
-        var ownParsed = new List<(ModuleDecl Module, string Path, string RelFile)>();
+        var ownParsed = new List<(ParsedModule Module, string Path, string RelFile)>();
         var moduleNameByCanonicalPath = new Dictionary<string, string>(ProjectFolders.Comparer);
         for (var i = 0; i < run.Modules.Count && i < run.ModulePaths.Count; i++)
         {
@@ -184,7 +184,7 @@ internal static class FailedBuildDocs
             .Select(g => g.Key)
             .ToHashSet(StringComparer.Ordinal);
 
-        var remaining = new Dictionary<string, (ModuleDecl Module, string Path, string RelFile)>(StringComparer.Ordinal);
+        var remaining = new Dictionary<string, (ParsedModule Module, string Path, string RelFile)>(StringComparer.Ordinal);
         foreach (var entry in ownParsed)
         {
             var name = entry.Module.Name;
@@ -209,7 +209,7 @@ internal static class FailedBuildDocs
         // Process remaining parsed modules in topological dependency order (dependencies before dependents)
         // so that a semantic error in a dependency classifies its dependents as Blocked rather than Invalid.
         var ordered = TopologicalOrder(remaining);
-        var validOwn = new List<(ModuleDecl Module, string Path, string RelFile)>();
+        var validOwn = new List<(ParsedModule Module, string Path, string RelFile)>();
         foreach (var name in ordered)
         {
             var entry = remaining[name];
@@ -269,7 +269,7 @@ internal static class FailedBuildDocs
         }
         else
         {
-            var validModules = new List<ModuleDecl>();
+            var validModules = new List<ParsedModule>();
             var validPaths = new List<string>();
             var validOwnNames = new HashSet<string>(validOwn.Select(v => v.Module.Name), StringComparer.Ordinal);
 
@@ -401,7 +401,7 @@ internal static class FailedBuildDocs
     }
 
     private static List<string> TopologicalOrder(
-        Dictionary<string, (ModuleDecl Module, string Path, string RelFile)> modules)
+        Dictionary<string, (ParsedModule Module, string Path, string RelFile)> modules)
     {
         var result = new List<string>(modules.Count);
         var state = new Dictionary<string, int>(StringComparer.Ordinal); // 0=unvisited, 1=visiting, 2=done

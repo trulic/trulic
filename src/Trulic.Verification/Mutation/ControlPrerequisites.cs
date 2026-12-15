@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Verification.Coverage;
 using Trulic.Compiler.Lowering;
@@ -15,7 +14,7 @@ internal static class ControlPrerequisites
         BranchSiteKind Kind, SourceLocation Site, SourceLocation From, SourceLocation To, IReadOnlyList<int> Outcomes);
 
     public static Dictionary<string, List<Prerequisite>> Of(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables)
+        IReadOnlyList<ParsedModule> modules, IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables)
     {
         var all = new Dictionary<string, List<Prerequisite>>(StringComparer.Ordinal);
         foreach (var module in modules)

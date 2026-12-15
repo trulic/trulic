@@ -6,7 +6,6 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -16,7 +15,7 @@ namespace Trulic.Compiler.Analysis;
 /// diagnostics. A change it does not take is analyzed in full by the caller, and <see cref="Analyze"/> says why.</summary>
 internal sealed class IncrementalAnalysis
 {
-    private readonly IReadOnlyList<ModuleDecl> _written;
+    private readonly IReadOnlyList<ParsedModule> _written;
     private readonly Config.TrulicProjectConfig? _config;
     private readonly AnalysisResult _baseline;
     private readonly ProgramFacts _program;
@@ -26,7 +25,7 @@ internal sealed class IncrementalAnalysis
     private readonly Lazy<string?>[] _entryRaising;
 
     private IncrementalAnalysis(
-        IReadOnlyList<ModuleDecl> written, Config.TrulicProjectConfig? config, AnalysisResult baseline, string? unavailable)
+        IReadOnlyList<ParsedModule> written, Config.TrulicProjectConfig? config, AnalysisResult baseline, string? unavailable)
     {
         _written = written;
         _config = config;
@@ -83,7 +82,7 @@ internal sealed class IncrementalAnalysis
     /// <summary>Analyzes <paramref name="modules"/> in full, as <see cref="SemanticAnalyzer"/>'s mutation analysis
     /// does, and keeps what a change to one function body is analyzed against.</summary>
     public static IncrementalAnalysis Of(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         Config.TrulicProjectConfig? config,
         IReadOnlyList<string>? modulePaths,
         string? configDirectory)
@@ -93,7 +92,7 @@ internal sealed class IncrementalAnalysis
         return new IncrementalAnalysis(modules, config, baseline, UnavailableFor(modules, baseline, config));
     }
 
-    private static string? UnavailableFor(IReadOnlyList<ModuleDecl> written, AnalysisResult baseline, Config.TrulicProjectConfig? config)
+    private static string? UnavailableFor(IReadOnlyList<ParsedModule> written, AnalysisResult baseline, Config.TrulicProjectConfig? config)
     {
         if (SemanticAnalyzer.PreconditionAdviceCanReject(config))
             return "the configuration makes precondition advice an error";
@@ -132,7 +131,7 @@ internal sealed class IncrementalAnalysis
     /// <param name="Typed">The typing of each module the change does not touch.</param>
     internal sealed record Result(
         IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics,
-        IReadOnlyList<ModuleDecl> Modules,
+        IReadOnlyList<ParsedModule> Modules,
         ModuleAnalysisSet Typed)
     {
         public IReadOnlyList<Diagnostic> Diagnostics { get; } = [.. ModuleDiagnostics.Select(report => report.Diagnostic)];
@@ -141,7 +140,7 @@ internal sealed class IncrementalAnalysis
     /// <summary>Analyzes the program with the module at <paramref name="moduleIndex"/> replaced by
     /// <paramref name="changed"/>. Returns null, with the reason in <paramref name="fullBecause"/>, when the change is
     /// not one function body of that module with its signature and verify blocks unchanged.</summary>
-    public Result? Analyze(int moduleIndex, ModuleDecl changed, out string? fullBecause)
+    public Result? Analyze(int moduleIndex, ParsedModule changed, out string? fullBecause)
     {
         if (changed is null) throw new ArgumentNullException(nameof(changed));
         fullBecause = Unavailable;
@@ -216,7 +215,7 @@ internal sealed class IncrementalAnalysis
 
     /// <summary>The baseline symbol tables, with the table of <paramref name="skeleton"/>'s module reading its
     /// functions from <paramref name="skeleton"/>.</summary>
-    internal Dictionary<string, SymbolTable> TablesWith(ModuleDecl skeleton)
+    internal Dictionary<string, SymbolTable> TablesWith(ParsedModule skeleton)
     {
         var tables = new Dictionary<string, SymbolTable>(_program.Tables.Count, StringComparer.Ordinal);
         foreach (var pair in _program.Tables)
@@ -227,7 +226,7 @@ internal sealed class IncrementalAnalysis
 
     /// <summary>The baseline typing of every module but the changed one, which is typed again with only its changed
     /// function's body.</summary>
-    internal ModuleAnalysisSet AnalysesWith(IReadOnlyList<ModuleDecl> program, Change change)
+    internal ModuleAnalysisSet AnalysesWith(IReadOnlyList<ParsedModule> program, Change change)
     {
         var skeleton = program[change.ModuleIndex];
         var skeletonSyntax = VariantDomains.TryModuleSyntax(skeleton)
@@ -240,7 +239,7 @@ internal sealed class IncrementalAnalysis
     }
 
     private static int ChangedFunction(
-        ModuleDecl written, ModuleSyntax writtenSyntax, ModuleDecl changed, ModuleSyntax changedSyntax,
+        ParsedModule written, ModuleSyntax writtenSyntax, ParsedModule changed, ModuleSyntax changedSyntax,
         out string? fullBecause)
     {
         fullBecause = null;

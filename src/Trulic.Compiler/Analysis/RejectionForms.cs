@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -62,9 +62,9 @@ internal readonly record struct RejectionScope(
     VariantDomainIndex Domains, ImportBindings Bindings)
 {
     public static RejectionScope For(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+        ParsedModule module, IReadOnlyList<ParsedModule> importedModules)
     {
-        var scope = new List<ModuleDecl>(importedModules.Count + 1) { module };
+        var scope = new List<ParsedModule>(importedModules.Count + 1) { module };
         scope.AddRange(importedModules);
         var lookup = ModuleVisibility.BuildModuleLookup(scope);
         return new RejectionScope(

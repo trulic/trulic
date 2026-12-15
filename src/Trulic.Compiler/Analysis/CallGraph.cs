@@ -1,6 +1,5 @@
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -84,7 +83,7 @@ public sealed class CallGraph
     public static CallGraph Build(IReadOnlyList<ModuleSyntax> modules) =>
         BuildSyntax(modules, resolvedNames: null);
 
-    public static CallGraph Build(IReadOnlyList<ModuleDecl> modules)
+    public static CallGraph Build(IReadOnlyList<ParsedModule> modules)
     {
         var syntaxes = new List<ModuleSyntax>(modules.Count);
         var resolvedNames = new List<string>(modules.Count);

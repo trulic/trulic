@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -48,9 +47,9 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
         return comparison.Compared;
     }
 
-    internal static (List<ModuleDecl> Modules, List<string> Paths) Analyze(IReadOnlyList<(string Path, string Source)> files)
+    internal static (List<ParsedModule> Modules, List<string> Paths) Analyze(IReadOnlyList<(string Path, string Source)> files)
     {
-        var modules = new List<ModuleDecl>();
+        var modules = new List<ParsedModule>();
         var paths = new List<string>();
         foreach (var (path, source) in files)
         {

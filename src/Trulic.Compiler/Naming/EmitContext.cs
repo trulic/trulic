@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Naming;
 
@@ -14,12 +14,12 @@ public sealed record EmitContext(ISet<string> TraitNames)
 
     public static readonly EmitContext Empty = new(new HashSet<string>());
 
-    public static EmitContext Build(IReadOnlyList<ModuleDecl> modules) =>
+    public static EmitContext Build(IReadOnlyList<ParsedModule> modules) =>
         new(ModuleVisibility.TraitNamesIn(modules)) { TagDecls = TagDeclsIn(modules) };
 
-    private static IReadOnlyDictionary<string, DeclaredTag> TagDeclsIn(IReadOnlyList<ModuleDecl> modules)
+    private static IReadOnlyDictionary<string, DeclaredTag> TagDeclsIn(IReadOnlyList<ParsedModule> modules)
     {
-        List<ModuleDecl>? withTags = null;
+        List<ParsedModule>? withTags = null;
         for (var i = 0; i < modules.Count; i++)
         {
             var module = modules[i];
@@ -40,6 +40,6 @@ public sealed record EmitContext(ISet<string> TraitNames)
         return false;
     }
 
-    private static ModuleSyntax? TryModuleSyntax(ModuleDecl module) =>
+    private static ModuleSyntax? TryModuleSyntax(ParsedModule module) =>
         module.SyntaxTree is { } tree ? ModuleSyntax.Of(tree) : null;
 }

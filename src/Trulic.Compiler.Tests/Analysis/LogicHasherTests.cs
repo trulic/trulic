@@ -1,7 +1,6 @@
 using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
@@ -17,13 +16,13 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class LogicHasherTests
 {
-    private static List<ModuleDecl> Parse(params string[] sources) =>
+    private static List<ParsedModule> Parse(params string[] sources) =>
         sources.Select(TrulicParser.Parse).ToList();
 
-    private static FunctionDeclarationSyntax Function(ModuleDecl module, string name) =>
+    private static FunctionDeclarationSyntax Function(ParsedModule module, string name) =>
         module.Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == name);
 
-    private static BoundFunctionDecl BoundFunction(ModuleDecl module, string name) =>
+    private static BoundFunctionDecl BoundFunction(ParsedModule module, string name) =>
         HirBinder.Bind([module])[0].DeclarationsOf<BoundFunctionDecl>().Single(f => f.Name == name);
 
     // ----- extern justification (#1046) -----

@@ -8,7 +8,6 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -18,15 +17,15 @@ public static class ForeignVariantPatternAnalyzer
 
     private static readonly HashSet<string> EmptyBinders = new(StringComparer.Ordinal);
 
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable symbols) =>
+    public static IReadOnlyList<Diagnostic> Analyze(ParsedModule module, SymbolTable symbols) =>
         Analyze(module, symbols, [module]);
 
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules) =>
+        ParsedModule module, SymbolTable symbols, IReadOnlyList<ParsedModule> allModules) =>
         Analyze(module, symbols, allModules, ModuleAnalysis.Build(module, allModules));
 
     internal static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
+        ParsedModule module, SymbolTable symbols, IReadOnlyList<ParsedModule> allModules,
         ModuleAnalysis analysis)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
@@ -68,7 +67,7 @@ public static class ForeignVariantPatternAnalyzer
     }
 
     internal static IReadOnlyDictionary<SyntaxNode, VariantDomain> SubjectUnions(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
+        ParsedModule module, SymbolTable symbols, IReadOnlyList<ParsedModule> allModules,
         ModuleAnalysis analysis) =>
         SubjectUnions(HirBinder.BindOver(module, analysis), symbols);
 
@@ -185,7 +184,7 @@ public static class ForeignVariantPatternAnalyzer
         BoundModule hir,
         ModuleAnalysis analysis,
         SymbolTable symbols,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        IReadOnlyDictionary<string, ParsedModule> moduleLookup,
         string consumingModule,
         VariantDomains.InjectionScope injectionScope,
         Dictionary<string, FunctionDeclarationSyntax> functions,
@@ -350,7 +349,7 @@ public static class ForeignVariantPatternAnalyzer
         BoundModule hir,
         ModuleAnalysis analysis,
         SymbolTable symbols,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        IReadOnlyDictionary<string, ParsedModule> moduleLookup,
         string consumingModule,
         VariantDomains.InjectionScope injectionScope,
         Dictionary<string, FunctionDeclarationSyntax> functions,
@@ -820,7 +819,7 @@ public static class ForeignVariantPatternAnalyzer
         BoundScope? scope,
         ModuleAnalysis analysis,
         SymbolTable symbols,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        IReadOnlyDictionary<string, ParsedModule> moduleLookup,
         string consumingModule,
         VariantDomains.InjectionScope injectionScope)
     {

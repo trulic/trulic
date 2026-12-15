@@ -1,12 +1,12 @@
 using System.IO;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Mutation;
 using Trulic.Compiler.Lowering;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Lsp.Verification;
 
@@ -626,7 +626,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return merged;
     }
 
-    private static Dictionary<string, HashSet<string>> CallersOf(IReadOnlyList<ModuleDecl> closure)
+    private static Dictionary<string, HashSet<string>> CallersOf(IReadOnlyList<ParsedModule> closure)
     {
         var bodied = closure
             .SelectMany(m => CheckOwners.Of(m)
@@ -979,7 +979,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     }
 
     private RowSuggestion.RowBatch SuggestedRows(
-        IReadOnlyList<ModuleDecl> closure,
+        IReadOnlyList<ParsedModule> closure,
         IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>> asked,
         Dictionary<string, ulong> hashes)
     {
@@ -1153,7 +1153,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return true;
     }
 
-    private static List<ModuleDecl> Ast(IEnumerable<SourceModule> modules) => [.. modules.Select(m => m.Module)];
+    private static List<ParsedModule> Ast(IEnumerable<SourceModule> modules) => [.. modules.Select(m => m.Module)];
 
     private static string? DeclaringModuleOf(string targetFunction)
     {

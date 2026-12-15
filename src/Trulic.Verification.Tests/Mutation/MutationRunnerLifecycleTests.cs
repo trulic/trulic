@@ -6,12 +6,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Testing;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
 using Xunit;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Tests.Mutation;
 
@@ -72,7 +72,7 @@ public sealed class MutationRunnerLifecycleTests : IDisposable
         public ManualResetEventSlim Release { get; } = new(false);
 
         public ExecutionStage.RunFragment Run(
-            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<ParsedModule> modules,
             IReadOnlyList<string> modulePaths,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
@@ -173,8 +173,8 @@ public sealed class MutationRunnerLifecycleTests : IDisposable
     private sealed class CancellingProver(CancellationTokenSource cancellation) : IEquivalenceProver
     {
         public EquivalenceAssessment Check(
-            ModuleDecl originalModule,
-            IReadOnlyList<ModuleDecl> allModules,
+            ParsedModule originalModule,
+            IReadOnlyList<ParsedModule> allModules,
             MutationVariant variant,
             CancellationToken cancellationToken)
         {

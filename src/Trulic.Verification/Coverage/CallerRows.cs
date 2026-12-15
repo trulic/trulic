@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Formatting;
@@ -18,7 +17,7 @@ namespace Trulic.Verification.Coverage;
 
 public static class CallerRows
 {
-    public static string Summary(FunctionCoverage fn, IReadOnlyList<ModuleDecl> modules)
+    public static string Summary(FunctionCoverage fn, IReadOnlyList<ParsedModule> modules)
     {
         ArgumentNullException.ThrowIfNull(fn);
         ArgumentNullException.ThrowIfNull(modules);
@@ -50,10 +49,10 @@ public static class CallerRows
         return string.Join(" · ", parts);
     }
 
-    public static IReadOnlyList<string> Quotes(FunctionCoverage fn, IReadOnlyList<ModuleDecl> modules,
+    public static IReadOnlyList<string> Quotes(FunctionCoverage fn, IReadOnlyList<ParsedModule> modules,
         Trulic.Compiler.Config.TrulicProjectConfig? config = null) => QuotesCore(fn, modules, null, config, null, null, null);
 
-    private static List<string> QuotesCore(FunctionCoverage fn, IReadOnlyList<ModuleDecl> modules,
+    private static List<string> QuotesCore(FunctionCoverage fn, IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<BoundModule>? sharedBound, Trulic.Compiler.Config.TrulicProjectConfig? config,
         RejectionScope? scope, HashSet<string>? sharedRedacting, CallSiteSecrets? sharedSecrets)
     {
@@ -133,7 +132,7 @@ public static class CallerRows
         return credit;
     }
 
-    public static string Label(IReadOnlyList<ModuleDecl> modules, VerificationResult row)
+    public static string Label(IReadOnlyList<ParsedModule> modules, VerificationResult row)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(row);
@@ -147,7 +146,7 @@ public static class CallerRows
         return Locate(modules, row) is { } at ? $"{owner} \"{at.Block.Name}\"" : owner;
     }
 
-    private static IReadOnlyList<BoundModule> BindModules(IReadOnlyList<ModuleDecl> modules, AnalysisResult? semantic) =>
+    private static IReadOnlyList<BoundModule> BindModules(IReadOnlyList<ParsedModule> modules, AnalysisResult? semantic) =>
         semantic is not null
         && (semantic.Inputs ?? semantic.Modules) is { } semanticInputs
         && semanticInputs.Count == modules.Count
@@ -268,7 +267,7 @@ public static class CallerRows
         return -1;
     }
 
-    private static string Gave(CallRecord call, IReadOnlyList<RejectionKind> channels, IReadOnlyList<ModuleDecl> modules,
+    private static string Gave(CallRecord call, IReadOnlyList<RejectionKind> channels, IReadOnlyList<ParsedModule> modules,
         Trulic.Compiler.Config.TrulicProjectConfig? config)
     {
         var result = call.Result ?? Trulic.Runtime.Internal.TrulicRender.Absent;
@@ -281,7 +280,7 @@ public static class CallerRows
     }
 
     private static string QualifiedRejection(
-        string rendered, string? runtimeType, IReadOnlyList<RejectionKind> channels, IReadOnlyList<ModuleDecl> modules,
+        string rendered, string? runtimeType, IReadOnlyList<RejectionKind> channels, IReadOnlyList<ParsedModule> modules,
         Trulic.Compiler.Config.TrulicProjectConfig? config)
     {
         var paren = rendered.IndexOf('(', StringComparison.Ordinal);
@@ -338,7 +337,7 @@ public static class CallerRows
         return null;
     }
 
-    private static string? BlockName(IReadOnlyList<ModuleDecl> modules, VerificationResult row)
+    private static string? BlockName(IReadOnlyList<ParsedModule> modules, VerificationResult row)
     {
         var target = CheckOwners.DeclarationTarget(row.TargetFunction);
         var dot = target.LastIndexOf('.');
@@ -374,7 +373,7 @@ public static class CallerRows
         return null;
     }
 
-    public static string Identity(IReadOnlyList<ModuleDecl> modules, VerificationResult row) =>
+    public static string Identity(IReadOnlyList<ParsedModule> modules, VerificationResult row) =>
         $"{row.TargetFunction}: {Label(modules, row)} row at {row.Line}:{row.Column}";
 
     private static string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";

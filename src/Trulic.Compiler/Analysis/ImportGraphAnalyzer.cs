@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
 public static class ImportGraphAnalyzer
 {
-    public static IReadOnlyList<ModuleDiagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)
+    public static IReadOnlyList<ModuleDiagnostic> Analyze(IReadOnlyList<ParsedModule> modules)
     {
         var syntaxes = new List<ModuleSyntax>(modules.Count);
         foreach (var module in modules)

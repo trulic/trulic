@@ -5,7 +5,6 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -126,7 +125,7 @@ public static class TemporalMembers
     public readonly record struct Site(SourceLocation Start, SourceLocation? End, int Segment);
 
     internal static IReadOnlyDictionary<Site, Member> Collect(
-        ModuleDecl module, ModuleAnalysis analysis)
+        ParsedModule module, ModuleAnalysis analysis)
     {
         var shapes = new Dictionary<Site, Member>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))

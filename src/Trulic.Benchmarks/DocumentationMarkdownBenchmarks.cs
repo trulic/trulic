@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
@@ -138,9 +137,9 @@ public class DocumentationMarkdownBenchmarks
     /// mapped, some not) so the substitution regex does real scan-and-replace
     /// work rather than hitting the empty-map early-out.
     /// </summary>
-    private static IReadOnlyList<ModuleDecl> TrackerCorpus()
+    private static IReadOnlyList<ParsedModule> TrackerCorpus()
     {
-        var modules = new List<ModuleDecl>();
+        var modules = new List<ParsedModule>();
         for (var i = 0; i < 5; i++)
         {
             var source = $$"""
@@ -167,9 +166,9 @@ public class DocumentationMarkdownBenchmarks
     /// so both aggregate views group across module boundaries rather than
     /// rendering one trivial section.
     /// </summary>
-    private static IReadOnlyList<ModuleDecl> GovernanceCorpus()
+    private static IReadOnlyList<ParsedModule> GovernanceCorpus()
     {
-        var modules = new List<ModuleDecl>();
+        var modules = new List<ParsedModule>();
         for (var i = 0; i < 5; i++)
         {
             var source = $$"""

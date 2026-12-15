@@ -31,16 +31,16 @@ public static class ParserEmitter
         }
 
         public static Registry Build(
-            Ast.ModuleDecl module,
-            IReadOnlyList<Ast.ModuleDecl> modules,
+            Syntax.ParsedModule module,
+            IReadOnlyList<Syntax.ParsedModule> modules,
             TrulicProjectConfig? config = null)
         {
             return Build(module, modules, config, CodeGenSession.ForModule(module, modules));
         }
 
         internal static Registry Build(
-            Ast.ModuleDecl module,
-            IReadOnlyList<Ast.ModuleDecl> modules,
+            Syntax.ParsedModule module,
+            IReadOnlyList<Syntax.ParsedModule> modules,
             TrulicProjectConfig? config,
             CodeGenSession session) =>
             new(

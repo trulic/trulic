@@ -10,12 +10,12 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Smt;
 using Policy = Trulic.Verification.MutationPolicy;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Mutation;
 
@@ -705,7 +705,7 @@ internal sealed class MutationRunner : IMutationRunner
     private sealed record ForwardScope(
         string Key,
         int[] Indices,
-        List<ModuleDecl> Modules,
+        List<ParsedModule> Modules,
         List<string> ModulePaths,
         List<string> AbsolutePaths,
         string? ConfigDirectory);
@@ -730,7 +730,7 @@ internal sealed class MutationRunner : IMutationRunner
         }
 
         var indices = reached.OrderBy(i => i).ToArray();
-        var mods = new List<ModuleDecl>(indices.Length);
+        var mods = new List<ParsedModule>(indices.Length);
         var paths = new List<string>(indices.Length);
         var abs = new List<string>(indices.Length);
         for (var k = 0; k < indices.Length; k++)
@@ -744,7 +744,7 @@ internal sealed class MutationRunner : IMutationRunner
         return new ForwardScope(key, indices, mods, paths, abs, baseline.ConfigDirectory);
     }
 
-    private static bool HasUnchangedPublicInterface(ModuleDecl baseMod, ModuleDecl varMod)
+    private static bool HasUnchangedPublicInterface(ParsedModule baseMod, ParsedModule varMod)
     {
         if (IsExternModule(baseMod) || IsExternModule(varMod)
             || !string.Equals(baseMod.Name, varMod.Name, StringComparison.Ordinal)
@@ -980,7 +980,7 @@ internal sealed class MutationRunner : IMutationRunner
         var scoped = scope.Substitute(moduleIndex, variant.Module);
 
         bool analysisRejected;
-        IReadOnlyList<ModuleDecl> analyzedModules;
+        IReadOnlyList<ParsedModule> analyzedModules;
         ModuleAnalysisSet? typed;
         var changed = analyses.Analyze(IndexOf(scope.Indices, moduleIndex), variant.Module, out var fullBecause);
         analysisTally.Record(fullBecause);
@@ -1034,7 +1034,7 @@ internal sealed class MutationRunner : IMutationRunner
             if (subsetIndices.Count < scoped.Count)
             {
                 var orderedSubset = subsetIndices.OrderBy(k => k).ToArray();
-                var subMods = new List<ModuleDecl>(orderedSubset.Length);
+                var subMods = new List<ParsedModule>(orderedSubset.Length);
                 var subAbs = new List<string>(orderedSubset.Length);
                 for (var s = 0; s < orderedSubset.Length; s++)
                 {
@@ -1045,10 +1045,10 @@ internal sealed class MutationRunner : IMutationRunner
                 var analysis = SemanticAnalyzer.AnalyzeForMutation(
                     subMods, variantConfig, subAbs, scope.ConfigDirectory);
                 analysisRejected = Internal.VerificationPipeline.TheBuildRejects(baseline.Judging(analysis), variantConfig);
-                var analyzedByName = new Dictionary<string, ModuleDecl>(analysis.Modules.Count, StringComparer.Ordinal);
+                var analyzedByName = new Dictionary<string, ParsedModule>(analysis.Modules.Count, StringComparer.Ordinal);
                 foreach (var m in analysis.Modules)
                     analyzedByName[m.Name] = m;
-                var merged = new List<ModuleDecl>(scoped.Count);
+                var merged = new List<ParsedModule>(scoped.Count);
                 foreach (var m in scoped)
                     merged.Add(analyzedByName.TryGetValue(m.Name, out var am) ? am : m);
                 analyzedModules = merged;
@@ -1189,8 +1189,8 @@ internal sealed class MutationRunner : IMutationRunner
         int ModuleIndex,
         MutationVariant Variant,
         MutationScope Scope,
-        List<ModuleDecl> Substituted,
-        List<ModuleDecl> RunModules,
+        List<ParsedModule> Substituted,
+        List<ParsedModule> RunModules,
         HashSet<(string, string)> Selected,
         int QualifiedCount,
         int DisqualifiedCount)
@@ -1354,7 +1354,7 @@ internal sealed class MutationRunner : IMutationRunner
 
     private EquivalenceAssessment? ApplyProofAndEquivalence(
         MutationBaseline baseline,
-        List<ModuleDecl> substituted,
+        List<ParsedModule> substituted,
         int moduleIndex,
         MutationVariant variant,
         MutationRunOptions options,
@@ -1382,7 +1382,7 @@ internal sealed class MutationRunner : IMutationRunner
 
     private static bool ProofTierDistinguishes(
         MutationBaseline baseline,
-        List<ModuleDecl> substituted,
+        List<ParsedModule> substituted,
         int moduleIndex,
         MutationVariant variant,
         CancellationToken cancellationToken)
@@ -1414,7 +1414,7 @@ internal sealed class MutationRunner : IMutationRunner
 
     internal static ProofConjectureDispatcher.Output RerunForallClaims(
         MutationBaseline baseline,
-        IReadOnlyList<ModuleDecl> substituted,
+        IReadOnlyList<ParsedModule> substituted,
         int moduleIndex,
         string targetName,
         CancellationToken cancellationToken) =>
@@ -1461,7 +1461,7 @@ internal sealed class MutationRunner : IMutationRunner
     private static readonly HashSet<ModuleVcClaim> LandingAndInvariantClaims =
         [ModuleVcClaim.AliasLanding, ModuleVcClaim.InvariantPreservation];
 
-    private static bool HasAnyRoundingCheck(IReadOnlyList<ModuleDecl> modules)
+    private static bool HasAnyRoundingCheck(IReadOnlyList<ParsedModule> modules)
     {
         foreach (var module in HirBinder.Bind(modules))
         {
@@ -1483,7 +1483,7 @@ internal sealed class MutationRunner : IMutationRunner
     private static bool ContainsRoundedNode(BoundNode node) =>
         HirWalk.DescendantsAndSelf(node).OfType<BoundRounded>().Any();
 
-    private static bool HasAnyCheckedType(IReadOnlyList<ModuleDecl> modules)
+    private static bool HasAnyCheckedType(IReadOnlyList<ParsedModule> modules)
     {
         foreach (var module in HirBinder.Bind(modules))
         {
@@ -1501,7 +1501,7 @@ internal sealed class MutationRunner : IMutationRunner
     }
 
     private static bool TargetLandingsProve(
-        List<ModuleDecl> modules, IReadOnlyList<string> modulePaths, MutationVariant variant,
+        List<ParsedModule> modules, IReadOnlyList<string> modulePaths, MutationVariant variant,
         LogicHasher.BaselineHashState? baselineHashState,
         CancellationToken cancellationToken)
     {
@@ -1562,7 +1562,7 @@ internal sealed class MutationRunner : IMutationRunner
         return true;
     }
 
-    private static void ImportersOf(List<ModuleDecl> modules, HashSet<string> names)
+    private static void ImportersOf(List<ParsedModule> modules, HashSet<string> names)
     {
         bool added;
         do
@@ -1576,16 +1576,16 @@ internal sealed class MutationRunner : IMutationRunner
         while (added);
     }
 
-    private static IReadOnlyList<ImportSyntax> ImportsOf(ModuleDecl module) =>
+    private static IReadOnlyList<ImportSyntax> ImportsOf(ParsedModule module) =>
         module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax ? syntax.Imports : [];
 
-    private static bool IsExternModule(ModuleDecl module) =>
+    private static bool IsExternModule(ParsedModule module) =>
         module.SyntaxTree is { } tree && ModuleSyntax.Of(tree)?.IsExtern == true;
 
-    private static List<ModuleDecl> Substitute(
-        IReadOnlyList<ModuleDecl> modules, int index, ModuleDecl replacement)
+    private static List<ParsedModule> Substitute(
+        IReadOnlyList<ParsedModule> modules, int index, ParsedModule replacement)
     {
-        var list = new List<ModuleDecl>(modules.Count);
+        var list = new List<ParsedModule>(modules.Count);
         for (var i = 0; i < modules.Count; i++)
             list.Add(i == index ? replacement : modules[i]);
         return list;

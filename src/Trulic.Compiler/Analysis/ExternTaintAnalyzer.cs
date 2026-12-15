@@ -1,5 +1,5 @@
 using System;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -61,7 +61,7 @@ public sealed class ExternTaintAnalyzer
         return false;
     }
 
-    public static ExternTaintAnalyzer Analyze(IReadOnlyList<ModuleDecl> modules) =>
+    public static ExternTaintAnalyzer Analyze(IReadOnlyList<ParsedModule> modules) =>
         From(CallGraph.Build(modules));
 
     public static ExternTaintAnalyzer From(CallGraph graph)

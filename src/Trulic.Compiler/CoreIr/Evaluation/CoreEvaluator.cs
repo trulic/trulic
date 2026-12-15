@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.CoreIr.Evaluation;
 
@@ -34,7 +34,7 @@ internal sealed partial class CoreEvaluator
     /// <paramref name="typed"/> holds, such as one of the analysis that checked <paramref name="modules"/>, is bound over
     /// that typing instead of typed again.</summary>
     public static CoreEvaluator Build(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
         CoreEvaluationBudget? budget = null,
@@ -43,7 +43,7 @@ internal sealed partial class CoreEvaluator
         new(CoreProgram.Build(modules, modulePaths, config, typed), budget ?? new CoreEvaluationBudget(), targetHashes);
 
     /// <summary>Lowers pre-bound <paramref name="modules"/> (plus any synthesized <paramref name="extraFunctions"/>)
-    /// into an evaluator without re-binding or mutating <see cref="ModuleDecl.Declarations"/>.</summary>
+    /// into an evaluator without re-binding or mutating <see cref="ParsedModule.Declarations"/>.</summary>
     public static CoreEvaluator Build(
         IReadOnlyList<Hir.BoundModule> modules,
         IReadOnlyList<(string ModuleName, Hir.BoundFunctionDecl Function)>? extraFunctions = null,

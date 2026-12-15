@@ -97,7 +97,7 @@ const COMMENTED_CASE = DECLARATION_SWITCH.replace(
 );
 
 const FILE_HEADER = `
-    private ModuleDecl ParseModuleRoot()
+    private ParsedModule ParseModuleRoot()
     {
         var (name, isExtern, implPaths) = ParseModuleHeader();
         while (true)

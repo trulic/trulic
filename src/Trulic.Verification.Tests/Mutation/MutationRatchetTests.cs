@@ -4,7 +4,6 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
@@ -70,7 +69,7 @@ public sealed class MutationRatchetTests
         }
         """;
 
-    private static Trulic.Compiler.Ast.ModuleDecl Parse(string source)
+    private static Trulic.Compiler.Syntax.ParsedModule Parse(string source)
     {
         var (module, diagnostics) = TrulicParser.TryParse(source);
         Assert.NotNull(module);

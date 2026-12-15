@@ -7,8 +7,8 @@ namespace Trulic.Compiler.Lowering;
 internal static class ImportQualifiers
 {
     internal static IReadOnlyDictionary<string, IReadOnlyCollection<string>> BuildImportedTypesByQualifier(
-        Ast.ModuleDecl module,
-        IReadOnlyDictionary<string, Ast.ModuleDecl>? moduleLookup)
+        Syntax.ParsedModule module,
+        IReadOnlyDictionary<string, Syntax.ParsedModule>? moduleLookup)
     {
         var map = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal);
         if (moduleLookup is null || VariantDomains.TryModuleSyntax(module) is not { } syntax) return map;

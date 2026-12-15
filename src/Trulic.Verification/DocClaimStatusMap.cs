@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
@@ -16,7 +15,7 @@ namespace Trulic.Verification;
 public static class DocClaimStatusMap
 {
     public static DocClaimRun Build(
-        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<VerificationResult> results,
         IReadOnlyList<SkippedClaim>? skipped = null)
     {
@@ -76,7 +75,7 @@ public static class DocClaimStatusMap
     };
 
     public static IReadOnlyDictionary<string, DocModuleBadge> BuildModuleRollup(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<VerificationResult> results)
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<VerificationResult> results)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(results);
@@ -104,7 +103,7 @@ public static class DocClaimStatusMap
     }
 
     private static IEnumerable<Claim> EnumerateClaims(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<VerificationResult> results)
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<VerificationResult> results)
     {
         var byTarget = results
             .Where(r => r.Claim == ModuleVcClaim.None)

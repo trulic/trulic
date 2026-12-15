@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 
@@ -10,11 +9,11 @@ namespace Trulic.Compiler.Analysis;
 public static class TransitionOwnership
 {
     public sealed record Governor(
-        ModuleDecl Module,
+        ParsedModule Module,
         RecordDeclarationSyntax Host,
         string HostName,
         IReadOnlyList<FieldDeclarationSyntax> Fields,
-        ModuleDecl UnionModule,
+        ParsedModule UnionModule,
         UnionDeclarationSyntax Union);
 
     public sealed record SyntaxGovernor(
@@ -39,7 +38,7 @@ public static class TransitionOwnership
         _ => null,
     };
 
-    public static string Key(ModuleDecl module, UnionDeclarationSyntax union) =>
+    public static string Key(ParsedModule module, UnionDeclarationSyntax union) =>
         module.Name + "." + (union.Name ?? "");
 
     public static string Key(ModuleSyntax module, UnionDeclarationSyntax union) =>
@@ -47,11 +46,11 @@ public static class TransitionOwnership
 
     internal static string Key(Hir.BoundModule module, Hir.BoundUnionDecl union) => module.Name + "." + union.Name;
 
-    public static (ModuleDecl Module, UnionDeclarationSyntax Union)? GovernedUnion(
-        ModuleDecl module,
+    public static (ParsedModule Module, UnionDeclarationSyntax Union)? GovernedUnion(
+        ParsedModule module,
         IReadOnlyList<FieldDeclarationSyntax> fields,
         TransitionsBlockSyntax? transitions,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+        IReadOnlyDictionary<string, ParsedModule> moduleLookup)
     {
         if (transitions?.TargetField is not { } field
             || fields.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal))?.Type?.Name is not { Length: > 0 } typeName)
@@ -59,8 +58,8 @@ public static class TransitionOwnership
         return UnionNamed(module, typeName, moduleLookup);
     }
 
-    public static (ModuleDecl Module, UnionDeclarationSyntax Union)? UnionNamed(
-        ModuleDecl module, string typeName, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    public static (ParsedModule Module, UnionDeclarationSyntax Union)? UnionNamed(
+        ParsedModule module, string typeName, IReadOnlyDictionary<string, ParsedModule> moduleLookup)
     {
         var dot = typeName.LastIndexOf('.');
         var simple = dot >= 0 ? typeName.Substring(dot + 1) : typeName;
@@ -72,7 +71,7 @@ public static class TransitionOwnership
         return (declaring, union);
     }
 
-    public static IReadOnlyDictionary<string, IReadOnlyList<Governor>> Governors(IReadOnlyList<ModuleDecl> modules)
+    public static IReadOnlyDictionary<string, IReadOnlyList<Governor>> Governors(IReadOnlyList<ParsedModule> modules)
     {
         var lookup = ModuleVisibility.BuildModuleLookup(modules);
         var byUnion = new Dictionary<string, List<Governor>>(StringComparer.Ordinal);

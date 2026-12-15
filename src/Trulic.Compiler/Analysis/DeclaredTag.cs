@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Trulic.Compiler.Syntax.Views;
-using ModuleDecl = Trulic.Compiler.Ast.ModuleDecl;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -22,7 +22,7 @@ internal sealed record DeclaredTag(
     }
 
     /// <summary>The tags <paramref name="modules"/> declare, by name; the first module that declares a name wins.</summary>
-    public static IReadOnlyDictionary<string, DeclaredTag> ByName(IEnumerable<ModuleDecl> modules)
+    public static IReadOnlyDictionary<string, DeclaredTag> ByName(IEnumerable<ParsedModule> modules)
     {
         var tags = new Dictionary<string, DeclaredTag>(StringComparer.Ordinal);
         foreach (var module in modules)
