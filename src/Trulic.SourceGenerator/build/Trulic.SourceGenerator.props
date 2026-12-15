@@ -153,6 +153,9 @@
       <_TrulicLangVersionIsNumeric Condition="'$(_TrulicLangVersionIsNamedAllowed)' != 'true'">$([System.Text.RegularExpressions.Regex]::IsMatch('$(_TrulicLangVersionRaw)', '^[0-9]+(\.[0-9]+)?$'))</_TrulicLangVersionIsNumeric>
       <_TrulicLangVersionSupported Condition="'$(_TrulicLangVersionIsNamedAllowed)' == 'true'">true</_TrulicLangVersionSupported>
       <_TrulicLangVersionSupported Condition="'$(_TrulicLangVersionIsNumeric)' == 'true' and $([MSBuild]::VersionGreaterThanOrEquals('$(_TrulicLangVersionRaw)', '15.0'))">true</_TrulicLangVersionSupported>
+      <!-- Make Roslyn analyzer-version skips (CS9057) fatal even when a project overrides CscToolPath
+           to an older compiler under the .NET 11 SDK (ADR-0054). -->
+      <WarningsAsErrors>$(WarningsAsErrors);CS9057</WarningsAsErrors>
     </PropertyGroup>
     <Error Condition="'$(NETCoreSdkVersion)' != '' and $([MSBuild]::VersionLessThan('$(NETCoreSdkVersion)', '11.0'))"
            Text="Trulic.SourceGenerator requires the .NET 11 SDK or later (found SDK $(NETCoreSdkVersion)). Upgrade the .NET SDK to 11.0 or later." />

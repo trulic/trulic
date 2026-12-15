@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Xunit;
 
@@ -207,9 +208,36 @@ public sealed class Net11PackagedConsumerTests
             var generatedMd = File.ReadAllText(Path.Combine(domainDir, "docs", "generated", "Orders.Shipping.md"));
             var generatedJson = File.ReadAllText(Path.Combine(domainDir, "docs", "generated", "docs.json"));
             var generatedHtml = File.ReadAllText(Path.Combine(domainDir, "docs", "generated", "index.html"));
-            Assert.Contains("Delivered", generatedMd, StringComparison.Ordinal);
-            Assert.Contains("Delivered", generatedJson, StringComparison.Ordinal);
-            Assert.Contains("Delivered", generatedHtml, StringComparison.Ordinal);
+
+            // Assert the new variant specifically under ShipmentStatus's union declaration in every format.
+            using (var doc = JsonDocument.Parse(generatedJson))
+            {
+                var union = doc.RootElement
+                    .GetProperty("modules").EnumerateArray()
+                    .Single(m => m.GetProperty("name").GetString() == "Orders.Shipping")
+                    .GetProperty("unions").EnumerateArray()
+                    .Single(u => u.GetProperty("name").GetString() == "ShipmentStatus");
+                var variantNames = union.GetProperty("variants").EnumerateArray()
+                    .Select(v => v.GetProperty("name").GetString())
+                    .ToList();
+                Assert.Equal(["Pending", "Dispatched", "Delivered"], variantNames);
+            }
+
+            var mdUnionStart = generatedMd.IndexOf("### `ShipmentStatus`", StringComparison.Ordinal);
+            Assert.True(mdUnionStart >= 0, generatedMd);
+            var mdUnionEnd = generatedMd.IndexOf("\n## ", mdUnionStart, StringComparison.Ordinal);
+            var mdUnionSection = mdUnionEnd > mdUnionStart ? generatedMd[mdUnionStart..mdUnionEnd] : generatedMd[mdUnionStart..];
+            Assert.Contains("Delivered", mdUnionSection, StringComparison.Ordinal);
+            Assert.Contains("Proof", mdUnionSection, StringComparison.Ordinal);
+
+            var htmlUnionStart = generatedHtml.IndexOf("<h3><code>ShipmentStatus</code></h3>", StringComparison.Ordinal);
+            Assert.True(htmlUnionStart >= 0, generatedHtml);
+            var htmlNextHeading = generatedHtml.IndexOf("<h2", htmlUnionStart + 1, StringComparison.Ordinal);
+            var htmlUnionSection = htmlNextHeading > htmlUnionStart
+                ? generatedHtml[htmlUnionStart..htmlNextHeading]
+                : generatedHtml[htmlUnionStart..];
+            Assert.Contains("Delivered", htmlUnionSection, StringComparison.Ordinal);
+            Assert.Contains("Proof", htmlUnionSection, StringComparison.Ordinal);
 
             var buildV2 = DotnetCli.Run("build -c Release", appDir);
             Assert.True(buildV2.ExitCode != 0, "Expected CS8509 failure after adding a union case:\n" + buildV2.Output);
@@ -271,6 +299,27 @@ public sealed class Net11PackagedConsumerTests
             var oldSdkBuild = DotnetCli.Run("build -c Release -p:NETCoreSdkVersion=10.0.405", domainDir);
             Assert.True(oldSdkBuild.ExitCode != 0, "Expected SDK < 11.0 to fail:\n" + oldSdkBuild.Output);
             Assert.Contains(".NET 11 SDK or later", oldSdkBuild.Output, StringComparison.Ordinal);
+
+            // Even if a project sets its own WarningsAsErrors in .csproj or selects an older Roslyn compiler
+            // under SDK 11, CS9057 must remain escalated to an error so Roslyn cannot silently skip the generator.
+            var warnOverrideDir = Path.Combine(workDir, "WarnOverride.Domain");
+            Directory.CreateDirectory(warnOverrideDir);
+            File.WriteAllText(Path.Combine(warnOverrideDir, "trulic.json"), "{}");
+            File.WriteAllText(Path.Combine(warnOverrideDir, "Alias.trulic"), "module WarnOverride.Rules\ntype Qty: Integer\n");
+            File.WriteAllText(Path.Combine(warnOverrideDir, "WarnOverride.Domain.csproj"), $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <WarningsAsErrors>CS0168</WarningsAsErrors>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
+                  </ItemGroup>
+                </Project>
+                """);
+            var warnCheck = DotnetCli.Run("build -c Release --tl:off -v:normal --no-incremental", warnOverrideDir);
+            Assert.True(warnCheck.ExitCode == 0, warnCheck.Output);
+            Assert.Matches(@"/warnaserror\+:[^\s']*CS0168[^\s']*CS9057", warnCheck.Output);
         }
         finally
         {
