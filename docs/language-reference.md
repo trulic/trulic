@@ -4046,68 +4046,64 @@ else /* result.Error.RejectedError is the OrderError a check named */;
 
 For a complete example, see `examples/Core.trulic`.
 
-### 3.6.2 Syntax Separators: Definitions vs Expressions
+### 3.6.2 Separators: Statements and Item Lists
 
-Trulic enforces a strict syntactic distinction between **definitions** (structure declarations) and **expressions** (evaluation contexts):
+Trulic has two separator rules ([ADR-0056](adr/0056-statement-and-item-list-separators.md)):
+one for the statements of a block, and one for item lists.
 
-**Definitions use newlines/whitespace as separators:**
+**Statements.** Each statement in a function body, a block lambda, an `if`
+branch, or a `match` arm block starts with a keyword: `let`, `return`,
+`reject`, `emit`, `if`, or `match`. A bare expression is not a statement, and a
+function gives its value with `return`. Inside a statement, a line break is
+whitespace, so a long expression wraps before or after an operator, `.`, `(`,
+`[`, `?`, `:`, `with`, or `rounded`. `;` is optional. Two statements on one line
+need `;` between them, and `trulic compile fix` removes each `;` that ends a
+line.
 
-- Shape field declarations
-- Union variant declarations
-- Example blocks
-- Error variant declarations
+```trulic emit
+module Docs.Wrapping
 
-**Statements in function bodies use semicolons (like C#):**
-
-- `let`, `return`, `reject`, `emit`, and expression statements require a trailing `;`
-- `if` statements are block-terminated and do not require a trailing `;` (see [§4.2.1](#421-conditional-statements-and-expressions))
-- Newlines can separate statements inside function bodies. Keep `{` after `if (…)`, and `{` or `if` after `else`, on the same line.
-
-**Expressions and patterns use commas as separators:**
-
-- Object constructors in code (e.g., `Order { Id: x, Status: Draft, }`)
-- `with` expressions (e.g., `order with { Status: Paid, Items: [], }`)
-- Pattern matching in `verify` blocks (e.g., `is { Total: 100.0, Status: Draft, }`)
-
-**Rationale:**
-
-1. **Host Alignment (C# example)**: This mirrors C# where class definitions use newlines (`class X { int A; int B; }`) while object initializers use commas (`new X { A=1, B=2, }`).
-
-2. **Parser Safety**: Mandating commas in expressions prevents ambiguity in multi-line arithmetic expressions inside constructors.
-
-3. **Visual Clarity**: The syntax distinction makes it immediately clear whether you're looking at a static definition or runtime evaluation.
-
-**Trailing Commas:**
-
-Trailing commas are **permitted** (but not required) after the final element in any multi-line expression or pattern block. This supports clean diffs and refactoring:
-
-```trulic ignore
-// Definitions: No commas
-shape Order {
-  Id: Uuid
-  Items: List<LineItem>
-  Status: OrderStatus
-}
-
-// Expressions: Commas required, trailing comma allowed
-let order = Order {
-  Id: someId,
-  Items: cart,
-  Status: OrderStatus.Draft,  // trailing comma OK
-}
-
-// Pattern matching: Commas required
-(order) is {
-  Status: OrderStatus.Draft,
-  Items.Length: 1,  // trailing comma OK
-}
-
-// With expressions: Commas required
-return order with {
-  Status: OrderStatus.Paid,
-  PaidAt: Some(Moment),  // trailing comma OK
+pure Eligible(age: Integer, scores: List<Integer>): Boolean
+  verify "eligible" {
+    (21, [90]) == true
+    (17, [90]) == false
+  }
+{
+  let adult = age >= 18
+    && age < 120
+  let best = scores
+    .take(1)
+    .sum(s => s)
+  return adult && best > 50
 }
 ```
+
+**Item lists.** In `match` arms, `table` rows, and braced field lists
+(`Order { … }`, `with { … }`, `init { … }`, `is { … }`, `example { … }`), a
+line break or a comma separates two items, and a trailing comma is allowed.
+Inside an item, a line break continues the item only after a trailing operator
+(`,`, `=>`, `?`, `:`, `+`, `&&`, `.`, or another binary operator). A line that
+starts with an operator, `(`, `[`, or `.` starts a new item. Inside `( … )` and
+`[ … ]`, a line break is whitespace and commas separate the items.
+
+`trulic compile fix` keeps a braced field list on one line with commas, or puts
+one field on each line without commas, as its author wrote it:
+
+```trulic ignore
+let line = Line { Sku: sku, Quantity: 1 }
+let order = Order {
+  Id: someId
+  Items: [line]
+  Status: OrderStatus.Draft
+}
+return order with {
+  Status: OrderStatus.Paid
+  PaidAt: Some(Moment)
+}
+```
+
+Definitions (shape fields, union variants, error variants, and enum members)
+put one item on each line, as before.
 
 ### 3.6.3 Inline Rationale (`because` Clauses)
 
@@ -6728,19 +6724,17 @@ function under test: `it(args)`, or a bare `it` when that function takes no
 arguments. Over a function that rejects, a `match` on it is the handling form,
 judged by the same rules as a named call.
 
-### 4.2.1 Conditional statements and expressions
+### 4.2.1 Conditional statements and values
 
-An `if` statement selects a block; an `if` expression selects a value.
-Both forms accept `else if` chains. Each link means a nested `if` inside
-an `else` block. The formatter preserves either spelling. The `{` or `if` after `else` must be on the same line.
-
-A statement chain can omit its final `else`. An expression chain must end
-in `else { … }` so that every path produces a value.
+`if (condition) { … }` is a statement: it selects a block. It accepts
+`else if` chains, and each link means a nested `if` inside an `else` block. A
+chain can omit its final `else`. An `if` cannot give a value; an `if` in an
+expression is a parse error that names the ternary form.
 When a branching expression is the condition of an `if`, each of its results
 can fill the `Boolean` slot. This includes results of different aliases of
 `Boolean`.
 
-**Ternary conditional (`cond ? a : b`).** Value selection also takes the
+**Ternary conditional (`cond ? a : b`).** A conditional value takes the
 ternary form `cond ? a : b`. The condition must be `Boolean`, both branches
 must share a common type, and only the selected branch executes.
 
@@ -6757,8 +6751,8 @@ must share a common type, and only the selected branch executes.
   parenthesized (`TRULIC1012`), e.g. `cond ? (a / b rounded HalfUp to 2) : 0.00`.
 - **No `??` or `?.`.** Optionality uses `Option<T>` and `match`, not null
   coalescing or optional chaining.
-- **Line breaks.** Like other infix operators in Trulic, `?` and `:` stay on the
-  same line as their operands.
+- **Line breaks.** In a statement, `?` and `:` can start or end a line
+  (§3.6.2).
 - **Living documentation.** When a function returns a conditional expression
   directly, generated documentation renders it as a two-row `when` /
   `_otherwise_` table (or separate `when` / `_otherwise_` sections with fenced
@@ -6797,14 +6791,14 @@ pure StatementSign(n: Integer): Integer
     return 1;
 }
 
-pure ExpressionSign(n: Integer): Integer
+pure ValueSign(n: Integer): Integer
     verify "signs" {
         (-1) == -1
         (0) == 0
         (1) == 1
     }
 {
-    return if (n < 0) { -1 } else if (n == 0) { 0 } else { 1 };
+    return n < 0 ? -1 : (n == 0 ? 0 : 1)
 }
 ```
 
@@ -6826,7 +6820,7 @@ over an emitting call all see the value.
 
 A call the statement evaluates only on SOME paths cannot be hoisted ahead of the
 test without running it when the program says it must not. A rejecting or
-emitting call in a conditional expression branch (`if` or `?:`), an arm of a `match` expression, a
+emitting call in a branch of `?:`, an arm of a `match` expression, a
 guard of a `match` of either form, the right operand of `&&` or `||`, a lambda
 body or a decision-table row is therefore refused with
 **`TRULIC2139`**.
@@ -7639,7 +7633,7 @@ d with { S: Other.Active }   // TRULIC2099 — field S is Status-typed
 return Other.Draft;          // TRULIC2099 — the function returns Status
 ```
 
-A variant value only fits its own union, so the program cannot build; the mismatch is refused with `TRULIC2099` (error, non-overridable) instead of leaking a raw host conversion error over generated C#. The check covers every position that places a value against a declared type: a `with`-update field, a `return` (explicit, or any implicit return — a trailing expression of the body, of an `if`-statement branch, or of a statement-position `match` arm block), an annotated `let`, a construction field, a call argument against a union-typed parameter, a variant payload field (positional or named record), a transition arrow's own `with { … }` update, verification inputs (a function verify row's arguments, a transition verify row's entry arguments, and a row of facts' event list — all spliced into typed calls by the verify manifest), an `example` block's fields, and the fields of a block's `init { … }` record. A value that reaches the position through result flow — a `match` arm's result, an `if`-expression branch, or a `table` row's result — answers to the same rule as one placed directly, and so does an element of a typed container: the compiler coerces a list literal into its declared `List<T>` element type and `Some(x)` into its `Option<T>`, so `return [Other.Nix];` from a `List<Status>` function is refused exactly as `return Other.Nix;` is (nesting unwraps one level at a time). A verify row's *expectation* side (`is` / `==` against the result) is deliberately not covered for a qualified variant: it lowers to equality and pattern helpers that compile regardless, so a foreign qualified variant there is a failing row, not a build break. An error union's variant in a plain-union position is the same refusal. The message names the variant, the union it belongs to, and the required union — and, when the required union declares a same-named variant (as `Status.Active` above), points at re-qualifying as the fix.
+A variant value only fits its own union, so the program cannot build; the mismatch is refused with `TRULIC2099` (error, non-overridable) instead of leaking a raw host conversion error over generated C#. The check covers every position that places a value against a declared type: a `with`-update field, a `return`, an annotated `let`, a construction field, a call argument against a union-typed parameter, a variant payload field (positional or named record), a transition arrow's own `with { … }` update, verification inputs (a function verify row's arguments, a transition verify row's entry arguments, and a row of facts' event list — all spliced into typed calls by the verify manifest), an `example` block's fields, and the fields of a block's `init { … }` record. A value that reaches the position through result flow — a `match` arm's result, an `if`-expression branch, or a `table` row's result — answers to the same rule as one placed directly, and so does an element of a typed container: the compiler coerces a list literal into its declared `List<T>` element type and `Some(x)` into its `Option<T>`, so `return [Other.Nix];` from a `List<Status>` function is refused exactly as `return Other.Nix;` is (nesting unwraps one level at a time). A verify row's *expectation* side (`is` / `==` against the result) is deliberately not covered for a qualified variant: it lowers to equality and pattern helpers that compile regardless, so a foreign qualified variant there is a failing row, not a build break. An error union's variant in a plain-union position is the same refusal. The message names the variant, the union it belongs to, and the required union — and, when the required union declares a same-named variant (as `Status.Active` above), points at re-qualifying as the fix.
 
 Like its pattern twin it fires only where **both sides pin positively**. The target's declared type must resolve to a union — reached through type-alias chains (an alias renames the union, so it accepts exactly its variants), container element types, generic instantiation, and every segment of a field path. That resolution happens in the module that **declared** the type — a callee's parameter type means whatever *its* module's imports say it means — so a name a selective import hides is still read in the vocabulary it was written in, and a same-named declaration elsewhere in the analysis set is never a candidate. Two unions are the same union when they are the same declaration — declaring module **and** name — so a module's own `Status` is not a dependency's `Status` even where both spellings read alike; when a **symbol** is claimed by two visible declarations — a type, a called function, a module alias, a transition entry — the rule declines rather than choosing one, since the first-wins pick would otherwise make the verdict depend on declaration or import order. The value is a union-qualified or alias-qualified variant reference whose qualifier resolves to a union declaring that variant, or a bare variant name, which takes the slot's union (§3.5.1) — so a bare name the slot's union does not declare is refused in the same words, and a bare name in an operand of `==` / `!=` or on a verify row's expected side answers to the union of the other side. A qualifier that names a declaration visible here is that declaration, whatever union the slot asks for: beside a visible `shape Status`, `type Status: Integer` or `union Status { A B }`, `Get(Status.Full(s))` at an imported `Status` slot is `TRULIC2099`, and the message names that declaration and the union the slot takes. A qualifier visible only as the union an imported alias renames names nothing, so `Status.Full(s)` under `import Gq.Lib { LStatus }` is `TRULIC2002`: write `LStatus.Full(s)`. So are its record literal and either spelled with a `Variants` holder, in every value position, verify rows and `example` values included, and neither an unrelated alias nor a field named `Status` of another record admits the owner. What stays undiagnosed, and still reaches the host compiler, is a target whose type is not a union at all; a variant the named union does not declare; an un-annotated `let` (its type is inferred, not written); and a value whose own type would have to be inferred rather than read — a call result, an indexer read, an arbitrary computed expression. The rule never guesses, and a flow leaf rooted at a name an arm binder rebinds is refused judgement rather than typed.
 
@@ -8951,7 +8945,7 @@ that all took the same path; the outcome obligation above replaced it
 (#302). CC stays the measure of how many paths a function has.
 
 **What the runtime records.** Every function with a body records, for each
-call a verify row makes into it, each `if` / if-expression outcome (then /
+call a verify row makes into it, each `if` / `?:` outcome (then /
 else; the false side of an `if` with no `else`), each `match` arm index,
 each `table` row, and each leaf of a `when` guard's `&&` / `||` chain that
 was evaluated, false or true. Short-circuiting is unchanged: a leaf that

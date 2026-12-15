@@ -1,0 +1,185 @@
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Formatting;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+
+namespace Trulic.Compiler.Tests.Syntax;
+
+/// <summary>
+/// The two separator rules of ADR-0056 (#1667): a line break is whitespace inside a statement and separates two
+/// items in an item list, and <c>trulic compile fix</c> writes the canonical form of each.
+/// </summary>
+public sealed class StatementAndItemListSeparatorTests
+{
+    private static ModuleSyntax Module(string source)
+    {
+        var (module, diagnostics) = TrulicParser.TryParse(source);
+        Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        return module!.Syntax;
+    }
+
+    private static FunctionDeclarationSyntax Function(string source, string name) =>
+        Module(source).Declarations.OfType<FunctionDeclarationSyntax>().Single(f => f.Name == name);
+
+    private static Diagnostic FirstError(string source) =>
+        TrulicParser.TryParse(source).Diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
+
+    [Fact]
+    public void AStatementWrapsBeforeAnOperatorAndAMemberCall()
+    {
+        var f = Function("""
+            module Probe.Wrap
+
+            pure F(age: Integer, xs: List<Integer>): Boolean
+            {
+              let adult = age >= 18
+                && age < 120
+              let best = xs
+                .take(1)
+                .sum(x => x)
+              return adult
+                ? best > 50
+                : false
+            }
+            """, "F");
+
+        var statements = f.Body!.Statements;
+        Assert.Equal(3, statements.Count);
+        var adult = Assert.IsType<BinaryExpressionSyntax>(Assert.IsType<LetStatementSyntax>(statements[0]).Value);
+        Assert.Equal("&&", adult.Operator);
+        Assert.Equal(">=", Assert.IsType<BinaryExpressionSyntax>(adult.Left).Operator);
+        var best = Assert.IsType<CallExpressionSyntax>(Assert.IsType<LetStatementSyntax>(statements[1]).Value);
+        Assert.Equal("sum", Assert.IsType<MemberAccessExpressionSyntax>(best.Target).MemberName);
+        var returned = Assert.IsType<TernaryExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(statements[2]).Value);
+        Assert.Equal(">", Assert.IsType<BinaryExpressionSyntax>(returned.ThenBranch).Operator);
+    }
+
+    [Fact]
+    public void SemicolonsAreOptional_AndSeparateStatementsOnOneLine()
+    {
+        const string withSemicolons = "module Probe.Semi\npure F(x: Integer): Integer {\n  let y = x + 1;\n  return y;\n}\n";
+        const string without = "module Probe.Semi\npure F(x: Integer): Integer {\n  let y = x + 1\n  return y\n}\n";
+        const string oneLine = "module Probe.Semi\npure F(x: Integer): Integer { let y = x + 1; return y }\n";
+
+        foreach (var source in new[] { withSemicolons, without, oneLine })
+        {
+            var statements = Function(source, "F").Body!.Statements;
+            Assert.Collection(statements,
+                s => Assert.Equal("y", Assert.IsType<LetStatementSyntax>(s).Name),
+                s => Assert.IsType<ReturnStatementSyntax>(s));
+        }
+    }
+
+    [Fact]
+    public void TwoStatementsOnOneLineWithoutASemicolon_AskForALineBreakOrASemicolon()
+    {
+        var error = FirstError("module Probe.Semi\npure F(x: Integer): Integer {\n  let y = x + 1 return y\n}\n");
+
+        Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
+        Assert.Equal("expected a line break or `;` after the `let` binding, found `return`", error.Message);
+        Assert.Equal((3, 16), (error.Location.Line, error.Location.Column));
+        Assert.Equal("put the next statement on its own line, or separate statements on one line with `;`", error.Help);
+    }
+
+    [Fact]
+    public void VerifyRowsOnSeparateLines_StayTwoRows()
+    {
+        // In a statement a `(` on the next line continues a call; in an item list it starts the next row.
+        var f = Function("""
+            module Probe.Rows
+
+            pure F(x: Integer): Boolean
+              verify "rows" {
+                (1) == true
+                (0) == false
+              }
+            {
+              return x > 0
+            }
+            """, "F");
+
+        var rows = f.VerifyBlocks.Single().Assertions;
+        Assert.Equal(2, rows.Count);
+    }
+
+    [Fact]
+    public void BracedFieldsSeparateByLineBreakOrComma_AndALeadingOperatorStartsNoContinuation()
+    {
+        var f = Function("""
+            module Probe.Fields
+
+            shape Line {
+              Sku: String
+              Qty: Integer
+            }
+
+            pure F(n: Integer): Line
+            {
+              let a = Line { Sku: "a", Qty: n, }
+              let b = Line {
+                Sku: "b"
+                Qty: n +
+                  1
+              }
+              return b with {
+                Qty: a.Qty
+              }
+            }
+            """, "F");
+
+        var statements = f.Body!.Statements;
+        Assert.Equal(2, Assert.IsType<ConstructExpressionSyntax>(Assert.IsType<LetStatementSyntax>(statements[0]).Value).Assignments.Count);
+        var b = Assert.IsType<ConstructExpressionSyntax>(Assert.IsType<LetStatementSyntax>(statements[1]).Value);
+        Assert.Equal(2, b.Assignments.Count);
+        Assert.Single(Assert.IsType<WithExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(statements[2]).Value).Assignments);
+
+        var error = FirstError("module Probe.Fields\nshape Line { Qty: Integer }\npure F(n: Integer): Line {\n  return Line {\n    Qty: n\n    + 1\n  }\n}\n");
+        Assert.Equal((6, 5), (error.Location.Line, error.Location.Column));
+    }
+
+    [Fact]
+    public void FieldsOnOneLineWithoutAComma_AskForACommaOrALineBreak()
+    {
+        var error = FirstError("module Probe.Fields\nshape Line { Sku: String\n Qty: Integer }\npure F(n: Integer): Line {\n  return Line { Sku: \"a\" Qty: n }\n}\n");
+
+        Assert.Equal("expected `,` or a line break between constructor fields, found `Qty`", error.Message);
+        Assert.Equal("separate constructor fields with commas on one line (`{ A: 1, B: 2 }`) or put each on its own line", error.Help);
+    }
+
+    [Fact]
+    public void Fix_DropsSemicolons_KeepsOneLineFieldsWithCommas_AndPutsMultilineFieldsOnePerLineWithoutCommas()
+    {
+        const string source = """
+            module Probe.Fix
+            shape Line { Sku: String
+            Qty: Integer }
+            pure F(n: Integer): Line {
+              let a = Line { Sku: "a", Qty: n, };
+              let b = Line { Sku: "b",
+                Qty: n };
+              return b with { Qty: a.Qty };
+            }
+
+            """;
+
+        Assert.Equal("""
+            module Probe.Fix
+
+            shape Line {
+              Sku: String
+              Qty: Integer
+            }
+
+            pure F(n: Integer): Line
+            {
+              let a = Line { Sku: "a", Qty: n }
+              let b = Line {
+                Sku: "b"
+                Qty: n
+              }
+              return b with { Qty: a.Qty }
+            }
+
+            """, Formatter.FormatOrThrow(source, new FormattingOptions(100, IndentStyle.Spaces2)), StringComparer.Ordinal);
+    }
+}

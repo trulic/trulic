@@ -95,7 +95,7 @@ the figures and links the generated pages display.
   the decision's outcomes: a row that throws in an operand before a `match`
   later in the same statement does not count on the `match`
   (`TrulicCoverageTests.RowThatThrowsBeforeADecisionLaterInItsStatement_CreditsNeitherTheDecisionNorItsOutcomes`).
-- **Decision outcomes**: each side of an `if` statement or if-expression, each
+- **Decision outcomes**: each side of an `if` statement or a `?:` conditional, each
   match arm and each table row is an outcome of its decision. The decision's
   own line carries `branch="true"` and `condition-coverage` (outcomes taken /
   possible) (`TrulicCoverageTests.PartiallyVerifiedMatch_ReportsExactlyTheTakenArm`,

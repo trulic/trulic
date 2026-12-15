@@ -78,7 +78,7 @@ they are what makes hitting an error feel like guidance instead of rejection.
    When a name is available (field, function, shape, union), the message
    includes it so users can locate the issue without the snippet.
 3. **Suggest the fix when it is mechanically derivable.** Diagnostics carry an
-   optional `Help` ("add a semicolon", "did you mean `shape`?",
+   optional `Help` ("add a line break or a semicolon between statements on the same line", "did you mean `shape`?",
    "write the condition in parentheses: `if (condition)`") rendered as a
    trailing `help:` line. Keyword typos get Damerau-Levenshtein suggestions.
 4. **Carry structured data.** Diagnostics expose `Expected` (token/construct

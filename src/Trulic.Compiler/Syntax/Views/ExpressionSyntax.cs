@@ -84,7 +84,8 @@ public sealed class BinaryExpressionSyntax : ExpressionSyntax
 
     public SyntaxView? Left => ValueAt(0);
 
-    public SyntaxToken? OperatorToken => Node.ChildTokens().FirstOrDefault();
+    /// <summary>The operator; a line break before it, inside a statement, is a token of this node.</summary>
+    public SyntaxToken? OperatorToken => Node.ChildTokens().FirstOrDefault(t => t.Kind != TokenKind.Newline);
 
     public string? Operator => OperatorToken?.Value;
 
@@ -99,7 +100,7 @@ public sealed class RoundedExpressionSyntax : ExpressionSyntax
     public SyntaxView? Operand => ValueAt(0);
 
     public SyntaxToken? RoundingModeToken =>
-        Node.ChildTokens().SkipWhile(t => t.Kind != TokenKind.Rounded).Skip(1).FirstOrDefault();
+        Node.ChildTokens().SkipWhile(t => t.Kind != TokenKind.Rounded).Skip(1).FirstOrDefault(t => t.Kind != TokenKind.Newline);
 
     public string? RoundingMode => RoundingModeToken?.Value;
 
@@ -290,7 +291,7 @@ public sealed class PathSegmentSyntax : SyntaxView
     public SyntaxView? Index => ValueAt(0);
 }
 
-/// <summary>A conditional value expression: <c>condition ? a : b</c> or <c>if (c) { a } else { b }</c>.</summary>
+/// <summary>A conditional value expression: <c>condition ? whenTrue : whenFalse</c>.</summary>
 public abstract class ConditionalExpressionSyntax : ExpressionSyntax
 {
     private protected ConditionalExpressionSyntax(SyntaxNode node) : base(node) { }
@@ -301,26 +302,8 @@ public abstract class ConditionalExpressionSyntax : ExpressionSyntax
 
     public abstract SyntaxView? ElseBranch { get; }
 
-    /// <summary>The unique token location that keys this conditional's decision site
-    /// (<c>if</c> for an <c>if</c>-expression, <c>?</c> for a ternary).</summary>
+    /// <summary>The unique token location that keys this conditional's decision site (<c>?</c>).</summary>
     public virtual SourceLocation DecisionLocation => Location;
-}
-
-/// <summary><c>if (c) { a } else { b }</c>.</summary>
-public sealed class IfExpressionSyntax : ConditionalExpressionSyntax
-{
-    internal IfExpressionSyntax(SyntaxNode node) : base(node) { }
-
-    public override SyntaxView? Condition => ValueAt(0);
-
-    public override SyntaxView? ThenBranch => ValueAt(1);
-
-    /// <summary>The value of the <c>else</c> branch; for <c>else if</c>, the inner
-    /// <see cref="IfExpressionSyntax"/>.</summary>
-    public override SyntaxView? ElseBranch => Child(SyntaxKind.ElseExpressionClause) is { } clause ? ValueAt(clause, 0) : null;
-
-    public bool IsElseIf =>
-        Child(SyntaxKind.ElseExpressionClause) is { } clause && clause.ChildToken(TokenKind.LBrace) is null;
 }
 
 /// <summary><c>condition ? whenTrue : whenFalse</c>.</summary>

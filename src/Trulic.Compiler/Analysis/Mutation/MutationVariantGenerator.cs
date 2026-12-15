@@ -1545,7 +1545,7 @@ internal static class MutationVariantGenerator
             if (found is not null) return null; // ambiguous — decline
             found = domain;
         }
-        // `reject WireId.OutOfRange;` names an alias's own rejections (#751).
+        // `reject WireId.OutOfRange` names an alias's own rejections (#751).
         return found ?? ctx.Domains.AliasRejectionsOf(ownerName);
     }
 

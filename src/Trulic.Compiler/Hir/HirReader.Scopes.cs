@@ -521,7 +521,6 @@ internal sealed partial class HirReader
                                 blockGuards = Append(blockGuards, new PathGuard(exitingCond, Negated: false));
                         }
                     }
-                    Visit(b.TrailingExpr, scope, types, lets, bindingInitializers, sites, analysis, blockGuards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                     break;
                 }
                 var local = new Dictionary<string, string>(scope, StringComparer.Ordinal);
@@ -587,7 +586,6 @@ internal sealed partial class HirReader
                         }
                     }
                 }
-                Visit(b.TrailingExpr, local, localTypes, localLets, localInitializers, sites, analysis, blockGuardsWithLets, select, binders, localInScope, untypedCallbacks, blockUnrecorded, localSnapshot);
                 break;
             }
             case ReturnStatementSyntax r: Visit(r.Value, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot); break;

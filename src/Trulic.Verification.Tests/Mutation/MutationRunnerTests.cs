@@ -1113,10 +1113,10 @@ public sealed class MutationRunnerTests : IDisposable
     public void AliasVariantOnAnUntakenArm_IsNotInTheReport()
     {
         var baseline = Baseline("module Probe.AliasMutationCoverage\ntype Step: Integer\n"
-            + " check if (value > 0) { value < 10 } else { value > -10 } rejects Bad\n"
+            + " check value > 0 ? value < 10 : value > -10 rejects Bad\n"
             + " verify \"positive\" { (1) == 1\n (10) rejects Bad }\n");
         var alias = baseline.Modules.Single().Declarations.OfType<Trulic.Compiler.Syntax.Views.TypeAliasDeclarationSyntax>().Single();
-        var conditional = Assert.IsType<Trulic.Compiler.Syntax.Views.IfExpressionSyntax>(alias.Checks.Single().Condition);
+        var conditional = Assert.IsType<Trulic.Compiler.Syntax.Views.TernaryExpressionSyntax>(alias.Checks.Single().Condition);
         var generated = MutationVariantGenerator.Generate(baseline.Modules.Single());
         var omitted = generated.Where(variant => variant.Location.Column >= conditional.ElseBranch!.Location.Column && variant.Location.Column < conditional.ElseBranch.End.Column
             && variant.Location.Line == conditional.ElseBranch.Location.Line).ToArray();

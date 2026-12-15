@@ -42,8 +42,7 @@ public sealed class EmitStatementSyntax : StatementSyntax
     public SyntaxView? Event => ValueAt(0);
 }
 
-/// <summary>An expression as a statement, or as the body of a match arm; as the last statement of a block,
-/// its expression is <see cref="BlockSyntax.TrailingExpr"/>.</summary>
+/// <summary>A statement-position <c>match</c>, or the expression body of a match arm.</summary>
 public sealed class ExpressionStatementSyntax : StatementSyntax
 {
     internal ExpressionStatementSyntax(SyntaxNode node) : base(node) { }
@@ -75,33 +74,13 @@ public sealed class IfStatementSyntax : StatementSyntax
 public sealed class BlockSyntax : SyntaxView
 {
     private IReadOnlyList<SyntaxView>? _writtenStatements;
-    private IReadOnlyList<SyntaxView>? _statements;
 
     internal BlockSyntax(SyntaxNode node) : base(node) { }
 
-    /// <summary>The statements, without a last expression statement, as the Ast holds them.</summary>
-    public IReadOnlyList<SyntaxView> Statements
-    {
-        get
-        {
-            if (_statements is not null)
-                return _statements;
-            var written = WrittenStatements;
-            if (written.Count == 0 || written[^1] is not ExpressionStatementSyntax)
-                return _statements = written;
-            var list = new SyntaxView[written.Count - 1];
-            for (var i = 0; i < list.Length; i++)
-                list[i] = written[i];
-            return _statements = list;
-        }
-    }
+    /// <summary>The statements in this block.</summary>
+    public IReadOnlyList<SyntaxView> Statements => WrittenStatements;
 
-    /// <summary>The expression of the last statement when that statement is an expression statement:
-    /// the block's value.</summary>
-    public SyntaxView? TrailingExpr =>
-        WrittenStatements is { Count: > 0 } written && written[^1] is ExpressionStatementSyntax last ? last.Expression : null;
-
-    /// <summary>Every statement as written, a last expression statement included.</summary>
+    /// <summary>Every statement as written.</summary>
     public IReadOnlyList<SyntaxView> WrittenStatements
     {
         get

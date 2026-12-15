@@ -1885,9 +1885,6 @@ public static class NumericNarrowingAnalyzer
                     foreach (var leaf in BranchLeaves(row.Result))
                         yield return leaf;
                 yield break;
-            case BlockSyntax { TrailingExpr: { } result }:
-                foreach (var leaf in BranchLeaves(result)) yield return leaf;
-                yield break;
             case BlockSyntax:
                 yield break;
             default:
@@ -2114,7 +2111,6 @@ public static class NumericNarrowingAnalyzer
         };
         var kind = disagreement.Branch switch
         {
-            IfExpressionSyntax => "`if`",
             TernaryExpressionSyntax => "`? :`",
             MatchExpressionSyntax => "`match`",
             TableExpressionSyntax => "`table`",

@@ -268,9 +268,6 @@ internal static class SyntaxSpelling
                 case TernaryExpressionSyntax ternary:
                     Ternary(ternary);
                     break;
-                case IfExpressionSyntax:
-                    Add("<IfExpr>");
-                    break;
                 case MatchExpressionSyntax:
                     Add("<MatchExpr>");
                     break;

@@ -884,13 +884,13 @@ public class TyperTests
 
             pure F(p: Boolean, q: Boolean, t: Totalled, bill: Bill, card: Card): Integer
             {
-              let v = if (p) { t } else { if (q) { card } else { bill } };
+              let v = p ? t : (q ? card : bill);
               return v.Total;
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
         var (typed, module) = Table(result, "Test.Nested");
-        var inner = Nodes(module).OfType<IfExpressionSyntax>().Single(i => i.Condition is NameExpressionSyntax { Name: "q" });
+        var inner = Nodes(module).OfType<TernaryExpressionSyntax>().Single(i => i.Condition is NameExpressionSyntax { Name: "q" });
         Assert.Equal("Totalled", Name(typed.TypeOf(inner)));
     }
 

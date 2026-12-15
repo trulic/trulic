@@ -88,8 +88,8 @@ public static class Formatter
     /// <summary>The canonical layout of the block <paramref name="text"/>, braces included.</summary>
     internal static string FormatBlock(string text) => FormatFragment(FragmentKind.Block, text);
 
-    /// <summary>The canonical layout of the match arm body <paramref name="text"/>: a block, or a statement
-    /// without its semicolon.</summary>
+    /// <summary>The canonical layout of the match arm body <paramref name="text"/>: a block, or a
+    /// statement.</summary>
     internal static string FormatArmBody(string text) => FormatFragment(FragmentKind.ArmBody, text);
 
     /// <summary>The match arm <paramref name="text"/> on one line, with a block body shown as

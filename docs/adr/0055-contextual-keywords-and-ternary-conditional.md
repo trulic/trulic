@@ -5,14 +5,14 @@ date: 2026-12-15
 
 # ADR-0055: Contextual Keywords and Ternary Conditional Expressions
 
-Related: #1666, #1420, #1684.
+Related: #1666, #1420, #1684. [ADR-0056](0056-statement-and-item-list-separators.md) later removed `if` expressions.
 
 ## Context
 
 Two friction points surfaced repeatedly across real domain specifications:
 
 1. **Ordinary domain words were globally reserved (#1666).** The lexer reserved 69 words unconditionally, including common domain vocabulary such as `Floor`, `Ceiling`, `Away`, `to`, `by`, `on`, `tag`, `when`, `where`, `it`, and `rationale`. Authors could not declare `shape Lease { Floor: Integer, Ceiling: Money }`, `enum Side { Home, Away }`, or parameters named `to` and `by`.
-2. **Value selection was verbose (#1420).** Choosing between two values required `if (cond) { a } else { b }`, which added braces and noise inside expressions, lambdas, and decision tables, while also leaving living documentation to render top-level conditionals as opaque formulas rather than linked decision rows.
+2. **Value selection was verbose (#1420).** Choosing between two values required an `if` expression, `if (cond) { a } else { b }`, which added braces and noise inside expressions, lambdas, and decision tables, while also leaving living documentation to render top-level conditionals as opaque formulas rather than linked decision rows.
 
 ## Decision
 
@@ -27,7 +27,7 @@ Two friction points surfaced repeatedly across real domain specifications:
    - **Ban unparenthesized nesting:** Another `?:` directly inside the condition, `?` branch, or `:` branch without parentheses is a syntax error. Multi-way value selection belongs in `match` or `table`, or uses explicit parentheses.
    - **Guard `rounded` operands:** A `rounded` expression directly inside any slot of `?:` reports `TRULIC1012` until parenthesized, matching binary operators.
    - **No `??` or `?.`:** Optionality stays explicit through `Option<T>` and `match`.
-   - **Shared semantics:** `?:` lowers to the same conditional HIR node as `if` expressions, sharing lazy branch evaluation, call-site effect rules (`TRULIC2139`), SMT encoding, outcome obligations (`TRULIC3005`), and mutation analysis.
+   - **Shared semantics:** `?:` lowers to the one conditional HIR node, sharing lazy branch evaluation, call-site effect rules (`TRULIC2139`), SMT encoding, outcome obligations (`TRULIC3005`), and mutation analysis.
 
 3. **Surface top-level conditionals in living documentation (`DocSystem` artifact version `0.47`).**
    - When a function body returns a conditional directly, living documentation emits a `conditional` rule carrying the condition, both branch values, and both branch outcome ids (then = 1, else = 0), rendered as a two-row `when` / `_otherwise_` table (or fenced `when` / `_otherwise_` blocks when a part spans multiple lines) with **"shown by"** links and full disclosure redaction.

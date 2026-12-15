@@ -218,7 +218,7 @@ public static class DeadOutcomeRemoval
             var condition = node.Kind switch
             {
                 SyntaxKind.IfStatement when SyntaxView.Of(node) is IfStatementSyntax ifs => ifs.Condition,
-                SyntaxKind.IfExpression or SyntaxKind.TernaryExpression when SyntaxView.Of(node) is ConditionalExpressionSyntax ife => ife.Condition,
+                SyntaxKind.TernaryExpression when SyntaxView.Of(node) is ConditionalExpressionSyntax ife => ife.Condition,
                 _ => null,
             };
             if (condition is not null && condition.Location == conditionLocation)
@@ -354,7 +354,7 @@ public static class DeadOutcomeRemoval
     private static bool EndsItsBlock(SyntaxNode ifNode) =>
         ifNode.Parent?.Kind == SyntaxKind.ElseClause
         || ifNode.Parent is { Kind: SyntaxKind.Block } parentBlock
-            && SyntaxView.Of(parentBlock) is BlockSyntax { TrailingExpr: null, Statements: [.., var last] }
+            && SyntaxView.Of(parentBlock) is BlockSyntax { Statements: [.., var last] }
             && last.Node == ifNode;
 
     public static string Apply(string source, Removal edit)

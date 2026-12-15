@@ -2299,7 +2299,6 @@ internal sealed partial class HirReader
         IndexExpressionSyntax i => $"{DescribeInput(i.Collection)}[{SyntaxSpelling.Spell(i.Index)}]",
         // A call result as written, with its arguments elided (#1110).
         CallExpressionSyntax c => $"{DescribeInput(c.Target)}({(c.Arguments.Count == 0 ? "" : "…")})",
-        IfExpressionSyntax => "if (…)",
         TernaryExpressionSyntax => "… ? … : …",
         MatchExpressionSyntax => "match …",
         TableExpressionSyntax => "table (…)",

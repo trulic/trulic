@@ -52,7 +52,6 @@ internal static class ResultFlow
         ConditionalExpressionSyntax conditional => IfBranches(conditional),
         MatchExpressionSyntax match => ArmBodies(match, analysis),
         TableExpressionSyntax table => RowResults(table, analysis),
-        BlockSyntax { TrailingExpr: { } trailing } => [trailing],
         BlockSyntax => [],
         _ => null,
     };

@@ -139,8 +139,6 @@ public enum SyntaxKind
     PathSegment,
     FieldPath,
     WithUpdateList,
-    IfExpression,
-    ElseExpressionClause,
     TernaryExpression,
     MatchExpression,
     MatchArm,

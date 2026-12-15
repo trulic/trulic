@@ -1058,7 +1058,7 @@ public class CallSiteEffectLoweringE2ETests
                     if (conditional) kinds.Add(node.GetType().Name);
 
         Assert.Equal(
-            ["BinaryExpressionSyntax", "IfExpressionSyntax", "LambdaExpressionSyntax", "MatchExpressionSyntax", "TableExpressionSyntax", "TernaryExpressionSyntax"],
+            ["BinaryExpressionSyntax", "LambdaExpressionSyntax", "MatchExpressionSyntax", "TableExpressionSyntax", "TernaryExpressionSyntax"],
             kinds.OrderBy(k => k, StringComparer.Ordinal).ToArray());
     }
 

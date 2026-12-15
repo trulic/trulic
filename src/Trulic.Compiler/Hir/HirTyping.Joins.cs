@@ -325,7 +325,6 @@ internal sealed partial class HirTyping
         ConditionalExpressionSyntax conditional => IfBranchResults(conditional),
         MatchExpressionSyntax match => match.Arms.Select(arm => arm.Body).OfType<SyntaxView>().Select(Unwrap),
         TableExpressionSyntax table => table.Rows.Select(row => row.Result).OfType<SyntaxView>().Select(Unwrap),
-        BlockSyntax { TrailingExpr: { } trailing } => [Unwrap(trailing)],
         _ => [],
     };
 

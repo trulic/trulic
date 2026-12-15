@@ -317,7 +317,7 @@ public sealed class OptionPresenceTests
             """));
         Assert.Equal(
             "`Id(o).Value` throws when `Id(o)` is `None`, and no guard rules that out here. Name it first, as "
-            + "`let x = Id(o);`, then rule out `None` with `if (x == None) { return …; }` and read `x` itself as "
+            + "`let x = Id(o)`, then rule out `None` with `if (x == None) { return … }` and read `x` itself as "
             + "its value, or match `Some(x)`.",
             diagnostic.Message);
     }

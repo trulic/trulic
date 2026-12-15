@@ -31,7 +31,7 @@ public class FragmentFormatTests
         or SyntaxKind.IndexExpression or SyntaxKind.CallExpression or SyntaxKind.LambdaExpression
         or SyntaxKind.SomeExpression or SyntaxKind.NoneExpression or SyntaxKind.ListExpression
         or SyntaxKind.ConstructExpression or SyntaxKind.BareConstructExpression
-        or SyntaxKind.IfExpression or SyntaxKind.MatchExpression or SyntaxKind.TableExpression;
+        or SyntaxKind.TernaryExpression or SyntaxKind.MatchExpression or SyntaxKind.TableExpression;
 
     /// <summary>Each fragment of <paramref name="tree"/> that a caller can quote or write: every expression,
     /// pattern, block, arm, arm body and table row, and each verify row in the form of its owner.</summary>

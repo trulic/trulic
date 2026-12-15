@@ -246,10 +246,9 @@ pure AddItem(order: Order, item: LineItem): Order rejects OrderError {
 Key patterns:
 
 - `let` binds intermediate values
-- `if` / `else if` / `else` for [conditional logic](language-reference.md#421-conditional-statements-and-expressions)
+- `if` / `else if` / `else` statements and `cond ? a : b` values for [conditional logic](language-reference.md#421-conditional-statements-and-values)
 - `match` for exhaustive pattern matching
-- `return` for the success path, `reject` for the error path
-- The last expression in a block is the implicit return value
+- `return` for the success path, `reject` for the error path; a block has no implicit value
 
 ## 7. Verification Blocks
 

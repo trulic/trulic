@@ -380,26 +380,21 @@ public class ExpressionParserTests
     }
 
     // -----------------------------------------------------------------------
-    // If expression
+    // `if` is a statement
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void IfExpr_ConditionThenElse()
+    public void IfInExpressionPosition_PointsToTheConditionalOperator()
     {
-        var ifExpr = Assert.IsType<IfExpressionSyntax>(ParseExpr("if (a > b) { a } else { b }"));
-        var cond = Assert.IsType<BinaryExpressionSyntax>(ifExpr.Condition);
-        Assert.Equal(">", cond.Operator);
-        Assert.Equal("a", Assert.IsType<NameExpressionSyntax>(ifExpr.ThenBranch).Name);
-        Assert.Equal("b", Assert.IsType<NameExpressionSyntax>(ifExpr.ElseBranch).Name);
-    }
+        var (_, diagnostics) = TrulicParser.TryParse(
+            "module Test.If\npure F(a: Integer, b: Integer): Integer {\n  return if (a > b) { a } else { b }\n}");
 
-    [Fact]
-    public void IfExpr_WithLiterals()
-    {
-        var ifExpr = Assert.IsType<IfExpressionSyntax>(ParseExpr("if (x == 1) { 10 } else { 20 }"));
-        Assert.IsType<BinaryExpressionSyntax>(ifExpr.Condition);
-        Assert.IsType<LiteralExpressionSyntax>(ifExpr.ThenBranch);
-        Assert.IsType<LiteralExpressionSyntax>(ifExpr.ElseBranch);
+        var reported = diagnostics.First(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal("`if` is a statement and cannot be used as an expression", reported.Message);
+        Assert.Equal((3, 10), (reported.Location.Line, reported.Location.Column));
+        Assert.Equal(
+            "use `condition ? whenTrue : whenFalse` for a conditional value, or move `if` to a statement",
+            reported.Help);
     }
 
     // -----------------------------------------------------------------------

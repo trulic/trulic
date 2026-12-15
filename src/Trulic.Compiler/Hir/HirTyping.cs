@@ -1398,7 +1398,6 @@ internal sealed partial class HirTyping
             if (node is BlockSyntax block)
             {
                 var statements = block.Statements.ToList();
-                if (block.TrailingExpr is { } trailing) statements.Add(trailing);
                 for (var i = 0; i + 1 < statements.Count; i++)
                 {
                     if (statements[i] is not LetStatementSyntax { Name: { } letName, Value: { } letValue } let
@@ -1444,7 +1443,7 @@ internal sealed partial class HirTyping
                 var i = pending.Min;
                 pending.Remove(i);
                 var known = names.Count;
-                Mark(i < block.Statements.Count ? block.Statements[i] : block.TrailingExpr!, names);
+                Mark(block.Statements[i], names);
                 if (names.Count > known) Readers(i);
             }
         }
@@ -1472,7 +1471,6 @@ internal sealed partial class HirTyping
                 foreach (var child in SyntaxWalk.Children(node)) Mention(child, at);
             }
             var statements = block.Statements.ToList();
-            if (block.TrailingExpr is { } trailing) statements.Add(trailing);
             for (var at = 0; at < statements.Count; at++)
             {
                 positions[statements[at]] = at;
@@ -2396,7 +2394,7 @@ internal sealed partial class HirTyping
                 if (off || held) received.Add(node);
                 if (inField && inResult) nested.Add(node);
                 if (node is ConditionalExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax)
-                    foreach (var result in BranchResults(node).Select(result => result is BlockSyntax block ? block.TrailingExpr : result).OfType<SyntaxView>().Select(Unwrap))
+                    foreach (var result in BranchResults(node).Where(result => result is not BlockSyntax).Select(Unwrap))
                     {
                         results.Add(result);
                         if (off || held) received.Add(result);
@@ -2640,10 +2638,8 @@ internal sealed partial class HirTyping
                     {
                         Statement(block.Statements[i], ref inner, null);
                         if (block.Statements[i] is LetStatementSyntax let)
-                            ScopeLet(let, i + 1 < block.Statements.Count ? block.Statements[i + 1] : block.TrailingExpr);
+                            ScopeLet(let, i + 1 < block.Statements.Count ? block.Statements[i + 1] : null);
                     }
-                    if (block.TrailingExpr is not null)
-                        Value(block.TrailingExpr, inner, expected);
                     return;
                 }
                 case LetStatementSyntax let:
@@ -2754,7 +2750,7 @@ internal sealed partial class HirTyping
             {
                 var inner = env;
                 Statement(node, ref inner, expected);
-                return node is BlockSyntax { TrailingExpr: { } trailing } ? _typed.TypeOf(trailing) : null;
+                return null;
             }
             if (node is BinaryExpressionSyntax { Left: BinaryExpressionSyntax, Operator: not ("==" or "!=") } binaryChain
                 && !typer._opaqueRejections.Contains(binaryChain)
@@ -4265,9 +4261,6 @@ internal sealed partial class HirTyping
                 case SomeExpressionSyntax { Value: { } someVal }:
                     foreach (var merge in ReadMerges(someVal)) yield return merge;
                     break;
-                case BlockSyntax { TrailingExpr: { } trailing }:
-                    foreach (var merge in ReadMerges(trailing)) yield return merge;
-                    break;
                 case ConditionalExpressionSyntax conditional when !Statements(conditional):
                     yield return conditional;
                     foreach (var merge in IfBranchResults(conditional).SelectMany(ReadMerges)) yield return merge;
@@ -4300,8 +4293,7 @@ internal sealed partial class HirTyping
         private static bool StatementBranch(SyntaxView branch) =>
             Unwrap(branch) switch
             {
-                BlockSyntax { TrailingExpr: null } => true,
-                BlockSyntax { TrailingExpr: MatchExpressionSyntax or ConditionalExpressionSyntax } block => Statements(block.TrailingExpr!),
+                BlockSyntax => true,
                 MatchExpressionSyntax nested => Statements(nested),
                 ReturnStatementSyntax or RejectStatementSyntax or EmitStatementSyntax or LetStatementSyntax or IfStatementSyntax => true,
                 _ => false,
@@ -4511,7 +4503,6 @@ internal sealed partial class HirTyping
             MatchExpressionSyntax match => match.Arms.All(arm => HoleShaped(arm.Body)),
             CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts: ["List", "Repeat"] }, Arguments: [var repeated, _] } =>
                 HoleShaped(repeated),
-            BlockSyntax { TrailingExpr: { } trailing } => HoleShaped(trailing),
             _ => false,
         };
 

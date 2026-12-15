@@ -18,6 +18,15 @@ internal sealed class ParseFailureException : Exception
 
 public sealed partial class Parser
 {
+    /// <summary>What a line break means where the parser is: it separates two items (the default outside a block), it is
+    /// whitespace inside a statement, or it is whitespace inside parentheses and brackets.</summary>
+    private enum NewlineMode : byte
+    {
+        ItemList = 0,
+        Statement = 1,
+        Delimited = 2,
+    }
+
     private readonly IReadOnlyList<Token> _tokens;
     private readonly string _source;
     private readonly List<Diagnostic> _diagnostics = [];
@@ -29,6 +38,8 @@ public sealed partial class Parser
     private int _armPatternDepth;
 
     private bool _canFollowWithMatchGuard;
+
+    private NewlineMode _newlineMode = NewlineMode.ItemList;
 
     private int[]? _matchingDelimiters;
 
@@ -135,7 +146,19 @@ public sealed partial class Parser
         return new SyntaxTree(source, green, parser._diagnostics);
     }
 
-    internal void ParseStandalonePattern() => InArmPattern(() => _ = ParseExpr());
+    internal void ParseStandalonePattern()
+    {
+        var saved = _newlineMode;
+        _newlineMode = NewlineMode.ItemList;
+        try
+        {
+            InArmPattern(() => _ = ParseExpr());
+        }
+        finally
+        {
+            _newlineMode = saved;
+        }
+    }
 
     private SyntaxView? ParseSliceView(
         int startPos,
@@ -368,6 +391,71 @@ public sealed partial class Parser
             return false;
         Advance();
         return true;
+    }
+
+    private bool AllowLeadingNewlineInExpr => _newlineMode is NewlineMode.Statement or NewlineMode.Delimited;
+
+    private Token PeekNonNewline(out int nextPos)
+    {
+        var i = _pos;
+        while (i < _tokens.Count && _tokens[i].Kind == TokenKind.Newline)
+            i++;
+        nextPos = i < _tokens.Count ? i : _tokens.Count - 1;
+        return _tokens[nextPos];
+    }
+
+    private bool TryAdvancePastNewlineTo(TokenKind kind)
+    {
+        if (Kind == kind)
+            return true;
+        if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline && PeekNonNewline(out _).Kind == kind)
+        {
+            SkipNewlines();
+            return true;
+        }
+        return false;
+    }
+
+    private bool TryAdvancePastNewlineTo(TokenKind a, TokenKind b)
+    {
+        if (Kind == a || Kind == b)
+            return true;
+        if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline)
+        {
+            var nextKind = PeekNonNewline(out _).Kind;
+            if (nextKind == a || nextKind == b)
+            {
+                SkipNewlines();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool TryAdvancePastNewlineToComparison()
+    {
+        if (Kind is TokenKind.LessEqual or TokenKind.GreaterEqual or TokenKind.LessThan or TokenKind.GreaterThan)
+            return true;
+        if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline
+            && PeekNonNewline(out _).Kind is TokenKind.LessEqual or TokenKind.GreaterEqual or TokenKind.LessThan or TokenKind.GreaterThan)
+        {
+            SkipNewlines();
+            return true;
+        }
+        return false;
+    }
+
+    private bool TryAdvancePastNewlineToPostfix()
+    {
+        if (Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.LParen)
+            return true;
+        if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline
+            && PeekNonNewline(out _).Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.LParen)
+        {
+            SkipNewlines();
+            return true;
+        }
+        return false;
     }
 
     private void SkipNewlines()
@@ -660,7 +748,7 @@ public sealed partial class Parser
         || (token.Kind == TokenKind.Identifier && token.Value is "tag" or "projection");
 
     private static bool IsStatementStart(TokenKind kind) => kind is
-        TokenKind.Let or TokenKind.Return or TokenKind.Reject or TokenKind.Emit or TokenKind.If;
+        TokenKind.Let or TokenKind.Return or TokenKind.Reject or TokenKind.Emit or TokenKind.If or TokenKind.Match;
 
     private static bool IsAnyName(TokenKind kind) =>
         kind is TokenKind.Identifier or TokenKind.TypeIdentifier;

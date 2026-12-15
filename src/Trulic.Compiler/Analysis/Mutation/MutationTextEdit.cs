@@ -226,7 +226,7 @@ internal static class StructuralHir
     internal static BoundBlock Block(BlockSyntax block) => new(
         block.Node, null,
         [.. block.Statements.Select(Statement)],
-        block.TrailingExpr is null ? null : Expression(block.TrailingExpr));
+        null);
 
     internal static BoundCheck Check(CheckClauseSyntax check) => new(
         check.Node,

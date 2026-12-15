@@ -719,7 +719,7 @@ internal sealed partial class HirBinder
     private BoundBlock BindBlockCore(BlockSyntax block, BoundType? type) => new(
         block.Node, type,
         [.. block.Statements.Select(BindStatement)],
-        block.TrailingExpr is null ? null : BindExpr(block.TrailingExpr));
+        null);
 
     private BoundStmt BindStatement(SyntaxView statement) => Register<BoundStmt>(statement switch
     {

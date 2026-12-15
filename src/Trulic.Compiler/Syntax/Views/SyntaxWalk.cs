@@ -93,7 +93,6 @@ public static class SyntaxWalk
                 break;
             case BlockSyntax block:
                 foreach (var s in block.Statements) yield return s;
-                if (block.TrailingExpr is not null) yield return block.TrailingExpr;
                 break;
             case ExpressionStatementSyntax expr:
                 if (expr.Expression is not null) yield return expr.Expression;

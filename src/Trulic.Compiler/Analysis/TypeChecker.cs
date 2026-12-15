@@ -1184,7 +1184,7 @@ public sealed partial class TypeChecker
                 DiagnosticSeverity.Error,
                 withExpr.Location)
             {
-                Help = $"bind the value as the {kind} first (`let r: {recordName} = …;`), then copy `r` with `with`.",
+                Help = $"bind the value as the {kind} first (`let r: {recordName} = …`), then copy `r` with `with`.",
             });
             return;
         }

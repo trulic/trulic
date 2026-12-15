@@ -30,7 +30,6 @@ public class InferredTypeHoverTests
         { nameof(ConstructExpressionSyntax), "let v = Money ‸{ Amount: 1.5, Currency: \"SEK\" };", "Money" },
         { nameof(SomeExpressionSyntax), "let v = ‸Some(n);", "Option<Integer>" },
         { nameof(NoneExpressionSyntax), "let v: Option<Integer> = ‸None;", "Option<Integer>" },
-        { nameof(IfExpressionSyntax), "let v = ‸if (n > 0) { 1 } else { 2 };", "Integer" },
         { nameof(TernaryExpressionSyntax), "let v = n > 0 ‸? 1 : 2;", "Integer" },
         { nameof(ListExpressionSyntax), "let v = ‸[n, 2];", "List<Integer>" },
         { nameof(LambdaExpressionSyntax), "let v = xs.sum(x ‸=> x.Amount);", "(x: Money) => Decimal" },

@@ -273,7 +273,7 @@ public static class IfRejectPreconditionAnalyzer
         var analysis = hir.Analysis;
         var (callee, owner) = GuardCallee(call, analysis);
         if (callee is not { FunctionKind: FunctionKind.Pure, Checks.Count: 0, Capabilities.Count: 0,
-                Body: { Statements: [ReturnStatementSyntax { Value: { } returnValue }], TrailingExpr: null } }
+                Body: { Statements: [ReturnStatementSyntax { Value: { } returnValue }] } }
             || ExternContracts.GetEffectiveRejects(callee) is not null
             || (owner is not null && callee.Name is { } calleeName && analysis.FunctionEmits(owner, calleeName))
             || call.Arguments.Any(argument => !CanInlineInitializer(argument, hir, analyses, allowCalls: false))
