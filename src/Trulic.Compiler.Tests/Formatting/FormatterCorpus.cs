@@ -8,11 +8,11 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// <summary>
 /// The formatter's snapshot corpus: every <c>*.input.trulic</c> under
 /// <c>Formatting/Snapshots/</c>, plus the parse of each one. Three gates read
-/// this same corpus: the per-rule golden
-/// (<c>FormatterSnapshotTests</c>), the round-trip
-/// (<see cref="FormatterCorpusRoundTripTests"/>) and the node-kind convergence
-/// gate (<c>FormatterNodeKindCoverageTests</c>). A fixture added for one
-/// gate is thus exercised by all three.
+/// this same corpus: the round-trip
+/// (<see cref="FormatterCorpusRoundTripTests"/>), the layout invariants
+/// (<see cref="FormatterLayoutInvariantsTests"/>) and the comment checks
+/// (<see cref="FormatterCommentTests"/>). A fixture added for one gate is
+/// thus exercised by all three.
 /// </summary>
 internal static class FormatterCorpus
 {

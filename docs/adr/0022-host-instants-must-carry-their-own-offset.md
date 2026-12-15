@@ -138,7 +138,7 @@ same defaulting rule. A literal in a `verify` row therefore moved with the
 machine. That is the worse half of the defect. The tool that promises a
 machine-independent answer produced a machine-dependent one.
 
-Every literal in `examples/`, `probes/`, `stdlib/`, and `docs/` already carries
+Every literal in `examples/`, `stdlib/`, and `docs/` already carries
 `Z`. Strictness costs nothing here, so the language takes it.
 
 ## Boundaries
@@ -175,8 +175,7 @@ Every literal in `examples/`, `probes/`, `stdlib/`, and `docs/` already carries
 - **The language surface also blocks host member access.** A pure function can
   use declared Trulic fields, intrinsics, and resolved Trulic functions.
   `e.At.LocalDateTime` is none of those, so `TRULIC2123` refuses it before the
-  host can convert the instant through the machine zone. The committed #739
-  probes pin this rule.
+  host can convert the instant through the machine zone.
 
 ## Consequences
 

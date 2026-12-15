@@ -55,7 +55,7 @@ A **scout** is a subagent sent to spend tokens elsewhere and return a paragraph.
 - **Shrinking** a surprise to a minimal reproducer — many compile-run iterations, one file of output.
 - **Measuring** scale across the codebase — how many call sites, functions, occurrences.
 - **Prior art** — whether the tracker already holds this issue, whether it is open, and whether an open PR or another session is already changing the same code.
-- **Outside prior art** — how other languages and verifiers treat a design question, through the [`research`](../research/SKILL.md) skill.
+- **Outside prior art** — how other languages and verifiers treat a design question, researched from primary sources.
 
 Keep in the main session the work that needs the domain in view: reading the rule, choosing what it means, writing verify rows, triaging mutation output.
 

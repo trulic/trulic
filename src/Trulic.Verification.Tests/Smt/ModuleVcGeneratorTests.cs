@@ -884,8 +884,7 @@ pure Pick(x: Tri): Integer {
         // IndexedFieldAssignment case, so a match nested in an indexed
         // with-assignment value (`order with { Items[idx].Quantity: match … }`)
         // was invisible — no VC, a silent pass. The shared binder walk
-        // (the typed HIR's sites, pinned by the compiler's
-        // BindingWalkConvergenceTests) covers it: the uncovered-guards match
+        // (the typed HIR's sites) covers it: the uncovered-guards match
         // now Fails instead of slipping through.
         var output = Run(@"
 module Test.Match

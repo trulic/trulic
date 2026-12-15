@@ -132,14 +132,7 @@ collection lowering it fell into happened to bind, and `TrulicBytes` exposes
 it. This change covers same-owned-type `if`, `match`, and decision-table
 results. A known intrinsic whose argument conversion plan is incomplete stops
 emission explicitly instead of using the member fallthrough. Closing #810
-extends this rule to every remaining provenance. Each form is recorded as a
-`probes/961-receiver-*` entry
-and baselined on the provenance axes of `BytesReceiverGridTests`, so closing
-#810 turns those remaining cells red and moves them. One axis is the receiver's node
-KIND, and its population is derived from the kinds the emitter lowers; the
-other is the provenance ROOT, which a node kind cannot answer because typedness
-is inherited. The classification of each derived kind is enumerated, because it
-is a measurement per kind; the population is not.
+extends this rule to every remaining provenance.
 
 ## Consequences
 
@@ -167,14 +160,8 @@ and only its statement about the representation is superseded.
 
 ## Enforcement
 
-`DeclaredEqualityGateTests` still asks the emitted program whether two equal
-values compare equal, and it needs no change: the name it reflects is the same.
-
 The immutability claim is a round-trip, because no signature can state it.
-`BytesValueSemanticsE2ETests` builds a shape field, a `with` clone and a
-returning function from a host array, mutates that array afterwards, and
-asserts the value, its `Equals` and its `GetHashCode` are unchanged.
-`TrulicBytesTests` pins the same property on the type, plus the absence of any
+`TrulicBytesTests` pins the property on the type, plus the absence of any
 array conversion and of any ordering, by reading the type's own members.
 `PurityGateTests.AnImplReachingThroughAReadOnlyView_FiresTrulic3011` pins the
 half a type cannot carry: the ban that keeps an implementation off the backing
@@ -183,11 +170,3 @@ array.
 `PurityGateTests.AnImplTakingAWritableArray_DoesNotCompile` and
 `AMutatingImplBody_DoesNotCompile` pin the exact host error each of the three
 mutating bodies now produces, so the closure is a red test rather than a claim.
-
-`BytesReceiverGridTests` crosses the WHOLE intrinsic vocabulary against a
-`Bytes` receiver, deriving its axis from `IntrinsicMemberCalls.All`, and
-crosses the carried half against the RECEIVER axis — raw, an alias, an alias
-chain — because the peel is the discriminator the lowering turns on. A name
-added to the vocabulary joins the grid with no edit: it either carries a
-lowering, is refused here, or belongs to the time members' own analyzer, and
-one assertion holds the four buckets to the whole vocabulary.

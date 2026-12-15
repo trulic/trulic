@@ -2198,7 +2198,6 @@ pure Route(s: Status): Integer {
         // declaration. The table result therefore no longer depends on the payload
         // field's typing through the owner-keyed variant index (an untyped field
         // would fail the module at TRULIC2157 instead). That typing is pinned by
-        // TransitionFactBindingTests and
         // TransitionHandlesExecutionTests.AFactsBinding_ReadsThePayload_InGuardWithAndCheck.
         // Mirrors the dogfooded `Recognized(Value: ConfigSeverity)`: a union
         // variant with a real `Value` field. `evt.Value` must resolve to the
@@ -2364,7 +2363,6 @@ pure Shadow(x: PositiveInt): String {
         // declaration. The table result therefore no longer depends on the payload
         // field's typing through the owner-keyed variant index (an untyped field
         // would fail the module at TRULIC2157 instead). That typing is pinned by
-        // TransitionFactBindingTests and
         // TransitionHandlesExecutionTests.AFactsBinding_ReadsThePayload_InGuardWithAndCheck.
         var results = RunResults(@"
 module Test.Tables
@@ -3249,8 +3247,7 @@ pure Route(x: Integer, y: Integer): Integer {
     }
 
     /// <summary>
-    /// The same over a <c>let</c> bound from a rejecting call
-    /// (<c>probes/1109-a-bare-name-over-a-let-from-a-rejecting-call</c>): the
+    /// The same over a <c>let</c> bound from a rejecting call: the
     /// typing pass types the <c>let</c>, and the lowercase name binds it whole
     /// (#1241, D16), so the `_` arm is unreachable. The table claim stays
     /// Refused, never Verified.
@@ -3846,7 +3843,6 @@ pure Route(z: String): Integer {
         // declaration. The table result therefore no longer depends on the payload
         // field's typing through the owner-keyed variant index (an untyped field
         // would fail the module at TRULIC2157 instead). That typing is pinned by
-        // TransitionFactBindingTests and
         // TransitionHandlesExecutionTests.AFactsBinding_ReadsThePayload_InGuardWithAndCheck.
         var results = RunResults(@"
 module Test.Tables

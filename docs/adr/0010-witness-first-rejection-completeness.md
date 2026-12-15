@@ -47,7 +47,6 @@ does not prove that each member is producible. Without an executed witness,
 these sites retain unknown evidence until the encoder can track the member.
 An explicit SAT site still proves producibility; unknown value evidence
 does not mask that proof. Without such a proof or witness, the result is `Refused`.
-`RejectionValueCompletenessTests` checks this boundary.
 
 ## Consequences
 

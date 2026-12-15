@@ -69,9 +69,7 @@ T:System.Security.Cryptography.ChaCha20Poly1305
 #
 # SEVEN routes reach the machine's zone, not one. The named API is the obvious
 # route. The other six turn a value into another value using the ambient zone,
-# and none of them mentions a zone. `AmbientZone.IsRead` reads the same seven
-# for the emitted-code gates. `AmbientZoneDenylistTests` crosses the two, so
-# extending one extends the other.
+# and none of them mentions a zone.
 T:System.TimeZoneInfo
 M:System.DateTime.ToLocalTime
 M:System.DateTime.ToUniversalTime

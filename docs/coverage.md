@@ -112,47 +112,33 @@ the figures and links the generated pages display.
   A function verified only by `verify … forall` claims is instrumented as
   much as one with rows, so it keeps its decisions: a claim credits the
   outcomes it reaches, not every line of the body, and both outcomes stay in
-  `branches-valid`
-  (`BranchInstrumentationTests.Function_Whose_Only_Verify_Block_Is_A_Claim_Is_Instrumented_And_Tabled`,
-  `TrulicCoverageTests.ClaimOnlyFunction_ProvenClaim_CreditsOnlyTheOutcomeItsWhereReaches`).
+  `branches-valid`.
 - **A row counts wherever it runs** (#1278): every function with a body
   records its outcomes, whether it declares verify rows or not, and a row
   credits each outcome its path takes in every function it runs. A row of
   `Price` that calls `Clamp` takes `Clamp`'s outcomes as by example, and the
-  report names the caller's row
-  (`CallerRowsTests.ACallersRow_TakesTheCalleesOtherSide_AndTheObligationIsMet`).
+  report names the caller's row.
   It is a labelled sub-count of by example, not a kind of its own:
-  `2 outcomes · 2 by example (1 through callers: Price "Price")`
-  (`CallerRowsTests.TheMix_NamesTheCallerCredit_AsASubCountOfByExample`), and
+  `2 outcomes · 2 by example (1 through callers: Price "Price")`, and
   the function's doc page quotes the calls that took them, under "Verified
-  through callers": `Clamp(3) → 3 (via Price "Price": (3) == 30)`
-  (`CallerRowsTests.TheQuotes_AreTheCallsOfTheCreditingRows`). A private helper
-  with no outcomes or own rows also quotes its callers' verified subject calls
-  that returned or rejected (`CallerRowsTests.StraightLineQuotes_RequireVerifiedSubjectIdentityAndAnExit_AndRespectOwnRows`). A quote
+  through callers": `Clamp(3) → 3 (via Price "Price": (3) == 30)`. A private
+  helper with no outcomes or own rows also quotes its callers' verified
+  subject calls that returned or rejected. A quote
   redacts as each page redacts its own rows (ADR-0017): an argument at the
-  callee's `@Secret` parameter and an input at the caller's read `[redacted]`
-  (`CallerRowsTests.TheQuotes_RedactASecretArgument_AndASecretInputOfTheCallersRow`),
+  callee's `@Secret` parameter and an input at the caller's read `[redacted]`,
   and so does any argument whose expression at its call site reads a secret:
   a parameter that holds one, a local bound from one, a tagged field or a
-  tagged return, through any untagged function between
-  (`CallerRowsTests.TheQuotes_RedactAnArgumentThatHoldsASecret_ByItsCallSite`).
+  tagged return, through any untagged function between.
   A tagged return counts however the call is written, bare, by its
-  qualified name or receiver-style
-  (`CallerRowsTests.TheQuotes_RedactATaggedReturn_HoweverTheCallIsWritten`),
-  and a `check` clause's calls are call sites too
-  (`CallerRowsTests.TheQuotes_RedactATaggedReturn_PassedInACheckClause`).
-  A name a pattern binds at a tagged field holds the secret
-  (`CallerRowsTests.TheQuotes_RedactAValueAPatternBindsFromATaggedField`),
+  qualified name or receiver-style,
+  and a `check` clause's calls are call sites too.
+  A name a pattern binds at a tagged field holds the secret,
   and a value whose rendering may show a tagged field reads `[redacted]`
   whole: a string can hold any text, so the end of a field's value cannot
   be told in the text. A rendering may show one when it holds a shape's
   tagged member (`Pin = `), a variant's tagged field by name (`Pin: `), or
   any variant or error kind that has a tagged field, by position or by name
-  and at any depth (`Card(…)`, `Credential.Card {`), as §3.1.2 renders them
-  (`CallerRowsTests.TheQuotes_RedactARecordPassedWhole_ThatHoldsATaggedField`,
-  `CallerRowsTests.TheQuotes_RedactAnArgumentWhoseRenderingMayShowATaggedField`,
-  `CallerRowsTests.TheQuotes_RedactAnErrorKindWhoseFieldIsTagged`,
-  `DocsCallerCreditTests.ThePages_RedactATaggedFieldInEveryRenderingOfACallersCall`).
+  and at any depth (`Card(…)`, `Credential.Card {`), as §3.1.2 renders them.
   A row's literal reads each value it writes at a tagged field as
   `[redacted]`, on the caller's page and in the quote alike
   (`DocSurfacingAndRedactionTests.ARowsLiteral_ReadsItsTaggedFieldsAsThePlaceholder`).
@@ -184,8 +170,7 @@ the figures and links the generated pages display.
   build stays red until a row or `Clamp`'s own claim takes the outcome.
 - A call to an `extern` ends the recorded path: the host's body is C#, so it
   records no outcome and the report has no function for it, while the
-  caller's outcomes after the call are still taken
-  (`CallerRowsTests.AnExternCall_EndsThePath_AndTheCallersOutcomesAreStillTaken`).
+  caller's outcomes after the call are still taken.
 - A row counts as *executed* when a `verify` entry ran, `Verified` or
   `Failed` (`TrulicCoverageTests.FailedRow_CountsAsExecuted`).
 - An `Unverified` row (one whose run threw) counts on the lines and outcomes
@@ -240,9 +225,7 @@ generated from it
   the values its inputs' types hold (an `Integer` is a 64-bit value, a union
   value is one of its variants), its `where` with the checks of the functions
   the `where` calls, and its inputs' alias checks, on no input where their
-  arithmetic overflows
-  (`ReachabilityDomainParityTests.EveryInputAssumptionOfAProof_BoundsTheReachabilityDomain`
-  compares the two for every claim of a corpus). It also holds what the
+  arithmetic overflows. It also holds what the
   language guarantees of an input that a proof need not assume: a shape or
   entity input, and each record nested in one, passed its type's `check`
   clauses when it was built. An input or field whose type is an alias over a
@@ -266,17 +249,14 @@ generated from it
   `OutcomeReachabilityTests.FieldOfAUnionARecordElsewhereIsNamedLike_IsCredited_AndTheRecordsDeadBranchReported`,
   `OutcomeReachabilityTests.InputOfAnAliasOverAnAliasALocalAliasIsNamedLike_HoldsTheDeclaredChainsChecks`).
   The claim's proof reads its inputs' and their fields' alias checks along
-  the same bound chains, so the two sides assume the same checks
-  (`AliasResolutionProofTests`), and a union payload's alias checks too
-  (`AliasResolutionProofTests.ClaimOverALibraryUnionWhosePayloadsAliasALocalAliasIsNamedLike_AssumesTheLibrarysCheck_AndFails`).
+  the same bound chains, so the two sides assume the same checks, and a union
+  payload's alias checks too.
   The encoder still reads a record's fields, equality and variants by its
   name in the claim's module. So a field, a union payload or a type case
   whose record type is another module's, and whose name the claim's module
   gives a declaration that does not read alike, is refused: alike means the
   same kind, the same fields in the same order with the same bound types,
-  and, for an entity, the same identity
-  (`AliasResolutionProofTests.ClaimOverARecordWhoseFieldsRecordALocalRecordIsNamedLike_RefusesTheRead`,
-  `AliasResolutionProofTests.ClaimOverARecordWhoseFieldsEntityALocalEntityOfAnotherIdentityIsNamedLike_Refuses`).
+  and, for an entity, the same identity.
   Some inputs' checks cannot be stated. A claim with such an input credits
   nothing at all, and a function with such a parameter reports no dead
   outcome, including in decisions that never read that input
@@ -288,8 +268,7 @@ generated from it
   - a type that does not bind;
   - a type whose alias chain ends at another module's record or union,
     whose name the claim's module gives a declaration that does not read
-    alike
-    (`AliasResolutionProofTests.ClaimOverAnAliasOverALibraryRecordALocalRecordIsNamedLike_ReportsNoLiveCodeDead`);
+    alike;
   - a name two declarations visible in the claim's module both claim;
   - a record or alias of another module whose checks read any name besides
     its own fields or `value` (a call, a constant, a variant), since such a
@@ -453,7 +432,7 @@ counts in the report and meets no obligation
 A dead outcome (`TRULIC3022`) is out of both
 (`OutcomeObligationTests.ADeadOutcome_OwesNoRow`). A helper's outcome that
 some input reaches and no caller's row takes stays owed, by a row of its
-own (`CallerRowsTests.AnOutcomeNoCallerTakes_StaysOwed`). Former caller context is advisory; see [the diagnostic history contract](language-reference.md#caller-diagnostic-history).
+own. Former caller context is advisory; see [the diagnostic history contract](language-reference.md#caller-diagnostic-history).
 
 The editor judges a function only once the rows of every function that
 calls it ran against the text the workspace holds, since any of them can
@@ -487,17 +466,13 @@ expected value:
 Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state
 ```
 
-(`RowSuggestionTests.AnUntakenOutcome_NamesTheRowZ3sInputsMake_WithABlankExpectedValue`).
 `trulic compile fix` and the editor's quick fix add that row to the
 function's first verify block
 (`CompileFixCommandTests.Default_AddsTheSuggestedRow_WhoseBlankKeepsTheBuildRed`,
 `SuggestedRowQuickFixTests.QuickFix_AddsTheRowTheMessageNames_AsCompileFixDoes`).
 `compile fix` adds none while the build rejects the program for another
 reason, at the severities `trulic.json` gives: an error the project lowers
-does not stop the row
-(`RowSuggestionTests.Rewrite_AddsTheRow_WhenTheOtherErrorIsOneTrulicJsonLowers`),
-and a warning it raises to an error does
-(`RowSuggestionTests.Rewrite_AddsNoRow_WhenTrulicJsonRaisesAWarningToAnError`).
+does not stop the row, and a warning it raises to an error does.
 `compile fix --check` runs no row, so it neither adds nor asks for one:
 `trulic compile` reports the untaken outcome as TRULIC3005 and names the
 row, so CI, which runs `compile fix --check` and then `compile`, runs the
@@ -508,12 +483,9 @@ the author states it, so the build stays red.
 
 A row writes each input as a literal: a number or a `Boolean` as Z3 gives
 it, a union input as the payload-free variant Z3's model picks
-(`(Light.Green) == ___`,
-`RowSuggestionTests.AUnionInput_IsWrittenAsTheVariantThatReachesTheOutcome`),
+(`(Light.Green) == ___`),
 and a `String` input the decision reads only by equality with other String
-inputs, or not at all, as letters that keep the model's equalities
-(`RowSuggestionTests.AParameterTheDecisionDoesNotRead_IsWrittenAsAnyValueOfItsType`,
-`RowSuggestionTests.StringInputsComparedWithEachOther_AreWrittenAsLettersThatKeepTheirEquality`).
+inputs, or not at all, as letters that keep the model's equalities.
 When there is no such row, the message says so and suggests none.
 
 **The limit, measured.** Over the root system (34 files, 92 functions with
@@ -534,12 +506,8 @@ sorted by what the body holds:
 
 The functions with a `String` literal include 7 with a `table` too, and
 one function is listed under two causes. So in a typical policy module,
-which matches on `String` names, `TRULIC3005` suggests no row
-(`RowSuggestionTests.WhenZ3FindsNoInputARowCanWrite_NoRowIsSuggested_AndTheMessageSaysSo`,
-`RowSuggestionTests.ABodyTheEncoderDoesNotModel_GetsNoRow_AndTheMessageSaysSo`,
-`RowSuggestionTests.AStringInputTheDecisionReadsOtherwiseThanByEquality_GetsNoRow`).
-An outcome every reaching input overflows on the way to gets no row either
-(`RowSuggestionTests.InputsThatOverflowBeforeTheOutcome_AreNotSuggested`).
+which matches on `String` names, `TRULIC3005` suggests no row.
+An outcome every reaching input overflows on the way to gets no row either.
 Encoding a `String` literal as a value of its own is the change that would
 reach most of them.
 
@@ -547,7 +515,7 @@ reach most of them.
 condition site. Short-circuited leaves record nothing;
 `TrulicCoverageTests.IfCondition_RecordsEveryEvaluatedLeaf` pins both forms.
 
-Commands and fact groups follow the [outcome-owner rule](language-reference.md#outcome-owners-and-entry-domains). `TransitionOutcomeReachabilityTests.CheckEntryDomain_ComesFromActualInputsAndEarlierDecisions` checks their dead-outcome domains across aliases, valid records, guards and earlier checks. `TrulicCoverageTests.TransitionArrows_WithSameTarget_RemainDistinctOutcomes` checks arrows with the same target. `TrulicCoverageTests.TransitionProof_CreditsOnlyItsWhereDomain` checks restricted proof credit. `TrulicCoverageTests.FactGroup_ReportsEveryArm_AndProjectIdsStayUnique` checks fact arms and project emission IDs.
+Commands and fact groups follow the [outcome-owner rule](language-reference.md#outcome-owners-and-entry-domains). Their dead-outcome domains account for aliases, valid records, guards and earlier checks. `TrulicCoverageTests.TransitionArrows_WithSameTarget_RemainDistinctOutcomes` checks arrows with the same target. `TrulicCoverageTests.TransitionProof_CreditsOnlyItsWhereDomain` checks restricted proof credit. `TrulicCoverageTests.FactGroup_ReportsEveryArm_AndProjectIdsStayUnique` checks fact arms and project emission IDs.
 
 ## Feeding an existing coverage pipeline
 

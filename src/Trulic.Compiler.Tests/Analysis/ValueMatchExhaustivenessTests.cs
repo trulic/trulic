@@ -22,8 +22,7 @@ public sealed class CoveragePerformanceIsolation { }
 /// <para>
 /// The corpus supplies NO evidence for either (AGENTS.md): nothing in it is
 /// written to exercise these rules, so a clean sweep says nothing. The over-fire cases
-/// are therefore written out explicitly here, and the emit-and-execute twins
-/// live in <c>Trulic.Compiler.Tests.E2E.ValueMatchExhaustivenessE2ETests</c>.
+/// are therefore written out explicitly here.
 /// </para>
 /// </summary>
 [Collection("Coverage performance")]
@@ -699,7 +698,7 @@ public class ValueMatchExhaustivenessTests
     [Fact]
     public void GenericInstantiationSubject_Declines()
     {
-        // probes/637-option-subject-match, measured: `Option<Boolean>` is closed
+        // #637, measured: `Option<Boolean>` is closed
         // by `Some`/`None`, arms this rule cannot read. Calling it "specific
         // values of Option" was a wrong positive — the first revision did.
         Assert.Empty(Unclosed("""
@@ -1533,10 +1532,7 @@ public class ValueMatchExhaustivenessTests
         // but TRULIC2101 refuses it first, which is what keeps it off this
         // rule's path; TRULIC2100 refuses a bare-identifier arm (#674), so a
         // warning about its run-time behaviour would describe a program that
-        // never runs. The compilable route is
-        // emitted, compiled and EXECUTED in
-        // ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow;
-        // this rule's claim is only as good as that measurement.
+        // never runs.
         var diag = Assert.Single(Unclosed("""
             module Test.Value
             pure Pick(d: Date): Integer {
@@ -1551,12 +1547,8 @@ public class ValueMatchExhaustivenessTests
 
     [Theory]
     // Every Opaque name, so the row is pinned across the family and not on
-    // Date alone. This tier asserts only that TRULIC2102 FIRES. That each of
-    // these programs also COMPILES and reaches the throw is asserted where it
-    // can be — the same six names run through emit, compile and execute in
-    // ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
-    // Neither half is sufficient alone, and this is the half that cannot see
-    // its own program failing to compile.
+    // Date alone. This tier asserts only that TRULIC2102 FIRES; it cannot see
+    // its own program failing to compile or missing the throw.
     [InlineData("Time", "Hour")]
     [InlineData("Instant", "Year")]
     [InlineData("LocalDateTime", "Year")]

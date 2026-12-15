@@ -5,9 +5,8 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// The edges of the two field-name rules (#1353) that the E2E grid
-/// (<c>FieldNameGridTests</c>) does not cross: what is NOT a repeat, and the
-/// words of each refusal.
+/// The edges of the two field-name rules (#1353): what is NOT a repeat, and
+/// the words of each refusal.
 /// </summary>
 public class FieldNameAnalyzerTests
 {

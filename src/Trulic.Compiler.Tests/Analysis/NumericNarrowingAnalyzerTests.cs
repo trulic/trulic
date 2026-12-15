@@ -810,8 +810,6 @@ public class NumericNarrowingAnalyzerTests
     /// only in their payload type, so the position is legal under the binding's
     /// union and a narrowing under the parameter's — the assertion is which
     /// declaration typed it, not whether anything fired.
-    /// <c>probes/839-a-forall-binding-shadows-its-parameter</c> pins the other
-    /// direction, where only the binding can produce the refusal.
     /// </summary>
     [Theory]
     [InlineData("Loose", 0)]
@@ -852,8 +850,7 @@ public class NumericNarrowingAnalyzerTests
     /// direction: the walk
     /// rides a shared enumeration, so a change to that enumeration silently
     /// moves every position at once, and each value here is a position that
-    /// must not stop being reached. The completeness question belongs to
-    /// <c>BindingWalkConvergenceTests</c>, which asks it of the emitters' IL.
+    /// must not stop being reached.
     /// </para>
     /// </summary>
     public enum WalkedPosition
@@ -1205,8 +1202,7 @@ public class NumericNarrowingAnalyzerTests
     /// FUNCTION and checks the pattern against its `Integer` parameter. The
     /// variant's payload is `Decimal`, so every pattern below is well-typed and
     /// every module lowers to compiling C# — any fire is read off the wrong
-    /// declaration. `probes/839-pattern-edge-in-the-value-site-walk` holds the
-    /// same programs through the full pipeline.
+    /// declaration.
     /// </summary>
     private const string PatternPreamble = """
         union Signal {
@@ -1639,16 +1635,12 @@ public class NumericNarrowingAnalyzerTests
         /// <summary>The slot the division is written into is. The library's
         /// <c>Count</c> is <c>Decimal</c> and this module's is <c>Integer</c>,
         /// so a door re-resolving the name reports a non-overridable error on a
-        /// program the library's declaration accepts;
-        /// <c>probes/839-a-drifting-field-type-does-not-retype-the-slot</c>
-        /// emit-compiles and verifies that program.</summary>
+        /// program the library's declaration accepts.</summary>
         TheWrittenSlotDrifts,
 
         /// <summary>The slot BESIDE it is, and the written one is plainly
         /// <c>Integer</c>. A signature-wide answer silences it — a false
-        /// negative on a position the emitter has already committed to, which
-        /// <c>probes/839-a-drifting-parameter-does-not-discard-its-siblings</c>
-        /// pins end to end.</summary>
+        /// negative on a position the emitter has already committed to.</summary>
         ItsNeighbourDrifts,
     }
 
@@ -1715,8 +1707,7 @@ public class NumericNarrowingAnalyzerTests
         // ADR-0013 refuses a positional head at arity >= 2 (TRULIC2067), so a
         // positional payload door has exactly one slot and no neighbour to
         // drift. The named spelling that would give it one is not a checked
-        // position at all — `probes/763-a-named-variant-construction-is-unchecked`
-        // records that, and it is #763's, not this axis's.
+        // position at all — that is #763's, not this axis's.
         SyntaxDoor.VariantConstruction => neighbourDrifts ? null : (
             $$"""
             union Signal {
@@ -1904,9 +1895,7 @@ public class NumericNarrowingAnalyzerTests
     /// A BARE variant construction names no owner, and the bare-variant key is
     /// poisoned across unions by design, so the payload door declines. That
     /// decline is what keeps two unions sharing a variant name from typing each
-    /// other's payload — silent rather than wrong.
-    /// <c>probes/763-bare-variant-construction-payload</c> records which side of
-    /// the emit invariant it lands on.
+    /// other's payload — silent rather than wrong (#763).
     /// </summary>
     [Fact]
     public void ABareVariantConstruction_Declines_RatherThanGuessingAnOwner()
@@ -1929,9 +1918,6 @@ public class NumericNarrowingAnalyzerTests
     /// lowers a call of <c>Ready(k: Integer)</c>. The call door must therefore
     /// answer, and with the FUNCTION's slot: declining loses a real check on a
     /// position the emitted code has already committed to.
-    /// <c>CallSpellingResolutionTests</c> pins the agreement with the resolver;
-    /// <c>probes/763-a-function-and-a-variant-share-a-spelling</c> pins the
-    /// end-to-end classification.
     /// </summary>
     [Fact]
     public void ASpellingAFunctionAndAVariantShare_ReadsTheFunctionTheEmitterCalls()

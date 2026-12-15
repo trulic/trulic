@@ -3274,8 +3274,7 @@ public class TaintAnalyzerTests
     }
 
     /// <summary>
-    /// <c>probes/979-taint-with-update-untyped-base</c> exercises the same
-    /// conditional base through the emit pipeline.
+    /// A <c>with</c> update over a conditional base draws TRULIC2023 (#979).
     /// </summary>
     [Fact]
     public void WithUpdate_OnAConditionalBase_DrawsTRULIC2023()

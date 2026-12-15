@@ -18,9 +18,8 @@ namespace Trulic.Runtime.Tzdb;
 /// platform.
 /// </para>
 /// <para>
-/// <c>ZoneDataProvenanceTests</c> reads the compiled assembly and fails on any
-/// reference to the host zone API. <see cref="Version"/> is the release the
-/// data comes from, and the verification manifest records it.
+/// <see cref="Version"/> is the release the data comes from, and the
+/// verification manifest records it.
 /// </para>
 /// </summary>
 public static class ZoneDatabase

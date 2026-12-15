@@ -22,8 +22,7 @@ namespace Trulic.Verification.Tests;
 /// <para>The shapes here matter for a second reason. TRULIC2097 leaves a
 /// guarded match to this tier wherever this tier answers it (#605), so these
 /// matches, in a lambda body or out of one, get no verdict from
-/// analysis. <c>GuardCoverAgreementTests</c> holds the two tiers
-/// to that one population.</para>
+/// analysis.</para>
 /// </summary>
 public class MatchExhaustivenessPipelineTests : IDisposable
 {

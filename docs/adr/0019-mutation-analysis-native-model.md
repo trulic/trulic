@@ -109,8 +109,7 @@ the four-state verification model. This ADR records the native re-derivation.
 > as a value outside a table cell, a match arm result, an arrow target and a
 > rejection. `GuardDeletion` removes an `if` without `else` and drops a match
 > arm's `when` guard. A variant step, in every position, takes the next
-> declared variant whose payload has the same shape. `MutationCatalogV2Tests`
-> pins the complete catalog and retyping contract. Numeric candidates follow
+> declared variant whose payload has the same shape. Numeric candidates follow
 > [ADR-0044](0044-exact-rational-arithmetic.md): quantization retains Rational
 > across precision zero, and bounded representation conversions stay explicit.
 > The baseline (current schema 0.4)
@@ -164,15 +163,14 @@ the four-state verification model. This ADR records the native re-derivation.
 > only its swap to `/`, which analysis refuses (TRULIC2053) unless the divisor
 > is proven non-zero, so no row is asked for. The three widened edits keep
 > their names because each is the same edit at a new position. A root that
-> writes a field as `self.Field` derives the edits of the bare spelling
-> (`BodyEditTests`). Catalog 8 re-measures every declaration once.
+> writes a field as `self.Field` derives the edits of the bare spelling.
+> Catalog 8 re-measures every declaration once.
 
 > **Source identity (#1280).** Logic, specified and rows hashes follow binder
 > identities in the declaration's source scope. Field labels, literal text and
 > same-named declarations outside that scope add no dependency. Proof keys,
 > incremental descriptors, mutation oracle closure and editor scheduling use
-> that owner. `HashBindingIdentityTests` protects the complete MutationPolicy
-> declaration population against an unimported `Evidence` union.
+> that owner.
 
 ## Decision
 

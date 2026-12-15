@@ -11,8 +11,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// The build's judge of a constant landing (<see cref="CoreJudge"/>) runs the alias's checks on the Core-IR evaluator,
 /// over a program of the declared types alone. A value or a check it cannot run, such as a call of a function, gets no
-/// answer, and the landing goes to the proof gate. <c>LandingSureFailureTests</c> holds the build's sure failures;
-/// this class pins the judge's answer per form, and the constant a quick fix writes for an alias
+/// answer, and the landing goes to the proof gate. This class pins the judge's answer per form, and the constant a quick fix writes for an alias
 /// (<see cref="SureLandingAnalyzer.AcceptedConstant"/>).
 /// </summary>
 public class SureLandingJudgeTests
@@ -228,7 +227,7 @@ public class SureLandingJudgeTests
     [InlineData("List.Repeat(1000, 2)")]
     public void AListElementTheComparisonConverts_IsNoLanding(string list)
     {
-        // As for `Some(1000)` (LandingSureFailureTests): the element takes the
+        // As for `Some(1000)`: the element takes the
         // other operand's type, and the conversion is not judged again here.
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
             module Judge.Lists

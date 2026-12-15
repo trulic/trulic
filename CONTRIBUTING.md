@@ -15,8 +15,9 @@ The compiler lives in `src/` with these projects:
 | Project | Target | Description |
 |---------|--------|-------------|
 | `Trulic.Runtime` | netstandard2.0 | `Option`, `Result`, `TrulicList`, `TrulicMap` — used by generated code |
-| `Trulic.Compiler` | netstandard2.0 | Lexer, Parser (recursive descent), AST, Analysis, Code Gen, Test Gen |
+| `Trulic.Compiler` | netstandard2.0 | Lexer, Parser (recursive descent), lossless CST, Typed IR, Core IR, Analysis, Code Gen, Docs, Formatting |
 | `Trulic.SourceGenerator` | netstandard2.0 | `IIncrementalGenerator` wrapper — the primary integration point |
+| `Trulic.Analyzers` | netstandard2.0 | Roslyn analyzers for host code that calls generated code; ships inside the `Trulic.SourceGenerator` package |
 | `Trulic.Cli` | net10.0 | Spectre.Console CLI (`compile`, `compile fix`, `init`, `lsp`) |
 | `Trulic.Lsp` | net10.0 | Language server (definition, hover, completion, document symbols, diagnostics) |
 | `Trulic.Verification.Execution` | net10.0 | Solver-free `verify` execution core: ManifestLoader, VerificationExecutor, the four-state model (ADR-0023) |
@@ -26,9 +27,13 @@ The compiler lives in `src/` with these projects:
 | `Trulic.Lsp.Tests` | net10.0 | LSP handler tests against an in-memory workspace |
 | `Trulic.Verification.Tests` | net10.0 | Verification engine tests |
 | `Trulic.Cli.Tests` | net10.0 | CLI command-surface tests |
+| `Trulic.Analyzers.Tests` | net10.0 | Analyzer tests |
+| `Trulic.Testing` | net10.0 | Microsoft.Testing.Platform test framework for Trulic verify rows (ADR-0025) |
+| `Trulic.Testing.Tests` | net10.0 | Testing-harness tests |
+| `Trulic.Testing.Probe` | net10.0 | No-solver probe of ADR-0023: references only the packed `Trulic.Testing` |
 | `Trulic.Benchmarks` | net10.0 | BenchmarkDotNet with `[MemoryDiagnoser]` |
 
-`Trulic.Runtime`, `Trulic.Compiler`, and `Trulic.SourceGenerator` target netstandard2.0 for source generator compatibility; other projects target net10.0 via `Directory.Build.props`.
+`Trulic.Runtime`, `Trulic.Compiler`, `Trulic.SourceGenerator`, and `Trulic.Analyzers` target netstandard2.0 for source generator compatibility; other projects target net10.0 via `Directory.Build.props`.
 
 ## Building
 
@@ -91,8 +96,6 @@ on a busy one ([#926](https://github.com/trulic/trulic/issues/926)).
 [`Trulic.Verification.Tests.runsettings`](src/Trulic.Verification.Tests/Trulic.Verification.Tests.runsettings)
 bounds the arenas, and the project applies that file to every `dotnet test` on
 it, on your machine and in CI. You set nothing yourself.
-`AllocatorSettingsTests` turns red when the settings stop reaching the test
-host.
 
 Those are glibc settings. A host on another allocator — macOS, Windows, a musl
 Linux — runs the suite as before and does not get the smaller peak. This is
@@ -231,27 +234,6 @@ open it to see each surviving mutant and the line it changed. A **survivor**
 means some test ran that line but no assertion distinguished the mutated value;
 fix it by adding the missing assertion.
 
-## Doc-Emitter Golden Tests
-
-`src/Trulic.Compiler.Tests/CodeGen/DocArtifactGoldenTests.cs` pins the full JSON and Markdown output of the doc model (`DocSystemBuilder`, rendered by `DocumentationJsonEmitter` and `DocumentationMarkdownEmitter`) against committed fixtures so any structural or spacing change in the pipeline surfaces as a reviewable diff:
-
-| Fixture | Purpose |
-|---------|---------|
-| `Fixtures/full-coverage.trulic` | Exercises every documented construct |
-| `Fixtures/degenerate.trulic` | Edge cases — minimal valid constructs, no doc comments, single-variant union |
-
-Both fixtures have committed `.doc.json` and `.doc.md` goldens; the tests do byte-for-byte comparison and fail on emission drift.
-
-**Regenerating goldens after an intentional emitter change**:
-
-```bash
-UPDATE_GOLDENS=1 dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --filter "FullyQualifiedName~DocArtifactGolden"
-```
-
-This overwrites the fixtures in `src/Trulic.Compiler.Tests/CodeGen/Fixtures/`. Review the diff, commit if intentional, revert if not. Running the tests **without** `UPDATE_GOLDENS` is the normal verification path — the test fails with the precise file that drifted.
-
-When adding a new fixture, also register it in `Trulic.Compiler.Tests.csproj` as a `Content` item with `CopyToOutputDirectory="PreserveNewest"`.
-
 ## Regenerating Generated Docs
 
 `docs/generated/` is committed to the repo and must stay in sync with its sources. The root `trulic.json` is a workspace ([ADR-0050](docs/adr/0050-projects-references-and-workspaces.md)): its `projects` are the public `examples/`, `stdlib/` and `patterns/`, and the dogfooded projects under `src/`, each with a `trulic.json` of its own. A `src/` project's `references` match its `.csproj`'s `<ProjectReference>` items to other Trulic projects (`TRULIC4020`). Test fixtures and the samples are left out by the `exclude` globs in the root file. The `trulic` job in `dotnet-tests.yml` builds the workspace cold with `--update-baseline` and fails the PR when the committed docs or a member's `mutation-baseline.json` differ from what that build wrote. To resolve, regenerate the whole workspace in one command:
@@ -292,7 +274,6 @@ When adding a diagnostic, pick the next available number **within the appropriat
 
 - [ ] Update `docs/language-reference.md` (and any referenced section like §2.2 Documentation) so every claim describes a currently-implemented behavior.
 - [ ] Mark aspirational behavior clearly — e.g., "planned", "not yet implemented" — and link to the tracking issue rather than describing it as live.
-- [ ] If you add a new construct surfaced by the doc emitters, update the golden fixture at `src/Trulic.Compiler.Tests/CodeGen/Fixtures/full-coverage.trulic` and regenerate the goldens with `UPDATE_GOLDENS=1 dotnet test …`.
 - [ ] If you change the doc-artifact JSON shape, change the `DocSystem` records, bump `DocSystem.ArtifactVersion`, regenerate `docs/spec/doc-artifact.schema.json` (run `DocSchemaTests` with `UPDATE_GOLDENS=1`), and add a `## <version> —` entry to `docs/spec/doc-artifact.CHANGELOG.md`.
 
 Reviewers: reject PRs whose language-reference changes are not backed by tests (examples compiled, emitter output asserted, or golden files updated), and PRs that modify the doc-artifact shape without an accompanying schema + changelog bump.
@@ -362,6 +343,7 @@ manually for the same tag after the secret is added.
 
 ## Analyzer Suppressions
 
-Project-scoped suppressions live in `.editorconfig`. The
-[compiler guide](docs/agents/compiler.md#analyzer-suppressions) lists each
-scope, its codes, and the reason; this file no longer repeats the table.
+Project-scoped suppressions live in `.editorconfig`, scoped by path, each with
+its reason in a comment. Single-site exceptions use `[SuppressMessage]` with a
+`Justification`; see the
+[compiler guide](docs/agents/compiler.md#analyzer-suppressions).

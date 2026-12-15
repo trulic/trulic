@@ -4,7 +4,7 @@
     <IsTestProject>true</IsTestProject>
     <RootNamespace>Trulic.Verification.Tests</RootNamespace>
     <!-- The test host's memory settings, applied by every `dotnet test` on this
-         project. AllocatorSettingsTests asserts that they reach the host. -->
+         project. -->
     <RunSettingsFilePath>$(MSBuildThisFileDirectory)Trulic.Verification.Tests.runsettings</RunSettingsFilePath>
   </PropertyGroup>
   <ItemGroup>
@@ -41,8 +41,8 @@
       <_Parameter1>VerificationExecutionOutputDirectory</_Parameter1>
       <_Parameter2>$(MSBuildThisFileDirectory)..\Trulic.Verification.Execution\bin\$(Configuration)\$(TargetFramework)</_Parameter2>
     </AssemblyAttribute>
-    <!-- Z3PackageAcquisitionTests drives the real nuget.config and the real
-         acquisition target, which live above src/. -->
+    <!-- The repository root, which holds the real nuget.config and the real
+         acquisition target above src/. -->
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>TrulicRepositoryRoot</_Parameter1>
       <_Parameter2>$(MSBuildThisFileDirectory)..\..</_Parameter2>
@@ -53,8 +53,7 @@
          AppContext.BaseDirectory by VerificationResultSchemaTests. -->
     <Content Include="..\..\docs\spec\verification-result.schema.json" LinkBase="spec" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\examples\**\*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The dogfooded policy modules: their verify blocks are executed (and
-         held at 100% source coverage) by VerificationPolicyCorpusTests. -->
+    <!-- The dogfooded policy modules, copied to the test bin. -->
     <Content Include="..\Trulic.Verification\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Trulic.Verification.Execution\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Trulic.Compiler\**\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />

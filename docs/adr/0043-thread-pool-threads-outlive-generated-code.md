@@ -42,8 +42,7 @@ construction, so `Z3ContextGate` added nothing.
 1. **Pool threads never retire.** `src/Directory.Build.props` sets
    `System.Threading.ThreadPool.ThreadTimeoutMs` to `-1` for every host.
    A thread that ran generated code then lives until the process ends, so it
-   never exits after an unload. `ThreadPoolKeepAliveTests` and
-   `ThreadPoolKeepAliveHostTests` assert the setting.
+   never exits after an unload.
 2. **`Z3ContextGate` is removed.** Each site calls `new Context(..)`.
 3. **The Verification suite runs its collections in parallel again.**
 
