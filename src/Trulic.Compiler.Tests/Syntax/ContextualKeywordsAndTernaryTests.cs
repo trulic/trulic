@@ -906,7 +906,7 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.DoesNotContain(reparseDiags, d => d.Severity == DiagnosticSeverity.Error);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([reparsed!]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
-        // Truly missing condition after label still reports the targeted label diagnostic.
+        // Truly missing condition after label (both single-line and multiline) still reports the targeted label diagnostic.
         var (_, missingCondDiags) = TrulicParser.TryParse("""
             module Probe.MissingLabelCond
             error Bad { Fail }
@@ -916,6 +916,17 @@ public sealed class ContextualKeywordsAndTernaryTests
             """);
         var missingErr = Assert.Single(missingCondDiags, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Contains("expected a condition after the check label `allowed`", missingErr.Message, StringComparison.Ordinal);
+
+        var (_, multilineMissingDiags) = TrulicParser.TryParse("""
+            module Probe.MissingLabelCondMultiline
+            error Bad { Fail }
+            pure F(): Integer
+              check "allowed" rejects
+                Bad.Fail
+            { return 1; }
+            """);
+        var multilineMissingErr = Assert.Single(multilineMissingDiags, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("expected a condition after the check label `allowed`", multilineMissingErr.Message, StringComparison.Ordinal);
 
         // A syntax error inside a condition starting with `rejects` reports the expression diagnostic, not a missing condition.
         var (_, nestedInCheckDiags) = TrulicParser.TryParse("""
@@ -982,6 +993,33 @@ public sealed class ContextualKeywordsAndTernaryTests
         Assert.DoesNotContain(guardedParseDiags, d => d.Severity == DiagnosticSeverity.Error);
         var guardedAnalysis = SemanticAnalyzer.Analyze([guardedMod!]);
         Assert.DoesNotContain(guardedAnalysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        // Expression-only scopes (e.g. lambdas) also receive helper-function guidance in TRULIC2053.
+        Assert.Contains("helper function", err.Help ?? "", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DeeplyNestedCheckAndRejectsExpressionArms_ParseWithoutExponentialBacktracking()
+    {
+        var checkExpr = "0";
+        var rejectsExpr = "0";
+        for (var i = 0; i < 25; i++)
+        {
+            checkExpr = $"match flag {{ _ => check + ({checkExpr}) }}";
+            rejectsExpr = $"match flag {{ _ => rejects + ({rejectsExpr}) }}";
+        }
+
+        var source = $$"""
+            module Probe.DeepCheckRejects
+            pure A(flag: Boolean, check: Integer): Integer { return {{checkExpr}}; }
+            pure B(flag: Boolean, rejects: Integer): Integer { return {{rejectsExpr}}; }
+            """;
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var (_, parseDiags) = TrulicParser.TryParse(source);
+        sw.Stop();
+        Assert.DoesNotContain(parseDiags, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.True(sw.ElapsedMilliseconds < 1000, $"Expected linear-time parse, took {sw.ElapsedMilliseconds} ms");
     }
 
     [Fact]

@@ -636,8 +636,9 @@ public sealed partial class Parser
             {
                 var startPos = _pos;
                 _ = ParseExpr();
+                var consumedOnlyRejects = _pos == startPos + 1;
                 SkipNewlines();
-                return _pos == startPos + 1 && !IsContextual("rejects");
+                return consumedOnlyRejects && !IsContextual("rejects");
             }))
         {
             throw Error(

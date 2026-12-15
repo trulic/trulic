@@ -153,33 +153,24 @@ public sealed partial class Parser
 
     private void ParseExpressionStatement()
     {
-        if (IsContextual("check") && LooksLikeMisplacedClause())
-        {
-            throw Error(
-                $"expected a statement, found {DescribeActual(Current)}",
-                Current,
-                help: "`check` clauses appear after the function signature, before the body — they are not statements");
-        }
-        if (IsContextual("rejects") && LooksLikeMisplacedClause())
-        {
-            throw Error(
-                $"expected a statement, found {DescribeActual(Current)}",
-                Current,
-                help: "`rejects` is declared on the function signature, not inside the body");
-        }
+        var startToken = Current;
+        var startPos = _pos;
+        var isCheck = IsContextual("check");
+        var isRejects = !isCheck && IsContextual("rejects");
         using var node = Node(SyntaxKind.ExpressionStatement);
         _ = ParseExpr();
-    }
-
-    private bool LooksLikeMisplacedClause() =>
-        Probe(() =>
+        if ((isCheck || isRejects)
+            && Kind is not (TokenKind.Semicolon or TokenKind.Comma or TokenKind.Newline or TokenKind.RBrace or TokenKind.Eof)
+            && (_pos == startPos + 1 || IsContextual("rejects") || IsContextual("because")))
         {
-            var startPos = _pos;
-            _ = ParseExpr();
-            if (Kind is TokenKind.Semicolon or TokenKind.Comma or TokenKind.Newline or TokenKind.RBrace or TokenKind.Eof)
-                return false;
-            return _pos == startPos + 1 || IsContextual("rejects") || IsContextual("because");
-        });
+            throw Error(
+                $"expected a statement, found {DescribeActual(startToken)}",
+                startToken,
+                help: isCheck
+                    ? "`check` clauses appear after the function signature, before the body — they are not statements"
+                    : "`rejects` is declared on the function signature, not inside the body");
+        }
+    }
 
     private void ExpectElseBranch()
     {
