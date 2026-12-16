@@ -232,14 +232,14 @@ internal sealed partial class HirReader
                 }
                 candidates.Add(candidate);
             }
-            return ConversionLattice.CommonType(candidates, analysis) is { } common ? analysis.Relocate(common, node.Location) : null;
+            return BranchJoin(candidates, analysis) is { } common ? analysis.Relocate(common, node.Location) : null;
         }
 
         if (node is TernaryExpressionSyntax conditional)
         {
             var results = new List<BoundType>();
             return IfResultTypes(conditional, scope, types, boundTypes, analysis, binders, results)
-                   && ConversionLattice.CommonType(results, analysis) is { } join
+                   && BranchJoin(results, analysis) is { } join
                 ? analysis.Relocate(join, conditional.Location)
                 : null;
         }
@@ -1225,6 +1225,25 @@ internal sealed partial class HirReader
                 analysis.BuiltInType("Option", [element], location),
             _ => null,
         };
+    }
+
+    /// <summary>The type the branches of a conditional, a <c>match</c>, a <c>table</c> or a lambda block meet at:
+    /// their common type, or the numeric join of built-in numeric scalars. An alias keeps its own type, so a slot can
+    /// still pick by it.</summary>
+    private static BoundType? BranchJoin(List<BoundType> branches, ModuleAnalysis analysis)
+    {
+        if (ConversionLattice.CommonType(branches, analysis) is { } common) return common;
+        if (branches.Count == 0) return null;
+        string? joined = null;
+        foreach (var branch in branches)
+        {
+            if (branch is not { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 }
+                || !ConversionLattice.IsNumeric(name))
+                return null;
+            joined = joined is null ? name : ConversionLattice.NumericJoin(joined, name);
+            if (joined is null) return null;
+        }
+        return analysis.BuiltInType(joined!, branches[0].Location);
     }
 
     internal static string? SumWidth(BoundType selected, ModuleAnalysis analysis) =>

@@ -582,6 +582,26 @@ public class EmittedCodeExecutionTests
             [TrulicList.Of(long.MaxValue, 1L)])).InnerException);
     }
 
+    /// <summary>An Integer seed widens to Rational where a branch of the step adds a fractional value, in each branch
+    /// form (§3.3).</summary>
+    [Theory]
+    [InlineData("x == 0 ? acc + 1.5 : acc")]
+    [InlineData("match x {\n    0 => acc + 1.5\n    _ => acc\n  }")]
+    [InlineData("{\n    if (x == 0) {\n      return acc + 1.5\n    }\n    return acc\n  }")]
+    public void AnIntegerSeed_WidensToTheRationalBranchOfTheStep(string step)
+    {
+        var total = LoadFunction($$"""
+            module Test.FoldWidens
+            pure Total(xs: List<Integer>): Rational
+              verify "v" {
+                ([1, 0, 0]) == 3
+                ([1]) == 0
+              }
+            { return xs.fold(0, (acc, x) => {{step}}) }
+            """, "Test.FoldWidens.FoldWidensFunctions", "Total");
+        Assert.Equal(new Rational(3), total.Invoke(null, [TrulicList.Of(1L, 0L, 0L)]));
+    }
+
     /// <summary>A `return` in a block lambda gives the callback's value, also from a `match` arm, and is not the
     /// rejecting function's result (#1670).</summary>
     [Fact]
