@@ -133,7 +133,7 @@ public static class ConfigSeverityPolicyFunctions
     /// another set of modules than <c>trulic compile</c>. TRULIC4024 (an undeclared
     /// C# source in a standalone domain library) and TRULIC4025 (an unrelated
     /// host declaration inside a declared extern implementation file) are locked
-    /// too: lowering them would reopen the standalone library boundary (ADR-0055).
+    /// too: lowering them would reopen the standalone library boundary (ADR-0058).
     /// </summary>
     public static bool IsOverridable(long band, string code)
     {
