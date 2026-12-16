@@ -327,7 +327,9 @@ Untagged builds (CI on `main`, local dev) version as the next patch with an
 
 Keep the templates and assets in [website](website/) and the generator and checks in [eng/website](eng/website/).
 Pull requests and pushes to `main` run the website workflow without deployment.
-The generator reads the example modules, the compiler reports and the generated documentation. Edit the sources and regenerate the site.
+Use excerpts from the compiler output for all product previews. Keep the generated HTML, styles and diagram renderer intact.
+The walkthrough shows the CLI output, the diagnostic and the Cobertura report from the same example run.
+Edit the example modules and regenerate the site to change the results.
 
 To preview from the repository root, use the .NET 11 SDK, Node.js 22 and Git.
 Use an empty tool directory and package folder for each build.

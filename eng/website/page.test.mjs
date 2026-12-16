@@ -15,6 +15,11 @@ function parcelRule(name) {
   return source.slice(source.indexOf("pure ParcelFee")).trimEnd();
 }
 
+function sampleModule(name) {
+  const rule = parcelRule(name).replace(/^ +/gm, spaces => spaces.repeat(2));
+  return "module Shipping.Parcels\n\n" + rule + "\n";
+}
+
 async function openPage(t, width, colorScheme) {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme, reducedMotion: "reduce" });
@@ -40,6 +45,41 @@ async function copy(page, scope, index = 0, name = "Copy code") {
   return page.evaluate(() => window.copied);
 }
 
+async function checkPreview(page, scope, id, transitions = false) {
+  const iframe = scope.locator("iframe");
+  await iframe.scrollIntoViewIfNeeded();
+  const preview = scope.frameLocator("iframe");
+  const path = await iframe.getAttribute("src");
+  const excerpt = read(path);
+  if (transitions) {
+    const script = excerpt.match(/<script>([\s\S]+)<\/script>/)?.[1];
+    assert.ok(script?.includes("mermaid.initialize(") && documentation.includes(script));
+  }
+  const { expected, actual } = await page.evaluate(({ documentation, excerpt, id, transitions }) => {
+    const parse = html => new DOMParser().parseFromString(html, "text/html");
+    const doc = parse(documentation);
+    const original = doc.getElementById(id);
+    const fragment = parse(excerpt);
+    if (transitions) {
+      const first = original.querySelector(".mermaid").previousElementSibling;
+      while (first.previousElementSibling) first.previousElementSibling.remove();
+    }
+    const elements = (document, declaration) => [document.querySelector("style").textContent, declaration.innerHTML.trim()];
+    return { expected: elements(doc, original), actual: elements(fragment, fragment.querySelector(".decl")) };
+  }, { documentation, excerpt, id, transitions });
+  assert.deepEqual(actual, expected);
+  assert.equal(await preview.locator(".decl").getAttribute("id"), id);
+  if (transitions) {
+    const graph = preview.locator(".mermaid svg");
+    await graph.waitFor({ state: "visible" });
+    assert.ok(await graph.evaluate(svg => svg.getBoundingClientRect().width > 100 && !svg.querySelector('[transform*="NaN"]')));
+    assert.deepEqual(await graph.locator(".nodeLabel").allTextContents(), ["Draft", "Paid", "Shipped", "Cancelled", ""]);
+  } else {
+    assert.equal(await preview.locator(".decl").evaluate(el => el.innerHTML.trim()), expected[1]);
+  }
+  return preview;
+}
+
 for (const [width, scheme] of [[390, "dark"], [1280, "light"]]) {
   test("Review a shipping change at " + width + "px", async t => {
     const page = await openPage(t, width, scheme);
@@ -54,40 +94,38 @@ for (const [width, scheme] of [[390, "dark"], [1280, "light"]]) {
     if (width === 390) await page.getByRole("button", { name: "Navigation" }).click();
     await page.getByRole("link", { name: "Walkthrough", exact: true }).click();
     const walk = page.locator("#walkthrough");
-    assert.equal(await copy(page, walk), parcelRule("MutationUnderConstrained"));
+    assert.equal(await copy(page, walk), sampleModule("MutationUnderConstrained"));
     const [mutation] = docs("Examples.MutationStrengthened").outcomeOwners[0].evidence.variants;
     assert.equal(mutation.edit, "> -> >=");
     assert.equal(mutation.verdict, "DistinguishedByRowFailure");
     for (const [action, step] of [
-      ["Run examples", "tests"], ["Check coverage", "coverage"], ["Try a mutation", "mutation"],
-      ["Back", "coverage"], ["Try a mutation", "mutation"], ["Add the 20 kg case", "fix"],
+      ["See test results", "tests"], ["See coverage", "coverage"], ["See the mutation", "mutation"],
+      ["Back", "coverage"], ["See the mutation", "mutation"], ["See the 20 kg fix", "fix"],
     ]) {
       await walk.getByRole("button", { name: action }).click();
       assert.equal(await walk.getByRole("tabpanel").getAttribute("id"), step);
-      if (step === "tests") {
-        assert.deepEqual(await walk.getByRole("cell").allTextContents(), [
-          "10 kg", "$5", "$5", "Verified", "30 kg", "$12", "$12", "Verified",
-        ]);
+      const output = await walk.getByRole("tabpanel").locator("pre").textContent();
+      if (step === "tests" || step === "fix") {
+        const expected = [1, 2];
+        if (step === "fix") expected.push(3);
+        const lines = expected.map(i => `  PASS domain/Sample.trulic(${i + 4},9) ParcelFee_Bulk_and_standard_rates_Case${i}`);
+        if (step === "fix") lines.push("Build passed.");
+        assert.deepEqual(output.replaceAll("\\", "/").split("\n"), lines);
       } else if (step === "coverage") {
-        assert.deepEqual(await walk.locator(".coverage span").allTextContents(), ["2 of 2 outcomes", "100%"]);
+        assert.equal(output, '<line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />');
       } else if (step === "mutation") {
-        assert.deepEqual(await walk.locator(".diff code").allTextContents(), ["20 > 20 → $5", "20 >= 20 → $12"]);
-        assert.equal(await walk.locator(".failure").innerText(), "Build failed · TRULIC3017");
+        assert.match(output, /^TRULIC3017\nIndistinguishable mutation variant of 'Shipping.Parcels.ParcelFee'/);
+        assert.ok(output.includes("weightKg = 20") && output.includes("(20) == 5"));
+        assert.equal(await walk.locator("#mutation strong").innerText(), "Build failed.");
       }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     }
     const fixed = parcelRule("MutationStrengthened");
-    assert.equal(await copy(page, walk), fixed);
+    assert.equal(await copy(page, walk), sampleModule("MutationStrengthened"));
     await walk.getByRole("link", { name: "See the generated HTML" }).click();
     const reader = page.locator("#living");
-    const preview = reader.frameLocator("iframe");
     const id = "d-Examples.MutationStrengthened.ParcelFee";
-    const original = await page.evaluate(({ documentation, id }) => {
-      const doc = new DOMParser().parseFromString(documentation, "text/html");
-      return { markup: doc.getElementById(id).outerHTML, style: doc.querySelector("style").textContent };
-    }, { documentation, id });
-    assert.equal(await preview.locator(".decl").evaluate(el => el.outerHTML), original.markup);
-    assert.equal(await preview.locator("style").textContent(), original.style);
+    const preview = await checkPreview(page, reader, id);
     const row = preview.getByRole("link", { name: /row 2$/ });
     await row.click();
     assert.equal(await preview.locator(":target").evaluate(el => el.parentElement.innerText), "20 == 5");
@@ -97,7 +135,7 @@ for (const [width, scheme] of [[390, "dark"], [1280, "light"]]) {
     await reader.getByRole("tab", { name: "JSON" }).click();
     assert.deepEqual(JSON.parse(await copy(page, reader)), parcel);
     await walk.getByRole("button", { name: "Start over" }).click();
-    assert.equal(await copy(page, walk), parcelRule("MutationUnderConstrained"));
+    assert.equal(await copy(page, walk), sampleModule("MutationUnderConstrained"));
     assert.equal(await reader.getByRole("tabpanel").getAttribute("id"), "json-preview");
   });
 
@@ -116,11 +154,6 @@ for (const [width, scheme] of [[390, "dark"], [1280, "light"]]) {
     for (const [name, file, declaration] of cases) {
       await gallery.getByRole("tab", { name }).click();
       assert.equal(await panel.count(), 1);
-      assert.equal(await panel.getByRole("heading", { level: 3 }).innerText(), declaration.name);
-      const owner = declaration.transitionGraph ?? declaration;
-      const claims = [...owner.verifications ?? [], ...owner.forallClaims ?? []];
-      const badges = await panel.locator("h4 span").allTextContents();
-      assert.deepEqual(badges.map(s => s.toLowerCase()), claims.map(c => c.result.kind));
       const excerpt = await copy(page, panel);
       const lines = excerpt.split("\n").map(line => line && name === "Order states" ? "  " + line : line);
       const source = example(file).split("\n");
@@ -130,15 +163,16 @@ for (const [width, scheme] of [[390, "dark"], [1280, "light"]]) {
       const moduleName = await panel.getAttribute("data-module");
       const sourceLink = panel.getByRole("link", { name: "Full module" });
       assert.equal(read(await sourceLink.getAttribute("href")), example(file));
-      assert.equal(await panel.locator(".docs .toolbar").innerText(), "Example summary");
       const docsLink = panel.getByRole("link", { name: "Open generated HTML" });
       const anchor = "d-" + moduleName + "." + declaration.name;
       assert.equal(await docsLink.getAttribute("href"), "docs/index.html#" + anchor);
-      assert.ok(documentation.includes('id="' + anchor + '"'));
+      assert.equal(await panel.locator(".docs .toolbar").getAttribute("href"), "docs/index.html#" + anchor);
+      await checkPreview(page, panel, anchor, name === "Order states");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     }
     await gallery.getByRole("tab", { name: "Validation" }).press("ArrowRight");
-    assert.equal(await panel.getByRole("heading", { level: 3 }).innerText(), parcel.name);
+    assert.equal(await panel.getAttribute("id"), "shipping");
+    await checkPreview(page, page.locator("#integration"), "d-Commerce.Orders.AmountDue");
   });
 }
 
@@ -146,8 +180,7 @@ test("Manual setup starts with the same two examples as the walkthrough", async 
   const page = await openPage(t, 390, "dark");
   const setup = page.locator("#start");
   await setup.getByText("Show setup steps").click();
-  const rule = parcelRule("MutationUnderConstrained").replace(/^ +/gm, spaces => spaces.repeat(2));
-  assert.equal(await copy(page, setup, 1), "module Shipping.Parcels\n\n" + rule + "\n");
+  assert.equal(await copy(page, setup, 1), sampleModule("MutationUnderConstrained"));
   await setup.getByText("Show agent prompt").click();
   assert.equal(await copy(page, setup, 0, "Copy prompt"), await setup.locator(".prompt").innerText());
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);

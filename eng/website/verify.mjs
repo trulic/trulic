@@ -4,16 +4,17 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 
 export const root = fileURLToPath(new URL("../../", import.meta.url));
 export const read = path => readFileSync(join(root, path), "utf8").replaceAll("\r\n", "\n");
 const cli = process.env.TRULIC_CLI || "trulic";
 
 function run(cwd, args, expected = 0) {
-  const result = spawnSync(cli, args, { cwd, encoding: "utf8" });
+  const result = spawnSync(cli, args, { cwd, encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } });
   if (result.error) throw result.error;
   assert.equal(result.status, expected, result.stdout + result.stderr);
-  return result.stdout.trim();
+  return stripVTControlCharacters(result.stdout).replaceAll("\r\n", "\n").trimEnd();
 }
 
 export const version = run(root, ["--version"]);
@@ -31,10 +32,9 @@ export function excerpt(file, start, end) {
 }
 
 const rule = file => excerpt(file, "pure ParcelFee(", "\n}") + "\n}";
-export const initial = rule("MutationUnderConstrained");
+const initial = rule("MutationUnderConstrained");
 export const fixed = rule("MutationStrengthened");
 const starter = code => "module Shipping.Parcels\n\n" + code.replace(/^ +/gm, spaces => spaces.repeat(2)) + "\n";
-export const sample = starter(initial);
 
 export function parcelEvidence(module, strengthened) {
   const fn = module.functions.find(f => f.name === "ParcelFee");
@@ -75,20 +75,27 @@ export function walkthrough() {
 
     function compile(code, strengthened) {
       writeFileSync(join(project, "domain/Sample.trulic"), code);
-      run(project, ["compile", "--report", "cobertura=coverage.xml"], strengthened ? 0 : 1);
+      const output = run(project, ["compile", "--verbose", "--report", "cobertura=coverage.xml"], strengthened ? 0 : 1);
       const { modules, build } = JSON.parse(readFileSync(join(project, "docs/generated/docs.json"), "utf8"));
       assert.equal(build.outcome, strengthened ? "passed" : "failed");
       assert.deepEqual((build.diagnostics ?? []).map(d => [d.severity, d.code, d.file]),
         strengthened ? [] : [["error", "TRULIC3017", "domain/Sample.trulic"]]);
       const result = parcelEvidence(modules[0], strengthened);
-      const coverage = readFileSync(join(project, "coverage.xml"), "utf8").match(/<coverage [^>]+>/)[0];
+      const report = readFileSync(join(project, "coverage.xml"), "utf8");
+      const coverage = report.match(/<coverage [^>]+>/)[0];
       const covered = Number(coverage.match(/branches-covered="(\d+)"/)[1]);
       const total = Number(coverage.match(/branches-valid="(\d+)"/)[1]);
       assert.deepEqual([covered, total], [2, 2]);
-      return { ...result, covered, total, diagnostic: build.diagnostics?.[0].code };
+      const passes = output.split("\n").filter(line => /^\s*PASS\s/.test(line));
+      assert.equal(passes.length, result.rows.length, output);
+      const measured = report.match(/<line [^>]+condition-coverage="100% \(2\/2\)"[^>]*>/)?.[0];
+      assert.ok(measured, "Missing branch coverage in the Cobertura report");
+      const verdict = output.split("\n").at(-1);
+      assert.equal(verdict, strengthened ? "Build passed." : "Build failed.");
+      return { ...result, code, passes: passes.join("\n"), measured, verdict, diagnostic: build.diagnostics?.[0] };
     }
 
-    const before = compile(sample, false);
+    const before = compile(starter(initial), false);
     assert.deepEqual(before.variant.comparedInput, [{ name: "weightKg", display: "20" }]);
     assert.equal(before.variant.row, "(20) == 5");
     assert.equal(fixed.replace("    " + before.variant.row + "\n", ""), initial);

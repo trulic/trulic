@@ -95,12 +95,13 @@ function addCopyButton(toolbar, code, label) {
 
 const trial = document.getElementById("trial-code");
 const initialRule = trial.textContent;
-const correctedRule = document.getElementById("fixed-code").textContent;
+const correctedRule = document.getElementById("corrected-sample").content.textContent;
 
 for (const block of document.querySelectorAll(".source")) {
   const code = block.querySelector("code");
   const toolbar = clone("source-header");
   toolbar.querySelector(".filename").textContent = block.dataset.file;
+  if (code === trial) toolbar.querySelector(".excerpt").remove();
   addCopyButton(toolbar, code, "Copy code");
   block.prepend(toolbar);
   renderCode(code, code.textContent);
@@ -108,15 +109,13 @@ for (const block of document.querySelectorAll(".source")) {
 for (const panel of document.querySelectorAll("[data-module]")) {
   const links = document.createElement("div");
   links.className = "caption resource-links";
-  for (const [label, path] of [
-    ["Full module", "examples/" + panel.querySelector(".source").dataset.file],
-    ["Open generated HTML", "docs/index.html#d-" + panel.dataset.module + "." + panel.querySelector("h3").textContent],
-  ]) {
-    const link = document.createElement("a");
-    link.textContent = label;
-    link.href = path;
-    links.append(link);
-  }
+  const source = document.createElement("a");
+  source.textContent = "Full module";
+  source.href = "examples/" + panel.querySelector(".source").dataset.file;
+  const docs = document.createElement("a");
+  docs.textContent = "Open generated HTML";
+  docs.href = panel.querySelector(".docs a").getAttribute("href");
+  links.append(source, docs);
   panel.querySelector(".comparison").after(links);
 }
 for (const block of document.querySelectorAll(".paths pre")) {
@@ -151,6 +150,10 @@ function setupTabs(list, onChange) {
       tab.tabIndex = active ? 0 : -1;
       const panel = document.getElementById(tab.getAttribute("aria-controls"));
       panel.hidden = !active;
+      // Mermaid measures its labels on load. A hidden panel has no dimensions.
+      const diagram = panel.querySelector("iframe[data-diagram]");
+      if (diagram && active && !diagram.hasAttribute("src")) diagram.src = diagram.dataset.diagram;
+      if (diagram && !active) diagram.removeAttribute("src");
       panel.tabIndex = 0;
     }
     onChange?.(tabs.indexOf(selected));
@@ -178,7 +181,7 @@ for (const list of document.querySelectorAll(".tabs")) setupTabs(list);
 
 const back = document.querySelector(".back");
 const next = document.querySelector(".next");
-const actions = ["Run examples", "Check coverage", "Try a mutation", "Add the 20 kg case", "Start over"];
+const actions = ["See test results", "See coverage", "See the mutation", "See the 20 kg fix", "Start over"];
 const steps = setupTabs(document.querySelector(".steps"), index => {
   renderCode(trial, index === 4 ? correctedRule : initialRule, index === 4);
   back.disabled = index === 0;

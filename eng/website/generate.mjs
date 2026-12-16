@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { root, read, version, excerpt, initial, fixed, sample, parcelEvidence, walkthrough } from "./verify.mjs";
+import { root, read, version, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
 
 const { modules, build } = JSON.parse(read("docs/generated/docs.json"));
 assert.equal(build.outcome, "passed");
@@ -18,7 +18,7 @@ const money = find(orders.types, "Money");
 const payment = find(find(modules, "Examples.WeightedSettlement").functions, "Allocate");
 const shipping = find(find(modules, "Examples.Core").functions, "ShippingFee");
 
-// The diagram and policy summaries describe these specific decisions.
+// Keep the questions beside each excerpt consistent with the checked rules.
 assert.deepEqual(graph.startStates, ["Draft"]);
 assert.deepEqual(graph.finalStates, ["Shipped", "Cancelled"]);
 assert.deepEqual(graph.transitions.map(t => [t.from, t.name, t.to]), [
@@ -40,44 +40,60 @@ assert.deepEqual(grid, [
   ['"10001"', "_", "8.00"], ["_", "_", "10.00"],
 ]);
 
+for (const owner of [graph, money, payment, shipping]) {
+  assert.deepEqual(owner.verifications.map(v => v.result.kind), ["verified"]);
+}
+assert.deepEqual(payment.forallClaims.map(c => c.result.kind), ["proven"]);
+
 const { before, after } = walkthrough();
 assert.deepEqual(after.rows, parcel.rows);
-const { rule } = parcel.fn;
 const json = JSON.stringify(parcel.fn, null, 2);
 
-// Keep the compiler's markup and stylesheet isolated from the landing page.
 const documentation = read("docs/generated/index.html");
 const styles = documentation.match(/<style>[\s\S]*?<\/style>/)?.[0];
-const declaration = documentation.match(/<div class="decl" id="d-Examples\.MutationStrengthened\.ParcelFee"[^>]*>[\s\S]*?\n<\/div>/)?.[0];
-assert.ok(styles && declaration, "Missing ParcelFee HTML or stylesheet in the generated documentation");
-const preview = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>ParcelFee · Generated HTML excerpt</title>
-${styles}
-</head><body><main>${declaration}</main></body></html>
-`;
+assert.ok(styles, "Missing documentation stylesheet");
+const previews = new Map();
+
+function preview(file, moduleName, name, transitions = false) {
+  const id = "d-" + moduleName + "." + name;
+  const start = documentation.indexOf(`<div class="decl" id="${id}"`);
+  const end = documentation.indexOf("\n</div>", start);
+  assert.ok(start >= 0 && end > start, "Missing generated HTML for " + id);
+  let declaration = documentation.slice(start, end + "\n</div>".length);
+  let script = "";
+  if (transitions) {
+    // Start at the graph, after the entity fields and command matrix. Preserve the emitted Mermaid runtime and options.
+    const heading = declaration.indexOf("<p><strong>State transitions:</strong></p>");
+    assert.ok(heading > 0 && declaration.includes('<pre class="mermaid">'), "Missing transition diagram");
+    declaration = declaration.slice(0, declaration.indexOf("\n") + 1) + declaration.slice(heading);
+    const runtime = documentation.indexOf("<script>");
+    const init = documentation.lastIndexOf("\nmermaid.initialize({");
+    const close = documentation.indexOf("\n});", init);
+    assert.ok(runtime >= 0 && init > runtime && close > init, "Missing compiler diagram renderer");
+    script = documentation.slice(runtime, close + 4) + "\n</script>";
+  }
+  // References outside a declaration need the complete document as their destination.
+  let crossLinks = false;
+  for (const [, anchor] of declaration.matchAll(/href="#([^"]+)"/g)) {
+    assert.ok(documentation.includes(`id="${anchor}"`), "Missing documentation target " + anchor);
+    if (!declaration.includes(`id="${anchor}"`)) crossLinks = true;
+  }
+  const base = crossLinks ? '<base href="docs/index.html" target="_parent">' : "";
+  previews.set(file, `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>${name} · Generated HTML excerpt</title>
+${base}${styles}
+</head><body><main>${declaration}</main>${script}</body></html>
+`);
+  const sandbox = script ? "allow-scripts" : "allow-same-origin allow-top-navigation-by-user-activation";
+  return `<div class="docs">
+              <a class="toolbar" href="docs/index.html#${id}"><svg aria-hidden="true"><use href="#book"/></svg>Generated HTML excerpt <svg aria-hidden="true"><use href="#external"/></svg></a>
+              <iframe title="${name} from the generated HTML documentation" ${script ? "data-diagram" : "src"}="${file}" sandbox="${sandbox}" loading="lazy"></iframe>
+            </div>`;
+}
 
 function escape(value) {
   return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
-function badge(claims, expected = "verified") {
-  assert.deepEqual(claims.map(c => c.result.kind), [expected]);
-  const status = claims[0].result.kind;
-  return `<span class="${status}">${status[0].toUpperCase() + status.slice(1)}</span>`;
-}
-const row = (...cells) => "<tr>" + cells.map(c => "<td>" + c + "</td>").join("") + "</tr>";
-const weight = kg => kg + " kg";
-const price = amount => Number(amount) === 0 ? "Free" : "$" + Number(amount);
-const threshold = before.variant.comparedInput[0].display;
-const diff = before.variant.edit.split(" -> ").map((op, index) => {
-  const fee = index === 0 ? rule.else.text : rule.then.text;
-  return `<code>${threshold} ${escape(op)} ${threshold} → ${price(fee)}</code>`;
-});
-const checks = before.rows.map(({ kg, expected, actual }) =>
-  row(weight(kg), price(expected), price(actual), badge(before.fn.verifications)));
-const values = money.verifications[0].assertions.map(a => {
-  const result = a.expected.value.text;
-  return row(escape(a.inputs[0].value.text), escape(a.expected.kind === "rejects" ? "Rejects " + result.split(".").at(-1) : result));
-});
 const repo = "https://github.com/" + (process.env.GITHUB_REPOSITORY || "trulic/trulic");
 const tag = "v" + version;
 const release = process.env.GITHUB_REF_TYPE === "tag";
@@ -87,24 +103,21 @@ const run = process.env.GITHUB_RUN_ID;
 const fields = {
   version: tag, tree: escape(repo + "/tree/" + ref), clone: escape(clone), source: escape(repo + "/blob/" + ref),
   runLink: run ? `<a href="${escape(repo + "/actions/runs/" + run)}">View verification run</a>` : "",
-  initial: escape(initial), fixed: escape(fixed), sample: escape(sample), json: escape(json),
+  sample: escape(before.code), correctedSample: escape(after.code), fixed: escape(fixed), json: escape(json),
   order: escape(excerpt("Orders", "  transitions on Status", '    verify "lifecycle"').replace(/^  /gm, "")),
   payment: escape(excerpt("WeightedSettlement", '  verify "conservation"', "\n}") + "\n}"),
   eligibility: escape(excerpt("Core", "pure ShippingFee(", "\n}") + "\n}"),
   validation: escape(excerpt("Orders", "type Money:", "\ntype Rate:")),
-  checks: checks.join(""), difference: diff.join(""),
-  coverage: before.covered + " of " + before.total, percent: 100 * before.covered / before.total,
-  diagnostic: before.diagnostic, suggestion: escape(before.variant.row), count: after.rows.length,
-  shippingBadge: badge(parcel.fn.verifications), orderBadge: badge(graph.verifications),
-  paymentBadge: badge(payment.verifications), proofBadge: badge(payment.forallClaims, "proven"),
-  eligibilityBadge: badge(shipping.verifications), validationBadge: badge(money.verifications),
-  fees: parcel.rows.map(r => row(weight(r.kg), price(r.actual))).join(""),
-  allocation: row("$" + Number(allocation.inputs[0].value.text).toFixed(2), "$" + shares.First, "$" + shares.Second),
-  grid: grid.map(([zip, subtotal, fee], index) => row(
-    zip === "_" ? "All others" : escape(JSON.parse(zip)),
-    subtotal !== "_" ? price(subtotal.slice(3)) + " or more" : index === 2 ? "Below $100" : "Any",
-    price(fee))).join(""),
-  values: values.join(""),
+  checks: escape(before.passes), coverage: escape(before.measured),
+  diagnostic: escape(before.diagnostic.code), message: escape(before.diagnostic.message),
+  failure: escape(before.verdict), success: escape(after.verdict), corrected: escape(after.passes),
+  suggestion: escape(before.variant.row),
+  shippingDocs: preview("parcel.html", "Examples.MutationStrengthened", parcel.fn.name),
+  orderDocs: preview("order.html", orders.name, "Order", true),
+  paymentDocs: preview("payment.html", "Examples.WeightedSettlement", payment.name),
+  eligibilityDocs: preview("eligibility.html", "Examples.Core", shipping.name),
+  validationDocs: preview("validation.html", orders.name, money.name),
+  integrationDocs: preview("amount-due.html", orders.name, "AmountDue"),
 };
 
 function render(template) {
@@ -129,7 +142,7 @@ for (const file of ["MutationUnderConstrained", "MutationStrengthened", "Orders"
   cpSync(join(root, path), join(site, path));
 }
 writeFileSync(join(site, "index.html"), html);
-writeFileSync(join(site, "parcel.html"), preview);
+for (const [file, contents] of previews) writeFileSync(join(site, file), contents);
 writeFileSync(join(site, "examples/index.html"), examples);
 writeFileSync(join(site, "version.txt"), tag + "\n");
 console.log("Generated %s with Trulic %s", site, tag);
