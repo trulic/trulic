@@ -118,21 +118,23 @@ internal static class BindingUseAnalyzer
         internal bool Emits(FunctionDeclarationSyntax function, string module) =>
             Module(module) is { } found && EmitsIn(function, found);
 
-        /// <summary>Whether a function emits outside the arms and rows that cannot match. A function with no such arm
-        /// keeps what the module's emit inference says.</summary>
+        /// <summary>Whether a function emits outside the arms and rows that cannot match: through an <c>emit</c>, or a
+        /// call to a function that emits. The module's emit inference bounds it, and decides a function with no body.</summary>
         private bool EmitsIn(FunctionDeclarationSyntax function,
             (ModuleAnalysis Analysis, SymbolTable Symbols, IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> Conversions) module)
         {
             if (function.Name is not { } name || !module.Analysis.FunctionEmits(module.Analysis.Module.Name, name)) return false;
-            var dead = Dead(function, module.Analysis);
-            if (dead.Count == 0 || function.Body is null) return true;
+            if (function.Body is null) return true;
             if (_emits.TryGetValue(function, out var known)) return known;
+            var dead = Dead(function, module.Analysis);
             _emits[function] = false;
             var roots = Roots(function);
             var emits = roots.SelectMany(root => NodeDescendants(root.Node))
                     .Any(node => SyntaxView.Of(node) is EmitStatementSyntax && !Under(node, dead))
                 || roots.SelectMany(root => RejectionSites.FindCallSites(root, module.Analysis))
-                    .Any(site => !Under(site.Call.Node, dead) && (Callee(site, module) is not { } callee || EmitsIn(callee.Function, callee.Module)));
+                    .Any(site => !Under(site.Call.Node, dead) && (Callee(site, module) is { } callee
+                        ? EmitsIn(callee.Function, callee.Module)
+                        : site.OnReceiver || site.Call.Target is { } target && module.Analysis.CallEmits(target)));
             _emits[function] = emits;
             return emits;
         }

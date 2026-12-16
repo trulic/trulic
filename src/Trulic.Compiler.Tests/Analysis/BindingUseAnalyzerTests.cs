@@ -1067,14 +1067,16 @@ public sealed class BindingUseAnalyzerTests
             diagnostics.Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message} | {d.Fix?.Title}"));
     }
 
+    // A function emits only through an `emit` or a call that can run; a constructor is no call to an emitter.
     [Fact]
     public void ALetOverACallWhoseEmitIsInAnArmThatCannotMatch_HasNoEffect()
     {
         Assert.Equal(
             [
-                "TRULIC2049 Warning 17:5+1 Match arm 2 is unreachable because arm 1 is a wildcard (_) that matches all values",
-                "TRULIC2204 Warning 24:14+1 `n` is read only by `ignored`, which has no effect; remove the parameter, or name it `_n` to keep it",
-                "TRULIC2203 Warning 30:7+7 `ignored` is never read; remove the `let`, or name it `_ignored` to keep it",
+                "TRULIC2049 Warning 21:5+1 Match arm 2 is unreachable because arm 1 is a wildcard (_) that matches all values",
+                "TRULIC2203 Warning 62:7+6 `direct` is never read; remove the `let`, or name it `_direct` to keep it",
+                "TRULIC2203 Warning 63:7+7 `relayed` is never read; remove the `let`, or name it `_relayed` to keep it",
+                "TRULIC2203 Warning 64:7+4 `kept` is never read; its value can reject or emit, so name it `_kept` to keep its effect",
             ],
             Reports("""
                 module Test.Use
@@ -1083,21 +1085,53 @@ public sealed class BindingUseAnalyzerTests
                   Logged(Value: Integer)
                 }
 
-                contextual Mid(n: Integer): Integer
+                union Answer {
+                  Number(Value: Integer)
+                }
+
+                contextual Mid(n: Integer): Answer
                   using [Moment]
                   verify "mid" {
-                    (1, Moment: "2026-01-20T12:00:00Z") == 1
+                    (1, Moment: "2026-01-20T12:00:00Z") == Answer.Number(1)
                   }
                 {
                   match n {
                     _ => {
-                      return n
+                      return Answer.Number(n)
                     }
                     _ => {
                       emit Event.Logged { Value: n }
-                      return 2
+                      return Answer.Number(2)
                     }
                   }
+                }
+
+                contextual Relay(n: Integer): Answer
+                  using [Moment]
+                  verify "relay" {
+                    (1, Moment: "2026-01-20T12:00:00Z") == Answer.Number(1)
+                  }
+                {
+                  return Mid(n)
+                }
+
+                contextual Live(n: Integer): Integer
+                  using [Moment]
+                  verify "live" {
+                    (1, Moment: "2026-01-20T12:00:00Z") == 1
+                  }
+                {
+                  emit Event.Logged { Value: n }
+                  return n
+                }
+
+                contextual LiveRelay(n: Integer): Integer
+                  using [Moment]
+                  verify "live relay" {
+                    (1, Moment: "2026-01-20T12:00:00Z") == 1
+                  }
+                {
+                  return Live(n)
                 }
 
                 contextual F(n: Integer): Integer
@@ -1106,7 +1140,9 @@ public sealed class BindingUseAnalyzerTests
                     (1, Moment: "2026-01-20T12:00:00Z") == 1
                   }
                 {
-                  let ignored = Mid(n)
+                  let direct = Mid(n)
+                  let relayed = Relay(n)
+                  let kept = LiveRelay(n)
                   return 1
                 }
                 """));
