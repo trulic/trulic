@@ -46,9 +46,10 @@ public static class Formatter
         }
 
         var output = printed.TrimEnd('\r', '\n') + newline;
-        if (FirstMovedComment(tree, builder, output) is { } moved)
+        var outputTree = SyntaxTree.Parse(output);
+        if (FirstMovedComment(tree, builder, outputTree) is { } moved)
             return Moved(tree, moved, "out of its order or into another comment");
-        if (checkStable && Format(SyntaxTree.Parse(output), options, checkStable: false).Output is var again && again != output)
+        if (checkStable && Format(outputTree, options, checkStable: false).Output is var again && again != output)
             return Moved(tree, FirstCommentOnFirstChangedLine(tree, builder, output, again), "again when the output is formatted");
         return new FormatResult(output, tree.Diagnostics);
     }
@@ -79,17 +80,18 @@ public static class Formatter
     }
 
     /// <summary>The first comment of <paramref name="tree"/> that <paramref name="output"/> does not hold as the same
-    /// comment at the same place in the order the builder writes them; null when the output holds each.</summary>
-    private static SyntaxTrivia? FirstMovedComment(SyntaxTree tree, TreeDocBuilder builder, string output)
+    /// comment at the same place in the order the builder writes them, or the last comment when the output holds
+    /// more comments; null when the output holds each comment once.</summary>
+    private static SyntaxTrivia? FirstMovedComment(SyntaxTree tree, TreeDocBuilder builder, SyntaxTree output)
     {
         var written = builder.CommentsInOutputOrder(Comments(tree)).ToList();
-        var printed = Comments(SyntaxTree.Parse(output)).Select(comment => WithoutTrailingSpaces(comment.Text)).ToList();
+        var printed = Comments(output).Select(comment => WithoutTrailingSpaces(comment.Text)).ToList();
         for (var i = 0; i < written.Count; i++)
         {
             if (i >= printed.Count || printed[i] != WithoutTrailingSpaces(written[i].Text))
                 return written[i];
         }
-        return null;
+        return printed.Count > written.Count ? written.LastOrDefault() : null;
     }
 
     // The printer drops the spaces at the end of each line, also in a comment.
