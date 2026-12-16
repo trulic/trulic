@@ -40,3 +40,12 @@ SOFTWARE.
 
 The script bundles further open-source packages; their notices are kept in
 the comments of `mermaid.min.js` as Mermaid publishes it.
+
+## Website fonts
+
+The landing page uses Latin subsets from Fontsource under the SIL Open Font
+License 1.1. Each font includes its copyright and license notice.
+
+- [Inter](website/assets/fonts/inter-LICENSE.txt)
+- [JetBrains Mono](website/assets/fonts/jetbrains-mono-LICENSE.txt)
+- [Newsreader](website/assets/fonts/newsreader-LICENSE.txt)

@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en" id="top">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trulic — Business rules you can trust</title>
+  <meta name="description" content="Write business rules for .NET in Trulic. Verify examples, check state transitions, prove claims, and use mutation analysis to find gaps in your tests.">
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="icon" media="(prefers-color-scheme: dark)" href="assets/logo-dark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script src="page.js" defer></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="github" viewBox="0 0 24 24">
+      <path fill="currentColor" stroke="none" d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.52-1.34-1.29-1.7-1.29-1.7-1.06-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.03 1.78 2.71 1.27 3.37.97.1-.75.4-1.26.74-1.55-2.58-.3-5.29-1.29-5.29-5.73 0-1.27.45-2.3 1.2-3.12-.12-.29-.52-1.47.11-3.08 0 0 .98-.31 3.2 1.19a11 11 0 0 1 5.81 0c2.22-1.5 3.2-1.19 3.2-1.19.64 1.61.24 2.79.12 3.08a4.5 4.5 0 0 1 1.19 3.12c0 4.45-2.72 5.42-5.31 5.71.42.37.79 1.07.79 2.16v3.18c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+    </symbol>
+    <symbol id="system" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
+    <symbol id="light" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    <symbol id="dark" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M3 7h18M3 17h18"/></symbol>
+    <symbol id="code" viewBox="0 0 24 24"><path d="m6 7-5 5 5 5m12-10 5 5-5 5m-4-14-4 18"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6q-4-3-10-2v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4q0-2-2-2H4Q2 2 2 4v9q0 2 2 2h1"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  </svg>
+
+  <a class="skip" href="#walkthrough">Skip to walkthrough</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#top"><span class="mark"></span>Trulic</a>
+      <nav id="navigation" aria-label="Main">
+        <a href="#walkthrough">Walkthrough</a>
+        <a href="#guarantees">Guarantees</a>
+        <a href="#living">Living docs</a>
+        <a href="#examples">Examples</a>
+      </nav>
+      <div class="tools">
+        <a class="repo" href="https://github.com/trulic/trulic" aria-label="Trulic on GitHub">
+          <svg><use href="#github"/></svg><span>GitHub</span>
+        </a>
+        <label class="theme">
+          <svg><use href="#system"/></svg><svg class="small"><use href="#chevron"/></svg>
+          <select aria-label="Color theme">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <button class="menu" aria-label="Navigation" aria-expanded="false" aria-controls="navigation"><svg><use href="#menu"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="wrap hero" aria-labelledby="headline">
+      <div>
+        <h1 id="headline">Business rules<br><em>you can trust.</em></h1>
+        <p>Trulic is a specification language for .NET. Write rules yourself or with a coding agent. Trulic checks them and generates C# and living documentation from the same source.</p>
+        <div class="actions">
+          <a class="button primary" href="#start">Get started <svg><use href="#arrow"/></svg></a>
+          <a class="button" href="#examples"><svg><use href="#code"/></svg>Explore examples</a>
+        </div>
+        <p class="release"><span>{{version}}</span> Early release. Expect breaking changes.</p>
+      </div>
+      <div class="torii" aria-hidden="true"></div>
+    </section>
+
+    <section id="walkthrough" class="band">
+      <div class="wrap">
+        <div class="intro">
+          <p class="eyebrow">Guided example · Recorded compiler results</p>
+          <h2>All tests pass. Both branches are covered.<br><em>Is your business rule correct?</em></h2>
+          <p>A parcel costs $5 to ship. Over 20 kg, it costs $12. Can you spot the missing case?</p>
+        </div>
+        <div class="walk card">
+          <div class="steps" role="tablist" aria-label="Shipping walkthrough">
+            <button role="tab" id="rule-tab" aria-controls="rule" aria-selected="true"><span>1</span>Rule</button>
+            <button role="tab" id="tests-tab" aria-controls="tests" aria-selected="false"><span>2</span>Tests</button>
+            <button role="tab" id="coverage-tab" aria-controls="coverage" aria-selected="false"><span>3</span>Coverage</button>
+            <button role="tab" id="mutation-tab" aria-controls="mutation" aria-selected="false"><span>4</span>Mutation</button>
+            <button role="tab" id="fix-tab" aria-controls="fix" aria-selected="false"><span>5</span>Fix</button>
+          </div>
+          <div class="walk-body">
+            <div class="source" data-file="Sample.trulic">
+              <pre><code id="trial-code">{{initial}}</code></pre>
+            </div>
+            <div class="results">
+              <div role="tabpanel" id="rule" aria-labelledby="rule-tab">
+                <h3>Two rates, two examples</h3>
+                <p>The rule has checks for 10 kg and 30 kg. Each example sits beside the rule in a <code>verify</code> block.</p>
+                <p>Would those examples catch a mistake at exactly 20 kg?</p>
+              </div>
+              <div role="tabpanel" id="tests" aria-labelledby="tests-tab">
+                <h3>Both examples pass</h3>
+                <table aria-label="Recorded parcel fee checks">
+                  <thead><tr><th scope="col">Parcel</th><th scope="col">Expected</th><th scope="col">Actual</th><th scope="col">Result</th></tr></thead>
+                  <tbody>{{checks}}</tbody>
+                </table>
+                <p>These results tell us what happens at two weights.</p>
+              </div>
+              <div role="tabpanel" id="coverage" aria-labelledby="coverage-tab">
+                <h3>{{percent}}% branch coverage</h3>
+                <p>Both outcomes ran. The 10 kg example took the standard rate and the 30 kg example took the bulk rate.</p>
+                <div class="coverage"><span>{{coverage}} outcomes</span><span>{{percent}}%</span></div>
+                <p>Coverage alone can’t tell us whether the examples would catch a change to the threshold.</p>
+              </div>
+              <div role="tabpanel" id="mutation" aria-labelledby="mutation-tab">
+                <h3>A $7 mistake slips through</h3>
+                <p>Trulic replaces <code>&gt;</code> with <code>&gt;=</code> in a copy of the rule. Both tests still pass.</p>
+                <div class="diff">{{difference}}</div>
+                <p><strong class="failure">Build failed · {{diagnostic}}</strong><br>Trulic suggests <code id="suggestion">{{suggestion}}</code>. Check it against the policy. Only parcels <em>over</em> 20 kg pay $12.</p>
+              </div>
+              <div role="tabpanel" id="fix" aria-labelledby="fix-tab">
+                <h3>The new example catches it</h3>
+                <p>You confirm the $5 rate. Add one verification. The original rule passes and the altered rule fails.</p>
+                <p class="success">Build passed · {{count}} examples verified</p>
+                <a class="link" href="#living">Read the updated documentation <svg><use href="#arrow"/></svg></a>
+              </div>
+              <div class="walk-actions">
+                <button class="back">Back</button>
+                <button class="button primary next"><span>Run examples</span><svg><use href="#arrow"/></svg></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="caption">Follow a recorded run of <code>trulic compile</code>. Compare the <a href="examples/MutationUnderConstrained.trulic">initial rule</a> and the <a href="examples/MutationStrengthened.trulic">verified revision</a>.</p>
+      </div>
+    </section>
+
+    <section id="guarantees" class="wrap split">
+      <div>
+        <h2>What the compiler won’t let you forget</h2>
+        <p>A coverage report tells you which branches ran. Trulic also checks which outcomes need evidence and which changes your examples miss.</p>
+        <p>For claims about every input, Trulic can produce a proof or show a counterexample.</p>
+        <a class="link" href="{{source}}/docs/design-philosophy.md">Read the design philosophy <svg><use href="#arrow"/></svg></a>
+      </div>
+      <div class="questions">
+        <details open>
+          <summary>Coverage and mutation analysis</summary>
+          <p>Public functions with bodies need a successful example. Trulic checks for evidence of reachable decisions and required rejections. Plain transitions without logic can appear in coverage without needing a test.</p>
+          <p>Run <code>trulic compile</code> in CI. It runs verifications and tests small changes to your rules. A standard <code>dotnet build</code> skips verification.</p>
+        </details>
+        <details>
+          <summary>Valid values and legal transitions</summary>
+          <p>Trulic checks constraints when you create a value. A command can change a state only through a declared transition. A <code>never ever</code> claim rules out every route between two states.</p>
+        </details>
+        <details>
+          <summary>Predictable decisions and explicit failures</summary>
+          <p>Pure functions have no access to the clock, files or network. Trulic rules cannot recurse. Your application supplies inputs such as the current time, so you can replay a decision.</p>
+          <p>Functions must declare the business errors they can return. You can handle a rejected payment separately from a programming defect.</p>
+        </details>
+        <details>
+          <summary>Proofs, examples and sampling</summary>
+          <p><strong>Enforced</strong> rules constrain what you can write. For example, an undeclared rejection stops compilation.</p>
+          <p><span class="verified">Verified</span> The listed examples passed.</p>
+          <p><span class="proven">Proven</span> The claim holds for every input within its scope and assumptions.</p>
+          <p><span class="sampled">Sampled</span> The check covers only the inputs the sampler tried. Trulic reports inconclusive results separately.</p>
+        </details>
+        <details>
+          <summary>What Trulic cannot guarantee</summary>
+          <p>A rule can pass every check and still express the wrong policy. You decide whether the expected results match the requirement. Your application remains responsible for I/O, storage and integration tests.</p>
+        </details>
+      </div>
+    </section>
+
+    <section id="living" class="band">
+      <div class="wrap split">
+        <div>
+          <p class="eyebrow">Living documentation</p>
+          <h2>One source of truth.<br><em>Three ways to read it.</em></h2>
+          <p>Follow the same shipping rule from source to a business review and a structured record an agent can read.</p>
+          <p>Trulic generates Markdown, HTML and JSON from the model it uses for C#. It withholds stale results when the evidence and source revisions disagree.</p>
+          <a class="link" href="docs/index.html#d-Examples.MutationStrengthened.ParcelFee">Open the generated documentation <svg><use href="#external"/></svg></a>
+        </div>
+        <div class="reader card">
+          <div role="tablist" class="tabs" aria-label="Documentation views">
+            <button role="tab" id="business-tab" aria-controls="business" aria-selected="true">Business</button>
+            <button role="tab" id="developer-tab" aria-controls="developer" aria-selected="false">Developer</button>
+            <button role="tab" id="agent-tab" aria-controls="agent" aria-selected="false">Agent</button>
+          </div>
+          <div role="tabpanel" id="business" aria-labelledby="business-tab">
+            <h3>Parcel fees</h3>
+            <p>Parcels over 20 kg pay the bulk rate.</p>
+            <table aria-label="Shipping policy">
+              <thead><tr><th scope="col">Weight</th><th scope="col">Fee</th><th scope="col">Examples</th></tr></thead>
+              <tbody>{{business}}</tbody>
+            </table>
+            <ul class="checks"><li>{{count}} verified examples</li><li>{{coverage}} outcomes covered</li><li>Boundary mutation detected</li></ul>
+          </div>
+          <div role="tabpanel" id="developer" aria-labelledby="developer-tab">
+            <div class="source" data-file="Sample.trulic">
+              <pre><code id="fixed-code">{{fixed}}</code></pre>
+            </div>
+          </div>
+          <div role="tabpanel" id="agent" aria-labelledby="agent-tab">
+            <div class="source" data-file="docs.json">
+              <pre><code>{{json}}</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="agents" class="wrap split">
+      <div class="garden" aria-hidden="true"></div>
+      <div>
+        <p class="eyebrow">Built with coding agents in mind</p>
+        <h2>You define the policy.<br><em>You review the result.</em></h2>
+        <ol class="workflow">
+          <li><strong>Give the agent context.</strong> Link a requirement with <code>fulfills</code>. The agent can read existing rules, examples and dependencies in <code>docs.json</code>.</li>
+          <li><strong>Ask for a change.</strong> The agent writes the rule, runs <code>trulic compile</code> and uses failure traces and suggested inputs to close gaps.</li>
+          <li><strong>Check the behavior.</strong> Compare the updated documentation with your policy. Review any changes to expected results before you merge.</li>
+        </ol>
+        <a class="link" href="{{source}}/README.md#how-trulic-is-built">How we build Trulic with agents and human review <svg><use href="#arrow"/></svg></a>
+      </div>
+    </section>
+
+    <section id="examples" class="band">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Explore the language</h2>
+          <div class="tabs" role="tablist" aria-label="Examples">
+            <button role="tab" id="shipping-tab" aria-controls="shipping" aria-selected="true">Shipping</button>
+            <button role="tab" id="order-tab" aria-controls="order" aria-selected="false">Order states</button>
+            <button role="tab" id="payment-tab" aria-controls="payment" aria-selected="false">Payments</button>
+            <button role="tab" id="eligibility-tab" aria-controls="eligibility" aria-selected="false">Eligibility</button>
+            <button role="tab" id="validation-tab" aria-controls="validation" aria-selected="false">Validation</button>
+          </div>
+        </div>
+
+        <div id="shipping" role="tabpanel" aria-labelledby="shipping-tab" data-module="Examples.MutationStrengthened">
+          <p>Keep the standard fee at 20 kg. A single example at the boundary catches the difference between <code>&gt;</code> and <code>&gt;=</code>.</p>
+          <div class="comparison card">
+            <div class="source" data-file="MutationStrengthened.trulic">
+              <pre><code>{{fixed}}</code></pre>
+            </div>
+            <div class="docs">
+              <h3>ParcelFee</h3>
+              <p>Parcels over 20 kg pay the bulk rate.</p>
+              <h4>Bulk and standard rates {{shippingBadge}}</h4>
+              <table aria-label="Verified parcel fees">
+                <thead><tr><th scope="col">Parcel</th><th scope="col">Fee</th></tr></thead>
+                <tbody>{{fees}}</tbody>
+              </table>
+              <h4>Mutation analysis</h4>
+              <p>Changing <code>&gt;</code> to <code>&gt;=</code> fails the 20 kg example.</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="order" role="tabpanel" aria-labelledby="order-tab" data-module="Commerce.Orders">
+          <p>Ship only paid orders. Catch any change that lets a shipped order return to draft, even through another state.</p>
+          <div class="comparison card">
+            <div class="source" data-file="Orders.trulic">
+              <pre><code>{{order}}</code></pre>
+            </div>
+            <div class="docs">
+              <h3>Order</h3>
+              <p>Orders start in Draft. Shipped and Cancelled are final.</p>
+              <svg class="states" viewBox="0 0 360 172" role="img" aria-label="Pay in full to move from Draft to Paid. Ship moves Paid to Shipped. Cancel moves Draft or Paid to Cancelled.">
+                <defs><marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path fill="currentColor" stroke="none" d="M0 0 6 3 0 6Z"/></marker></defs>
+                <g marker-end="url(#tip)"><path d="M82 40h53"/><path d="M218 40h53"/><path d="M43 59v78h82"/><path d="M177 59v57"/></g>
+                <g fill="var(--tint)"><rect x="4" y="21" width="78" height="38" rx="8"/><rect x="138" y="21" width="80" height="38" rx="8"/>
+                  <rect x="274" y="21" width="82" height="38" rx="8"/><rect x="128" y="119" width="100" height="38" rx="8"/></g>
+                <g text-anchor="middle" fill="var(--ink)" stroke="none">
+                  <text x="43" y="45">Draft</text><text x="178" y="45">Paid</text><text x="315" y="45">Shipped</text><text x="178" y="143">Cancelled</text>
+                  <text x="108" y="29">Pay</text><text x="245" y="29">Ship</text><text x="85" y="123">Cancel</text><text x="213" y="92">Cancel</text>
+                </g>
+              </svg>
+              <h4>Payment {{orderBadge}}</h4><p>Pay requires the full total. A different amount returns <code>InvalidPayment</code>.</p>
+              <h4>Never</h4><p>Shipped never reaches Draft by any route.</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="payment" role="tabpanel" aria-labelledby="payment-tab" data-module="Examples.WeightedSettlement">
+          <p>Split $10 in a ratio of 1 to 2. Keep the exact share, round the first payment down to cents and give the second recipient the balance.</p>
+          <div class="comparison card">
+            <div class="source" data-file="WeightedSettlement.trulic">
+              <pre><code>{{payment}}</code></pre>
+            </div>
+            <div class="docs">
+              <h3>Allocate</h3>
+              <p>The first recipient’s exact share is 10/3 dollars.</p>
+              <h4>Weighted settlement {{paymentBadge}}</h4>
+              <table aria-label="Verified allocation">
+                <thead><tr><th scope="col">Total</th><th scope="col">First</th><th scope="col">Second</th></tr></thead>
+                <tbody>{{allocation}}</tbody>
+              </table>
+              <h4>Conservation {{proofBadge}}</h4>
+              <p>For every valid allocation, both payments add up to the original total.</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="eligibility" role="tabpanel" aria-labelledby="eligibility-tab" data-module="Examples.Core">
+          <p>Who qualifies for free shipping? A decision table covers the ZIP code, the minimum subtotal and the fallback fee.</p>
+          <div class="comparison card">
+            <div class="source" data-file="Core.trulic">
+              <pre><code>{{eligibility}}</code></pre>
+            </div>
+            <div class="docs">
+              <h3>ShippingFee</h3>
+              <p>The first matching row sets the price.</p>
+              <h4>Shipping fee grid {{eligibilityBadge}}</h4>
+              <table aria-label="Shipping eligibility">
+                <thead><tr><th scope="col">ZIP code</th><th scope="col">Subtotal</th><th scope="col">Fee</th></tr></thead>
+                <tbody>{{grid}}</tbody>
+              </table>
+              <h4>At the threshold</h4>
+              <p>A $100 order to 10001 qualifies for free shipping.</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="validation" role="tabpanel" aria-labelledby="validation-tab" data-module="Commerce.Orders">
+          <p>Accept a free order, but reject a negative price before it can enter a calculation.</p>
+          <div class="comparison card">
+            <div class="source" data-file="Orders.trulic">
+              <pre><code>{{validation}}</code></pre>
+            </div>
+            <div class="docs">
+              <h3>Money</h3>
+              <code>Rational</code>
+              <h4>Constraint</h4>
+              <p>Values below zero fail with <code>OrderError.InvalidMoney</code>.</p>
+              <h4>Zero is money {{validationBadge}}</h4>
+              <table aria-label="Verified money values">
+                <thead><tr><th scope="col">Input</th><th scope="col">Result</th></tr></thead>
+                <tbody>{{values}}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <p class="caption"><strong>Verified with Trulic {{version}}</strong> &middot; The same build checks these examples and generates their documentation.</p>
+        <p class="caption resource-links"><a href="examples/index.html">View source</a><a href="docs/index.html">Browse living documentation</a>{{runLink}}</p>
+        <details class="more">
+          <summary>More language features</summary>
+          <div>
+            <p><strong>Events and projections</strong>Emit domain events and use them to build read models.</p>
+            <p><strong>Time and capabilities</strong>Supply a fixed instant to replay a deadline or an overdue decision.</p>
+            <p><strong>Governance</strong>Use typed tags to track sensitive data and redact secret examples in generated documentation.</p>
+            <p><strong>Editor support</strong>See verification results in VS Code. Trace values in a failed example and apply suggested fixes.</p>
+          </div>
+          <a class="link" href="{{source}}/docs/usage-guide.md">Explore the usage guide <svg><use href="#arrow"/></svg></a>
+        </details>
+      </div>
+    </section>
+
+    <section class="wrap split" id="integration">
+      <div>
+        <p class="eyebrow">C# integration</p>
+        <h2>Keep your application.<br><em>Move the rules.</em></h2>
+        <p>Start with one pricing rule. Trulic generates C# in a domain library that your existing .NET application can reference.</p>
+        <p>Keep HTTP calls, database access and orchestration in your application. Share the same rules across your API and background jobs.</p>
+        <a class="link" href="{{source}}/docs/getting-started.md#standalone-domain-library-recommended">Connect a domain library <svg><use href="#arrow"/></svg></a>
+      </div>
+      <figure class="architecture">
+        <figcaption>Your .NET application</figcaption>
+        <p>API &nbsp; · &nbsp; User interface &nbsp; · &nbsp; Background jobs</p>
+        <div>
+          <strong><span class="mark"></span> Trulic domain library</strong>
+          <p>Validation &nbsp; · &nbsp; Decisions &nbsp; · &nbsp; Transitions</p>
+          <code><span class="keyword">var</span> amountDue = order.AmountDue(<span class="number">0.10m</span>);</code>
+        </div>
+        <p>Database &nbsp; · &nbsp; HTTP &nbsp; · &nbsp; Messaging</p>
+        <a href="{{source}}/README.md#from-the-host">See the complete C# example <svg class="small"><use href="#external"/></svg></a>
+      </figure>
+    </section>
+
+    <section id="start" class="band">
+      <div class="wrap">
+        <div class="intro">
+          <h2>Start with <em>one rule.</em></h2>
+          <p>Reproduce the parcel fee example in a fresh directory with Git and the .NET 11 SDK (C# 15). Both paths use the same CLI.</p>
+        </div>
+        <div class="paths">
+          <div class="card">
+            <h3>Set it up yourself</h3>
+            <p>Create a standalone library and run the checks from your terminal.</p>
+            <details>
+              <summary>Show setup steps</summary>
+              <p>Start in an empty directory.</p>
+              <pre><code>{{clone}}
+dotnet run --project trulic/src/Trulic.Cli -c Release -- init Shipping.Domain
+cd Shipping.Domain</code></pre>
+              <p>Replace the contents of the new <code>domain/Sample.trulic</code> with this module.</p>
+              <pre><code class="starter">{{sample}}</code></pre>
+              <p>Run the compiler. Expect <code>{{diagnostic}}</code>.</p>
+              <pre><code>dotnet run --project ../trulic/src/Trulic.Cli -c Release -- compile --report cobertura=coverage.xml</code></pre>
+              <p>Confirm the standard rate at 20 kg. Add <code>{{suggestion}}</code> inside <code>verify</code> and repeat the command. Read <code>docs/generated/Shipping.Parcels.md</code>.</p>
+            </details>
+          </div>
+          <div class="card">
+            <h3>Use your coding agent</h3>
+            <p>Give your agent the policy. Review its proposed boundary case before it changes the example.</p>
+            <details>
+              <summary>Show agent prompt</summary>
+              <pre class="prompt"><code>Work in a new empty directory. Use Git and the .NET 11 SDK. Run these commands.
+{{clone}}
+dotnet run --project trulic/src/Trulic.Cli -c Release -- init Shipping.Domain
+Change into Shipping.Domain. Replace only the generated domain/Sample.trulic with a module named Shipping.Parcels. Adapt ParcelFee from ../trulic/examples/MutationUnderConstrained.trulic. Shipping costs $5 up to 20 kg and $12 over 20 kg. Verify only 10 kg and 30 kg initially.
+
+Run this command from Shipping.Domain.
+dotnet run --project ../trulic/src/Trulic.Cli -c Release -- compile --report cobertura=coverage.xml
+
+Show me the branch coverage and explain why mutation analysis fails. Ask me to confirm the expected fee at the missing weight. Wait for my answer. Then add the confirmed example, rerun the command and show me the generated documentation and any remaining diagnostics.</code></pre>
+            </details>
+          </div>
+        </div>
+        <p class="caption">Trulic {{version}} is an early release. Expect breaking changes. <a href="{{source}}/docs/getting-started.md">Read the setup guide <svg class="small"><use href="#external"/></svg></a></p>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="#top"><span class="mark"></span>Trulic</a>
+    <a href="{{source}}/LICENSE">MIT License</a>
+    <a href="{{source}}/docs/language-reference.md">Language reference</a>
+    <a href="https://github.com/trulic/trulic">GitHub <svg class="small"><use href="#external"/></svg></a>
+  </footer>
+  <template id="source-header"><div class="toolbar"><span class="mark"></span><span class="filename"></span> <span class="excerpt">Excerpt</span></div></template>
+  <template id="docs-header"><div class="toolbar"><svg><use href="#book"/></svg>Living documentation</div></template>
+  <template id="copy-button"><button class="copy" aria-label="Copy code" title="Copy code"><span role="status"></span><svg><use href="#copy"/></svg></button></template>
+</body>
+</html>

@@ -299,18 +299,12 @@ npm ci
 
 ## Releasing
 
-Releasing is a two-stage pipeline — build/draft, then publish:
-
-1. [`.github/workflows/release.yml`](.github/workflows/release.yml) — triggered
-   by pushing a `v*` tag. Builds, tests, packs the NuGet packages
-   (`Trulic.Cli`, `Trulic.Runtime`, `Trulic.SourceGenerator`,
-   `Trulic.Verification.Execution`) and the VS Code
-   extension `.vsix`, and drafts a GitHub Release with them attached. Nothing
-   is published externally.
-2. [`.github/workflows/publish.yml`](.github/workflows/publish.yml) — triggered
-   by **publishing** that draft Release (a human action, after review). Pushes
-   the attached `.nupkg`s to NuGet.org and the `.vsix` to the VS Code
-   Marketplace. Nothing is rebuilt — what was reviewed is exactly what ships.
+1. Push a `v*` tag. [Release](.github/workflows/release.yml) prepares a draft with the packages, VS Code extension, docs and website.
+   The [website workflow](.github/workflows/website.yml) installs the CLI package from that tag. It checks all projects, the mutation baselines and the generated docs.
+   It verifies the parcel fee example before and after the fix. Chromium tests the generated site before the workflow creates the release archive.
+   A failed check blocks the draft.
+2. Review and publish the draft. [Publish](.github/workflows/publish.yml) sends the attached packages to NuGet.org and the extension to the VS Code Marketplace.
+   GitHub Pages receives the approved website archive only for the latest stable release of a public repository. No job rebuilds the site at publication.
 
 **The git tag is the single source of truth for every built version number.**
 [MinVer](https://github.com/adamralph/minver) stamps the .NET assemblies and
@@ -323,15 +317,43 @@ illustrative examples only.
 To publish a release (substituting the version being released for `X.Y.Z`):
 
 1. Tag and push with `git tag vX.Y.Z && git push origin vX.Y.Z`.
-2. Review the generated notes in the draft GitHub Release.
+2. Review the release notes and open `index.html` from the extracted `trulic-site-vX.Y.Z.zip` archive.
 3. Publish the release to trigger external publishing.
 
 Untagged builds (CI on `main`, local dev) version as the next patch with an
 `-alpha.0.<height>` pre-release suffix, e.g. `0.2.1-alpha.0.5`.
 
+### Website
+
+Keep the templates and assets in [website](website/) and the generator and checks in [eng/website](eng/website/).
+Pull requests and pushes to `main` run the website workflow without deployment.
+The generator reads the example modules, the compiler reports and the generated documentation. Edit the sources and regenerate the site.
+
+To preview from the repository root, use the .NET 11 SDK, Node.js 22 and Git.
+Use an empty tool directory and package folder for each build.
+
+```sh
+dotnet pack src/Trulic.Cli -c Release -o artifacts/site-release
+dotnet tool install Trulic.Cli --prerelease --source "$PWD/artifacts/site-release" --tool-path "$PWD/artifacts/site-cli"
+export PATH="$PWD/artifacts/site-cli:$PATH"
+trulic compile
+cd eng/website
+npm ci
+npx playwright install --only-shell chromium
+npm run build
+npm test
+```
+
+Open `artifacts/site/index.html` from the repository root. Git ignores the generated site.
+
+After the repository becomes public, select **GitHub Actions** in **Settings → Pages → Build and deployment → Source**.
+Allow release tags to deploy to the `github-pages` environment. The site includes the full generated documentation and the example modules.
+To deploy an existing release or retry a deployment, run **Publish** with the latest stable tag and select **pages_only**.
+The release must include its verified site archive. A deployment never reads the current branch for website content.
+
 ### Publishing secrets
 
-Each publishing target needs a repository secret under **Settings → Secrets and
+NuGet.org and the VS Code Marketplace each need a repository secret under **Settings → Secrets and
 variables → Actions**. If a secret is absent, that target is skipped with a
 notice — the rest of the pipeline is unaffected, and `publish.yml` can be re-run
 manually for the same tag after the secret is added.
