@@ -1253,7 +1253,8 @@ internal sealed partial class HirReader
         ISet<string>? binders,
         ModuleAnalysis analysis)
     {
-        if (UnwrapParens(node) is not { } value) return [null];
+        if (UnwrapParens(node) is not { } unwrapped) return [null];
+        var value = unwrapped is ExpressionStatementSyntax { Expression: { } inner } ? inner : unwrapped;
         if (!ResultFlow.Branches(value)) return [Read(value, scope, types, boundTypes, analysis, binders)];
         var sites = BranchResults(value, scope, types, boundTypes, analysis);
         return sites.Count == 0

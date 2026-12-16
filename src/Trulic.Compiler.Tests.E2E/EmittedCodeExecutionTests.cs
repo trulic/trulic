@@ -587,6 +587,7 @@ public class EmittedCodeExecutionTests
     [Theory]
     [InlineData("x == 0 ? acc + 1.5 : acc")]
     [InlineData("match x {\n    0 => acc + 1.5\n    n => acc + n - n\n  }")]
+    [InlineData("match x {\n    0 => acc + 1.5\n    n => n == 1 ? acc : acc + n\n  }")]
     [InlineData("{\n    if (x == 0) {\n      return acc + 1.5\n    }\n    return acc\n  }")]
     [InlineData("{\n    if (x == 0) {\n      let more = acc + 1.5\n      return more\n    }\n    return acc\n  }")]
     public void AnIntegerSeed_WidensToTheRationalBranchOfTheStep(string step)
