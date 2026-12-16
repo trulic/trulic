@@ -5720,8 +5720,13 @@ internal sealed partial class HirTyping
                 results.Add(type);
             }
             return results.Count == 0 ? null
-                : TypesJoin(results, body) ?? (_lambdaResults.TryGetValue(lambda, out var slot) ? slot : null);
+                : BlockJoin(results, body) ?? (_lambdaResults.TryGetValue(lambda, out var slot) ? slot : null);
         }
+
+        /// <summary>The join of a block's returns, drawn as the join of a `? :` conditional's branches is.</summary>
+        private BoundType? BlockJoin(List<BoundType> types, SyntaxView block) =>
+            TypesJoin(types, block)
+            ?? (Join(block, _typed.TypeOf, _analysis) is { Agrees: true, Unknown: false, Type: { } landing } ? landing : null);
 
         private void Lambda(LambdaExpressionSyntax lambda, ImmutableDictionary<string, Symbol> env)
         {
@@ -5791,7 +5796,7 @@ internal sealed partial class HirTyping
                     _openLambdaReturns = null;
                     var known = open.Where(returned => !HoleShaped(returned.Value)).ToList();
                     var join = known.Count > 0 && known.All(returned => returned.Type is not null)
-                        ? TypesJoin([.. known.Select(returned => returned.Type!)], block)
+                        ? BlockJoin([.. known.Select(returned => returned.Type!)], block)
                         : null;
                     foreach (var (value, at, type) in open)
                         if (type is null ? HoleShaped(value) : join is not null && !ModuleAnalysis.SameType(type, join))

@@ -2709,10 +2709,13 @@ public class TaintAnalyzerTests
         Assert.Contains("Value", diag.Message);
     }
 
-    [Fact]
-    public void Lambda_TaintedCollectionElement_BoundToParameter_Produces_TRULIC2023()
+    [Theory]
+    [InlineData("map(x => Publick { Value: x })")]
+    [InlineData("map(_ => Publick { Value: _ })")]
+    [InlineData("fold([], (acc, _) => {\n    return [Publick { Value: _ }]\n  })")]
+    public void Lambda_TaintedCollectionElement_BoundToParameter_Produces_TRULIC2023(string call)
     {
-        var diags = AnalyzeModule("""
+        var diags = AnalyzeModule($$"""
             module Test.Taint
 
             tag PII propagates
@@ -2723,7 +2726,7 @@ public class TaintAnalyzerTests
 
             pure Launder(emails: @PII List<String>): List<Publick>
             {
-              return emails.map(x => Publick { Value: x })
+              return emails.{{call}}
             }
             """);
         // The lambda parameter inherits the receiver collection's taint, so a

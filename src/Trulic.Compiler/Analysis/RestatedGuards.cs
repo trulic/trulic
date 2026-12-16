@@ -131,7 +131,8 @@ internal static class RestatedGuards
                     && call.Arguments.Zip(otherCall.Arguments, (b, g) => (b, g)).All(pair => Recurse(pair.b, pair.g));
             case BoundLambda lambda:
             {
-                if (guard is not BoundLambda otherLambda
+                // Agrees compares expressions only, so a block body is never taken as the same as another.
+                if (guard is not BoundLambda otherLambda || lambda.HasBlockBody || otherLambda.HasBlockBody
                     || !otherLambda.ParameterNames.SequenceEqual(lambda.ParameterNames, StringComparer.Ordinal))
                     return false;
                 var inner = new HashSet<string>(lambdas, StringComparer.Ordinal);

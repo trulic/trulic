@@ -645,7 +645,7 @@ public class EmittedCodeExecutionTests
     }
 
     /// <summary>The returns of a block lambda convert to the callback's value: to the slot the call fills, and to the
-    /// numeric join of the returns where no slot gives one (#1670).</summary>
+    /// join of the returns, numeric or of lists, where no slot gives one (#1670).</summary>
     [Fact]
     public void BlockLambdas_ConvertTheirReturns_ToTheCallbackValue()
     {
@@ -675,6 +675,19 @@ public class EmittedCodeExecutionTests
               })
             }
 
+            pure Lists(xs: List<Integer>): Rational
+              verify "v" {
+                ([1, 0, 2]) == 4.5
+              }
+            {
+              return xs.map(x => {
+                if (x == 0) {
+                  return [1.5]
+                }
+                return [x]
+              }).sum(ys => ys.sum(y => y))
+            }
+
             pure Nested(xs: List<Integer>): List<List<Decimal>>
               verify "v" {
                 ([1]) == [[1]]
@@ -690,6 +703,7 @@ public class EmittedCodeExecutionTests
         var widened = (IEnumerable<Rational>)functions.GetMethod("Widen")!.Invoke(null, [TrulicList.Of(1L, 2L)])!;
         Assert.Equal([new Rational(1), new Rational(2)], widened.ToArray());
         Assert.Equal(new Rational(5, 2), functions.GetMethod("Mixed")!.Invoke(null, [TrulicList.Of(1L, 0L)]));
+        Assert.Equal(new Rational(9, 2), functions.GetMethod("Lists")!.Invoke(null, [TrulicList.Of(1L, 0L, 2L)]));
         var nested = (TrulicList<TrulicList<decimal>>)functions.GetMethod("Nested")!.Invoke(null, [TrulicList.Of(1L, 3L)])!;
         Assert.Equal([[1m], [3m]], nested.Select(inner => inner.ToArray()).ToArray());
     }

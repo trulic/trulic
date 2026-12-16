@@ -977,9 +977,9 @@ public static class TaintAnalyzer
         var scope = new LocalScope(locals);
         // One set serves both maps — LocalScope never mutates stored sets.
         var tags = new HashSet<string>(parameterTags);
+        // A single `_` can be read, so it carries the tags as any parameter does.
         foreach (var parameter in lambda.ParameterNames)
-            if (parameter != "_")
-                scope.Bind(parameter, tags, tags, null);
+            scope.Bind(parameter, tags, tags, null);
         // A `return` in a block body gives the lambda's value, not the function's.
         WalkExpression(lambda.Body, func, ctx, scope, lambda.HasBlockBody ? null : declaredReturnTags, diagnostics);
     }
