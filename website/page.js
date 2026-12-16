@@ -1,19 +1,19 @@
 const root = document.documentElement;
-const theme = document.querySelector(".theme select");
+const theme = document.querySelector(".theme");
 function setTheme(value) {
-  theme.value = value;
   if (value === "system") delete root.dataset.theme;
   else root.dataset.theme = value;
-  document.querySelector(".theme use").setAttribute("href", "#" + value);
 }
 try {
   const saved = localStorage.getItem("trulic-theme");
-  if (["light", "dark"].includes(saved)) setTheme(saved);
+  if (["light", "dark"].includes(saved)) theme.querySelector(`[value="${saved}"]`).checked = true;
 } catch { /* Storage is optional for local previews. */ }
-theme.addEventListener("change", () => {
-  setTheme(theme.value);
+setTheme(theme.querySelector(":checked").value);
+theme.addEventListener("change", event => {
+  const value = event.target.value;
+  setTheme(value);
   try {
-    localStorage.setItem("trulic-theme", theme.value);
+    localStorage.setItem("trulic-theme", value);
   } catch { /* Keep the choice for this page. */ }
 });
 
