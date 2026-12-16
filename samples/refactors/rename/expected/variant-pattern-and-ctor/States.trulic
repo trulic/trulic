@@ -11,11 +11,11 @@ pure IsOpen(status: Status): Boolean
   match status {
     Draft => return true
     Active => return true
-    Done(reason) => return false
+    Done(_) => return false
   }
 }
 
-pure Close(status: Status): Status
+pure Close(_status: Status): Status
 {
   return Status.Done("done")
 }

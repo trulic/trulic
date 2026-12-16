@@ -56,7 +56,7 @@ _No run joined these cases to examples._
 
 <a id="/declarations/function/416e6f6e796d697a65456d61696c"></a>
 
-### `pure AnonymizeEmail`(email: @PII `String`): @Public `String`
+### `pure AnonymizeEmail`(_email: @PII `String`): @Public `String`
 
 Strips personal data; the return contract proves the output is clean.
 

@@ -1456,27 +1456,27 @@ public static class EntryCheckFunctions
         }
     }
 
-    public static long Main(this Holder h, Slot s, Box<Account> b, long n)
+    public static long Main(this Holder h, Slot _s, Box<Account> _b, long n)
     {
         global::Snapshot.EntryCheck.Holder.__Verify(h);
-        global::Snapshot.EntryCheck.Slot.__Verify(s);
-        global::Snapshot.EntryCheck.Box<global::Snapshot.EntryCheck.Account>.__Verify(b, (global::Snapshot.EntryCheck.Account __value0) =>
+        global::Snapshot.EntryCheck.Slot.__Verify(_s);
+        global::Snapshot.EntryCheck.Box<global::Snapshot.EntryCheck.Account>.__Verify(_b, (global::Snapshot.EntryCheck.Account __value0) =>
         {
             global::Snapshot.EntryCheck.Account.__Verify(__value0);
         });
-        return Main__Body(h, s, b, n);
+        return Main__Body(h, _s, _b, n);
     }
 
-    internal static long Main__Body(Holder h, Slot s, Box<Account> b, long n)
+    internal static long Main__Body(Holder h, Slot _s, Box<Account> _b, long n)
     {
-        long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.EntryCheck.Main", 0, new object?[] { h, s, b, n }) : -1;
+        long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Snapshot.EntryCheck.Main", 0, new object?[] { h, _s, _b, n }) : -1;
         long __stage = 0;
         long __line = 0;
         try
         {
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Holder>(0, "h", h);
-            global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Slot>(1, "s", s);
-            global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Box<Account>>(2, "b", b);
+            global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Slot>(1, "_s", _s);
+            global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<Box<Account>>(2, "_b", _b);
             global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<long>(3, "n", n);
             __line = 53;
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<long>(__call, __stage, __line, global::Trulic.Runtime.Internal.TrulicMath.AddInteger(h.Main.Balance, n));

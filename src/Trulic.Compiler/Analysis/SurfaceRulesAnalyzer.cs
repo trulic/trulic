@@ -963,7 +963,11 @@ internal static class SurfaceRulesAnalyzer
                     var msg = sharing.Count == 0
                         ? $"`{binder.Name}` binds the success value; the kind of `{kind.Owner}` is `{kind.Name}`. Write `{kind.Name}` to handle the kind, or rename `{binder.Name}` to keep the binding."
                         : $"`{binder.Name}` binds the success value; {string.Join(" and ", sharing.Select(o => $"`{o.Errors.Format()}`"))} each declare the kind `{kind.Name}`. Write {string.Join(" or ", sharing.Select(o => $"`{o.Errors.Format()}.{kind.Name}`"))} to handle a kind, or rename `{binder.Name}` to keep the binding.";
-                    yield return new Diagnostic(DiagnosticCodes.BinderSpellsCase, msg, DiagnosticSeverity.Warning, binder.Location);
+                    yield return new Diagnostic(DiagnosticCodes.BinderSpellsCase, msg, DiagnosticSeverity.Error, binder.Location)
+                    {
+                        Length = binder.Name.Length,
+                        Fix = sharing.Count == 0 ? WriteOver(binder, kind.Name) : null,
+                    };
                     continue;
                 }
                 if (slot is not null && CaseSpelled(binder.Name, slot, analysis, scope) is { } found)
@@ -971,7 +975,11 @@ internal static class SurfaceRulesAnalyzer
                     var noun = MatchPatternPolicyFunctions.CaseNoun(found.Owner);
                     yield return new Diagnostic(DiagnosticCodes.BinderSpellsCase,
                         $"`{binder.Name}` binds the value, so it matches every `{slot.Name.Format()}`; the {noun} is `{found.Name}`. Write `{found.Name}` to match the {noun}, or rename `{binder.Name}` to keep the binding.",
-                        DiagnosticSeverity.Warning, binder.Location);
+                        DiagnosticSeverity.Error, binder.Location)
+                    {
+                        Length = binder.Name.Length,
+                        Fix = WriteOver(binder, found.Name),
+                    };
                 }
             }
         }
@@ -1002,22 +1010,35 @@ internal static class SurfaceRulesAnalyzer
 
         static (CaseOwner Owner, string Name)? CaseSpelled(string binder, BoundType slot, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
         {
-            if (OptionOrdering.IsOption(slot, analysis))
-            {
-                foreach (var name in OptionCaseNames)
-                    if (MatchPatternPolicyFunctions.SpellsCase(binder, name)) return (CaseOwner.TypeCase, name);
-                return null;
-            }
-            if (analysis.VariantDomainOf(slot, scope) is not { } domain) return null;
-            foreach (var variant in domain.EffectiveVariants)
-            {
-                var spelled = variant.TypeCase is { } type ? type.Head.Split('.')[^1] : variant.Name;
-                if (!MatchPatternPolicyFunctions.SpellsCase(binder, spelled)) continue;
-                var owner = domain.IsEnum ? CaseOwner.Member : domain.IsError ? CaseOwner.Kind
-                    : variant.TypeCase is not null ? CaseOwner.TypeCase : CaseOwner.Variant;
-                return (owner, variant.Name);
-            }
+            foreach (var (owner, name, spelled) in CasesOf(slot, analysis, scope))
+                if (MatchPatternPolicyFunctions.SpellsCase(binder, spelled)) return (owner, name);
             return null;
+        }
+    }
+
+    /// <summary>The fix that writes <paramref name="text"/> in place of a binder's name.</summary>
+    internal static SourceFix WriteOver(BoundBinderPattern binder, string text) =>
+        new($"Write `{text}`", [new SourceChange(binder.Location,
+            new SourceLocation(binder.Location.Line, binder.Location.Column + binder.Name.Length), text)]);
+
+    /// <summary>The cases a pattern can name at a position of type <paramref name="slot"/>: each with the owner it
+    /// belongs to, the name a pattern writes, and the name it is spelled by.</summary>
+    internal static IEnumerable<(CaseOwner Owner, string Name, string Spelled)> CasesOf(
+        BoundType slot, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
+    {
+        if (OptionOrdering.IsOption(slot, analysis))
+        {
+            foreach (var name in OptionCaseNames)
+                yield return (CaseOwner.TypeCase, name, name);
+            yield break;
+        }
+        if (analysis.VariantDomainOf(slot, scope) is not { } domain) yield break;
+        foreach (var variant in domain.EffectiveVariants)
+        {
+            var spelled = variant.TypeCase is { } type ? type.Head.Split('.')[^1] : variant.Name;
+            var owner = domain.IsEnum ? CaseOwner.Member : domain.IsError ? CaseOwner.Kind
+                : variant.TypeCase is not null ? CaseOwner.TypeCase : CaseOwner.Variant;
+            yield return (owner, variant.Name, spelled);
         }
     }
 

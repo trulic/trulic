@@ -59,7 +59,6 @@ public sealed class OptionPresenceTests
     [InlineData("return b.O.Value", 11, 14)]
     [InlineData("return b.Xs.Head.Value", 11, 20)]
     [InlineData("return Id(o).Value", 11, 16)]
-    [InlineData("if (o == None) { return 0 }\n  let o = p\n  return o.Value", 13, 12)]
     public void AnUnguardedValue_IsRefusedAtTheMember(string body, int line, int column)
     {
         var diagnostic = Assert.Single(Errors(Prelude + $$"""

@@ -381,6 +381,22 @@ internal sealed class BoundFacts
 
     private readonly HashSet<SyntaxNode> _refusedPatternBinders = new(ByReference.Instance);
 
+    /// <summary>The binding in scope that a <c>let</c> binds the name of again: an earlier <c>let</c>, a parameter, or
+    /// a pattern, lambda or <c>forall</c> binder.</summary>
+    internal Symbol? RebindingOf(SyntaxNode let) => _rebindings.TryGetValue(let, out var prior) ? prior : null;
+
+    internal void RecordRebinding(SyntaxNode let, Symbol prior) => _rebindings[let] = prior;
+
+    private readonly Dictionary<SyntaxNode, Symbol> _rebindings = new(ByReference.Instance);
+
+    /// <summary>The pattern binder behind a read that an arrow's root types as a parameter: a source's or a fact
+    /// head's binder.</summary>
+    internal SyntaxNode? RootBinderOf(SyntaxNode read) => _rootBinderReads.TryGetValue(read, out var binder) ? binder : null;
+
+    internal void RecordRootBinderRead(SyntaxNode read, SyntaxNode binder) => _rootBinderReads[read] = binder;
+
+    private readonly Dictionary<SyntaxNode, SyntaxNode> _rootBinderReads = new(ByReference.Instance);
+
     internal void RecordPatternSlot(SyntaxNode node, BoundType? slot) => _patternSlots.Set(node, slot);
 
     internal void RecordPatternSlot(SyntaxView view, BoundType? slot) => _patternSlots.Set(view.Node, slot);
@@ -497,6 +513,7 @@ internal sealed class BoundFacts
         _readMerges.Remove(SiteKey.Of(node));
         _usedAtTwoTypes.Remove(node);
         _refusedPatternBinders.Remove(node);
+        _rebindings.Remove(node);
         if (SyntaxView.Of(node) is not LetStatementSyntax let) return;
         _pins.Forget(let.Node);
         if (let.Value is { } value)

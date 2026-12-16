@@ -5,3 +5,9 @@ error[TRULIC2184]: Parameter 'omitted' is not bound by forall claim 'scope'
   |                                     ^ the claim does not bind this parameter
   |
 help: add 'omitted' to the `forall` list, or run `trulic compile fix`
+
+warning[TRULIC2204]: `omitted` is never read; remove the parameter, or name it `_omitted` to keep it
+  --> forall-parameter-not-bound.trulic:3:11
+  |
+3 | pure Same(omitted: Integer, listed: Integer): Integer
+  |           ^^^^^^^

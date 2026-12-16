@@ -3278,8 +3278,8 @@ pure Kind(m: Mail): Integer
   }
 {
   return match m {
-    Email e => 1
-    String s => 2
+    Email => 1
+    String => 2
   }
 }
 
@@ -3372,8 +3372,8 @@ pure Kind(c: Choice): Integer
   }
 {
   return match c {
-    UserId u => 1
-    Integer n => 2
+    UserId => 1
+    Integer => 2
   }
 }
 
@@ -5134,8 +5134,7 @@ elsewhere it is **`TRULIC2186`**: in a body, a `check`, a verify row and a
 shape's or an alias's, §4.8.3), on the left of `&&` (or
 `o == None ||`), in a `?:` conditional, or in a claim's `where` filter. A
 `let` over a guarded read carries the guard: after `let n = o`, `n` holds a
-value too. A guard over one value proves nothing about another, and a guard
-that a `let` rebinds no longer holds.
+value too. A guard over one value proves nothing about another.
 
 Under such a guard the value reads as its payload, with or without `.Value`.
 A bare `o` fills a slot of the payload's type, an operand of an operator and
@@ -6322,6 +6321,57 @@ is not greyed, because without it `rate` is an `Integer`, nor is
 3. L. Damas and R. Milner. *Principal Type-Schemes for Functional
    Programs.* POPL 1982.
 
+### 3.15.14 Every binding is read
+
+A binding that nothing reads has no effect, so `trulic compile` reports it
+([ADR-0057](adr/0057-binding-use-and-repeated-let.md)):
+
+| Binding | Code | Severity |
+| --- | --- | --- |
+| A pattern binder where a case can stand: its position has a union, an enum, an error or an `Option` type, and no case comes before it | `TRULIC2202` | error |
+| A `let`, or another pattern binder, such as `c` in `Captured c` or `r` in `Closed(r)` over a `String` field | `TRULIC2203` | warning |
+| A parameter of a function with a body | `TRULIC2204` | warning |
+
+A pattern binder matches every value. Where a case can stand, a misspelled case
+reads as a binder, and the arm matches more than its author meant. So
+`TRULIC2202` is an error, and its message names the case that the binder spells
+with one edit, or with one edit for each three letters:
+
+```trulic fails TRULIC2202
+module Docs.UnreadBinder
+
+union OrderStatus {
+  Draft
+  Paid
+}
+
+pure IsPaid(s: OrderStatus): Boolean
+  verify "paid" {
+    (OrderStatus.Paid) == true
+  }
+{
+  return match s {
+    Draft => false
+    padi => true
+  }
+}
+```
+
+Here `padi` matches every `OrderStatus`, and the message asks: did you mean the
+variant `Paid`?
+
+A read counts only when its reader has an effect. A name that only the value of
+an unread `let` reads is unread as well, and the message names that `let`. A
+name that starts with `_`, such as `_reason`, is kept on purpose and gets no
+report; write `_` alone in a pattern to match any value without a name. A
+binder under a pattern that already has an error, or in an arm that cannot
+match, gets no second report.
+
+A `let` cannot bind a name that is already in scope: a parameter, an earlier
+`let`, or a pattern, lambda or `forall` binder. `let total = total + fee` is
+`TRULIC2205` at the second name, and the message names the earlier binding.
+Give each value its own name.
+
 ## 4. Functions & Execution Model
 
 Trulic functions are pure or contextual, transparent, and translated by tooling.
@@ -7243,7 +7293,7 @@ refused at parse with `TRULIC1001`. A negative number in an expression remains
 unary negation, including `-(-1)`. A comparison-pattern operand is an expression
 operand, so `> -1` remains a parse error and `> (-1)` is its spelling.
 
-- A **lowercase name** binds. At the top of an arm or a `table` cell it binds the whole subject and matches every value, so `n => n + 1` is the arm that closes a match; in a payload position, as in `Circle(r)`, `Some(v)` or `Hold { V: v }`, it binds the value there, at any depth. A name that spells a case of its position when case is ignored, `draft =>` over a `Status` that declares `Draft`, is **`TRULIC2190`** (warning) at the name: it binds every value, so the arm does not test the case. The rule reads every position above, over a union, an enum, an error and an `Option`, and at the top of an arm of the handling form also the kinds of the callee's error union (§4.2). A name written after a case (`Draft draft`) binds what the case matched and is not read.
+- A **lowercase name** binds. At the top of an arm or a `table` cell it binds the whole subject and matches every value, so `n => n + 1` is the arm that closes a match; in a payload position, as in `Circle(r)`, `Some(v)` or `Hold { V: v }`, it binds the value there, at any depth. A name that spells a case of its position when case is ignored, `draft =>` over a `Status` that declares `Draft`, is **`TRULIC2190`**, an error at the name: it binds every value, so the arm does not test the case, and the editor's quick fix writes the case. The rule reads every position above, over a union, an enum, an error and an `Option`, and at the top of an arm of the handling form also the kinds of the callee's error union (§4.2). A name written after a case (`Draft draft`) binds what the case matched and is not read.
 - A **PascalCase name** is always a case: a variant of the position's union or enum, or a type case (§3.5.3). A case may be followed by a lowercase name that binds the value it matches, and by its payload: `Ready r`, `Card c { Number: n }`. A type case binds a value of its type and destructures through that type's fields, and takes no positional payload (§3.5.3); a case with type arguments is written with them, as `List<Money> xs`.
 - A PascalCase name the position does not declare can never match and is refused at the pattern: one that another visible union declares is `TRULIC2098`, which names that union, and one nothing declares, a type's name, or `Some`/`None` over a subject that is no `Option`, is `TRULIC2100` (both errors, non-overridable). The message names the lowercase binder to write instead.
 
@@ -7263,7 +7313,7 @@ match o {                      // o: Option<Status>
 }
 ```
 
-Over a call that can reject and does not emit, a lowercase name at the top of an arm binds the success value (the handling form, §4.2). A case there names a kind of the callee's error union, unqualified or qualified by the union's name, or a case of the success value. A PascalCase name that is neither, such as the success type's own name, is refused at the pattern. A lowercase name that spells a kind, ignoring case (`empty =>` over a callee that rejects `Fault.Empty`), still binds the success value, and `TRULIC2190` warns that it names the kind; the kind comes before a case of the success value of the same spelling.
+Over a call that can reject and does not emit, a lowercase name at the top of an arm binds the success value (the handling form, §4.2). A case there names a kind of the callee's error union, unqualified or qualified by the union's name, or a case of the success value. A PascalCase name that is neither, such as the success type's own name, is refused at the pattern. A lowercase name that spells a kind, ignoring case (`empty =>` over a callee that rejects `Fault.Empty`), still binds the success value, and is `TRULIC2190` because it spells the kind; the kind comes before a case of the success value of the same spelling.
 
 **Field patterns over a built-in scalar.** A field pattern over a built-in scalar, `Scalar { Member: pattern }`, reads the scalar's members that take no argument and say something about it: the time components and calendar members of §3.1 (`Date { Year: y }`, `Time { Hour: 12 }`, `Date { DaysInMonth: 31 }`), the `Length` of a `String` or a `Bytes` (`String { Length: 0 }`), and `Text`, which every value carries (`Integer { Text: "5" }`) (#1249). `TRULIC2123` names the members a pattern over a given scalar reads. Each field reads its member exactly as `s.Member` does in an expression, with the same type and the same meaning, and its sub-pattern is checked against that type (§3.15.12). The head may spell the position's declared type or any type in that type's base chain. For `type Name: String` and `type Name2: Name`, a `Name2` position accepts `Name2`, `Name`, and `String` heads. It refuses a sibling alias and an alias narrower than the position with `TRULIC2147`, consistent with nominal isolation (§3.3.1). A pattern with no head, `{ Length: n }`, is typed as its position, so it reads the same members and closes a `match` as the base-spelled head does.
 
@@ -7331,7 +7381,7 @@ pure Timeliness(booking: Booking, cutoff: Integer): String
 {
     return match booking {
         Confirmed(at) when at > cutoff => "late"    // pattern matches, guard decides
-        Confirmed(at) => "ontime"                   // reached only when that guard was false
+        Confirmed(_) => "ontime"                    // reached only when that guard was false
         Pending => "waiting"
     }
 }

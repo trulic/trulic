@@ -205,6 +205,10 @@ TRULIC2198	BoundaryWireNameCollision
 TRULIC2199	ExampleReferencedInProduction
 TRULIC2200	GovernedCreationStateNotInitial
 TRULIC2201	GovernedCreationNotAllowed
+TRULIC2202	UnusedPatternBinder
+TRULIC2203	UnusedBinding
+TRULIC2204	UnusedParameter
+TRULIC2205	RepeatedBinding
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

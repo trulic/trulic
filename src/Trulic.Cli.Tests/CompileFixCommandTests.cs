@@ -352,7 +352,8 @@ public sealed class CompileFixCommandTests : IDisposable
         var first = RunFix();
         Assert.True(first.ExitCode == 0, first.Output);
         Assert.Equal(expected, File.ReadAllText(path));
-        Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(File.ReadAllText(path))]).Diagnostics);
+        Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(File.ReadAllText(path))]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
         var second = RunFix();
         Assert.True(second.ExitCode == 0, second.Output);
         Assert.Equal(expected, File.ReadAllText(path));
@@ -432,7 +433,7 @@ public sealed class CompileFixCommandTests : IDisposable
                 }
 
             """;
-        if (collision) source += "\npure Item(flag: Boolean): Integer\n    verify \"function\" {\n        (false) == 0\n    }\n{\n    return 0\n}\n";
+        if (collision) source += "\npure Item(_flag: Boolean): Integer\n    verify \"function\" {\n        (false) == 0\n    }\n{\n    return 0\n}\n";
         source = Assert.IsType<string>(Trulic.Compiler.Formatting.Formatter.Format(source).Output);
         var path = Write("a.trulic", source);
         Write("trulic.json", "{}");

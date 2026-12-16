@@ -642,6 +642,16 @@ public sealed class SemanticAnalyzer
                 AddModuleDiagnostics(moduleName, [diagnostic]);
         foreach (var moduleIndex in TargetIndices())
             AddModuleDiagnostics(modules[moduleIndex].Name, slotOwnerArray[moduleIndex].AfterTyping);
+        // After typing errors: a binding under an error, or in an arm that cannot match, gets no second report.
+        foreach (var moduleIndex in TargetIndices())
+        {
+            var moduleName = modules[moduleIndex].Name;
+            var reportedAt = new HashSet<SourceLocation>(moduleDiagnostics
+                .Where(d => d.ModuleName == moduleName && (d.Diagnostic.Severity == DiagnosticSeverity.Error
+                    || d.Diagnostic.Code is DiagnosticCodes.UnreachableMatchArm or DiagnosticCodes.RedundantVariantMatchArm))
+                .Select(d => d.Diagnostic.Location));
+            AddModuleDiagnostics(moduleName, BindingUseAnalyzer.Analyze(hir[moduleIndex], reportedAt));
+        }
 
         var copied = change is null
             ? TransitionDecoration.OverloadedClauseSpans(writtenAnalyses.TransitionFold)

@@ -546,7 +546,7 @@ public class NameQualifierAliasPatternTests
               return match Risky(s) {
                 Full { T: Tone.Loud } => "loud"
                 Fault.Bad => "bad"
-                v => "other"
+                _ => "other"
               }
             }
             """);
@@ -642,7 +642,7 @@ public class NameQualifierAliasPatternTests
               return match Risky(s) {
                 Full { T: Tone.Loud } => "loud"
                 Fault.Bad => "bad"
-                v => "other"
+                _ => "other"
               }
             }
             """);
@@ -683,7 +683,7 @@ public class NameQualifierAliasPatternTests
             {
               return match s {
                 Active whole { Level: level } => whole.Level
-                other => -1
+                _ => -1
               }
             }
             """);

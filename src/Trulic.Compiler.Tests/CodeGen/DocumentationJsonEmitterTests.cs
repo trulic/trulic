@@ -383,7 +383,7 @@ public class DocumentationJsonEmitterTests
 
     [Theory]
     [InlineData("construction", "Item", "shape", "let item = Item { V: n }; return item.V;")]
-    [InlineData("constant", "Flag", "enum", "let flag = Flag.On; return n;")]
+    [InlineData("constant", "Flag", "enum", "let flag = Flag.On; return flag == Flag.On ? n : 0;")]
     public void BodyOnlyTypeReferences_CountUsers_WithoutCalls(string route, string name, string kind, string body)
     {
         var modules = new[] {

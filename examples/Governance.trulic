@@ -83,7 +83,7 @@ pure ExtractEmailDomain(email: @PII Email): String
 // link in the generated docs and their REQUIREMENTS.md page.
 // -----------------------------------------------------------------------------
 
-pure RedactEmail(email: @PII Email): @Public String
+pure RedactEmail(_email: @PII Email): @Public String
   verify "Redaction declassifies" fulfills("PRIV-14") {
     ("alice@example.com") is "***" not tagged [@PII]
   }
@@ -91,7 +91,7 @@ pure RedactEmail(email: @PII Email): @Public String
   return "***"
 }
 
-pure RedactName(name: @PII String): @Public String
+pure RedactName(_name: @PII String): @Public String
   verify "Name redaction declassifies" {
     ("Alice Smith") is "Member" not tagged [@PII]
   }

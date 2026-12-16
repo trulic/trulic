@@ -450,6 +450,14 @@ public static class DiagnosticCodes
 
     public const string GovernedCreationNotAllowed = "TRULIC2201";
 
+    public const string UnusedPatternBinder = "TRULIC2202";
+
+    public const string UnusedBinding = "TRULIC2203";
+
+    public const string UnusedParameter = "TRULIC2204";
+
+    public const string RepeatedBinding = "TRULIC2205";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

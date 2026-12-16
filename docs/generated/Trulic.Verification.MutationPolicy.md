@@ -69,8 +69,8 @@ distinguished. The fold's identity is Agrees.
 
 | case | result | shown by |
 |---|---|---|
-| `Distinguishes(channel)` | `acc` | ["Signal fold precedence", row 1](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/1), ["Signal fold precedence", row 2](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/2), ["Signal fold precedence", row 3](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/3) |
-| `NoEvidence` | `match next { Distinguishes(channel) => next, _ => RowSignal.NoEvidence }` | ["Signal fold precedence", row 4](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/4), ["Signal fold precedence", row 5](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/5), ["Signal fold precedence", row 6](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/6) |
+| `Distinguishes(_)` | `acc` | ["Signal fold precedence", row 1](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/1), ["Signal fold precedence", row 2](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/2), ["Signal fold precedence", row 3](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/3) |
+| `NoEvidence` | `match next { Distinguishes(_) => next, _ => RowSignal.NoEvidence }` | ["Signal fold precedence", row 4](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/4), ["Signal fold precedence", row 5](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/5), ["Signal fold precedence", row 6](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/6) |
 | `Agrees` | `next` | ["Signal fold precedence", row 7](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/7), ["Signal fold precedence", row 8](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/8), ["Signal fold precedence", row 9](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/9) |
 
 **Verified behaviors:**

@@ -228,7 +228,7 @@ public class AliasMixingAnalyzerTests
                 Order: {{string.Format(wrap, other)}}
                 Scalar: UserId
             }
-            pure Takes(x: {{other}}): Boolean
+            pure Takes(_x: {{other}}): Boolean
             verify "takes" { (1) == true }
             { return true }
             """);
@@ -287,7 +287,7 @@ public class AliasMixingAnalyzerTests
         var userName = direct ? "UserId" : "C.UserId";
         var orderName = direct ? "OrderId" : "C.OrderId";
         var expected = carrier == "call"
-            ? $"argument 1 of `Takes` has type `{userName}`, but parameter `x` is declared `{orderName}` — distinct constrained aliases never coerce to each other"
+            ? $"argument 1 of `Takes` has type `{userName}`, but parameter `_x` is declared `{orderName}` — distinct constrained aliases never coerce to each other"
             : carrier is "builder" or "someBuilder" or "repeatBuilder"
                 ? $"operator `{op}` converts `{userName}` to `{orderName}` inside its operands, because the {(carrier == "builder" ? "list literal" : carrier == "someBuilder" ? "`Some(…)`" : "`List.Repeat(…)`")} takes the type of the other operand — distinct constrained aliases never coerce to each other"
                 : $"operator `{op}` mixes distinct constrained aliases `{userName}` and `{orderName}`{(carrier == "scalar" ? "" : " inside its operands")} — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create";

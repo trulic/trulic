@@ -204,6 +204,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.Tally",
         "docs/language-reference.md#Docs.TwoTraits",
         "docs/language-reference.md#Docs.UndemonstratedRefusal",
+        "docs/language-reference.md#Docs.UnreadBinder",
     ];
 
     [Fact]
@@ -632,10 +633,10 @@ public class DocsSnippetsCompilationTests
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
         Assert.Equal(23, ignored);
-        Assert.Equal(12, demonstratesFailure);
+        Assert.Equal(13, demonstratesFailure);
         Assert.Equal(0, optedOut);
         Assert.Equal(10, checkedOnly);
-        Assert.Equal(45, unexecuted.Count);
+        Assert.Equal(46, unexecuted.Count);
     }
 
     /// <summary>

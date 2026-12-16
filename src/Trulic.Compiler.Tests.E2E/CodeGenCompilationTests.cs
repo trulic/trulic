@@ -23,7 +23,7 @@ public class CodeGenCompilationTests
             module Probe.Library
             tag Secret propagates blocks [Logging]
             type Count: Integer
-            pure Check(pin: @Secret Count): Integer
+            pure Check(_pin: @Secret Count): Integer
               verify "own" { (Count(2)) == 1 }
             { return 1 }
             """ + (factory ? "\npure Make(n: Integer): Count verify \"own\" { (1) == Count(1) } { return Count(n) }" : ""));
@@ -31,7 +31,7 @@ public class CodeGenCompilationTests
             module Probe.Caller
             import Probe.Library { Check{{(factory ? ", Make" : "")}} }
             {{(shadow ? "type Count: Decimal" : "")}}
-            pure Rule(x: Integer): Integer
+            pure Rule(_x: Integer): Integer
               verify "own" { (Check(9139)) == 1 }
             { return {{(factory ? "Make(9137).Check()" : "Check(9137)")}} }
             """);
@@ -814,9 +814,9 @@ public class CodeGenCompilationTests
             ListSlotElementGridTests.RunRows([source], withActual: false));
     }
 
-    /// <summary>A <c>let</c> that shadows a <c>let</c>, a <c>match</c> binder that shadows a <c>let</c> or a parameter, and
-    /// a nested binder that shadows an outer binder each read the value the source binds, though C# refuses a local
-    /// that shadows one of an enclosing scope.</summary>
+    /// <summary>A <c>match</c> binder that shadows a <c>let</c> or a parameter, and a nested binder that shadows an outer
+    /// binder, each read the value the source binds, though C# refuses a local that shadows one of an enclosing
+    /// scope.</summary>
     [Fact]
     public void ShadowingLetsAndMatchBinders_RunTheirRows()
     {
@@ -835,8 +835,7 @@ public class CodeGenCompilationTests
               verify "parameter" { (s: Shape.Square(3), t: Shape.Point, n: 3) == 22 }
               verify "let" { (s: Shape.Point, t: Shape.Point, n: 2) == 13 }
             {
-              let r = n * 2
-              let r = r + 1
+              let r = n * 2 + 1
               let total = match s {
                 Circle(r) => match t {
                   Circle(r) => r + 10
@@ -866,10 +865,13 @@ public class CodeGenCompilationTests
             }
 
             pure Pick(p: Box): Integer
-              verify "inner" { (p: Box { Value: 1, Items: [1] }) == 11 }
+              verify "inner" { (p: Box { Value: 1, Items: [1] }) == 12 }
             {
-              let p = Box { Value: 9, Items: [10, 20] }
-              return p.Value + p.Items.Length
+              let outer = p.Value
+              let fresh = Box { Value: 9, Items: [10, 20] }
+              return match fresh {
+                p => p.Value + p.Items.Length + outer
+              }
             }
             """;
 
@@ -878,8 +880,8 @@ public class CodeGenCompilationTests
             ListSlotElementGridTests.RunRows([source], withActual: false));
     }
 
-    /// <summary>A <c>let</c> in an <c>if</c> or an <c>else</c> block that shadows an outer <c>let</c> reads the value its
-    /// block binds, and a <c>reject</c> in an <c>if</c> leaves through the function's rejection.</summary>
+    /// <summary>A <c>let</c> in an <c>if</c> or an <c>else</c> block reads an outer <c>let</c>, and a <c>reject</c> in an
+    /// <c>if</c> leaves through the function's rejection.</summary>
     [Fact]
     public void ShadowingLetsInIfAndElseBlocks_RunTheirRows()
     {
@@ -901,11 +903,11 @@ public class CodeGenCompilationTests
                 reject Problem.TooBig
               }
               if (n > 5) {
-                let r = r * 2
-                return r - 1
+                let doubled = r * 2
+                return doubled - 1
               } else {
-                let r = r + 1
-                return r
+                let bumped = r + 1
+                return bumped
               }
             }
             """;

@@ -106,7 +106,8 @@ public class ConvertToPreconditionCodeActionTests
         var rewrite = IfRejectRewriter.Rewrite(source, onlyGuardLine: line + 1);
         var expected = Trulic.Compiler.Formatting.Formatter.Format(declarations + signature + "check n != 7 rejects " + value + "\n" + rows + "{ return n; }").Output;
         Assert.Equal(expected, Trulic.Compiler.Formatting.Formatter.Format(rewrite.Output!).Output);
-        Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(rewrite.Output!)]).Diagnostics);
+        Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(rewrite.Output!)]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
         workspace.OpenDocument(Uri, rewrite.Output!);
         Assert.DoesNotContain("Convert to precondition check", await ActionTitlesAtAsync(workspace, line));
     }
