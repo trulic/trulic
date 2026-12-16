@@ -318,8 +318,7 @@ illustrative examples only.
 To publish a release (substituting the version being released for `X.Y.Z`):
 
 1. Tag and push with `git tag vX.Y.Z && git push origin vX.Y.Z`.
-2. Review the release notes and open `index.html` from the extracted `trulic-site-vX.Y.Z.zip` archive.
-   Try the walkthrough and copy buttons. Open **Order states** and check that the diagram appears in both themes.
+2. Review the generated notes in the draft GitHub Release.
 3. Publish the release to trigger external publishing.
 
 Untagged builds (CI on `main`, local dev) version as the next patch with an
