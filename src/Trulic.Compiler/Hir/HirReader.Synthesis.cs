@@ -232,14 +232,14 @@ internal sealed partial class HirReader
                 }
                 candidates.Add(candidate);
             }
-            return BranchJoin(candidates, analysis) is { } common ? analysis.Relocate(common, node.Location) : null;
+            return ConversionLattice.CommonType(candidates, analysis) is { } common ? analysis.Relocate(common, node.Location) : null;
         }
 
         if (node is TernaryExpressionSyntax conditional)
         {
             var results = new List<BoundType>();
             return IfResultTypes(conditional, scope, types, boundTypes, analysis, binders, results)
-                   && BranchJoin(results, analysis) is { } join
+                   && ConversionLattice.CommonType(results, analysis) is { } join
                 ? analysis.Relocate(join, conditional.Location)
                 : null;
         }
@@ -1227,23 +1227,38 @@ internal sealed partial class HirReader
         };
     }
 
-    /// <summary>The type the branches of a conditional, a <c>match</c>, a <c>table</c> or a lambda block meet at:
-    /// their common type, or the numeric join of built-in numeric scalars. An alias keeps its own type, so a slot can
-    /// still pick by it.</summary>
-    private static BoundType? BranchJoin(List<BoundType> branches, ModuleAnalysis analysis)
+    /// <summary>The numeric join of the values a fold step's branches give, each a built-in numeric scalar; the
+    /// accumulator widens to it (§3.3). An alias keeps its own type, and other joins stay with the branches' slot.</summary>
+    private BoundType? NumericStepJoin(SyntaxView body, FoldCallbackBody step, ModuleAnalysis analysis)
     {
-        if (ConversionLattice.CommonType(branches, analysis) is { } common) return common;
-        if (branches.Count == 0) return null;
         string? joined = null;
-        foreach (var branch in branches)
+        foreach (var read in BranchLeafReads(body, step.Scope, step.Types, step.BoundTypes, step.Binders, analysis))
         {
-            if (branch is not { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 }
+            if (read is not { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 }
                 || !ConversionLattice.IsNumeric(name))
                 return null;
             joined = joined is null ? name : ConversionLattice.NumericJoin(joined, name);
             if (joined is null) return null;
         }
-        return analysis.BuiltInType(joined!, branches[0].Location);
+        return joined is null ? null : analysis.BuiltInType(joined, body.Location);
+    }
+
+    /// <summary>The type of each value <paramref name="node"/> can give, each read where it stands: an arm's binders
+    /// and a block's <c>let</c>s are in scope.</summary>
+    private IEnumerable<BoundType?> BranchLeafReads(
+        SyntaxView node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ISet<string>? binders,
+        ModuleAnalysis analysis)
+    {
+        if (UnwrapParens(node) is not { } value) return [null];
+        if (!ResultFlow.Branches(value)) return [Read(value, scope, types, boundTypes, analysis, binders)];
+        var sites = BranchResults(value, scope, types, boundTypes, analysis);
+        return sites.Count == 0
+            ? [null]
+            : sites.SelectMany(site => BranchLeafReads(site.Node, site.Scope, site.Types, site.BoundTypes, site.Binders, analysis));
     }
 
     internal static string? SumWidth(BoundType selected, ModuleAnalysis analysis) =>
@@ -1336,7 +1351,10 @@ internal sealed partial class HirReader
             || contract.CallbackArgumentIndex < 0 || contract.CallbackArgumentIndex >= arguments.Count
             || arguments[contract.CallbackArgumentIndex] is not LambdaExpressionSyntax { Parameters.Count: 2 } step)
             return null;
-        return LambdaBoundResult(step, [accumulator, element], scope, types, boundTypes, analysis, binders);
+        return LambdaBoundResult(step, [accumulator, element], scope, types, boundTypes, analysis, binders)
+            ?? (step.Body is { } body
+                ? NumericStepJoin(body, LambdaScope(step, [accumulator, element], scope, types, boundTypes, binders), analysis)
+                : null);
     }
 
     internal (BoundType Accumulator, FoldCallbackBody Step)? FoldStep(

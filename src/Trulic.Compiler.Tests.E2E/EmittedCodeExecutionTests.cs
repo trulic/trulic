@@ -586,8 +586,9 @@ public class EmittedCodeExecutionTests
     /// form (§3.3).</summary>
     [Theory]
     [InlineData("x == 0 ? acc + 1.5 : acc")]
-    [InlineData("match x {\n    0 => acc + 1.5\n    _ => acc\n  }")]
+    [InlineData("match x {\n    0 => acc + 1.5\n    n => acc + n - n\n  }")]
     [InlineData("{\n    if (x == 0) {\n      return acc + 1.5\n    }\n    return acc\n  }")]
+    [InlineData("{\n    if (x == 0) {\n      let more = acc + 1.5\n      return more\n    }\n    return acc\n  }")]
     public void AnIntegerSeed_WidensToTheRationalBranchOfTheStep(string step)
     {
         var total = LoadFunction($$"""
@@ -600,6 +601,31 @@ public class EmittedCodeExecutionTests
             { return xs.fold(0, (acc, x) => {{step}}) }
             """, "Test.FoldWidens.FoldWidensFunctions", "Total");
         Assert.Equal(new Rational(3), total.Invoke(null, [TrulicList.Of(1L, 0L, 0L)]));
+    }
+
+    /// <summary>Numeric branches that enter different cases of a union keep their own types; only a fold step's
+    /// branches meet at a numeric join.</summary>
+    [Fact]
+    public void NumericBranches_EnterTheirOwnUnionCases()
+    {
+        var pick = LoadFunction("""
+            module Test.UnionArms
+
+            union Choice(Integer, Decimal)
+
+            pure Pick(c: Boolean, u: Integer, d: Decimal): Choice
+              verify "v" {
+                (true, 1, 2.5) == 1
+                (false, 1, 2.5) == Choice.Decimal(2.5)
+              }
+            {
+              return match c {
+                true => u
+                _ => d
+              }
+            }
+            """, "Test.UnionArms.UnionArmsFunctions", "Pick");
+        Assert.Equal(("1", "2.5"), (pick.Invoke(null, [true, 1L, 2.5m])!.ToString()!, pick.Invoke(null, [false, 1L, 2.5m])!.ToString()!));
     }
 
     /// <summary>A `return` in a block lambda gives the callback's value, also from a `match` arm, and is not the

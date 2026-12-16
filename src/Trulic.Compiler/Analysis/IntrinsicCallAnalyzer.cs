@@ -281,7 +281,9 @@ public static class IntrinsicCallAnalyzer
 
         if (named.Count == 0)
         {
+            // A declared type carries no collection operation; a built-in receiver keeps its own members (TRULIC2122).
             if (called && collection is not null && receiver is not null && resolvedCollection is null
+                && analysis.ResolveBaseType(receiver)?.Base.Identity is BoundTypeIdentity.Declared
                 && !WouldRefuse(node.Syntax, scope, analysis))
             {
                 Add($"`{memberName}` requires a {ReceiverSpelling(collection.ReceiverKind)} receiver, and "

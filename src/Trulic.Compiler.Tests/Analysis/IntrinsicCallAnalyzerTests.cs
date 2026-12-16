@@ -191,6 +191,24 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Equal(("TRULIC2120", message, 11, 10), (diagnostic.Code, diagnostic.Message, diagnostic.Location.Line, diagnostic.Location.Column));
     }
 
+    /// <summary>A built-in receiver keeps its own members: `add` on a temporal value is no collection operation.</summary>
+    [Theory]
+    [InlineData("Instant")]
+    [InlineData("LocalDateTime")]
+    [InlineData("Time")]
+    [InlineData("Duration")]
+    public void ATemporalAdd_IsNotACollectionOperation(string type)
+    {
+        Assert.Empty(Errors($$"""
+            module Probe.Add
+
+            pure F(t: {{type}}): {{type}}
+            {
+              return t.add(Duration("PT1H"))
+            }
+            """).Where(e => e.Code != "TRULIC3001"));
+    }
+
     /// <summary>
     /// A receiver that the declared reading cannot type is judged by its bound
     /// type: an <c>Option</c>'s <c>Value</c>, a call result's <c>Value</c>
