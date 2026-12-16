@@ -1082,7 +1082,6 @@ internal sealed partial class SmtEncoder : IDisposable
                     string.Equals(candidate.Name, parameterInput.Name, StringComparison.Ordinal))
                 ?? throw new EncoderUnknownException($"row input names no parameter `{parameterInput.Name}`");
             var inputStart = _exprEncoder.OverflowObligations.Count;
-            var inputCallees = _calleeCheckAssumptions.Count;
             var inputSlot = BaseTypeNameOf(parameter.Type);
             var inputExpr = Encode(parameterInput.Input, env, inputSlot);
             RefuseSlotMismatch(inputExpr, parameter, $"row input `{parameter.Name}`", parameterInput.Input);
@@ -1092,7 +1091,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 inputStart,
                 _exprEncoder.OverflowObligations.Count,
                 empty,
-                CalleeChecksSince(inputCallees)));
+                CalleeChecksSince(calleeMark)));
             AssumeRowSlotLandingChecks(
                 parameter,
                 inputExpr,
@@ -1175,6 +1174,7 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             var patternStart = _exprEncoder.OverflowObligations.Count;
             _inRowPattern = true;
+            _rowPassedChecks = passedRowChecks;
             try
             {
                 patternComparison = EncodePattern(items, lhsValue, env);
@@ -1182,9 +1182,10 @@ internal sealed partial class SmtEncoder : IDisposable
             finally
             {
                 _inRowPattern = false;
+                _rowPassedChecks = null;
             }
             regions.Add(new DefectRegion(
-                patternStart, _exprEncoder.OverflowObligations.Count, passedRowChecks, CalleeChecksSince(bodyCalleeEnd)));
+                patternStart, _exprEncoder.OverflowObligations.Count, passedRowChecks, CalleeChecksSince(calleeMark)));
         }
         else
         {
@@ -1194,12 +1195,20 @@ internal sealed partial class SmtEncoder : IDisposable
             }
 
             var rhsStart = _exprEncoder.OverflowObligations.Count;
-            var rhsCallees = _calleeCheckAssumptions.Count;
-            rhsValue = Encode(
-                expectation.Equality, env,
-                BaseTypeNameOf(Function.ReturnType));
+            // A row's expected value runs after its inputs, on an input where the function returns.
+            _rowPassedChecks = passedRowChecks;
+            try
+            {
+                rhsValue = Encode(
+                    expectation.Equality, env,
+                    BaseTypeNameOf(Function.ReturnType));
+            }
+            finally
+            {
+                _rowPassedChecks = null;
+            }
             regions.Add(new DefectRegion(
-                rhsStart, _exprEncoder.OverflowObligations.Count, empty, CalleeChecksSince(rhsCallees)));
+                rhsStart, _exprEncoder.OverflowObligations.Count, passedRowChecks, CalleeChecksSince(calleeMark)));
 
             if (CompareCalleeRejections)
                 return CompareCalls(

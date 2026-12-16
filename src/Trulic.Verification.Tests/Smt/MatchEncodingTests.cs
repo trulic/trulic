@@ -638,6 +638,67 @@ public class MatchEncodingTests
         Assert.Equal((VerificationState.Verified, false), (claim.State, claim.SampledCases is not null));
     }
 
+    /// <summary>A row runs its inputs in order, and its expected value only on an input where the function returns. A
+    /// payload that an earlier step keeps from running keeps the proof.</summary>
+    [Theory]
+    [InlineData("pure Pick(a: Integer, b: Integer): Integer\n  verify \"rows\" { (a: 1, b: 0) == 1 }\n  verify \"claim\" forall (n: Integer) {\n    (a: First(n), b: Second(n)) == n\n  }\n{\n  return a\n}")]
+    [InlineData("pure Pick(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Bad(0)\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Bad\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == Index(n)\n  }\n{\n  return 1\n}")]
+    [InlineData("pure Pick(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Bad(0)\n  verify \"rows\" {\n    (0) == 0\n    (-1) rejects Fault.Bad\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == Second(n)\n  }\n{\n  return n\n}")]
+    [InlineData("pure Pick(n: Integer): Integer rejects Fault\n  verify \"rows\" {\n    (0) == 0\n    (-1) rejects Fault.Bad\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == Second(n)\n  }\n{\n  return Guard(n)\n}")]
+    public void AStepThatAnEarlierStepSkips_KeepsTheProof(string pick)
+    {
+        var run = Verify($$"""
+            module Check.Steps
+
+            error Fault { Bad(Value: Integer) }
+
+            pure First(n: Integer): Integer rejects Fault
+              check n > -2 rejects Fault.Bad(0)
+              verify "first" {
+                (-1) == -1
+                (-2) rejects Fault.Bad
+              }
+            {
+              return n
+            }
+
+            pure Second(n: Integer): Integer rejects Fault
+              check n >= 0 rejects Fault.Bad(n * 9223372036854775807)
+              verify "second" {
+                (0) == 0
+                (-1) rejects Fault.Bad
+              }
+            {
+              return n
+            }
+
+            pure Guard(n: Integer): Integer rejects Fault
+              check n >= 0 rejects Fault.Bad(0)
+              verify "guard" {
+                (0) == 0
+                (-1) rejects Fault.Bad
+              }
+            {
+              return n
+            }
+
+            pure Index(n: Integer): Integer rejects Fault
+              check n >= 0 rejects Fault.Bad([31][n + 1])
+              verify "index" {
+                (0) == 1
+                (-1) rejects Fault.Bad
+              }
+            {
+              return 1
+            }
+
+            {{pick}}
+            """);
+
+        var claim = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((VerificationState.Verified, false), (claim.State, claim.SampledCases is not null));
+    }
+
     /// <summary>A payload part that cannot fail, such as a message, keeps the proof, and so does a payload the tier
     /// cannot read on a path that no input of the claim reaches.</summary>
     [Theory]
