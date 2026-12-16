@@ -857,7 +857,9 @@ public static class UndefinedReferenceAnalyzer
         // A generic union's case takes its type arguments from the slot, which a spelling cannot state.
         var caseSpelling = domain.TypeParameters.Count > 0 ? null : moduleSpellings
             .Where(qualifier => !moduleSpellings.Contains($"{qualifier}.{domain.Name}")
-                && imports.Bind(qualifier, domain.Name) == declaring && !imports.Hides(qualifier, domain.Name))
+                && imports.Bind(qualifier, domain.Name) == declaring && !imports.Hides(qualifier, domain.Name)
+                && !(TypeNamedBy(qualifier, analysis) is { } qualifierType
+                    && analysis.VariantDomainOf(qualifierType, analysis.VariantInjectionScope())?.Variant(domain.Name) is not null))
             .OrderBy(qualifier => qualifier.Length).ThenBy(qualifier => qualifier, StringComparer.Ordinal)
             .FirstOrDefault();
         var own = moduleName == analysis.Module.Name;

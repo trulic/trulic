@@ -1439,6 +1439,47 @@ public sealed class BindingUseAnalyzerTests
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
 
+    // `Cases` is also an enum with the member `Answer`, so `Cases.Answer.Number` reads that member.
+    [Fact]
+    public void TheCaseSpellingThatTwoReadingsSuggest_IsNotAMemberOfAType()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("module Test.Cases\n\nunion Answer {\n  Number(Value: Integer)\n}\n"),
+            TrulicParser.Parse("""
+                module Test.Events
+
+                pure Number(n: Integer): Integer
+                  verify "number" { (2) == 2 }
+                {
+                  return n
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Use
+
+                import Test.Cases { Answer }
+                import Test.Events as Answer
+
+                enum Cases {
+                  Answer
+                }
+
+                pure Mid(n: Integer): Answer
+                  verify "calls" { (2) == Test.Cases.Answer.Number(2) }
+                {
+                  return Answer.Number(n)
+                }
+                """),
+        ]).Diagnostics;
+        Assert.Equal(
+            ["TRULIC2130 13:10 'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
+                + "function 'Number' of the module 'Test.Events', which 'Answer' names as an import spelling. Write "
+                + "'Test.Cases.Answer.Number' for the case or 'Events.Number' for the function, or rename the import "
+                + "or the type."],
+            diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
     // `Cases.Answer.Variants` spells the holder of the cases of `Answer`, and also the module of that name.
     [Fact]
     public void AHolderHeadThatIsAlsoAModule_HasTwoReadings()
