@@ -36,7 +36,7 @@ internal sealed partial class SmtEncoder : IDisposable
     // the rows' assumptions, as the rejection of a failed check is.
     private readonly List<(BoolExpr Reached, string Reason, bool OutsideRows)> _unreadPayloads = [];
 
-    // The checks of the function that a row has passed so far, while the row encodes; null outside a row.
+    // The checks of the function that a row has passed so far, while its checks and body encode; null otherwise.
     private List<BoolExpr>? _rowPassedChecks;
 
     private bool _inRowPattern;
@@ -886,10 +886,11 @@ internal sealed partial class SmtEncoder : IDisposable
                 throw new EncoderUnknownException(
                     "`check` precondition did not encode as Boolean");
             }
-            // A callee a row calls rejects with the payload where this check fails, after the row's own checks and
-            // the callee's earlier checks pass. Its obligations come before this check's floor, so they do not assume it.
-            if (owner is not null && _rowPassedChecks is { } rowPassed)
-                ReadCheckPayload(check, env, b, [.. rowPassed, .. assumptions]);
+            // A callee a row calls rejects with the payload where this check fails, after the checks the row has
+            // passed and the callee checks before it. Its obligations come before this check's floor, so they do not
+            // assume it.
+            if (owner is not null)
+                ReadCheckPayload(check, env, b, [.. _rowPassedChecks ?? [], .. assumptions]);
             var assumption = guard is null ? b : (BoolExpr)_ctx.MkImplies(guard, b);
             assumptions.Add(assumption);
             tracked?.Add(new UnsatCoreAssumption(
@@ -1105,19 +1106,23 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             var earlier = new List<BoolExpr>(rowPreconditions);
             var cStart = _exprEncoder.OverflowObligations.Count;
-            var encoded = Encode(check.Condition, callEnv);
-            if (encoded is not BoolExpr b)
-            {
-                throw new EncoderUnknownException("`check` precondition did not encode as Boolean");
-            }
-            regions.Add(new DefectRegion(cStart, _exprEncoder.OverflowObligations.Count, earlier, emptyGated));
-            var payloadStart = _exprEncoder.OverflowObligations.Count;
-            var payloadCallees = _calleeCheckAssumptions.Count;
+            BoolExpr b;
             _rowPassedChecks = earlier;
-            try { ReadCheckPayload(check, callEnv, b, earlier); }
-            finally { _rowPassedChecks = null; }
-            regions.Add(new DefectRegion(
-                payloadStart, _exprEncoder.OverflowObligations.Count, earlier, CalleeChecksSince(payloadCallees)));
+            try
+            {
+                b = Encode(check.Condition, callEnv) as BoolExpr
+                    ?? throw new EncoderUnknownException("`check` precondition did not encode as Boolean");
+                regions.Add(new DefectRegion(
+                    cStart, _exprEncoder.OverflowObligations.Count, earlier, CalleeChecksSince(calleeMark)));
+                var payloadStart = _exprEncoder.OverflowObligations.Count;
+                ReadCheckPayload(check, callEnv, b, [.. earlier, .. _calleeCheckAssumptions.Skip(calleeMark)]);
+                regions.Add(new DefectRegion(
+                    payloadStart, _exprEncoder.OverflowObligations.Count, earlier, CalleeChecksSince(calleeMark)));
+            }
+            finally
+            {
+                _rowPassedChecks = null;
+            }
             rowPreconditions.Add(b);
             trackedRowPreconditions.Add(new UnsatCoreAssumption(
                 b,

@@ -556,6 +556,49 @@ public class MatchEncodingTests
         Assert.Equal((expected, sampled), (claim.State, claim.SampledCases is not null));
     }
 
+    /// <summary>A callee in a check's condition or in a claim's input rejects with its own payload where its check
+    /// fails, so Z3 reads that payload too. A later payload is read where the callee's check holds.</summary>
+    [Theory]
+    [InlineData("Guard(n)", "[0][n + 1]", "0", "0", "n", VerificationState.Verified, true)]
+    [InlineData("n < 9", "[0][n + 1]", "0", "9", "Guard(n) ? 1 : n", VerificationState.Verified, true)]
+    [InlineData("Guard(n)", "0", "n < 0 ? [1][n] : 0", "0", "n", VerificationState.Verified, false)]
+    public void ACalleeInAConditionOrAnInput_HasItsPayloadRead(
+        string condition, string guardPayload, string payload, string rejected, string input,
+        VerificationState expected, bool sampled)
+    {
+        var run = Verify($$"""
+            module Check.Condition
+
+            error Fault { Bad(Value: Integer) }
+
+            pure Guard(n: Integer): Boolean
+              check n >= 0 rejects Fault.Bad({{guardPayload}})
+              verify "guard" {
+                (0) == false
+                (2) == true
+              }
+            {
+              return n == 2
+            }
+
+            pure Pick(n: Integer): Integer rejects Fault
+              check {{condition}} rejects Fault.Bad({{payload}})
+              verify "rows" {
+                (2) == 1
+                ({{rejected}}) rejects Fault.Bad
+              }
+              verify "claim" forall (n) {
+                ({{input}}) == 1
+              }
+            {
+              return 1
+            }
+            """);
+
+        var claim = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((expected, sampled), (claim.State, claim.SampledCases is not null));
+    }
+
     /// <summary>A payload part that cannot fail, such as a message, keeps the proof, and so does a payload the tier
     /// cannot read on a path that no input of the claim reaches.</summary>
     [Theory]
