@@ -497,6 +497,53 @@ public class MatchEncodingTests
         Assert.Equal((expected, sampled), (result.State, result.SampledCases is not null));
     }
 
+    /// <summary>A failed check rejects with its payload, so Z3 reads the payload on the path where the earlier checks
+    /// pass and that check fails, for the function's own checks and for the checks of a function it calls. A payload
+    /// it cannot read, or one that can overflow, refuses the claim where an input of the claim reaches it, and the
+    /// sampler answers.</summary>
+    [Theory]
+    [InlineData("n < 5", "Bad([0, 1, 2, 3, 4, 5][n])", "Bad(n)", "", "1", VerificationState.Verified, true)]
+    [InlineData("n < 5", "Bad([0, 1, 2, 3, 4, 5][n])", "Bad(n)", "where n < 5", "1", VerificationState.Verified, false)]
+    [InlineData("n < 5", "Bad(n * 4000000000000)", "Bad(n)", "", "1", VerificationState.Verified, true)]
+    [InlineData("n < 9", "Bad(n)", "Bad([0, 1, 2, 3, 4, 5][n])", "", "Help(n)", VerificationState.Refused, true)]
+    [InlineData("n < 5", "Bad(n)", "Bad([0, 1, 2, 3, 4, 5][n])", "", "Help(n)", VerificationState.Verified, false)]
+    public void ACheckPayload_IsReadOnItsPath(
+        string condition, string payload, string helpPayload, string where, string result, VerificationState expected,
+        bool sampled)
+    {
+        var run = Verify($$"""
+            module Check.Payload
+
+            error Fault { Bad(Value: Integer) }
+
+            pure Help(n: Integer): Integer rejects Fault
+              check n < 5 rejects Fault.{{helpPayload}}
+              verify "help" {
+                (1) == 1
+                (5) rejects Fault.Bad
+              }
+            {
+              return 1
+            }
+
+            pure Pick(n: Integer): Integer rejects Fault
+              check {{condition}} rejects Fault.{{payload}}
+              verify "rows" {
+                (1) == 1
+                (9) rejects Fault.Bad
+              }
+              verify "claim" forall (n) {{where}} {
+                (n) == 1
+              }
+            {
+              return {{result}}
+            }
+            """);
+
+        var claim = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((expected, sampled), (claim.State, claim.SampledCases is not null));
+    }
+
     /// <summary>A payload part that cannot fail, such as a message, keeps the proof, and so does a payload the tier
     /// cannot read on a path that no input of the claim reaches.</summary>
     [Theory]
