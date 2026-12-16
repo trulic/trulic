@@ -222,6 +222,10 @@
 | TRULIC2199 | ExampleReferencedInProduction |
 | TRULIC2200 | GovernedCreationStateNotInitial |
 | TRULIC2201 | GovernedCreationNotAllowed |
+| TRULIC2202 | UnusedPatternBinder |
+| TRULIC2203 | UnusedBinding |
+| TRULIC2204 | UnusedParameter |
+| TRULIC2205 | RepeatedBinding |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

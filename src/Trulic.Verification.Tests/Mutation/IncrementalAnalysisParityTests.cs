@@ -62,7 +62,7 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
             () == 1
           }
         {
-          return 1;
+          return 1
         }
 
         pure Hundred(): Positive
@@ -70,7 +70,7 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
             () == 100
           }
         {
-          return 100;
+          return 100
         }
 
         pure Callee(p: Positive): Integer
@@ -81,7 +81,7 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
             (200) rejects NumError.TooBig
           }
         {
-          return p;
+          return p
         }
 
         pure Caller(x: Integer, big: Boolean): Integer
@@ -94,9 +94,9 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
           }
         {
           if (big) {
-            return Callee(Hundred());
+            return Callee(Hundred())
           }
-          return Callee(One());
+          return Callee(One())
         }
 
         pure Flagged(p: Positive, flag: Boolean): Integer
@@ -109,7 +109,7 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
             (200, false) rejects NumError.TooBig
           }
         {
-          return p;
+          return p
         }
 
         pure Relies(flag: Boolean): Integer
@@ -119,7 +119,7 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
             (false) == 1
           }
         {
-          return Flagged(One(), flag);
+          return Flagged(One(), flag)
         }
 
         """;
@@ -137,12 +137,12 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
           }
         {
           if (a < 0) {
-            return b;
+            return b
           }
           if (b < 0) {
-            return a;
+            return a
           }
-          return a + b;
+          return a + b
         }
 
         pure Steps(a: Integer): Integer
@@ -152,9 +152,9 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
           }
         {
           if (a < 0) {
-            return 0;
+            return 0
           }
-          return a;
+          return a
         }
         """;
 
@@ -188,12 +188,12 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
           }
         {
           if (x < lo) {
-            return lo;
+            return lo
           }
           if (x > hi) {
-            return hi;
+            return hi
           }
-          return x;
+          return x
         }
         """;
 
@@ -223,7 +223,7 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
             Bronze => 0
             Silver => Clamp(qty, 0, 10) * 5
             Gold => Clamp(qty, 0, 10) * 10
-          };
+          }
         }
 
         pure ShippingTier(tier: Tier, amount: Integer): Integer
@@ -239,7 +239,7 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
             (Silver, _) => 10
             (Bronze, >= 100) => 8
             (_, _) => 15
-          };
+          }
         }
 
         pure QuotedBonus(tier: Tier, qty: Integer): Integer
@@ -250,7 +250,7 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
             (Tier.Silver, -1) rejects QuoteError.NegativeAmount
           }
         {
-          return TierBonus(tier, qty);
+          return TierBonus(tier, qty)
         }
         """;
 
@@ -283,7 +283,7 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
             Red => x
             Green => x + 1
             Blue => x + 2
-          };
+          }
         }
         """;
 
@@ -302,9 +302,9 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
           }
         {
           if (n < 0) {
-            reject E.Bad;
+            reject E.Bad
           }
-          return n;
+          return n
         }
 
         pure Host(x: Integer): Integer
@@ -314,7 +314,7 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
             (-1) rejects E.Bad
           }
         {
-          return Risky(x);
+          return Risky(x)
         }
         """;
 
@@ -324,9 +324,9 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
     [Theory]
     [InlineData("Edge", "Score", "Green => x + 1", "Green => \"not-an-int\"", "{}")]
     [InlineData("Edge", "Score", "    Blue => x + 2\n", "", "{}")]
-    [InlineData("Receiver", "Host", "  return Risky(x);", "  return if (x > 0) { Risky(x) } else { 0 };", "{}")]
-    [InlineData("Receiver", "Host", "  return Risky(x);", "  return if (x > 0) { x.Risky() } else { 0 };", "{}")]
-    [InlineData("Steps", "Branchy", "return a + b;", "return true;", """{ "complexity": { "max": 1 } }""")]
+    [InlineData("Receiver", "Host", "  return Risky(x)", "  return x > 0 ? Risky(x) : 0", "{}")]
+    [InlineData("Receiver", "Host", "  return Risky(x)", "  return x > 0 ? x.Risky() : 0", "{}")]
+    [InlineData("Steps", "Branchy", "return a + b", "return true", """{ "complexity": { "max": 1 } }""")]
     public void AHandWrittenChangeToOneBody_GetsTheDiagnosticsOfAFullAnalysis(
         string fixture, string function, string find, string replace, string config)
     {

@@ -177,7 +177,7 @@ internal static class Synthesis
         SyntaxKind.NoneExpression or SyntaxKind.NonePattern => "NoneExpr",
         SyntaxKind.BoundCasePattern => "BindingPattern",
         SyntaxKind.TypeCasePattern => "TypeCasePattern",
-        SyntaxKind.IfExpression => "IfExpr",
+        SyntaxKind.TernaryExpression => "IfExpr",
         SyntaxKind.ListExpression or SyntaxKind.ListPattern or SyntaxKind.VerifyFactSequence => "ListExpr",
         SyntaxKind.LambdaExpression => "LambdaExpr",
         SyntaxKind.RoundedExpression => "RoundedExpr",

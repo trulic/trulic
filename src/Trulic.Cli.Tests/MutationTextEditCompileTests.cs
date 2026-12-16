@@ -36,7 +36,7 @@ public sealed class MutationTextEditCompileTests : IDisposable
                 (1.0) == 2.0
                 (3.0) == 6.0
               }
-            { return x*/* scale */2.0; }
+            { return x*/* scale */2.0 }
             """);
 
         var swap = Assert.Single(variants, v => v["Edit"]!.GetValue<string>() == "* -> /");
@@ -82,7 +82,7 @@ public sealed class MutationTextEditCompileTests : IDisposable
                 (Ready, Pending) == Ready
               }
             {
-              return a;
+              return a
             }
 
             pure WithReady(a: Status): Status
@@ -90,7 +90,7 @@ public sealed class MutationTextEditCompileTests : IDisposable
                 (Pending) == Pending
               }
             {
-              return a.Choose(Ready);
+              return a.Choose(Ready)
             }
             """);
 
@@ -108,7 +108,7 @@ public sealed class MutationTextEditCompileTests : IDisposable
                 (1.25) == 1.3
                 (2.04) == 2.0
               }
-            { return x * 1.0 rounded HalfUp to 1; }
+            { return x * 1.0 rounded HalfUp to 1 }
             """);
 
         var swap = Assert.Single(variants, v => v["Edit"]!.GetValue<string>() == "* -> /");

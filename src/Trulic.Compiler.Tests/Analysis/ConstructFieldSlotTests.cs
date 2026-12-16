@@ -30,7 +30,7 @@ public class ConstructFieldSlotTests
 
             pure Make(box: Box<Local>): Box<Local>
             {
-              return box;
+              return box
             }
             """);
         var analysis = ModuleAnalysis.Build(app, [app, library]);
@@ -77,7 +77,7 @@ public class ConstructFieldSlotTests
 
             pure Make(box: Box<T>): Box<T>
             {
-              return box;
+              return box
             }
             """);
         var analysis = ModuleAnalysis.Build(app, [app, library]);

@@ -76,9 +76,9 @@ public sealed class ArmTestExecutionTests
               }
             {
               if (n < 0) {
-                reject MathError.Bad("negative");
+                reject MathError.Bad("negative")
               }
-              return n * 2;
+              return n * 2
             }
 
             pure Handled(n: Integer): Integer
@@ -92,7 +92,7 @@ public sealed class ArmTestExecutionTests
                 DivideByZero => -1
                 Bad(why) => -2
                 v => v
-              };
+              }
             }
 
             pure HandledStatement(n: Integer): String
@@ -104,15 +104,15 @@ public sealed class ArmTestExecutionTests
             {
               match Risky(n) {
                 MathError.DivideByZero => {
-                  return "zero";
+                  return "zero"
                 }
                 MathError.Bad(why) => {
-                  return "bad:" + why;
+                  return "bad:" + why
                 }
                 v => {
-                  return "ok";
+                  return "ok"
                 }
-              };
+              }
             }
 
             pure HandleName(text: String): String
@@ -126,7 +126,7 @@ public sealed class ArmTestExecutionTests
                 NameError.Empty => "empty"
                 LengthError.TooLong(max) => "long:" + max.Text
                 h => h.Value
-              };
+              }
             }
 
             pure Area(s: Shape): Integer
@@ -142,7 +142,7 @@ public sealed class ArmTestExecutionTests
                 Circle(r) => r
                 Rect { W: w, H: h } => w * h
                 Blank => 0
-              };
+              }
             }
 
             pure Big(s: Option<Shape>): String
@@ -160,7 +160,7 @@ public sealed class ArmTestExecutionTests
                 Some(Rect { W: _, H: _ }) => "rect"
                 Some(Blank) => "blank"
                 None => "none"
-              };
+              }
             }
 
             pure Price(amount: Money): String
@@ -174,7 +174,7 @@ public sealed class ArmTestExecutionTests
                 >= 100.00 => "high"
                 10.00 => "ten"
                 _ => "low"
-              };
+              }
             }
 
             pure Adult(age: Age): Boolean
@@ -186,7 +186,7 @@ public sealed class ArmTestExecutionTests
               return match age {
                 >= 18 => true
                 _ => false
-              };
+              }
             }
 
             pure Pay(p: Payment): Money
@@ -202,7 +202,7 @@ public sealed class ArmTestExecutionTests
                 Invoice { Due: 3, Amount: a } => a
                 Invoice i => i.Amount
                 Cash(paid) => paid
-              };
+              }
             }
 
             pure Route(c: Channel): Integer
@@ -216,7 +216,7 @@ public sealed class ArmTestExecutionTests
                 Channel.Web => 1
                 Store => 2
                 _ => 3
-              };
+              }
             }
 
             pure Unbox(b: Box<Integer>): Integer
@@ -230,7 +230,7 @@ public sealed class ArmTestExecutionTests
                 Wide { W: > 3 } => 4
                 Wide(w) => w
                 Empty => 0
-              };
+              }
             }
 
             pure Era(p: Person): String
@@ -244,7 +244,7 @@ public sealed class ArmTestExecutionTests
                 Person { Born: Date { Year: 2000 }, Name: n } => "millennial:" + n
                 Person { Years: >= 18 } => "adult"
                 _ => "young"
-              };
+              }
             }
 
             pure Shipping(zip: String, subtotal: Money): Money
@@ -260,7 +260,7 @@ public sealed class ArmTestExecutionTests
                 ("10001", >= 100.00) => 0.00
                 ("10001", _) => 8.00
                 (_, _) => 10.00
-              };
+              }
             }
 
             pure Grid(s: Shape, n: Integer): Integer
@@ -274,7 +274,7 @@ public sealed class ArmTestExecutionTests
                 (Circle(r), 1) => r
                 (Rect { W: w, H: h }, _) => w + h
                 (_, k) => k
-              };
+              }
             }
 
             pure Flag(lit: Boolean): String
@@ -286,7 +286,7 @@ public sealed class ArmTestExecutionTests
               return match lit {
                 true => "on"
                 false => "off"
-              };
+              }
             }
 
             pure Held(s: Shape): Integer
@@ -300,8 +300,8 @@ public sealed class ArmTestExecutionTests
                 Circle(r) => r
                 Rect { W: w, H: _ } => w
                 Blank => 0
-              };
-              return size;
+              }
+              return size
             }
 
             pure Sizes(shapes: List<Shape>): List<Integer>
@@ -312,7 +312,7 @@ public sealed class ArmTestExecutionTests
               return shapes.map(s => match s {
                 Circle(r) => r
                 _ => 0
-              });
+              })
             }
 
             pure Named(s: Shape): Integer
@@ -323,8 +323,8 @@ public sealed class ArmTestExecutionTests
             {
               return match s {
                 Circle c => c.Radius
-                other => 0
-              };
+                _ => 0
+              }
             }
 
             pure Twice(n: Integer): Integer
@@ -335,7 +335,7 @@ public sealed class ArmTestExecutionTests
                 }
               }
             {
-              return n * 2;
+              return n * 2
             }
 
             """;
@@ -424,7 +424,7 @@ public sealed class ArmTestExecutionTests
               return match b {
                 Date d { Year: 2000 } => d.Year
                 _ => 0
-              };
+              }
             }
 
             pure BornYear(b: Born): Integer
@@ -436,7 +436,7 @@ public sealed class ArmTestExecutionTests
               return match b {
                 Date d { Year: 2000 } => d.Year
                 _ => 0
-              };
+              }
             }
 
             pure TableYear(b: Birthday): Integer
@@ -448,7 +448,7 @@ public sealed class ArmTestExecutionTests
               return table (b) {
                 (Date d { Year: 2000 }) => d.Year
                 (_) => 0
-              };
+              }
             }
             """;
 
@@ -493,7 +493,7 @@ public sealed class ArmTestExecutionTests
                 Home: Address { Zip: zip },
                 Extras: [Address { Zip: zip }],
                 Tags: ["a", "b"],
-              };
+              }
             }
             """;
 

@@ -18,7 +18,7 @@ public class HoverHandlerTests
         workspace.OpenDocument(uri, $$"""
             module Test.Hover
             pure Convert(local: LocalDateTime, zone: Zone): Instant {
-              return local.at({{argument}});
+              return local.at({{argument}})
             }
             """);
 
@@ -36,7 +36,7 @@ public class HoverHandlerTests
             ("error Sample {\n First\n Second(Value: Integer)\n}", "error Sample\n  First\n  Second(Value: Integer)"),
             ("trait Sample { Value: Decimal }", "trait Sample\n  Value: Decimal"),
             ("type Sample: Decimal", "type Sample: Decimal"),
-            ("pure Sample(n: Integer): Integer { return n; }", "pure Sample(n: Integer): Integer"),
+            ("pure Sample(n: Integer): Integer { return n }", "pure Sample(n: Integer): Integer"),
         };
         foreach (var newline in new[] { "\n", "\r\n" })
             foreach (var (source, signature) in declarations)
@@ -123,7 +123,7 @@ public class HoverHandlerTests
 
         /// Calculates the total for an order.
         pure CalculateTotal(order: Order): Money {
-            return order.Total;
+            return order.Total
         }
         """;
 
@@ -384,7 +384,7 @@ public class HoverHandlerTests
             module Test.NoParams
 
             pure GetValue(): Integer {
-                return 42;
+                return 42
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -439,7 +439,7 @@ public class HoverHandlerTests
             }
 
             pure Validate(x: Integer): Integer rejects FooError {
-                return x;
+                return x
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -539,7 +539,7 @@ public class HoverHandlerTests
             (n) == n * 2
           }
         {
-          return n * 2;
+          return n * 2
         }
         """;
 

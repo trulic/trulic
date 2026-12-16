@@ -147,11 +147,13 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.ScalarFieldPattern",
         "docs/language-reference.md#Docs.SlotCaseNamed",
         "docs/language-reference.md#Docs.Tender",
+        "docs/language-reference.md#Docs.TernaryConditional",
         "docs/language-reference.md#Docs.Traceability",
         "docs/language-reference.md#Docs.TraitJoin",
         "docs/language-reference.md#Docs.TypeCases",
         "docs/language-reference.md#Docs.UnionMachine",
         "docs/language-reference.md#Docs.Verify.ThrowingCheck",
+        "docs/language-reference.md#Docs.Wrapping",
     ];
 
     [Fact]
@@ -202,6 +204,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.Tally",
         "docs/language-reference.md#Docs.TwoTraits",
         "docs/language-reference.md#Docs.UndemonstratedRefusal",
+        "docs/language-reference.md#Docs.UnreadBinder",
     ];
 
     [Fact]
@@ -409,6 +412,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.ScalarFieldPattern", 3),
         ("docs/language-reference.md#Docs.SlotCaseNamed", 1),
         ("docs/language-reference.md#Docs.Tender", 3),
+        ("docs/language-reference.md#Docs.TernaryConditional", 2),
         ("docs/language-reference.md#Docs.Traceability", 6),
         ("docs/language-reference.md#Docs.TraitJoin", 2),
         // §3.6.1's type cases (#744 with #1241, D8): three command rows and
@@ -417,6 +421,7 @@ public class DocsSnippetsCompilationTests
         // §3.6.1's union machine (#744): the review path and two refusals.
         ("docs/language-reference.md#Docs.UnionMachine", 4),
         ("docs/language-reference.md#Docs.Verify.ThrowingCheck", 2),
+        ("docs/language-reference.md#Docs.Wrapping", 2),
     ];
 
     [Fact]
@@ -628,10 +633,10 @@ public class DocsSnippetsCompilationTests
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
         Assert.Equal(23, ignored);
-        Assert.Equal(12, demonstratesFailure);
+        Assert.Equal(13, demonstratesFailure);
         Assert.Equal(0, optedOut);
         Assert.Equal(10, checkedOnly);
-        Assert.Equal(45, unexecuted.Count);
+        Assert.Equal(46, unexecuted.Count);
     }
 
     /// <summary>

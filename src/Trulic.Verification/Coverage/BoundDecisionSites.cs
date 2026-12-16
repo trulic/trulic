@@ -84,7 +84,8 @@ internal sealed class BoundDecisionSites
                     if (parent.Else is BoundBlock { Form: BoundBlockForm.Block, Statements: [.., BoundIf elseLast] })
                         _parents[elseLast] = (parent, parent.Then);
                 }
-                if (Ifs.TryAdd(node.Location, node)) Ordered.Add((node.Location, BranchSiteKind.If));
+                var site = node is BoundConditional cond ? cond.DecisionLocation : node.Location;
+                if (Ifs.TryAdd(site, node)) Ordered.Add((site, BranchSiteKind.If));
                 var condition = node is BoundIf statement ? statement.Condition : ((BoundConditional)node).Condition;
                 if (HirBinder.Unwrap(condition) is BoundBinary { Operator: "&&" or "||" }
                     && Conditions.TryAdd(condition.Location, condition))

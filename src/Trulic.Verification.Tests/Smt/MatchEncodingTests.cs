@@ -51,7 +51,7 @@ public class MatchEncodingTests
     }
 
     [Theory]
-    [InlineData("(n) == if (n == -1) { 5 } else { 7 }", VerificationState.Verified)]
+    [InlineData("(n) == (n == -1 ? 5 : 7)", VerificationState.Verified)]
     [InlineData("(n) == 7", VerificationState.Failed)]
     public void ANegativeLiteralPattern_IsEncodedAsTheValueItNames(
         string claim, VerificationState expected)
@@ -68,7 +68,7 @@ public class MatchEncodingTests
               return match n {
                 -1 => 5
                 _ => 7
-              };
+              }
             }
             """);
 
@@ -111,13 +111,13 @@ public class MatchEncodingTests
                 (0) == 7
               }
               verify "the literal pattern" forall (n) {
-                (n) == if (n == -1) { 5 } else { 7 }
+                (n) == (n == -1 ? 5 : 7)
               }
             {
               return match n {
                 -(1) => 5
                 _ => 7
-              };
+              }
             }
             """);
 
@@ -947,7 +947,7 @@ public class MatchEncodingTests
             pure Sink(k: Integer): Integer
               verify "identity" { (1) == 1 }
             {
-              return k;
+              return k
             }
 
             pure Grade(n: Integer, limit: Integer): Integer
@@ -959,7 +959,7 @@ public class MatchEncodingTests
               return match n {
                 _ => 7
                 {{arm}}
-              };
+              }
             }
             """);
 
@@ -984,7 +984,7 @@ public class MatchEncodingTests
                 () == match 7 { _ => 7, it => 7 } {{tail}}
               }
             {
-              return 7;
+              return 7
             }
             """);
 
@@ -1000,7 +1000,7 @@ public class MatchEncodingTests
     /// a pattern there this tier cannot state does not refuse the claim.
     /// </summary>
     [Theory]
-    [InlineData("n: Integer", "n", "(3) == 1", ">= 0 => 1|< 0 => 2|Sink(3) => 99", "if (n >= 0) { 1 } else { 2 }", VerificationState.Verified)]
+    [InlineData("n: Integer", "n", "(3) == 1", ">= 0 => 1|< 0 => 2|Sink(3) => 99", "(n >= 0 ? 1 : 2)", VerificationState.Verified)]
     [InlineData("n: Integer", "n", "(3) == 1", ">= 0 => 1|< 0 => 2|Sink(3) => 99", "1", VerificationState.Failed)]
     [InlineData("s: Slot", "s", "(Slot.Free) == 2", "Hold(k) => 1|Hold(Sink(3)) => 99|Free => 2", "match s { Free => 2, _ => 1 }", VerificationState.Verified)]
     [InlineData("s: Slot", "s", "(Slot.Free) == 2", "Hold(k) => 1|Hold(Sink(3)) => 99|Free => 2", "1", VerificationState.Failed)]

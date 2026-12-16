@@ -4,4 +4,4 @@ error[TRULIC1001]: expected `=` to bind a value to `y`, found `x`
 5 |   let y x + 1;
   |         ^ expected `=` here
   |
-help: bindings are written `let name = value;`
+help: bindings are written `let name = value`

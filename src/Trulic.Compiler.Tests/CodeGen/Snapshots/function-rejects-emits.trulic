@@ -23,6 +23,6 @@ pure Confirm(orderId: String, isDraft: Boolean): String
     ("ORD-1", false) rejects OrderError.AlreadyConfirmed
   }
 {
-  emit OrderEvent.OrderConfirmed(orderId);
-  return orderId;
+  emit OrderEvent.OrderConfirmed(orderId)
+  return orderId
 }

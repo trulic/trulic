@@ -78,7 +78,18 @@ pure EvidenceOf(
     (byRow: false, byProof: false, bySample: false, byUnverified: false, dead: false) == OutcomeEvidence.Unestablished
   }
 {
-  return if (byRow) { OutcomeEvidence.ByExample } else { if (byProof) { OutcomeEvidence.ByProofOnly } else { if (bySample) { OutcomeEvidence.SampledOnly } else { if (byUnverified) { OutcomeEvidence.UnverifiedOnly } else { if (dead) { OutcomeEvidence.Dead } else { OutcomeEvidence.Unestablished } } } } };
+  if (byRow) {
+    return OutcomeEvidence.ByExample
+  } else if (byProof) {
+    return OutcomeEvidence.ByProofOnly
+  } else if (bySample) {
+    return OutcomeEvidence.SampledOnly
+  } else if (byUnverified) {
+    return OutcomeEvidence.UnverifiedOnly
+  } else if (dead) {
+    return OutcomeEvidence.Dead
+  }
+  return OutcomeEvidence.Unestablished
 }
 
 /// Whether a coverage report counts an outcome or a line with this
@@ -97,7 +108,7 @@ pure CountsInReport(evidence: OutcomeEvidence): Boolean
     Dead => false
     Unestablished => false
     _ => true
-  };
+  }
 }
 
 /// Whether evidence of this kind meets a coverage obligation. An Unverified
@@ -117,5 +128,5 @@ pure MeetsObligation(evidence: OutcomeEvidence): Boolean
     ByProofOnly => true
     SampledOnly => true
     _ => false
-  };
+  }
 }

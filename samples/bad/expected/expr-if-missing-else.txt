@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected `else` after the `if` branch, found `;`
-  --> expr-if-missing-else.trulic:5:26
-  |
-5 |   return if (a > b) { a };
-  |                          ^ expected `else` here
-  |
-help: `if` expressions must have an `else` branch so they always produce a value

@@ -20,7 +20,7 @@ namespace Trulic.Verification.Tests;
 public sealed class OutcomeObligationTests : IDisposable
 {
     public static System.Collections.Generic.IEnumerable<object[]> StructuralRoleCases =>
-        from condition in new[] { "if (value) { true } else { false }", "match value { true => true\n false => false }", "table (value) { (true) => true\n (false) => false }" }
+        from condition in new[] { "value ? true : false", "match value { true => true\n false => false }", "table (value) { (true) => true\n (false) => false }" }
         from role in new[] { "Check", "Guard", "Condition" }
         from taken in new[] { false, true }
         select new object[] { condition, role, taken };
@@ -28,7 +28,7 @@ public sealed class OutcomeObligationTests : IDisposable
     // Each condition as a message quotes it: laid out from column 0, four spaces a level.
     private static readonly System.Collections.Generic.Dictionary<string, string> Printed = new(StringComparer.Ordinal)
     {
-        ["if (value) { true } else { false }"] = "if (value) { true } else { false }",
+        ["value ? true : false"] = "value ? true : false",
         ["match value { true => true\n false => false }"] = "match value {\n    true => true\n    false => false\n}",
         ["table (value) { (true) => true\n (false) => false }"] = "table (value) {\n    (true) => true\n    (false) => false\n}",
     };
@@ -92,14 +92,14 @@ public sealed class OutcomeObligationTests : IDisposable
             private pure Helper(n: Integer): Integer
               rejects Fault
               check n > 0 rejects Fault.Bad
-            { return n; }
+            { return n }
             pure Caller(n: Integer): Integer
               rejects Fault
               verify "caller evidence" {
                 (1) == 1
                 (0) rejects Fault.Bad
               }
-            { return Helper(n); }
+            { return Helper(n) }
             """);
         Assert.Empty(Errors(run));
         Assert.Equal(2, run.Results.Count(r => r.Subject is not null && r.State == VerificationState.Verified));
@@ -123,7 +123,7 @@ public sealed class OutcomeObligationTests : IDisposable
         var run = Run("""
             module Test.AliasQuote
             error Fault { Bad }
-            private pure Boundary(n: Integer): Boolean { return n > 0; }
+            private pure Boundary(n: Integer): Boolean { return n > 0 }
             type Positive: Integer
               check Boundary(value) rejects Fault.Bad
               verify "boundary" {
@@ -150,7 +150,7 @@ public sealed class OutcomeObligationTests : IDisposable
         var run = Run("""
             module Test.PrivateWithoutCallers
             private pure Helper(n: Integer): Integer {
-              return if (n > 0) { 1 } else { 0 };
+              return n > 0 ? 1 : 0
             }
             """);
         Assert.Equal(new[] { "TRULIC3005", "TRULIC3005" },
@@ -165,10 +165,10 @@ public sealed class OutcomeObligationTests : IDisposable
             error Fault { Bad }
             private pure Helper(n: Integer): Integer rejects Fault
               check n > 0 rejects Fault.Bad
-            { return n; }
+            { return n }
             pure Caller(n: Integer): Integer rejects Fault
               verify "success only" { (1) == 1 }
-            { return Helper(n); }
+            { return Helper(n) }
             """);
         Assert.Equal(new[] { "TRULIC3002", "TRULIC3005" }, run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
         Assert.Equal(new[] {
@@ -190,14 +190,14 @@ public sealed class OutcomeObligationTests : IDisposable
             private pure Helper(n: Integer): Integer rejects First | Second
               check n != 0 rejects First.Bad
               check n >= 0 rejects Second.Bad
-            { return n; }
+            { return n }
             pure Caller(n: Integer): Integer rejects First | Second
               verify "all channels" {
                 (1) == 1
                 (0) rejects First.Bad
                 (-1) rejects Second.Bad
               }
-            { return Helper(n); }
+            { return Helper(n) }
             """, config);
         Assert.Empty(Errors(run));
         var calls = run.Results.Where(r => r.Subject is not null).SelectMany(r => r.Calls ?? [])
@@ -219,14 +219,14 @@ public sealed class OutcomeObligationTests : IDisposable
             error Fault { Bad }
             private pure Leaf(n: Integer): Integer rejects Fault
               check n > 0 rejects Fault.Bad
-            { return n; }
-            private pure Helper(n: Integer): Integer rejects Fault { return Leaf(n); }
+            { return n }
+            private pure Helper(n: Integer): Integer rejects Fault { return Leaf(n) }
             pure Caller(n: Integer): Integer rejects Fault
               verify "caller" {
                 (1) == 1
                 {{extra}}
               }
-            { return Helper(n); }
+            { return Helper(n) }
             """);
         Assert.Equal(rejectionRow ? [] : new[] {
             "TRULIC3002 3:1 Rejection 'Fault.Bad' is used in function 'Leaf' but has no verification",
@@ -255,13 +255,13 @@ public sealed class OutcomeObligationTests : IDisposable
         var run = Run($$"""
             module Test.PrivateLanding
             {{declaration}}
-            private pure Build(n: Integer): {{type}} rejects Item.Bad { return {{construction}}; }
+            private pure Build(n: Integer): {{type}} rejects Item.Bad { return {{construction}} }
             pure Caller(n: Integer): {{type}} rejects Item.Bad
               verify "landings" {
                 (1) == {{expected}}
                 (0) rejects Item.Bad
               }
-            { return Build(n); }
+            { return Build(n) }
             """);
         Assert.Empty(Errors(run));
         var calls = run.Results.Where(r => r.Subject is not null).SelectMany(r => r.Calls ?? [])
@@ -284,14 +284,14 @@ public sealed class OutcomeObligationTests : IDisposable
               rejects Fault
               check n > 0 rejects Fault.Bad
               {{ownRows}}
-            { return n; }
+            { return n }
             pure Caller(n: Integer): Integer
               rejects Fault
               verify "caller" {
                 (1) == 1
                 (0) rejects Fault.Bad
               }
-            { return Helper(n); }
+            { return Helper(n) }
             """);
         Assert.Empty(Errors(run));
         Assert.Equal(rows, run.Results.Count(r => r.Subject is not null));
@@ -319,7 +319,7 @@ public sealed class OutcomeObligationTests : IDisposable
             8 => "eight"
             9 => "nine"
             _ => "many"
-          };
+          }
         }
         """;
 
@@ -379,15 +379,15 @@ public sealed class OutcomeObligationTests : IDisposable
                 (false) == 0
               }
             {
-              let s1 = if (a) { 1 } else { 0 };
-              let s2 = if (a) { 1 } else { 0 };
-              let s3 = if (a) { 1 } else { 0 };
-              let s4 = if (a) { 1 } else { 0 };
-              let s5 = if (a) { 1 } else { 0 };
-              let s6 = if (a) { 1 } else { 0 };
-              let s7 = if (a) { 1 } else { 0 };
-              let s8 = if (a) { 1 } else { 0 };
-              return s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8;
+              let s1 = a ? 1 : 0
+              let s2 = a ? 1 : 0
+              let s3 = a ? 1 : 0
+              let s4 = a ? 1 : 0
+              let s5 = a ? 1 : 0
+              let s6 = a ? 1 : 0
+              let s7 = a ? 1 : 0
+              let s8 = a ? 1 : 0
+              return s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8
             }
             """);
 
@@ -405,9 +405,9 @@ public sealed class OutcomeObligationTests : IDisposable
           }
         {
           if (n < 0) {
-            return -1;
+            return -1
           }
-          return 1;
+          return 1
         }
         """;
 
@@ -466,9 +466,9 @@ public sealed class OutcomeObligationTests : IDisposable
               }
             {
               if (n < 0) {
-                return 0;
+                return 0
               }
-              return n;
+              return n
             }
             """);
 
@@ -499,19 +499,19 @@ public sealed class OutcomeObligationTests : IDisposable
               let base = table (zone) {
                 (1) => 10
                 (_) => 20
-              };
-              let extra = if (rush) { 3 } else { 0 };
+              }
+              let extra = rush ? 3 : 0
               return match zone {
                 _ when rush && vip => 0
                 _ => base + extra
-              };
+              }
             }
             """);
 
         Assert.Equal(
             [
                 "TRULIC3005 10:5 Fee: table row `(_) => 20` (line 10) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-                "TRULIC3005 12:38 Fee: else branch of `if (rush)` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 12:26 Fee: else branch of `rush ? …` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
                 "TRULIC3005 14:5 Fee: arm `_ when rush && vip => 0` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
                 "TRULIC3005 14:12 Fee: the false side of guard `rush` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
                 "TRULIC3005 14:20 Fee: the true side of guard `vip` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
@@ -547,7 +547,7 @@ public sealed class OutcomeObligationTests : IDisposable
               return match n {
                 _ when n >= 0 => true
                 _ when n < 0 => false
-              };
+              }
             }
             """);
 
@@ -583,9 +583,9 @@ public sealed class OutcomeObligationTests : IDisposable
               }
             {
               if (n < 0) {
-                return -1;
+                return -1
               }
-              return 1;
+              return 1
             }
             """);
         var sign = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Unknown.Sign");
@@ -617,9 +617,9 @@ public sealed class OutcomeObligationTests : IDisposable
               }
             {
               if (n < 0) {
-                return 0;
+                return 0
               }
-              return n;
+              return n
             }
 
             pure Price(n: Integer): Integer
@@ -627,7 +627,7 @@ public sealed class OutcomeObligationTests : IDisposable
                 (2) == Clamp(-1) + 42
               }
             {
-              return Clamp(n) + 40;
+              return Clamp(n) + 40
             }
             """);
 
@@ -663,9 +663,9 @@ public sealed class OutcomeObligationTests : IDisposable
               }
             {
               if (n < 0) {
-                return 0;
+                return 0
               }
-              return n;
+              return n
             }
 
             pure Price(n: Integer): Integer
@@ -673,7 +673,7 @@ public sealed class OutcomeObligationTests : IDisposable
                 (-3) == Clamp(7) * 0
               }
             {
-              return Clamp(n);
+              return Clamp(n)
             }
             """);
 
@@ -707,9 +707,9 @@ public sealed class OutcomeObligationTests : IDisposable
               }
             {
               if (n < 0) {
-                return 0;
+                return 0
               }
-              return n;
+              return n
             }
 
             pure Price(i: Item): Integer
@@ -717,7 +717,7 @@ public sealed class OutcomeObligationTests : IDisposable
                 (Item { Fee: -3 }) == 0
               }
             {
-              return Fee(i.Fee) * 10;
+              return Fee(i.Fee) * 10
             }
             """);
 
@@ -749,9 +749,9 @@ public sealed class OutcomeObligationTests : IDisposable
               }
             {
               if (n > 1) {
-                return true;
+                return true
               }
-              return false;
+              return false
             }
 
             union Door {
@@ -801,15 +801,15 @@ public sealed class OutcomeObligationTests : IDisposable
               verify "clamp" { (5) == 5 }
             {
               if (n < 0) {
-                return 0;
+                return 0
               }
-              return n;
+              return n
             }
 
             pure F(n: Integer): Integer
               verify "f" { (F(-1)) == 0 }
             {
-              return Clamp(n);
+              return Clamp(n)
             }
             """.ReplaceLineEndings("\n");
         var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
@@ -865,9 +865,9 @@ public sealed class OutcomeObligationTests : IDisposable
               }
             {
               if (n < 0) {
-                return Door.Closed;
+                return Door.Closed
               }
-              return Door.Closed;
+              return Door.Closed
             }
 
             pure Count(n: Integer): Integer
@@ -876,9 +876,9 @@ public sealed class OutcomeObligationTests : IDisposable
               }
             {
               if (n < 0) {
-                return 0;
+                return 0
               }
-              return n;
+              return n
             }
 
             pure Clamp(n: Integer): Integer
@@ -887,9 +887,9 @@ public sealed class OutcomeObligationTests : IDisposable
               }
             {
               if (n < 0) {
-                return 0;
+                return 0
               }
-              return n;
+              return n
             }
 
             pure F(n: Integer): Integer
@@ -897,7 +897,7 @@ public sealed class OutcomeObligationTests : IDisposable
                 (5) == F(-1) + 5
               }
             {
-              return Clamp(n);
+              return Clamp(n)
             }
             """);
 
@@ -940,9 +940,9 @@ public sealed class OutcomeObligationTests : IDisposable
               }
             {
               if (n > 1) {
-                return true;
+                return true
               }
-              return false;
+              return false
             }
 
             pure Deep(n: Integer): Boolean
@@ -950,7 +950,7 @@ public sealed class OutcomeObligationTests : IDisposable
                 (0) == false
               }
             {
-              return Ok(n);
+              return Ok(n)
             }
 
             pure Door(n: Integer): Boolean
@@ -958,7 +958,7 @@ public sealed class OutcomeObligationTests : IDisposable
                 (1) == true
               }
             {
-              return n > 0;
+              return n > 0
             }
 
             union Door {
@@ -1005,7 +1005,7 @@ public sealed class OutcomeObligationTests : IDisposable
                 (1) == 2
               }
             {
-              return n * 2;
+              return n * 2
             }
 
             pure Inc(n: Integer): Integer
@@ -1015,9 +1015,9 @@ public sealed class OutcomeObligationTests : IDisposable
               }
             {
               if (n > 0) {
-                return n + 1;
+                return n + 1
               }
-              return n;
+              return n
             }
             """);
 
@@ -1048,7 +1048,7 @@ public sealed class OutcomeObligationTests : IDisposable
               return match n {
                 _ when n < 0 => 0
                 _ when n >= 0 && n >= -1 && n >= -2 && n >= -3 && n >= -4 && n >= -5 && n >= -6 && n >= -7 && n >= -8 && n >= -9 && n >= -10 && n >= -11 && n >= -12 => 1
-              };
+              }
             }
             """);
 
@@ -1084,7 +1084,7 @@ public sealed class OutcomeObligationTests : IDisposable
               return match n {
                 _ when n > 0 => 1
                 _ when a || b => 2
-              };
+              }
             }
             """);
 
@@ -1136,7 +1136,7 @@ public sealed class OutcomeObligationTests : IDisposable
                 Sensor(v) when v > 0 => 1
                 Sensor(v) when v <= 0 => 0
                 Missing => -1
-              };
+              }
             }
             """);
 

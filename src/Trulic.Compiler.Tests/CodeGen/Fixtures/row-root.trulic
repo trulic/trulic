@@ -1,9 +1,9 @@
 module Probe.Entry
 
 tag Secret propagates blocks [Logging]
-pure Take(a: Integer, n: @Secret Integer): Integer
-  verify "own" { (a: 0, n: 1) == 1 }
-{ return 1; }
+pure Take(_a: Integer, _n: @Secret Integer): Integer
+  verify "own" { (_a: 0, _n: 1) == 1 }
+{ return 1 }
 union Seat {
   Open
   Shut(N: Integer)

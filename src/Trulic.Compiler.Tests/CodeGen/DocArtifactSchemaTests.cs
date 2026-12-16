@@ -25,7 +25,7 @@ public class DocArtifactSchemaTests
     {
         var module = TrulicParser.Parse("""
             module ExactDocs
-            pure Third(): Rational verify "third" { () == 1 / 3 } { return 1 / 3; }
+            pure Third(): Rational verify "third" { () == 1 / 3 } { return 1 / 3 }
             """);
         var analysis = SemanticAnalyzer.Analyze([module]);
         using var json = JsonDocument.Parse(DocRender.Json([module], analysis));
@@ -143,7 +143,7 @@ public class DocArtifactSchemaTests
                 (item, rate) == item
               }
             {
-              return item * (1.0 - rate);
+              return item * (1.0 - rate)
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
@@ -283,7 +283,7 @@ public class DocArtifactSchemaTests
                 ("sensitive") is "REDACTED" not tagged [@PII]
               }
             {
-              return "REDACTED";
+              return "REDACTED"
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
@@ -322,7 +322,7 @@ public class DocArtifactSchemaTests
                 }
               }
             {
-              return o;
+              return o
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);

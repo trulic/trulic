@@ -14,16 +14,16 @@ public class SemanticAnalyzerTests
     {
         var library = ParseModule("""
             module Test.SharedLibrary
-            pure Source(value: Date): Date { return value; }
+            pure Source(value: Date): Date { return value }
             """);
         var module = ParseModule("""
             module Test.SharedAnalysis
             import Test.SharedLibrary as Shared
             pure Broken(day: Date, zone: Zone, value: Integer, flag: Boolean, divisor: Integer): Integer
             {
-              let projected = Shared.Source(day).in(zone);
-              let quotient = value / divisor;
-              return value + flag;
+              let projected = Shared.Source(day).in(zone)
+              let quotient = value / divisor
+              return value + flag
             }
             """);
 
@@ -38,6 +38,11 @@ public class SemanticAnalyzerTests
             "TRULIC3001|Error|3:1|1|Function 'Broken' has no happy-path verification",
             "TRULIC2053|Error|6:26|1|divisor `divisor` is not guaranteed to be non-zero, so this division can throw at runtime",
             "TRULIC2117|Error|7:10|1|`Integer + Boolean` is not an operation this language defines. A `Boolean` is not a quantity, so it does not combine with an `Integer`. A `Boolean` compares with `==` and `!=` and nothing else.",
+            "TRULIC2204|Warning|3:13|3|`day` is read only by `projected`, which has no effect; remove the parameter, or name it `_day` to keep it",
+            "TRULIC2204|Warning|3:24|4|`zone` is read only by `projected`, which has no effect; remove the parameter, or name it `_zone` to keep it",
+            "TRULIC2204|Warning|3:67|7|`divisor` is read only by `quotient`, which has no effect; remove the parameter, or name it `_divisor` to keep it",
+            "TRULIC2203|Warning|5:7|9|`projected` is never read; remove the `let`, or name it `_projected` to keep it",
+            "TRULIC2203|Warning|6:7|8|`quotient` is never read; remove the `let`, or name it `_quotient` to keep it",
         }, diagnostics);
     }
 
@@ -49,9 +54,9 @@ public class SemanticAnalyzerTests
             pure Clean(at: Instant, zone: Zone, value: Integer): Integer
               verify "clean" { (Instant("2026-01-01T00:00:00Z"), Zone.Utc, 2) == 3 }
             {
-              let projected = at.in(zone);
-              let quotient = (value / 2 rounded Floor to 0).toIntegerExact();
-              return value + quotient;
+              let _projected = at.in(zone)
+              let quotient = (value / 2 rounded Floor to 0).toIntegerExact()
+              return value + quotient
             }
             """);
 
@@ -80,7 +85,7 @@ public class SemanticAnalyzerTests
         var module = ParseModule("""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
-            { return a / b; }
+            { return a / b }
             """);
 
         var result = SemanticAnalyzer.Analyze(new[] { module });
@@ -99,7 +104,7 @@ public class SemanticAnalyzerTests
             pure Ratio(a: Integer, b: Integer): Decimal
               rejects MathError
               check b != 0 rejects MathError.DivideByZero
-            { return a / b; }
+            { return a / b }
             """);
 
         var result = SemanticAnalyzer.Analyze(new[] { module });
@@ -133,7 +138,7 @@ public class SemanticAnalyzerTests
                 (Order.Sample) == 100.00
               }
             {
-              return order.Total;
+              return order.Total
             }
             """);
 
@@ -261,7 +266,7 @@ public class SemanticAnalyzerTests
                 (0) rejects ProcessError.Invalid
               }
             {
-              return n;
+              return n
             }
             """);
 
@@ -288,11 +293,11 @@ public class SemanticAnalyzerTests
             pure Submit(order: Order): Order
               rejects OrderError
             {
-              reject OrderError.Invalid;
+              reject OrderError.Invalid
             }
 
             pure Process(order: Order): Order {
-              return order.Submit();
+              return order.Submit()
             }
             """);
 
@@ -432,7 +437,7 @@ public class SemanticAnalyzerTests
             contextual DoWork(input: String): String
               using [FakeCapability]
             {
-              return input;
+              return input
             }
             """);
 
@@ -453,7 +458,7 @@ public class SemanticAnalyzerTests
             pure Process(x: String): String
               rejects NotAnError
             {
-              return x;
+              return x
             }
             """);
 
@@ -643,7 +648,7 @@ public class SemanticAnalyzerTests
                 (2) == 4
               }
             {
-              return x + x;
+              return x + x
             }
             """);
 
@@ -657,7 +662,7 @@ public class SemanticAnalyzerTests
                 (2) == 8
               }
             {
-              return Double(x) + Double(x);
+              return Double(x) + Double(x)
             }
             """);
 
@@ -680,7 +685,7 @@ public class SemanticAnalyzerTests
                 (1) == "value"
               }
             {
-              return "value";
+              return "value"
             }
             """);
 
@@ -698,7 +703,7 @@ public class SemanticAnalyzerTests
                 (1) == "value"
               }
             {
-              return Format(x);
+              return Format(x)
             }
             """);
 
@@ -713,7 +718,7 @@ public class SemanticAnalyzerTests
             module Helpers.Math
 
             pure Double(x: Integer): Integer {
-              return x + x;
+              return x + x
             }
             """);
 
@@ -793,7 +798,7 @@ public class SemanticAnalyzerTests
             contextual Generate(n: Integer): Integer
               using [Seed]
             {
-              return n;
+              return n
             }
             """);
 
@@ -815,7 +820,7 @@ public class SemanticAnalyzerTests
             contextual Stamp(label: String): String
               using [Moment, CauseId]
             {
-              return label;
+              return label
             }
             """);
 
@@ -837,13 +842,13 @@ public class SemanticAnalyzerTests
             pure Plain(n: Integer): Integer
               using [Moment]
             {
-              return n;
+              return n
             }
 
             contextual Twice(n: Integer): Integer
               using [Moment, CauseId, Moment]
             {
-              return n;
+              return n
             }
             """);
 
@@ -1031,7 +1036,7 @@ public class SemanticAnalyzerTests
             (0) rejects EErr.Bad
           }
         {
-          reject EErr.Bad;
+          reject EErr.Bad
         }
         """);
 
@@ -1045,8 +1050,8 @@ public class SemanticAnalyzerTests
             import Lib.Validation as E1 { Risky }
 
             pure Caller(x: Integer): Integer {
-              let r = E1.Risky(x);
-              return r;
+              let r = E1.Risky(x)
+              return r
             }
             """);
 
@@ -1076,8 +1081,8 @@ public class SemanticAnalyzerTests
                 (0) rejects AppErr.Nope
               }
             {
-              let r = E1.Risky(x);
-              return r;
+              let r = E1.Risky(x)
+              return r
             }
             """);
 
@@ -1104,8 +1109,8 @@ public class SemanticAnalyzerTests
                 (0) rejects EErr.Bad
               }
             {
-              let r = E1.Risky(x);
-              return r;
+              let r = E1.Risky(x)
+              return r
             }
             """);
 
@@ -1130,8 +1135,8 @@ public class SemanticAnalyzerTests
             pure Caller(x: Integer): Integer {
               let r = match E1.Risky(x) {
                 _ => 0
-              };
-              return r;
+              }
+              return r
             }
             """);
 

@@ -380,26 +380,72 @@ public class ExpressionParserTests
     }
 
     // -----------------------------------------------------------------------
-    // If expression
+    // `if` is a statement
     // -----------------------------------------------------------------------
 
-    [Fact]
-    public void IfExpr_ConditionThenElse()
+    [Theory]
+    [InlineData("if (a > b) { a } else { b }")]
+    [InlineData("if (a > b) { a } else if (a < b) { b } else { 0 }")]
+    [InlineData("if (a > b) {\n    a\n  }\n  else if (a < b) {\n    b\n  }\n  else {\n    0\n  }")]
+    public void IfInExpressionPosition_IsOneErrorThatPointsToTheConditionalOperator(string conditional)
     {
-        var ifExpr = Assert.IsType<IfExpressionSyntax>(ParseExpr("if (a > b) { a } else { b }"));
-        var cond = Assert.IsType<BinaryExpressionSyntax>(ifExpr.Condition);
-        Assert.Equal(">", cond.Operator);
-        Assert.Equal("a", Assert.IsType<NameExpressionSyntax>(ifExpr.ThenBranch).Name);
-        Assert.Equal("b", Assert.IsType<NameExpressionSyntax>(ifExpr.ElseBranch).Name);
+        var (_, diagnostics) = TrulicParser.TryParse(
+            $"module Test.If\npure F(a: Integer, b: Integer): Integer {{\n  return {conditional}\n}}");
+
+        var reported = Assert.Single(diagnostics);
+        Assert.Equal(
+            "`if` is a statement, so a conditional value is written `condition ? whenTrue : whenFalse`",
+            reported.Message);
+        Assert.Equal((3, 10), (reported.Location.Line, reported.Location.Column));
+        Assert.Equal("write the value with `?:`, or move the `if` to a statement", reported.Help);
     }
 
     [Fact]
-    public void IfExpr_WithLiterals()
+    public void IfAsAComparisonPatternOperand_IsTheSameOneError()
     {
-        var ifExpr = Assert.IsType<IfExpressionSyntax>(ParseExpr("if (x == 1) { 10 } else { 20 }"));
-        Assert.IsType<BinaryExpressionSyntax>(ifExpr.Condition);
-        Assert.IsType<LiteralExpressionSyntax>(ifExpr.ThenBranch);
-        Assert.IsType<LiteralExpressionSyntax>(ifExpr.ElseBranch);
+        var (_, diagnostics) = TrulicParser.TryParse(
+            "module Test.If\npure F(a: Integer): Integer {\n  return match a {\n    > if (a > 1) { 1 } else { 2 } => 10\n    _ => 3\n  }\n}");
+
+        var reported = Assert.Single(diagnostics);
+        Assert.Equal((4, 7), (reported.Location.Line, reported.Location.Column));
+    }
+
+    [Fact]
+    public void IfAsAValueWithAnUnclosedCondition_LeavesTheNextFunctionItsOwnError()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse(
+            "module Test.If\npure F(flag: Boolean): Integer {\n  return if (flag { 1 } else { 2 }\n}\n\npure G(): Integer {\n  return\n}\n");
+
+        Assert.Collection(diagnostics,
+            d => Assert.Equal((3, 10), (d.Location.Line, d.Location.Column)),
+            d => Assert.Equal((8, 1), (d.Location.Line, d.Location.Column)));
+    }
+
+    [Theory]
+    [InlineData("(shape)")]
+    [InlineData("(\n  shape\n  )")]
+    public void IfAsAValueWithADeclarationKeywordInItsCondition_IsTheSameOneError(string condition)
+    {
+        var (_, diagnostics) = TrulicParser.TryParse(
+            "module Test.If\npure F(n: Integer): Integer {\n  return if " + condition + " { 1 } else { 2 }\n}\n\npure G(): Integer {\n  return\n}\n");
+        var shift = condition.Count(c => c == '\n');
+
+        Assert.Collection(diagnostics,
+            d => Assert.Equal((3, 10), (d.Location.Line, d.Location.Column)),
+            d => Assert.Equal((8 + shift, 1), (d.Location.Line, d.Location.Column)));
+    }
+
+    [Fact]
+    public void IfAsAValueMatchArm_IsTheSameOneError()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse(
+            "module Test.If\npure F(a: Integer): Integer {\n  let v = match a {\n    0 => if (a > 1) { 1 } else { 2 }\n    _ => 3\n  }\n  return v\n}");
+
+        var reported = Assert.Single(diagnostics);
+        Assert.Equal(
+            "`if` is a statement, so a conditional value is written `condition ? whenTrue : whenFalse`",
+            reported.Message);
+        Assert.Equal((4, 10), (reported.Location.Line, reported.Location.Column));
     }
 
     // -----------------------------------------------------------------------

@@ -148,7 +148,7 @@ pure CanCancel(status: OrderStatus): Boolean
     Draft => return true
     Confirmed => return true
     _ => return false
-  };
+  }
 }
 
 union OrderEvent {
@@ -165,11 +165,11 @@ contextual SubmitOrder(order: Order): Order
 {
   match order.Status {
     Draft => {
-      emit OrderEvent.OrderPlaced(order.Id);
-      return order;
+      emit OrderEvent.OrderPlaced(order.Id)
+      return order
     }
     _ => reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Confirmed" }
-  };
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -183,12 +183,12 @@ union AuditEvent {
 }
 
 /// Strips personal data; the return contract proves the output is clean.
-pure AnonymizeEmail(email: @PII String): @Public String
+pure AnonymizeEmail(_email: @PII String): @Public String
   verify "declassified output" {
     ("alice@example.com") is "REDACTED" not tagged [@PII]
   }
 {
-  return "REDACTED";
+  return "REDACTED"
 }
 
 // -----------------------------------------------------------------------------

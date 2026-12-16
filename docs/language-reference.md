@@ -97,7 +97,7 @@ a module imports only from a project its own project lists in `references`
 that is neither `private` nor a bare `extern` (`TRULIC2196`). These are the
 declarations that emit as public in the project's host unit.
 
-A project's `layout` in `trulic.json` ([ADR-0055](adr/0055-standalone-domain-library-boundary.md))
+A project's `layout` in `trulic.json` ([ADR-0058](adr/0058-standalone-domain-library-boundary.md))
 defaults to `"library"` (a standalone domain library; invalid values or setting
 `layout` on a workspace fail with `TRULIC4023`). Under `"library"`,
 `dotnet build` accepts only generated domain code, required
@@ -474,7 +474,7 @@ The following capabilities can be declared:
 | `CauseId`  | `Uuid`      | `Guid`           | Deterministic causality root for ID derivation (Request/Event/Correlation ID) |
 | `Collation` | `Collation` | `Trulic.Runtime.Collation` | Host-supplied linguistic text order |
 
-The Trulic type is what a verify row's capability input is checked and coerced as; the host type is the parameter the generated code declares, and is that Trulic type's own mapping. A `using [...]` clause and a verify-row capability label use the exact declared spelling (`Moment:`, not `moment:`). A row may also supply a capability **positionally**: inputs past the declared parameters pair with the capability list in declaration order, and answer to the same declared type as the labelled form — so `("u", "2026-01-20T12:00:00")` on a `using [Moment]` function is refused by `TRULIC2105` exactly as `("u", Moment: "2026-01-20T12:00:00")` is. No Trulic value has the type `Collation`, so a `Collation` slot takes a literal locale text (`"sv-SE"`), or an `if` or `match` whose every result is one, and nothing else: a number, a computed `String` such as `"e" + "n"`, or a name bound to a text is `TRULIC2115`, at the leading inputs and in an `it(…)` alike.
+The Trulic type is what a verify row's capability input is checked and coerced as; the host type is the parameter the generated code declares, and is that Trulic type's own mapping. A `using [...]` clause and a verify-row capability label use the exact declared spelling (`Moment:`, not `moment:`). A row may also supply a capability **positionally**: inputs past the declared parameters pair with the capability list in declaration order, and answer to the same declared type as the labelled form — so `("u", "2026-01-20T12:00:00")` on a `using [Moment]` function is refused by `TRULIC2105` exactly as `("u", Moment: "2026-01-20T12:00:00")` is. No Trulic value has the type `Collation`, so a `Collation` slot takes a literal locale text (`"sv-SE"`), or a `?:` or `match` whose every result is one, and nothing else: a number, a computed `String` such as `"e" + "n"`, or a name bound to a text is `TRULIC2115`, at the leading inputs and in an `it(…)` alike.
 
 Capabilities are:
 
@@ -507,7 +507,7 @@ contextual Process(label: String): Instant
     ("standard", "2025-01-01T00:00:00Z") == "2025-01-01T00:00:00Z"
   }
 {
-  return Moment;
+  return Moment
 }
 ```
 
@@ -728,7 +728,7 @@ pure CalculateDiscount(amount: Money): Money
 
 ### 2.2.5 What the Rendered Pages Add
 
-A module page opens with what a reader needs first (#1384): the module's `rationale`, whether its claims hold, then each public function in source order, before the types and records that support them. Each function states its rule above its examples: the returned expression as a formula, a returned `table` as a decision table, a returned `match` as its cases, and any other body as its source, collapsed. Each row of a table and each case names the verify rows that took its outcome, links to them, and says when no row took it or when only a proof or a sample reached it. An `extern` has no rule. `CommerceOrders_StatesPurposeClaimsAndFirstRuleBeforeItsDetails` pins this order.
+A module page opens with what a reader needs first (#1384): the module's `rationale`, whether its claims hold, then each public function in source order, before the types and records that support them. Each function states its rule above its examples: the returned expression as a formula, a returned `?:` conditional, or an `if` that returns one of two values, as a `when` / `_otherwise_` table (or fenced `when` / `_otherwise_` blocks when a part spans multiple lines), a returned `table` as a decision table, a returned `match` or a `match` statement as its cases, and any other body as its source, collapsed. Each row of a conditional or table and each case names the verify rows that took its outcome, links to them, and says when no row took it or when only a proof or a sample reached it. An `extern` has no rule. `CommerceOrders_StatesPurposeClaimsAndFirstRuleBeforeItsDetails` pins this order.
 
 Each module page, `docs.json` and the single HTML page carry three things no comment states, because the build derives them (#922):
 
@@ -778,6 +778,27 @@ one canonical spelling. Type and value constructors are PascalCase (`Option`,
 (`true`, `false`). An off-casing such as `option` or `True` is an ordinary
 identifier, not a reserved word. Case-based classification means a script
 without case (Hangul, CJK) yields identifiers, not type names.
+
+**Reserved and contextual keywords.** Only 30 words are reserved everywhere:
+
+- Structural and control words: `module`, `import`, `pure`, `contextual`, `extern`, `shape`, `entity`, `union`, `enum`, `error`, `trait`, `type`, `let`, `if`, `else`, `match`, `table`, `return`, `reject`, `emit`, `true`, `false`
+- Visibility modifiers: `private`, `public`
+- Built-in type and option constructors: `Some`, `None`, `Option`, `Result`, `List`, `Map`
+
+Every other keyword in the grammar — including clause words (`as`, `check`,
+`rejects`, `emits`, `with`, `using`, `because`, `when`, `where`, `on`, `to`,
+`by`, `rounded`, `fulfills`, `impl`, `implement`, `transitions`, `init`,
+`handles`, `never`, `propagates`, `blocks`, `verify`, `example`, `tag`,
+`rationale`, `is`, `not`, `tagged`, `forall`, `it`) and the seven rounding
+modes (`Ceiling`, `Floor`, `HalfUp`, `HalfDown`, `HalfEven`, `Truncate`,
+`Away`) — is **contextual**. Outside its grammatical slot, a contextual word is
+an ordinary identifier: shapes may declare fields named `Floor` or `Ceiling`,
+enums may declare `Home` and `Away`, functions may take parameters named `to`,
+`by`, or `on`, and `it` names the subject only inside `verify` blocks. At the
+top level of a `match` arm, `Case when (expr) =>` parses as a match guard, so a
+single-payload whole-case binder named `when` needs a following `when` guard or
+a payload marker (`,`, `:`, `{ … }`, or `_`). A module-level `rationale { … }`
+block still lexes raw prose before the first declaration.
 
 **`self` names no binder.** `self` names the host, and `self.Field` reads the
 host's field wherever it is written (§3.6.1). So no binder takes the name: a
@@ -1006,9 +1027,9 @@ timeline has one label in every zone.
 
 ```trulic ignore
 pure InDeletionWindow(at: Instant, zone: Zone): Boolean {
-  let local = at.in(zone);
+  let local = at.in(zone)
   return local.Date.DayOfWeek == DayOfWeek.Sunday
-      && local.Time >= Time("02:00:00");
+      && local.Time >= Time("02:00:00")
 }
 ```
 
@@ -1098,7 +1119,7 @@ pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
       rejects DaylightSavingFault.AmbiguousByDaylightSaving
   }
 {
-  return local.at(zone);
+  return local.at(zone)
 }
 ```
 
@@ -1277,9 +1298,9 @@ type as its slot, so `Some(xs.fold([], acc => x => acc.add(x)))` at an
 
 **An `Option` slot judges its payload one layer down (#1147).** An `Option` of
 an `Integer` fills an `Option<Decimal>` slot at each position above. The slot
-also reaches each branch of an `if` or a `match` at the slot and each element of
+also reaches each branch of a `?:` or a `match` at the slot and each element of
 a list literal in a `List<Option<T>>` slot, so
-`return if (c) { Some(n) } else { None }` converts the `Some` branch. `None`
+`return c ? Some(n) : None` converts the `Some` branch. `None`
 passes unchanged. A `Decimal` payload at an `Integer` payload slot is
 `TRULIC2115`, because the conversion would drop its fraction. A `Some` of a
 constant is judged as the bare constant is, so `Some(1.5)` at an
@@ -1299,8 +1320,8 @@ pure Widen(n: Integer): Option<Decimal>
     (7) == Some(7)
   }
 {
-  let o: Option<Decimal> = Some(n);
-  return o;
+  let o: Option<Decimal> = Some(n)
+  return o
 }
 ```
 
@@ -1309,7 +1330,7 @@ A bare CONSTANT is not this rule's question, because it target-types: `42` at a
 Only a bare string literal spells such a scalar: `"PT" + "1H"` is a `String`, so
 at a `Duration` slot it is `TRULIC2115`. What a constant's TEXT may say is the
 rule below. An unannotated `let` over a whole-number constant is an `Integer`,
-as the proof reads it, so `let m = 2147483647; return m + 1;` is 2147483648
+as the proof reads it, so `let m = 2147483647; return m + 1` is 2147483648
 (#1211).
 
 The rule answers only where both sides ARE a built-in scalar, and an ALIAS is
@@ -1362,7 +1383,7 @@ collection or a map's entry against a governed scalar is `TRULIC2116` too
 `xs.Head == Some(1)`. A comparison or a logical operand is a `Boolean`, so
 `xs == (a && b)` is `TRULIC2116` as well. An operand that branches, beside
 one that types, is each of its results, read in its own scope:
-`n == (if (p) { n } else { label })` over an `Integer` and a `String` is
+`n == (p ? n : label)` over an `Integer` and a `String` is
 `TRULIC2116` at `label`, because the host lands each result at the typed
 operand. Numeric results use the shared exact join (§4.8) and are
 not judged here, and a rounded value or a quotient beside a number compares as
@@ -1653,7 +1674,7 @@ pure NextAnniversary(start: Date, years: Integer): Date
     (Date("2024-02-29"), 4) == Date("2028-02-29")
   }
 {
-  return start.plusClamping(CalendarDuration.Of(years, 0, 0));
+  return start.plusClamping(CalendarDuration.Of(years, 0, 0))
 }
 
 /// The same shift, refusing rather than choosing.
@@ -1664,7 +1685,7 @@ pure ExactAnniversary(start: Date, years: Integer): Date
     (Date("2024-02-29"), 4) == Date("2028-02-29")
   }
 {
-  return start.plus(CalendarDuration.Of(years, 0, 0));
+  return start.plus(CalendarDuration.Of(years, 0, 0))
 }
 ```
 
@@ -2103,7 +2124,7 @@ pure Third(a: Decimal): Rational
     (1.0) == 1.0 / 3.0
   }
 {
-  return a / 3.0;
+  return a / 3.0
 }
 
 pure ThreeThirds(a: Decimal): Rational
@@ -2111,7 +2132,7 @@ pure ThreeThirds(a: Decimal): Rational
     (1.0) == 1.0
   }
 {
-  return (a / 3.0) * 3.0;
+  return (a / 3.0) * 3.0
 }
 ```
 
@@ -2204,7 +2225,7 @@ member of the alias's own closed rejection set, and its scoped name is
 `WireId.OutOfRange`. Its declaring check supplies the message in parentheses.
 A function check, a body `reject`, a verify row or a match arm that writes
 positional arguments on the member gets **`TRULIC2172`**, including when
-that application is one result of an `if`, `match` or `table` rejection
+that application is one result of a `?:`, `match` or `table` rejection
 expression. Write the member alone. A `rejects` clause takes the member name
 without parentheses.
 A check that names a declared error member, such as
@@ -2268,14 +2289,14 @@ and the alias's checks run (§3.3.1): an annotated `let`, a `return`, an
 argument, a record field, and `Alias(value)`. A landing is a call that can
 reject. In a function whose `rejects` clause carries the rejection that a
 failed check names, the landing rejects the function with it, as a `reject`
-statement does. A body can also write `reject OutOfRange;` itself. Elsewhere, a
+statement does. A body can also write `reject OutOfRange` itself. Elsewhere, a
 failed check throws `Trulic.Runtime.AliasValidationException`. A landing inside
 a lambda always throws, because the lambda can run after the function returns.
 A landing in one of the function's own `check` preconditions is a landing like
 one in the body: it rejects with the carried rejection and owes its `rejects`
 row. A stored container whose elements convert to those of an alias over a
 container lands at that alias as a whole value: with `m: Map<String, B>` and
-`type Prices: Map<String, BA> check value.Length > 1`, `return m;` converts
+`type Prices: Map<String, BA> check value.Length > 1`, `return m` converts
 each entry and then builds a `Prices`, which runs its check, so it lands as a
 value of `Map<String, BA>` does, at every position above and inside `Some(…)`
 or a list literal. At an alias over `Prices` it lands at each alias of the
@@ -2314,8 +2335,8 @@ pure Wire(i: Integer): WireId
     (-1) rejects WireId.OutOfRange
   }
 {
-  let wire: WireId = i;
-  return wire;
+  let wire: WireId = i
+  return wire
 }
 
 /// Handles the rejection in place.
@@ -2328,7 +2349,7 @@ pure WireOrZero(i: Integer): Integer
   return match WireId(i) {
     WireId.OutOfRange => 0
     w => w.Value
-  };
+  }
 }
 ```
 
@@ -2346,7 +2367,7 @@ name it shadows. A fact that code states, such as a callee's check or an
 earlier landing, holds only where that code ran, so a branch whose condition
 Z3 does not read gives no fact outside it. A guard that restates a check
 proves it there, whatever Z3 reads of the check: under
-`if (xs.all(x => x > 0))` the landing `let p: Positives = xs;` passes
+`if (xs.all(x => x > 0))` the landing `let p: Positives = xs` passes
 `check value.all(x => x > 0)`, because the guard is that check with `value`
 read as `xs`. The guard may be one conjunct of an `&&`, the condition of an
 `if` that leaves taken on its other side (`if (!xs.all(x => x > 0)) { return
@@ -2387,7 +2408,7 @@ and examples. The evaluator runs the alias's checks on the constant as the
 runtime does. A list with an item that is no constant is no constant, so `[n]`
 is not judged. Where the alias's base is an alias with checks, the base's
 checks run first, as the host's landing runs them. A literal the slot types as
-the alias itself (`let none: Items = [];`, `let p: Present = None;`) lands
+the alias itself (`let none: Items = []`, `let p: Present = None`) lands
 there like any other value: the host builds the alias from it and runs its
 checks, so it is judged, it rejects through a clause that carries the
 rejection, and otherwise it owes the gate's proof. A constant that fails a
@@ -2396,7 +2417,7 @@ so it is **`TRULIC2173`**, an error, even when the function's clause carries
 the rejection and whether or not a row reaches it: write `reject` for a
 rejection the function means to raise. A check that calls a function leaves
 the landing to the gate, like any other value; a call over constants, such as
-`Minus(5)`, is no constant. Each result of an `if`, a `match` or a `table` is
+`Minus(5)`, is no constant. Each result of a `?:`, a `match` or a `table` is
 judged alone. An operand of an operator is not a landing, because the host
 compares and computes on the base value: `n > 1000` over `n: Small` builds no
 `Small`. A verify row's expectation is not a landing either, because the
@@ -2468,7 +2489,7 @@ the field of the type the first member holds (`h.Owner.Age` over an imported
 of the proving module's `Person`. A payload field or a type case of an
 imported union holds its own module's alias the same way. A guard
 that restates a check with the fields read as those values proves it:
-`if (n >= 0) { return Account { Balance: n, Limit: 10 }; }` proves
+`if (n >= 0) { return Account { Balance: n, Limit: 10 } }` proves
 `Balance >= 0`. Where Z3 cannot prove a check, the build fails with
 `TRULIC3020` at the literal or the `with`:
 `` `Account { Balance: n, Limit: 10 }` may not be a valid Account: Z3 found
@@ -2482,7 +2503,7 @@ item 16).
 A landing whose rejection the clause carries owes no proof. But Z3 also asks
 whether any value that the landing can take passes the alias's checks. When
 the code reaches the landing and none does, as for
-`let w: WireId = -Magnitude(i) - 1;` where `Magnitude` never returns a
+`let w: WireId = -Magnitude(i) - 1` where `Magnitude` never returns a
 negative number, the landing fails on every path. That is `TRULIC2173` too,
 at the value: write `reject` for a rejection the function means to raise. A
 landing no input reaches, such as one under `if (i > 5)` and `if (i < 3)`,
@@ -2578,7 +2599,7 @@ the type system keeps aliases apart even when they share a base.
   and `q != 0` are TRULIC2094 — the raw operand has not passed the alias's
   validation. Numeric widening does not bypass this boundary: an Integer alias
   compared with a raw Decimal or Rational requires the same explicit unwrap. Spell the intent: `email.Value == someString`, or widen first
-  (`let raw: String = email;`).
+  (`let raw: String = email`).
 - **The element of a container is judged too** (#1151). The element type of a
   `List`, the payload type of an `Option`, and the key and value types of a
   `Map`, and both payload types of a `Result` meet as two operands do, at any depth: `List<Price> == List<Money>`
@@ -2661,7 +2682,7 @@ return or argument slot, an annotated container or union literal, or a row's
 declared result type. The type an unannotated `let` takes from a later read
 is not a target, so a sibling merge or repeated generic evidence typed at it
 reports TRULIC2093, as does a merge whose operand a later read types
-(`let us = [];`). Nor is a type that one field of a construction or variant,
+(`let us = []`). Nor is a type that one field of a construction or variant,
 or one argument of a generic union's verify row, infers for another, or that a
 fold's seed infers for its step: in
 `Pair { A: Pair { A: 1, B: 1 }, B: Pair { A: u, B: o } }` the inner pair
@@ -2674,7 +2695,7 @@ as `F(x)` or `x.F()`), a field declared at a fixed type or read off a declared
 value, or what an element-keeping or element-taking call (`filter`, `drop`,
 `take`, `sort`, `add`, `set`, `reduce`, `get`, `max`), an unannotated `let`, a
 `match` binder, a callback or a fold takes from one. Any other receiver is
-typed by its own items and is no target: a literal or a chain on one, an `if`
+typed by its own items and is no target: a literal or a chain on one, a `?:`
 or `match` join, a `map` result, `List.Repeat`, an accumulator its seed infers,
 a callback's element or a binder of such a value, or a field of an unannotated
 construction. So, unread or read later,
@@ -2698,7 +2719,7 @@ order. A type parameter with no sibling pair keeps its instance, so a value of
 another type is still refused at its slot. Widen each source with a
 base-annotated `let` before the merge; scalar aliases can also use `.Value`.
 
-Where no slot types a list, `if`, `match`, `table` or open map literal, a
+Where no slot types a list, `?:`, `match`, `table` or open map literal, a
 construction refused for a sibling pair that is one of its results, or sits in
 a list, `Some` or open map literal that is one, still takes part in the join at
 the instance its own fields agree on. Its parameter with the sibling pair
@@ -2723,16 +2744,16 @@ such a merge (TRULIC2121, TRULIC2157, or a branch refusal "The branches of this
 value whose type and slot are both known, and is not caused by one, anywhere in
 the same statement, so both report. Each result of a refused merge is judged
 as it stands alone: an error of any kind in another result does not hide a
-refusal in this one. A result that is an `if`, `match` or `table` whose own
+refusal in this one. A result that is a `?:`, `match` or `table` whose own
 results disagree is that many results; a construction among them that is
 refused for a sibling pair is judged at its agreeing instance. For example, with `shape Quad<K, V> { A: K, B: K, C: V, D: V }`,
 `o: OrderId` and `f: FloorId`,
-`let q = [Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: o, C: "x", D: f }];`
+`let q = [Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: o, C: "x", D: f }]`
 reports TRULIC2121 at the list and TRULIC2115 at `f`. An unannotated `let`
 whose value holds such a construction at any depth outside a map, in a list, a
 `Some`, a branch or another construction, and that no slot reads, has no type,
 as a `let` over the bare construction has:
-`let q = [Quad { A: o, B: u, C: r, D: r }]; let z = [q, [Quad { A: o, B: o, C: f, D: f }]];`
+`let q = [Quad { A: o, B: u, C: r, D: r }]; let z = [q, [Quad { A: o, B: o, C: f, D: f }]]`
 reports the TRULIC2093 alone, and so does a `let` over its name. Its holder
 is still known, so a member that the list, `Some`, construction or branch
 of them does not declare, such as `m.Nope` after
@@ -2747,12 +2768,12 @@ a slot reads, directly or through a `let` over its name, holds the instance
 its value gives, where there is one, and a
 refused construction that `add` adds to the value does not take that type
 away: with `Gl(q: List<Quad<OrderId, RoomId>>)`,
-`let q = [Quad { A: o, B: o, C: 1, D: 1 }].add(Quad { A: o, B: u, C: "a", D: "b" }); return Gl(q);`
+`let q = [Quad { A: o, B: o, C: 1, D: 1 }].add(Quad { A: o, B: u, C: "a", D: "b" }); return Gl(q)`
 reports TRULIC2146 for the `List<Quad<OrderId, Integer>>` at `q` beside the
 diagnostics of the added construction.
 
 An unread merge reports its control's output beside the TRULIC2093 also for
-an `if`, `match` or `table` with an empty result beside results that are all
+a `?:`, `match` or `table` with an empty result beside results that are all
 refused, disagree, and are held in lists or `Some`s, and for a merge, with or
 without such an empty result, held in one of these: a map value, alone or
 beside another entry; a field of a generic shape or of a brace variant,
@@ -2763,42 +2784,42 @@ construction or an unrefused one held the same way, in either order; an element
 of a list, a `Some` payload, or an element of a list of `Some`s, beside an
 empty result; and a field of a construction in a list, a map or a `Some`.
 With `R` for `Quad { A: o, B: u, C: r, D: r }` and `RF` for
-`Quad { A: o, B: u, C: f, D: f }`, `Map { "a": if (b) { R } else { RF } }`
-reports TRULIC2157 at the `if`, `W { X: if (b) { R } else { RF } }` and
+`Quad { A: o, B: u, C: f, D: f }`, `Map { "a": b ? R : RF }`
+reports TRULIC2157 at the conditional, `W { X: b ? R : RF }` and
 `W { X: [match n { 1 => [R], 2 => [RF], _ => [] }] }` report TRULIC2157 at
-`W`, `W2 { X: R, Y: if (b) { R } else { RF } }` reports TRULIC2147 at each
-`f`, `Opt2.Has { V: if (b) { R } else { RF } }` reports TRULIC2157 at
-`Opt2.Has`, `U2.Two { X: if (b) { R } else { RF }, Y: OK }` over
+`W`, `W2 { X: R, Y: b ? R : RF }` reports TRULIC2147 at each
+`f`, `Opt2.Has { V: b ? R : RF }` reports TRULIC2157 at
+`Opt2.Has`, `U2.Two { X: b ? R : RF, Y: OK }` over
 `union U2<T> { Two(X: T, Y: T), None2 }`, with `OK` for
-`Quad { A: o, B: o, C: r, D: r }`, reports TRULIC2147 at each `f`, and `match n { 1 => [if (b) { R } else { RF }], _ => [] }` reports
-TRULIC2157 at the `if` beside the TRULIC2121 at `[]`, as their controls do.
+`Quad { A: o, B: o, C: r, D: r }`, reports TRULIC2147 at each `f`, and `match n { 1 => [b ? R : RF], _ => [] }` reports
+TRULIC2157 at the conditional beside the TRULIC2121 at `[]`, as their controls do.
 A slot that reads such a map in a list, a `Some` or a `match` result, or reads
 it twice at one type, reports what its control reports:
-`let m = [Map { "a": [R], "b": [RF] }]; return Gl(m);` reports TRULIC2157 at
+`let m = [Map { "a": [R], "b": [RF] }]; return Gl(m)` reports TRULIC2157 at
 the map.
 
 **Known limits (#1473).** A value whose parts have no common type records no
 partial type, so the member check of a later use is skipped. With `OK` for
-`Quad { A: o, B: o, C: r, D: r }`, `m.Nope` after `let m = [R, OK];` reports
+`Quad { A: o, B: o, C: r, D: r }`, `m.Nope` after `let m = [R, OK]` reports
 nothing, where its control reports TRULIC2123; the same holds for
-`Map { "a": R }`, `[Some(R), Some(OK)]`, `if (b) { R } else { OK }`,
+`Map { "a": R }`, `[Some(R), Some(OK)]`, `b ? R : OK`,
 `[[R], [OK]]` and `Map { "a": [R], "b": [OK] }`, and for a refused
-construction alone, `let m = R; return m.Nope;`, and for a member read off a
+construction alone, `let m = R; return m.Nope`, and for a member read off a
 refused construction anywhere in a field beside an unread merge, also at a
 written type, in a list, a `Some`, a map, a construction or a branch: with
 `shape WN<T> { X: T, N: List<Quad<OrderId, RoomId>> }`,
-`WN { X: if (b) { R } else { RF }, N: [R.Nope] }` and
-`WN { X: if (b) { R } else { RF }, N: if (b) { [R.Nope] } else { [] } }`
+`WN { X: b ? R : RF, N: [R.Nope] }` and
+`WN { X: b ? R : RF, N: b ? [R.Nope] : [] }`
 report the TRULIC2093s alone. A `let` over a list of one
 refused construction, such as `[R]`, records `List<Quad>` and its member
 check runs. A map whose values the control refuses is read as its control
 only by one slot that reads its own `let`: through another `let`,
-`let m = Map { "a": [R], "b": [RF] }; let c = m; return G(c);` also reports a
+`let m = Map { "a": [R], "b": [RF] }; let c = m; return G(c)` also reports a
 TRULIC2147 for a `Map<String, List<Quad>>` at `c`, and at two slots of
 different types, `G(m) + Gml(m)` also reports one at the first. A `Some` of
 a merge whose results include an empty one, beside `None`, in a `let` that
 the root names elsewhere, as in
-`let q = match n { 1 => Some(match n { 1 => [R], 2 => [RF], _ => [] }), _ => None }; let z = q;`,
+`let q = match n { 1 => Some(match n { 1 => [R], 2 => [RF], _ => [] }), _ => None }; let z = q`,
 does not report the control's TRULIC2157 at that `None`. Where an earlier
 field pins the instance, the TRULIC2147 at a list or `Some` result names the
 construction's partial instance: in
@@ -2808,93 +2829,93 @@ construction's partial instance: in
 
 A field that holds a refused construction in a list, a `Some`, a map or a
 construction has no type here, so it pins nothing: beside such a field, as in
-`W2 { X: [if (b) { R } else { RF }], Y: [R] }` or
-`W2 { X: [R], Y: if (b) { [R] } else { [RF] } }`, the TRULIC2093s stand alone,
+`W2 { X: [b ? R : RF], Y: [R] }` or
+`W2 { X: [R], Y: b ? [R] : [RF] }`, the TRULIC2093s stand alone,
 where the control reports TRULIC2147 at each `f`. With
 `shape WL<T> { X: T, L: List<T> }` and `shape WM<T> { X: T, M: Map<String, T> }`,
 the same holds for a list or map that holds the merge after a field that pins
-the instance, `WL { X: R, L: [if (b) { R } else { RF }] }`, and for a map of
+the instance, `WL { X: R, L: [b ? R : RF] }`, and for a map of
 refused constructions there, `WM { X: R, M: Map { "a": R, "b": RF } }`; and
-such a list or map before it, `WL { L: [if (b) { R } else { RF }], X: R }`,
+such a list or map before it, `WL { L: [b ? R : RF], X: R }`,
 does not report the control's TRULIC2157 at `WL`, nor does a field at a list,
 `Option` or map of `T` that holds a merge of such values in that container,
-alone or first, as `WL { L: [if (b) { [R] } else { [RF] }], X: [OK] }`. A
+alone or first, as `WL { L: [b ? [R] : [RF]], X: [OK] }`. A
 field at a list, `Option` or map of `T` that is a branch of values outside
 that container joins as before and gives the TRULIC2093s alone, where the
 control reports TRULIC2147 at each result. Each result counts by its type,
 so a `let` name, a method result or a member read of that container counts
-as one: with `let a = [OK];`, `WL { L: if (b) { a } else { [RF] }, X: OK }`
+as one: with `let a = [OK]`, `WL { L: b ? a : [RF], X: OK }`
 reports the control's TRULIC2157 at `WL`, and a result of another type, as in
-`WL { L: if (b) { if (b) { R } else { R } } else { [RF] }, X: OK }`, makes
-the field one of these: `WL { L: if (b) { R } else { RF }, X: OK }`,
-`WL { X: OK, L: if (b) { R } else { RF } }`, and a brace variant's such field
-in either order, as `U3.Three { X: OK, L: if (b) { R } else { RF } }` over
+`WL { L: b ? (b ? R : R) : [RF], X: OK }`, makes
+the field one of these: `WL { L: b ? R : RF, X: OK }`,
+`WL { X: OK, L: b ? R : RF }`, and a brace variant's such field
+in either order, as `U3.Three { X: OK, L: b ? R : RF }` over
 `union U3<T> { Three(X: T, L: List<T>), None3 }`. A brace variant around a
 merge, as a field before the one that pins the instance, reports TRULIC2157
-at the merge ("the branches of this `if` share no type"), where the control
+at the merge ("the branches of this `? :` conditional share no type"), where the control
 reports it at the construction:
-`WU { U: U5.Five { L: if (b) { [R] } else { [RF] } }, X: OK }` over
+`WU { U: U5.Five { L: b ? [R] : [RF] }, X: OK }` over
 `shape WU<T> { X: T, U: U5<T> }` and `union U5<T> { Five(L: List<T>), None5 }`.
 That `WU` declaration also reports TRULIC2052 at `U` on its own, since no
 boundary parser is generated for a field at `U5<T>`; the limit is the
 TRULIC2157.
 A merge whose results are generic constructions around refused ones, as
-`if (b) { W { X: R } } else { W { X: RF } }`, `[W { X: R }, W { X: RF }]` or
+`b ? W { X: R } : W { X: RF }`, `[W { X: R }, W { X: RF }]` or
 `Map { "a": W { X: R }, "b": W { X: RF } }`, reports the TRULIC2093s alone,
 where the control reports TRULIC2146, TRULIC2121 or TRULIC2157. A refused
 merge that is both in a construction's field and in another merge's result
 joins as it did before: the TRULIC2093s stand alone, or beside TRULIC2157 at
 an empty result with no slot, where the control reports TRULIC2157 at the
-construction. So `W { X: if (b) { [if (b) { R } else { RF }] } else { [] } }`
+construction. So `W { X: b ? [b ? R : RF] : [] }`
 reports TRULIC2157 at `[]`, and
-`match n { 1 => [W { X: if (b) { R } else { RF } }], _ => [] }`,
-`if (b) { Some(W { X: if (b) { R } else { RF } }) } else { None }` and
-`match n { 1 => W { X: if (b) { R } else { RF } }, _ => W { X: R } }` report
+`match n { 1 => [W { X: b ? R : RF }], _ => [] }`,
+`b ? Some(W { X: b ? R : RF }) : None` and
+`match n { 1 => W { X: b ? R : RF }, _ => W { X: R } }` report
 the TRULIC2093s alone. So does a field around a merge whose result is a merge,
 a list of two disagreeing refused constructions or a map of them:
-`W { X: if (b) { if (b) { [R] } else { [RF] } } else { [] } }` reports
+`W { X: b ? (b ? [R] : [RF]) : [] }` reports
 TRULIC2157 at `[]` alone, and `W { X: [R, RF] }` and
-`W { X: if (b) { Map { "a": R, "b": RF } } else { Map { } } }` report the
+`W { X: b ? Map { "a": R, "b": RF } : Map { } }` report the
 TRULIC2093s alone. A construction with such a field, or with any field that
 has no type for a sibling refusal in it, or a type that leaves a parameter
-open, as `if (b) { [R] } else { [] }`, joins as before also beside a field
+open, as `b ? [R] : []`, joins as before also beside a field
 whose join its control refuses, where the control reports TRULIC2157 at the
 construction or TRULIC2121 at the list: with `IL` for
-`if (b) { [R] } else { [RF] }` and `NL` for
-`if (b) { [if (b) { R } else { RF }] } else { [] }`, `W2 { X: NL, Y: IL }`
+`b ? [R] : [RF]` and `NL` for
+`b ? [b ? R : RF] : []`, `W2 { X: NL, Y: IL }`
 reports TRULIC2157 at `[]`, `W2 { X: IL, Y: NL }` and
-`W2 { X: IL, Y: if (b) { [R, RF] } else { [] } }` report the TRULIC2093s
-alone, and `W2 { X: if (b) { [R, RF] } else { [] }, Y: IL }` reports
+`W2 { X: IL, Y: b ? [R, RF] : [] }` report the TRULIC2093s
+alone, and `W2 { X: b ? [R, RF] : [], Y: IL }` reports
 TRULIC2157 at `[]`. Other merges in the statement still give their control's
-output: `Map { "a": if (b) { R } else { RF }, "b": if (b) { W { X: if (b) { R } else { RF } } } else { W { X: R } } }`
-reports the control's TRULIC2157 at the first `if` and misses the one at the
+output: `Map { "a": b ? R : RF, "b": b ? W { X: b ? R : RF } : W { X: R } }`
+reports the control's TRULIC2157 at the first conditional and misses the one at the
 nested merge's `W`. A member read
 straight off a merge, or off a construction or a map that holds one in a field
 or an entry, bare or in a list, a `Some`, a map or another construction, takes
 the merge, and its results and what they hold, as read, and so does one off a
-map of refused constructions held there: `W { X: if (b) { R } else { RF } }.X` and
+map of refused constructions held there: `W { X: b ? R : RF }.X` and
 `W { X: Map { "a": R, "b": RF } }.X` report nothing where the control reports
-TRULIC2123 at `X`, `W { X: if (b) { R } else { RF } }.X.C` reports it at `C`,
-and `W2 { X: R, Y: if (b) { R } else { RF } }.X.C` reports TRULIC2123 at `C`,
+TRULIC2123 at `X`, `W { X: b ? R : RF }.X.C` reports it at `C`,
+and `W2 { X: R, Y: b ? R : RF }.X.C` reports TRULIC2123 at `C`,
 where the control reports TRULIC2147 at each `f`. Such a read also misses
 the refusal of an empty result: `(match n { 1 => [R], 2 => [RF], _ => [] }).Length`
 reports the TRULIC2146 alone, where the control also reports TRULIC2157 at
 `[]`. A map's own type also stands where a callback over it reads its parts:
-`Map { "a": if (b) { R } else { RF } }.filter(kv => true)` reports TRULIC2157
-at the `if` and misses the control's TRULIC2157 at `kv`, and so does a list
+`Map { "a": b ? R : RF }.filter(kv => true)` reports TRULIC2157
+at the conditional and misses the control's TRULIC2157 at `kv`, and so does a list
 callback over a merge of lists that holds a refused merge beside an empty
 result: `(NL).map(x => 1)` and `[NL].map(x => 1)` report the control's
-TRULIC2157 at the inner `if` and at `[]`, and miss its TRULIC2157 at `x`. A holder in a list,
+TRULIC2157 at the inner conditional and at `[]`, and miss its TRULIC2157 at `x`. A holder in a list,
 in a callback or at a method's receiver is not read straight off and reports
-what its control reports: `[W { X: if (b) { R } else { RF } }].Length` reports
+what its control reports: `[W { X: b ? R : RF }].Length` reports
 TRULIC2157 at `W`.
 
 A construction is under a reader's pin when it is refused for a sibling pair,
 a later read types its unannotated `let`, and the construction is the `let`'s
 value or is reached from it through fields of generic constructions and
-results of lists, `if`, `match`, `table` and open map literals. Its peers are
+results of lists, `?:`, `match`, `table` and open map literals. Its peers are
 the other fields and results along that path, each with the type it has where
-no `let` is pinned yet. The other results of a list, `if`, `match`, `table` or
+no `let` is pinned yet. The other results of a list, `?:`, `match`, `table` or
 open map literal give a slot only when all of them that have such a type have
 the same one; if none has one or they differ, they give none, so their order
 never matters. No field of such a construction is refused at a slot that only
@@ -2913,26 +2934,26 @@ read types. A `let` that gives the construction no evidence at a type
 parameter with a sibling pair, such as one read only in a call argument, is
 not typed this way. So with
 `Gu(e: List<UserId>)`,
-`let e = []; let x = Gu(e); let q = Quad { A: [o], B: e, C: 1, D: "s" };`
-reports what it reports with `let e: List<UserId> = [];`: the TRULIC2093 at
+`let e = []; let x = Gu(e); let q = Quad { A: [o], B: e, C: 1, D: "s" }`
+reports what it reports with `let e: List<UserId> = []`: the TRULIC2093 at
 `e`, naming `OrderId` and `UserId` in that order, beside the TRULIC2115 at
 `"s"`, and a later read of `q` is judged as above. The `let`'s own value is the
 exception: it keeps the diagnostics it has with no type written, so
-`let e = [o, u];` there reports TRULIC2093 at `u`, where `let e: List<UserId> = [o, u];` reports TRULIC2147 at
+`let e = [o, u]` there reports TRULIC2093 at `u`, where `let e: List<UserId> = [o, u]` reports TRULIC2147 at
 `o`. A read whose type forms no sibling pair with a slot the construction's
 peers give types nothing this way. A construction that infers its instance
 only once a read has pinned an unannotated `let` it holds is judged in the
 same way, also where it has no sibling pair, so a read of its own `let` does
 not give it the reader's instance first: with `Gu(e: List<UserId>)`,
-`let e = []; let x = Gu(e); let q = W { X: e };` read as a
+`let e = []; let x = Gu(e); let q = W { X: e }` read as a
 `W<List<OrderId>>` reports the TRULIC2146 at that read that
-`let e: List<UserId> = [];` reports, not a TRULIC2147 at `e`. Where the
+`let e: List<UserId> = []` reports, not a TRULIC2147 at `e`. Where the
 construction holds the `let` before the read, the construction types it and
 the read is refused.
 
 A join of an alias with its base or a raw value widens to the base. A later
 landing of that base value into any alias validates it and runs the target's
-checks. For example, `UserId(if (c) { o } else { 2 })` is legal when
+checks. For example, `UserId(c ? o : 2)` is legal when
 `o: OrderId` and both aliases have base `Integer`: the branch produces an
 `Integer`, then `UserId` validates it. Only a join of two different sibling
 aliases is refused by the sibling rule. Equal types and aliases on one chain
@@ -3038,7 +3059,7 @@ without its union (`Pending`, `InvalidZipCode("…")`,
 one union. The positions are the slots `TRULIC2099` reads (§4.7.6): a
 `return`, an annotated `let`, a field, a parameter, a variant payload, a
 transition `with` update, a verify input, an `example` field, a field of a
-block's `init { … }` record, and a value that flows to one of them through `match`, `if` or
+block's `init { … }` record, and a value that flows to one of them through `match`, `?:` or
 `table`, or as an element of a `List<T>` or a `Some(x)`. An intrinsic's
 argument is a slot where §3.12 gives its type (a list's element in `contains`),
 and a `fold` seed fills the position the fold's result fills. Two more positions
@@ -3046,8 +3067,8 @@ take the union of the other side: an operand of `==` or `!=` whose other
 operand's declared type is a union, and the expected side of a verify row
 (`== value`, `is value`, `is { Field: value }`, a `rejects` payload). A `forall`
 row reads the same slots in the scope its `forall` binds. The
-compiler writes the union in, so `return Nothing;` in a function that returns
-`Holder` is `return Holder.Nothing;`. With no slot, the one visible union that
+compiler writes the union in, so `return Nothing` in a function that returns
+`Holder` is `return Holder.Nothing`. With no slot, the one visible union that
 declares the name gives it ([§3.15.4](#3154-a-bare-variant-with-no-slot)).
 
 ```trulic emit
@@ -3067,7 +3088,7 @@ pure Clear(h: Holder): Holder
   return match h {
     Holds(_) => Nothing
     _ => h
-  };
+  }
 }
 
 pure IsEmpty(h: Holder): Boolean
@@ -3076,7 +3097,7 @@ pure IsEmpty(h: Holder): Boolean
     (Holds(3)) == false
   }
 {
-  return h == Nothing;
+  return h == Nothing
 }
 ```
 
@@ -3106,7 +3127,7 @@ pure Square(n: Integer): Fig
   }
 {
   // error TRULIC2067: Variant 'Fig.Rect' has 2 payload fields
-  return Rect(n, n);
+  return Rect(n, n)
 }
 ```
 
@@ -3124,7 +3145,7 @@ pure Square(n: Integer): Fig
     (1) == Fig.Rect { W: 1, H: 1 }
   }
 {
-  return Fig.Rect { W: n, H: n };
+  return Fig.Rect { W: n, H: n }
 }
 ```
 
@@ -3271,9 +3292,9 @@ pure Kind(m: Mail): Integer
   }
 {
   return match m {
-    Email e => 1
-    String s => 2
-  };
+    Email => 1
+    String => 2
+  }
 }
 
 pure FromEmail(e: Email): Integer
@@ -3281,7 +3302,7 @@ pure FromEmail(e: Email): Integer
     ("a@b") == 1
   }
 {
-  return Kind(e) + Kind(Mail.Email(e)) - 1;
+  return Kind(e) + Kind(Mail.Email(e)) - 1
 }
 ```
 
@@ -3304,8 +3325,8 @@ pure F(): Integer
   }
 {
   // error TRULIC2168: `5` converts to both `Count` and `Age`
-  let t: Tally = 5;
-  return 1;
+  let t: Tally = 5
+  return 1
 }
 ```
 
@@ -3348,7 +3369,7 @@ and `card` alone is **`TRULIC2147`**.
 
 An executable function verify row gives its whole expected value the
 function's result slot. If `Make` returns `Payment`, both `() == Card { … }`
-and `() is Card { … }` use the same case conversion as `return card;`.
+and `() is Card { … }` use the same case conversion as `return card`.
 The row compares the resulting union values, including their case and payload.
 
 ```trulic emit
@@ -3365,9 +3386,9 @@ pure Kind(c: Choice): Integer
   }
 {
   return match c {
-    UserId u => 1
-    Integer n => 2
-  };
+    UserId => 1
+    Integer => 2
+  }
 }
 
 pure Kinds(ids: List<UserId>): Integer
@@ -3375,8 +3396,8 @@ pure Kinds(ids: List<UserId>): Integer
     ([2, 3]) == 2
   }
 {
-  let choices: List<Choice> = ids;
-  return choices.fold(0, acc => c => acc + Kind(c));
+  let choices: List<Choice> = ids
+  return choices.fold(0, acc => c => acc + Kind(c))
 }
 ```
 
@@ -3434,7 +3455,7 @@ pure Amount(t: Tender): Integer
     Card c => c.Number
     Invoice { Total: total } => total
     Cash(amount) => amount
-  };
+  }
 }
 ```
 
@@ -3506,9 +3527,9 @@ a state, a type case named by its type: an arrow enters it with a value of
 that type, and a transition that lists no arrow from it refuses it with
 `NotAllowed`. The value may be computed: a parameter or a name a source
 binds (`Park(c: Card): Idle => c`), a function's result, bare or through a
-module qualifier (`Idle => Build()`, `Idle => Cards.Deal(n)`), or an `if`
+module qualifier (`Idle => Build()`, `Idle => Cards.Deal(n)`), or a `?:`
 or a `match` whose branches give one
-(`Idle => if (n > 0) { Pick(n) } else { Build() }`). The typed value says
+(`Idle => (n > 0 ? Pick(n) : Build())`). The typed value says
 which case it enters, so a function's name in a target is not read as a
 state's, and such a target carries a payload: it is no plain arrow, and
 owes its row (§3.6.1). It is read whole, as a `with` value is: a call
@@ -3528,7 +3549,7 @@ group, named by its type and bound to the value it holds (§3.6.1, "Type
 cases").
 
 **Branches of two cases join at the union** (§3.15.6): with no slot,
-`if (p) { card } else { invoice }` is a `Payment` when `Payment` is the one
+`p ? card : invoice` is a `Payment` when `Payment` is the one
 visible union that lists both types as cases.
 
 **Host form and wire form.** A non-generic union with only inline cases
@@ -3607,8 +3628,8 @@ The typing pass ([§3.15](#315-type-inference)) types every shape value; a shape
 - **Validation**: Tooling is expected to provide deep recursive validation and optional accumulated validation helpers for host UX.
 - **The run-time guard**: The record a shape or an entity with checks emits as runs them, fail-fast. Its positional constructor throws `Trulic.Runtime.RecordValidationException` naming the first check that fails, with that check's typed rejection (`Rejection`) and identity (`RejectionKind`), so a Trulic record literal, an example, a host `new` and System.Text.Json each build only a valid value. `Create` takes the same fields and returns the record or the first failing check's rejection, as an alias's `Create` does. A Trulic `with`, in a body or in a `transitions` arrow, re-runs every check. `Parse` still reports every failure, and `ParseInput` builds an `Input<T>` whose cross-field checks remain deferred until `Parse()`. A host C# `with` copies the record without running a check, so every generated entry re-checks the records it receives: each public function and each transition entry (`Name`, `Can<Name>`, `Apply`, `Replay`, `IsTerminal`) runs the checks of every record argument, the state included, before it runs, fail-fast and deep (a field's record, an `Option`, a `Result`, each item of a `List`, a `Set` or a `Map`, a union case's payload, a generic record's type argument). A generic owner's entries (`BoxTransitions.Clear<Account>`) walk what its type argument holds as the host's instantiation has it: each generated value whose type holds a record with checks implements `Trulic.Runtime.Internal.IRechecked`, and the entry walks the state and each argument of the type parameter through it at run time. A function whose `rejects` clause carries the failing check's rejection returns it; any other entry throws `RecordValidationException`. An extern's result is a host entry too: the host body may build it with a C# `with`, so the extern's wrapper re-checks every record the result holds, as deep, before Trulic reads it, and a failed check becomes the extern's `Unexpected` fault (§4.1). A record runs its own checks before the walk reaches its fields. The same walk re-checks [constrained aliases](#33-constrained-aliases-validated-types). A call from Trulic skips the re-check because Trulic uses checked construction. The record has no `Validate()`.
 - **Valid by Construction**: Shapes represent canonical domain states. When multiple lifecycle states are needed, model them explicitly (distinct shapes or a state union field with `transitions`).
-- **Nominal**: A value of a declared type fills only a slot of that declaration. A shape, entity, union, enum, error or trait value at a slot of a different shape, entity, union, enum or error is `TRULIC2147`, even when the fields match: an argument, a verify-row input, a return, a field, a `fold` step against its seed (each result of an `if`, `match` or `table` step, read in its own scope; a literal seed is taken at the slot the fold fills), and inside an `Option` or a `List` on both sides at any depth (`Some(a)` at an `Option<B>`, a `List<A>` at a `List<B>`, a `List<Option<A>>` at a `List<Option<B>>`, and each result of an `if`, `match` or `table` inside a `Some` or a list literal in one, or in a `map` callback). A fold nested in a fold's step accumulates at the slot the outer fold fills. An `==` between two such values is the same refusal, and an operand that branches is each of its results, also when both operands branch. An alias over the slot's type fills it in both directions, and a variant fills its own union; a variant of another union written by its qualified name at a union, enum or error slot is `TRULIC2099`, and any other qualified value, such as an enum member at a shape slot or an imported call named like a variant, takes this rule. An alias that names itself through a list, directly or through another alias, fills its own slot. A slot declared in another module is judged against the declaration it names there (§3.15.5): an imported function's `Item` parameter, where the caller declares its own `Item`, takes only the imported `Item`, and the message names both by module (`Lib.Items.Item` and `App.Cross.Item`). The same holds for the value an imported function returns.
-- **Branches no slot types**: Where a slot types an `if`, `match` or `table`, each result is judged at that slot, so two shapes that declare one trait join at a slot of the trait. A function row's expected value after `==` or `!=` is written at the function's result type, so a stored `List` or `Map` it holds as a branch result, a list literal element, a map literal value, a `Some` payload, a `List.Repeat` item or a `map` callback result is judged there as a `return` of it is: `() == if (p) { texts } else { ints }` for a `List<Integer>` function is `TRULIC2115` at `texts` (#1465). An expected value that types as a whole, such as `texts` alone, is judged by the comparison instead, as two operands are (§3.3.1). Where nothing does (the value of a `let` that states no type, an operand of `==` or `!=` beside one that types as nothing, the receiver of an intrinsic member such as `.Length`, and a branch inside a `Some`, a list literal, a `List.Repeat` item or a `map` callback there), the results must share a type (#1216). Two results of different declarations are `TRULIC2147` at the first result that disagrees, naming both types; two instantiations of one generic shape, entity or union are `TRULIC2146`; and two shapes of one trait are `TRULIC2147` too, until a slot of the trait is stated (`let v: Totalled = if (p) { bill } else { card };`) or a result is a value of the trait: the results are judged as one set, so `bill`, `card` and a `t: Totalled` join at `Totalled` in any order and at any depth of nested `if`. A list, an option or a map of a shape beside one of its trait (`[bill]` beside `[t]`) has no common type, since a join converts no container of a shape to one of its trait. An alias over a shape, entity, union, enum or error and the declaration it names agree at any depth of `Option`, `List` and `Map` (as a key or a value) and join at that declaration, so `let v = if (p) { ba } else { b }` is a `B` and `v.Total` reads; sibling aliases follow [§3.3.1](#331-coercion-lattice-nominal-isolation), and a stored `List<BA>`, `Option<BA>` or `Map<String, BA>` lands at `List<B>`, `Option<B>` or `Map<String, B>` element by element or entry by entry, there and at any slot of the base's container, in either direction. The direction into an alias with checks lands only where each element's checks are proved; the encoder refuses that landing with `TRULIC3020` (§3.10), for a map as for a list. A slot of an alias over the container is a landing of the whole value too (§3.3). Built-in results that the host joins to no one type are `TRULIC2115` at the first result that disagrees: two scalar kinds (`if (p) { 1 } else { "s" }`), or a `List`, `Option` or `Map` of two such kinds (`ints` beside `texts`, `Some(1)` beside `Some("s")`; two maps part at the key where the keys have no join, else at the value), at any of those positions. Numeric scalars meet at their exact numeric join (§4.8). LocalDateTime and Instant remain distinct; no host conversion invents a zone. Otherwise the results join at one type that every result lands at, layer by layer, and the compiler lands each one there: a list literal, `Some`, `List.Repeat` or added item lands each part at the element, so `[n]` beside `decs` is a `List<Decimal>`, and a map literal lands each key and value, so `Map { "a": 1 }` beside `Map { "a": 1.5 }` is a `Map<String, Rational>`; a stored `List`, `Option`, `Map` or `Result` converts element by element, entry by entry or arm by arm, and lands at the same container of a wider number when each element widens (a `List<Integer>` beside a `List<Decimal>` joins at `List<Decimal>`, and so does `Some(ints)` beside `Some(decs)`; where the numbers widen in different directions the join takes the wider number at each layer, so a `Map<Integer, Decimal>` beside a `Map<Decimal, Integer>` joins at `Map<Decimal, Decimal>`), and at the same container of a union when each element enters a case of it as the case's own type or down its alias chain (a `List<UserId>` beside a `List<Choice>` over `union Choice(UserId, Integer)` joins at `List<Choice>`). Nothing narrows, and an element enters a case by no other step. A constant takes part by its own type, so `Some(1.5)` beside `Some(n)` is an `Option<Rational>` that keeps `1.5`, and `[Some(1.5)]` beside a stored `List<Option<Integer>>` joins at `List<Option<Rational>>` and keeps `1.5`, since the stored list widens; nothing is cut. An alias and its base join at the base at any depth: over a built-in (a `Count` beside an `Integer`, which also widens to a `Decimal`; a `List<Money>` beside a `List<Decimal>`), over an instantiation (`type IB: Box<Integer>` beside a `Box<Integer>`), and over a list or an option itself (`type Bs: List<BA>` beside a `List<B>`). The variants of one union, `None` beside `Some(x)`, an empty list beside a list that types (also as a `let` value), and a shape beside a trait it declares agree as before. An item added to a list that types is that list's element, so each result of a branching item that does not fit it is `TRULIC2132`; a constant result fits only an element it spells, as an integer literal does a `Decimal`. A receiver that a slot types, such as `[if (p) { bill } else { card }].add(t)` returned as a `List<Totalled>`, takes that slot. A refusal of a value inside a result whose type and slot are both known reports beside the branches' refusal, as each would alone ([§3.3.1](#331-coercion-lattice-nominal-isolation)).
+- **Nominal**: A value of a declared type fills only a slot of that declaration. A shape, entity, union, enum, error or trait value at a slot of a different shape, entity, union, enum or error is `TRULIC2147`, even when the fields match: an argument, a verify-row input, a return, a field, a `fold` step against its seed (each result of a `?:`, `match` or `table` step, read in its own scope; a literal seed is taken at the slot the fold fills), and inside an `Option` or a `List` on both sides at any depth (`Some(a)` at an `Option<B>`, a `List<A>` at a `List<B>`, a `List<Option<A>>` at a `List<Option<B>>`, and each result of a `?:`, `match` or `table` inside a `Some` or a list literal in one, or in a `map` callback). A fold nested in a fold's step accumulates at the slot the outer fold fills. An `==` between two such values is the same refusal, and an operand that branches is each of its results, also when both operands branch. An alias over the slot's type fills it in both directions, and a variant fills its own union; a variant of another union written by its qualified name at a union, enum or error slot is `TRULIC2099`, and any other qualified value, such as an enum member at a shape slot or an imported call named like a variant, takes this rule. An alias that names itself through a list, directly or through another alias, fills its own slot. A slot declared in another module is judged against the declaration it names there (§3.15.5): an imported function's `Item` parameter, where the caller declares its own `Item`, takes only the imported `Item`, and the message names both by module (`Lib.Items.Item` and `App.Cross.Item`). The same holds for the value an imported function returns.
+- **Branches no slot types**: Where a slot types a `?:`, `match` or `table`, each result is judged at that slot, so two shapes that declare one trait join at a slot of the trait. A function row's expected value after `==` or `!=` is written at the function's result type, so a stored `List` or `Map` it holds as a branch result, a list literal element, a map literal value, a `Some` payload, a `List.Repeat` item or a `map` callback result is judged there as a `return` of it is: `() == (p ? texts : ints)` for a `List<Integer>` function is `TRULIC2115` at `texts` (#1465). An expected value that types as a whole, such as `texts` alone, is judged by the comparison instead, as two operands are (§3.3.1). Where nothing does (the value of a `let` that states no type, an operand of `==` or `!=` beside one that types as nothing, the receiver of an intrinsic member such as `.Length`, and a branch inside a `Some`, a list literal, a `List.Repeat` item or a `map` callback there), the results must share a type (#1216). Two results of different declarations are `TRULIC2147` at the first result that disagrees, naming both types; two instantiations of one generic shape, entity or union are `TRULIC2146`; and two shapes of one trait are `TRULIC2147` too, until a slot of the trait is stated (`let v: Totalled = p ? bill : card`) or a result is a value of the trait: the results are judged as one set, so `bill`, `card` and a `t: Totalled` join at `Totalled` in any order and at any depth of nested `?:`. A list, an option or a map of a shape beside one of its trait (`[bill]` beside `[t]`) has no common type, since a join converts no container of a shape to one of its trait. An alias over a shape, entity, union, enum or error and the declaration it names agree at any depth of `Option`, `List` and `Map` (as a key or a value) and join at that declaration, so `let v = p ? ba : b` is a `B` and `v.Total` reads; sibling aliases follow [§3.3.1](#331-coercion-lattice-nominal-isolation), and a stored `List<BA>`, `Option<BA>` or `Map<String, BA>` lands at `List<B>`, `Option<B>` or `Map<String, B>` element by element or entry by entry, there and at any slot of the base's container, in either direction. The direction into an alias with checks lands only where each element's checks are proved; the encoder refuses that landing with `TRULIC3020` (§3.10), for a map as for a list. A slot of an alias over the container is a landing of the whole value too (§3.3). Built-in results that the host joins to no one type are `TRULIC2115` at the first result that disagrees: two scalar kinds (`p ? 1 : "s"`), or a `List`, `Option` or `Map` of two such kinds (`ints` beside `texts`, `Some(1)` beside `Some("s")`; two maps part at the key where the keys have no join, else at the value), at any of those positions. Numeric scalars meet at their exact numeric join (§4.8). LocalDateTime and Instant remain distinct; no host conversion invents a zone. Otherwise the results join at one type that every result lands at, layer by layer, and the compiler lands each one there: a list literal, `Some`, `List.Repeat` or added item lands each part at the element, so `[n]` beside `decs` is a `List<Decimal>`, and a map literal lands each key and value, so `Map { "a": 1 }` beside `Map { "a": 1.5 }` is a `Map<String, Rational>`; a stored `List`, `Option`, `Map` or `Result` converts element by element, entry by entry or arm by arm, and lands at the same container of a wider number when each element widens (a `List<Integer>` beside a `List<Decimal>` joins at `List<Decimal>`, and so does `Some(ints)` beside `Some(decs)`; where the numbers widen in different directions the join takes the wider number at each layer, so a `Map<Integer, Decimal>` beside a `Map<Decimal, Integer>` joins at `Map<Decimal, Decimal>`), and at the same container of a union when each element enters a case of it as the case's own type or down its alias chain (a `List<UserId>` beside a `List<Choice>` over `union Choice(UserId, Integer)` joins at `List<Choice>`). Nothing narrows, and an element enters a case by no other step. A constant takes part by its own type, so `Some(1.5)` beside `Some(n)` is an `Option<Rational>` that keeps `1.5`, and `[Some(1.5)]` beside a stored `List<Option<Integer>>` joins at `List<Option<Rational>>` and keeps `1.5`, since the stored list widens; nothing is cut. An alias and its base join at the base at any depth: over a built-in (a `Count` beside an `Integer`, which also widens to a `Decimal`; a `List<Money>` beside a `List<Decimal>`), over an instantiation (`type IB: Box<Integer>` beside a `Box<Integer>`), and over a list or an option itself (`type Bs: List<BA>` beside a `List<B>`). The variants of one union, `None` beside `Some(x)`, an empty list beside a list that types (also as a `let` value), and a shape beside a trait it declares agree as before. An item added to a list that types is that list's element, so each result of a branching item that does not fit it is `TRULIC2132`; a constant result fits only an element it spells, as an integer literal does a `Decimal`. A receiver that a slot types, such as `[p ? bill : card].add(t)` returned as a `List<Totalled>`, takes that slot. A refusal of a value inside a result whose type and slot are both known reports beside the branches' refusal, as each would alone ([§3.3.1](#331-coercion-lattice-nominal-isolation)).
 
 ```trulic ignore
 // A canonical shape with strict invariants
@@ -4039,68 +4060,66 @@ else /* result.Error.RejectedError is the OrderError a check named */;
 
 For a complete example, see `examples/Core.trulic`.
 
-### 3.6.2 Syntax Separators: Definitions vs Expressions
+### 3.6.2 Separators: Statements and Item Lists
 
-Trulic enforces a strict syntactic distinction between **definitions** (structure declarations) and **expressions** (evaluation contexts):
+Trulic has two separator rules ([ADR-0056](adr/0056-statement-and-item-list-separators.md)):
+one for the statements of a block, and one for item lists.
 
-**Definitions use newlines/whitespace as separators:**
+**Statements.** Each statement in a function body, an `if` branch, or a
+`match` arm block starts with a keyword: `let`, `return`,
+`reject`, `emit`, `if`, or `match`. A bare expression is not a statement, and a
+function gives its value with `return`. Inside a statement, a line break is
+whitespace, so a long expression wraps before or after an operator, `.`, `(`,
+`[`, `?`, `:`, `with`, or `rounded`. `;` is optional. Two statements on one line
+need `;` between them, except after the `}` that ends an `if` or `match`
+statement. `trulic compile fix` removes each `;` that ends a
+line, and it joins a wrapped expression onto one line.
 
-- Shape field declarations
-- Union variant declarations
-- Example blocks
-- Error variant declarations
+```trulic emit
+module Docs.Wrapping
 
-**Statements in function bodies use semicolons (like C#):**
-
-- `let`, `return`, `reject`, `emit`, and expression statements require a trailing `;`
-- `if` statements are block-terminated and do not require a trailing `;` (see [§4.2.1](#421-conditional-statements-and-expressions))
-- Newlines can separate statements inside function bodies. Keep `{` after `if (…)`, and `{` or `if` after `else`, on the same line.
-
-**Expressions and patterns use commas as separators:**
-
-- Object constructors in code (e.g., `Order { Id: x, Status: Draft, }`)
-- `with` expressions (e.g., `order with { Status: Paid, Items: [], }`)
-- Pattern matching in `verify` blocks (e.g., `is { Total: 100.0, Status: Draft, }`)
-
-**Rationale:**
-
-1. **Host Alignment (C# example)**: This mirrors C# where class definitions use newlines (`class X { int A; int B; }`) while object initializers use commas (`new X { A=1, B=2, }`).
-
-2. **Parser Safety**: Mandating commas in expressions prevents ambiguity in multi-line arithmetic expressions inside constructors.
-
-3. **Visual Clarity**: The syntax distinction makes it immediately clear whether you're looking at a static definition or runtime evaluation.
-
-**Trailing Commas:**
-
-Trailing commas are **permitted** (but not required) after the final element in any multi-line expression or pattern block. This supports clean diffs and refactoring:
-
-```trulic ignore
-// Definitions: No commas
-shape Order {
-  Id: Uuid
-  Items: List<LineItem>
-  Status: OrderStatus
-}
-
-// Expressions: Commas required, trailing comma allowed
-let order = Order {
-  Id: someId,
-  Items: cart,
-  Status: OrderStatus.Draft,  // trailing comma OK
-}
-
-// Pattern matching: Commas required
-(order) is {
-  Status: OrderStatus.Draft,
-  Items.Length: 1,  // trailing comma OK
-}
-
-// With expressions: Commas required
-return order with {
-  Status: OrderStatus.Paid,
-  PaidAt: Some(Moment),  // trailing comma OK
+pure Eligible(age: Integer, scores: List<Integer>): Boolean
+  verify "eligible" {
+    (21, [90]) == true
+    (17, [90]) == false
+  }
+{
+  let adult = age >= 18
+    && age < 120
+  let best = scores
+    .take(1)
+    .sum(s => s)
+  return adult && best > 50
 }
 ```
+
+**Item lists.** In `match` arms, `table` rows, and braced field lists
+(`Order { … }`, `with { … }`, `init { … }`, `is { … }`, `example { … }`), a
+line break or a comma separates two items, and a trailing comma is allowed.
+Inside an item, a line break continues the item only after a trailing operator
+(`,`, `=>`, `?`, `:`, `+`, `&&`, `.`, or another binary operator). A line that
+starts with an operator, `(`, `[`, or `.` starts a new item, so a line that
+starts with `&&` or `.` is an error. Inside `( … )` and
+`[ … ]`, a line break is whitespace and commas separate the items.
+
+`trulic compile fix` keeps a braced field list on one line with commas, or puts
+one field on each line without commas, as its author wrote it:
+
+```trulic ignore
+let line = Line { Sku: sku, Quantity: 1 }
+let order = Order {
+  Id: someId
+  Items: [line]
+  Status: OrderStatus.Draft
+}
+return order with {
+  Status: OrderStatus.Paid
+  PaidAt: Some(Moment)
+}
+```
+
+Definitions (shape fields, union variants, error variants, and enum members)
+put one item on each line, as before.
 
 ### 3.6.3 Inline Rationale (`because` Clauses)
 
@@ -4323,7 +4342,7 @@ operand.
   `[None] == [Some(1)]` compares as `List<Option<Integer>>`. A part that no
   element gives a type takes `Integer`: `[] == []` compares as
   `List<Integer>`, and `[None] == [None]` as `List<Option<Integer>>`. Both
-  are `true`. A branch of an `if` or an arm of a `match` operand joins with
+  are `true`. A branch of a `?:` or an arm of a `match` operand joins with
   the others. Two numbers join only when their types are the same, as for
   scalars (`1 == 1.5` is `TRULIC2116`). Two lists of constants whose element
   types do not join, as in `[1] == [Some(1)]` or `[1] == [1.5]`, are
@@ -4371,7 +4390,7 @@ trait Named {
 }
 
 pure SameParty(a: Named, b: Named): Boolean {
-  return a == b;   // TRULIC2079 — `Named` is a trait
+  return a == b   // TRULIC2079 — `Named` is a trait
 }
 ```
 
@@ -4392,12 +4411,12 @@ shape Pair {
 /// Legal — `Pair`'s structural equality compares each field by the
 /// concrete value's declared equality.
 pure SamePair(p: Pair, q: Pair): Boolean {
-  return p == q;
+  return p == q
 }
 
 /// Legal — the envelope delegates to its payload's declared equality.
 pure SameView(a: Option<Named>, b: Option<Named>): Boolean {
-  return a == b;
+  return a == b
 }
 ```
 
@@ -4665,7 +4684,7 @@ shape ShoppingCart {
 pure ValidateOrders(
   orders: List<Order>
 ): List<Result<Order, OrderError>> {
-  return orders.map(order => ValidateOrder(order));
+  return orders.map(order => ValidateOrder(order))
 }
 
 /// Finds a product by SKU in the catalog.
@@ -4674,7 +4693,7 @@ pure FindProduct(
   catalog: Map<Sku, Product>,
   sku: Sku
 ): Option<Product> {
-  return catalog.get(sku);
+  return catalog.get(sku)
 }
 
 ```
@@ -4747,11 +4766,11 @@ type OrderState: AsyncState<Order>
 ```trulic ignore
 pure FirstPage(products: List<Product>): Page<Product> {
   return Page<Product> {
-    Items: products,
-    PageNumber: 1,
-    PageSize: 50,
-    TotalCount: products.Length,
-  };
+    Items: products
+    PageNumber: 1
+    PageSize: 50
+    TotalCount: products.Length
+  }
 }
 ```
 
@@ -4889,9 +4908,9 @@ pure ProcessOrder(order: Order): Receipt
 {
   // Function returns receipt or rejects OrderError
   if (order.Items.Length == 0) {
-    reject OrderError.EmptyOrder;
+    reject OrderError.EmptyOrder
   }
-  return generateReceipt(order);
+  return generateReceipt(order)
 }
 
 // Implicit unwrapping in verifications
@@ -5000,9 +5019,9 @@ not by method-style factories:
   In a slot with a declared type, the slot gives `T`: a `let` annotation, a
   parameter, a return type, a verify row value, a field, an element argument
   of an intrinsic such as `add`, or the other operand of `==`. The slot type
-  can be an alias over a `List`. Each branch of an `if` and each arm of a
+  can be an alias over a `List`. Each branch of a `?:` and each arm of a
   `match` in such a slot takes the slot type too, so
-  `if (c) { xs } else { [] }` at a `List<Integer>` return compiles.
+  `c ? xs : []` at a `List<Integer>` return compiles.
   When neither operand of `==` gives a type, §3.7.5 gives the rule.
   So `[None]` is a `List<Option<Integer>>` in such a slot, and
   `List.Repeat(0, 4)` is a `List<Integer>`. A list literal or `List.Repeat`
@@ -5106,7 +5125,7 @@ pure EarlierDeadline(a: Option<Date>, b: Option<Date>): Boolean
     (None, None) == false
   }
 {
-  return a < b;
+  return a < b
 }
 ```
 
@@ -5125,12 +5144,11 @@ when `o` is `None`, a fault outside the closed defect set (§3.11). So
 elsewhere it is **`TRULIC2186`**: in a body, a `check`, a verify row and a
 `forall` claim. A guard is a fact the division guard reads too (§4.8.3):
 `o != None` or `o == Some(…)`, in an enclosing `if`, after an early return
-(`if (o == None) { return …; }`), in a function's earlier `check` (not a
+(`if (o == None) { return … }`), in a function's earlier `check` (not a
 shape's or an alias's, §4.8.3), on the left of `&&` (or
-`o == None ||`), in an `if` expression, or in a claim's `where` filter. A
+`o == None ||`), in a `?:` conditional, or in a claim's `where` filter. A
 `let` over a guarded read carries the guard: after `let n = o`, `n` holds a
-value too. A guard over one value proves nothing about another, and a guard
-that a `let` rebinds no longer holds.
+value too. A guard over one value proves nothing about another.
 
 Under such a guard the value reads as its payload, with or without `.Value`.
 A bare `o` fills a slot of the payload's type, an operand of an operator and
@@ -5157,9 +5175,9 @@ pure NextOrZero(o: Option<Integer>): Integer
   }
 {
   if (o == None) {
-    return 0;
+    return 0
   }
-  return o + 1;
+  return o + 1
 }
 ```
 
@@ -5296,7 +5314,7 @@ the receiver's type and what that type does carry — so `m.add(1)` over a `Map`
 is refused in Trulic vocabulary rather than reaching the host compiler as
 CS1061. The rule reads the receiver's type from the binder, so it judges a
 receiver with no declared name too: `xs.Head.Keys` over a `List<String>`,
-`xs.Reverse.Keys` and `(if (c) { s } else { s }).Keys` are `TRULIC2122`.
+`xs.Reverse.Keys` and `(c ? s : s).Keys` are `TRULIC2122`.
 A receiver of a type this rule does not judge, such as a shape, stays `TRULIC2120`.
 **An argument has the type the member takes on that receiver.** A
 member that takes an argument and no callback states its argument types per
@@ -5405,7 +5423,7 @@ pure Largest(m: Map<String, Integer>): String
   return match m.max(kv => kv.Value) {
     Some(kv) => kv.Key
     None => ""
-  };
+  }
 }
 ```
 
@@ -5583,8 +5601,8 @@ shape UserDashboard {
 
     OrderEvent {
       OrderPlaced evt: _ => with {
-        TotalSpend: TotalSpend + evt.Total,
-        LastActive: Some(evt.Timestamp),
+        TotalSpend: TotalSpend + evt.Total
+        LastActive: Some(evt.Timestamp)
       }
       OrderRefunded evt: _ => with { TotalSpend: TotalSpend - evt.Amount }
     }
@@ -5682,7 +5700,7 @@ pure Empty(): List<Integer>
     () == []
   }
 {
-  return [];
+  return []
 }
 
 // `None` takes `Option<Integer>` from the other branch.
@@ -5692,21 +5710,21 @@ pure Pick(c: Boolean, n: Integer): Option<Integer>
     (false, 3) == None
   }
 {
-  let picked = if (c) { Some(n) } else { None };
-  return picked;
+  let picked = c ? Some(n) : None
+  return picked
 }
 ```
 
 - **Let bindings** take the type of their value. A `let` that names a type
   checks its value against it.
-- **Branches.** An `if`, `match` or `table` used as a value has the type its
+- **Branches.** A `?:`, or a `match` or `table` used as a value, has the type its
   results join at. A result with no type of its own (`None`, `[]`, a list of
   them) is typed again at that join, so the order of the branches does not
   matter.
 - **Numbers join at the wider type.** An `Integer` beside a `Decimal` joins
   at `Decimal`. The join reaches through `Option`, and through a list or map
-  the branch builds: `if (p) { [1] } else { [1.5] }` is a `List<Rational>` and
-  `if (p) { Map { "a": 1 } } else { Map { "a": 1.5 } }` a
+  the branch builds: `p ? [1] : [1.5]` is a `List<Rational>` and
+  `p ? Map { "a": 1 } : Map { "a": 1.5 }` a
   `Map<String, Rational>`, since each item or value lands at the wider
   element. A stored list or map converts its elements one by one, so two
   stored ones of different numbers join at the wider (§3.6).
@@ -5725,8 +5743,8 @@ pure Pick(c: Boolean, n: Integer): Option<Integer>
   `let p = Pair.Both { X: n, Y: "x" }` is a `Pair<Integer, String>`.
   In a brace variant, a fixed field names none of the union's type parameters
   in its declared type. It gives its value the declared slot while the compiler
-  infers the type arguments. For example, `Tag: Choice` gives each branch of an
-  `if` at `Tag` the `Choice` slot (§3.3.1). A payload is
+  infers the type arguments. For example, `Tag: Choice` gives each branch of a
+  `?:` at `Tag` the `Choice` slot (§3.3.1). A payload is
   checked against the instance's fields, as a variant of a union
   that is not generic is checked against its declared ones: `Full("x")` or
   `Full { V: "x" }` at a `Box<Integer>` is `TRULIC2115`, and a declared
@@ -5816,7 +5834,7 @@ pure Above(n: Integer, k: Integer): Integer
   return match n {
     > k => 1
     _ => 0
-  };
+  }
 }
 ```
 
@@ -5841,14 +5859,14 @@ pure Versioned(u: Uuid): Integer
   return match u {
     Uuid { Variant: 1 } => 1
     _ => 0
-  };
+  }
 }
 ```
 
 ### 3.15.3 Let bindings typed by their uses
 
 A `let` over a whole-number constant is an `Integer` (#1211), so
-`let m = 2147483647; let big = m + 1;` is `2147483648` in the program and in
+`let m = 2147483647; let big = m + 1` is `2147483648` in the program and in
 the proof alike. A `let` over any other value takes the type of its value.
 
 A value with a hole in its type, the element of `[]`, the payload of
@@ -5865,12 +5883,12 @@ pure Tags(name: String): List<String>
     ("a") == ["a"]
   }
 {
-  let tags = [];
-  return tags.add(name);
+  let tags = []
+  return tags.add(name)
 }
 ```
 
-A `let` whose value is another such `let` (`let a = []; let b = a;`)
+A `let` whose value is another such `let` (`let a = []; let b = a`)
 takes the type the uses of the last one give, through a chain of any
 length. Uses that give two types are one `TRULIC2157` at the value, naming
 both sites; at the end of a chain the error is at the chain's first value,
@@ -5898,7 +5916,7 @@ A `let` that its uses type converts a stored container its value holds
 at that type, element by element, as it converts at a written `let` type, a
 slot or a `return` ([§3.3.1](#331-coercion-lattice-nominal-isolation)).
 The type is not a target, though, as an annotation is: a merge that only a
-target settles, such as `let x = [U(), O()];` over two sibling aliases,
+target settles, such as `let x = [U(), O()]` over two sibling aliases,
 reports `TRULIC2093` (§3.3.1), where the annotated `let` builds. Below, the
 `List<Integer>` beside the `List<UserId>` becomes a list of `UserId`
 values, and `UserId`'s checks run on each of them. The same holds for the
@@ -5910,16 +5928,16 @@ module Docs.LetUseLands
 
 type UserId: Integer
 
-private pure Other(): List<Integer> { return [1]; }
-private pure Valid(): List<UserId> { return [2]; }
+private pure Other(): List<Integer> { return [1] }
+private pure Valid(): List<UserId> { return [2] }
 
 pure Both(): List<List<UserId>>
   verify "both" {
     () == [[1], [2]]
   }
 {
-  let held = [Other(), Valid()];
-  return held;
+  let held = [Other(), Valid()]
+  return held
 }
 ```
 
@@ -5932,10 +5950,10 @@ pure Two(name: String, n: Integer): Integer
   }
 {
   // error TRULIC2157: `[]` is used as `List<String>` and as `List<Integer>`
-  let tags = [];
-  let a = tags.add(name);
-  let b = tags.add(n);
-  return 0;
+  let tags = []
+  let a = tags.add(name)
+  let b = tags.add(n)
+  return 0
 }
 ```
 
@@ -5960,8 +5978,8 @@ pure Waiting(): Boolean
     () == true
   }
 {
-  let s = Pending;
-  return s == Status.Pending;
+  let s = Pending
+  return s == Status.Pending
 }
 ```
 
@@ -6013,7 +6031,7 @@ pure Code(): Integer
   }
 {
   // error TRULIC2147: a `Status` cannot fill the `Integer` slot
-  return Status.Pending;
+  return Status.Pending
 }
 ```
 
@@ -6046,13 +6064,13 @@ pure Pick(p: Boolean, n: Integer): Integer
     (false, 3) == 4
   }
 {
-  let v = if (p) { Bill { Total: n } } else { Card { Total: n + 1 } };
-  return v.Total;
+  let v = p ? Bill { Total: n } : Card { Total: n + 1 }
+  return v.Total
 }
 ```
 
 Two types that one visible union lists as cases join at that union in the
-same way (§3.5.3): `if (p) { card } else { invoice }` is a `Payment` for
+same way (§3.5.3): `p ? card : invoice` is a `Payment` for
 `union Payment(Card, Invoice)`.
 
 A later use of the `let` at a slot picks the type before any join, as
@@ -6089,8 +6107,8 @@ pure Pick(p: Boolean, n: Integer): Integer
   }
 {
   // error TRULIC2147: they share the traits `Totalled` and `Named`
-  let v = if (p) { Bill { Total: n, Name: "b" } } else { Card { Total: n, Name: "c" } };
-  return n;
+  let v = p ? Bill { Total: n, Name: "b" } : Card { Total: n, Name: "c" }
+  return n
 }
 ```
 
@@ -6100,7 +6118,7 @@ A map literal that spells no type arguments takes them as `[]` takes its
 element: from the slot it fills, from its entries, or from a later use of
 the `let` it is bound to. `Map { "a": 3, "b": 7 }` is a
 `Map<String, Integer>`, the same literal at a `Map<String, Decimal>` slot
-is one of those, and `let empty = Map { };` takes the types of the first
+is one of those, and `let empty = Map { }` takes the types of the first
 `empty.set(sku, qty)` that uses it. The word `Map` stays, so a block of
 fields is never read as a map.
 
@@ -6112,8 +6130,8 @@ pure Has(k: String): Boolean
     ("a") == true
   }
 {
-  let prices = Map { "a": 3, "b": 7 };
-  return prices.containsKey(k);
+  let prices = Map { "a": 3, "b": 7 }
+  return prices.containsKey(k)
 }
 ```
 
@@ -6132,8 +6150,8 @@ pure Bad(): Integer
   }
 {
   // error TRULIC2157: the keys of this map are `String` and `Integer`
-  let bad = Map { "a": 1, 2: 3 };
-  return 0;
+  let bad = Map { "a": 1, 2: 3 }
+  return 0
 }
 ```
 
@@ -6158,8 +6176,8 @@ write: `forall (k: Integer)`.
 A string literal spells a scalar only where its position states the type:
 a `Date` slot, a `let start: Date = "2026-01-20"`, a verify row's input
 at a `Date` parameter. A `let` that states no type is a `String`, and a
-later use as a date does not make it one: `let start = "2026-01-20";
-return start.plusClamping(…);` is `TRULIC2111` at the member, since
+later use as a date does not make it one: `let start = "2026-01-20"`
+then `return start.plusClamping(…)` is `TRULIC2111` at the member, since
 `plusClamping` is defined on a `Date` and `start` is a `String`. Write
 `Date("2026-01-20")`, or state the `let`'s type.
 
@@ -6185,7 +6203,7 @@ its position states: a return, an argument, a field, a `let` that names its
 type, a verify row's input, a `Some` at a slot, or a branch at one. With
 `shape Money { Amount: Decimal  Currency: String }`,
 `Total({ Amount: 10, Currency: "SEK" })` builds a `Money` because `Total`
-takes one. A later use does not decide it, so `let m = { … };` is
+takes one. A later use does not decide it, so `let m = { … }` is
 `TRULIC2157` at the brace, naming the shape to write when one visible shape
 declares the fields. At a slot of a union the case must be named, as
 `Done { At: t }`, so a bare `{ … }` there is `TRULIC2157` too.
@@ -6203,7 +6221,7 @@ pure Total(m: Money): Decimal
     ({ Amount: 10, Currency: "SEK" }) == 10
   }
 {
-  return m.Amount;
+  return m.Amount
 }
 
 pure Pay(n: Decimal): Decimal
@@ -6211,7 +6229,7 @@ pure Pay(n: Decimal): Decimal
     (3) == 3
   }
 {
-  return Total({ Amount: n, Currency: "SEK" });
+  return Total({ Amount: n, Currency: "SEK" })
 }
 ```
 
@@ -6229,8 +6247,8 @@ pure Amount(n: Decimal): Decimal
   }
 {
   // error TRULIC2157: nothing here states the type that `{ … }` builds
-  let m = { Amount: n, Currency: "SEK" };
-  return n;
+  let m = { Amount: n, Currency: "SEK" }
+  return n
 }
 ```
 
@@ -6292,7 +6310,7 @@ value, so a type the program does not write is still in sight:
   of a `let` shows the binding with its type, `let total: Money`. A name
   that declares something keeps its declaration's hover.
 - **Inlay hints.** Each `let` that writes no type gets a hint after its
-  name, `let total = xs.sum(x => x.Price);` reads `let total: Money = …`.
+  name, `let total = xs.sum(x => x.Price)` reads `let total: Money = …`.
   The hint is editor-only; the source does not change.
 - **The docs.** A verify row on a page names the type of each value whose
   text does not: the row `([], Pending) == 0` ends with
@@ -6304,9 +6322,9 @@ value, so a type the program does not write is still in sight:
 
 A type written on a `let` is always legal. When the compiler would infer
 the same type without it, the editor greys the annotation; nothing is
-reported, and no diagnostic code exists for it. `let rate: Decimal = 1;`
+reported, and no diagnostic code exists for it. `let rate: Decimal = 1`
 is not greyed, because without it `rate` is an `Integer`, nor is
-`let tags: List<String> = [];` unless a later use pins the element.
+`let tags: List<String> = []` unless a later use pins the element.
 
 **References**
 
@@ -6316,6 +6334,70 @@ is not greyed, because without it `rate` is an `Integer`, nor is
    Surveys 54(5), 2021.
 3. L. Damas and R. Milner. *Principal Type-Schemes for Functional
    Programs.* POPL 1982.
+
+### 3.15.14 Every binding is read
+
+A binding that nothing reads has no effect, so `trulic compile` reports it
+([ADR-0057](adr/0057-binding-use-and-repeated-let.md)):
+
+| Binding | Code | Severity |
+| --- | --- | --- |
+| A pattern binder where a case can stand: its position has a union, an enum, an error or an `Option` type, and no case comes before it; at the top of an arm of a handling `match` (§4.2), only a name near a case or a kind | `TRULIC2202` | error |
+| A `let`, or another pattern binder, such as `c` in `Captured c`, `r` in `Closed(r)` over a `String` field, or a binder in a transition source or a fact head | `TRULIC2203` | warning |
+| A parameter of a function with a body | `TRULIC2204` | warning |
+
+At the top of an arm of a handling `match`, `_` also takes the error kinds, so
+the fix for an unread binder there writes `_name`, which binds every success
+value, not `_`.
+
+A pattern binder matches every value. Where a case can stand, a misspelled case
+reads as a binder, and the arm matches more than its author meant. So
+`TRULIC2202` is an error, and its message names the case that the binder spells
+with one edit, or with one edit for each three letters:
+
+```trulic fails TRULIC2202
+module Docs.UnreadBinder
+
+union OrderStatus {
+  Draft
+  Paid
+}
+
+pure IsPaid(s: OrderStatus): Boolean
+  verify "paid" {
+    (OrderStatus.Paid) == true
+  }
+{
+  return match s {
+    Draft => false
+    padi => true
+  }
+}
+```
+
+Here `padi` matches every `OrderStatus`, and the message asks: did you mean the
+variant `Paid`?
+
+A read counts only when its reader has an effect. A name that only the value of
+an unread `let` reads is unread as well, and the message names that `let`; a
+pattern binder that only such a `let` reads is a warning. A read in an arm or
+a row that cannot match never runs, so it keeps nothing live. A `let` whose value
+calls a function that can reject, fail or emit, or lands on a checked type,
+has an effect. A call fails when a `check`, a `reject` or a checked type that it
+reaches without a handling `match` rejects. A handling `match` takes what its
+subject declares, so the subject has an effect only when it emits or can throw
+past its `rejects` clause. A call or an `emit` in an arm or a row that cannot
+match never runs, so it gives no effect. Its reads count, and its own message
+asks for a name that starts with `_`, not removal. A name that starts with `_`, such as `_reason`, is kept on purpose and gets no
+report; write `_` alone in a pattern to match any value without a name. A
+binder under a pattern that already has an error, or in an arm or a `table`
+row that cannot match, gets no second report, `TRULIC2190` included; a
+repeated `let` there is still `TRULIC2205`.
+
+A `let` cannot bind a name that is already in scope: a parameter, an earlier
+`let`, or a pattern, lambda or `forall` binder. `let total = total + fee` is
+`TRULIC2205` at the second name, and the message names the earlier binding.
+Give each value its own name.
 
 ## 4. Functions & Execution Model
 
@@ -6401,7 +6483,7 @@ The compiler emits the wrapper as a `public static partial class` with a renamed
 
 **Visibility — host-implemented, not host-callable.** A bare `extern` is library-`internal`; `public extern` exports a host-callable wrapper. The host's job is to *implement* a primitive the domain depends on, not to *call* it — host code drives the domain through ordinary Trulic functions, which dispatch to externs internally. Most externs are internal helpers, so `public` is the deliberate opt-in.
 
-**Conceptual purity is enforced, not assumed.** An extern function must behave as if it were pure: same inputs, same outputs, no observable side effects, no ambient state (time, randomness, identifiers, locale, the network). The verify pipeline **purity-checks** the bound implementation and rejects impure constructs — banned BCL APIs, `unsafe` blocks, pointers — as `TRULIC3011`, a non-suppressible soundness floor. The implementation file may declare only its module's functions class with private static methods, constants, and get-only properties; anything else, including mutable static state, fails as `TRULIC4025` ([ADR-0055](adr/0055-standalone-domain-library-boundary.md)). Nondeterminism is the job of **capabilities** (`Moment`, `CauseId`) on contextual functions, never an extern. See [ADR-0005](adr/0005-extern-host-implemented-not-host-callable.md).
+**Conceptual purity is enforced, not assumed.** An extern function must behave as if it were pure: same inputs, same outputs, no observable side effects, no ambient state (time, randomness, identifiers, locale, the network). The verify pipeline **purity-checks** the bound implementation and rejects impure constructs — banned BCL APIs, `unsafe` blocks, pointers — as `TRULIC3011`, a non-suppressible soundness floor. The implementation file may declare only its module's functions class with private static methods, constants, and get-only properties; anything else, including mutable static state, fails as `TRULIC4025` ([ADR-0058](adr/0058-standalone-domain-library-boundary.md)). Nondeterminism is the job of **capabilities** (`Moment`, `CauseId`) on contextual functions, never an extern. See [ADR-0005](adr/0005-extern-host-implemented-not-host-callable.md).
 
 **Clauses and body.** Extern functions have no Trulic body and cannot carry `rejects`, `using`, or `emits` clauses in source. Instead, every extern has an **implicit rejection**:
 
@@ -6547,7 +6629,7 @@ in a transition the value's type is the error it raises.
 
 In a function with a rejection channel, a head that reads a value, such as a
 call or a comparison, must produce an error value whose possible members the
-channel carries. An `if`, `match` or `table` can produce a different carried
+channel carries. A `?:`, `match` or `table` can produce a different carried
 member in each result. A binding narrowed by a handling arm can raise the
 member that arm matches. Analysis reports **`TRULIC3004`** at a head that
 violates this rule.
@@ -6624,9 +6706,9 @@ pure Predecessor(n: Integer): Integer
   }
 {
   if (n < 0) {
-    reject MathError.Bad("negative");
+    reject MathError.Bad("negative")
   }
-  return n - 1;
+  return n - 1
 }
 
 /// Handles every outcome of the count-down in place.
@@ -6641,7 +6723,7 @@ pure PredecessorOr(n: Integer): Integer
     DivideByZero => -1
     Bad(why) => why.Length
     previous => previous
-  };
+  }
 }
 ```
 
@@ -6691,7 +6773,7 @@ handling form: its kind arms see no intents (§7.2.1 rule 3: a rejection emits
 nothing, while intents the caller emitted before the call remain), and on
 success the callee's intents merge into the caller's stream at the position of
 the call before the success arm runs. Because the call still emits, it remains
-refused in conditional positions such as a lambda body or `if` expression
+refused in conditional positions such as a lambda body or `?:` conditional
 branch (**`TRULIC2139`**) and in non-row value positions such as a `check`
 clause (**`TRULIC2141`**).
 
@@ -6721,17 +6803,54 @@ function under test: `it(args)`, or a bare `it` when that function takes no
 arguments. Over a function that rejects, a `match` on it is the handling form,
 judged by the same rules as a named call.
 
-### 4.2.1 Conditional statements and expressions
+### 4.2.1 Conditional statements and values
 
-An `if` statement selects a block; an `if` expression selects a value.
-Both forms accept `else if` chains. Each link means a nested `if` inside
-an `else` block. The formatter preserves either spelling. The `{` or `if` after `else` must be on the same line.
-
-A statement chain can omit its final `else`. An expression chain must end
-in `else { … }` so that every path produces a value.
+`if (condition) { … }` is a statement: it selects a block. It accepts
+`else if` chains, and each link means a nested `if` inside an `else` block. A
+chain can omit its final `else`. An `if` cannot give a value; an `if` in an
+expression is a parse error that names the ternary form.
 When a branching expression is the condition of an `if`, each of its results
 can fill the `Boolean` slot. This includes results of different aliases of
 `Boolean`.
+
+**Ternary conditional (`cond ? a : b`).** A conditional value takes the
+ternary form `cond ? a : b`. The condition must be `Boolean`, both branches
+must share a common type, and only the selected branch executes.
+
+- **Precedence.** `?:` sits below `||` and above `=>` lambdas, so
+  `x => x > 0 ? x : 0` and `a || b ? c : d` need no outer parentheses. `with`
+  binds tighter than `?:`, so `cond ? r with { A: 1 } : r` updates only the
+  true branch, while `(cond ? r1 : r2) with { A: 1 }` updates the selected
+  record.
+- **No unparenthesized nesting.** Writing another `?:` directly inside the
+  condition, `?` branch, or `:` branch without parentheses is a syntax error.
+  Parenthesize nested ternaries or prefer `match` or `table` for multi-way
+  selection.
+- **Rounding operands.** A `rounded` expression directly inside `?:` must be
+  parenthesized (`TRULIC1012`), e.g. `cond ? (a / b rounded HalfUp to 2) : 0.00`.
+- **No `??` or `?.`.** Optionality uses `Option<T>` and `match`, not null
+  coalescing or optional chaining.
+- **Line breaks.** In a statement, `?` and `:` can start or end a line
+  (§3.6.2).
+- **Living documentation.** When a function returns a conditional expression
+  directly, or an `if` statement returns one of two values, generated documentation renders it as a two-row `when` /
+  `_otherwise_` table (or separate `when` / `_otherwise_` sections with fenced
+  `trulic` blocks when a part spans multiple lines) linked to covering
+  verification rows. An inline ternary inside a larger formula renders in
+  canonical `cond ? a : b` syntax.
+
+```trulic emit
+module Docs.TernaryConditional
+
+pure DiscountRate(vip: Boolean): Rational
+  verify "rates" {
+    (true) == 0.20
+    (false) == 0.00
+  }
+{
+  return vip ? 0.20 : 0.00
+}
+```
 
 ```trulic emit
 module Docs.IfChains
@@ -6744,21 +6863,21 @@ pure StatementSign(n: Integer): Integer
     }
 {
     if (n < 0) {
-        return -1;
+        return -1
     } else if (n == 0) {
-        return 0;
+        return 0
     }
-    return 1;
+    return 1
 }
 
-pure ExpressionSign(n: Integer): Integer
+pure ValueSign(n: Integer): Integer
     verify "signs" {
         (-1) == -1
         (0) == 0
         (1) == 1
     }
 {
-    return if (n < 0) { -1 } else if (n == 0) { 0 } else { 1 };
+    return n < 0 ? -1 : (n == 0 ? 0 : 1)
 }
 ```
 
@@ -6780,7 +6899,7 @@ over an emitting call all see the value.
 
 A call the statement evaluates only on SOME paths cannot be hoisted ahead of the
 test without running it when the program says it must not. A rejecting or
-emitting call in an `if` expression branch, an arm of a `match` expression, a
+emitting call in a branch of `?:`, an arm of a `match` expression, a
 guard of a `match` of either form, the right operand of `&&` or `||`, a lambda
 body or a decision-table row is therefore refused with
 **`TRULIC2139`**.
@@ -6829,8 +6948,8 @@ contextual ProcessOrder(order: Order): Receipt
   rejects OrderError
   using [Moment, CauseId] {
   // Access capabilities directly by name
-  let timestamp = Moment;
-  let correlationId = CauseId;
+  let timestamp = Moment
+  let correlationId = CauseId
 
   // Use in logic...
 }
@@ -6871,7 +6990,7 @@ contextual Stamp(s: String): String
     ("x") == "x"
   }
 {
-  return s;
+  return s
 }
 
 pure Caller(s: String): String
@@ -6879,7 +6998,7 @@ pure Caller(s: String): String
     ("p") == "p"
   }
 {
-  return Stamp(s);
+  return Stamp(s)
 }
 ```
 
@@ -7023,7 +7142,7 @@ pure CalculateShipping(zip: ZipCode, weight: WeightKg): Money {
     ("10001",              _)                  => 15.00   // NYC Light
     (_,                    > 50.0)             => 100.00  // Heavy anywhere else
     (_,                    _)                  => 10.00   // Standard flat rate
-  };
+  }
 }
 ```
 
@@ -7114,7 +7233,7 @@ pure CalculateShipping(zip: ZipCode, weight: WeightKg): Money
     ("10001", _)      => 15.00
     (_,       > 50.0) => 100.00
     (_,       _)      => 10.00
-  };
+  }
 }
 ```
 
@@ -7169,7 +7288,7 @@ pure DiscountTier(amount: Money): String {
     >= 1000.00 => "platinum"
     >= 100.00  => "gold"
     _          => "standard"
-  };
+  }
 }
 ```
 
@@ -7201,7 +7320,7 @@ refused at parse with `TRULIC1001`. A negative number in an expression remains
 unary negation, including `-(-1)`. A comparison-pattern operand is an expression
 operand, so `> -1` remains a parse error and `> (-1)` is its spelling.
 
-- A **lowercase name** binds. At the top of an arm or a `table` cell it binds the whole subject and matches every value, so `n => n + 1` is the arm that closes a match; in a payload position, as in `Circle(r)`, `Some(v)` or `Hold { V: v }`, it binds the value there, at any depth. A name that spells a case of its position when case is ignored, `draft =>` over a `Status` that declares `Draft`, is **`TRULIC2190`** (warning) at the name: it binds every value, so the arm does not test the case. The rule reads every position above, over a union, an enum, an error and an `Option`, and at the top of an arm of the handling form also the kinds of the callee's error union (§4.2). A name written after a case (`Draft draft`) binds what the case matched and is not read.
+- A **lowercase name** binds. At the top of an arm or a `table` cell it binds the whole subject and matches every value, so `n => n + 1` is the arm that closes a match; in a payload position, as in `Circle(r)`, `Some(v)` or `Hold { V: v }`, it binds the value there, at any depth. A name that spells a case of its position when case is ignored, `draft =>` over a `Status` that declares `Draft`, is **`TRULIC2190`**, an error at the name: it binds every value, so the arm does not test the case, and when nothing reads the name, no earlier pattern names the case, and the other arms still cover the rest, the editor's quick fix writes the case. The rule reads every position above, over a union, an enum, an error and an `Option`, and at the top of an arm of the handling form also the kinds of the callee's error union (§4.2). A name written after a case (`Draft draft`) binds what the case matched and is not read.
 - A **PascalCase name** is always a case: a variant of the position's union or enum, or a type case (§3.5.3). A case may be followed by a lowercase name that binds the value it matches, and by its payload: `Ready r`, `Card c { Number: n }`. A type case binds a value of its type and destructures through that type's fields, and takes no positional payload (§3.5.3); a case with type arguments is written with them, as `List<Money> xs`.
 - A PascalCase name the position does not declare can never match and is refused at the pattern: one that another visible union declares is `TRULIC2098`, which names that union, and one nothing declares, a type's name, or `Some`/`None` over a subject that is no `Option`, is `TRULIC2100` (both errors, non-overridable). The message names the lowercase binder to write instead.
 
@@ -7221,7 +7340,7 @@ match o {                      // o: Option<Status>
 }
 ```
 
-Over a call that can reject and does not emit, a lowercase name at the top of an arm binds the success value (the handling form, §4.2). A case there names a kind of the callee's error union, unqualified or qualified by the union's name, or a case of the success value. A PascalCase name that is neither, such as the success type's own name, is refused at the pattern. A lowercase name that spells a kind, ignoring case (`empty =>` over a callee that rejects `Fault.Empty`), still binds the success value, and `TRULIC2190` warns that it names the kind; the kind comes before a case of the success value of the same spelling.
+Over a call that can reject and does not emit, a lowercase name at the top of an arm binds the success value (the handling form, §4.2). A case there names a kind of the callee's error union, unqualified or qualified by the union's name, or a case of the success value. A PascalCase name that is neither, such as the success type's own name, is refused at the pattern. A lowercase name that spells a kind, ignoring case (`empty =>` over a callee that rejects `Fault.Empty`), still binds the success value, and is `TRULIC2190` because it spells the kind; the kind comes before a case of the success value of the same spelling.
 
 **Field patterns over a built-in scalar.** A field pattern over a built-in scalar, `Scalar { Member: pattern }`, reads the scalar's members that take no argument and say something about it: the time components and calendar members of §3.1 (`Date { Year: y }`, `Time { Hour: 12 }`, `Date { DaysInMonth: 31 }`), the `Length` of a `String` or a `Bytes` (`String { Length: 0 }`), and `Text`, which every value carries (`Integer { Text: "5" }`) (#1249). `TRULIC2123` names the members a pattern over a given scalar reads. Each field reads its member exactly as `s.Member` does in an expression, with the same type and the same meaning, and its sub-pattern is checked against that type (§3.15.12). The head may spell the position's declared type or any type in that type's base chain. For `type Name: String` and `type Name2: Name`, a `Name2` position accepts `Name2`, `Name`, and `String` heads. It refuses a sibling alias and an alias narrower than the position with `TRULIC2147`, consistent with nominal isolation (§3.3.1). A pattern with no head, `{ Length: n }`, is typed as its position, so it reads the same members and closes a `match` as the base-spelled head does.
 
@@ -7242,7 +7361,7 @@ pure Size(s: String): String
     String { Length: 0 } => "empty"
     String { Length: 1 } => "one"
     String { Length: n } => n.Text
-  };
+  }
 }
 ```
 
@@ -7289,9 +7408,9 @@ pure Timeliness(booking: Booking, cutoff: Integer): String
 {
     return match booking {
         Confirmed(at) when at > cutoff => "late"    // pattern matches, guard decides
-        Confirmed(at) => "ontime"                   // reached only when that guard was false
+        Confirmed(_) => "ontime"                    // reached only when that guard was false
         Pending => "waiting"
-    };
+    }
 }
 ```
 
@@ -7315,11 +7434,11 @@ contextual Timeliness(slot: Slot): String
         (Slot.Pending, Moment: "2026-01-01T00:00:00Z") == "ontime"
     }
 {
-    let now = Moment;                              // bind once, in the body
+    let now = Moment                              // bind once, in the body
     return match slot {
         Confirmed(at) when at > now => "late"
         _ => "ontime"
-    };
+    }
 }
 ```
 
@@ -7332,7 +7451,7 @@ A guard is a decision point in its own right: it adds to the function's complexi
 - **Variant matches** must cover every variant of the union. A missing case is `TRULIC2077`, a locked error naming the union and the uncovered variant. The guard-cover proof fragment below is the exception. Codegen retains the non-exhaustive throw as a fallback. Coverage is read across the **arms that name one variant**, and the two tables below state it per pattern shape and per closure form.
 - **Predicate matches** — dispatch on comparison predicates (`>`, `>=`, `<`, `<=`) over a numeric domain — close when their intervals cover it: the host range of an `Integer` or a `Decimal`, and every value of a `Rational`, which has no bound. A gap warns `TRULIC2030`. A string or another open scalar still needs an unguarded `_` catch-all.
 - **Value matches** — unguarded literal arms over a scalar subject — must likewise be closed. `match n { 1 => …  2 => … }` over an `Integer` leaves other inputs for the non-exhaustive throw and warns `TRULIC2102`. A refined alias is different: the guard-cover proof checks literal-only arms against its inherited `check` clauses and reports Verified or Failed. `TRULIC2102` does not repeat that result.
-- **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Both totality codes read the same coverage tables below, so the diagnostics cannot disagree about one program. A guarded match that the guard-cover proof of `trulic compile` answers is the exception (#605): `TRULIC2097` leaves it to that proof, which reports it Verified when the guards cover every input and Failed when they do not. The proof answers a match in executable code (a function body, a `check` clause, a transition arrow) whose subject is a name in scope, not a `let`, whose type is `Integer`, `Decimal`, `Rational` or a union (not an enum), directly or through an alias, and whose arms are in the forms the proof states; an arm the emitter drops (§3.15.12) is not read, as the proof does not encode it. Each pattern is `_`, a numeric literal in decimal digits, representable at its pattern slot, or a variant, unqualified or qualified by any spelling that names the subject's union (`Ev.Payload`, `L.Ev.Payload`, `Alpha.Lib.Ev.Payload`, an alias of the union), bare or with payload slots that are each `_` or a binding of a field whose declared type is a built-in number or `Boolean`. Each guard is built from `true`, `false`, integer literals in decimal digits (a hexadecimal one such as `0xFF` keeps `TRULIC2097`) and their negations, exact fractional literals, the subject, the arm's own numeric or `Boolean` bindings, any other name in scope whose type is a number or `Boolean`, the comparisons, `&&`, `||` and `!`. The proof reads each of these names as any value its type holds at run time: the `check` clauses of its alias, the bounded Integer representation, the finite Decimal representation, and the unbounded Rational domain. So `_ when n <= 9223372036854775807` over an `Integer` is Verified, and so is `match s { 1 => …  2 => …  _ when p => … }` over `s: Small` with `type Small: Integer check value >= 1 && value <= 2` (the repro of #605). This guarded-cover fragment admits comparisons, Boolean combinations and Rational `+ - *`. It declines division and checked Integer arithmetic guards. That is a fragment limit, not Decimal rounding or a Rational magnitude bound. General numeric obligations retain typed bounds and operation-definedness checks (§4.8.8). So `match n { _ when n >= 0 => …  _ when n < 0 => … }` over `n: Integer` compiles, and `trulic compile` proves it. `TRULIC2097` keeps every other guarded match, because the proof cannot answer it: an enum subject, a subject or guard name whose alias has a `check` clause outside the guard forms (`check value / 2 >= 0`), a subject or guard name typed by an alias whose chain names, read by name in the module, another type than its author declared (a local `Base` beside an imported `type Public: Base`, or a same-named union beside a hidden one), a guard that reads a name of another type or uses another form (a call, arithmetic, a `String`), a comparison pattern or a literal inside a payload pattern, a match under a path condition or after a `check` clause of its function (in a later clause or the body) that reads the subject or a name a guard reads (`if (n > 5) { match n { … } }`, or the code after `if (n <= 5) { return …; }`, which runs under `!(n <= 5)` as an `else` would; a condition over other names only, such as `if (stop) { return …; }`, constrains nothing the proof reads, so the proof answers the match under it), a subject or guard name the same root reads elsewhere, a `let`-bound subject or guard name, a `verify` row and an `example` value. A match left to the proof reports neither `TRULIC2102` nor `TRULIC2077`; the proof answers coverage. Arm typing and reachability still apply.
+- **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Both totality codes read the same coverage tables below, so the diagnostics cannot disagree about one program. A guarded match that the guard-cover proof of `trulic compile` answers is the exception (#605): `TRULIC2097` leaves it to that proof, which reports it Verified when the guards cover every input and Failed when they do not. The proof answers a match in executable code (a function body, a `check` clause, a transition arrow) whose subject is a name in scope, not a `let`, whose type is `Integer`, `Decimal`, `Rational` or a union (not an enum), directly or through an alias, and whose arms are in the forms the proof states; an arm the emitter drops (§3.15.12) is not read, as the proof does not encode it. Each pattern is `_`, a numeric literal in decimal digits, representable at its pattern slot, or a variant, unqualified or qualified by any spelling that names the subject's union (`Ev.Payload`, `L.Ev.Payload`, `Alpha.Lib.Ev.Payload`, an alias of the union), bare or with payload slots that are each `_` or a binding of a field whose declared type is a built-in number or `Boolean`. Each guard is built from `true`, `false`, integer literals in decimal digits (a hexadecimal one such as `0xFF` keeps `TRULIC2097`) and their negations, exact fractional literals, the subject, the arm's own numeric or `Boolean` bindings, any other name in scope whose type is a number or `Boolean`, the comparisons, `&&`, `||` and `!`. The proof reads each of these names as any value its type holds at run time: the `check` clauses of its alias, the bounded Integer representation, the finite Decimal representation, and the unbounded Rational domain. So `_ when n <= 9223372036854775807` over an `Integer` is Verified, and so is `match s { 1 => …  2 => …  _ when p => … }` over `s: Small` with `type Small: Integer check value >= 1 && value <= 2` (the repro of #605). This guarded-cover fragment admits comparisons, Boolean combinations and Rational `+ - *`. It declines division and checked Integer arithmetic guards. That is a fragment limit, not Decimal rounding or a Rational magnitude bound. General numeric obligations retain typed bounds and operation-definedness checks (§4.8.8). So `match n { _ when n >= 0 => …  _ when n < 0 => … }` over `n: Integer` compiles, and `trulic compile` proves it. `TRULIC2097` keeps every other guarded match, because the proof cannot answer it: an enum subject, a subject or guard name whose alias has a `check` clause outside the guard forms (`check value / 2 >= 0`), a subject or guard name typed by an alias whose chain names, read by name in the module, another type than its author declared (a local `Base` beside an imported `type Public: Base`, or a same-named union beside a hidden one), a guard that reads a name of another type or uses another form (a call, arithmetic, a `String`), a comparison pattern or a literal inside a payload pattern, a match under a path condition or after a `check` clause of its function (in a later clause or the body) that reads the subject or a name a guard reads (`if (n > 5) { match n { … } }`, or the code after `if (n <= 5) { return … }`, which runs under `!(n <= 5)` as an `else` would; a condition over other names only, such as `if (stop) { return … }`, constrains nothing the proof reads, so the proof answers the match under it), a subject or guard name the same root reads elsewhere, a `let`-bound subject or guard name, a `verify` row and an `example` value. A match left to the proof reports neither `TRULIC2102` nor `TRULIC2077`; the proof answers coverage. Arm typing and reachability still apply.
 
 Every shape of the rule reaches every position an emitter lowers, and so do the reachability rules beside it (`TRULIC2049`, `TRULIC2086`, `TRULIC2087`): a function body, a `check` clause, a transition arrow (a fact's among them), a block's `init { … }` record, a `verify` row, and an `example` value. A `forall` row is the exception. The solver encodes it and the sampler runs it on the Core-IR evaluator, so it never reaches the host compiler (`#600`).
 
@@ -7396,7 +7515,7 @@ Coverage ranges only over Trulic values. A host `null` nested in an `Option` or 
 
 **`TRULIC2101` does not.** A literal arm is typed against the subject **as declared in the consuming scope**, so where a selective import hides the union an alias renames, a payload field types as whatever that name means locally — or as nothing at all. Emission now writes a binder-resolved variant pattern under its declaring module, but this rule does not yet consume the declaring payload type. Moving that analysis to the shared bound identity is the remaining work (#691 and #1037). See "What a match does not check" below.
 
-Only an expression form outside the binder's modeled result set can fall back to INFERRING a union from the arm names. A modeled `if`, `match`, decision table, `with`, operator, or list literal that declines does not use that fallback. The inference is not sound: it cannot separate two unions that declare the same variants, and it can select an unrelated union whose variants are a *superset* of the arms. `TransitionAnalyzerTests.Match_Strategy3_SingleCandidateUnion_StillWarns` and `Match_Strategy3_AmbiguousUnion_NoFalseWarning` re-take both legacy outcomes.
+Only an expression form outside the binder's modeled result set can fall back to INFERRING a union from the arm names. A modeled `?:`, `match`, decision table, `with`, operator, or list literal that declines does not use that fallback. The inference is not sound: it cannot separate two unions that declare the same variants, and it can select an unrelated union whose variants are a *superset* of the arms. `TransitionAnalyzerTests.Match_Strategy3_SingleCandidateUnion_StillWarns` and `Match_Strategy3_AmbiguousUnion_NoFalseWarning` re-take both legacy outcomes.
 
 `TRULIC2097` is checked only where the compiler can **positively type the subject**. What closes the match then depends on that type:
 
@@ -7480,7 +7599,7 @@ A subject's declared type propagates through the constructs that carry one, so a
 | a parameter or a field path (`s`, `h.S`) | its declaration |
 | a call result (`StatusOf(n)`) | the callee's declared return type, local or imported |
 | a comparison or connective (`x > 0`, `a && b`, `!a`) | `Boolean`, whatever the operands are |
-| a `let` binding (`let t = s;`) | its annotation, else its initializer's type — through as many hops as it takes |
+| a `let` binding (`let t = s`) | its annotation, else its initializer's type — through as many hops as it takes |
 | a collection lambda parameter (`items.map(item => match item { ... })`) | the receiver's declared element type. A `match` in a lambda body is checked as one outside it (#610), over the lambda's own scope |
 | a variant value or construction (`Status.Draft(1)`) | its union, when the head names exactly one visible union declaring that variant |
 
@@ -7590,10 +7709,10 @@ union Other  { Draft, Active, Nix }
 union Status { Draft, Active }
 
 d with { S: Other.Active }   // TRULIC2099 — field S is Status-typed
-return Other.Draft;          // TRULIC2099 — the function returns Status
+return Other.Draft          // TRULIC2099 — the function returns Status
 ```
 
-A variant value only fits its own union, so the program cannot build; the mismatch is refused with `TRULIC2099` (error, non-overridable) instead of leaking a raw host conversion error over generated C#. The check covers every position that places a value against a declared type: a `with`-update field, a `return` (explicit, or any implicit return — a trailing expression of the body, of an `if`-statement branch, or of a statement-position `match` arm block), an annotated `let`, a construction field, a call argument against a union-typed parameter, a variant payload field (positional or named record), a transition arrow's own `with { … }` update, verification inputs (a function verify row's arguments, a transition verify row's entry arguments, and a row of facts' event list — all spliced into typed calls by the verify manifest), an `example` block's fields, and the fields of a block's `init { … }` record. A value that reaches the position through result flow — a `match` arm's result, an `if`-expression branch, or a `table` row's result — answers to the same rule as one placed directly, and so does an element of a typed container: the compiler coerces a list literal into its declared `List<T>` element type and `Some(x)` into its `Option<T>`, so `return [Other.Nix];` from a `List<Status>` function is refused exactly as `return Other.Nix;` is (nesting unwraps one level at a time). A verify row's *expectation* side (`is` / `==` against the result) is deliberately not covered for a qualified variant: it lowers to equality and pattern helpers that compile regardless, so a foreign qualified variant there is a failing row, not a build break. An error union's variant in a plain-union position is the same refusal. The message names the variant, the union it belongs to, and the required union — and, when the required union declares a same-named variant (as `Status.Active` above), points at re-qualifying as the fix.
+A variant value only fits its own union, so the program cannot build; the mismatch is refused with `TRULIC2099` (error, non-overridable) instead of leaking a raw host conversion error over generated C#. The check covers every position that places a value against a declared type: a `with`-update field, a `return`, an annotated `let`, a construction field, a call argument against a union-typed parameter, a variant payload field (positional or named record), a transition arrow's own `with { … }` update, verification inputs (a function verify row's arguments, a transition verify row's entry arguments, and a row of facts' event list — all spliced into typed calls by the verify manifest), an `example` block's fields, and the fields of a block's `init { … }` record. A value that reaches the position through result flow — a `match` arm's result, a `?:` branch, or a `table` row's result — answers to the same rule as one placed directly, and so does an element of a typed container: the compiler coerces a list literal into its declared `List<T>` element type and `Some(x)` into its `Option<T>`, so `return [Other.Nix]` from a `List<Status>` function is refused exactly as `return Other.Nix` is (nesting unwraps one level at a time). A verify row's *expectation* side (`is` / `==` against the result) is deliberately not covered for a qualified variant: it lowers to equality and pattern helpers that compile regardless, so a foreign qualified variant there is a failing row, not a build break. An error union's variant in a plain-union position is the same refusal. The message names the variant, the union it belongs to, and the required union — and, when the required union declares a same-named variant (as `Status.Active` above), points at re-qualifying as the fix.
 
 Like its pattern twin it fires only where **both sides pin positively**. The target's declared type must resolve to a union — reached through type-alias chains (an alias renames the union, so it accepts exactly its variants), container element types, generic instantiation, and every segment of a field path. That resolution happens in the module that **declared** the type — a callee's parameter type means whatever *its* module's imports say it means — so a name a selective import hides is still read in the vocabulary it was written in, and a same-named declaration elsewhere in the analysis set is never a candidate. Two unions are the same union when they are the same declaration — declaring module **and** name — so a module's own `Status` is not a dependency's `Status` even where both spellings read alike; when a **symbol** is claimed by two visible declarations — a type, a called function, a module alias, a transition entry — the rule declines rather than choosing one, since the first-wins pick would otherwise make the verdict depend on declaration or import order. The value is a union-qualified or alias-qualified variant reference whose qualifier resolves to a union declaring that variant, or a bare variant name, which takes the slot's union (§3.5.1) — so a bare name the slot's union does not declare is refused in the same words, and a bare name in an operand of `==` / `!=` or on a verify row's expected side answers to the union of the other side. A qualifier that names a declaration visible here is that declaration, whatever union the slot asks for: beside a visible `shape Status`, `type Status: Integer` or `union Status { A B }`, `Get(Status.Full(s))` at an imported `Status` slot is `TRULIC2099`, and the message names that declaration and the union the slot takes. A qualifier visible only as the union an imported alias renames names nothing, so `Status.Full(s)` under `import Gq.Lib { LStatus }` is `TRULIC2002`: write `LStatus.Full(s)`. So are its record literal and either spelled with a `Variants` holder, in every value position, verify rows and `example` values included, and neither an unrelated alias nor a field named `Status` of another record admits the owner. What stays undiagnosed, and still reaches the host compiler, is a target whose type is not a union at all; a variant the named union does not declare; an un-annotated `let` (its type is inferred, not written); and a value whose own type would have to be inferred rather than read — a call result, an indexer read, an arbitrary computed expression. The rule never guesses, and a flow leaf rooted at a name an arm binder rebinds is refused judgement rather than typed.
 
@@ -7637,7 +7756,7 @@ pure SplitEvenly(total: Money, parts: Integer): Money
     (20.00, 2) == 10.00
     (20.00, 0) rejects SplitError.DivideByZero
   }
-{ return total / parts; }
+{ return total / parts }
 ```
 
 ### 4.8.4 Representation conversion is explicit
@@ -7659,15 +7778,15 @@ module Docs.ExactSettlement
 
 pure Third(): Rational
   verify "exact third" { () == 1 / 3 }
-{ return 1 / 3; }
+{ return 1 / 3 }
 
 pure Settle(): Decimal
   verify "explicit cents" { () == 0.33 }
-{ return (1 / 3 rounded Floor by 0.01).toDecimalExact(); }
+{ return (1 / 3 rounded Floor by 0.01).toDecimalExact() }
 
 pure Whole(): Integer
   verify "explicit whole" { () == 1 }
-{ return (1 / 3 rounded Ceiling to 0).toIntegerExact(); }
+{ return (1 / 3 rounded Ceiling to 0).toIntegerExact() }
 ```
 
 Grid operations retain Rational even when they select whole points:
@@ -7678,31 +7797,31 @@ module Docs.Rounding
 pure Capped(chosen: Decimal): Rational
   verify "two places, ties to even" { (2.345) == 2.34 }
 {
-  return chosen rounded HalfEven to 2;
+  return chosen rounded HalfEven to 2
 }
 
 pure Percent(share: Decimal): Rational
   verify "rounds the product" { (0.12345) == 12.3 }
 {
-  return share * 100.0 rounded HalfEven to 1;
+  return share * 100.0 rounded HalfEven to 1
 }
 
 pure Pages(items: Integer): Rational
   verify "105 items at 10 per page" { (105) == 11 }
 {
-  return items / 10 rounded Ceiling to 0;
+  return items / 10 rounded Ceiling to 0
 }
 
 pure Nickel(price: Decimal): Rational
   verify "nearest nickel" { (1.02) == 1.00 }
 {
-  return price rounded HalfUp by 0.05;
+  return price rounded HalfUp by 0.05
 }
 
 pure Band(headcount: Integer): Rational
   verify "nearest ten" { (123) == 120 }
 {
-  return headcount rounded HalfUp by 10;
+  return headcount rounded HalfUp by 10
 }
 ```
 
@@ -7715,7 +7834,7 @@ pure Twice(n: Integer): Integer
   verify "typed input" forall (n: Integer) where n >= 0 && n <= 1000 {
     (n / 1) >= n
   }
-{ return n + n; }
+{ return n + n }
 ```
 
 ### 4.8.6 Rounding Modes
@@ -7775,7 +7894,7 @@ pure RemainderInPack(quantity: Integer, packSize: Integer): Integer
     (quantity: 17, packSize: 0) rejects PackError.ZeroPack
   }
 {
-  return quantity.mod(packSize);
+  return quantity.mod(packSize)
 }
 ```
 
@@ -7797,7 +7916,7 @@ shape Order {
 }
 
 pure UpdateStatus(order: Order, newStatus: OrderStatus): Order {
-  return order with { Status: newStatus };
+  return order with { Status: newStatus }
 }
 ```
 
@@ -7812,7 +7931,7 @@ Any other value has no fields to set: `n with { X: 1 }` over an `Integer`, a `St
 option, an enum or a whole union is **`TRULIC2010`**, and over a union the help names a case to match
 and copy. An alias over a record (`type Rich: Account check value.Balance >= 1000`) holds the record
 rather than its fields, so `r with { Balance: 0 }` over a `Rich` is `TRULIC2010` too: bind the record
-first (`let a: Account = r;`), then copy `a`.
+first (`let a: Account = r`), then copy `a`.
 
 On any shape or entity governed by a `transitions` block, `with` is refused outside that block for every field (`TRULIC2092`); declare an `=> unchanged` arrow with `with { ... }` inside the block to update fields while keeping the state. On a checked shape or entity without transitions, C# hosts update fields through the generated atomic `With(FieldUpdate<T> ...)` method returning `Result<Self, ValidationError>` rather than C# `with`.
 
@@ -7869,8 +7988,8 @@ Deep paths in `with` blocks support:
 4. **Multiple paths in one block:**
    ```trulic ignore
    order with {
-       Items[0].Quantity: 5,
-       Header.Status: Processing,
+       Items[0].Quantity: 5
+       Header.Status: Processing
        Header.Audit.UpdatedBy: "System"
    }
    ```
@@ -7890,7 +8009,7 @@ Deep path updates are **tooling transformations**, not runtime behavior. Tooling
 
 ```trulic ignore
 let updated = current with {
-    Config.Settings.IsEnabled: true,
+    Config.Settings.IsEnabled: true
     Config.Settings.MaxRetries: 3
 }
 ```
@@ -7938,7 +8057,7 @@ pure UpdateItemQuantity(
 ): Order {
   return order with {
       Items[itemIndex].Quantity: newQuantity
-  };
+  }
 }
 ```
 
@@ -7997,15 +8116,15 @@ contextual ProcessOrder(order: Order): Order
 {
   return order with {
       // Update nested header status
-      Header.Status: OrderStatus.Processing,
+      Header.Status: OrderStatus.Processing
 
       // Update nested audit info
-      Header.Audit.UpdatedBy: "System",
-      Header.Audit.UpdatedAt: Moment,
+      Header.Audit.UpdatedBy: "System"
+      Header.Audit.UpdatedAt: Moment
 
       // Update first item quantity
       Items[0].Quantity: 1
-  };
+  }
 }
 ```
 
@@ -8031,7 +8150,7 @@ one index of a `List` or one key of a `Map` (`Items[0].Quantity`,
 `Items[0].Price`) rebuild that item one time. One index is one expression
 written the same way from names, literals, member reads, operators and index
 reads, the rule that also finds a repeat (TRULIC2036); any other index (a call,
-an `if`) is an item of its own. Indexes written differently (`Items[i]`,
+a `?:`) is an item of its own. Indexes written differently (`Items[i]`,
 `Items[j]`) are different items: each is read
 from the collection the `with` starts from, rebuilt and checked on its own, and
 the collection takes them in the order of each item's last path. So when `i`
@@ -8110,18 +8229,18 @@ pure UpdateOrderDetails(order: Order): Order {
       Items: order.Items.set(
           0,
           order.Items[0] with {
-              Quantity: order.Items[0].Quantity + 1,
+              Quantity: order.Items[0].Quantity + 1
               Product: order.Items[0].Product with {
                   Price: 15.99
               }
           }
-      ),
+      )
       Header: order.Header with {
           Audit: order.Header.Audit with {
               UpdatedBy: "Admin"
           }
       }
-  };
+  }
 }
 ```
 
@@ -8131,10 +8250,10 @@ pure UpdateOrderDetails(order: Order): Order {
 // Clean and intent-focused
 pure UpdateOrderDetails(order: Order): Order {
   return order with {
-      Items[0].Quantity: order.Items[0].Quantity + 1,
-      Items[0].Product.Price: 15.99,
+      Items[0].Quantity: order.Items[0].Quantity + 1
+      Items[0].Product.Price: 15.99
       Header.Audit.UpdatedBy: "Admin"
-  };
+  }
 }
 ```
 
@@ -8265,7 +8384,7 @@ pure Margin(revenue: Decimal, cost: Decimal, count: Integer): Rational
     (cost: 600.0, revenue: 1000.0, count: 3) == 400.0
   }
 {
-  return revenue - cost;
+  return revenue - cost
 }
 ```
 
@@ -8319,7 +8438,7 @@ pure Double(n: Integer): Integer
     (10) > 0     // passes: Double(10) = 20 > 0
   }
 {
-  return n * 2;
+  return n * 2
 }
 ```
 
@@ -8372,7 +8491,7 @@ pure Sum(a: Integer, b: Integer): Integer
     (a, b) == it(b, a)
   }
 {
-  return a + b;
+  return a + b
 }
 ```
 
@@ -8409,7 +8528,7 @@ pure Accept(n: Integer): Integer
     (11) rejects LimitError.TooBig { Max: 10 }
   }
 {
-  return n;
+  return n
 }
 ```
 
@@ -8518,9 +8637,9 @@ pure Clamp(n: Integer): Integer
   }
 {
   if (n > 10) {
-    reject LimitError.TooBig { Max: 10, Holder: Account { Id: "11111111-1111-1111-1111-111111111111", Label: "main" } };
+    reject LimitError.TooBig { Max: 10, Holder: Account { Id: "11111111-1111-1111-1111-111111111111", Label: "main" } }
   }
-  return n;
+  return n
 }
 ```
 
@@ -8611,7 +8730,7 @@ pure Bill(amount: Decimal): Receipt
     (35.0) is { Total: > 30.00 && < 100.00 }
   }
 {
-  return Receipt { Total: amount };
+  return Receipt { Total: amount }
 }
 ```
 
@@ -8757,7 +8876,7 @@ pure SplitEvenly(total: Decimal, parts: Integer): Rational
     (20.00, 2) == 10.00
   }
 {
-  return total / parts;
+  return total / parts
 }
 ```
 
@@ -8768,8 +8887,8 @@ fix, and §4.8.3 shows the rule with the row in place.
 outcome of every reported owner must be taken by evidence
 that meets it: a `Verified` verify row whose path takes it, a proven
 `verify … forall` claim whose domain reaches it, or a sampled claim that ran
-it (§6.6.3, `TRULIC3005`). The decisions are the sides of an `if` (statement
-or expression), each evaluated leaf of its `&&`/`||` condition, the arms of a
+it (§6.6.3, `TRULIC3005`). The decisions are the sides of an `if` statement
+or a `?:` conditional, each evaluated leaf of its `&&`/`||` condition, the arms of a
 `match`, the leaves of a `when` guard and the rows of a `table`.
 Function, alias, shape and entity checks use the same leaf rule
 (`TrulicCoverageTests.CheckOwners_RecordEveryLeaf_ThroughSubjectRows`).
@@ -8905,7 +9024,7 @@ that all took the same path; the outcome obligation above replaced it
 (#302). CC stays the measure of how many paths a function has.
 
 **What the runtime records.** Every function with a body records, for each
-call a verify row makes into it, each `if` / if-expression outcome (then /
+call a verify row makes into it, each `if` / `?:` outcome (then /
 else; the false side of an `if` with no `else`), each `match` arm index,
 each `table` row, and each leaf of a `when` guard's `&&` / `||` chain that
 was evaluated, false or true. Short-circuiting is unchanged: a leaf that
@@ -9041,11 +9160,11 @@ pure ProcessOrder(
   // Total CC = 5
 
   if (order.Items.Length == 0) {
-    reject OrderError.EmptyOrder;
+    reject OrderError.EmptyOrder
   }
 
   if (!hasStock(order, inventory)) {
-    reject OrderError.InsufficientStock;
+    reject OrderError.InsufficientStock
   }
 
   match order.Status {
@@ -9094,7 +9213,7 @@ pure ShippingFee(weightKg: Integer): Integer
     (10) == 20
   }
 {
-  return if (weightKg > 50) { 100 } else { 20 };
+  return weightKg > 50 ? 100 : 20
 }
 
 // Attached to a type alias's verify block
@@ -9115,7 +9234,7 @@ pure IsFreeShipping(orderTotal: Integer): Boolean
     (499) == false
   }
 {
-  return orderTotal >= 500;
+  return orderTotal >= 500
 }
 
 // Attached to a transition arrow
@@ -9190,7 +9309,7 @@ pure ApplyDiscount(item: Decimal, rate: Decimal): Rational
     (item, rate) <= item
   }
 {
-  return item * (1.0 - rate);
+  return item * (1.0 - rate)
 }
 ```
 
@@ -9215,7 +9334,7 @@ verify "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <con
 
 ### 6.9.2 Discharge
 
-The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. It reads a payload-free variant as a value (`Status.Draft`), and an equality with one as that variant's recogniser over the other side, whatever the union's other variants carry. It builds a case with a payload, written as a call (`Hold(n)`) or as a record literal (`Checking { Rid: 1, Nights: n }`, bare or owner-qualified), as the case's constructor over the field values in field order: its recogniser holds, each payload accessor reads its value back, and an arithmetic value must fit its field as a `with` update must. It builds a shape's or an entity's record literal that names each declared field once (`Room { Count: 0, State: Free }`) as the record whose fields are the literal's values. A field declared as an `Option`, a `List`, a `Map` or a `Set`, or at a type parameter, has no sort this tier builds a value of, so a case or a record literal with one (`Hold(Some(n))`, `Bag([n])`) is `refused` and the sampler answers, and so is one whose field value is a form the tier does not read. It reads a `with` over a shape's or an entity's declared fields as the record whose named fields are the updates and whose other fields are the base's; a nested path or an index in a `with` refuses. An `is { … }` row compares each named field by its declared equality, and a predicate item reads the result's fields by name. A returning guard clause uses the rest of its block as the false branch, so `if (c) { return a; } return b;` encodes like `if (c) { return a; } else { return b; }`. Function calls are inlined for visible in-module functions, in a `check` clause and a decision-table guard or `let` as well as in a body: the callee gets a fresh lexical frame, its arguments and its return answer to their declared slots, and its own `check` clauses are assumed as facts under the path that reaches the call. A callee whose body this module cannot see — imported, or reached through an extern — is refused because its body is opaque under the encoding, and so is a recursive callee, which is a finite unfolding with no fixed point this tier builds. A `rounded` operation (§4.8.5) encodes in these positions too, in every rounding mode, as the proof tier encodes it. It reads a `match`: the subject is encoded once, the arms the emitter keeps (§3.15.12) fold into a conditional chain in source order, a literal arm compares against the subject, a wildcard or a variant arm matches, a payload binding reads an uninterpreted accessor, and a `when` guard conjoins to its arm. A union subject keeps its uninterpreted sort — a wider reading is not a wider equality (§3.7.5) — and gains two facts the tier asserts about it: it is one of the union's variants, and it is not two of them. Seven forms the encoder does not state produce an encoder gap, with the form named; their public claim result is `Unverified` (`TRULIC3007`): a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, a match over a rejecting call (the handling form, §4.2), whose subject is an outcome this tier has no sort for, and a union whose effective variant list the binder cannot pin. `RefusalCause.UnencodedMatchExpression` in `src/Trulic.Verification/SmtEncodingPolicy.trulic` carries the same list, and the refusal census counts what the corpus reaches of it. It does **not** read a decision table or a lambda anywhere a claim reaches: a claim whose row, `where` clause or inlined body holds one of those, outside an arm the emitter drops (§3.15.12), is `Unverified` with **TRULIC3007**, whatever the expression is made of. The sampler runs only after a Z3 `refused` result. It runs the claim on the Core-IR evaluator ([ADR-0049](adr/0049-core-ir-evaluator.md)), so it runs a `match` with the arms the emitted program keeps. The one arm-local binding of the subject is the handling form's success binding (§4.2), and the encoder reports that form as `Unverified` with `EncoderError`, so the dispatcher does not ask the sampler. The encoder does not read a binding arm as a variant arm. The sampler draws `Integer`, `Decimal`, `Rational`, `Boolean` and the shapes and entities built from them (§6.10), and no union, so a sampled claim whose binding is a union is refused at the BINDING with the missing generator named (**TRULIC3008**). A subject no arm takes is `Unverified`, and it is not a defect: the emitted program throws there, and the defect set is closed (§3.11). Z3 reports a claim that holds a decision table or a lambda `unverified` with **TRULIC3007**, so the sampler is never asked.
+The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. It reads a payload-free variant as a value (`Status.Draft`), and an equality with one as that variant's recogniser over the other side, whatever the union's other variants carry. It builds a case with a payload, written as a call (`Hold(n)`) or as a record literal (`Checking { Rid: 1, Nights: n }`, bare or owner-qualified), as the case's constructor over the field values in field order: its recogniser holds, each payload accessor reads its value back, and an arithmetic value must fit its field as a `with` update must. It builds a shape's or an entity's record literal that names each declared field once (`Room { Count: 0, State: Free }`) as the record whose fields are the literal's values. A field declared as an `Option`, a `List`, a `Map` or a `Set`, or at a type parameter, has no sort this tier builds a value of, so a case or a record literal with one (`Hold(Some(n))`, `Bag([n])`) is `refused` and the sampler answers, and so is one whose field value is a form the tier does not read. It reads a `with` over a shape's or an entity's declared fields as the record whose named fields are the updates and whose other fields are the base's; a nested path or an index in a `with` refuses. An `is { … }` row compares each named field by its declared equality, and a predicate item reads the result's fields by name. A returning guard clause uses the rest of its block as the false branch, so `if (c) { return a } return b` encodes like `if (c) { return a } else { return b }`. Function calls are inlined for visible in-module functions, in a `check` clause and a decision-table guard or `let` as well as in a body: the callee gets a fresh lexical frame, its arguments and its return answer to their declared slots, and its own `check` clauses are assumed as facts under the path that reaches the call. A callee whose body this module cannot see — imported, or reached through an extern — is refused because its body is opaque under the encoding, and so is a recursive callee, which is a finite unfolding with no fixed point this tier builds. A `rounded` operation (§4.8.5) encodes in these positions too, in every rounding mode, as the proof tier encodes it. It reads a `match`: the subject is encoded once, the arms the emitter keeps (§3.15.12) fold into a conditional chain in source order, a literal arm compares against the subject, a wildcard or a variant arm matches, a payload binding reads an uninterpreted accessor, and a `when` guard conjoins to its arm. A union subject keeps its uninterpreted sort — a wider reading is not a wider equality (§3.7.5) — and gains two facts the tier asserts about it: it is one of the union's variants, and it is not two of them. Seven forms the encoder does not state produce an encoder gap, with the form named; their public claim result is `Unverified` (`TRULIC3007`): a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, a match over a rejecting call (the handling form, §4.2), whose subject is an outcome this tier has no sort for, and a union whose effective variant list the binder cannot pin. `RefusalCause.UnencodedMatchExpression` in `src/Trulic.Verification/SmtEncodingPolicy.trulic` carries the same list, and the refusal census counts what the corpus reaches of it. It does **not** read a decision table or a lambda anywhere a claim reaches: a claim whose row, `where` clause or inlined body holds one of those, outside an arm the emitter drops (§3.15.12), is `Unverified` with **TRULIC3007**, whatever the expression is made of. The sampler runs only after a Z3 `refused` result. It runs the claim on the Core-IR evaluator ([ADR-0049](adr/0049-core-ir-evaluator.md)), so it runs a `match` with the arms the emitted program keeps. The one arm-local binding of the subject is the handling form's success binding (§4.2), and the encoder reports that form as `Unverified` with `EncoderError`, so the dispatcher does not ask the sampler. The encoder does not read a binding arm as a variant arm. The sampler draws `Integer`, `Decimal`, `Rational`, `Boolean` and the shapes and entities built from them (§6.10), and no union, so a sampled claim whose binding is a union is refused at the BINDING with the missing generator named (**TRULIC3008**). A subject no arm takes is `Unverified`, and it is not a defect: the emitted program throws there, and the defect set is closed (§3.11). Z3 reports a claim that holds a decision table or a lambda `unverified` with **TRULIC3007**, so the sampler is never asked.
 
 An inlined callee's `check` preconditions are assumed **under the condition that reaches the call**. A `check` is a fact about the arguments the callee accepts, so it holds wherever the callee's value is used and says nothing about a path the call does not lie on. The tier writes that condition — the *guard* — as it descends, and assumes `guard ⇒ check`:
 
@@ -9238,11 +9357,11 @@ The rule reads the same in all three places, and each is asked for itself. A row
 
 The **callee-`check`** half of the guard is met most often in a `forall` row, in a `where` clause, and in an `if` inside a function body, for a reason worth knowing. A callee carrying a `check` declares `rejects`, and in a function body a rejecting call under the right operand of `&&` is refused (`TRULIC2139`, §4.3) — so a body usually reaches such a callee through a `return` an `if` statement can branch. The left operand is not a boundary: `Guarded(n).Text == "2" && n > 0` is a program, and its `check` is assumed under the first row of the table, unguarded, like any other left operand. A `forall` row and a `where` clause are not walked by `TRULIC2139`, so the `&&` row applies there as written. The table is the rule; this paragraph is only where a reader meets it.
 
-The **defect-freedom** half has no such limit: any `&&` or `||` the encoder reads carries its guard, in a row and in a function body alike. A body that writes `return x < 1000 && x * x < 1000000;` has its product discharged under the bound beside it, whatever the claim's own rows are made of. A `where` clause is not on that list, and the reason is the domain rule in §6.9.3 rather than a limit of the guard: the tier raises no defect-freedom obligation there for a guard to carry.
+The **defect-freedom** half has no such limit: any `&&` or `||` the encoder reads carries its guard, in a row and in a function body alike. A body that writes `return x < 1000 && x * x < 1000000` has its product discharged under the bound beside it, whatever the claim's own rows are made of. A `where` clause is not on that list, and the reason is the domain rule in §6.9.3 rather than a limit of the guard: the tier raises no defect-freedom obligation there for a guard to carry.
 
 The enclosing function's OWN `check` preconditions are not conditional on anything, so every row assumes them whatever shape the body has.
 
-A rejection the function raises in its body reads the same way (#751). A `reject` statement, and a landing that rejects on the function's `rejects` clause (§3.3), are paths on which no value is produced, so a value claim is answered on the domain without them, as for a `check`: `if (i < 0) { reject E.Neg; } return i;` and `check i >= 0 rejects E.Neg` get one verdict. A claim false on an input the function returns on still fails. An inlined callee's landing rejects on the callee's own clause, so a landing in a callee without one adds no rejection to the caller. A landing in a position the tier does not encode, in the function or in any callee it inlines, refuses the claim. A row's `is { … }` runs after the function returns, so no `rejects` clause carries a record it builds, and a failing check of that record rejects the row. When the tier reaches a checked shape or entity construction it can otherwise encode in an `is { … }` row, it refuses the claim before it reads the record's checks (#1592). This rule covers literals and `with` updates, also in an inlined callee's arguments, checks or body. The refusal names the record's declaration and where the row builds it, and the sampler answers the claim (§6.10). A record the function's body builds is read as above. A `rejects` claim that states a payload is refused, because the tier compares the rejection's kind and not its payload.
+A rejection the function raises in its body reads the same way (#751). A `reject` statement, and a landing that rejects on the function's `rejects` clause (§3.3), are paths on which no value is produced, so a value claim is answered on the domain without them, as for a `check`: `if (i < 0) { reject E.Neg } return i` and `check i >= 0 rejects E.Neg` get one verdict. A claim false on an input the function returns on still fails. An inlined callee's landing rejects on the callee's own clause, so a landing in a callee without one adds no rejection to the caller. A landing in a position the tier does not encode, in the function or in any callee it inlines, refuses the claim. A row's `is { … }` runs after the function returns, so no `rejects` clause carries a record it builds, and a failing check of that record rejects the row. When the tier reaches a checked shape or entity construction it can otherwise encode in an `is { … }` row, it refuses the claim before it reads the record's checks (#1592). This rule covers literals and `with` updates, also in an inlined callee's arguments, checks or body. The refusal names the record's declaration and where the row builds it, and the sampler answers the claim (§6.10). A record the function's body builds is read as above. A `rejects` claim that states a payload is refused, because the tier compares the rejection's kind and not its payload.
 
 The sampler (§6.10), which answers a claim Z3 refuses, reaches its answer by a different route: it evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. A landing reads the same way: the sampler evaluates `.Value` of an alias value, and a landing whose rejection the function's clause carries rejects the sample when the value fails the alias's check. A row argument first lands on its parameter slot, so both tiers exclude an input that fails the slot's alias or record checks before the function runs. Both tiers therefore answer under the same precondition.
 
@@ -9271,8 +9390,8 @@ Reading a civil COMPONENT off a time value refuses: `.Year`, `.Month`, `.Day`, `
 
 Each timeline input is assumed inside its host range, on both sides of the discharge (ADR-0029).
 
-- **On the input side**, the range restricts the quantified domain. A difference of two dates then cannot overflow, and a claim true of every `Date` does not fail on a day number the type excludes. The range is a fact about the host type's REPRESENTATION: no `DateOnly`, `TimeOnly`, `System.DateTime` or `DateTimeOffset` value lies outside it, and that fact alone carries the bound. Every emitted member also normalises an `Instant` parameter with `ToUniversalTime()` on entry (ADR-0022), so the encoded ticks are UTC ticks. ADR-0008 still keeps `Integer` over ℤ, and that is a different question: an out-of-width `Integer` throws, so it is a reachable defect, while an out-of-range `Date` is a value the host cannot represent. The range is asserted on a value that ENTERS the claim — a parameter, a `forall` binding, and a field projection through the bullet below — never on a derived arithmetic term, whose bound is the obligation side's question instead. A `forall` binding takes the range of its written type. Only an untyped binding inherits the range of a same-named parameter; an untyped binding with no match takes the type inferred from its uses. The binding's type must agree with the SLOT the row fills. The test there is the timeline NAME rather than the range, because two timeline names may share a range and still differ in the arithmetic table: a row filling a timeline slot with a different timeline name is refused, as is one the encoder cannot type. A comparison and an `if` whose branches disagree take the same test, with no exception. An `if` whose branches have NO common sort refuses as well, naming both types rather than letting the solver report incompatible sorts — but two arithmetic branches always have one, so an `Integer` beside a `Decimal` still discharges: Z3 coerces the `Int` to a `Real` exactly, and the emitted C# widens the `long` to a `decimal` exactly.
-- **On the obligation side**, the range is what a timeline result is checked against. `Instant + Duration` is checked against the `Instant` range, not against the 64-bit `Integer` range: an `Instant` holds far less than an `Integer`, and `checked` does not catch a shift past the end of it. The obligation reads the **result** type, so `Instant - Instant` keeps the whole 64-bit tick range — a `Duration` really does span it. The timeline travels with the encoded term, so an instant that reaches the operator through an `if` — or through a callee whose body is an `if`, which inlines to the same conditional — is checked against the same range as a direct one.
+- **On the input side**, the range restricts the quantified domain. A difference of two dates then cannot overflow, and a claim true of every `Date` does not fail on a day number the type excludes. The range is a fact about the host type's REPRESENTATION: no `DateOnly`, `TimeOnly`, `System.DateTime` or `DateTimeOffset` value lies outside it, and that fact alone carries the bound. Every emitted member also normalises an `Instant` parameter with `ToUniversalTime()` on entry (ADR-0022), so the encoded ticks are UTC ticks. ADR-0008 still keeps `Integer` over ℤ, and that is a different question: an out-of-width `Integer` throws, so it is a reachable defect, while an out-of-range `Date` is a value the host cannot represent. The range is asserted on a value that ENTERS the claim — a parameter, a `forall` binding, and a field projection through the bullet below — never on a derived arithmetic term, whose bound is the obligation side's question instead. A `forall` binding takes the range of its written type. Only an untyped binding inherits the range of a same-named parameter; an untyped binding with no match takes the type inferred from its uses. The binding's type must agree with the SLOT the row fills. The test there is the timeline NAME rather than the range, because two timeline names may share a range and still differ in the arithmetic table: a row filling a timeline slot with a different timeline name is refused, as is one the encoder cannot type. A comparison and a `?:` whose branches disagree take the same test, with no exception. A `?:` whose branches have NO common sort refuses as well, naming both types rather than letting the solver report incompatible sorts — but two arithmetic branches always have one, so an `Integer` beside a `Decimal` still discharges: Z3 coerces the `Int` to a `Real` exactly, and the emitted C# widens the `long` to a `decimal` exactly.
+- **On the obligation side**, the range is what a timeline result is checked against. `Instant + Duration` is checked against the `Instant` range, not against the 64-bit `Integer` range: an `Instant` holds far less than an `Integer`, and `checked` does not catch a shift past the end of it. The obligation reads the **result** type, so `Instant - Instant` keeps the whole 64-bit tick range — a `Duration` really does span it. The timeline travels with the encoded term, so an instant that reaches the operator through a `?:` — or through a callee whose body is an `if`, which inlines to the same conditional — is checked against the same range as a direct one.
 - **A timeline FIELD carries the range too.** A field read is an uninterpreted projection rather than a quantified input, so its bound is asserted as a domain axiom beside the one that makes `.Length` non-negative.
 - **A field of refined-alias type carries its `check` clauses the same way.** Every clause along the alias chain of the field's declared type is asserted against the projection, so a claim over `order.Total` with `Total: Money` and `type Money: Decimal check value >= 0.0` is not answered with a negative total. A `forall` binding of an alias type carries them already; the projection is the other place a value of the type enters a proof.
 - **A record carries its type's checks the same way (#751).** No path builds a shape or an entity its checks refuse: the guard runs at every literal, every `with` and every host entry, and an extern's wrapper re-checks a record its host body returns. So a record parameter, a `forall` binding of a record type and a field that holds a record each carry their type's `check` clauses as domain facts, and a claim over `a.Limit - a.Balance` with `check Balance <= Limit` is not answered with `Account { Balance: 1, Limit: 0 }`. A check reads the record through its fields, so each fact is stated over the projections the check reads, and a record nested in a field carries its own checks to a depth of three. A check this tier does not read gives no fact and refuses nothing, and a record without checks carries none.
@@ -9642,11 +9761,11 @@ pure AddItem(count: Integer, sku: String): Integer
   }
 {
   if (count >= 10) {
-    emit OrderEvent.LimitExceeded;
-    reject OrderError.TooManyItems;
+    emit OrderEvent.LimitExceeded
+    reject OrderError.TooManyItems
   }
-  emit OrderEvent.ItemAdded(sku);
-  return count + 1;
+  emit OrderEvent.ItemAdded(sku)
+  return count + 1
 }
 ```
 
@@ -9717,8 +9836,8 @@ pure AddItem(count: Integer, sku: String): Integer
     (0, "A") == 1 emits [OrderEvent.ItemAdded("A")]
   }
 {
-  emit OrderEvent.ItemAdded(sku);
-  return count + 1;
+  emit OrderEvent.ItemAdded(sku)
+  return count + 1
 }
 
 /// Adds two items. It writes no `emit`, and emits through its calls.
@@ -9728,8 +9847,8 @@ pure AddTwo(count: Integer, first: String, second: String): Integer
       emits [OrderEvent.ItemAdded("A"), OrderEvent.ItemAdded("B")]
   }
 {
-  let once = AddItem(count, first);
-  return AddItem(once, second);
+  let once = AddItem(count, first)
+  return AddItem(once, second)
 }
 ```
 
@@ -9738,7 +9857,7 @@ call's events, so a call there to a function that emits is **TRULIC2141**
 (§4.3): a `check` condition, the rejection head of a clause-free function
 check, a transition's `with` update or target payload, a fact,
 a block's `init`, a `verify` row and an `example` value. A call that runs
-only on some paths (an `if` or `match` expression branch, a guard, the right
+only on some paths (a `?:` or `match` expression branch, a guard, the right
 operand of `&&` or `||`, a lambda body or a decision-table row) is
 **TRULIC2139** (§4.3): write the statement form of `if` or `match`, or a
 `let` before the expression. Whether an ordinary function emits is read from
@@ -9812,7 +9931,7 @@ verify "Order Submission" {
   through
 - **Events Only**: an event union is a union some function `emit`s. An `emits`
   value that is no case of an event union is **TRULIC2189** at the value: a literal,
-  a record, a type case's value written alone, an `if` or a `match`, an error's
+  a record, a type case's value written alone, a `?:` or a `match`, an error's
   case, or a case of a union no function emits. A call of a
   function gives the run nothing to compare, so its row is unverified with that
   reason, and an unverified row fails the build under the default `verify.failOn`
@@ -9840,8 +9959,8 @@ pure DoWork(): Data
   rejects Error
 {
   // ... logic ...
-  emit Event.Something;
-  return data;
+  emit Event.Something
+  return data
 }
 ```
 
@@ -9966,7 +10085,7 @@ pure Doubled(b: Box<Integer>): Integer
     (Box.One) == 2
   }
 {
-  return b.Payload * 2;
+  return b.Payload * 2
 }
 ```
 
@@ -10032,15 +10151,15 @@ Tags marked `propagates` flow through transformations:
 type Email: String
 
 pure ExtractDomain(email: @PII Email): String {
-    return email.split("@")[1];  // Return is @PII String
+    return email.split("@")[1]  // Return is @PII String
 }
 
 pure Combine(a: @PII String, b: @Secret String): String {
-    return a + b;  // Return is @PII @Secret String (union rule)
+    return a + b  // Return is @PII @Secret String (union rule)
 }
 ```
 
-Propagation is structural: binary operators, branches of `if`/`match` expressions, list literals, `with` updates, and local `let` bindings all carry the union of their constituents' tags. A call site carries the callee's output tags — declared return tags when the callee is annotated, the tags inferred from its return expressions when it isn't.
+Propagation is structural: binary operators, branches of `?:` and `match` expressions, list literals, `with` updates, and local `let` bindings all carry the union of their constituents' tags. A call site carries the callee's output tags — declared return tags when the callee is annotated, the tags inferred from its return expressions when it isn't.
 
 A name a `match` arm binds has the type its case narrows to (§3.5.3): over `union Pay(Card, Invoice)`, `Card c` binds a `Card`, so `c.Number` carries the tag `Card` puts on `Number`, as `card.Number` does, and a card that `Some(c)` unwraps from an `Option<Card>` case is a `Card` too. A field of an inline case bound whole, `Cash c => c.Note`, carries the field's tag and the subject's taint, as the same field bound by position, `Cash(note)`, does. A type case destructures through the fields of the type it holds, so `Card { Number: n }` binds `n` with the tag `Card` puts on `Number` and the subject's taint, a held entity's tagged field the same way, and a record pattern nested in it (`Holder { Inner: Card { Number: n } }`) reads the inner type's fields in turn.
 
@@ -10052,8 +10171,8 @@ union AuditEvent {
 }
 
 contextual Track(user: User): String using [Moment] {
-    emit AuditEvent.UserSeen(user.Email);  // ⚠️ TRULIC2023: @PII leaks into untagged field
-    return "ok";
+    emit AuditEvent.UserSeen(user.Email)  // ⚠️ TRULIC2023: @PII leaks into untagged field
+    return "ok"
 }
 ```
 
@@ -10068,11 +10187,11 @@ shape User {
 }
 
 pure ViaWith(u: User): User {
-    return u with { Note: u.Email };            // ⚠️ TRULIC2023 on 'Note'
+    return u with { Note: u.Email }            // ⚠️ TRULIC2023 on 'Note'
 }
 
 pure ViaConstruction(u: User): User {
-    return User { Email: u.Email, Note: u.Email };  // ⚠️ TRULIC2023 on 'Note'
+    return User { Email: u.Email, Note: u.Email }  // ⚠️ TRULIC2023 on 'Note'
 }
 ```
 
@@ -10091,16 +10210,16 @@ tag Secret blocks [Logging]
 contextual LogData(msg: String): Boolean using [Logging]
 
 pure ProcessPassword(pwd: @Secret String): String {
-    LogData(pwd)  // ❌ COMPILE ERROR
-    return "processed";
+    let logged = LogData(pwd)  // ❌ COMPILE ERROR
+    return "processed"
 }
 
 // Block tag (data residency)
 tag EU_Data blocks [US_Context]
 
 pure HandleEUData(data: @EU_Data String): String {
-    ProcessInUS(data)  // ❌ COMPILE ERROR
-    return "handled";
+    let sent = ProcessInUS(data)  // ❌ COMPILE ERROR
+    return "handled"
 }
 ```
 
@@ -10110,11 +10229,11 @@ Return-type tags are a **checked contract**: on every return path, the inferred 
 
 ```trulic
 pure Anonymize(input: @PII String): @Public String {
-    return "REDACTED";       // ✅ a literal carries no tags — contract holds
+    return "REDACTED"       // ✅ a literal carries no tags — contract holds
 }
 
 pure Leak(input: @PII String): @Public String {
-    return input;            // ❌ TRULIC2046: @PII violates the declared contract
+    return input            // ❌ TRULIC2046: @PII violates the declared contract
 }
 ```
 
@@ -10131,7 +10250,7 @@ A bodied function can then build on it; its own contract is checked against the 
 
 ```trulic ignore
 pure Caller(input: @PII String): @Public String {
-    return Redact(input);    // ✅ Redact's output is @Public by contract
+    return Redact(input)    // ✅ Redact's output is @Public by contract
 }
 ```
 
@@ -10149,7 +10268,7 @@ pure ExtractDomain(email: @PII Email): String
     ("alice@example.com") is "example.com" tagged [@PII]
   }
 {
-    return email.split("@")[1];
+    return email.split("@")[1]
 }
 
 pure Anonymize(input: @PII String): @Public String
@@ -10157,7 +10276,7 @@ pure Anonymize(input: @PII String): @Public String
     ("sensitive@example.com") is "REDACTED" not tagged [@PII]
   }
 {
-    return "REDACTED";
+    return "REDACTED"
 }
 ```
 
@@ -10291,7 +10410,7 @@ or field hop inherits that type, so `let e = xs[0]; e.sort()` and
 call result takes the callee's declared return type, whatever its argument was,
 so `H(xs[0]).sort()` is also refused when `H` returns `Bytes`.
 
-The binder types an `if`, `match`, or decision-table result only when every
+The binder types a `?:`, `match`, or decision-table result only when every
 branch or row resolves to the same owned type, including nested type arguments.
 It reads each match arm and table row in the binding environment established by
 that pattern. A `with` expression preserves its base type. Established scalar
@@ -10310,7 +10429,7 @@ falling through as a declared member call.
 
 ```trulic ignore
 pure Prefix(digest: Bytes): Bytes {
-  return digest.take(4);
+  return digest.take(4)
 }
 ```
 
@@ -10350,7 +10469,7 @@ already reject a weak salt through `SecurityError`.
 
 ```trulic ignore
 pure CheckIntegrity(data: Bytes, expected: Bytes): Boolean {
-    return Security.Sha256(data) == expected;
+    return Security.Sha256(data) == expected
 }
 ```
 

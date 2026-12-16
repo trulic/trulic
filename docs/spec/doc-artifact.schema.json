@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.46",
+      "const": "0.48",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -2863,11 +2863,11 @@
       }
     },
     "rule": {
-      "description": "The rule a function's body states: one formula, a decision table, the cases of a match, or the source of any other body.",
+      "description": "The rule a function's body states: one formula, a conditional, a decision table, the cases of a match, or the source of any other body.",
       "oneOf": [
         {
           "type": "object",
-          "description": "A body that returns one expression other than a table or a match: the expression.",
+          "description": "A body that returns one expression other than a conditional, a table or a match: the expression.",
           "required": [
             "kind",
             "text"
@@ -2880,6 +2880,44 @@
             "text": {
               "$ref": "#/$defs/value",
               "description": "The returned expression as canonical source."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "A body that returns `condition ? whenTrue : whenFalse`, or an `if` that returns one of two values: its condition, its two results, and both outcomes.",
+          "required": [
+            "kind",
+            "condition",
+            "then",
+            "else",
+            "thenOutcome",
+            "elseOutcome"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "conditional"
+            },
+            "condition": {
+              "$ref": "#/$defs/value",
+              "description": "The condition, as canonical source."
+            },
+            "then": {
+              "$ref": "#/$defs/value",
+              "description": "The result when the condition holds, as canonical source."
+            },
+            "else": {
+              "$ref": "#/$defs/value",
+              "description": "The result otherwise, as canonical source."
+            },
+            "thenOutcome": {
+              "$ref": "#/$defs/outcomeId",
+              "description": "The outcome taken when the condition holds."
+            },
+            "elseOutcome": {
+              "$ref": "#/$defs/outcomeId",
+              "description": "The outcome taken otherwise."
             }
           }
         },
@@ -2915,7 +2953,7 @@
         },
         {
           "type": "object",
-          "description": "A body that returns a match: its subject and its cases, in source order.",
+          "description": "A body that returns a match, or is a statement `match`: its subject and its cases, in source order.",
           "required": [
             "kind",
             "subject",

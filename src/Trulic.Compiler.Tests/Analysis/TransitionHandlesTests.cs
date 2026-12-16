@@ -548,7 +548,7 @@ public class TransitionHandlesTests
         var error = Assert.Single(Errors(Counter + """
 
             pure Bump(c: Counter): Counter {
-              return c with { Visits: 1 };
+              return c with { Visits: 1 }
             }
             """), d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.StartsWith(

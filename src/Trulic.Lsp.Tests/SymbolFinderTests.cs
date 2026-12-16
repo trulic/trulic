@@ -19,7 +19,7 @@ public class SymbolFinderTests
         }
 
         pure CalculateTotal(order: Order): Money {
-            return order.Total;
+            return order.Total
         }
         """;
 
@@ -236,7 +236,7 @@ public class SymbolFinderTests
             module Test.Op
 
             pure Add(a: Integer, b: Integer): Integer {
-                return a + b;
+                return a + b
             }
             """;
         var workspace = CreateWorkspace(source);
@@ -253,7 +253,7 @@ public class SymbolFinderTests
             module Test.Unknown
 
             pure Foo(x: Integer): Integer {
-                return x;
+                return x
             }
             """;
         var workspace = CreateWorkspace(source);
@@ -289,7 +289,7 @@ public class SymbolFinderTests
             it(a, b) == it(b, a)
           }
         {
-          return a + b;
+          return a + b
         }
         """;
 

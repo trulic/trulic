@@ -42,15 +42,15 @@ pure Guarded(a: Account): Integer
     (Account { Balance: 200, Limit: 0 }) rejects Account.Overdrawn
   }
 {
-  return a.Balance;
+  return a.Balance
 }
 
-pure Main(h: Holder, s: Slot, b: Box<Account>, n: Integer): Integer
+pure Main(h: Holder, _s: Slot, _b: Box<Account>, n: Integer): Integer
   verify "reads" {
     (Holder { Main: Account { Balance: 3, Limit: 0 }, Spare: None, Plain: 1 }, Slot.Vacant, Box { Items: [] }, 1) == 4
   }
 {
-  return h.Main.Balance + n;
+  return h.Main.Balance + n
 }
 
 pure Ranks(xs: List<Account>): Integer
@@ -58,7 +58,7 @@ pure Ranks(xs: List<Account>): Integer
     ([Account { Balance: 3, Limit: 0 }]) == 1
   }
 {
-  return xs.map(a => Read(a)).Length;
+  return xs.map(a => Read(a)).Length
 }
 
 pure Read(a: Account): Integer
@@ -66,7 +66,7 @@ pure Read(a: Account): Integer
     (Account { Balance: 3, Limit: 0 }) == 3
   }
 {
-  return a.Balance;
+  return a.Balance
 }
 
 // An alias that names itself through a map: its walk is a local function
@@ -78,7 +78,7 @@ pure Depth(p: Pile): Integer
     (Map { }) == 0
   }
 {
-  return p.Length;
+  return p.Length
 }
 
 pure Plain(n: Integer): Integer
@@ -86,5 +86,5 @@ pure Plain(n: Integer): Integer
     (1) == 1
   }
 {
-  return n;
+  return n
 }

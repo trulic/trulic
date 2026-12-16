@@ -29,7 +29,7 @@ public class ValueNameFixTests
           return match Status {
             Draft => Status.Ready(Count)
             _ => Status
-          };
+          }
         }
         """;
 
@@ -64,7 +64,7 @@ public class ValueNameFixTests
             module Test.Values
 
             pure Add(Amount: Integer, amount: Integer): Integer {
-              return Amount + amount;
+              return Amount + amount
             }
             """;
 
@@ -78,7 +78,7 @@ public class ValueNameFixTests
             module Test.Values
 
             pure Add(amount: Integer): Integer {
-              return amount;
+              return amount
             }
             """;
 

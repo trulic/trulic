@@ -59,8 +59,8 @@ public sealed class CompileFixCommandTests : IDisposable
               verify "f" { (1) == 1
                 (2) rejects E.Bad }
             {
-              if (n == 2) { reject E.Bad; }
-              return n;
+              if (n == 2) { reject E.Bad }
+              return n
             }
             """;
         const string second = """
@@ -70,9 +70,9 @@ public sealed class CompileFixCommandTests : IDisposable
               verify "g" { (n: 1, k: 1) == 1
                 (n: 1, k: 9) rejects W.Worse }
             {
-              let m = k;
-              if (m == 9) { reject W.Worse; }
-              return n;
+              let m = k
+              if (m == 9) { reject W.Worse }
+              return n
             }
             """;
         var unique = first.Replace("module Dup", "module Unique", StringComparison.Ordinal);
@@ -89,13 +89,13 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(0, RunFix().ExitCode);
         AssertSource(p, folders ? ConvertedFirst(first) : first);
         AssertSource(q, folders ? second.ReplaceLineEndings("\n").Replace("Integer rejects W", "Integer rejects W\ncheck k != 9 rejects W.Worse", StringComparison.Ordinal)
-            .Replace("  let m = k;\n  if (m == 9) { reject W.Worse; }\n", "", StringComparison.Ordinal) : second);
+            .Replace("  let m = k\n  if (m == 9) { reject W.Worse }\n", "", StringComparison.Ordinal) : second);
         AssertSource(r, ConvertedFirst(unique));
         Assert.Equal(0, RunFix("--check").ExitCode);
 
         static string ConvertedFirst(string source) =>
             source.ReplaceLineEndings("\n").Replace("Integer rejects E", "Integer rejects E\ncheck n != 2 rejects E.Bad", StringComparison.Ordinal)
-                .Replace("  if (n == 2) { reject E.Bad; }\n", "", StringComparison.Ordinal);
+                .Replace("  if (n == 2) { reject E.Bad }\n", "", StringComparison.Ordinal);
 
         static void AssertSource(string path, string expected) =>
             Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(expected).Output!.ReplaceLineEndings("\n"),
@@ -147,15 +147,15 @@ public sealed class CompileFixCommandTests : IDisposable
                 (2) rejects E.A
                 (3) rejects E.B }
             {
-              if (n == 2) { reject E.A; }
-              let m = n + 1;
-              if (m == 4) { reject E.B; }
-              return n;
+              if (n == 2) { reject E.A }
+              let m = n + 1
+              if (m == 4) { reject E.B }
+              return n
             }
             """;
         var path = Write("p.trulic", source);
         var expected = source.ReplaceLineEndings("\n").Replace("Integer rejects E", "Integer rejects E\ncheck n != 2 rejects E.A", StringComparison.Ordinal)
-            .Replace("  if (n == 2) { reject E.A; }\n", "", StringComparison.Ordinal);
+            .Replace("  if (n == 2) { reject E.A }\n", "", StringComparison.Ordinal);
         Assert.Equal(0, RunFix().ExitCode);
         Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(expected).Output!.ReplaceLineEndings("\n"),
             File.ReadAllText(path).ReplaceLineEndings("\n"));
@@ -172,8 +172,8 @@ public sealed class CompileFixCommandTests : IDisposable
               verify "f" { ("b") == "b"
                 ("") rejects E.Bad }
             {
-              if (s.Length() == 0) { reject E.Bad; }
-              return s;
+              if (s.Length() == 0) { reject E.Bad }
+              return s
             }
             """;
         const string expected = """
@@ -184,7 +184,7 @@ public sealed class CompileFixCommandTests : IDisposable
               check s.Length != 0 rejects E.Bad
               verify "f" { ("b") == "b"
                 ("") rejects E.Bad }
-            { return s; }
+            { return s }
             """;
         var path = Write("p.trulic", source);
         Assert.Equal(0, RunFix().ExitCode);
@@ -213,8 +213,8 @@ public sealed class CompileFixCommandTests : IDisposable
             ("b") == "b"
           }
         {
-          if (s == "x") { reject s.startsWith("x"); }
-          return s;
+          if (s == "x") { reject s.startsWith("x") }
+          return s
         }
         """;
 
@@ -235,7 +235,7 @@ public sealed class CompileFixCommandTests : IDisposable
             error E { Bad }
             pure Copy(e: E): E
               verify "copy" { (E.Bad) == E.Bad }
-            { return e; }
+            { return e }
             """;
         const string guarded = """
             module Test.Guard
@@ -243,8 +243,8 @@ public sealed class CompileFixCommandTests : IDisposable
             pure Free(n: Integer): Integer
               verify "free" { (1) == 1 }
             {
-              if (n == 7) { reject L.Copy(L.E.Bad); }
-              return n;
+              if (n == 7) { reject L.Copy(L.E.Bad) }
+              return n
             }
             pure Claused(n: Integer): Integer
               rejects L.E
@@ -253,8 +253,8 @@ public sealed class CompileFixCommandTests : IDisposable
                 (7) rejects L.E.Bad
               }
             {
-              if (n == 7) { reject L.Copy(L.E.Bad); }
-              return n;
+              if (n == 7) { reject L.Copy(L.E.Bad) }
+              return n
             }
             """;
         const string rewritten = """
@@ -266,7 +266,7 @@ public sealed class CompileFixCommandTests : IDisposable
                 (7) rejects L.E.Bad
               }
             {
-              return n;
+              return n
             }
             """;
         Write("Lib.trulic", library);
@@ -318,9 +318,9 @@ public sealed class CompileFixCommandTests : IDisposable
               }
             {
               if (n == 7) {
-                reject Worse("x");
+                reject Worse("x")
               }
-              return n;
+              return n
             }
             """;
         Write("p.trulic", source.Replace("reject Worse(", $"reject {member}(", StringComparison.Ordinal));
@@ -343,7 +343,7 @@ public sealed class CompileFixCommandTests : IDisposable
     public void MemberClauseFieldFixProducesALegalCheck(string value, bool substituted)
     {
         var declarations = "module Test.Guard\nerror E { Bad }\nshape Inner { Err: E }\nshape Box { Err: E, Inner: Inner }\n"
-            + "pure GetBox(n: Integer): Box verify \"box\" { (7) == Box { Err: E.Bad, Inner: Inner { Err: E.Bad } } } { return Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }; }\n";
+            + "pure GetBox(n: Integer): Box verify \"box\" { (7) == Box { Err: E.Bad, Inner: Inner { Err: E.Bad } } } { return Box { Err: E.Bad, Inner: Inner { Err: E.Bad } } }\n";
         var signature = "pure F(n: Integer, b: Box): Integer rejects E.Bad\n";
         var rows = "verify \"f\" { (1, Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }) == 1\n(7, Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }) rejects E.Bad }\n";
         var path = Write("Guard.trulic", declarations + signature + rows + "{\n" + (substituted ? "let local = " + value + ";\n" : "")
@@ -352,7 +352,8 @@ public sealed class CompileFixCommandTests : IDisposable
         var first = RunFix();
         Assert.True(first.ExitCode == 0, first.Output);
         Assert.Equal(expected, File.ReadAllText(path));
-        Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(File.ReadAllText(path))]).Diagnostics);
+        Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(File.ReadAllText(path))]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
         var second = RunFix();
         Assert.True(second.ExitCode == 0, second.Output);
         Assert.Equal(expected, File.ReadAllText(path));
@@ -407,7 +408,7 @@ public sealed class CompileFixCommandTests : IDisposable
             module FixBudget
             pure F(x: Rational, flag: Boolean): Rational
               verify "zero" { (1, false) == 0 }
-            { if (flag) { return x rounded Floor to 2000; } return 0; }
+            { if (flag) { return x rounded Floor to 2000 } return 0 }
             """;
         var path = Write("Budget.trulic", source);
         var expected = Trulic.Compiler.Formatting.Formatter.Format(source).Output;
@@ -432,7 +433,7 @@ public sealed class CompileFixCommandTests : IDisposable
                 }
 
             """;
-        if (collision) source += "\npure Item(flag: Boolean): Integer\n    verify \"function\" {\n        (false) == 0\n    }\n{\n    return 0;\n}\n";
+        if (collision) source += "\npure Item(_flag: Boolean): Integer\n    verify \"function\" {\n        (false) == 0\n    }\n{\n    return 0\n}\n";
         source = Assert.IsType<string>(Trulic.Compiler.Formatting.Formatter.Format(source).Output);
         var path = Write("a.trulic", source);
         Write("trulic.json", "{}");
@@ -509,9 +510,9 @@ public sealed class CompileFixCommandTests : IDisposable
             rejects MoneyError
         {
             if (a.Currency != b.Currency) {
-                reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };
+                reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency }
             }
-            return a;
+            return a
         }
         shape MoneyValue { Currency: String }
         error MoneyError { CurrencyMismatch(Left: String, Right: String) }
@@ -524,7 +525,7 @@ public sealed class CompileFixCommandTests : IDisposable
             rejects MoneyError
             check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency }
         {
-            return a;
+            return a
         }
         shape MoneyValue { Currency: String }
         error MoneyError { CurrencyMismatch(Left: String, Right: String) }
@@ -546,7 +547,7 @@ public sealed class CompileFixCommandTests : IDisposable
                 (1000.0, 3, 600.0) == 400.0
               }
             {
-              return revenue - cost;
+              return revenue - cost
             }
             """);
         if (severity is not null)
@@ -570,7 +571,7 @@ public sealed class CompileFixCommandTests : IDisposable
             contextual Sum(a: Integer, b: Integer): Integer using [Moment]
               verify "row" { (1, 2, "2026-01-01T00:00:00Z") == 3 }
             {
-              return a + b;
+              return a + b
             }
             """);
 
@@ -586,7 +587,7 @@ public sealed class CompileFixCommandTests : IDisposable
                     (a: 1, b: 2, Moment: "2026-01-01T00:00:00Z") == 3
                 }
             {
-                return a + b;
+                return a + b
             }
 
             """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
@@ -604,7 +605,7 @@ public sealed class CompileFixCommandTests : IDisposable
               verify "row" {
                 (((1 + /* keep this comment */ 2)), ((3))) == 6
               }
-            { return left + right; }
+            { return left + right }
             """);
 
         Assert.Equal((0, "  fixed grouped.trulic (2 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
@@ -616,7 +617,7 @@ public sealed class CompileFixCommandTests : IDisposable
                     (left: 1 + 2, right: 3) == 6  /* keep this comment */
                 }
             {
-                return left + right;
+                return left + right
             }
 
             """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
@@ -637,10 +638,10 @@ public sealed class CompileFixCommandTests : IDisposable
             }
             pure Double(n: Integer): Integer
               verify "row" { (1) == 2 }
-            { return n * 2; }
+            { return n * 2 }
             pure Pick(left: {{type}}, right: {{type}}): {{type}}
               verify "row" { ((({{left}})), (({{right}}))) == {{left}} }
-            { return left; }
+            { return left }
             """;
         var intended = source.Replace($"((({left})), (({right})))",
             $"(left: (({left})), right: (({right})))", StringComparison.Ordinal);
@@ -664,7 +665,7 @@ public sealed class CompileFixCommandTests : IDisposable
             contextual At(n: Integer): Instant using [Moment]
               verify "row" { (n: 1, moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
             {
-              return Moment;
+              return Moment
             }
             """);
 
@@ -736,7 +737,7 @@ public sealed class CompileFixCommandTests : IDisposable
           }
 
           when Visited(evt) {
-            return state with { Visits: state.Visits + 1 };
+            return state with { Visits: state.Visits + 1 }
           }
 
           verify "visits" {
@@ -758,12 +759,12 @@ public sealed class CompileFixCommandTests : IDisposable
             }
         {
             if (n < 0) {
-                return -1;
+                return -1
             } else {
                 if (n >= 0) {
-                    return 1;
+                    return 1
                 } else {
-                    return 0;
+                    return 0
                 }
             }
         }
@@ -811,7 +812,7 @@ public sealed class CompileFixCommandTests : IDisposable
                 (n) == n
             }
         {
-            return n;
+            return n
         }
 
         """;
@@ -824,7 +825,7 @@ public sealed class CompileFixCommandTests : IDisposable
                 (z, b, a) == b
             }
         {
-            return b;
+            return b
         }
 
         """;
@@ -868,7 +869,7 @@ public sealed class CompileFixCommandTests : IDisposable
               verify "scope" forall (h) {
                 (V: 0, omitted: 0, h: h) is { V >= omitted }
               }
-            { return h; }
+            { return h }
             """);
 
         var (exit, _) = RunFix();
@@ -888,7 +889,7 @@ public sealed class CompileFixCommandTests : IDisposable
               verify "scope" forall (listed) {
                 (omitted: 0, listed: listed) == Map<Integer, Integer> { omitted: listed }
               }
-            { return true; }
+            { return true }
             """);
 
         var (exit, _) = RunFix();
@@ -948,9 +949,9 @@ public sealed class CompileFixCommandTests : IDisposable
                 }
             {
                 if (n < 0) {
-                    return -1;
+                    return -1
                 } else {
-                    return 1;
+                    return 1
                 }
             }
 
@@ -968,9 +969,9 @@ public sealed class CompileFixCommandTests : IDisposable
             }
         {
             if (n < 0) {
-                return -1;
+                return -1
             } else {
-                return 1;
+                return 1
             }
         }
 
@@ -1017,9 +1018,9 @@ public sealed class CompileFixCommandTests : IDisposable
                 }
             {
                 if (n < 0) {
-                    return -1;
+                    return -1
                 } else {
-                    return 1;
+                    return 1
                 }
             }
 
@@ -1055,9 +1056,9 @@ public sealed class CompileFixCommandTests : IDisposable
                 verify "sign" { (0) == 1 }
             {
                 if (n < 0) {
-                    return -1;
+                    return -1
                 } else {
-                    return 1;
+                    return 1
                 }
             }
 
@@ -1213,9 +1214,9 @@ public sealed class CompileFixCommandTests : IDisposable
             {
                 if (value < 0) {
                     // Keep this explanation with the guard.
-                    reject E.Bad;
+                    reject E.Bad
                 }
-                return value;
+                return value
             }
 
             error E { Bad }
@@ -1353,7 +1354,7 @@ public sealed class CompileFixCommandTests : IDisposable
                 (Line { Price: 1.0 }) == 1.0
               }
             {
-              return l.Price;
+              return l.Price
             }
 
             """);
@@ -1391,7 +1392,7 @@ public sealed class CompileFixCommandTests : IDisposable
               return match c {
                 DateTime => "dt"
                 _ => "other"
-              };
+              }
             }
             """
         },
@@ -1412,7 +1413,7 @@ public sealed class CompileFixCommandTests : IDisposable
               return match p {
                 DateTime => "dt"
                 Date => "d"
-              };
+              }
             }
             """
         },
@@ -1449,7 +1450,7 @@ public sealed class CompileFixCommandTests : IDisposable
             pure Echo(DateTime: String): String
               verify "echo" { ("x") == "x" }
             {
-              return DateTime;
+              return DateTime
             }
             """
         },
@@ -1461,7 +1462,7 @@ public sealed class CompileFixCommandTests : IDisposable
             pure Echo(xs: List<String>): List<String>
               verify "echo" { (["x"]) == ["x"] }
             {
-              return xs.map(DateTime => DateTime);
+              return xs.map(DateTime => DateTime)
             }
             """
         },
@@ -1501,7 +1502,7 @@ public sealed class CompileFixCommandTests : IDisposable
               return match Status {
                 Draft => Status.Ready(Count)
                 _ => Status
-              };
+              }
             }
             """);
 
@@ -1534,7 +1535,7 @@ public sealed class CompileFixCommandTests : IDisposable
             module M
 
             pure Add(Amount: Integer, amount: Integer): Integer {
-              return Amount + amount;
+              return Amount + amount
             }
             """;
         var path = Write("a.trulic", source);
@@ -1542,7 +1543,7 @@ public sealed class CompileFixCommandTests : IDisposable
 
         var written = File.ReadAllText(path);
         Assert.Contains("pure Add(Amount: Integer, amount: Integer)", written, StringComparison.Ordinal);
-        Assert.Contains("return Amount + amount;", written, StringComparison.Ordinal);
+        Assert.Contains("return Amount + amount\n", written, StringComparison.Ordinal);
     }
 
     /// <summary>A union's own transitions block (#744) declares value names
@@ -1669,14 +1670,14 @@ public sealed class CompileFixCommandTests : IDisposable
             module M
 
             pure Add(ID: Integer, Id: Integer): Integer {
-              return ID + Id;
+              return ID + Id
             }
             """);
         RunFix();
 
         var written = File.ReadAllText(path);
         Assert.Contains("pure Add(id: Integer, Id: Integer)", written, StringComparison.Ordinal);
-        Assert.Contains("return id + Id;", written, StringComparison.Ordinal);
+        Assert.Contains("return id + Id\n", written, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1692,9 +1693,9 @@ public sealed class CompileFixCommandTests : IDisposable
               }
             {
               if (names.reverse.head() == None) {
-                return 0;
+                return 0
               }
-              return names.length() + names.reverse.head().Value.length;
+              return names.length() + names.reverse.head().Value.length
             }
             """);
         var (check, checkOutput) = RunFix("--check");
@@ -1705,7 +1706,7 @@ public sealed class CompileFixCommandTests : IDisposable
 
         Assert.Equal(0, exit);
         var written = File.ReadAllText(path);
-        Assert.Contains("return names.Length + names.Reverse.Head.Value.Length;", written, StringComparison.Ordinal);
+        Assert.Contains("return names.Length + names.Reverse.Head.Value.Length\n", written, StringComparison.Ordinal);
         Assert.Equal(0, RunFix("--check").ExitCode);
     }
 
@@ -1727,9 +1728,9 @@ public sealed class CompileFixCommandTests : IDisposable
               }
             {
               if (n < 0) {
-                reject E.Neg;
+                reject E.Neg
               }
-              return n;
+              return n
             }
 
             pure Host(n: Integer): Integer
@@ -1738,11 +1739,11 @@ public sealed class CompileFixCommandTests : IDisposable
                 (-1) == 0
               }
             {
-              let r = Risky(n);
+              let r = Risky(n)
               return match r {
                 Neg => 0
                 v => v + 1
-              };
+              }
             }
             """);
 
@@ -1754,7 +1755,7 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(0, exit);
 
         var written = File.ReadAllText(path);
-        Assert.DoesNotContain("let r = Risky(n);", written, StringComparison.Ordinal);
+        Assert.DoesNotContain("let r = Risky(n)", written, StringComparison.Ordinal);
         Assert.Contains("return match Risky(n) {", written, StringComparison.Ordinal);
         Assert.Equal(0, RunFix("--check").ExitCode);
 

@@ -317,10 +317,10 @@ describe("P3 — a comparison never opens a generic type", () => {
 
 describe("P4 — operators inside every body that holds an expression", () => {
 
-  it("paints else if chains in statement and expression bodies", () => {
-    const all = tokens("pure Pick(n: Integer): Integer {\n  if (n < 0) { return 1; } else if (n == 0) { return 2; } else { return 3; }\n  return if (n < 0) { 1 } else if (n == 0) { 2 } else { 3 };\n}");
-    expect(scopesOf(all, "if")).toEqual(Array(4).fill("keyword.control.trulic"));
-    expect(scopesOf(all, "else")).toEqual(Array(4).fill("keyword.control.trulic"));
+  it("paints else if chains in a statement body", () => {
+    const all = tokens("pure Pick(n: Integer): Integer {\n  if (n < 0) { return 1 } else if (n == 0) { return 2 }\n  else\n  {\n    return 3\n  }\n}");
+    expect(scopesOf(all, "if")).toEqual(Array(2).fill("keyword.control.trulic"));
+    expect(scopesOf(all, "else")).toEqual(Array(2).fill("keyword.control.trulic"));
   });
 
   it.each([
@@ -638,20 +638,60 @@ describe("P9 — an import alias", () => {
   });
 });
 
-describe("P10 — a rounding clause broken across lines", () => {
-  it("scopes `rounded` and the mode when `to` is on the next line", () => {
-    const all = tokens(["  return a / b rounded HalfUp", "    to 2;"].join("\n"));
+describe("P10 — a rounding clause broken across lines and contextual rounding modes", () => {
+  it.each(["HalfUp", "HalfEven", "HalfDown", "Truncate", "Floor", "Ceiling", "Away"])(
+    "scopes `rounded` and %s when `to` is on the next line",
+    (mode) => {
+      const all = tokens([`  return a / b rounded ${mode}`, "    to 2;"].join("\n"));
+      expect(scopeOf(all, "rounded")).toBe("keyword.operator.rounding.trulic");
+      expect(scopeOf(all, mode)).toBe("support.constant.rounding-mode.trulic");
+    },
+  );
+
+  it.each(["HalfUp", "HalfEven", "HalfDown", "Truncate", "Floor", "Ceiling", "Away"])(
+    "scopes `rounded`, %s and `to` when the mode starts the next line",
+    (mode) => {
+      const all = tokens(["  return a / b rounded", `    ${mode} to 2`].join("\n"));
+      expect(scopeOf(all, "rounded")).toBe("keyword.operator.rounding.trulic");
+      expect(scopeOf(all, mode)).toBe("support.constant.rounding-mode.trulic");
+      expect(scopeOf(all, "to")).toBe("keyword.operator.rounding.trulic");
+    },
+  );
+
+  it("scopes `rounded` after a closing brace when the mode starts the next line", () => {
+    const all = tokens(["  return match 1 { _ => 1 / 3 } rounded", "    HalfUp to 2"].join("\n"));
     expect(scopeOf(all, "rounded")).toBe("keyword.operator.rounding.trulic");
     expect(scopeOf(all, "HalfUp")).toBe("support.constant.rounding-mode.trulic");
   });
 
+  it.each([
+    ["after `return`", ["pure F(rounded: Integer): Integer {", "  return rounded", "}"]],
+    ["alone on its line", ["pure F(rounded: Integer): Integer {", "  return", "    rounded", "}"]],
+  ])("leaves a name `rounded` %s at the end of a line an ordinary identifier", (_, lines) => {
+    const all = tokens((lines as string[]).join("\n"));
+    expect(allScopesOn(all, "rounded")).not.toContain("keyword.operator.rounding.trulic");
+  });
+
   it.each(["HalfUp", "HalfEven", "HalfDown", "Truncate", "Floor", "Ceiling", "Away"])(
-    "scopes the mode %s standing alone",
+    "leaves %s an ordinary identifier outside `rounded`",
     (mode) => {
       const all = tokens(`    ${mode}`);
-      expect(scopeOf(all, mode)).toBe("support.constant.rounding-mode.trulic");
+      expect(scopeOf(all, mode)).not.toBe("support.constant.rounding-mode.trulic");
     },
   );
+
+  it("scopes `?` in a ternary expression", () => {
+    const all = tokens("  return x > 0 ? x : 0;");
+    expect(scopeOf(all, "?")).toBe("keyword.operator.ternary.trulic");
+  });
+
+  it("leaves `it` and `where` uncoloured as ordinary identifiers in function bodies", () => {
+    const itTokens = tokens("pure F(it: Integer): Integer {\n  return it;\n}");
+    expect(allScopesOn(itTokens, "it")).not.toContain("variable.language.subject.trulic");
+
+    const whereTokens = tokens("pure G(where: Integer): Integer {\n  return where;\n}");
+    expect(allScopesOn(whereTokens, "where").filter((s) => s.startsWith("keyword."))).toEqual([]);
+  });
 });
 
 describe("P11 — built-in error names", () => {

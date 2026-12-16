@@ -83,7 +83,7 @@ public sealed class IndentedCodeWriterTests
           return match Some(x) {
             Some(x) => x + class
             None => 0
-          };
+          }
         }
         """;
 
@@ -131,8 +131,8 @@ public sealed class IndentedCodeWriterTests
             (0) rejects RadiusError.NotPositive
           }
         {
-          let r: RadiusKm = RadiusKm(n);
-          return r.Value + 1;
+          let r: RadiusKm = RadiusKm(n)
+          return r.Value + 1
         }
         """;
 

@@ -149,7 +149,7 @@ public sealed class MutationGateTests : IDisposable
             (10) == 5
           }
         {
-          return if (weightKg > 20) { 12 } else { 5 };
+          return weightKg > 20 ? 12 : 5
         }
         """;
 
@@ -164,7 +164,7 @@ public sealed class MutationGateTests : IDisposable
             (10) == 5
           }
         {
-          return if (weightKg > 20) { 12 } else { 5 };
+          return weightKg > 20 ? 12 : 5
         }
         """;
 
@@ -185,7 +185,7 @@ public sealed class MutationGateTests : IDisposable
             (Wallet { Balance: 100.00 }) == 100.00
           }
         {
-          return w.Balance;
+          return w.Balance
         }
         """;
 
@@ -199,7 +199,7 @@ public sealed class MutationGateTests : IDisposable
             (30) == 13
           }
         {
-          return if (weightKg > 20) { 12 } else { 5 };
+          return weightKg > 20 ? 12 : 5
         }
         """;
 
@@ -219,11 +219,11 @@ public sealed class MutationGateTests : IDisposable
             (20) rejects CapError.TooBig
           }
         {
-          let shown = [n].Text;
+          let shown = [n].Text
           if (n > 10) {
-            reject CapError.TooBig;
+            reject CapError.TooBig
           }
-          return n;
+          return n
         }
         """;
 
@@ -265,9 +265,9 @@ public sealed class MutationGateTests : IDisposable
               }
             {
               if (weightKg > 20) {
-                return 9;
+                return 9
               }
-              return 5;
+              return 5
             }
             """);
 
@@ -320,8 +320,8 @@ public sealed class MutationGateTests : IDisposable
                 (10, true) == 8
               }
             {
-              let base = if (weightKg > 20) { 12 } else { 5 };
-              return if (express) { base + 3 } else { base };
+              let base = weightKg > 20 ? 12 : 5
+              return express ? base + 3 : base
             }
             """;
         Write("Fee.trulic", fee);
@@ -474,7 +474,7 @@ public sealed class MutationGateTests : IDisposable
             (n) == n
           }
         {
-          return n;
+          return n
         }
         """;
 
@@ -498,7 +498,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "Cross-check: the run confirmed 1 of 1 Z3 answer(s).\n"
             + Plan(1)
-            + "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            + "  ERR TRULIC3017 Weak.trulic(10,10): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\n"
@@ -519,7 +519,7 @@ public sealed class MutationGateTests : IDisposable
         // diagnostic line wraps; the wrap is part of the pin.
         Assert.Equal(
             Plan(1)
-            + "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            + "  ERR TRULIC3017 Weak.trulic(10,10): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\n"
@@ -626,7 +626,7 @@ public sealed class MutationGateTests : IDisposable
                 (0, 1, 0) rejects BoundsError.Crossed
                 (0, 0, 1) == 0
               }
-            { return value; }
+            { return value }
 
             pure Bounded(raw: Integer, lo: Integer, hi: Integer): Integer
               rejects BoundsError
@@ -635,7 +635,7 @@ public sealed class MutationGateTests : IDisposable
                 (0, 1, 0) rejects BoundsError.Crossed
                 (0, 0, 1) == 0
               }
-            { return Clamp(raw, lo, hi); }
+            { return Clamp(raw, lo, hi) }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
 
@@ -661,7 +661,7 @@ public sealed class MutationGateTests : IDisposable
                 (101) == 101
                 (102) rejects CapError.TooBig
               }
-            { return n; }
+            { return n }
 
             pure Outer(n: Integer): Integer
               rejects CapError
@@ -670,7 +670,7 @@ public sealed class MutationGateTests : IDisposable
                 (100) == 100
                 (1000) rejects CapError.TooBig
               }
-            { return Inner(n); }
+            { return Inner(n) }
             """;
         Write("Cap.trulic", source);
         Write("mutation-baseline.json", EmptyBaseline);
@@ -709,7 +709,7 @@ public sealed class MutationGateTests : IDisposable
                 (0) == 0
                 (1001) rejects E.Bad
               }
-            { return n; }
+            { return n }
 
             pure Foo(n: Integer): Integer
               rejects E
@@ -720,7 +720,7 @@ public sealed class MutationGateTests : IDisposable
                 (5) == 5
                 (100) == 100
               }
-            { return Bar(n); }
+            { return Bar(n) }
             """;
         Write("Partial.trulic", source);
         Write("mutation-baseline.json", EmptyBaseline);
@@ -762,7 +762,7 @@ public sealed class MutationGateTests : IDisposable
                 (100) == 100
                 (101) rejects CapError.TooBig(200)
               }
-            { return n; }
+            { return n }
 
             pure Outer(n: Integer): Integer
               rejects CapError
@@ -772,7 +772,7 @@ public sealed class MutationGateTests : IDisposable
                 (0) == 0
                 (100) == 100
               }
-            { return Inner(n); }
+            { return Inner(n) }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
         Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "warning" } }""");
@@ -807,7 +807,7 @@ public sealed class MutationGateTests : IDisposable
                 (100) == 100
                 (101) rejects CapError.TooBig { Limit: 200, Seen: 1 }
               }
-            { return n; }
+            { return n }
 
             pure OuterWide(n: Integer): Integer
               rejects CapError
@@ -817,7 +817,7 @@ public sealed class MutationGateTests : IDisposable
                 (0) == 0
                 (100) == 100
               }
-            { return InnerWide(n); }
+            { return InnerWide(n) }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
         Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "warning" } }""");
@@ -853,7 +853,7 @@ public sealed class MutationGateTests : IDisposable
                 (100) == 100
                 (101) rejects PlaceError.Off(Point { X: 200, Y: 1 })
               }
-            { return n; }
+            { return n }
 
             pure OuterPlace(n: Integer): Integer
               rejects PlaceError
@@ -863,7 +863,7 @@ public sealed class MutationGateTests : IDisposable
                 (0) == 0
                 (100) == 100
               }
-            { return InnerPlace(n); }
+            { return InnerPlace(n) }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
         Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "warning" } }""");
@@ -905,7 +905,7 @@ public sealed class MutationGateTests : IDisposable
                 (100) == 100
                 (101) rejects E.Bad(Point { X: 200 })
               }
-            { return n; }
+            { return n }
             """);
         Write("Use.trulic", $$"""
             module Probe.Use
@@ -920,7 +920,7 @@ public sealed class MutationGateTests : IDisposable
                 (0) == 0
                 (100) == 100
               }
-            { return Inner(n); }
+            { return Inner(n) }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
         Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "warning" } }""");
@@ -953,7 +953,7 @@ public sealed class MutationGateTests : IDisposable
                 (Box { Value: 5 }) == 1
                 (Box { Value: -5 }) == 0
               }
-            { return if (b.Value > 0) { 1 } else { 0 }; }
+            { return b.Value > 0 ? 1 : 0 }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
 
@@ -961,7 +961,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            "ERR TRULIC3017 GenericReturn.trulic(10,14): Indistinguishable mutation variant of 'Probe.GenericReturn.F': "
+            "ERR TRULIC3017 GenericReturn.trulic(10,10): Indistinguishable mutation variant of 'Probe.GenericReturn.F': "
             + "`>` -> `>=` — 2 oracle row(s) ran and passed. Sampling found an input that tells it apart "
             + "(b = Box { Value: 0 }): add the row `(Box { Value: 0 }) == 0` to a verify block of `F`. "
             + "Its expected side is read from the code, so check it against the rule first.",
@@ -985,7 +985,7 @@ public sealed class MutationGateTests : IDisposable
                 (0) == 0
                 (100) == 100
               }
-            { return n; }
+            { return n }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
 
@@ -1045,7 +1045,7 @@ public sealed class MutationGateTests : IDisposable
                 (100) == 100
                 (101) rejects RateError.Off(101.0)
               }
-            { return n; }
+            { return n }
 
             pure OuterRate(n: Integer): Integer
               rejects RateError
@@ -1055,7 +1055,7 @@ public sealed class MutationGateTests : IDisposable
                 (0) == 0
                 (100) == 100
               }
-            { return InnerRate(n); }
+            { return InnerRate(n) }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
         Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "warning" } }""");
@@ -1088,13 +1088,13 @@ public sealed class MutationGateTests : IDisposable
               check n <= 101 rejects CapError.TooBig
               verify "inner" { (101) == 101
                 (102) rejects CapError.TooBig }
-            { return n; }
+            { return n }
             pure Outer(n: Integer): Integer
               rejects CapError
               check n <= 100 rejects CapError.TooBig
               verify "outer" { (100) == 100
                 (1000) rejects CapError.TooBig }
-            { return Inner(n); }
+            { return Inner(n) }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
         Write("trulic.json", """{ "diagnostics": { "TRULIC3017": "warning" } }""");
@@ -1132,13 +1132,13 @@ public sealed class MutationGateTests : IDisposable
               check n <= 101 rejects CapError.TooBig
               verify "inner" { (101) == 101
                 (102) rejects CapError.TooBig }
-            { return n; }
+            { return n }
             pure Outer(n: Integer): Integer
               rejects CapError
               check n <= 100 rejects CapError.TooBig
               verify "outer" { (100) == 100
                 (1000) rejects CapError.TooBig }
-            { return Inner(n); }
+            { return Inner(n) }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
         Write("trulic.json", """{ "diagnostics": { "TRULIC3017": "warning" } }""");
@@ -1213,7 +1213,7 @@ public sealed class MutationGateTests : IDisposable
                 ("a") == 1
                 ("") rejects NameError.Invalid
               }
-            { return 1; }
+            { return 1 }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
 
@@ -1252,7 +1252,7 @@ public sealed class MutationGateTests : IDisposable
                 ("a") == "a"
                 ("aaaaaaaaaaaaaaaaaaaaaaaaa") rejects NameError.Invalid
               }
-            { return name; }
+            { return name }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
 
@@ -1293,7 +1293,7 @@ public sealed class MutationGateTests : IDisposable
                 ("other") == "other"
                 ("outside") rejects E.Bad
               }
-            { return value; }
+            { return value }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
 
@@ -1427,7 +1427,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            Flat(Plan(1) + "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            Flat(Plan(1) + "  ERR TRULIC3017 Weak.trulic(10,10): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + $"Mutation baseline written to {BaselinePath}.\n"
@@ -1526,9 +1526,9 @@ public sealed class MutationGateTests : IDisposable
           }
         {
           if (up) {
-            return n + 1;
+            return n + 1
           } else {
-            return n - 1;
+            return n - 1
           }
         }
         """.ReplaceLineEndings("\n");
@@ -1697,7 +1697,7 @@ public sealed class MutationGateTests : IDisposable
     {
         const string source = "module Examples.OwnerCount\nerror Fault { Bad }\n"
             + "type Item: Integer check value > 0 rejects Fault.Bad verify \"alias\" { (1) == 1\n (0) rejects Fault.Bad }\n"
-            + "pure Item(n: Integer): Integer verify \"function\" { (1) == 2 } { return n + 1; }\n";
+            + "pure Item(n: Integer): Integer verify \"function\" { (1) == 2 } { return n + 1 }\n";
         Write("Count.trulic", Assert.IsType<string>(Trulic.Compiler.Formatting.Formatter.Format(source).Output));
         Write("mutation-baseline.json", EmptyBaseline);
         var (exit, output) = Compile("--update-baseline");
@@ -1716,7 +1716,7 @@ public sealed class MutationGateTests : IDisposable
         var type = kind == "alias"
             ? "type Item: Integer check value > 0 rejects Fault.Bad\n verify \"alias\" { (1) == " + (failedAlias ? "2" : "1") + "\n (0) rejects Fault.Bad }\n"
             : kind + " Item { Id: Integer\n check Id > 0 rejects Fault.Bad }\n"
-                + "pure Build(n: Integer): Integer rejects Fault verify \"record\" { (1) == 1\n (0) rejects Fault.Bad } { let item = Item { Id: n }; return n; }\n";
+                + "pure Build(n: Integer): Integer rejects Fault verify \"record\" { (1) == 1\n (0) rejects Fault.Bad } { let item = Item { Id: n }; return n }\n";
         var source = "module Examples.SkipOwner\nerror Fault { Bad }\n" + type
             + "pure Item(flag: Boolean): Integer verify \"function\" { (false) == " + (failedAlias ? "0" : "1") + " } { return 0; }\n";
         Write("Skip.trulic", Assert.IsType<string>(Trulic.Compiler.Formatting.Formatter.Format(source).Output));
@@ -1766,7 +1766,7 @@ public sealed class MutationGateTests : IDisposable
         var (exit, output) = Compile();
 
         Assert.Equal(0, exit);
-        Assert.Contains("WRN TRULIC3017 Weak.trulic(10,14)", output, StringComparison.Ordinal);
+        Assert.Contains("WRN TRULIC3017 Weak.trulic(10,10)", output, StringComparison.Ordinal);
         Assert.EndsWith("1 survivor(s).\nBuild passed.\n", AfterSummary(output), StringComparison.Ordinal);
     }
 
@@ -1788,7 +1788,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, json.RootElement.GetProperty("Declarations").GetProperty("Examples.MutationUnderConstrained.ParcelFee").GetProperty("Verdicts").GetProperty("Survivors").GetInt32());
         Assert.Equal(1, exit);
         Assert.Equal(
-            "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            "  ERR TRULIC3017 Weak.trulic(10,10): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
@@ -1824,7 +1824,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            Flat("  ERR TRULIC3024 Weak.trulic(10,14): Mutation equivalence of 'Examples.MutationUnderConstrained.ParcelFee' (`>` -> `>=`): Z3 found an "
+            Flat("  ERR TRULIC3024 Weak.trulic(10,10): Mutation equivalence of 'Examples.MutationUnderConstrained.ParcelFee' (`>` -> `>=`): Z3 found an "
             + "input that tells the variant apart, and the run gives the same result for both there: weightKg = 20: the original returns 5, the variant "
             + "returns 5. Z3 and the run disagree, so the toolchain is wrong here. Report it with this variant; trulic.json cannot lower it.\n"
             + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
@@ -1865,7 +1865,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            Flat("  ERR TRULIC3024 Weak.trulic(10,14): Mutation equivalence of 'Examples.MutationUnderConstrained.ParcelFee' (`>` -> `>=`): Z3 proved "
+            Flat("  ERR TRULIC3024 Weak.trulic(10,10): Mutation equivalence of 'Examples.MutationUnderConstrained.ParcelFee' (`>` -> `>=`): Z3 proved "
             + "the variant equivalent, and the run tells it apart at weightKg = 20. Z3 and the run disagree, so the toolchain is wrong here. Report it "
             + "with this variant; trulic.json cannot lower it. Sampling found an input that tells it apart (weightKg = 20): add the row `(20) == 5` "
             + "to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
@@ -2009,7 +2009,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             Plan(1)
-            + "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            + "  ERR TRULIC3017 Weak.trulic(10,10): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart \n"
             + "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s); "
@@ -2069,7 +2069,7 @@ public sealed class MutationGateTests : IDisposable
                 (0.0) == 0.0
                 (3.0) == 1.0
               }
-            { return table (n) { (_) => (n + 0.0) / 3.0 }; }
+            { return table (n) { (_) => (n + 0.0) / 3.0 } }
             """);
         var result = Compile("--update-baseline");
         Assert.Equal(expectedExit, result.ExitCode);
@@ -2097,14 +2097,14 @@ public sealed class MutationGateTests : IDisposable
                 (3.0) == 1.0
                 (20.0) == 5.0
               }
-            { return table (n) { (_) => if (n < 10.0) { n / 3.0 } else { n / 4.0 } }; }
+            { return table (n) { (_) => (n < 10.0 ? n / 3.0 : n / 4.0) } }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
         var result = Compile();
         Assert.Equal(1, result.ExitCode);
         Assert.Equal(
             Plan(3)
-            + "  ERR TRULIC3017 Sample.trulic(7,33): Indistinguishable mutation variant of 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 2 oracle row(s) ran and passed. Sampling found an input that tells it apart (n =\n"
+            + "  ERR TRULIC3017 Sample.trulic(7,30): Indistinguishable mutation variant of 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 2 oracle row(s) ran and passed. Sampling found an input that tells it apart (n =\n"
             + "10): add the row `(10.0) == (5.0 / 2.0)` to a verify block of `Grade`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 3 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\nBuild failed.\n",
             AfterSummary(result.Output));

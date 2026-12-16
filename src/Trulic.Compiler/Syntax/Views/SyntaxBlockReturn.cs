@@ -3,14 +3,10 @@ using System.Linq;
 
 namespace Trulic.Compiler.Syntax.Views;
 
-/// <summary>Return-value semantics of a <see cref="BlockSyntax"/>: which trailing expressions return a value
-/// and which statement-shaped matches forward return values through their arms.</summary>
+/// <summary>Return-value semantics of a <see cref="BlockSyntax"/>: which expressions are returned through
+/// explicit <c>return</c> statements, including inside <c>if</c> branches and statement-shaped <c>match</c> arms.</summary>
 public static class SyntaxBlockReturn
 {
-    public static bool TrailingExpressionReturns(BlockSyntax block) =>
-        block.TrailingExpr is not null &&
-        !(block.TrailingExpr is MatchExpressionSyntax match && IsStatementShaped(match));
-
     public static bool IsStatementShaped(MatchExpressionSyntax match) =>
         match.Arms.Any(a => a.Body is BlockSyntax
             or ReturnStatementSyntax or RejectStatementSyntax or IfStatementSyntax or LetStatementSyntax or EmitStatementSyntax
@@ -41,6 +37,9 @@ public static class SyntaxBlockReturn
                 case LetStatementSyntax { Name: { } name }:
                     lets.Add(name);
                     break;
+                case ReturnStatementSyntax { Value: { } value }:
+                    results.Add(new ReturnedExpression(value, [.. arms], [.. lets]));
+                    break;
                 case IfStatementSyntax ifStatement:
                     CollectFromIf(ifStatement, arms, lets, results);
                     break;
@@ -49,11 +48,6 @@ public static class SyntaxBlockReturn
                     break;
             }
         }
-
-        if (TrailingExpressionReturns(block))
-            results.Add(new ReturnedExpression(block.TrailingExpr!, [.. arms], [.. lets]));
-        else if (block.TrailingExpr is MatchExpressionSyntax trailingMatch)
-            CollectFromStatementMatch(trailingMatch, arms, lets, results);
 
         lets.RemoveRange(letCountBefore, lets.Count - letCountBefore);
     }
@@ -79,6 +73,9 @@ public static class SyntaxBlockReturn
             {
                 case BlockSyntax armBlock:
                     CollectFromBlock(armBlock, arms, lets, results);
+                    break;
+                case ReturnStatementSyntax { Value: { } value }:
+                    results.Add(new ReturnedExpression(value, [.. arms], [.. lets]));
                     break;
                 case IfStatementSyntax armIf:
                     CollectFromIf(armIf, arms, lets, results);

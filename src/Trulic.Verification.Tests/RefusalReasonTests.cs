@@ -88,7 +88,7 @@ public class RefusalReasonTests : IDisposable
                 (total) >= 0.0
               }
             {
-              return total / 3.0;
+              return total / 3.0
             }
             """);
 
@@ -115,8 +115,8 @@ public class RefusalReasonTests : IDisposable
             pure Twice(n: Integer): Integer
               verify "doubles" { (2) == 4 }
             {
-              let shown = [n].Text;
-              return n * 2;
+              let shown = [n].Text
+              return n * 2
             }
             """);
         WriteSource("caller.trulic", """
@@ -130,7 +130,7 @@ public class RefusalReasonTests : IDisposable
                 (n) >= 0
               }
             {
-              return Twice(n) * 2;
+              return Twice(n) * 2
             }
             """);
 
@@ -236,7 +236,7 @@ public class RefusalReasonTests : IDisposable
                 (s) == s
               }
             {
-              return s;
+              return s
             }
             """);
 
@@ -307,7 +307,7 @@ public class RefusalReasonTests : IDisposable
                 (d) > 0
               }
             {
-              return d.Year;
+              return d.Year
             }
             """);
 
@@ -339,7 +339,7 @@ public class RefusalReasonTests : IDisposable
                 (xs, xs) == true
               }
             {
-              return xs == ys;
+              return xs == ys
             }
             """);
 

@@ -36,7 +36,7 @@
    | "}"→punctuation.section.block.end.trulic
 21 | {
    | "{"→-
-22 |   return names.sort(name => name, Collation);
-   | "return"→keyword.control.trulic  " names"→-  "."→punctuation.accessor.trulic  "sort"→variable.other.member.trulic  "(name "→-  "=>"→keyword.operator.arrow.trulic  " name, "→-  "Collation"→variable.language.capability.trulic  ")"→-  ";"→punctuation.terminator.statement.trulic
+22 |   return names.sort(name => name, Collation)
+   | "return"→keyword.control.trulic  " names"→-  "."→punctuation.accessor.trulic  "sort"→variable.other.member.trulic  "(name "→-  "=>"→keyword.operator.arrow.trulic  " name, "→-  "Collation"→variable.language.capability.trulic  ")"→-
 23 | }
    | "}"→-

@@ -18,8 +18,8 @@ public sealed class PrivateEditorTests
     public void ForeignPrivate_HasNoHover()
     {
         var workspace = new TrulicWorkspace();
-        workspace.OpenDocument("file:///lib.trulic", "module Lib\nprivate pure Hidden(n: Integer): Integer { return n; }");
-        workspace.OpenDocument("file:///consumer.trulic", "module Consumer\nimport Lib\npure Use(n: Integer): Integer {\n return Hidden(n);\n}");
+        workspace.OpenDocument("file:///lib.trulic", "module Lib\nprivate pure Hidden(n: Integer): Integer { return n }");
+        workspace.OpenDocument("file:///consumer.trulic", "module Consumer\nimport Lib\npure Use(n: Integer): Integer {\n return Hidden(n)\n}");
         Assert.NotNull(HoverProvider.GetHover(workspace, "file:///lib.trulic", 2, 14));
         Assert.Null(HoverProvider.GetHover(workspace, "file:///consumer.trulic", 4, 9));
     }
@@ -36,11 +36,11 @@ public sealed class PrivateEditorTests
             module Lib
             private type HiddenType: Integer
             type VisibleType: Integer
-            private pure Hidden(n: Integer): Integer { return n; }
-            pure Visible(n: Integer): Integer verify "v" { (1) == 1 } { return n; }
+            private pure Hidden(n: Integer): Integer { return n }
+            pure Visible(n: Integer): Integer verify "v" { (1) == 1 } { return n }
             """);
         const string uri = "file:///consumer.trulic";
-        workspace.OpenDocument(uri, $"module Consumer\n{import}\npure Use(n: Integer): Integer {{\n return {call}(n);\n}}");
+        workspace.OpenDocument(uri, $"module Consumer\n{import}\npure Use(n: Integer): Integer {{\n return {call}(n)\n}}");
         var completions = CompletionProvider.GetCompletions(workspace, uri, 4, 9);
         Assert.Equal(import.Contains('{') ? [] : new[] { "Visible", "VisibleType" }, completions
             .Where(c => c.Label is "Hidden" or "HiddenType" or "Visible" or "VisibleType")

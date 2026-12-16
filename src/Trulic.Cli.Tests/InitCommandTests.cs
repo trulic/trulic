@@ -248,7 +248,7 @@ public sealed class InitCommandTests : IDisposable
     [Fact]
     public void DefaultStandaloneLibraryWithProject_LeavesUndeclaredCSharpToTheBuild()
     {
-        // Only the compiler sees a project's real C# inputs, so dotnet build owns TRULIC4024 there (ADR-0055).
+        // Only the compiler sees a project's real C# inputs, so dotnet build owns TRULIC4024 there (ADR-0058).
         var (initExit, _) = RunInit(_dir);
         Assert.Equal(0, initExit);
 

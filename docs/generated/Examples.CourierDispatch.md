@@ -29,11 +29,11 @@ listed first. Nobody qualifying leaves the job unassigned.
 
 ```trulic
 {
-    let candidates = couriers.filter(c => c.Free && c.DistanceKm <= radiusKm);
+    let candidates = couriers.filter(c => c.Free && c.DistanceKm <= radiusKm)
     return match candidates.min(c => c.DistanceKm) {
         Some(c) => Dispatch.Assigned(c.Id)
         None => Dispatch.Unassigned
-    };
+    }
 }
 ```
 
@@ -107,7 +107,7 @@ The room left in a van after loading the parcels in list order. A parcel
 that does not fit in the room left stays behind, and loading goes on with
 the next.
 
-**Rule:** `parcelsKg.fold(capacityKg, room => kg => if (kg <= room) { room - kg } else { room })`
+**Rule:** `parcelsKg.fold(capacityKg, room => kg => kg <= room ? room - kg : room)`
 
 **Verified behaviors:**
 

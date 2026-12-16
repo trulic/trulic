@@ -467,7 +467,6 @@ public sealed class SemanticAnalyzer
             var table = tables[moduleName];
             AddModuleDiagnostics(moduleName, TransitionAnalyzer.CheckMatchExhaustiveness(hir[i], table));
             AddModuleDiagnostics(moduleName, ForeignVariantPatternAnalyzer.Analyze(hir[i], table));
-            AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.BinderSpellsCase(hir[i]));
             AddModuleDiagnostics(moduleName, TransitionAnalyzer.CheckTableCellTyping(hir[i], table));
         }
 
@@ -642,6 +641,27 @@ public sealed class SemanticAnalyzer
                 AddModuleDiagnostics(moduleName, [diagnostic]);
         foreach (var moduleIndex in TargetIndices())
             AddModuleDiagnostics(modules[moduleIndex].Name, slotOwnerArray[moduleIndex].AfterTyping);
+        // After typing errors: a binding under an error, or in an arm that cannot match, gets no second report.
+        var unreachableIn = moduleDiagnostics.ToLookup(d => d.ModuleName, d => d.Diagnostic);
+        HashSet<SourceLocation> Unreachable(string moduleName)
+        {
+            var own = unreachableIn[moduleName].ToList();
+            var errorLocations = new HashSet<SourceLocation>(own.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Location));
+            return new HashSet<SourceLocation>(own.Where(d => d.Code is DiagnosticCodes.UnreachableMatchArm
+                    or DiagnosticCodes.RedundantVariantMatchArm or DiagnosticCodes.UnreachableTableRow)
+                .Select(d => d.Location).Where(location => !errorLocations.Contains(location)));
+        }
+        foreach (var moduleIndex in TargetIndices())
+        {
+            var moduleName = modules[moduleIndex].Name;
+            var own = moduleDiagnostics.Where(d => d.ModuleName == moduleName).Select(d => d.Diagnostic).ToList();
+            var errorsAt = new HashSet<SourceLocation>(own.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Location));
+            var reportedAt = new HashSet<SourceLocation>(own.Where(d => d.Severity == DiagnosticSeverity.Error
+                    || d.Code is DiagnosticCodes.UnreachableMatchArm or DiagnosticCodes.RedundantVariantMatchArm
+                        or DiagnosticCodes.UnreachableTableRow)
+                .Select(d => d.Location));
+            AddModuleDiagnostics(moduleName, BindingUseAnalyzer.Analyze(hir[moduleIndex], reportedAt, errorsAt, writtenAnalyses, Unreachable));
+        }
 
         var copied = change is null
             ? TransitionDecoration.OverloadedClauseSpans(writtenAnalyses.TransitionFold)

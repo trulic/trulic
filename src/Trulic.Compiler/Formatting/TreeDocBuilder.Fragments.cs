@@ -11,7 +11,7 @@ internal enum FragmentKind
     Pattern,
     Block,
 
-    /// <summary>The body of a match arm: a block, or a statement without its semicolon.</summary>
+    /// <summary>The body of a match arm: a block, or a statement.</summary>
     ArmBody,
 
     /// <summary>A match arm on one line; a block body shows as <c>{ … }</c>.</summary>
@@ -101,14 +101,39 @@ internal sealed partial class TreeDocBuilder
         _leadingCursor = IndexOf(First(node));
         return kind switch
         {
-            FragmentKind.Expression => Expr(node),
-            FragmentKind.Pattern => BuildPattern(node),
+            FragmentKind.Expression => BuildExpressionFragment(node),
+            FragmentKind.Pattern => BuildArmPattern(
+                node,
+                hasGuard: EnclosingMatchArm(node) is { } arm
+                    && arm.ChildNode(SyntaxKind.GuardClause) is not null),
             FragmentKind.Block => BuildBlock(node),
-            FragmentKind.ArmBody => node.Kind == SyntaxKind.Block ? BuildBlock(node) : BuildStatement(node, semicolon: false),
+            FragmentKind.ArmBody => node.Kind == SyntaxKind.Block ? BuildBlock(node) : BuildStatement(node),
             FragmentKind.MatchArm => BuildMatchArm(node, elideBlock: true),
             FragmentKind.TableRow => BuildTableRow(node),
             FragmentKind.TypeAliasVerifyRow => BuildAssertion(node, bareInput: true),
             _ => BuildAssertion(node),
         };
+    }
+
+    private static SyntaxNode? EnclosingMatchArm(SyntaxNode node)
+    {
+        var current = node;
+        while (current.Parent is { Kind: SyntaxKind.ParenthesizedExpression or SyntaxKind.ParenthesizedPattern } paren)
+            current = paren;
+        return current.Parent is { Kind: SyntaxKind.MatchArm } arm ? arm : null;
+    }
+
+    private Doc BuildExpressionFragment(SyntaxNode node)
+    {
+        var current = node;
+        while (current.Parent is { Kind: SyntaxKind.ParenthesizedExpression } paren)
+            current = paren;
+        if (current.Parent is { Kind: SyntaxKind.GuardClause, Parent: { Kind: SyntaxKind.MatchArm } arm }
+            && EndsWithUnpayloadedWhenBinder(arm.ChildNodes().First())
+            && FirstEmittedToken(node)?.Kind is TokenKind.Minus or TokenKind.LBracket)
+        {
+            return Doc.Concat(T("("), Expr(node), T(")"));
+        }
+        return Expr(node);
     }
 }

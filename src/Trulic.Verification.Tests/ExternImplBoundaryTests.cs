@@ -7,7 +7,7 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// ADR-0055 extern implementation declaration boundary (TRULIC4025): a declared
+/// ADR-0058 extern implementation declaration boundary (TRULIC4025): a declared
 /// <c>extern module ... impl "..."</c> file must carry only the declaring extern
 /// module's <c>public static partial class</c> and its private static implementation
 /// details — never extra host types, subclasses of closed unions, non-private helpers,

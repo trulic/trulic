@@ -306,12 +306,26 @@ public static class MatchPatternPolicyFunctions
     }
 
     /// <summary>
+    /// Whether a binder that nothing reads, <c>distance</c> edits from a case name of
+    /// <c>length</c> letters, reads as a misspelling of that case (#1668). One edit is
+    /// always near; more edits are near when each covers three letters of the
+    /// name. Zero edits is SpellsCase, which has its own diagnostic.
+    /// </summary>
+    public static bool IsNearCase(long distance, long length)
+    {
+        #line default
+        #line 305 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        return ((distance > 0) && ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(distance, 1)) || (global::Trulic.Runtime.Internal.TrulicMath.MultiplyInteger(distance, 3) <= length)));
+        #line default
+    }
+
+    /// <summary>
     /// The word a message uses for a case of each owner.
     /// </summary>
     public static string CaseNoun(this CaseOwner owner)
     {
         #line default
-        #line 300 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 317 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner @__trulic_match_subject6 = owner;
         {
             if (@__trulic_match_subject6 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Variant)

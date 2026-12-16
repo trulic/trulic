@@ -187,12 +187,12 @@ public class MutationVariantBenchmarks
           }
         {
           if (amount <= 0.0) {
-            reject TransferError.Empty;
+            reject TransferError.Empty
           }
           if (amount >= 10.0) {
-            reject TransferError.Late;
+            reject TransferError.Late
           }
-          return amount;
+          return amount
         }
         """;
 
@@ -238,7 +238,7 @@ public class MutationVariantBenchmarks
             (10, 0) == 10
           }
         {
-          return a + b;
+          return a + b
         }
 
         pure Grade(n: Integer): Integer
@@ -249,9 +249,9 @@ public class MutationVariantBenchmarks
           }
         {
           if (n < 10) {
-            return 0;
+            return 0
           }
-          return 1;
+          return 1
         }
         """;
 
@@ -303,7 +303,7 @@ public class MutationVariantBenchmarks
             (10, 0) == 10
           }
         {
-          return a + b;
+          return a + b
         }
 
         pure Grade(n: Integer): Integer
@@ -314,9 +314,9 @@ public class MutationVariantBenchmarks
           }
         {
           if (n <= 10) {
-            return 0;
+            return 0
           }
-          return 1;
+          return 1
         }
         """;
 }

@@ -41,7 +41,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             (Amount(1), Amount(2)) == Amount(3)
           }
         {
-          return Amount(a.Value + b.Value);
+          return Amount(a.Value + b.Value)
         }
 
         pure Double(a: Amount): Amount
@@ -49,7 +49,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             (Amount(2)) == Amount(4)
           }
         {
-          return Add(a, a);
+          return Add(a, a)
         }
         """;
 
@@ -63,7 +63,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             (Amount(1), Amount(2)) == Amount(3)
           }
         {
-          return Add(a, b);
+          return Add(a, b)
         }
         """;
 
@@ -110,7 +110,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
                 ("4111222233334444") == "****"
               }
             {
-              return "****";
+              return "****"
             }
             """);
 
@@ -147,7 +147,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
                 (1) == 1
               }
             {
-              return n;
+              return n
             }
             """);
         Write("Lib/Host.trulic", """
@@ -176,7 +176,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
                 (1) == 1
               }
             {
-              return Cap(n);
+              return Cap(n)
             }
             """);
 
@@ -200,9 +200,9 @@ public sealed class ProjectReferenceCompileTests : IDisposable
               }
             {
               if (a > b) {
-                return a - b;
+                return a - b
               }
-              return b - a;
+              return b - a
             }
             """);
         Write("App/trulic.json", """{ "references": ["../Lib"], "complexity": { "max": 1 }, "diagnostics": { "TRULIC3023": "error" } }""");
@@ -216,7 +216,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
                 (2, 2) == 0
               }
             {
-              return Diff(a, b) + a - a;
+              return Diff(a, b) + a - a
             }
             """);
 
@@ -242,7 +242,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     [Fact]
     public void CompileFixInAMember_LeavesTheReferencedProjectsFilesAlone()
     {
-        LibAndApp(Money.Replace("  return Amount(a.Value + b.Value);", "return Amount(a.Value + b.Value);", StringComparison.Ordinal));
+        LibAndApp(Money.Replace("  return Amount(a.Value + b.Value)", "return Amount(a.Value + b.Value)", StringComparison.Ordinal));
         var money = File.ReadAllText(Path.Combine(_root, "Lib", "Money.trulic"));
 
         var (exit, output) = CliCommandHarness.RunIn<CompileFixCommand>(Path.Combine(_root, "App"), "fix");
@@ -260,7 +260,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             (Amount(1), Amount(2)) == Amount(3)
           }
         {
-          return Add(a, b);
+          return Add(a, b)
         }
         """;
 
@@ -313,7 +313,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
               rejects ExternFault
               verify "empty" { (Bytes.Empty) == Bytes.Empty }
             {
-              return Mix(data);
+              return Mix(data)
             }
             """);
 
@@ -326,7 +326,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     [Fact]
     public void CompileFix_FixesNothingWhileAReferenceDoesNotAnalyze()
     {
-        LibAndApp(Money.Replace("return Add(a, a);", "return Add(a, missing);", StringComparison.Ordinal));
+        LibAndApp(Money.Replace("return Add(a, a)", "return Add(a, missing)", StringComparison.Ordinal));
         var orders = Write("App/Orders.trulic", OrdersWithoutImport);
 
         var (exit, output) = CliCommandHarness.RunIn<CompileFixCommand>(Path.Combine(_root, "App"), "fix");
@@ -340,7 +340,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     [Fact]
     public void AReferenceThatDoesNotAnalyze_IsOneTrulic4018_AndItsOwnErrorsStayItsOwn()
     {
-        LibAndApp(Money.Replace("return Add(a, a);", "return Add(a, missing);", StringComparison.Ordinal));
+        LibAndApp(Money.Replace("return Add(a, a)", "return Add(a, missing)", StringComparison.Ordinal));
 
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
 
@@ -361,9 +361,9 @@ public sealed class ProjectReferenceCompileTests : IDisposable
           }
         {
           if (a.Value > b.Value) {
-            return a;
+            return a
           }
-          return b;
+          return b
         }
         """;
 
@@ -383,7 +383,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
                 (a) == a
               }
             {
-              return a;
+              return a
             }
             """);
 
@@ -398,7 +398,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
                 (n) == n
               }
             {
-              return n;
+              return n
             }
             """);
         var proofs = Path.Combine(_root, "proofs");
@@ -523,7 +523,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     [Fact]
     public void TheMembersSettings_CannotLowerTrulic4018()
     {
-        LibAndApp(Money.Replace("return Add(a, a);", "return Add(a, missing);", StringComparison.Ordinal));
+        LibAndApp(Money.Replace("return Add(a, a)", "return Add(a, missing)", StringComparison.Ordinal));
         Write("App/trulic.json", """{ "references": ["../Lib"], "diagnostics": { "TRULIC4018": "none" } }""");
 
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
@@ -689,8 +689,8 @@ public sealed class ProjectReferenceCompileTests : IDisposable
 
         private pure Guard(n: Integer): Integer rejects Fault
         {
-          if (n == 2) { reject Fault.Bad; }
-          return n;
+          if (n == 2) { reject Fault.Bad }
+          return n
         }
 
         pure Use(n: Integer): Integer rejects Fault
@@ -699,7 +699,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             (2) rejects Fault.Bad
           }
         {
-          return Guard(n);
+          return Guard(n)
         }
         """;
 
@@ -713,9 +713,9 @@ public sealed class ProjectReferenceCompileTests : IDisposable
           }
         {
           if (a > b) {
-            return a;
+            return a
           }
-          return b;
+          return b
         }
         """;
 
@@ -848,7 +848,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
                 ("4111222233334444") == "****"
               }
             {
-              return "****";
+              return "****"
             }
             """);
 

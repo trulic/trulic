@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-15
 ---
 
-# ADR-0055: Standalone Domain Library Boundary
+# ADR-0058: Standalone Domain Library Boundary
 
 Related: #1774, #1776, #1759. Extends [ADR-0050](0050-projects-references-and-workspaces.md). Links [ADR-0053](0053-domain-governance-explicit-restoration-and-living-docs.md) and [ADR-0054](0054-net11-csharp15-closed-hierarchies.md).
 

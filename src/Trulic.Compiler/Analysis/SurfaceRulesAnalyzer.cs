@@ -440,7 +440,6 @@ internal static class SurfaceRulesAnalyzer
                     return;
                 case BoundBlock { Form: BoundBlockForm.Block } block:
                     foreach (var statement in block.Statements) VisitMatch(statement, inStatementPosition: true, diagnostics);
-                    VisitMatch(block.Result, inStatementPosition: true, diagnostics);
                     return;
                 case BoundBlock { Form: BoundBlockForm.ExpressionStatement } exprBlock:
                     VisitMatch(exprBlock.Result, inStatementPosition, diagnostics);
@@ -912,7 +911,7 @@ internal static class SurfaceRulesAnalyzer
 
         static string Spelled(BoundExpr value) => value switch
         {
-            BoundConditional => "an `if`",
+            BoundConditional => "a `? :` conditional",
             BoundMatch => "a `match`",
             BoundTable => "a `table`",
             _ => $"`{value.Spelling}`",
@@ -929,96 +928,29 @@ internal static class SurfaceRulesAnalyzer
         _ => null,
     };
 
-    internal static IEnumerable<Diagnostic> BinderSpellsCase(BoundModule hir)
+    /// <summary>The fix that writes <paramref name="text"/> in place of a binder's name.</summary>
+    internal static SourceFix WriteOver(BoundBinderPattern binder, string text) =>
+        new($"Write `{text}`", [new SourceChange(binder.Location,
+            new SourceLocation(binder.Location.Line, binder.Location.Column + binder.Name.Length), text)]);
+
+    /// <summary>The cases a pattern can name at a position of type <paramref name="slot"/>: each with the owner it
+    /// belongs to, the name a pattern writes, and the name it is spelled by.</summary>
+    internal static IEnumerable<(CaseOwner Owner, string Name, string Spelled)> CasesOf(
+        BoundType slot, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
     {
-        var analysis = hir.Analysis;
-        var scope = analysis.VariantInjectionScope();
-        var seen = new HashSet<BoundNode>(SameSyntax.Instance);
-        foreach (var decl in hir.Declarations)
+        if (OptionOrdering.IsOption(slot, analysis))
         {
-            if (decl is BoundProjectionDecl) continue;
-            foreach (var node in HirWalk.DescendantsAndSelf(decl))
-            {
-                if (!seen.Add(node)) continue;
-                switch (node)
-                {
-                    case BoundMatch match:
-                        foreach (var arm in match.Arms)
-                            foreach (var d in CheckPattern(arm.Pattern, match.Handled, analysis, scope)) yield return d;
-                        break;
-                    case BoundTable table:
-                        foreach (var cell in table.Rows.SelectMany(r => r.Patterns))
-                            foreach (var d in CheckPattern(cell, null, analysis, scope)) yield return d;
-                        break;
-                }
-            }
+            foreach (var name in OptionCaseNames)
+                yield return (CaseOwner.TypeCase, name, name);
+            yield break;
         }
-
-        static IEnumerable<Diagnostic> CheckPattern(BoundPattern top, RejectionHandling? handling, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
+        if (analysis.VariantDomainOf(slot, scope) is not { } domain) yield break;
+        foreach (var variant in domain.EffectiveVariants)
         {
-            foreach (var (binder, slot, isTop) in Binders(top, isTop: true))
-            {
-                if (isTop && handling is not null && KindSpelled(binder.Name, handling) is { } kind)
-                {
-                    var sharing = RejectionSites.OwnersSharing(handling, kind.Name);
-                    var msg = sharing.Count == 0
-                        ? $"`{binder.Name}` binds the success value; the kind of `{kind.Owner}` is `{kind.Name}`. Write `{kind.Name}` to handle the kind, or rename `{binder.Name}` to keep the binding."
-                        : $"`{binder.Name}` binds the success value; {string.Join(" and ", sharing.Select(o => $"`{o.Errors.Format()}`"))} each declare the kind `{kind.Name}`. Write {string.Join(" or ", sharing.Select(o => $"`{o.Errors.Format()}.{kind.Name}`"))} to handle a kind, or rename `{binder.Name}` to keep the binding.";
-                    yield return new Diagnostic(DiagnosticCodes.BinderSpellsCase, msg, DiagnosticSeverity.Warning, binder.Location);
-                    continue;
-                }
-                if (slot is not null && CaseSpelled(binder.Name, slot, analysis, scope) is { } found)
-                {
-                    var noun = MatchPatternPolicyFunctions.CaseNoun(found.Owner);
-                    yield return new Diagnostic(DiagnosticCodes.BinderSpellsCase,
-                        $"`{binder.Name}` binds the value, so it matches every `{slot.Name.Format()}`; the {noun} is `{found.Name}`. Write `{found.Name}` to match the {noun}, or rename `{binder.Name}` to keep the binding.",
-                        DiagnosticSeverity.Warning, binder.Location);
-                }
-            }
-        }
-
-        static IEnumerable<(BoundBinderPattern Binder, BoundType? Slot, bool IsTop)> Binders(BoundPattern pattern, bool isTop)
-        {
-            switch (pattern)
-            {
-                case BoundAsPattern { Inner: BoundWildcardPattern, Binder: var name }:
-                    yield return (name, pattern.Slot, isTop); yield break;
-                case BoundBinderPattern binder:
-                    yield return (binder, pattern.Slot, isTop); yield break;
-                case BoundComparisonPattern or BoundLiteralPattern or BoundValuePattern:
-                    yield break;
-            }
-            foreach (var below in pattern.Positions)
-                foreach (var nested in Binders(below.Pattern, isTop: false))
-                    yield return nested;
-        }
-
-        static (string Owner, string Name)? KindSpelled(string binder, RejectionHandling handling)
-        {
-            foreach (var owner in handling.Owners ?? [handling])
-                foreach (var kind in owner.Kinds)
-                    if (MatchPatternPolicyFunctions.SpellsCase(binder, kind)) return (owner.Errors.Format(), kind);
-            return null;
-        }
-
-        static (CaseOwner Owner, string Name)? CaseSpelled(string binder, BoundType slot, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
-        {
-            if (OptionOrdering.IsOption(slot, analysis))
-            {
-                foreach (var name in OptionCaseNames)
-                    if (MatchPatternPolicyFunctions.SpellsCase(binder, name)) return (CaseOwner.TypeCase, name);
-                return null;
-            }
-            if (analysis.VariantDomainOf(slot, scope) is not { } domain) return null;
-            foreach (var variant in domain.EffectiveVariants)
-            {
-                var spelled = variant.TypeCase is { } type ? type.Head.Split('.')[^1] : variant.Name;
-                if (!MatchPatternPolicyFunctions.SpellsCase(binder, spelled)) continue;
-                var owner = domain.IsEnum ? CaseOwner.Member : domain.IsError ? CaseOwner.Kind
-                    : variant.TypeCase is not null ? CaseOwner.TypeCase : CaseOwner.Variant;
-                return (owner, variant.Name);
-            }
-            return null;
+            var spelled = variant.TypeCase is { } type ? type.Head.Split('.')[^1] : variant.Name;
+            var owner = domain.IsEnum ? CaseOwner.Member : domain.IsError ? CaseOwner.Kind
+                : variant.TypeCase is not null ? CaseOwner.TypeCase : CaseOwner.Variant;
+            yield return (owner, variant.Name, spelled);
         }
     }
 

@@ -254,7 +254,7 @@ public static class IfRejectRewriter
             }
         }
         if (guard?.Condition is not { } rawCondition
-            || guard.ThenBlock?.WrittenStatements is not [RejectStatementSyntax { Error: { } errorView }])
+            || guard.ThenBlock?.Statements is not [RejectStatementSyntax { Error: { } errorView }])
             return null;
 
         var condition = UnwrapParens(rawCondition);

@@ -29,7 +29,7 @@ public sealed class OrderabilityAnalyzerTests
               Value: Map<Map<String, Integer>, Integer>
             }
             pure F(value: Map<List<Integer>, Integer>): Map<Option<Integer>, Integer>
-            { return Map<Option<Integer>, Integer> { }; }
+            { return Map<Option<Integer>, Integer> { } }
             """).Where(d => d.Code == DiagnosticCodes.UnorderableKey).ToList();
 
         Assert.Equal(10, diagnostics.Count);
@@ -47,7 +47,7 @@ public sealed class OrderabilityAnalyzerTests
             """
             module Test.App
             import Test.Library { Box }
-            pure F(value: Map<Box<List<Integer>>, Integer>): Integer { return value.Length; }
+            pure F(value: Map<Box<List<Integer>>, Integer>): Integer { return value.Length }
             """);
 
         var diagnostic = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnorderableKey);
@@ -80,7 +80,7 @@ public sealed class OrderabilityAnalyzerTests
               End
               More({{fields}})
             }
-            pure F(value: Map<Nest<Integer>, Integer>): Integer { return value.Length; }
+            pure F(value: Map<Nest<Integer>, Integer>): Integer { return value.Length }
             """);
 
         var diagnostic = Assert.Single(diagnostics,
@@ -95,7 +95,7 @@ public sealed class OrderabilityAnalyzerTests
         var diagnostics = Analyze("""
             module Test.PhantomGrowth
             union Nest<T> { End, More(Next: Nest<Option<T>>) }
-            pure F(value: Map<Nest<Integer>, Integer>): Integer { return value.Length; }
+            pure F(value: Map<Nest<Integer>, Integer>): Integer { return value.Length }
             """);
 
         Assert.DoesNotContain(diagnostics, diagnostic =>
@@ -108,7 +108,7 @@ public sealed class OrderabilityAnalyzerTests
         var diagnostic = Assert.Single(Analyze("""
             module Test.ObservedGrowth
             union Nest<T> { End, More(Value: T, Next: Nest<Option<T>>) }
-            pure F(value: Map<Nest<Integer>, Integer>): Integer { return value.Length; }
+            pure F(value: Map<Nest<Integer>, Integer>): Integer { return value.Length }
             """), candidate => candidate.Code == DiagnosticCodes.UnorderableKey);
 
         Assert.Contains("Option<Integer>", diagnostic.Message, StringComparison.Ordinal);
@@ -120,7 +120,7 @@ public sealed class OrderabilityAnalyzerTests
         var diagnostic = Assert.Single(Analyze("""
             module Test.Permutation
             union Nest<T, U> { End, More(Value: T, Next: Nest<U, T>) }
-            pure F(value: Map<Nest<Integer, List<Integer>>, Integer>): Integer { return value.Length; }
+            pure F(value: Map<Nest<Integer, List<Integer>>, Integer>): Integer { return value.Length }
             """), candidate => candidate.Code == DiagnosticCodes.UnorderableKey);
 
         Assert.Contains("List<Integer>", diagnostic.Message, StringComparison.Ordinal);
@@ -150,7 +150,7 @@ public sealed class OrderabilityAnalyzerTests
     {
         var diagnostics = Analyze($$"""
             module Test.Sort
-            pure F(xs: List<{{keyType}}>): List<{{keyType}}> { return xs.sort(x => x); }
+            pure F(xs: List<{{keyType}}>): List<{{keyType}}> { return xs.sort(x => x) }
             """);
 
         var diagnostic = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnorderableKey);
@@ -168,7 +168,7 @@ public sealed class OrderabilityAnalyzerTests
                 (Count(xs.sort(x => x))) == xs.Length
               }
             {
-              return xs.Length;
+              return xs.Length
             }
             """);
 
@@ -186,7 +186,7 @@ public sealed class OrderabilityAnalyzerTests
               verify "aggregate ordering" forall (value: Key) {
                 (Echo(value)) < value
               }
-            { return value; }
+            { return value }
             """;
         var module = TrulicParser.Parse(source);
         var diagnostics = OperatorAnalyzer.Analyze(module, null, ModuleAnalysis.Build(module, [module]));
@@ -202,7 +202,7 @@ public sealed class OrderabilityAnalyzerTests
         var diagnostics = Analyze("""
             module Test.Relation
             shape Key { Value: Integer }
-            pure Less(a: Key, b: Key): Boolean { return a < b; }
+            pure Less(a: Key, b: Key): Boolean { return a < b }
             """);
 
         var diagnostic = Assert.Single(diagnostics,
@@ -218,7 +218,7 @@ public sealed class OrderabilityAnalyzerTests
     {
         var diagnostics = Analyze("""
             module Test.Relation
-            pure Less(a: Option<Integer>, b: Option<Integer>): Boolean { return a < b; }
+            pure Less(a: Option<Integer>, b: Option<Integer>): Boolean { return a < b }
             """);
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.NonScalarRelationalOperand);
@@ -238,7 +238,7 @@ public sealed class OrderabilityAnalyzerTests
         var diagnostics = Analyze($$"""
             module Test.Relation
             {{declaration}}
-            pure Less(a: {{type}}, b: {{type}}): Boolean { return a < b; }
+            pure Less(a: {{type}}, b: {{type}}): Boolean { return a < b }
             """);
 
         var diagnostic = Assert.Single(diagnostics,
@@ -279,7 +279,7 @@ public sealed class OrderabilityAnalyzerTests
         var diagnostics = Analyze($$"""
             module Test.Extremum
             shape Row { Tags: List<Integer> }
-            pure F(rows: List<Row>): Option<Row> { return rows.{{member}}(row => row.Tags); }
+            pure F(rows: List<Row>): Option<Row> { return rows.{{member}}(row => row.Tags) }
             """);
 
         var diagnostic = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnorderableKey);
@@ -297,7 +297,7 @@ public sealed class OrderabilityAnalyzerTests
         var diagnostics = Analyze($$"""
             module Test.Extremum
             shape Row { Name: String }
-            pure F(rows: List<Row>): Option<Row> { return rows.{{member}}(row => row.Name); }
+            pure F(rows: List<Row>): Option<Row> { return rows.{{member}}(row => row.Name) }
             """);
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UnorderableKey);

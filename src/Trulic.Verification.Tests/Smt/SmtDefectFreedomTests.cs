@@ -45,7 +45,7 @@ pure Square(n: Integer): Integer
     (n) >= 0
   }
 {
-  return n * n;
+  return n * n
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -62,7 +62,7 @@ pure Square(n: Integer): Integer
     (n) >= 0
   }
 {
-  return n * n;
+  return n * n
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -80,7 +80,7 @@ pure Bump(n: Integer): Integer
     (n) > n
   }
 {
-  return n + 1;
+  return n + 1
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -100,7 +100,7 @@ pure Square(n: Integer): Integer
     (n) >= 0
   }
 {
-  return n * n;
+  return n * n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -123,7 +123,7 @@ pure Id(n: Integer): Integer
     (n) == n
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -142,7 +142,7 @@ pure Same(n: Integer): Integer
     (n) == n - 0
   }
 {
-  return n - 0;
+  return n - 0
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -164,7 +164,7 @@ pure Inc(n: Integer): Integer
     (n) > n
   }
 {
-  return n + 1;
+  return n + 1
 }
 
 error E { Small, Big }
@@ -194,7 +194,7 @@ pure Id(n: Integer): Integer
     (n) <= n * n
   }
 {
-  return n;
+  return n
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -211,7 +211,7 @@ pure Id(n: Integer): Integer
     (n) == n
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -230,7 +230,7 @@ pure Id(n: Integer): Integer
     (n) == 5
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
@@ -261,7 +261,7 @@ pure Safe(n: Integer): Integer
     (n) == n
   }
 {
-  return if (true) { n } else { n + 1 };
+  return true ? n : n + 1
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -280,7 +280,7 @@ pure Grow(n: Integer): Integer
     (n) >= 0
   }
 {
-  return if (n > 0) { n + 1 } else { 0 };
+  return n > 0 ? n + 1 : 0
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -305,7 +305,7 @@ pure Guarded(n: Integer): Integer
   rejects E
   check n + 1 < 100 rejects E.Bad
 {
-  return n;
+  return n
 }
 
 pure Outer(n: Integer): Integer
@@ -313,7 +313,7 @@ pure Outer(n: Integer): Integer
     (n) == n
   }
 {
-  return Guarded(n);
+  return Guarded(n)
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -334,7 +334,7 @@ pure F(n: Integer): Integer
     (n) == n
   }
 {
-  return n;
+  return n
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -360,7 +360,7 @@ pure Double(a: Decimal): Decimal
     (a) >= 0.0
   }
 {
-  return (a * 2).toDecimalExact();
+  return (a * 2).toDecimalExact()
 }
 ";
         DecimalConversionProofTests.AssertResult(Discharge(source), source);
@@ -378,7 +378,7 @@ pure Double(a: Decimal): Rational
     (a) >= 0.0
   }
 {
-  return a * 2;
+  return a * 2
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -397,7 +397,7 @@ pure Add(a: Decimal, b: Decimal): Decimal
     (a, b) >= a
   }
 {
-  return (a + b).toDecimalExact();
+  return (a + b).toDecimalExact()
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.NonRepresentableConversion);
@@ -420,7 +420,7 @@ pure StepDown(a: Decimal): Decimal
     (a) >= -1.0
   }
 {
-  return a - 1.0;
+  return a - 1.0
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -442,7 +442,7 @@ pure Total(m: Money): Money
     (m) >= 0.0
   }
 {
-  return (m * 2).toDecimalExact();
+  return (m * 2).toDecimalExact()
 }
 ";
         DecimalConversionProofTests.AssertResult(Discharge(source), source);
@@ -461,7 +461,7 @@ pure Scale(n: Integer): Rational
     (n) >= 0.0
   }
 {
-  return n * 2.0;
+  return n * 2.0
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -483,7 +483,7 @@ pure Small(a: Decimal): Boolean
     (a) == a < 1000.0 && a * 2 < 2000.0
   }
 {
-  return a < 1000.0 && a * 2 < 2000.0;
+  return a < 1000.0 && a * 2 < 2000.0
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -535,7 +535,7 @@ pure Bump(s: Counter): Counter
     (s) != s
   }
 {
-  return s with { Count: s.Count + 1 };
+  return s with { Count: s.Count + 1 }
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -554,9 +554,9 @@ pure Maybe(s: Counter, go: Boolean): Counter
   }
 {
   if (go) {
-    return s with { Count: s.Count + 1 };
+    return s with { Count: s.Count + 1 }
   }
-  return s;
+  return s
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
@@ -574,9 +574,9 @@ pure Maybe(s: Counter, go: Boolean): Counter
   }
 {
   if (go) {
-    return s with { Count: s.Count + 1 };
+    return s with { Count: s.Count + 1 }
   }
-  return s;
+  return s
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -613,7 +613,7 @@ pure Bump(s: Outer): Outer
     (s) != s
   }
 {
-  return s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } };
+  return s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } }
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -626,7 +626,7 @@ pure Bump(s: Outer): Outer
         // is a field of a computed record, inlined.
         var r = Discharge(OuterShape + @"
 pure InnerOf(o: Outer): Counter {
-  return o.Inner;
+  return o.Inner
 }
 
 pure Bump(s: Outer): Counter
@@ -634,7 +634,7 @@ pure Bump(s: Outer): Counter
     (s) != s.Inner
   }
 {
-  return InnerOf(s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } });
+  return InnerOf(s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } })
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -652,9 +652,9 @@ pure Maybe(s: Outer, go: Boolean): Outer
   }
 {
   if (go) {
-    return s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } };
+    return s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } }
   }
-  return s;
+  return s
 }
 ");
         ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
@@ -671,7 +671,7 @@ pure Bump(s: Outer): Outer
     (s) != s
   }
 {
-  return s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } };
+  return s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } }
 }
 ");
         Assert.True(r.Outcome == ProofDischargeEngine.Outcome.Verified, $"{r.Outcome}: {r.Detail}");
@@ -688,7 +688,7 @@ pure Top(s: Outer): Integer
     (s) <= 9223372036854775807
   }
 {
-  return s.Inner.Count;
+  return s.Inner.Count
 }
 ");
         Assert.True(r.Outcome == ProofDischargeEngine.Outcome.Verified, $"{r.Outcome}: {r.Detail}");
@@ -703,7 +703,7 @@ pure Bump(s: Counter): Counter
     (s) != s
   }
 {
-  return s with { Count: s.Count + 1 };
+  return s with { Count: s.Count + 1 }
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);

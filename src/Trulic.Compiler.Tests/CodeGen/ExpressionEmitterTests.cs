@@ -24,7 +24,7 @@ public class ExpressionEmitterTests
               return match flag {
                 true => 1
                 false => 0
-              };
+              }
             }
             """;
         var code = string.Join("\n", CSharpEmitter.Emit(TrulicParser.Parse(source)).Select(o => o.SourceText));
@@ -83,7 +83,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(n: Integer): List<Decimal>
             {
-              return List.Repeat(1.0, n);
+              return List.Repeat(1.0, n)
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -98,7 +98,7 @@ public class ExpressionEmitterTests
         var source = """
             module Test.Expr
             pure Ratio(a: Integer, b: Integer): Rational
-            { return a / b; }
+            { return a / b }
             """;
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
@@ -113,7 +113,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(x: String): String
             {
-              return "hello";
+              return "hello"
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -154,7 +154,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(x: Decimal): Decimal
             {
-              return 3.14;
+              return 3.14
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -233,7 +233,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(x: Boolean): Boolean
             {
-              return true;
+              return true
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -249,7 +249,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(x: Boolean): Boolean
             {
-              return false;
+              return false
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -295,7 +295,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(a: Integer, b: Integer): Boolean
             {
-              return a == b;
+              return a == b
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -314,7 +314,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(a: Integer, b: Integer): Boolean
             {
-              return a != b;
+              return a != b
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -331,7 +331,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(x: Boolean): Boolean
             {
-              return !x;
+              return !x
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -347,7 +347,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(order: Order): Integer
             {
-              return order.Total;
+              return order.Total
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -363,7 +363,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(s: String): Integer
             {
-              return s.Length;
+              return s.Length
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -404,10 +404,10 @@ public class ExpressionEmitterTests
     {
         var source = """
             module Test.Expr
-            pure Calc(a: Integer): Integer { return a; }
+            pure Calc(a: Integer): Integer { return a }
             pure Fn(a: Integer): Integer
             {
-              return Calc(a);
+              return Calc(a)
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -431,11 +431,11 @@ public class ExpressionEmitterTests
             }
 
             pure Submit(order: Order, user: User): Order {
-              return order;
+              return order
             }
 
             pure Process(order: Order, user: User): Order {
-              return order.Submit(user);
+              return order.Submit(user)
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -458,12 +458,12 @@ public class ExpressionEmitterTests
               Total: Integer
             }
 
-            pure MakeOrder(): Order { return Order { Total: 5 }; }
-            pure GetTotal(o: Order): Integer { return o.Total; }
+            pure MakeOrder(): Order { return Order { Total: 5 } }
+            pure GetTotal(o: Order): Integer { return o.Total }
 
             pure Run(): Integer {
-              let o = MakeOrder();
-              return o.GetTotal();
+              let o = MakeOrder()
+              return o.GetTotal()
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -486,10 +486,10 @@ public class ExpressionEmitterTests
               Total: Integer
             }
 
-            pure Double(n: Integer): Integer { return n * 2; }
+            pure Double(n: Integer): Integer { return n * 2 }
 
             pure Create(i: Integer): Order {
-              return Order { Total: i.Double() };
+              return Order { Total: i.Double() }
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -506,7 +506,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(order: Order): Order
             {
-              return order with { Total: 100 };
+              return order with { Total: 100 }
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -522,7 +522,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(a: Integer, b: Integer): Integer
             {
-              return if (a > b) { a } else { b };
+              return a > b ? a : b
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -563,7 +563,7 @@ public class ExpressionEmitterTests
             pure Fn(x: Integer): Integer
               rejects TestError
             {
-              reject TestError.Invalid;
+              reject TestError.Invalid
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -579,7 +579,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(m: Map<String, Integer>): Boolean
             {
-              return m.containsKey("x");
+              return m.containsKey("x")
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -605,7 +605,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(items: List<Integer>): Option<Integer>
             {
-              return items.Head;
+              return items.Head
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -621,7 +621,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(items: List<Integer>): Option<Integer>
             {
-              return items.FirstOrNone;
+              return items.FirstOrNone
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -645,7 +645,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(items: List<Integer>): Boolean
             {
-              return items.any();
+              return items.any()
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -661,7 +661,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(items: List<Integer>): Boolean
             {
-              return items.contains(42);
+              return items.contains(42)
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -677,7 +677,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(items: List<Integer>): List<Integer>
             {
-              return items.map(x => x + 1);
+              return items.map(x => x + 1)
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -695,7 +695,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(items: List<Integer>): List<Integer>
             {
-              return items.filter(x => x > 0);
+              return items.filter(x => x > 0)
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -713,7 +713,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(items: List<Integer>): Integer
             {
-              return items.fold(100, acc => x => acc + x);
+              return items.fold(100, acc => x => acc + x)
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -735,7 +735,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(items: List<Integer>): Integer
             {
-              return items.fold(0, x => x => x * 2);
+              return items.fold(0, x => x => x * 2)
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -752,7 +752,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(items: List<Integer>): Integer
             {
-              return items.reduce(acc => x => acc + x);
+              return items.reduce(acc => x => acc + x)
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -772,7 +772,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(items: List<Integer>): List<Integer>
             {
-              return items.map(params => params + 1);
+              return items.map(params => params + 1)
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -795,7 +795,7 @@ public class ExpressionEmitterTests
             pure Fn(x: Integer): Integer
               rejects TestError
             {
-              return x;
+              return x
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -817,8 +817,8 @@ public class ExpressionEmitterTests
             pure Fn(x: Integer): Integer
               rejects TestError
             {
-              let y = x + 1;
-              y;
+              let y = x + 1
+              return y
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -838,7 +838,7 @@ public class ExpressionEmitterTests
     {
         var code = string.Join("\n", CSharpEmitter.Emit(TrulicParser.Parse($$"""
             module Test.Expr
-            pure Fn(): List<Integer> { return {{literal}}; }
+            pure Fn(): List<Integer> { return {{literal}} }
             """)).Select(o => o.SourceText));
 
         Assert.Contains(expected, code, StringComparison.Ordinal);
@@ -866,7 +866,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse($$"""
             module Test.Expr
             pure Fn(items: List<{{declared}}>): {{result}}
-            { return items.fold(0, acc => x => acc + x); }
+            { return items.fold(0, acc => x => acc + x) }
             """);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(output => output.SourceText));
         Assert.Contains($".Aggregate<{element}, {accumulator}>({seed}, ({accumulator} acc, {element} x) => {operation})", code);
@@ -879,7 +879,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(items: List<Integer>): Integer
             {
-              return items.fold(-5, acc => x => acc + x);
+              return items.fold(-5, acc => x => acc + x)
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -897,7 +897,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(items: List<{{declared}}>, seed: {{declared}}): {{declared}}
             {
-              return {{call}};
+              return {{call}}
             }
             """;
         var module = TrulicParser.Parse(source);

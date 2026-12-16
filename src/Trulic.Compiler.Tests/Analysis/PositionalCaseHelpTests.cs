@@ -64,11 +64,11 @@ public class PositionalCaseHelpTests
         """;
 
     /// <summary>The record literal keeps each argument and a whole-case binder
-    /// as written: an <c>if</c> argument, a grouped one, and <c>rect</c> in
+    /// as written: a <c>?:</c> argument, a grouped one, and <c>rect</c> in
     /// <c>Rect rect(w, h)</c>. The help writes the same literal, which parses
     /// and analyzes in the call's place.</summary>
     [Theory]
-    [InlineData("Rect(if (n > 0) { n } else { 0 }, 2)", "Rect { W: if (n > 0) { n } else { 0 }, H: 2 }")]
+    [InlineData("Rect(n > 0 ? n : 0, 2)", "Rect { W: n > 0 ? n : 0, H: 2 }")]
     [InlineData("Rect((n + 1) * 2, n)", "Rect { W: (n + 1) * 2, H: n }")]
     [InlineData("Fig.Rect((n + 1) * 2, n)", "Fig.Rect { W: (n + 1) * 2, H: n }")]
     [InlineData("Rect rect(w, h)", "Rect rect { W: w, H: h }")]
@@ -76,8 +76,8 @@ public class PositionalCaseHelpTests
     public void TheRecordLiteral_KeepsEachArgumentAndBinder(string value, string record)
     {
         var body = value.Contains(" rect(", StringComparison.Ordinal)
-            ? $"pure Area(s: Fig): Integer {{\n  return match s {{\n    {value} => w * h + rect.H,\n    Dot => 0,\n  }};\n}}"
-            : $"pure F(n: Integer): Fig {{\n  return {value};\n}}";
+            ? $"pure Area(s: Fig): Integer {{\n  return match s {{\n    {value} => w * h + rect.H,\n    Dot => 0,\n  }}\n}}"
+            : $"pure F(n: Integer): Fig {{\n  return {value}\n}}";
         var source = "module Test\nunion Fig {\n  Rect(W: Integer, H: Integer)\n  Dot\n}\n" + body + "\n";
         Assert.Equal("write `" + record + "`", Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
             d => d.Code == DiagnosticCodes.PositionalVariantConstruction).Help);
@@ -162,7 +162,7 @@ public class PositionalCaseHelpTests
                   verify "all" forall (k: Integer) where Rect(k, k) != Fig.Dot {
                     (k) == Fig.Rect { W: k, H: k }
                   }
-                { return Fig.Rect { W: n, H: n }; }
+                { return Fig.Rect { W: n, H: n } }
                 """,
             "rejects head" => """
                 module Test
@@ -177,7 +177,7 @@ public class PositionalCaseHelpTests
                     (1) == 1
                   }
                 {
-                  return n;
+                  return n
                 }
                 """,
             "decorating clause" => """
@@ -232,7 +232,7 @@ public class PositionalCaseHelpTests
                     (1) is 1 tagged [@Marked(Ok: Rect(1, 2) == Fig.Dot)]
                   }
                 {
-                  return n;
+                  return n
                 }
                 """,
             "type arguments" => """
@@ -248,7 +248,7 @@ public class PositionalCaseHelpTests
                 pure F(n: Integer): Fig
                   verify "f" { (2) == Fig.Rect { W: Pair<Integer, String> { A: 2, B: "x" }, H: 2 } }
                 {
-                  return Rect(Pair<Integer, String> { A: n, B: "x" }, n);
+                  return Rect(Pair<Integer, String> { A: n, B: "x" }, n)
                 }
                 """,
             _ => """
@@ -266,9 +266,9 @@ public class PositionalCaseHelpTests
                   }
                 {
                   if (n == 0) {
-                    reject Wrap(Fig.Rect { W: 1, H: 2 });
+                    reject Wrap(Fig.Rect { W: 1, H: 2 })
                   }
-                  return n;
+                  return n
                 }
                 """,
         };
@@ -321,13 +321,13 @@ public class PositionalCaseHelpTests
           return match w {
             Wrap.Box { X: x, Y: y } => x + y,
             Wrap.Empty => 0,
-          };
+          }
         }
         pure F(n: Integer): Fig
           verify "f" { (2) == Fig.Rect { W: 4, H: 2 } }
         {
-          let w = Box(n, n);
-          return Rect(Take(w), n);
+          let w = Box(n, n)
+          return Rect(Take(w), n)
         }
         """, "Rect { W: Take(w), H: n }")]
     [InlineData("""
@@ -343,7 +343,7 @@ public class PositionalCaseHelpTests
         pure F(n: Integer): Fig
           verify "f" { (1) == Fig.Outer { A: Fig.Inner { W: 1, H: 2 }, B: 3 } }
         {
-          return Outer(Inner(n, 2), 3);
+          return Outer(Inner(n, 2), 3)
         }
         """, "Outer { A: Inner(n, 2), B: 3 }")]
     [InlineData("""
@@ -367,7 +367,7 @@ public class PositionalCaseHelpTests
         pure F(n: Integer): Wrap
           verify "f" { (2) == Wrap.Box { A: Fig1.Rect { W: 2, H: 2 }, B: 2 } }
         {
-          return Box(Rect(n, n), n);
+          return Box(Rect(n, n), n)
         }
         """, "Rect { W: n, H: n }")]
     public void ALiteralBesideANeighboursNamesake_KeepsItsOwnSpelling(string source, string record)
@@ -442,7 +442,7 @@ public class PositionalCaseHelpTests
     [Fact]
     public void ALambdaArgument_GetsNoLiteral()
     {
-        var source = "module Test\nunion Fig {\n  Rect(W: Integer, H: Integer)\n  Dot\n}\nprivate pure F(n: Integer): Fig { return Rect(x => x, n); }\n";
+        var source = "module Test\nunion Fig {\n  Rect(W: Integer, H: Integer)\n  Dot\n}\nprivate pure F(n: Integer): Fig { return Rect(x => x, n) }\n";
         Assert.Null(Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
             d => d.Code == DiagnosticCodes.PositionalVariantConstruction).Help);
     }
@@ -478,7 +478,7 @@ public class PositionalCaseHelpTests
                 (Status.Pair { X: 1, Y: 2 }) is { St: {{At("is", "Status.Pair { X: 1, Y: 2 }")}} }
               }
             {
-              return M { St: s };
+              return M { St: s }
             }
             """;
         const string record = "Pair { X: 1, Y: 2 }";
@@ -512,7 +512,7 @@ public class PositionalCaseHelpTests
               return match s {
                 {{pattern}} => w * h,
                 Dot => 0,
-              };
+              }
             }
             """;
         Assert.Equal("write `" + record + "`", Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
@@ -594,7 +594,7 @@ public class PositionalCaseHelpTests
               return match s {
                 Rect(w, h) rect => w * h + rect.H,
                 Dot => 0,
-              };
+              }
             }
             """;
         Assert.Equal("write `Rect rect { W: w, H: h }`", Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,

@@ -230,7 +230,7 @@ internal sealed class CSharpInputSnapshot : IEquatable<CSharpInputSnapshot>
 }
 
 /// <summary>Single owner of standalone domain library C# input and extern-implementation boundary checks
-/// (ADR-0055, TRULIC4024, TRULIC4025). Shared by both the source generator and <c>trulic compile</c>.</summary>
+/// (ADR-0058, TRULIC4024, TRULIC4025). Shared by both the source generator and <c>trulic compile</c>.</summary>
 internal static class LibraryBoundary
 {
     public const string SentinelFileName = "TrulicGeneratorSentinel.g.cs";
@@ -981,7 +981,7 @@ internal static class LibraryBoundary
     }
 
     /// <summary>Conditional compilation would let <c>dotnet build</c>, <c>trulic compile</c>, and verification see
-    /// different declarations and bodies, so an extern implementation file holds none (ADR-0055).</summary>
+    /// different declarations and bodies, so an extern implementation file holds none (ADR-0058).</summary>
     private static void CheckConditionalCompilation(CompilationUnitSyntax root, ImmutableArray<BoundaryIssue>.Builder issues)
     {
         if (!root.ContainsDirectives)

@@ -13,7 +13,7 @@ pure AdmitsModel(algebraic: Boolean, realQuantifier: Boolean, completeQuery: Boo
     (algebraic: true, realQuantifier: true, completeQuery: false) == false
   }
 {
-  return !algebraic && !realQuantifier && completeQuery;
+  return !algebraic && !realQuantifier && completeQuery
 }
 
 /// An absence query must also prove that excluded operational defects cannot occur.
@@ -25,7 +25,7 @@ pure RequiresUniversalDefinedness(unsatisfiable: Boolean, hasOperations: Boolean
     (unsatisfiable: true, hasOperations: true) == true
   }
 {
-  return unsatisfiable && hasOperations;
+  return unsatisfiable && hasOperations
 }
 
 /// Bounds backend numeral work, not the mathematical value or runtime precision.
@@ -39,5 +39,5 @@ pure EncodesDecimalGrid(places: Integer): Boolean
     (2147483647) == false
   }
 {
-  return places <= 1024;
+  return places <= 1024
 }

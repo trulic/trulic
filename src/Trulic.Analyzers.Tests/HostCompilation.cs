@@ -52,7 +52,7 @@ internal static class HostCompilation
             ("2026-01-01T09:30", "2026-01-01T17:00") == true
           }
         {
-          return a < b;
+          return a < b
         }
 
         entity Reservation(Id) {
@@ -99,7 +99,7 @@ internal static class HostCompilation
             ("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z") == true
           }
         {
-          return now >= at;
+          return now >= at
         }
 
         contextual Stamp(label: String, at: Instant): String
@@ -108,7 +108,7 @@ internal static class HostCompilation
             ("ready", "2026-01-01T00:00:00Z") == "ready"
           }
         {
-          return label;
+          return label
         }
         """;
 

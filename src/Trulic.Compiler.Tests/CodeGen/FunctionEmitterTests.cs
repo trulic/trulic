@@ -43,7 +43,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b;
+              return a + b
             }
             """);
 
@@ -61,7 +61,7 @@ public class FunctionEmitterTests
             pure Divide(a: Integer, b: Integer): Integer
               rejects MathError
             {
-              return a / b rounded Floor to 0;
+              return a / b rounded Floor to 0
             }
             """);
 
@@ -76,7 +76,7 @@ public class FunctionEmitterTests
             contextual DoWork(input: String): String
               using [Moment]
             {
-              return input;
+              return input
             }
             """);
 
@@ -100,8 +100,8 @@ public class FunctionEmitterTests
             contextual Stamp(input: String): String
               using [Moment]
             {
-              let m = Moment;
-              return input;
+              let m = Moment
+              return input
             }
             """);
 
@@ -119,7 +119,7 @@ public class FunctionEmitterTests
             contextual Track(input: String): String
               using [CauseId]
             {
-              return input;
+              return input
             }
             """);
 
@@ -142,8 +142,8 @@ public class FunctionEmitterTests
             contextual Process(input: String): String
               using [Moment]
             {
-              emit MyEvent.Something;
-              return input;
+              emit MyEvent.Something
+              return input
             }
             """);
 
@@ -175,8 +175,8 @@ public class FunctionEmitterTests
               rejects MyError
               using [Moment]
             {
-              emit MyEvent.Created;
-              return input;
+              emit MyEvent.Created
+              return input
             }
             """);
 
@@ -199,7 +199,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b;
+              return a + b
             }
             """);
 
@@ -214,7 +214,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Transform(id: Uuid, name: String, active: Boolean, ts: Instant): String {
-              return name;
+              return name
             }
             """);
 
@@ -233,7 +233,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Process(OrderId: Uuid, ItemCount: Integer): Integer {
-              return ItemCount;
+              return ItemCount
             }
             """);
 
@@ -257,7 +257,7 @@ public class FunctionEmitterTests
             }
 
             pure Charge(item: Billable): Decimal {
-              return item.Total;
+              return item.Total
             }
             """);
         var code = EmitFunction(module, context: EmitContext.Build([module]));
@@ -276,8 +276,8 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Handle(event: String): String {
-              let lock = event;
-              return lock;
+              let lock = event
+              return lock
             }
             """);
 
@@ -292,8 +292,8 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Calc(x: Integer): Integer {
-              let y = x + 1;
-              return y;
+              let y = x + 1
+              return y
             }
             """);
 
@@ -306,7 +306,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Identity(x: Integer): Integer {
-              return x;
+              return x
             }
             """);
 
@@ -327,7 +327,7 @@ public class FunctionEmitterTests
             pure SafeCalc(x: Integer): Integer
               rejects CalcError
             {
-              reject CalcError.Overflow;
+              reject CalcError.Overflow
             }
             """);
 
@@ -341,9 +341,9 @@ public class FunctionEmitterTests
             module Test.F
             pure Max(a: Integer, b: Integer): Integer {
               if (a > b) {
-                return a;
+                return a
               } else {
-                return b;
+                return b
               }
             }
             """);
@@ -358,7 +358,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Multi(a: Integer, b: String, c: Boolean, d: Decimal): String {
-              return b;
+              return b
             }
             """);
 
@@ -374,7 +374,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure GetTotal(order: Order): Integer {
-              return order.Total;
+              return order.Total
             }
             """);
 
@@ -387,7 +387,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Sum(a: Integer, b: Integer): Integer {
-              return a + b;
+              return a + b
             }
             """);
 
@@ -400,7 +400,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Update(order: Order): Order {
-              return order with { Total: 100 };
+              return order with { Total: 100 }
             }
             """);
 
@@ -422,7 +422,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b;
+              return a + b
             }
             """);
 
@@ -437,7 +437,7 @@ public class FunctionEmitterTests
             module Test.F
             error CalcError { Overflow }
             pure SafeCalc(x: Integer): Integer rejects CalcError {
-              reject CalcError.Overflow;
+              reject CalcError.Overflow
             }
             """);
 
@@ -451,8 +451,8 @@ public class FunctionEmitterTests
             module Test.F
             union OrderEvent { Created(Id: String) }
             pure Process(id: String): String {
-              emit OrderEvent.Created(id);
-              return id;
+              emit OrderEvent.Created(id)
+              return id
             }
             """);
 
@@ -468,7 +468,7 @@ public class FunctionEmitterTests
             contextual DoWork(input: String): String
               using [Moment, CauseId]
             {
-              return input;
+              return input
             }
             """);
 
@@ -487,7 +487,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure GetTotal(order: Order): Integer {
-              return order.Total;
+              return order.Total
             }
             """);
 
@@ -500,7 +500,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b;
+              return a + b
             }
             """);
 
@@ -515,7 +515,7 @@ public class FunctionEmitterTests
             contextual Process(order: Order): Integer
               using [Moment]
             {
-              return order.Total;
+              return order.Total
             }
             """);
 
@@ -535,7 +535,7 @@ public class FunctionEmitterTests
             contextual Process(order: Order): Integer
               using [Moment, CauseId]
             {
-              return order.Total;
+              return order.Total
             }
             """);
 
@@ -633,7 +633,7 @@ public class FunctionEmitterTests
     {
         var module = TrulicParser.Parse("""
             module Test.App
-            pure Add(a: Integer, b: Integer): Integer { return a + b; }
+            pure Add(a: Integer, b: Integer): Integer { return a + b }
             """);
         var combined = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
@@ -647,7 +647,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure GetTotal(order: Order): Integer {
-              return order.Total;
+              return order.Total
             }
             """);
 
@@ -669,7 +669,7 @@ public class FunctionEmitterTests
               check items.Length < 10
                 rejects OrderError.TooManyItems(items.Length + 1, 10)
             {
-              return items;
+              return items
             }
             """);
 
@@ -694,7 +694,7 @@ public class FunctionEmitterTests
               check x >= 0
                 rejects E.Bad
             {
-              return x;
+              return x
             }
             """);
 
@@ -721,7 +721,7 @@ public class FunctionEmitterTests
               check b >= 0
                 rejects E.NegB
             {
-              return a + b;
+              return a + b
             }
             """);
 
@@ -747,8 +747,8 @@ public class FunctionEmitterTests
               check input.Length > 0
                 rejects E.Bad
             {
-              emit MyEvent.Created;
-              return input;
+              emit MyEvent.Created
+              return input
             }
             """);
 
@@ -776,7 +776,7 @@ public class FunctionEmitterTests
               check x >= 0
                 rejects E.Bad
             {
-              return x;
+              return x
             }
             """);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
@@ -800,7 +800,7 @@ public class FunctionEmitterTests
             contextual Stamp(value: Integer): Integer
               using [Moment, CauseId]
             {
-              return value;
+              return value
             }
             """);
 
@@ -826,7 +826,7 @@ public class FunctionEmitterTests
             module Test.F
 
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b;
+              return a + b
             }
             """);
 

@@ -27,7 +27,7 @@ public class FallOffAnalyzerTests
               verify "v" { (0) == 0 }
             {
               {{nested}}
-              return n;
+              return n
             }
             """;
 

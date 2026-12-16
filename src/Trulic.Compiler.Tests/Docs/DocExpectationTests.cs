@@ -29,8 +29,8 @@ public class DocExpectationTests
             (5) == 5 emits [Evt.Ticked(5)]
           }
         {
-          emit Evt.Ticked(n);
-          return n;
+          emit Evt.Ticked(n)
+          return n
         }
         pure Id(n: Integer): Integer
           rejects E
@@ -50,15 +50,15 @@ public class DocExpectationTests
             (n) >= 1
           }
         {
-          if (n < 0) { reject E.Bad; }
-          return n;
+          if (n < 0) { reject E.Bad }
+          return n
         }
         pure Build(n: Integer): S
           verify "pattern" {
             (1) is { N: 1, M: > 0 }
           }
         {
-          return S { N: n, M: n };
+          return S { N: n, M: n }
         }
         """;
 

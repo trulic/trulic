@@ -25,7 +25,7 @@ public sealed class CoreEvaluatorSamplingFormsTests
             (1) == 1
           }
         {
-          return n;
+          return n
         }
         """);
 
@@ -45,7 +45,7 @@ public sealed class CoreEvaluatorSamplingFormsTests
             (1) is { First: == 1 }
             (0) rejects Positive.NonPositive
           }
-        { return Positive { First: first }; }
+        { return Positive { First: first } }
         """);
 
     private static void AssertRunsAsEmitted(string source)

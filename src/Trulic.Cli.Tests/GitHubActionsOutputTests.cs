@@ -28,7 +28,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
             (10) == 5
           }
         {
-          return if (weightKg > 20) { 12 } else { 5 };
+          return weightKg > 20 ? 12 : 5
         }
         """;
 
@@ -108,10 +108,10 @@ public sealed class GitHubActionsOutputTests : IDisposable
             "Mutation: measuring 1 variant(s) in 1 declaration(s).",
             "::endgroup::",
             // The console wraps the diagnostic at 200 columns; the annotation is one line.
-            "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': "
+            "  ERR TRULIC3017 Weak.trulic(10,10): Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': "
                 + "`>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart ",
             "(weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.",
-            "::error file=Weak.trulic,line=10,col=14,title=TRULIC3017::" + message,
+            "::error file=Weak.trulic,line=10,col=10,title=TRULIC3017::" + message,
             "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s).",
             "Build failed.",
         ], after);
@@ -139,7 +139,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
 
             **Survivors**
 
-            - `Examples.MutationUnderConstrained.ParcelFee` `Weak.trulic(10,14)`: `>` -> `>=` (TRULIC3017 error)
+            - `Examples.MutationUnderConstrained.ParcelFee` `Weak.trulic(10,10)`: `>` -> `>=` (TRULIC3017 error)
 
             **Slowest declarations**
 
@@ -162,7 +162,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
             (_, output, _) = CliCommandHarness.RunCapturingStreamsIn<CompileCommand>(sub, "compile");
 
         Assert.Equal(
-            ["::error file=..rules/Weak.trulic,line=10,col=14,title=TRULIC3017"],
+            ["::error file=..rules/Weak.trulic,line=10,col=10,title=TRULIC3017"],
             output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("::error", StringComparison.Ordinal))
                 .Select(line => line[..line.IndexOf("::", 2, StringComparison.Ordinal)]));
     }

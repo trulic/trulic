@@ -19,5 +19,5 @@ contextual SortNames(names: List<String>): List<String>
     (["Zed", "Åke"], "en") == ["Åke", "Zed"]
   }
 {
-  return names.sort(name => name, Collation);
+  return names.sort(name => name, Collation)
 }

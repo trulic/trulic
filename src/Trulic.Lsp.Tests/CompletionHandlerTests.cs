@@ -73,7 +73,7 @@ public class CompletionHandlerTests
         }
 
         pure CalculateTotal(order: Order): Money {
-            return order.Total;
+            return order.Total
         }
         """;
 
@@ -156,15 +156,15 @@ public class CompletionHandlerTests
             module Test.Generic
 
             pure SumIntegers(items: List<Integer>): Integer {
-              return 0;
+              return 0
             }
 
             pure JoinStrings(items: List<String>): String {
-              return "";
+              return ""
             }
 
             pure Use(strings: List<String>): String {
-              return strings.JoinStrings();
+              return strings.JoinStrings()
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -206,7 +206,7 @@ public class CompletionHandlerTests
             module Test.IntrinsicComplete
 
             pure Use(value: {{receiverType}}): Boolean {
-              return value.Text;
+              return value.Text
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -285,7 +285,7 @@ public class CompletionHandlerTests
             }
 
             pure Use(value: {{receiverType}}): Boolean {
-              return value.Text;
+              return value.Text
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -313,7 +313,7 @@ public class CompletionHandlerTests
             module Test.StringMembers
 
             pure Use(value: String): Boolean {
-              return value.Text;
+              return value.Text
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -343,7 +343,7 @@ public class CompletionHandlerTests
             module Test.IntrinsicLambdaComplete
 
             pure Use(values: List<String>): List<String> {
-              return values.map(value => value.slice(0, 1));
+              return values.map(value => value.slice(0, 1))
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -375,7 +375,7 @@ public class CompletionHandlerTests
             type Numbers: List<Integer>
 
             pure Use(value: Numbers): Boolean {
-              return value.Text;
+              return value.Text
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -405,7 +405,7 @@ public class CompletionHandlerTests
             module Test.AggregateComplete
 
             pure Use(values: List<String>): String {
-              return values.fold("", acc => item => item.Text);
+              return values.fold("", acc => item => item.Text)
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -437,7 +437,7 @@ public class CompletionHandlerTests
             module Test.ShadowComplete
 
             pure Use(value: Bytes, values: List<String>): List<String> {
-              return values.map(value => value.Text);
+              return values.map(value => value.Text)
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -470,10 +470,10 @@ public class CompletionHandlerTests
 
             union Boolean { Yes, No }
 
-            pure Inspect(value: Boolean): Integer { return 1; }
+            pure Inspect(value: Boolean): Integer { return 1 }
             pure Use(values: List<Integer>): Integer {
-              let predicate = values.any(value => value > 0);
-              return predicate.Text;
+              let predicate = values.any(value => value > 0)
+              return predicate.Text
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -504,7 +504,7 @@ public class CompletionHandlerTests
             shape Order { LocalOnly: String }
 
             pure Use(items: Orders): List<String> {
-              return items.map(item => item.RemoteOnly);
+              return items.map(item => item.RemoteOnly)
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -530,7 +530,7 @@ public class CompletionHandlerTests
             trait Auditable { Key: String }
 
             pure Use(items: List<Auditable>): Option<Auditable> {
-              return items.Last;
+              return items.Last
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -550,8 +550,8 @@ public class CompletionHandlerTests
             module Test.ConditionalCompletion
 
             pure Use(flag: Boolean): String {
-              let selected = if (flag) { "alpha" } else { "beta" };
-              return selected.Text;
+              let selected = flag ? "alpha" : "beta"
+              return selected.Text
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -580,9 +580,9 @@ public class CompletionHandlerTests
             module Test.BranchCompletion
 
             pure Use(flag: Boolean): String {
-              let matched = match flag { true => "alpha", false => "beta" };
-              let tabulated = table (flag) { (true) => "alpha", (false) => "beta" };
-              return matched.Text + tabulated.Text;
+              let matched = match flag { true => "alpha", false => "beta" }
+              let tabulated = table (flag) { (true) => "alpha", (false) => "beta" }
+              return matched.Text + tabulated.Text
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -704,7 +704,7 @@ public class CompletionHandlerTests
             }
 
             pure Pick(): Color {
-                return Color.Red;
+                return Color.Red
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -729,7 +729,7 @@ public class CompletionHandlerTests
             module Test.OwnerDot
 
             pure Make(): {{owner}} {
-                return {{expression}};
+                return {{expression}}
             }
             """;
 
@@ -742,17 +742,17 @@ public class CompletionHandlerTests
     }
 
     [Theory]
-    [InlineData("pure Make(Zone: String): String { return Zone.Text; }", "return Zone.", "Text")]
+    [InlineData("pure Make(Zone: String): String { return Zone.Text }", "return Zone.", "Text")]
     [InlineData("""
         shape Site { Zone: Zone }
-        pure Make(site: Site): String { return site.Zone.Text; }
+        pure Make(site: Site): String { return site.Zone.Text }
         """, "site.Zone.", "Text")]
     [InlineData("""
         union Zone {
             North
             South
         }
-        pure Make(): Zone { return Zone.North; }
+        pure Make(): Zone { return Zone.North }
         """, "return Zone.", "North")]
     public void Handle_AfterOwnerNameThatIsNotTheOwner_OffersNoConstructors(
         string body, string prefix, string member)
@@ -768,7 +768,7 @@ public class CompletionHandlerTests
     [Fact]
     public void Handle_AfterOwnerNameBoundToTheOwnerType_OffersConstructorsAndMembers()
     {
-        var source = "module Test.ColorColor\n\npure Make(Zone: Zone): String { return Zone.Text; }\n";
+        var source = "module Test.ColorColor\n\npure Make(Zone: Zone): String { return Zone.Text }\n";
 
         var completions = CompletionsAfter(source, "return Zone.");
 
@@ -832,7 +832,7 @@ public class CompletionHandlerTests
             module Test.EntryDot
 
             pure Use(m: Map<String, Decimal>): Boolean {
-              return m.any(kv => kv.Key == "a");
+              return m.any(kv => kv.Key == "a")
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -865,7 +865,7 @@ public class CompletionHandlerTests
               return match m.min(kv => kv.Value) {
                 Some(e) => e.Key
                 None => ""
-              };
+              }
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -900,8 +900,8 @@ public class CompletionHandlerTests
             }
 
             pure Process(order: Order): Decimal {
-                let o: Order = order;
-                return o.Total;
+                let o: Order = order
+                return o.Total
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -967,11 +967,11 @@ public class CompletionHandlerTests
             }
 
             pure First(order: Order): Decimal {
-                return order.Total;
+                return order.Total
             }
 
             pure Second(invoice: Invoice): String {
-                return order.Number;
+                return order.Number
             }
             """;
         var workspace = new TrulicWorkspace();

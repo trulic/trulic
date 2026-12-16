@@ -31,7 +31,7 @@ public sealed class DocsVerificationStatusTests
             (n, note) == n / 2.0 rounded HalfUp to 2
           }
         {
-          return n / 2.0 rounded HalfUp to 2;
+          return n / 2.0 rounded HalfUp to 2
         }
         shape SampleScope { Values: List<Integer> }
         """;
@@ -48,7 +48,7 @@ public sealed class DocsVerificationStatusTests
             (n) == n / 2.0
           }
         {
-          return n / 2.0;
+          return n / 2.0
         }
         shape SampleScope { Values: List<Integer> }
         """;
@@ -62,7 +62,7 @@ public sealed class DocsVerificationStatusTests
             (n) == n
           }
         {
-          return n;
+          return n
         }
         """;
 
@@ -207,7 +207,7 @@ public sealed class DocsVerificationStatusTests
             (n) == n + n
           }
         {
-          return n * 2;
+          return n * 2
         }
         """;
 

@@ -25,7 +25,7 @@ public class WorkspaceSeedingTests
         pure Double(n: Integer): Integer
           verify "double" { (2) == 4 }
         {
-          return n * 2;
+          return n * 2
         }
         """;
 
@@ -37,7 +37,7 @@ public class WorkspaceSeedingTests
         pure Quad(n: Integer): Integer
           verify "quad" { (2) == 8 }
         {
-          return Double(Double(n));
+          return Double(Double(n))
         }
         """;
 

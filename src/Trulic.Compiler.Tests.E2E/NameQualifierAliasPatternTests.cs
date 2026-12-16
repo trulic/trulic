@@ -79,7 +79,7 @@ public class NameQualifierAliasPatternTests
             pure F(): Status
               verify "ok" { () == L.Status.Empty }
             {
-              return L.Status.Empty;
+              return L.Status.Empty
             }
             """);
     }
@@ -111,8 +111,8 @@ public class NameQualifierAliasPatternTests
                 ("bad") rejects Fault.Empty
               }
             {
-              if (s == "bad") { reject Fault.Empty; }
-              return Status.Empty;
+              if (s == "bad") { reject Fault.Empty }
+              return Status.Empty
             }
             """,
             """
@@ -130,7 +130,7 @@ public class NameQualifierAliasPatternTests
                 Status.Empty => "empty-ok"
                 L.Fault.Empty => "empty-err"
                 Status.Full(_) => "full"
-              };
+              }
             }
             """);
     }
@@ -155,19 +155,19 @@ public class NameQualifierAliasPatternTests
               return match c {
                 Color.Red => "red"
                 Color.Blue => "blue"
-              };
+              }
             }
 
             pure Direct(): String
               verify "direct" { () == "red" }
             {
-              return Color.Red.Describe();
+              return Color.Red.Describe()
             }
 
             pure ViaAlias(): String
               verify "alias" { () == "red" }
             {
-              return Hue.Red.Describe();
+              return Hue.Red.Describe()
             }
             """,
             """
@@ -178,13 +178,13 @@ public class NameQualifierAliasPatternTests
             pure ViaModuleAlias(): String
               verify "mod" { () == "red" }
             {
-              return L.Color.Red.Describe();
+              return L.Color.Red.Describe()
             }
 
             pure ViaSelective(): String
               verify "sel" { () == "red" }
             {
-              return Color.Red.Describe();
+              return Color.Red.Describe()
             }
             """);
     }
@@ -211,15 +211,15 @@ public class NameQualifierAliasPatternTests
             pure LocalMsg(): String
               verify "m" { () == "low" }
             {
-              let m = Code.Low.Message;
-              return m;
+              let m = Code.Low.Message
+              return m
             }
 
             pure QualifiedMsg(): String
               verify "q" { () == "under" }
             {
-              let m = L.LHolder.Under.Message;
-              return m;
+              let m = L.LHolder.Under.Message
+              return m
             }
             """);
     }
@@ -244,7 +244,7 @@ public class NameQualifierAliasPatternTests
                 (0) rejects Code.Low
               }
             {
-              return Code(n);
+              return Code(n)
             }
 
             pure HostDirect(n: Integer): Integer
@@ -256,7 +256,7 @@ public class NameQualifierAliasPatternTests
               return match Parse(n) {
                 MyCode.Low => 0
                 c => c.Value
-              };
+              }
             }
 
             pure HostVariants(n: Integer): Integer
@@ -268,7 +268,7 @@ public class NameQualifierAliasPatternTests
               return match Parse(n) {
                 MyCode.Variants.Low => 0
                 c => c.Value
-              };
+              }
             }
             """);
     }
@@ -297,7 +297,7 @@ public class NameQualifierAliasPatternTests
               return match g {
                 Held { V: Held { V.In.A: 1 } } => 1
                 _ => 0
-              };
+              }
             }
             """);
     }
@@ -324,7 +324,7 @@ public class NameQualifierAliasPatternTests
               return match x {
                 TextPair { V: s } => s.Length
                 Other { Z: z } => z
-              };
+              }
             }
             """);
     }
@@ -352,7 +352,7 @@ public class NameQualifierAliasPatternTests
                 HoldAlias.Pair<Integer> { V: 4 } => 1
                 HoldAlias.Other { Z: 3 } => 2
                 _ => 0
-              };
+              }
             }
             """);
     }
@@ -392,7 +392,7 @@ public class NameQualifierAliasPatternTests
               return match x {
                 Pair<Integer>(k) => k.A
                 _ => 0
-              };
+              }
             }
             """);
         var error = Assert.Single(errors);
@@ -415,7 +415,7 @@ public class NameQualifierAliasPatternTests
               return match s {
                 Status.Variants.Empty.Nope => 1
                 _ => 0
-              };
+              }
             }
             """);
         var tableErrors = Errors("""
@@ -430,7 +430,7 @@ public class NameQualifierAliasPatternTests
               return table (s) {
                 (Status.Variants.Empty.Nope) => 1
                 (_) => 0
-              };
+              }
             }
             """);
         var matchErr = Assert.Single(matchErrors);
@@ -466,9 +466,9 @@ public class NameQualifierAliasPatternTests
               }
             {
               if (s == "") {
-                return Box.Empty;
+                return Box.Empty
               }
-              return Box.Full(Some(Tone.Loud));
+              return Box.Full(Some(Tone.Loud))
             }
             """,
             """
@@ -485,7 +485,7 @@ public class NameQualifierAliasPatternTests
               return match Make(s) {
                 Full(Some(Tone.Loud)) => "loud"
                 _ => "other"
-              };
+              }
             }
             """);
     }
@@ -514,8 +514,8 @@ public class NameQualifierAliasPatternTests
                 ("") == Alias(Fault.Empty)
               }
             {
-              if (s == "l") { return Alias(Fault.Full(Tone.Loud)); }
-              return Alias(Fault.Empty);
+              if (s == "l") { return Alias(Fault.Full(Tone.Loud)) }
+              return Alias(Fault.Empty)
             }
             """,
             """
@@ -533,7 +533,7 @@ public class NameQualifierAliasPatternTests
                 ("x") rejects Fault.Bad
               }
             {
-              return Make(s);
+              return Make(s)
             }
 
             pure Host(s: String): String
@@ -546,8 +546,8 @@ public class NameQualifierAliasPatternTests
               return match Risky(s) {
                 Full { T: Tone.Loud } => "loud"
                 Fault.Bad => "bad"
-                v => "other"
-              };
+                _ => "other"
+              }
             }
             """);
     }
@@ -581,7 +581,7 @@ public class NameQualifierAliasPatternTests
               return match p {
                 L.Pair whole { A: 2, B: b } => whole.Value.B
                 _ => "other"
-              };
+              }
             }
             """);
     }
@@ -610,8 +610,8 @@ public class NameQualifierAliasPatternTests
                 ("") == Alias(Fault.Empty)
               }
             {
-              if (s == "l") { return Alias(Fault.Full(Tone.Loud)); }
-              return Alias(Fault.Empty);
+              if (s == "l") { return Alias(Fault.Full(Tone.Loud)) }
+              return Alias(Fault.Empty)
             }
             """,
             """
@@ -629,7 +629,7 @@ public class NameQualifierAliasPatternTests
                 ("x") rejects Fault.Bad
               }
             {
-              return Make(s);
+              return Make(s)
             }
 
             pure Host(s: String): String
@@ -642,8 +642,8 @@ public class NameQualifierAliasPatternTests
               return match Risky(s) {
                 Full { T: Tone.Loud } => "loud"
                 Fault.Bad => "bad"
-                v => "other"
-              };
+                _ => "other"
+              }
             }
             """);
     }
@@ -672,7 +672,7 @@ public class NameQualifierAliasPatternTests
               return match s {
                 Active whole { Level: level } => whole.Level
                 Idle => 0
-              };
+              }
             }
 
             pure ReadMixed(s: StatusAlias): Integer
@@ -683,8 +683,8 @@ public class NameQualifierAliasPatternTests
             {
               return match s {
                 Active whole { Level: level } => whole.Level
-                other => -1
-              };
+                _ => -1
+              }
             }
             """);
     }
@@ -710,8 +710,8 @@ public class NameQualifierAliasPatternTests
                 (0) rejects Code.Low
               }
             {
-              if (n <= 0) { reject Code.Low; }
-              return n;
+              if (n <= 0) { reject Code.Low }
+              return n
             }
 
             pure Handle(n: Integer): Integer
@@ -723,7 +723,7 @@ public class NameQualifierAliasPatternTests
               return match Risky(n) {
                 MyCode.Low => -1
                 v => v
-              };
+              }
             }
             """);
 
@@ -744,8 +744,8 @@ public class NameQualifierAliasPatternTests
                 (0) rejects Code.Low
               }
             {
-              if (n <= 0) { reject Code.Low; }
-              return n;
+              if (n <= 0) { reject Code.Low }
+              return n
             }
 
             pure Handle(n: Integer): Integer
@@ -756,7 +756,7 @@ public class NameQualifierAliasPatternTests
               return match Risky(n) {
                 MyCode.Nope => -1
                 v => v
-              };
+              }
             }
             """);
         Assert.Contains(unknown, d => d.Code == DiagnosticCodes.UnknownVariantPattern);
@@ -787,9 +787,9 @@ public class NameQualifierAliasPatternTests
                 (0) rejects Fault.Bad
               }
             {
-              if (n == 0) { reject Fault.Bad; }
-              if (n == 2) { return Copy(Pair { A: 2, B: "hit" }); }
-              return Copy(Pair { A: 3, B: "miss" });
+              if (n == 0) { reject Fault.Bad }
+              if (n == 2) { return Copy(Pair { A: 2, B: "hit" }) }
+              return Copy(Pair { A: 3, B: "miss" })
             }
 
             pure Describe(n: Integer): String
@@ -803,7 +803,7 @@ public class NameQualifierAliasPatternTests
                 Fault.Bad => "bad"
                 Pair whole { A: 2 } => whole.Value.B
                 _ => "other"
-              };
+              }
             }
             """);
     }

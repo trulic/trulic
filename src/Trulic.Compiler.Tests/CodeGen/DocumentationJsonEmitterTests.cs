@@ -15,9 +15,9 @@ public class DocumentationJsonEmitterTests
     {
         var imports = reverse ? "import Retry\nimport Timing as T" : "import Timing as T\nimport Retry";
         var modules = new[] {
-            "module Timing\npure Decide(n: Integer): Boolean verify \"positive\" { (1) == true } { return n > 0; }",
-            "module Retry\npure Decide(n: Integer): Boolean verify \"retry\" { (1) == false } { return n < 0; }",
-            $"module Publication\n{imports}\npure Plan(n: Integer): Boolean verify \"publish\" {{ (1) == true }} {{ return T.Decide(n); }}"
+            "module Timing\npure Decide(n: Integer): Boolean verify \"positive\" { (1) == true } { return n > 0 }",
+            "module Retry\npure Decide(n: Integer): Boolean verify \"retry\" { (1) == false } { return n < 0 }",
+            $"module Publication\n{imports}\npure Plan(n: Integer): Boolean verify \"publish\" {{ (1) == true }} {{ return T.Decide(n) }}"
         }.Select(TrulicParser.Parse).ToList();
         Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
         return DocSystemBuilder.Build(modules).System;
@@ -238,9 +238,9 @@ public class DocumentationJsonEmitterTests
         var imports = reverse ? "import Links.Right\nimport Links.Left as L" : "import Links.Left as L\nimport Links.Right";
         var body = route switch
         {
-            "qualified" => "pure Read(): Integer { return L.Item { V: 1 }.V; }",
+            "qualified" => "pure Read(): Integer { return L.Item { V: 1 }.V }",
             "field" => "shape Holder { Value: Item }",
-            _ => "pure Make(): Item { return L.Item { V: 1 }; }",
+            _ => "pure Make(): Item { return L.Item { V: 1 } }",
         };
         var sources = new List<string> {
             "module Links.Left\nshape Item { V: Integer }",
@@ -248,8 +248,8 @@ public class DocumentationJsonEmitterTests
             $"module Links.Conflict\n{imports}\n{body}"
         };
         if (route != "qualified") sources.Add("module Links.Use\nimport Links.Conflict\n" + (route == "field"
-            ? "pure Read(h: Holder): Integer { return h.Value.V; }"
-            : "pure Read(): Integer { return Make().V; }"));
+            ? "pure Read(h: Holder): Integer { return h.Value.V }"
+            : "pure Read(): Integer { return Make().V }"));
         var modules = sources.Select(TrulicParser.Parse).ToList();
         var analysis = SemanticAnalyzer.Analyze(modules);
         var expectedDiagnostics = new List<string> { "TRULIC2082", "TRULIC3001" };
@@ -295,7 +295,7 @@ public class DocumentationJsonEmitterTests
         var valueType = generic ? "Box<Box<Item>>" : route == "variant" ? "Packet<Item>" : route == "type-case" ? "Choice" : "Item";
         var value = generic ? "Box<Box<Item>> { Value: Box<Item> { Value: Item { V: 1 } } }" : "Item { V: 1 }";
         var facade = returning
-            ? $"pure Make(): {valueType} verify \"one\" {{ () == {value} }} {{ return {value}; }}"
+            ? $"pure Make(): {valueType} verify \"one\" {{ () == {value} }} {{ return {value} }}"
             : $"shape Holder {{ Value: {valueType} }}";
         var expression = route switch
         {
@@ -308,7 +308,7 @@ public class DocumentationJsonEmitterTests
             "module Links.Types\nshape Item { V: Integer }\nshape Box<T> { Value: T }\nunion Packet<T> { Added(Value: T) }\nunion Choice(Item) { Empty }",
             $"module Links.Facade\nimport Links.Types\n{facade}",
             "module Links.Noise\nshape Other { V: String }",
-            $"module Links.Use\n{imports}\nprivate pure Read({(returning ? "" : "h: Holder")}): Integer {{ return {expression}; }}"
+            $"module Links.Use\n{imports}\nprivate pure Read({(returning ? "" : "h: Holder")}): Integer {{ return {expression} }}"
         }.Select(TrulicParser.Parse).ToList();
         var analysis = SemanticAnalyzer.Analyze(modules);
         Assert.Empty(analysis.Diagnostics);
@@ -383,7 +383,7 @@ public class DocumentationJsonEmitterTests
 
     [Theory]
     [InlineData("construction", "Item", "shape", "let item = Item { V: n }; return item.V;")]
-    [InlineData("constant", "Flag", "enum", "let flag = Flag.On; return n;")]
+    [InlineData("constant", "Flag", "enum", "let flag = Flag.On; return flag == Flag.On ? n : 0;")]
     public void BodyOnlyTypeReferences_CountUsers_WithoutCalls(string route, string name, string kind, string body)
     {
         var modules = new[] {
@@ -408,8 +408,8 @@ public class DocumentationJsonEmitterTests
     public void BodyTypePattern_CountsItsDeclaredCaseIdentity()
     {
         var modules = new[] {
-            "module Links.Library\ntype Count: Integer\nunion Numeric { Value(Amount: Count) }\npure Fetch(n: Integer): Numeric verify \"one\" { (1) == Numeric.Value(1) } { return Numeric.Value(n); }",
-            "module Links.Use\nimport Links.Library\npure Run(n: Integer): Integer verify \"one\" { (1) == 1 } { return match Fetch(n) { Numeric.Value(c) => c.Value }; }"
+            "module Links.Library\ntype Count: Integer\nunion Numeric { Value(Amount: Count) }\npure Fetch(n: Integer): Numeric verify \"one\" { (1) == Numeric.Value(1) } { return Numeric.Value(n) }",
+            "module Links.Use\nimport Links.Library\npure Run(n: Integer): Integer verify \"one\" { (1) == 1 } { return match Fetch(n) { Numeric.Value(c) => c.Value } }"
         }.Select(TrulicParser.Parse).ToList();
         var analysis = SemanticAnalyzer.Analyze(modules);
         Assert.Empty(analysis.Diagnostics);
@@ -639,9 +639,9 @@ public class DocumentationJsonEmitterTests
     public void DeclarationRelationships_HaveExactForwardAndInverseSets()
     {
         var modules = new[] {
-            "module Links.Shared\nshape Item { Value: Integer }\npure Item(n: Integer): Integer verify \"one\" { (1) == 1 } { return n; }\npure Leaf(n: Integer): Integer verify \"one\" { (1) == 1 } { return n; }",
+            "module Links.Shared\nshape Item { Value: Integer }\npure Item(n: Integer): Integer verify \"one\" { (1) == 1 } { return n }\npure Leaf(n: Integer): Integer verify \"one\" { (1) == 1 } { return n }",
             "module Links.Unused\nshape Spare { Value: Integer }",
-            "module Links.Use\nimport Links.Shared\nimport Links.Unused\nshape Box { Value: List<Option<Item>> }\nunion Event { Added(Value: Item) }\ntype Local: Item\npure Run(n: Integer): Integer verify \"one\" { (1) == 2 } { return Item(Leaf(n)) + Leaf(n); }"
+            "module Links.Use\nimport Links.Shared\nimport Links.Unused\nshape Box { Value: List<Option<Item>> }\nunion Event { Added(Value: Item) }\ntype Local: Item\npure Run(n: Integer): Integer verify \"one\" { (1) == 2 } { return Item(Leaf(n)) + Leaf(n) }"
         }.Select(TrulicParser.Parse).ToList();
         Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var model = DocSystemBuilder.Build(modules).System;
@@ -811,7 +811,7 @@ public class DocumentationJsonEmitterTests
               check n >= 0 rejects Fault.Bad
               verify "both" { (1) == 1
                 (-1) rejects Fault.Bad }
-            { return n; }
+            { return n }
             """
         }.Select(TrulicParser.Parse).ToList();
         var analysis = SemanticAnalyzer.Analyze(modules);
@@ -830,19 +830,19 @@ public class DocumentationJsonEmitterTests
     {
         var modules = new[] { """
             module Links.Calls
-            pure Positive(n: Integer): Boolean verify "positive" { (1) == true } { return n > 0; }
-            pure RowOnly(n: Integer): Integer verify "one" { (1) == 1 } { return n; }
-            pure Leaf(n: Integer): Integer verify "one" { (1) == 1 } { return n; }
-            pure Middle(n: Integer): Integer verify "one" { (1) == 1 } { return Leaf(n); }
+            pure Positive(n: Integer): Boolean verify "positive" { (1) == true } { return n > 0 }
+            pure RowOnly(n: Integer): Integer verify "one" { (1) == 1 } { return n }
+            pure Leaf(n: Integer): Integer verify "one" { (1) == 1 } { return n }
+            pure Middle(n: Integer): Integer verify "one" { (1) == 1 } { return Leaf(n) }
             error Fault { Bad }
             shape Checked { Value: Integer
               check Value > 0 rejects Fault.Bad
             }
-            pure Checked(n: Integer): Integer verify "one" { (1) == 1 } { return n; }
+            pure Checked(n: Integer): Integer verify "one" { (1) == 1 } { return n }
             pure Run(n: Integer): Integer
               check Positive(n) rejects Fault.Bad
               verify "row-only calls do not become body calls" { (RowOnly(1)) == 2 }
-            { let value = Checked { Value: n }; return Middle(value.Value) + Middle(n); }
+            { let value = Checked { Value: n }; return Middle(value.Value) + Middle(n) }
             """ }.Select(TrulicParser.Parse).ToList();
         Assert.Empty(SemanticAnalyzer.Analyze(modules).Diagnostics);
         var model = DocSystemBuilder.Build(modules).System;
@@ -858,7 +858,7 @@ public class DocumentationJsonEmitterTests
         // The host implementation is intentionally omitted: this fixture checks the declared interface only.
         var modules = new[] {
             "extern module Links.Host impl \"Host.impl.cs\"\npublic extern Read(n: Integer): Integer because \"the host returns its input\" verify \"one\" { (1) == 1 }",
-            "module Links.Use\nimport Links.Host as H\npure Run(n: Integer): Integer rejects ExternFault verify \"one\" { (1) == 1 } { return H.Read(n); }"
+            "module Links.Use\nimport Links.Host as H\npure Run(n: Integer): Integer rejects ExternFault verify \"one\" { (1) == 1 } { return H.Read(n) }"
         }.Select(TrulicParser.Parse).ToList();
         Assert.Empty(SemanticAnalyzer.Analyze(modules).Diagnostics);
         var model = DocSystemBuilder.Build(modules).System;
@@ -939,7 +939,7 @@ public class DocumentationJsonEmitterTests
     [Fact]
     public void LocalPrivateAlias_LinksToItsOwnDeclaration()
     {
-        var module = TrulicParser.Parse("module Links.Local\nprivate type Local: Integer\nprivate pure Echo(n: Local): Local verify \"one\" { (1) == 1 } { return n; }");
+        var module = TrulicParser.Parse("module Links.Local\nprivate type Local: Integer\nprivate pure Echo(n: Local): Local verify \"one\" { (1) == 1 } { return n }");
         Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics);
         var model = DocSystemBuilder.Build([module]).System;
         var declaration = model.Modules.Single().DeclarationLinks.Single(d => d.Target.Kind == "function");
@@ -975,8 +975,8 @@ public class DocumentationJsonEmitterTests
     public void InaccessibleFunctionPartialBuild_KeepsOnlyLocalPrivateCalls(bool supplyAnalysis)
     {
         var modules = new[] {
-            "module Links.Host\nprivate pure Hidden(n: Integer): Integer { return n; }\npure Wrapper(n: Integer): Integer verify \"one\" { (1) == 1 } { return Hidden(n); }",
-            "module Links.Use\nimport Links.Host\npure Run(n: Integer): Integer verify \"one\" { (1) == 1 } { return Hidden(n); }"
+            "module Links.Host\nprivate pure Hidden(n: Integer): Integer { return n }\npure Wrapper(n: Integer): Integer verify \"one\" { (1) == 1 } { return Hidden(n) }",
+            "module Links.Use\nimport Links.Host\npure Run(n: Integer): Integer verify \"one\" { (1) == 1 } { return Hidden(n) }"
         }.Select(TrulicParser.Parse).ToList();
         var analysis = SemanticAnalyzer.Analyze(modules);
         Assert.Equal(["TRULIC2176"], analysis.Diagnostics.Select(d => d.Code));
@@ -1082,7 +1082,7 @@ public class DocumentationJsonEmitterTests
               rejects UserError
               check id.Length > 0 rejects UserError.NotFound
             {
-              return id;
+              return id
             }
             """));
 
@@ -1113,7 +1113,7 @@ public class DocumentationJsonEmitterTests
             pure Fail(n: Integer): Integer
               rejects PlainError
               check n > 0 rejects PlainError.Bad
-            { return n; }
+            { return n }
             """));
 
         var variants = FindErrorVariants(doc, "PlainError");
@@ -1136,7 +1136,7 @@ public class DocumentationJsonEmitterTests
             module Test.Doc
             pure Id(n: Integer): Integer
               verify "identity" forall (n) { (n) == n }
-            { return n; }
+            { return n }
             """;
         var module = TrulicParser.Parse(src);
         var result = SemanticAnalyzer.Analyze([module]);
@@ -1223,8 +1223,8 @@ public class DocumentationJsonEmitterTests
             """, """
             module App.Core
             import Lib.Crypto
-            pure Digest(d: Bytes): Bytes { return Hash(d); }
-            pure Pure(x: Integer): Integer { return x + 1; }
+            pure Digest(d: Bytes): Bytes { return Hash(d) }
+            pure Pure(x: Integer): Integer { return x + 1 }
             """);
         var modules = ParseJson(json).RootElement.GetProperty("modules");
         var app = modules.EnumerateArray().Single(m => m.GetProperty("name").GetString() == "App.Core");
@@ -1240,7 +1240,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("""
             module Test.App
-            pure Add(a: Integer, b: Integer): Integer { return a + b; }
+            pure Add(a: Integer, b: Integer): Integer { return a + b }
             """);
         var module = ParseJson(json).RootElement.GetProperty("modules")[0];
 
@@ -1363,7 +1363,7 @@ public class DocumentationJsonEmitterTests
                 (2) == 4
               }
             {
-              return n + n;
+              return n + n
             }
             """);
         var doc = ParseJson(json);
@@ -1388,7 +1388,7 @@ public class DocumentationJsonEmitterTests
                 (5) == 10
               }
             {
-              return n + n;
+              return n + n
             }
             """);
         var doc = ParseJson(json);
@@ -1626,7 +1626,7 @@ public class DocumentationJsonEmitterTests
             pure Identity(n: Integer): Integer
               /// Checks the function.
               verify "identity" { (1) == 1 }
-            { return n; }
+            { return n }
             """);
         using var doc = ParseJson(json);
         var module = doc.RootElement.GetProperty("modules")[0];
@@ -1741,7 +1741,7 @@ public class DocumentationJsonEmitterTests
             pure Double(n: Integer): Integer
               verify "simple" { (2) == 4 }
             {
-              return n + n;
+              return n + n
             }
             """);
         var doc = ParseJson(json);
@@ -1795,7 +1795,7 @@ public class DocumentationJsonEmitterTests
             pure FindOne(id: Integer): Option<String>
               verify "miss" { (0) == None }
             {
-              return None;
+              return None
             }
             """);
         var doc = ParseJson(json);
@@ -1974,7 +1974,7 @@ public class DocumentationJsonEmitterTests
                 (0) rejects E.Bad
               }
             {
-              return n;
+              return n
             }
             """);
         var doc = ParseJson(json);
@@ -2004,10 +2004,10 @@ public class DocumentationJsonEmitterTests
               }
             {
               if (d == 0) {
-                reject MathError.DivideByZero;
+                reject MathError.DivideByZero
               }
-              let w: WireId = i - d;
-              return w;
+              let w: WireId = i - d
+              return w
             }
             """);
         var doc = ParseJson(json);
@@ -2118,7 +2118,7 @@ public class DocumentationJsonEmitterTests
             pure Clamp(value: Integer, min: Integer, max: Integer): Integer
               verify "identity" { (5, 0, 10) == 5 }
             {
-              return value;
+              return value
             }
             """);
         var doc = ParseJson(json);
@@ -2149,7 +2149,7 @@ public class DocumentationJsonEmitterTests
               using [Moment]
               verify "placeholder" { (Order.Sample) == Order.Sample }
             {
-              return order;
+              return order
             }
 
             shape OrderSample {
@@ -2746,7 +2746,7 @@ public class DocumentationJsonEmitterTests
                 (3) == 6
               }
             {
-              return n + n;
+              return n + n
             }
             """);
         var doc = ParseJson(json);
@@ -2790,7 +2790,7 @@ public class DocumentationJsonEmitterTests
                 (State.Zero) is { Count: 0, Name: "" }
               }
             {
-              return s;
+              return s
             }
             """);
         var doc = ParseJson(json);
@@ -2829,7 +2829,7 @@ public class DocumentationJsonEmitterTests
                 (State.Zero) is { Count >= 0, Count: 0 }
               }
             {
-              return s;
+              return s
             }
             """);
         var doc = ParseJson(json);
@@ -2862,7 +2862,7 @@ public class DocumentationJsonEmitterTests
                 (-1) rejects BadInput.Invalid("negative")
               }
             {
-              return n;
+              return n
             }
             """);
         var doc = ParseJson(json);
@@ -2884,7 +2884,7 @@ public class DocumentationJsonEmitterTests
             module Test.NoVerify
 
             pure Plain(n: Integer): Integer {
-              return n;
+              return n
             }
             """);
         var doc = ParseJson(json);
@@ -2929,7 +2929,7 @@ public class DocumentationJsonEmitterTests
                   emits [Evt.Ticked(1)]
               }
             {
-              return state;
+              return state
             }
             """);
         var doc = ParseJson(json);
@@ -2972,7 +2972,7 @@ public class DocumentationJsonEmitterTests
                 (Doc.Sample) is Doc.Sample tagged [@Owner]
               }
             {
-              return d;
+              return d
             }
             """);
         var doc = ParseJson(json);
@@ -3003,7 +3003,7 @@ public class DocumentationJsonEmitterTests
 
             pure Anonymize(input: @PII String): @Public String
             {
-              return "REDACTED";
+              return "REDACTED"
             }
             """);
         var doc = ParseJson(json);
@@ -3023,7 +3023,7 @@ public class DocumentationJsonEmitterTests
 
             pure Identity(x: String): String
             {
-              return x;
+              return x
             }
             """);
         var doc = ParseJson(json);
@@ -3043,7 +3043,7 @@ public class DocumentationJsonEmitterTests
 
             pure Anonymize(input: @PII String): @Public String
             {
-              return "REDACTED";
+              return "REDACTED"
             }
             """);
         var doc = ParseJson(json);
@@ -3122,7 +3122,7 @@ public class DocumentationJsonEmitterTests
                 ("sensitive") is "REDACTED" not tagged [@PII]
               }
             {
-              return "REDACTED";
+              return "REDACTED"
             }
             """);
         var doc = ParseJson(json);
@@ -3165,7 +3165,7 @@ public class DocumentationJsonEmitterTests
                 (Doc.Sample) is Doc.Sample tagged [@Owner(Team: "Platform")]
               }
             {
-              return d;
+              return d
             }
             """);
         var doc = ParseJson(json);
@@ -3244,7 +3244,7 @@ public class DocumentationJsonEmitterTests
             pure Evens(xs: List<Integer>): List<Integer>
               verify "empty" { (List.Empty) == List.Empty }
             {
-              return xs;
+              return xs
             }
             """;
 
@@ -3419,8 +3419,8 @@ public class DocumentationJsonEmitterTests
                 (1) == 1
               }
             {
-              let w: WireId = i;
-              return w.Value;
+              let w: WireId = i
+              return w.Value
             }
             """);
         var doc = ParseJson(json);
@@ -3603,7 +3603,7 @@ public class DocumentationJsonEmitterTests
                 (raw) == raw
               }
             {
-              return data;
+              return data
             }
             """,
             """
@@ -3614,7 +3614,7 @@ public class DocumentationJsonEmitterTests
                 (raw) == raw
               }
             {
-              return data;
+              return data
             }
             """);
         var doc = ParseJson(json);
@@ -3695,7 +3695,7 @@ public class DocumentationJsonEmitterTests
                 (2) == 4
               }
             {
-              return n + n;
+              return n + n
             }
             """,
             """
@@ -3810,7 +3810,7 @@ public class DocumentationJsonEmitterTests
                 (2) == 4
               }
             {
-              return n + n;
+              return n + n
             }
 
             union OrderEvent {
@@ -3875,7 +3875,7 @@ public class DocumentationJsonEmitterTests
             module Demo.Fns
 
             pure Scrub(x: @PII String): String {
-              return x;
+              return x
             }
             """);
         var doc = ParseJson(json);
@@ -3950,7 +3950,7 @@ public class DocumentationJsonEmitterTests
                 (item, rate) <= item
               }
             {
-              return item * (1.0 - rate);
+              return item * (1.0 - rate)
             }
             """);
         var doc = ParseJson(json);
@@ -3996,7 +3996,7 @@ public class DocumentationJsonEmitterTests
                 (n) >= 0
               }
             {
-              return n * n;
+              return n * n
             }
             """);
         var doc = ParseJson(json);
@@ -4023,7 +4023,7 @@ public class DocumentationJsonEmitterTests
             pure Identity(n: Integer): Integer
               verify "trivial" { (1) == 1 }
             {
-              return n;
+              return n
             }
             """);
         var doc = ParseJson(json);
@@ -4048,7 +4048,7 @@ public class DocumentationJsonEmitterTests
                 (n) == n + n
               }
             {
-              return n + n;
+              return n + n
             }
             """);
         var doc = ParseJson(json);
@@ -4076,7 +4076,7 @@ public class DocumentationJsonEmitterTests
                 () == 0
               }
             {
-              return 0;
+              return 0
             }
             """);
         var doc = ParseJson(json);
@@ -4168,7 +4168,7 @@ public class DocumentationJsonEmitterTests
               rejects OrderError
               check "within-cap" order.Length < 10 rejects OrderError.TooMany
             {
-              return order;
+              return order
             }
             """);
         var doc = ParseJson(json);

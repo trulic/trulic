@@ -55,7 +55,7 @@ public sealed class DocsIndexTests : IDisposable
             (3) == 6
           }
         {
-          return n * 2;
+          return n * 2
         }
         """;
 
@@ -76,7 +76,7 @@ public sealed class DocsIndexTests : IDisposable
             (1) == 1
           }
         {
-          return n;
+          return n
         }
         """;
 
@@ -93,7 +93,7 @@ public sealed class DocsIndexTests : IDisposable
             (n, note) == n / 2.0 rounded HalfUp to 2
           }
         {
-          return n / 2.0 rounded HalfUp to 2;
+          return n / 2.0 rounded HalfUp to 2
         }
         shape SampleScope { Values: List<Integer> }
         """;
@@ -143,7 +143,7 @@ public sealed class DocsIndexTests : IDisposable
             (3) == 6
           }
         {
-          return n * 2;
+          return n * 2
         }
         """;
 
@@ -177,8 +177,8 @@ public sealed class DocsIndexTests : IDisposable
         var imports = reverse ? "import Links.Right as R { Item, Leaf }\nimport Links.Left" : "import Links.Left\nimport Links.Right as R { Item, Leaf }";
         var (input, output) = WorkspaceWith("""{ "docs": { "formats": ["markdown", "json", "html"] } }""",
             "module Links.Left\nprivate shape Item { V: Integer }",
-            "module Links.Right\nshape Item { V: String }\npure Item(n: Integer): Integer verify \"one\" { (1) == 1 } { return n; }\npure Leaf(n: Integer): Integer verify \"one\" { (1) == 1 } { return n; }",
-            $"module Links.Use\n{imports}\nshape Box {{ Value: List<Option<Item>> }}\nunion Event {{ Added(Value: Item) }}\ntype Local: Item\npure Run(n: Integer): Integer verify \"two\" {{ (1) == 2 }} {{ return R.Item(R.Leaf(n)) + R.Leaf(n); }}");
+            "module Links.Right\nshape Item { V: String }\npure Item(n: Integer): Integer verify \"one\" { (1) == 1 } { return n }\npure Leaf(n: Integer): Integer verify \"one\" { (1) == 1 } { return n }",
+            $"module Links.Use\n{imports}\nshape Box {{ Value: List<Option<Item>> }}\nunion Event {{ Added(Value: Item) }}\ntype Local: Item\npure Run(n: Integer): Integer verify \"two\" {{ (1) == 2 }} {{ return R.Item(R.Leaf(n)) + R.Leaf(n) }}");
         Assert.Equal(0, Build(input));
         var first = Directory.GetFiles(output).Order(StringComparer.Ordinal).ToDictionary(p => Path.GetFileName(p)!, File.ReadAllText);
         using var json = JsonDocument.Parse(first["docs.json"]);

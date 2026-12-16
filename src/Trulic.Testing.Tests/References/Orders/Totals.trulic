@@ -17,5 +17,5 @@ pure Due(total: Integer): Integer
     (100) == 110
   }
 {
-  return Charge(total) + Levy(total);
+  return Charge(total) + Levy(total)
 }

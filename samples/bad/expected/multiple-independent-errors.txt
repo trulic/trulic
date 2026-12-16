@@ -6,13 +6,13 @@ error[TRULIC1001]: expected `:` after the field name `Id`, found `String`
   |
 help: fields are written `Name: Type`
 
-error[TRULIC1001]: expected `;` after the `return` statement, found end of line
-  --> multiple-independent-errors.trulic:9:15
+error[TRULIC1001]: expected a statement (`let`, `return`, `reject`, `emit`, `if`, or `match`), found `a`
+  --> multiple-independent-errors.trulic:9:3
   |
-9 |   return a + b
-  |               ^ expected `;` here
+9 |   a + b
+  |   ^ expected a statement here
   |
-help: add a semicolon
+help: blocks contain only statements; write `return <value>` to return a value
 
 error[TRULIC1001]: union `Status` must declare at least one variant
   --> multiple-independent-errors.trulic:13:1

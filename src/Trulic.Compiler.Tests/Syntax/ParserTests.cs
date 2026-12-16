@@ -910,7 +910,7 @@ module Test.Functions
 
 pure Add(a: Integer, b: Integer): Integer
 {
-  return a + b;
+  return a + b
 }
 ");
         var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -929,7 +929,7 @@ module Test.Functions
 pure CreateOrder(name: String): Order
   rejects OrderError
 {
-  return Order { Name: name };
+  return Order { Name: name }
 }
 ");
         var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -950,7 +950,7 @@ module Test.Functions
 contextual Submit(order: Order): Order
   using [Moment, CauseId]
 {
-  return order;
+  return order
 }
 ");
         var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -972,7 +972,7 @@ module Test.Functions
 
 pure Anonymize(input: @PII String): @Public String
 {
-  return ""REDACTED"";
+  return ""REDACTED""
 }
 ");
         var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -989,7 +989,7 @@ module Test.Functions
 
 pure Merge(a: @PII String, b: @Secret String): @PII @Secret String
 {
-  return a;
+  return a
 }
 ");
         var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1007,7 +1007,7 @@ module Test.Functions
 
 pure Identity(a: Integer): Integer
 {
-  return a;
+  return a
 }
 ");
         var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1022,7 +1022,7 @@ module Test.Functions
 
 pure Wrap(input: @PII String): @PII List<String>
 {
-  return [input];
+  return [input]
 }
 ");
         var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1041,7 +1041,7 @@ module Test.Functions
 contextual Load(id: String): @PII String
   using [Moment]
 {
-  return id;
+  return id
 }
 ");
         var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1110,7 +1110,7 @@ module Test.Functions
 
 pure Anonymize(input: @PII String): @Public String
 {
-  return ""REDACTED"";
+  return ""REDACTED""
 }
 ");
         var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1167,7 +1167,7 @@ projection Dashboard handles OrderEvent {
   }
 
   when OrderSubmitted(evt) {
-    return state with { Count: state.Count + 1 };
+    return state with { Count: state.Count + 1 }
   }
 }
 ");
@@ -1191,7 +1191,7 @@ projection Dashboard handles OrderEvent {
               }
 
               when OrderSubmitted(evt) {
-                return state with { Count: state.Count + 1 };
+                return state with { Count: state.Count + 1 }
               }
 
               verify "counts submissions" {
@@ -1227,9 +1227,9 @@ projection Dashboard handles OrderEvent {
 
               when OrderSubmitted(evt) {
                 if (evt.Amount < 0) {
-                  reject DashboardError.NegativeAmount { Amount: evt.Amount };
+                  reject DashboardError.NegativeAmount { Amount: evt.Amount }
                 }
-                return state with { Count: state.Count + 1 };
+                return state with { Count: state.Count + 1 }
               }
             }
             """);
@@ -1254,7 +1254,7 @@ projection Dashboard handles OrderEvent {
               }
 
               when OrderSubmitted(evt) {
-                return state;
+                return state
               }
             }
             """);
@@ -1276,7 +1276,7 @@ projection Dashboard handles OrderEvent {
               }
 
               when OrderSubmitted(evt) {
-                reject DashboardError.NegativeAmount { Amount: evt.Amount };
+                reject DashboardError.NegativeAmount { Amount: evt.Amount }
               }
 
               verify "a negative amount aborts the fold" {
@@ -1322,7 +1322,7 @@ module Test.Docs
 /// Adds two numbers.
 pure Add(a: Integer, b: Integer): Integer
 {
-  return a + b;
+  return a + b
 }
 ");
         var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1339,7 +1339,7 @@ module Test.Docs
 /// Second line of the doc comment.
 pure Add(a: Integer, b: Integer): Integer
 {
-  return a + b;
+  return a + b
 }
 ");
         var decl = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1356,13 +1356,13 @@ pure Add(a: Integer, b: Integer): Integer
 module Test.Docs
 
 pure First(n: Integer): Integer {
-  return n;
+  return n
 }
 
 /// First doc line.
 /// Second doc line.
 pure Second(n: Integer): Integer {
-  return n;
+  return n
 }
 ");
         Assert.Equal(2, module.Declarations.OfType<FunctionDeclarationSyntax>().Count());
@@ -1399,7 +1399,7 @@ pure Second(n: Integer): Integer {
             pure Identity(n: Integer): Integer
               /// The function examples.
               verify "identity" { (1) == 1 }
-            { return n; }
+            { return n }
             """);
 
         var shape = module.Declarations.OfType<ShapeDeclarationSyntax>().Single();
@@ -1442,7 +1442,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
     (10, 0) rejects DivError.DivByZero
   }
 {
-  return a / b;
+  return a / b
 }
 ");
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1464,7 +1464,7 @@ pure ExtractDomain(email: @PII String): String
     (""alice@example.com"") is ""example.com"" tagged [@PII]
   }
 {
-  return email;
+  return email
 }
 ");
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1488,7 +1488,7 @@ pure Anonymize(input: @PII String): @Public String
     (""sensitive"") is ""REDACTED"" not tagged [@PII]
   }
 {
-  return ""REDACTED"";
+  return ""REDACTED""
 }
 ");
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1513,7 +1513,7 @@ pure Scrub(input: @PII String): String
     (""x"") is ""clean"" not tagged [@PII, @Secret]
   }
 {
-  return ""clean"";
+  return ""clean""
 }
 ");
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1535,7 +1535,7 @@ pure Activate(s: Status): Status
     (Status.Draft) is Active
   }
 {
-  return Status.Active;
+  return Status.Active
 }
 ");
         var expected = module.Declarations.OfType<FunctionDeclarationSyntax>().Single()
@@ -1558,7 +1558,7 @@ pure Activate(s: Status): Status
     (Status.Draft) is not Draft
   }
 {
-  return Status.Active;
+  return Status.Active
 }
 ");
         var expected = module.Declarations.OfType<FunctionDeclarationSyntax>().Single()
@@ -1578,7 +1578,7 @@ pure Age(years: Integer): Integer
     (20) > 18
   }
 {
-  return years;
+  return years
 }
 ");
         var expected = module.Declarations.OfType<FunctionDeclarationSyntax>().Single()
@@ -1608,7 +1608,7 @@ pure Build(): Order
     }
   }
 {
-  return Order { Total: 60.00, Status: ""Submitted"", Items: [""widget""] };
+  return Order { Total: 60.00, Status: ""Submitted"", Items: [""widget""] }
 }
 ");
         var expected = module.Declarations.OfType<FunctionDeclarationSyntax>().Single()
@@ -1643,7 +1643,7 @@ pure Pay(amount: Decimal, total: Decimal): String
     (50.00, 100.00) rejects OrderError.InvalidPayment(100.00, 50.00)
   }
 {
-  return ""ok"";
+  return ""ok""
 }
 ");
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1671,7 +1671,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
     (10, 0) rejects DivError.DivByZero
   }
 {
-  return a / b;
+  return a / b
 }
 ");
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1754,7 +1754,7 @@ module Test.Expr
 
 pure Add(a: Integer, b: Integer): Integer
 {
-  return a + b;
+  return a + b
 }
 ");
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1769,8 +1769,8 @@ module Test.Expr
 
 pure Compute(x: Integer): Integer
 {
-  let value = x * 2;
-  return value;
+  let value = x * 2
+  return value
 }
 ");
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1786,9 +1786,9 @@ module Test.Expr
 pure Max(a: Integer, b: Integer): Integer
 {
   if (a > b) {
-    return a;
+    return a
   } else {
-    return b;
+    return b
   }
 }
 ");
@@ -1825,7 +1825,7 @@ shape User : Named {
 
 pure Greet(user: User): String
 {
-  return user.Name;
+  return user.Name
 }
 ");
         Assert.Single(module.Declarations.OfType<TypeAliasDeclarationSyntax>());
@@ -1853,7 +1853,7 @@ pure Greet(user: User): String
         var module = Parse("""
             module Test.Units
             pure GetWeight(): Weight {
-              return 10.kg;
+              return 10.kg
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1866,7 +1866,7 @@ pure Greet(user: User): String
         var module = Parse("""
             module Test.Units
             pure GetWeight(): Weight {
-              return 500.grams;
+              return 500.grams
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1879,7 +1879,7 @@ pure Greet(user: User): String
         var module = Parse("""
             module Test.Units
             pure GetLength(): Length {
-              return 100.meters;
+              return 100.meters
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1892,7 +1892,7 @@ pure Greet(user: User): String
         var module = Parse("""
             module Test.Units
             pure GetVolume(): Volume {
-              return 10.liters;
+              return 10.liters
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -1905,7 +1905,7 @@ pure Greet(user: User): String
         var module = Parse("""
             module Test.Units
             pure CombineWeight(): Weight {
-              return 500.grams + 1.kg;
+              return 500.grams + 1.kg
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2064,7 +2064,7 @@ pure Greet(user: User): String
               return table (amount) {
                 (> 100.00) => "high"
                 (_)        => "low"
-              };
+              }
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2080,7 +2080,7 @@ pure Greet(user: User): String
               return table (amount) {
                 (<= 50.00) => "low"
                 (_)        => "high"
-              };
+              }
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2097,7 +2097,7 @@ pure Greet(user: User): String
                 ("90210", _)         => 50.00
                 (_, > 50.00)         => 100.00
                 (_, _)               => 10.00
-              };
+              }
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2118,7 +2118,7 @@ pure Greet(user: User): String
             shape Order { Items: List<LineItem> }
 
             pure UpdateQty(order: Order): Order {
-              return order with { Items[0].Quantity: 5 };
+              return order with { Items[0].Quantity: 5 }
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2135,7 +2135,7 @@ pure Greet(user: User): String
             shape Order { Items: List<LineItem> }
 
             pure UpdateQty(order: Order, idx: Integer, qty: Integer): Order {
-              return order with { Items[idx].Quantity: qty };
+              return order with { Items[idx].Quantity: qty }
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2159,8 +2159,8 @@ pure Greet(user: User): String
                 ("ABC") == "ABC" emits [OrderEvent.ItemAdded]
               }
             {
-              emit OrderEvent.ItemAdded(sku);
-              return sku;
+              emit OrderEvent.ItemAdded(sku)
+              return sku
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2180,8 +2180,8 @@ pure Greet(user: User): String
                 ("ABC") == "ABC" emits [OrderEvent.ItemAdded { Sku: "ABC" }]
               }
             {
-              emit OrderEvent.ItemAdded(sku);
-              return sku;
+              emit OrderEvent.ItemAdded(sku)
+              return sku
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2199,7 +2199,7 @@ pure Greet(user: User): String
                 (1) == 1 emits []
               }
             {
-              return x;
+              return x
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2227,7 +2227,7 @@ pure Greet(user: User): String
               return MoneyValue {
                 Amount: a.Amount + b.Amount,
                 Currency: a.Currency,
-              };
+              }
             }
             """);
         Assert.Equal("Test.Money", module.Name);
@@ -2629,7 +2629,7 @@ pure Greet(user: User): String
                 (2) == 4
               }
             {
-              return n + n;
+              return n + n
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2649,7 +2649,7 @@ pure Greet(user: User): String
                 (2) == 4
               }
             {
-              return n + n;
+              return n + n
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2669,7 +2669,7 @@ pure Greet(user: User): String
                 (2) == 4
               }
             {
-              return n + n;
+              return n + n
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2722,7 +2722,7 @@ pure Greet(user: User): String
               }
 
               when OrderSubmitted(evt) {
-                return state with { Count: state.Count + 1 };
+                return state with { Count: state.Count + 1 }
               }
 
               verify "counts submissions" fulfills("REQ-9") {
@@ -2748,7 +2748,7 @@ pure Greet(user: User): String
                 (2) == 4
               }
             {
-              return n + n;
+              return n + n
             }
             """);
         var verify = Assert.Single(module.Declarations.OfType<FunctionDeclarationSyntax>().Single().VerifyBlocks);
@@ -2827,7 +2827,7 @@ pure Greet(user: User): String
               check order.Length < 10
                 rejects OrderError.TooManyItems(order.Length + 1, 10)
             {
-              return order;
+              return order
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2853,7 +2853,7 @@ pure Greet(user: User): String
                 rejects OrderError.TooManyItems(order.Length + 1, 10)
                 because "Orders are capped at 10 line items"
             {
-              return order;
+              return order
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2879,7 +2879,7 @@ pure Greet(user: User): String
               check b >= 0
                 rejects CalcError.InvalidInput
             {
-              return a + b;
+              return a + b
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2904,7 +2904,7 @@ pure Greet(user: User): String
                 ("x", "y") == "x"
               }
             {
-              return order;
+              return order
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2919,7 +2919,7 @@ pure Greet(user: User): String
             module Test.Checks
 
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b;
+              return a + b
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -2980,7 +2980,7 @@ pure Greet(user: User): String
                 rejects OrderError.TooManyItems(order.Length + 1, 10)
                 because "Orders are capped at 10 line items"
             {
-              return order;
+              return order
             }
             """);
         var func = module.Declarations.OfType<FunctionDeclarationSyntax>().Single();
@@ -3052,7 +3052,7 @@ pure Greet(user: User): String
               rejects OrderError
               check "US" == Country rejects OrderError.BadCountry
             {
-              return Country;
+              return Country
             }
             """);
         var check = Assert.Single(module.Declarations.OfType<FunctionDeclarationSyntax>().Single().Checks);
@@ -3152,7 +3152,7 @@ pure Greet(user: User): String
               rejects OrderError
               check "within-cap" (order.Length < 10) rejects OrderError.TooLong
             {
-              return order;
+              return order
             }
             """);
         var check = Assert.Single(module.Declarations.OfType<FunctionDeclarationSyntax>().Single().Checks);

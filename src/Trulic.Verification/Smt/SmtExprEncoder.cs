@@ -708,7 +708,7 @@ internal sealed class SmtExprEncoder
             case BoundUnary u:
                 return EncodeUnary(u, env);
             case BoundConditional ife:
-                return EncodeIfExpr(ife, env);
+                return EncodeConditional(ife, env);
             case BoundMatch m:
                 return EncodeMatch(m, env);
             case BoundWith w:
@@ -1111,12 +1111,12 @@ internal sealed class SmtExprEncoder
         }
     }
 
-    private Expr EncodeIfExpr(BoundConditional ife, IReadOnlyDictionary<string, Expr> env)
+    private Expr EncodeConditional(BoundConditional ife, IReadOnlyDictionary<string, Expr> env)
     {
         var cond = EncodeCondition(ife.Condition, env);
         if (cond is not BoolExpr bcond)
         {
-            throw new EncoderUnknownException("if expression condition is not Boolean");
+            throw new EncoderUnknownException("`? :` condition is not Boolean");
         }
 
         var conditionLine = new[] { ife.Condition.Location.Line };
@@ -1124,7 +1124,7 @@ internal sealed class SmtExprEncoder
         Expr thenE;
         try
         {
-            OutcomeEntered?.Invoke(OutcomeKey.At(ife.Location, BranchSiteKind.If, 1), null, []);
+            OutcomeEntered?.Invoke(OutcomeKey.At(ife.DecisionLocation, BranchSiteKind.If, 1), null, []);
             thenE = Encode(ife.Then, env);
         }
         finally { PopPathGuard(); }
@@ -1133,7 +1133,7 @@ internal sealed class SmtExprEncoder
         Expr elseE;
         try
         {
-            OutcomeEntered?.Invoke(OutcomeKey.At(ife.Location, BranchSiteKind.If, 0), null, []);
+            OutcomeEntered?.Invoke(OutcomeKey.At(ife.DecisionLocation, BranchSiteKind.If, 0), null, []);
             elseE = Encode(ife.Else, env);
         }
         finally { PopPathGuard(); }
@@ -1142,7 +1142,7 @@ internal sealed class SmtExprEncoder
     }
 
     public Expr Ite(
-        BoolExpr cond, Expr thenBranch, Expr elseBranch, string yields = "an `if` yields")
+        BoolExpr cond, Expr thenBranch, Expr elseBranch, string yields = "a `? :` conditional yields")
     {
         if (!SortsMeet(thenBranch, elseBranch))
         {

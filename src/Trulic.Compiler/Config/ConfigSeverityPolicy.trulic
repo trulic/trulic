@@ -56,7 +56,7 @@ pure ParseSeverityToken(token: String): SeverityParse
     "info" => SeverityParse.Recognized(ConfigSeverity.Info)
     "none" => SeverityParse.Recognized(ConfigSeverity.Suppressed)
     _ => SeverityParse.Unrecognized
-  };
+  }
 }
 
 /// How an override value renders as a diagnostic severity. Suppressed
@@ -74,7 +74,7 @@ pure RenderSeverity(o: ConfigSeverity): RenderedSeverity
     Error => RenderedSeverity.Error
     Warning => RenderedSeverity.Warning
     _ => RenderedSeverity.Info
-  };
+  }
 }
 
 /// What applying a configured override does to a diagnostic.
@@ -89,7 +89,7 @@ pure ApplyOverride(o: ConfigSeverity): OverrideEffect
   return match o {
     Suppressed => OverrideEffect.Dropped
     _ => OverrideEffect.Adjusted(RenderSeverity(o))
-  };
+  }
 }
 
 /// Whether a diagnostic code accepts a trulic.json severity override.
@@ -125,7 +125,7 @@ pure ApplyOverride(o: ConfigSeverity): OverrideEffect
 /// another set of modules than `trulic compile`. TRULIC4024 (an undeclared
 /// C# source in a standalone domain library) and TRULIC4025 (an unrelated
 /// host declaration inside a declared extern implementation file) are locked
-/// too: lowering them would reopen the standalone library boundary (ADR-0055).
+/// too: lowering them would reopen the standalone library boundary (ADR-0058).
 pure IsOverridable(band: Integer, code: String): Boolean
   verify "Override bands" {
     (1, "TRULIC1001") == false
@@ -187,5 +187,5 @@ pure IsOverridable(band: Integer, code: String): Boolean
     (_, "TRULIC4024") => false
     (_, "TRULIC4025") => false
     (_, _) => true
-  };
+  }
 }

@@ -152,7 +152,7 @@ public class BuiltInConstructorAnalyzerTests
     public void ATypeDeclarationOfTheName_OwnsIt(string declaration)
     {
         var module = TrulicParser.Parse(
-            $"module Test.OwnZone\n{declaration}\npure F(): Boolean {{ return Zone.Anything == 1; }}");
+            $"module Test.OwnZone\n{declaration}\npure F(): Boolean {{ return Zone.Anything == 1 }}");
 
         Assert.Empty(BuiltInConstructorAnalyzer.Analyze(module, [module]));
     }
@@ -164,12 +164,12 @@ public class BuiltInConstructorAnalyzerTests
     /// the runtime type, and silence would leave it un-gated.
     /// </summary>
     [Theory]
-    [InlineData("pure Zone(t: String): String { return t; }")]
+    [InlineData("pure Zone(t: String): String { return t }")]
     [InlineData("extern Zone(t: String): String")]
     public void AFunctionOfTheName_DoesNotOwnIt(string declaration)
     {
         var module = TrulicParser.Parse(
-            $"module Test.FnZone\n{declaration}\npure F(): Boolean {{ return Zone.Anything == 1; }}");
+            $"module Test.FnZone\n{declaration}\npure F(): Boolean {{ return Zone.Anything == 1 }}");
 
         var refusal = Assert.Single(BuiltInConstructorAnalyzer.Analyze(module, [module]));
 
@@ -185,7 +185,7 @@ public class BuiltInConstructorAnalyzerTests
     /// </summary>
     [Theory]
     // A parameter, which is the spelling an author reaches first.
-    [InlineData("pure F(Zone: String): Boolean { return Zone.Anything == 1; }")]
+    [InlineData("pure F(Zone: String): Boolean { return Zone.Anything == 1 }")]
     // A FIELD, which roots a path in a `check` with no parameter anywhere.
     [InlineData("shape Holder {\n  Zone: String\n\n"
         + "  check Zone.Anything == 1 rejects HolderError.Bad\n}")]
@@ -395,14 +395,14 @@ public class BuiltInConstructorAnalyzerTests
         var lib = TrulicParser.Parse("""
             module Test.Lib
             pure Named(s: String): Integer {
-              return 7;
+              return 7
             }
             """);
         var app = TrulicParser.Parse("""
             module Test.App
             import Test.Lib as Zone
             pure F(s: String): Integer {
-              return Zone.Named(s);
+              return Zone.Named(s)
             }
             """);
 
@@ -420,7 +420,7 @@ public class BuiltInConstructorAnalyzerTests
         var legal = TrulicParser.Parse("""
             module Test.App
             pure F(Zone: Zone): Boolean {
-              return Zone.Of("UTC") == Zone.Utc;
+              return Zone.Of("UTC") == Zone.Utc
             }
             """);
         Assert.Empty(BuiltInConstructorAnalyzer.Analyze(legal, [legal]));
@@ -428,7 +428,7 @@ public class BuiltInConstructorAnalyzerTests
         var unknown = TrulicParser.Parse("""
             module Test.App
             pure F(Zone: Zone): Zone {
-              return Zone.Named("UTC");
+              return Zone.Named("UTC")
             }
             """);
         var refusal = Assert.Single(BuiltInConstructorAnalyzer.Analyze(unknown, [unknown]));
@@ -438,7 +438,7 @@ public class BuiltInConstructorAnalyzerTests
         var other = TrulicParser.Parse("""
             module Test.App
             pure F(Zone: String): Boolean {
-              return Zone.Utc.Text == "UTC";
+              return Zone.Utc.Text == "UTC"
             }
             """);
         var collision = Assert.Single(BuiltInConstructorAnalyzer.Analyze(other, [other]));

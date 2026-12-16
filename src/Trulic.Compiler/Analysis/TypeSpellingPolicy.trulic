@@ -59,7 +59,7 @@ pure ForeignSpellingAdvice(name: String): String
     "double" => "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"
     "float" => "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"
     _ => ""
-  };
+  }
 }
 
 pure ArticleOf(name: String): String
@@ -99,7 +99,7 @@ pure ArticleOf(name: String): String
     "Uuid" => "a"
     "Zone" => "a"
     _ => ""
-  };
+  }
 }
 
 pure ExactRepresentationMember(name: String): String
@@ -113,7 +113,7 @@ pure ExactRepresentationMember(name: String): String
     "Integer" => "toIntegerExact()"
     "Decimal" => "toDecimalExact()"
     _ => ""
-  };
+  }
 }
 
 /// The type of an uncaptured literal. Empty means the literal needs a slot.
@@ -136,5 +136,5 @@ pure DefaultLiteralType(kind: String): String
     "None" => ""
     "HexByte" => "Integer"
     _ => ""
-  };
+  }
 }

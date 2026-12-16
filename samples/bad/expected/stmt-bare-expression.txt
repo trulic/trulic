@@ -1,0 +1,7 @@
+error[TRULIC1001]: expected a statement (`let`, `return`, `reject`, `emit`, `if`, or `match`), found `a`
+  --> stmt-bare-expression.trulic:5:3
+  |
+5 |   a + b
+  |   ^ expected a statement here
+  |
+help: blocks contain only statements; write `return <value>` to return a value

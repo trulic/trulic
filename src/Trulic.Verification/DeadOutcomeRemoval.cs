@@ -218,7 +218,7 @@ public static class DeadOutcomeRemoval
             var condition = node.Kind switch
             {
                 SyntaxKind.IfStatement when SyntaxView.Of(node) is IfStatementSyntax ifs => ifs.Condition,
-                SyntaxKind.IfExpression when SyntaxView.Of(node) is IfExpressionSyntax ife => ife.Condition,
+                SyntaxKind.TernaryExpression when SyntaxView.Of(node) is TernaryExpressionSyntax ife => ife.Condition,
                 _ => null,
             };
             if (condition is not null && condition.Location == conditionLocation)
@@ -319,7 +319,7 @@ public static class DeadOutcomeRemoval
     /// <c>if</c> and the first statement of <paramref name="live"/>, when that statement starts a line.</summary>
     private static string Dedent(string text, SyntaxTree tree, SyntaxNode ifNode, BlockSyntax live)
     {
-        var first = live.WrittenStatements.Count > 0 ? live.WrittenStatements[0].Node : null;
+        var first = live.Statements.Count > 0 ? live.Statements[0].Node : null;
         if (first is null || first.Location.Line == live.Node.Location.Line) return text;
         return Dedent(text, tree, ifNode, first);
     }
@@ -354,7 +354,7 @@ public static class DeadOutcomeRemoval
     private static bool EndsItsBlock(SyntaxNode ifNode) =>
         ifNode.Parent?.Kind == SyntaxKind.ElseClause
         || ifNode.Parent is { Kind: SyntaxKind.Block } parentBlock
-            && SyntaxView.Of(parentBlock) is BlockSyntax { TrailingExpr: null, Statements: [.., var last] }
+            && SyntaxView.Of(parentBlock) is BlockSyntax { Statements: [.., var last] }
             && last.Node == ifNode;
 
     public static string Apply(string source, Removal edit)

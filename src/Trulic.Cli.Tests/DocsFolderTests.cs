@@ -44,7 +44,7 @@ public sealed class DocsFolderTests : IDisposable
             (3) == 6
           }
         {
-          return n * 2;
+          return n * 2
         }
         """;
 

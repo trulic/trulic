@@ -72,7 +72,7 @@
       "type": "string",
       "enum": ["library", "in-host"],
       "default": "library",
-      "description": "Project layout (ADR-0055). \"library\" (default) builds a standalone domain library that accepts only .trulic modules, required SDK infrastructure, and C# files declared by extern modules through 'impl' (TRULIC4024, TRULIC4025). \"in-host\" allows handwritten C# in the same project alongside .trulic files."
+      "description": "Project layout (ADR-0058). \"library\" (default) builds a standalone domain library that accepts only .trulic modules, required SDK infrastructure, and C# files declared by extern modules through 'impl' (TRULIC4024, TRULIC4025). \"in-host\" allows handwritten C# in the same project alongside .trulic files."
     },
     "boundary": {
       "type": "object",

@@ -113,7 +113,7 @@ public class TyperTests
                 (Item.Ex) == 4
               }
             {
-              return i.Total;
+              return i.Total
             }
             """,
             """
@@ -126,7 +126,7 @@ public class TyperTests
                 (L.Item.Ex) == 4
               }
             {
-              return L.LibTotal(i);
+              return L.LibTotal(i)
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -138,10 +138,10 @@ public class TyperTests
     }
 
     [Theory]
-    [InlineData("if (n > 0) { k } else { n }", "Integer")]
-    [InlineData("if (n > 0) { k } else { d }", "Decimal")]
+    [InlineData("n > 0 ? k : n", "Integer")]
+    [InlineData("n > 0 ? k : d", "Decimal")]
     [InlineData("match o { Some(j) => j, None => n }", "Integer")]
-    [InlineData("if (n > 0) { d } else { k }", "Decimal")]
+    [InlineData("n > 0 ? d : k", "Decimal")]
     public void BranchesNoSlotTypes_JoinAtTheWiderNumber(string branch, string joined)
     {
         var result = Analyze($$"""
@@ -149,8 +149,8 @@ public class TyperTests
 
             pure F(n: Integer, k: Integer, d: Decimal, o: Option<Integer>): Integer
             {
-              let m = {{branch}};
-              return 0;
+              let m = {{branch}}
+              return 0
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
@@ -172,7 +172,7 @@ public class TyperTests
             pure Twice(n: Integer): Integer
               verify "two" { (1) == 2 }
             {
-              return n * 2;
+              return n * 2
             }
             """;
         const string Consumer = """
@@ -242,10 +242,10 @@ public class TyperTests
             pure F(n: Integer): Integer
               verify "one" { (1) == 1 }
             {
-              let bad = nowhere;
-              let o = None;
-              let c = "ABC"[0];
-              return n;
+              let bad = nowhere
+              let o = None
+              let c = "ABC"[0]
+              return n
             }
             """);
         Assert.Contains(errors, error => error.Location.Line == 6);
@@ -262,8 +262,8 @@ public class TyperTests
             pure F(n: Integer): Integer
               verify "one" { (1) == 1 }
             {
-              let c = nowhere[0];
-              return n;
+              let c = nowhere[0]
+              return n
             }
             """));
         Assert.Equal(new SourceLocation(6, 11), error.Location);
@@ -281,8 +281,8 @@ public class TyperTests
             pure F(n: Integer): Integer
               verify "one" { (1) == 1 }
             {
-              let tags = [];
-              return tags.add(n).Length;
+              let tags = []
+              return tags.add(n).Length
             }
             """);
         for (var attempt = 0; attempt < 8; attempt++)
@@ -303,9 +303,9 @@ public class TyperTests
             pure F(n: Integer): Integer
               verify "one" { (1) == 1 }
             {
-              let c = "ABC"[0];
-              let d = c;
-              return n;
+              let c = "ABC"[0]
+              let d = c
+              return n
             }
             """);
         var error = Assert.Single(errors);
@@ -331,8 +331,8 @@ public class TyperTests
                 (1) rejects Bad { X: Whatever }
               }
             {
-              if (n == 1) { reject E.Bad { X: 2 }; }
-              return n;
+              if (n == 1) { reject E.Bad { X: 2 } }
+              return n
             }
             """);
         var error = Assert.Single(errors);
@@ -349,7 +349,7 @@ public class TyperTests
             pure F(xs: List<Integer>): List<Integer>
               verify "one" { ([1]) == [1] }
             {
-              return xs.fold([], acc => x => acc.add(x));
+              return xs.fold([], acc => x => acc.add(x))
             }
             """);
         var (typed, module) = Table(result, "Test.Fold");
@@ -370,7 +370,7 @@ public class TyperTests
 
             pure F(xs: List<{{declared}}>): {{expected}}
             {
-              return xs.fold(0, acc => x => acc + x);
+              return xs.fold(0, acc => x => acc + x)
             }
             """);
         var (typed, module) = Table(result, "Test.Fold");
@@ -389,8 +389,8 @@ public class TyperTests
 
             pure F(xs: List<Integer>): Boolean
             {
-              let total = xs.fold(0, acc => x => acc + x);
-              return total > 1;
+              let total = xs.fold(0, acc => x => acc + x)
+              return total > 1
             }
             """);
         var (typed, module) = Table(result, "Test.Fold");
@@ -415,7 +415,7 @@ public class TyperTests
             pure Make(n: Integer): Status
               verify "v" { (1) == Status.Ready(1) }
             {
-              let unused = n;
+              let unused = n
               {{body}}
             }
             """);
@@ -544,7 +544,7 @@ public class TyperTests
             (-2) rejects Range
             (-3) rejects E.Range { Lo: -3 }
           }
-        { return a; }
+        { return a }
         """)]
     [InlineData("""
         type Count: Integer
@@ -601,16 +601,16 @@ public class TyperTests
               rejects E
             {
               if (n < 0) {
-                reject E.Bad("negative");
+                reject E.Bad("negative")
               }
-              return n * 2;
+              return n * 2
             }
 
             pure Bump(Bytes: Integer): Integer
               rejects E
             {
-              let safe = Bytes.Risky();
-              return safe + 1;
+              let safe = Bytes.Risky()
+              return safe + 1
             }
             """);
         var typed = ModuleAnalysis.Build(module, [module]).Facts;
@@ -621,12 +621,12 @@ public class TyperTests
     }
 
     /// <summary>An alias beside its base joins at the base (§3.7.5), so an
-    /// <c>if</c> of a <c>Count</c> and an <c>Integer</c> is an
+    /// <c>?:</c> of a <c>Count</c> and an <c>Integer</c> is an
     /// <c>Integer</c> and its comparison with a constant is legal; the alias
     /// beside a constant on its own is still TRULIC2094.</summary>
     [Theory]
-    [InlineData("(if (p) { c } else { n }) == 3", "Integer", false)]
-    [InlineData("(if (p) { c } else { c }) == 3", "Count", true)]
+    [InlineData("(p ? c : n) == 3", "Integer", false)]
+    [InlineData("(p ? c : c) == 3", "Count", true)]
     public void AnAliasBesideItsBase_JoinsAtTheBase(string comparison, string join, bool refused)
     {
         var module = TrulicParser.Parse($$"""
@@ -635,7 +635,7 @@ public class TyperTests
             pure F(c: Count, n: Integer, p: Boolean): Boolean
               verify "v" { (Count(3), 3, true) == true }
             {
-              return {{comparison}};
+              return {{comparison}}
             }
             """);
         var typed = ModuleAnalysis.Build(module, [module]).Facts;
@@ -787,9 +787,9 @@ public class TyperTests
             pure F(xs: List<Integer>): Integer
               verify "one" { ([1]) == 1 }
             {
-              let seed = [];
-              let c = "ABC"[0];
-              return 1;
+              let seed = []
+              let c = "ABC"[0]
+              return 1
             }
             """);
         Assert.Contains(errors, d => d.Code == DiagnosticCodes.ListLiteralNeedsElementType);
@@ -812,7 +812,7 @@ public class TyperTests
               return match w {
                 {{arm}}
                 _ => 0
-              };
+              }
             }
             """));
     }
@@ -835,7 +835,7 @@ public class TyperTests
               return match w {
                 {{arm}}
                 _ => 0
-              };
+              }
             }
             """);
         var error = Assert.Single(errors);
@@ -884,13 +884,13 @@ public class TyperTests
 
             pure F(p: Boolean, q: Boolean, t: Totalled, bill: Bill, card: Card): Integer
             {
-              let v = if (p) { t } else { if (q) { card } else { bill } };
-              return v.Total;
+              let v = p ? t : (q ? card : bill)
+              return v.Total
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
         var (typed, module) = Table(result, "Test.Nested");
-        var inner = Nodes(module).OfType<IfExpressionSyntax>().Single(i => i.Condition is NameExpressionSyntax { Name: "q" });
+        var inner = Nodes(module).OfType<TernaryExpressionSyntax>().Single(i => i.Condition is NameExpressionSyntax { Name: "q" });
         Assert.Equal("Totalled", Name(typed.TypeOf(inner)));
     }
 
@@ -928,7 +928,7 @@ public class TyperTests
             pure F(q: Small): Boolean
               verify "one" { (5) == true }
             {
-              return q.Value.Value != 0;
+              return q.Value.Value != 0
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
@@ -945,7 +945,7 @@ public class TyperTests
     [InlineData("s: String", "String { Length: n } => n", "Integer")]
     [InlineData("b: Bytes", "Bytes { Length: n } => n", "Integer")]
     [InlineData("d: Date", "Date { Year: n } => n", "Integer")]
-    [InlineData("d: Date", "Date { DayOfWeek: n } => 0", "DayOfWeek")]
+    [InlineData("d: Date", "Date { DayOfWeek: _n } => 0", "DayOfWeek")]
     [InlineData("t: LocalDateTime", "LocalDateTime { Date: n } => 0", "Date")]
     [InlineData("i: Integer", "Integer { Text: n } => 0", "String")]
     public void AScalarMemberPattern_TypesItsBindingAsTheAccess(string parameter, string arm, string bound)
@@ -986,7 +986,7 @@ public class TyperTests
               return match {{parameter.Split(':')[0]}} {
                 {{arm}}
                 _ => 0
-              };
+              }
             }
             """));
         Assert.Equal(code, error.Code);
@@ -1007,7 +1007,7 @@ public class TyperTests
               return match u {
                 Uuid { } => 1
                 _ => 0
-              };
+              }
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d =>
@@ -1029,7 +1029,7 @@ public class TyperTests
               return match s {
                 _ when s.Length > 3 => 1
                 _ => 0
-              };
+              }
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -1053,7 +1053,7 @@ public class TyperTests
             {
               return match b {
                 Box { X: x } => x
-              };
+              }
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -1076,7 +1076,7 @@ public class TyperTests
               return match d {
                 Date { Year: 2026 } => 1
                 _ => 0
-              };
+              }
             }
             """));
     }
@@ -1095,7 +1095,7 @@ public class TyperTests
               return match b {
                 Box { Y: y } => y
                 _ => 0
-              };
+              }
             }
             """);
         var error = Assert.Single(errors);
@@ -1149,7 +1149,7 @@ public class TyperTests
               return match {{subject}} {
                 {{arm}} => 1
                 _ => 0
-              };
+              }
             }
             """);
         if (code is null)
@@ -1227,7 +1227,7 @@ public class TyperTests
             }
 
             pure F(c: Channel, n: Integer): Integer {
-              return {{decision}};
+              return {{decision}}
             }
             """);
         var error = Assert.Single(errors);
@@ -1298,7 +1298,7 @@ public class TyperTests
               return match b {
                 Box { In: Inner { A: 1 } } => 1
                 _ => 0
-              };
+              }
             }
             """);
         Assert.Equal(
@@ -1344,7 +1344,7 @@ public class TyperTests
               return match b {
                 Box { W: Wrap<Inner> { V: { A: 1 } } } => 1
                 _ => 0
-              };
+              }
             }
             """);
         Assert.Equal(
@@ -1415,7 +1415,7 @@ public class TyperTests
           return match {{subject}} {
             {{arm}} => 1
             _ => 0
-          };
+          }
         }
         """);
 
@@ -1439,7 +1439,7 @@ public class TyperTests
               return match b {
                 Box { In.A: a } => a
                 _ => 0
-              };
+              }
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error
@@ -1476,7 +1476,7 @@ public class TyperTests
                 ([Foo.Low]) == 1
               }
             {
-              return Foo.Low.N;
+              return Foo.Low.N
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
@@ -1499,12 +1499,12 @@ public class TyperTests
               match t {
                 A => {
                   match t {
-                    A => { return 1; }
-                    B => { return 2; }
-                  };
+                    A => { return 1 }
+                    B => { return 2 }
+                  }
                 }
-                B => { return 3; }
-              };
+                B => { return 3 }
+              }
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
@@ -1534,8 +1534,8 @@ public class TyperTests
             pure F(n: Integer): Integer
               verify "one" { (1) == 1 }
             {
-              let a = {{name}};
-              return n;
+              let a = {{name}}
+              return n
             }
             """));
         Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
@@ -1543,7 +1543,7 @@ public class TyperTests
     }
 
     [Theory]
-    [InlineData("if (c) { w } else { n }", "the branches of this `if` share no type")]
+    [InlineData("c ? w : n", "the branches of this `? :` conditional share no type")]
     [InlineData("match c { true => w, false => n }", "the arms of this `match` share no type")]
     public void BranchesThatShareNoType_AreOneErrorAtTheBranch(string branch, string message)
     {
@@ -1553,7 +1553,7 @@ public class TyperTests
             pure F(c: Boolean, at: Instant, w: Duration, n: Integer): Instant
               verify "one" { (true, "2026-01-01T00:00:00Z", "PT1S", 1) == "2026-01-01T00:00:01Z" }
             {
-              return at + ({{branch}});
+              return at + ({{branch}})
             }
             """));
         Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
@@ -1574,8 +1574,8 @@ public class TyperTests
             pure F(p: Boolean, local: LocalDateTime, at: Instant): Boolean
               verify "one" { (true, LocalDateTime("2026-01-20T12:00:00"), Instant("2026-01-20T12:00:00Z")) == true }
             {
-              let picked = if (p) { local } else { at };
-              return picked == picked;
+              let picked = p ? local : at
+              return picked == picked
             }
             """));
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
@@ -1592,8 +1592,8 @@ public class TyperTests
             pure F(p: Boolean, a: Instant, b: Instant): Instant
               verify "one" { (true, Instant("2026-01-20T12:00:00Z"), Instant("2026-01-21T12:00:00Z")) == Instant("2026-01-20T12:00:00Z") }
             {
-              let picked = if (p) { a } else { b };
-              return picked;
+              let picked = p ? a : b
+              return picked
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -1603,14 +1603,14 @@ public class TyperTests
     }
 
     /// <summary>
-    /// #857: a sum types from both operands. A shift fed by an <c>if</c> over
+    /// #857: a sum types from both operands. A shift fed by a <c>?:</c> over
     /// two instants is an <c>Instant</c>; with an operand that names nothing
     /// the sum has no type, and the one error is at that operand, never a
     /// type guessed from the other operand (the removed
     /// <c>ResolveDeclaredType</c> answered <c>Duration</c>).
     /// </summary>
     [Theory]
-    [InlineData("(if (a <= b) { a } else { b }) + (b - a)", "Instant", null)]
+    [InlineData("(a <= b ? a : b) + (b - a)", "Instant", null)]
     [InlineData("nowhere + (b - a)", "Error", "Value 'nowhere' is not defined")]
     public void ASum_TypesFromBothOperands(string sum, string type, string? hole)
     {
@@ -1620,7 +1620,7 @@ public class TyperTests
             pure Shift(a: Instant, b: Instant): Instant
               verify "one" { (Instant("2026-01-20T12:00:00Z"), Instant("2026-01-21T12:00:00Z")) == Instant("2026-01-22T12:00:00Z") }
             {
-              return {{sum}};
+              return {{sum}}
             }
             """);
         var errors = result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
@@ -1652,7 +1652,7 @@ public class TyperTests
                 (1) == it(1, "2026-03-01T00:00:00Z", "00000000-0000-0000-0000-000000000002")
               }
             {
-              return n;
+              return n
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -1692,9 +1692,9 @@ public class TyperTests
         var ok = Analyze("""
             module Probe
             shape Pair<T> { A: T, B: T }
-            private pure Expected(): List<Pair<Integer>> { return [Pair { A: 2, B: 2 }]; }
+            private pure Expected(): List<Pair<Integer>> { return [Pair { A: 2, B: 2 }] }
             pure F(): List<Pair<Integer>> verify "selects last list" { () == Expected() }
-            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].reduce(a => b => if (a.Length == b.Length) { b } else { a }); }
+            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].reduce(a => b => a.Length == b.Length ? b : a) }
             """);
         Assert.DoesNotContain(ok.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var (typed, module) = Table(ok, "Probe");
@@ -1710,7 +1710,7 @@ public class TyperTests
             module Probe
             shape Pair<T> { A: T, B: T }
             pure Broken(): List<Pair<Integer>> verify "row" { () == [Pair { A: 1, B: 1 }] }
-            { return [[Pair { A: 1, B: 1 }]].reduce(a => b => true); }
+            { return [[Pair { A: 1, B: 1 }]].reduce(a => b => true) }
             """);
         Assert.Contains(bad, d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch && d.Location.Line == 4);
     }
@@ -1723,7 +1723,7 @@ public class TyperTests
             shape Pair<T> { A: T, B: T }
             pure NestedGenericFold(): Integer
               verify "lengths" { () == 2 }
-            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].fold(0, a => b => a + b.Length); }
+            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].fold(0, a => b => a + b.Length) }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var (typed, module) = Table(result, "ReviewFoldResidual");
@@ -1745,7 +1745,7 @@ public class TyperTests
             union Pair<T> { Full(V: T, N: Integer) }
 
             private pure F(): Pair<Integer> {
-              return Pair.Full { V: "wrong", N: 9223372036854775808 };
+              return Pair.Full { V: "wrong", N: 9223372036854775808 }
             }
             """);
         Assert.Contains(errors, d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch && d.Location.Line == 6);

@@ -18,7 +18,7 @@ public class HiddenCaseOwnerE2ETests
             () == Held(1)
           }
         {
-          return Held(1);
+          return Held(1)
         }
         """;
 
@@ -112,7 +112,7 @@ public class HiddenCaseOwnerE2ETests
     [Fact]
     public void ACaseAnExternAdds_NamesItsOwner()
     {
-        var errors = "module P.Lib\n\nerror E {\n  Low(N: Integer)\n}\n\npure Make(): Integer\n  verify \"m\" {\n    () == 1\n  }\n{\n  return 1;\n}\n";
+        var errors = "module P.Lib\n\nerror E {\n  Low(N: Integer)\n}\n\npure Make(): Integer\n  verify \"m\" {\n    () == 1\n  }\n{\n  return 1\n}\n";
         var external = "extern module P.Ext impl \"Ext.impl.cs\"\n\nimport P.Lib\n\npublic extern G(a: Integer): Result<Integer, E>\n";
         var more = "module P.More\n\nshape Token {\n  T: Integer\n}\n\nerror E2 {\n  Unexpected(Extern: String, ExceptionType: String, Detail: String)\n}\n";
         Assert.Equal(
@@ -145,11 +145,11 @@ public class HiddenCaseOwnerE2ETests
     /// consumer does not import declares, and a member with no payload, which
     /// a brace does not build.</summary>
     [Theory]
-    [InlineData("module P.Lib\n\nunion Status {\n  Held\n}\n\npure Make(): Status\n  verify \"m\" {\n    () == Held\n  }\n{\n  return Held;\n}\n", "")]
-    [InlineData("module P.Lib\n\nenum Status {\n  Held\n}\n\npure Make(): Status\n  verify \"m\" {\n    () == Held\n  }\n{\n  return Held;\n}\n", "")]
-    [InlineData("module P.Lib\n\nprivate union Status {\n  Held(N: Integer)\n}\n\npure Make(): Integer\n  verify \"m\" {\n    () == 1\n  }\n{\n  return 1;\n}\n", "")]
+    [InlineData("module P.Lib\n\nunion Status {\n  Held\n}\n\npure Make(): Status\n  verify \"m\" {\n    () == Held\n  }\n{\n  return Held\n}\n", "")]
+    [InlineData("module P.Lib\n\nenum Status {\n  Held\n}\n\npure Make(): Status\n  verify \"m\" {\n    () == Held\n  }\n{\n  return Held\n}\n", "")]
+    [InlineData("module P.Lib\n\nprivate union Status {\n  Held(N: Integer)\n}\n\npure Make(): Integer\n  verify \"m\" {\n    () == 1\n  }\n{\n  return 1\n}\n", "")]
     [InlineData("module P.Deep\n\nunion Status {\n  Held(N: Integer)\n}\n",
-        "module P.Lib\n\nimport P.Deep\n\npure Make(): Status\n  verify \"m\" {\n    () == Held(1)\n  }\n{\n  return Held(1);\n}\n")]
+        "module P.Lib\n\nimport P.Deep\n\npure Make(): Status\n  verify \"m\" {\n    () == Held(1)\n  }\n{\n  return Held(1)\n}\n")]
     public void AnOwnerNoImportListHides_KeepsTheOrdinaryRefusal(string library, string other) =>
         Assert.Equal(
             ["TRULIC2157 (10,11) the type of `Held { N: 1 }` cannot be inferred here"],

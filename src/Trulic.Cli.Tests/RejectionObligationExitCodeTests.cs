@@ -42,7 +42,7 @@ public sealed class RejectionObligationExitCodeTests : IDisposable
             (LocalDateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm")) == Instant("2026-06-11T00:30:00Z")
           }
         {
-          return local.at(zone);
+          return local.at(zone)
         }
         """;
 
@@ -60,7 +60,7 @@ public sealed class RejectionObligationExitCodeTests : IDisposable
               rejects DaylightSavingFault.AmbiguousByDaylightSaving
           }
         {
-          return local.at(zone);
+          return local.at(zone)
         }
         """;
 

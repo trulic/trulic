@@ -88,7 +88,11 @@ public class SyntaxTreeTests
             for (var i = 0; i < lexed.Count; i++)
             {
                 var location = tree[i].Location;
-                if (tree[i].Kind != lexed[i].Kind || location.Line != lexed[i].Line || location.Column != lexed[i].Column)
+                var kindMatches = tree[i].Kind == lexed[i].Kind
+                    || (lexed[i].Kind is TokenKind.Identifier or TokenKind.TypeIdentifier
+                        && Token.ContextualKeywords.TryGetValue(lexed[i].Value, out var contextual)
+                        && tree[i].Kind == contextual);
+                if (!kindMatches || location.Line != lexed[i].Line || location.Column != lexed[i].Column)
                 {
                     failures.Add($"{name}: token {i} {tree[i].Kind} at {location.Line}:{location.Column}, lexed {lexed[i].Kind} at {lexed[i].Line}:{lexed[i].Column}");
                     break;
@@ -166,7 +170,7 @@ public class SyntaxTreeTests
     [Fact]
     public void A_block_comment_across_lines_trails_whole_and_the_space_after_it_leads_the_next_token()
     {
-        var tree = SyntaxTree.Parse("module M\npure F(): Integer {\n  return /* first\r\nsecond */  1;\n}\n");
+        var tree = SyntaxTree.Parse("module M\npure F(): Integer {\n  return /* first\r\nsecond */  1\n}\n");
 
         var tokens = tree.Root.DescendantTokens().ToList();
         var returnToken = tokens.Single(t => t.Kind == TokenKind.Return);
@@ -185,7 +189,7 @@ public class SyntaxTreeTests
               return match n {
                 -1 => 2,
                 _ => -1,
-              };
+              }
             }
             """.Replace("\r\n", "\n"));
 
@@ -200,7 +204,7 @@ public class SyntaxTreeTests
     [Fact]
     public void A_sign_before_a_parenthesized_number_keeps_the_grouping_node()
     {
-        var tree = SyntaxTree.Parse("module M\n\npure F(n: Integer): Integer {\n  return match n {\n    -(1) => 2,\n    _ => 0,\n  };\n}\n");
+        var tree = SyntaxTree.Parse("module M\n\npure F(n: Integer): Integer {\n  return match n {\n    -(1) => 2,\n    _ => 0,\n  }\n}\n");
 
         var arm = tree.Root.DescendantNodes().First(n => n.Kind == SyntaxKind.MatchArm);
         var pattern = arm.ChildNodes().First();
@@ -230,12 +234,12 @@ public class SyntaxTreeTests
             }
 
             pure Area(s: Shape): Integer {
-              let n = 1;
+              let n = 1
               return match s {
                 Circle c => c.Radius * 3,
                 Square(side) when side > n => side,
                 _ => 0,
-              };
+              }
             }
             """.Replace("\r\n", "\n"));
 
@@ -251,7 +255,6 @@ public class SyntaxTreeTests
                 Equals =
                 LiteralExpression
                   IntegerLiteral 1
-                Semicolon ;
               Newline \n
               ReturnStatement
                 Return return
@@ -312,7 +315,6 @@ public class SyntaxTreeTests
                   Comma ,
                   Newline \n
                   RBrace }
-                Semicolon ;
               Newline \n
               RBrace }
 
@@ -393,7 +395,7 @@ public class SyntaxTreeTests
     public void ConcurrentFirstReads_OfTheTokens_GetOneArray()
     {
         var source = "module Test.Tokens\n\n" + string.Concat(Enumerable.Range(0, 400).Select(i =>
-            $"pure F{i}(n: Integer): Integer {{ return n + {i}; }}\n"));
+            $"pure F{i}(n: Integer): Integer {{ return n + {i} }}\n"));
         for (var attempt = 0; attempt < 20; attempt++)
         {
             var tree = SyntaxTree.Parse(source);

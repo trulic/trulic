@@ -74,9 +74,10 @@ internal static class DocBoundSpelling
         BoundCall call => Format(call.Callee, redacted)
             + "(" + string.Join(", ", call.Arguments.Select(a => Format(a, redacted))) + ")",
         BoundMemberAccess member => FormatMemberObject(member.Object, redacted) + "." + member.Member,
-        BoundIndex idx => Format(idx.Collection, redacted) + "[" + Format(idx.Index, redacted) + "]",
-        BoundWith with => Format(with.Base, redacted)
+        BoundIndex idx => FormatMemberObject(idx.Collection, redacted) + "[" + Format(idx.Index, redacted) + "]",
+        BoundWith with => FormatWithBase(with.Base, redacted)
             + " with { " + string.Join(", ", with.Updates.Select(u => Format(u, redacted))) + " }",
+        BoundConditional cond => FormatConditional(cond, redacted),
         BoundRecord record => FormatRecord(record, redacted),
         BoundMap mapExpr => FormatMap(mapExpr, redacted),
         BoundSome some => "Some(" + Format(some.Value, redacted) + ")",
@@ -139,6 +140,38 @@ internal static class DocBoundSpelling
         if (IsRedacted(unwrapped, redacted))
             return DocRedaction.Placeholder;
         return unwrapped is BoundBinary or BoundUnary or BoundRounded or BoundWith or BoundLambda
+            or BoundConditional { View: TernaryExpressionSyntax }
+            ? "(" + FormatCore(unwrapped, redacted) + ")"
+            : Format(unwrapped, redacted);
+    }
+
+    private static string FormatWithBase(BoundExpr baseExpr, ISet<SyntaxNode>? redacted)
+    {
+        if (IsRedacted(baseExpr, redacted))
+            return DocRedaction.Placeholder;
+        var unwrapped = HirBinder.Unwrap(baseExpr);
+        if (IsRedacted(unwrapped, redacted))
+            return DocRedaction.Placeholder;
+        return unwrapped is BoundLambda or BoundConditional { View: TernaryExpressionSyntax }
+            ? "(" + FormatCore(unwrapped, redacted) + ")"
+            : Format(unwrapped, redacted);
+    }
+
+    private static string FormatConditional(BoundConditional cond, ISet<SyntaxNode>? redacted)
+    {
+        return FormatTernaryPart(cond.Condition, redacted) + " ? "
+                + FormatTernaryPart(cond.Then, redacted) + " : "
+                + FormatTernaryPart(cond.Else, redacted);
+    }
+
+    private static string FormatTernaryPart(BoundExpr part, ISet<SyntaxNode>? redacted)
+    {
+        if (IsRedacted(part, redacted))
+            return DocRedaction.Placeholder;
+        var unwrapped = HirBinder.Unwrap(part);
+        if (IsRedacted(unwrapped, redacted))
+            return DocRedaction.Placeholder;
+        return unwrapped is BoundConditional { View: TernaryExpressionSyntax } or BoundRounded or BoundLambda
             ? "(" + FormatCore(unwrapped, redacted) + ")"
             : Format(unwrapped, redacted);
     }
@@ -173,6 +206,8 @@ internal static class DocBoundSpelling
         // A `rounded` term parses beside `+` and `-` only in parentheses (TRULIC1012).
         if (unwrapped is BoundRounded && parentPrec >= Precedence("+"))
             return "(" + FormatCore(unwrapped, redacted) + ")";
+        if (unwrapped is BoundConditional { View: TernaryExpressionSyntax } or BoundWith or BoundLambda)
+            return "(" + FormatCore(unwrapped, redacted) + ")";
         if (unwrapped is not BoundBinary childBin)
             return Format(unwrapped, redacted);
 
@@ -189,7 +224,8 @@ internal static class DocBoundSpelling
         var operand = redactedOperand ? DocRedaction.Placeholder : Format(unwrapped, redacted);
         if (!redactedOperand
             && (unwrapped is BoundBinary bin && Precedence(bin.Operator) < Precedence("*")
-                || unwrapped is BoundRounded))
+                || unwrapped is BoundRounded or BoundWith or BoundLambda
+                || unwrapped is BoundConditional { View: TernaryExpressionSyntax }))
         {
             operand = "(" + operand + ")";
         }
@@ -204,7 +240,8 @@ internal static class DocBoundSpelling
         var unwrapped = HirBinder.Unwrap(un.Operand);
         var redactedOperand = IsRedacted(un.Operand, redacted) || IsRedacted(unwrapped, redacted);
         var inner = redactedOperand ? DocRedaction.Placeholder : Format(unwrapped, redacted);
-        if (!redactedOperand && unwrapped is BoundBinary or BoundRounded or BoundUnary)
+        if (!redactedOperand && (unwrapped is BoundBinary or BoundRounded or BoundUnary or BoundWith or BoundLambda
+            || unwrapped is BoundConditional { View: TernaryExpressionSyntax }))
             inner = "(" + inner + ")";
         return un.Operator + inner;
     }

@@ -21,7 +21,7 @@ public sealed class EvidencePersistenceTests : IDisposable
                 (0.0) == 0.0
                 (3.0) == 1.0
               }
-            { return table (n) { (_) => (n + 0.0) / 3.0 }; }
+            { return table (n) { (_) => (n + 0.0) / 3.0 } }
             """);
     }
 
@@ -61,7 +61,7 @@ public sealed class EvidencePersistenceTests : IDisposable
             pure Pick(n: Integer): Integer
               verify "function" { (0) == 0
                 (1) == 1 }
-            { return if (n >= 1) { 1 } else { 0 }; }
+            { return n >= 1 ? 1 : 0 }
             """);
         File.WriteAllText(Path.Combine(_root, "Host.impl.cs"), """
             using Trulic.Runtime;
@@ -140,7 +140,7 @@ public sealed class EvidencePersistenceTests : IDisposable
     [InlineData("variants", true)]
     public void PersistedCheckedAliasAndSameNamedFunction_RetainDistinctWholeEvidence(string observable, bool sameEdit)
     {
-        var body = sameEdit ? "return if (n > 0) { 1 } else { 0 };" : "return n + 1;";
+        var body = sameEdit ? "return n > 0 ? 1 : 0" : "return n + 1";
         File.WriteAllText(Path.Combine(_root, "Rule.trulic"), $$"""
             module Probe.EvidencePersistence
             error Fault { Bad }
@@ -391,7 +391,7 @@ public sealed class EvidencePersistenceTests : IDisposable
             pure Positive(n: Integer): Boolean
               verify "positive" { (1) == true }
               verify "nonpositive" forall (n) where n <= 0 { (n) == false }
-            { return if (n > 0) { true } else { false }; }
+            { return n > 0 ? true : false }
             """);
         var result = Compile();
         Assert.True(result.ExitCode == 0, result.Output);

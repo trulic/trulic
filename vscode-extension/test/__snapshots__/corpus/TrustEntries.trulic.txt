@@ -38,7 +38,7 @@
    | "}"→punctuation.section.block.end.trulic
 22 | {
    | "{"→-
-23 |   return Moment > deadline;
-   | "return"→keyword.control.trulic  "Moment"→variable.language.capability.trulic  ">"→keyword.operator.comparison.trulic  " deadline"→-  ";"→punctuation.terminator.statement.trulic
+23 |   return Moment > deadline
+   | "return"→keyword.control.trulic  "Moment"→variable.language.capability.trulic  ">"→keyword.operator.comparison.trulic  " deadline"→-
 24 | }
    | "}"→-

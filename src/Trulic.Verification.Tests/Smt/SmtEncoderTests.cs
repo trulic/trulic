@@ -40,7 +40,7 @@ pure Zero(n: Integer): Integer
     (n) == 0
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -60,7 +60,7 @@ pure Id(x: Decimal): Decimal
     (x) == x / 1.0
   }
 {
-  return x;
+  return x
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -87,7 +87,7 @@ pure Ratio(n: Integer): Decimal
     (n) >= 0.5
   }
 {
-  return n / 1;
+  return n / 1
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -117,7 +117,7 @@ pure DoubleRate(o: Order): Decimal
     (o) != 1.0
   }
 {
-  return o.Rate * 2.0;
+  return o.Rate * 2.0
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
@@ -142,7 +142,7 @@ pure HalfRate(o: Order): Decimal
     (o) < 1.0
   }
 {
-  return o.Rate;
+  return o.Rate
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -166,7 +166,7 @@ pure HalfRate(o: Order): Decimal
                 (o) != 1
               }
             {
-              return o.{{fieldName}} * 2;
+              return o.{{fieldName}} * 2
             }
             """);
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, trueClaim.Outcome);
@@ -183,7 +183,7 @@ pure HalfRate(o: Order): Decimal
                 (o) != 2
               }
             {
-              return o.{{fieldName}} * 2;
+              return o.{{fieldName}} * 2
             }
             """);
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, falseClaim.Outcome);
@@ -207,7 +207,7 @@ pure Sum9(a: Integer, b: Integer, c: Integer, d: Integer, e: Integer, f: Integer
     (a, b, c, d, e, f, g, h, i) == 1
   }
 {
-  return a + b + c + d + e + f + g + h + i;
+  return a + b + c + d + e + f + g + h + i
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
@@ -236,14 +236,14 @@ pure Sum9(a: Integer, b: Integer, c: Integer, d: Integer, e: Integer, f: Integer
         var r = Discharge(@"
 module T
 
-pure G(y: Integer): Integer { return y + n; }
+pure G(y: Integer): Integer { return y + n }
 
 pure F(n: Integer): Integer
   verify ""leak"" forall (n) {
     (n) == G(n)
   }
 {
-  return G(n);
+  return G(n)
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
@@ -264,7 +264,7 @@ pure BigConst(n: Integer): Integer
     (n) == 3000000000
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -281,7 +281,7 @@ pure Pass(x: Decimal): Decimal
     (x) >= 0.0
   }
 {
-  return x;
+  return x
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -298,7 +298,7 @@ pure AlwaysTrue(b: Boolean): Boolean
     (b) == (b || true)
   }
 {
-  return true;
+  return true
 }
 ");
         // (b) -> AlwaysTrue returns `true`; (true) == (b || true) is always true.
@@ -316,7 +316,7 @@ pure Not(b: Boolean): Boolean
     (b) == true
   }
 {
-  return !b;
+  return !b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -337,7 +337,7 @@ pure SubZero(n: Integer): Integer
     (n) == n
   }
 {
-  return n - 0;
+  return n - 0
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -354,7 +354,7 @@ pure Mul(a: Integer, b: Integer): Integer
     (a, b) == b * a
   }
 {
-  return a * b;
+  return a * b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -371,7 +371,7 @@ pure Bump(n: Integer): Integer
     (n) != n
   }
 {
-  return n + 1;
+  return n + 1
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -388,7 +388,7 @@ pure Bump(n: Integer): Integer
     (n) > n
   }
 {
-  return n + 1;
+  return n + 1
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -405,7 +405,7 @@ pure Cap(x: Decimal): Decimal
     (x) >= 0.0
   }
 {
-  return x;
+  return x
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -422,7 +422,7 @@ pure Both(a: Boolean, b: Boolean): Boolean
     (a, b) == (b && a)
   }
 {
-  return a && b;
+  return a && b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -439,7 +439,7 @@ pure Either(a: Boolean, b: Boolean): Boolean
     (a, b) == (b || a)
   }
 {
-  return a || b;
+  return a || b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -460,7 +460,7 @@ pure DoubleNeg(n: Integer): Integer
     (n) == n
   }
 {
-  return -(-n);
+  return -(-n)
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -477,7 +477,7 @@ pure NotNot(b: Boolean): Boolean
     (b) == b
   }
 {
-  return !(!b);
+  return !(!b)
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -498,7 +498,7 @@ pure Clamp(x: Integer): Integer
     (x) >= 0
   }
 {
-  if (x < 0) { return 0; } else { return x; }
+  if (x < 0) { return 0 } else { return x }
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -515,8 +515,8 @@ pure DoublePlus(n: Integer): Integer
     (n) == n + n
   }
 {
-  let d = n + n;
-  return d;
+  let d = n + n
+  return d
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -535,7 +535,7 @@ pure Abs(n: Integer): Integer
     (n) >= 0
   }
 {
-  if (n < 0) { return 0 - n; } else { return n; }
+  if (n < 0) { return 0 - n } else { return n }
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -551,14 +551,14 @@ pure Abs(n: Integer): Integer
         var r = Discharge(@"
 module T
 
-pure Helper(n: Integer): Integer { return n + n; }
+pure Helper(n: Integer): Integer { return n + n }
 
 pure Outer(n: Integer): Integer
   verify ""outer matches helper"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n
   }
 {
-  return Helper(n);
+  return Helper(n)
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -581,7 +581,7 @@ pure Identity(n: Integer): Integer
     (n) <= n
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -606,7 +606,7 @@ pure Pass(x: Integer): Integer
     (x) >= 0
   }
 {
-  return x;
+  return x
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -630,7 +630,7 @@ pure Echo(n: Integer): Integer
     (n) == n
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
@@ -658,7 +658,7 @@ pure Echo(b: Boolean): Boolean
     (b) < b
   }
 {
-  return b;
+  return b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
@@ -683,7 +683,7 @@ pure Echo(s: String): String
     (s) < s
   }
 {
-  return s;
+  return s
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
@@ -710,7 +710,7 @@ pure F(b: Boolean): Boolean
     (b) == (b + b)
   }
 {
-  return b;
+  return b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
@@ -732,7 +732,7 @@ pure Pair(a: Integer, b: Integer): Integer
     (a) == a
   }
 {
-  return a + b;
+  return a + b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
@@ -753,7 +753,7 @@ pure Bump(n: Integer): Integer
     (n) == n
   }
 {
-  return n + 1;
+  return n + 1
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
@@ -782,7 +782,7 @@ pure Echo(n: Integer): Integer
     (n) == 6
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
@@ -804,7 +804,7 @@ pure Double(n: Integer): Integer
     (n) != 4
   }
 {
-  return n + n;
+  return n + n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
@@ -836,7 +836,7 @@ pure Id(n: Integer): Integer
     (n) == n
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -858,7 +858,7 @@ pure Add(x: Decimal): Decimal
     (x) == 0.5
   }
 {
-  return x + 0.5;
+  return x + 0.5
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -887,7 +887,7 @@ pure GetTotal(c: Cart): Decimal
     (c) == c.Total
   }
 {
-  return c.Total;
+  return c.Total
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -910,7 +910,7 @@ pure GetCount(c: Cart): Integer
     (c) == c.Count
   }
 {
-  return c.Count;
+  return c.Count
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -941,7 +941,7 @@ pure SameTotal(c: Cart, b: Bundle): Boolean
     (c, b) == true
   }
 {
-  return c.Total == b.Total;
+  return c.Total == b.Total
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -969,7 +969,7 @@ pure Twice(c: Cart): Integer
     (c) == c.Total + c.Total
   }
 {
-  return c.Total + c.Total;
+  return c.Total + c.Total
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -993,7 +993,7 @@ pure Pass(r: Rate): Rate
     (r) == r
   }
 {
-  return r;
+  return r
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1016,7 +1016,7 @@ pure Echo(n: Integer): Integer
     (n) == n
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
@@ -1039,14 +1039,14 @@ pure Echo(n: Integer): Integer
         var r = Discharge(@"
 module T
 
-pure Echo(n: Integer): Integer { return n; }
+pure Echo(n: Integer): Integer { return n }
 
 pure F(a: Integer): Integer
   verify ""too many args"" forall (a) {
     (a) == Echo(a, a)
   }
 {
-  return a;
+  return a
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
@@ -1068,7 +1068,7 @@ pure Dec(n: Integer): Integer
     (n) < n
   }
 {
-  return n - 1;
+  return n - 1
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1085,7 +1085,7 @@ pure Id(n: Integer): Integer
     (n) <= n
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1107,7 +1107,7 @@ pure F(n: Integer): Boolean
     (n) == (n && n)
   }
 {
-  return n == n;
+  return n == n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
@@ -1130,7 +1130,7 @@ pure Id(n: Integer): Integer
     (n) == n
   }
 {
-  return n;
+  return n
 }
 ");
         var hir = EngineModules.Bind(module);
@@ -1158,7 +1158,7 @@ pure Abs(n: Integer): Integer
     (n) >= 0
   }
 {
-  return if (n < 0) { 0 - n } else { n };
+  return n < 0 ? 0 - n : n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1181,7 +1181,7 @@ pure Idem(b: Boolean): Boolean
     (b) == b
   }
 {
-  return b;
+  return b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1205,7 +1205,7 @@ pure F(n: Integer): Integer
     (n) != n + 1
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1222,15 +1222,15 @@ pure F(n: Integer): Integer
         var r = Discharge(@"
 module T
 
-pure Identity(n: Integer): Integer { return n; }
-pure DoubleIt(n: Integer): Integer { return n + n; }
+pure Identity(n: Integer): Integer { return n }
+pure DoubleIt(n: Integer): Integer { return n + n }
 
 pure Wrapper(n: Integer): Integer
   verify ""wrapper"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n
   }
 {
-  return DoubleIt(n);
+  return DoubleIt(n)
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1252,7 +1252,7 @@ pure Pass(n: Integer): Integer
     (n) == n
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1269,7 +1269,7 @@ pure Pass(n: Integer): Integer
     (n) == n
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1286,7 +1286,7 @@ pure Pass(n: Integer): Integer
     (n) <= 0
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1303,7 +1303,7 @@ pure Pass(n: Integer): Integer
     (n) > 0
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1320,7 +1320,7 @@ pure Pass(a: Integer, b: Integer): Integer
     (a, b) >= 0
   }
 {
-  return a + b;
+  return a + b
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1337,7 +1337,7 @@ pure Pass(n: Integer): Integer
     (n) == n
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1359,7 +1359,7 @@ pure Pass(x: Decimal): Decimal
     (x) == 0.5
   }
 {
-  return x;
+  return x
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -1391,7 +1391,7 @@ pure Id(n: Integer): Integer
     (n) == n
   }
 {
-  return n;
+  return n
 }
 ");
         var hir = EngineModules.Bind(module);
@@ -1413,15 +1413,15 @@ pure Id(n: Integer): Integer
         var r = Discharge(@"
 module T
 
-pure Inner(n: Integer): Integer { return n + 1; }
-pure Outer(n: Integer): Integer { return Inner(n) + Inner(n); }
+pure Inner(n: Integer): Integer { return n + 1 }
+pure Outer(n: Integer): Integer { return Inner(n) + Inner(n) }
 
 pure Wrap(n: Integer): Integer
   verify ""wrap"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n + 2
   }
 {
-  return Outer(n);
+  return Outer(n)
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);

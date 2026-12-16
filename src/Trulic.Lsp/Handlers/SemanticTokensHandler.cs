@@ -43,6 +43,7 @@ public static class SemanticTokensEncoder
         var bareVariantNames = symbolTable is not null || module is not null
             ? CollectBareVariantNames(symbolTable, module)
             : null;
+        var contextualKeywords = tree is not null ? CollectContextualKeywordLocations(tree) : null;
 
         for (var index = 0; index < tokens.Count; index++)
         {
@@ -59,6 +60,9 @@ public static class SemanticTokensEncoder
             var inMemberPosition = index > 0 && tokens[index - 1].Kind == TokenKind.Dot;
             int? tokenType = token.Kind switch
             {
+                TokenKind.Identifier or TokenKind.TypeIdentifier
+                    when contextualKeywords is not null && contextualKeywords.Contains((token.Line, token.Column))
+                    => TrulicSemanticTokenTypes.Keyword,
                 TokenKind.Identifier or TokenKind.TypeIdentifier
                     => ClassifyIdentifier(tokens, index, inMemberPosition, symbolTable, module, memberDeclLocations, bareVariantNames),
                 _ when inMemberPosition
@@ -187,6 +191,21 @@ public static class SemanticTokensEncoder
                 return false;
         }
         return cursor > 0 && tokens[cursor - 1].Kind is TokenKind.Module or TokenKind.Import;
+    }
+
+    private static HashSet<(int Line, int Column)> CollectContextualKeywordLocations(SyntaxTree tree)
+    {
+        var locations = new HashSet<(int Line, int Column)>();
+        foreach (var token in tree.Root.DescendantTokens())
+        {
+            if (token.Kind is not (TokenKind.Identifier or TokenKind.TypeIdentifier)
+                && Token.ContextualKeywords.TryGetValue(token.Value, out var contextualKind)
+                && token.Kind == contextualKind)
+            {
+                locations.Add((token.Location.Line, token.Location.Column));
+            }
+        }
+        return locations;
     }
 
     private static HashSet<(int Line, int Column)> CollectMemberDeclarationLocations(ModuleSyntax module)

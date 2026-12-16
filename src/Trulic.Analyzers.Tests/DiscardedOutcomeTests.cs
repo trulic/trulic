@@ -16,16 +16,16 @@ public sealed class DiscardedOutcomeTests
           check ok rejects Failure.Denied
           verify "yes" { (true) == true }
           verify "no" { (false) rejects Failure.Denied }
-        { return ok; }
+        { return ok }
         pure Send(): Boolean
           verify "sent" { () == true emits [Event.Sent] }
-        { emit Event.Sent; return true; }
+        { emit Event.Sent; return true }
         pure Submit(ok: Boolean): Boolean
           rejects Failure
           check ok rejects Failure.Denied
           verify "yes" { (true) == true emits [Event.Sent] }
           verify "no" { (false) rejects Failure.Denied }
-        { emit Event.Sent; return true; }
+        { emit Event.Sent; return true }
         """;
 
     public static IEnumerable<object[]> Cases()

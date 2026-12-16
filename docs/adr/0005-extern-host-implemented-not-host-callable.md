@@ -89,7 +89,7 @@ ingested impl trees and rejects impurity as `TRULIC3011`. The model is a
 - A small non-symbol complement flags what a symbol denylist cannot express.
   It holds `unsafe`/pointer/`stackalloc`/`fixed`. It held **mutable static
   fields**, which are static fields that are neither `const` nor `readonly`;
-  [ADR-0055](0055-standalone-domain-library-boundary.md) moves that
+  [ADR-0058](0058-standalone-domain-library-boundary.md) moves that
   declaration-shape rule to `TRULIC4025`.
   It also holds the **zone promotion** of a zone-less value to an instant.
   The promotion takes the machine's offset. It is the only host-zone route a

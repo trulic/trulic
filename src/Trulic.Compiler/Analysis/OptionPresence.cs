@@ -494,9 +494,9 @@ internal static class OptionPresence
             ? $"`{spelled}.Value` throws when `{spelled}` holds an error. A `Result` has no `.Value`; pass it on whole."
             : $"`{spelled}.Value` throws when `{spelled}` is `None`, and no guard rules that out here. "
               + (!isPath
-                  ? $"Name it first, as `let x = {spelled};`, then rule out `None` with `if (x == None) {{ return …; }}` "
+                  ? $"Name it first, as `let x = {spelled}`, then rule out `None` with `if (x == None) {{ return … }}` "
                     + "and read `x` itself as its value, or match `Some(x)`."
-                  : $"Rule it out first, as `if ({spelled} == None) {{ return …; }}`, then read `{spelled}` itself "
+                  : $"Rule it out first, as `if ({spelled} == None) {{ return … }}`, then read `{spelled}` itself "
                     + "as its value, or match `Some(x)`.");
         return new(DiagnosticCodes.UnwrapRefused, message, DiagnosticSeverity.Error, location);
     }
@@ -759,7 +759,7 @@ internal static class OptionPresence
                     some.Value is { } patSomeVal ? LiftExpression(patSomeVal) : MissingExpr(node.Location));
             case NoneExpressionSyntax or NonePatternSyntax:
                 return new BoundNone(node.Node, null);
-            case IfExpressionSyntax conditional:
+            case TernaryExpressionSyntax conditional:
                 return new BoundConditional(
                     node.Node, null,
                     conditional.Condition is { } cond ? LiftExpression(cond) : MissingExpr(node.Location),
@@ -824,7 +824,7 @@ internal static class OptionPresence
         new(
             block.Node, null,
             [.. block.Statements.Select(LiftStatement)],
-            block.TrailingExpr is null ? null : LiftExpression(block.TrailingExpr));
+            null);
 
     private static BoundStmt LiftStatement(SyntaxView statement) => statement switch
     {

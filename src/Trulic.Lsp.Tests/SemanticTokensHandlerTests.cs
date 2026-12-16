@@ -100,7 +100,7 @@ public class SemanticTokensHandlerTests
         {
             "module Test",
             "module Test\ntype A: String\ntype B: Integer",
-            "pure Foo(x: Integer): Integer { return x; }",
+            "pure Foo(x: Integer): Integer { return x }",
             "module Test\nshape Order { Id: String }",
             "module Test\nunion Status { Draft Paid }",
             "module Test\nenum Channel { Web Store }",
@@ -157,7 +157,7 @@ public class SemanticTokensHandlerTests
             module Test.Tokens
 
             pure Greet(name: String): String {
-                return name;
+                return name
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -182,7 +182,7 @@ public class SemanticTokensHandlerTests
             module Test.Tokens
 
             pure Greet(name: String): String {
-                return name;
+                return name
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -212,7 +212,7 @@ public class SemanticTokensHandlerTests
             }
 
             pure Pick(): Channel {
-                return Channel.Web;
+                return Channel.Web
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -252,7 +252,7 @@ public class SemanticTokensHandlerTests
             }
 
             pure ReadDate(w: Wrapper): Date {
-                return w.Date;
+                return w.Date
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -276,7 +276,7 @@ public class SemanticTokensHandlerTests
             module Test.Tokens
 
             pure Greet(name: String): String {
-                return name;
+                return name
             }
             """;
         var tokens = Tokenize(source);
@@ -336,27 +336,173 @@ public class SemanticTokensHandlerTests
     }
 
     [Fact]
-    public void TheSameKeywordOutsideAMemberPosition_LeavesTextMateUntouched()
+    public void ContextualKeywords_HighlightAsKeywordInKeywordPosition_AndIdentifierElsewhere()
     {
-        var tokens = Tokenize(
-            "module T.M\npure F(x: Integer): Integer\n  verify \"p\" forall (x) { (x) == x }\n{ return x; }");
-        var rows = Decode(SemanticTokensEncoder.Encode(tokens));
+        const string source = """
+            module T.M
 
-        var forallToken = tokens.Single(t => t.Value == "forall");
+            shape Lease {
+              Floor: Integer
+              Ceiling: Integer
+            }
 
-        Assert.DoesNotContain(rows, row => row.Line == forallToken.Line - 1 && row.Char == forallToken.Column - 1);
+            enum Side {
+              Home
+              Away
+            }
+
+            pure Transfer(to: Decimal, by: Decimal): Decimal
+              verify "p" forall (a, b) where a > 0 { (a, b) == ((a + b) / 2 rounded Floor to 2) }
+            {
+              return (to + by) / 2 rounded Floor to 2
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///ctx.trulic", source);
+        var encoded = SemanticTokensEncoder.Encode(
+            workspace.GetTokens("file:///ctx.trulic"),
+            workspace.GetSymbolTable("file:///ctx.trulic"),
+            workspace.GetSyntaxTree("file:///ctx.trulic"));
+        var rows = Decode(encoded);
+        var lines = source.Replace("\r\n", "\n").Split('\n');
+
+        int TypeAt(int lineIndex, string word, int occurrence = 0)
+        {
+            var col = -1;
+            for (var i = 0; i <= occurrence; i++)
+                col = lines[lineIndex].IndexOf(word, col + 1, StringComparison.Ordinal);
+            Assert.True(col >= 0, $"could not find '{word}' on line {lineIndex}");
+            var row = Assert.Single(rows, r => r.Line == lineIndex && r.Char == col && r.Length == word.Length);
+            return row.Type;
+        }
+
+        // Non-keyword positions: shape field, enum member, parameters in signature and body.
+        Assert.NotEqual(TrulicSemanticTokenTypes.Keyword, TypeAt(3, "Floor"));
+        Assert.NotEqual(TrulicSemanticTokenTypes.Keyword, TypeAt(4, "Ceiling"));
+        Assert.Equal(TrulicSemanticTokenTypes.EnumMember, TypeAt(9, "Away"));
+        Assert.NotEqual(TrulicSemanticTokenTypes.Keyword, TypeAt(12, "to"));
+        Assert.NotEqual(TrulicSemanticTokenTypes.Keyword, TypeAt(12, "by"));
+        Assert.Equal(TrulicSemanticTokenTypes.Parameter, TypeAt(15, "to", occurrence: 0));
+        Assert.Equal(TrulicSemanticTokenTypes.Parameter, TypeAt(15, "by"));
+
+        // Keyword positions: verify, forall, where, rounded, Floor, to.
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(13, "verify"));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(13, "forall"));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(13, "where"));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(15, "rounded"));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(15, "Floor"));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, TypeAt(15, "to", occurrence: 1));
+    }
+
+    [Fact]
+    public void SymbolFinderAndCompletion_IgnoreContextualKeywordsAndHandleTernary()
+    {
+        const string source = """
+            module T.CtxLsp
+
+            shape Floor {
+              Level: Integer
+            }
+
+            pure Calc(flag: Boolean, a: Rational): Rational
+              verify "calc" {
+                (true, 5.00) == 2.50
+                (false, 5.00) == 0.00
+              }
+            {
+              return flag ? (a / 2 rounded Floor to 2) : 0.00
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///ctx-lsp.trulic", source);
+
+        // `Floor` on line 3 is the `shape Floor` declaration; `Floor` on line 13 after `rounded` is a keyword.
+        var shapeLine = source.Replace("\r\n", "\n").Split('\n');
+        var declCol = shapeLine[2].IndexOf("Floor", StringComparison.Ordinal) + 1;
+        var kwCol = shapeLine[12].IndexOf("Floor", StringComparison.Ordinal) + 1;
+        Assert.NotNull(SymbolFinder.FindSymbolAtPosition(workspace, "file:///ctx-lsp.trulic", 3, declCol));
+        Assert.Null(SymbolFinder.FindSymbolAtPosition(workspace, "file:///ctx-lsp.trulic", 13, kwCol));
+
+        // Hover on `impl` in an extern module header must not report module hover.
+        const string externMod = "extern module T.Host impl \"Host.impl.cs\"\npublic extern Ping(): Integer";
+        var extWorkspace = new TrulicWorkspace();
+        extWorkspace.OpenDocument("file:///ext.trulic", externMod);
+        var implCol = externMod.IndexOf("impl", StringComparison.Ordinal) + 1;
+        Assert.Null(HoverProvider.GetHover(extWorkspace, "file:///ext.trulic", 1, implCol));
+
+        // Completion after `?` and `:` in a ternary expression offers body completions (not top-level or type-only).
+        const string incompleteQ = "module T.Q\npure F(flag: Boolean): Integer {\n  return flag ? ";
+        var qWorkspace = new TrulicWorkspace();
+        qWorkspace.OpenDocument("file:///q.trulic", incompleteQ);
+        var qItems = CompletionProvider.GetCompletions(qWorkspace, "file:///q.trulic", 3, 17);
+        Assert.Contains(qItems, item => item.Label == "match");
+        Assert.DoesNotContain(qItems, item => item.Label == "module");
+
+        const string incompleteColon = "module T.C\npure F(flag: Boolean): Integer {\n  return flag ? 1 : ";
+        var cWorkspace = new TrulicWorkspace();
+        cWorkspace.OpenDocument("file:///c.trulic", incompleteColon);
+        var cItems = CompletionProvider.GetCompletions(cWorkspace, "file:///c.trulic", 3, 21);
+        Assert.Contains(cItems, item => item.Label == "match");
+        Assert.DoesNotContain(cItems, item => item.Label == "module");
+
+        // Multiline true branch inside ternary before `:` still offers expression completions.
+        const string multilineColon = """
+            module T.MC
+            pure F(flag: Boolean, a: Boolean): Integer {
+              return flag ? if (a) {
+                1
+              } else {
+                2
+              } : 
+            }
+            """;
+        var mcWorkspace = new TrulicWorkspace();
+        mcWorkspace.OpenDocument("file:///mc.trulic", multilineColon);
+        var mcItems = CompletionProvider.GetCompletions(mcWorkspace, "file:///mc.trulic", 7, 7);
+        Assert.Contains(mcItems, item => item.Label == "match");
+        Assert.Contains(mcItems, item => item.Label == "true");
+        Assert.DoesNotContain(mcItems, item => item.Label == "module");
+
+        // Ternary `?` and `:` inside a transition target offer expression completions, not transition keywords.
+        const string transTernary = """
+            module T.TT
+            union Lot {
+              Empty
+              Parked(Slot: Integer)
+              transitions {
+                init Empty
+                Park(flag: Boolean): Empty => (flag ? Parked(1) : Parked(9))
+              }
+            }
+            """;
+        var ttWorkspace = new TrulicWorkspace();
+        ttWorkspace.OpenDocument("file:///tt.trulic", transTernary);
+        var qTransCol = transTernary.Split('\n')[6].IndexOf('?', StringComparison.Ordinal) + 2;
+        var ttQItems = CompletionProvider.GetCompletions(ttWorkspace, "file:///tt.trulic", 7, qTransCol);
+        Assert.Contains(ttQItems, item => item.Label == "match");
+        Assert.DoesNotContain(ttQItems, item => item.Label == "init");
+        Assert.DoesNotContain(ttQItems, item => item.Label == "never");
+
+        var colonTransCol = transTernary.Split('\n')[6].LastIndexOf(':') + 2;
+        var ttColonItems = CompletionProvider.GetCompletions(ttWorkspace, "file:///tt.trulic", 7, colonTransCol);
+        Assert.Contains(ttColonItems, item => item.Label == "match");
+        Assert.DoesNotContain(ttColonItems, item => item.Label == "init");
+        Assert.DoesNotContain(ttColonItems, item => item.Label == "never");
     }
 
     [Theory]
     [InlineData("in")]
     [InlineData("exists")]
+    [InlineData("forall")]
+    [InlineData("to")]
+    [InlineData("by")]
     public void ReleasedMemberNames_ColourAsFunctionAfterDotAndVariableElsewhere(string name)
     {
-        var memberTokens = Tokenize($"module T.M\npure F(): Boolean {{ return x.{name}(y); }}");
+        var memberTokens = Tokenize($"module T.M\npure F(): Boolean {{ return x.{name}(y) }}");
         var member = Single(memberTokens, name);
         Assert.Equal(TrulicSemanticTokenTypes.Function, member.Type);
 
-        var valueTokens = Tokenize($"module T.M\npure F({name}: Integer): Integer {{ return {name}; }}");
+        var valueTokens = Tokenize($"module T.M\npure F({name}: Integer): Integer {{ return {name} }}");
         var rows = Decode(SemanticTokensEncoder.Encode(valueTokens));
         var occurrences = valueTokens.Where(t => t.Value == name).ToList();
         Assert.Equal(2, occurrences.Count);

@@ -92,8 +92,8 @@
    | "Ship"→entity.name.type.custom.trulic  "("→meta.verify.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ") "→meta.verify.trulic  "rejects"→keyword.control.trulic  "NotAllowed"→entity.name.type.custom.trulic
 58 |       Cancel(Order.Draft, "customer request") is {
    | "Cancel"→entity.name.type.custom.trulic  "("→meta.verify.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.trulic  "\""→punctuation.definition.string.begin.trulic  "customer request"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
-59 |         Status: OrderStatus.Cancelled { Reason: "customer request" },
-   | "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Cancelled"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic  "Reason"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "customer request"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "}"→punctuation.section.block.end.trulic  ","→meta.block.trulic
+59 |         Status: OrderStatus.Cancelled { Reason: "customer request" }
+   | "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Cancelled"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic  "Reason"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "customer request"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "}"→punctuation.section.block.end.trulic
 60 |       }
    | "}"→punctuation.section.block.end.trulic
 61 |     }
@@ -132,8 +132,8 @@
    | "}"→punctuation.section.block.end.trulic
 80 | {
    | "{"→-
-81 |   return order.Total * (1.0 - discount);
-   | "return"→keyword.control.trulic  " order"→-  "."→punctuation.accessor.trulic  "Total"→variable.other.member.trulic  "*"→keyword.operator.arithmetic.trulic  " ("→-  "1.0"→constant.numeric.decimal.trulic  "-"→keyword.operator.arithmetic.trulic  " discount)"→-  ";"→punctuation.terminator.statement.trulic
+81 |   return order.Total * (1.0 - discount)
+   | "return"→keyword.control.trulic  " order"→-  "."→punctuation.accessor.trulic  "Total"→variable.other.member.trulic  "*"→keyword.operator.arithmetic.trulic  " ("→-  "1.0"→constant.numeric.decimal.trulic  "-"→keyword.operator.arithmetic.trulic  " discount)"→-
 82 | }
    | "}"→-
 84 | contextual IsOverdue(order: Order): Boolean
@@ -154,7 +154,7 @@
    | "}"→punctuation.section.block.end.trulic
 92 | {
    | "{"→-
-93 |   return order.Status == OrderStatus.Draft && Moment > order.DueAt;
-   | "return"→keyword.control.trulic  " order"→-  "."→punctuation.accessor.trulic  "Status"→variable.other.member.trulic  "=="→keyword.operator.comparison.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "&&"→keyword.operator.logical.trulic  "Moment"→variable.language.capability.trulic  ">"→keyword.operator.comparison.trulic  " order"→-  "."→punctuation.accessor.trulic  "DueAt"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
+93 |   return order.Status == OrderStatus.Draft && Moment > order.DueAt
+   | "return"→keyword.control.trulic  " order"→-  "."→punctuation.accessor.trulic  "Status"→variable.other.member.trulic  "=="→keyword.operator.comparison.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "&&"→keyword.operator.logical.trulic  "Moment"→variable.language.capability.trulic  ">"→keyword.operator.comparison.trulic  " order"→-  "."→punctuation.accessor.trulic  "DueAt"→variable.other.member.trulic
 94 | }
    | "}"→-

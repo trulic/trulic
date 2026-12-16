@@ -53,7 +53,7 @@ public sealed class GeneratorProjectParityTests : IDisposable
             (Amount(1), Amount(2)) == Amount(3)
           }
         {
-          return Amount(a.Value + b.Value);
+          return Amount(a.Value + b.Value)
         }
         """;
 
@@ -67,7 +67,7 @@ public sealed class GeneratorProjectParityTests : IDisposable
             (Amount(1), Amount(2)) == Amount(3)
           }
         {
-          return Add(a, b);
+          return Add(a, b)
         }
         """;
 
@@ -121,7 +121,7 @@ public sealed class GeneratorProjectParityTests : IDisposable
                 (Amount(2)) == Amount(4)
               }
             {
-              return Add(a, a);
+              return Add(a, a)
             }
             """);
         Write("App/trulic.json", """{ "references": ["../Lib"] }""");
@@ -137,7 +137,7 @@ public sealed class GeneratorProjectParityTests : IDisposable
     [Fact]
     public void AReferenceThatDoesNotAnalyze_IsOneTrulic4018InBothTools()
     {
-        LibAndApp(money: Money.Replace("return Amount(a.Value + b.Value);", "return Amount(a.Value + missing);", StringComparison.Ordinal));
+        LibAndApp(money: Money.Replace("return Amount(a.Value + b.Value)", "return Amount(a.Value + missing)", StringComparison.Ordinal));
 
         var generator = RunGenerator("App", projectReferences: ["Lib"]);
 
@@ -176,7 +176,7 @@ public sealed class GeneratorProjectParityTests : IDisposable
     public void AProjectReferenceToATrulicProjectThatReferencesDoesNotList_IsTrulic4020()
     {
         LibAndApp(appConfig: "{}");
-        Write("App/Orders.trulic", "module App.Orders\n\npure One(): Integer\n  verify \"one\" {\n    () == 1\n  }\n{\n  return 1;\n}\n");
+        Write("App/Orders.trulic", "module App.Orders\n\npure One(): Integer\n  verify \"one\" {\n    () == 1\n  }\n{\n  return 1\n}\n");
         Write("Plain/Plain.csproj", "<Project />");
 
         var generator = RunGenerator("App", projectReferences: ["Lib", "Plain"]);
@@ -223,7 +223,7 @@ public sealed class GeneratorProjectParityTests : IDisposable
     {
         LibAndApp(appConfig: """{ "references": ["../Lib", "../Tax"] }""");
         Write("Tax/trulic.json", "{}");
-        Write("Tax/Rates.trulic", "module Tax.Rates\n\npure Ten(): Integer\n  verify \"ten\" {\n    () == 10\n  }\n{\n  return 10;\n}\n");
+        Write("Tax/Rates.trulic", "module Tax.Rates\n\npure Ten(): Integer\n  verify \"ten\" {\n    () == 10\n  }\n{\n  return 10\n}\n");
 
         var generator = RunGenerator("App", projectReferences: ["Lib", "Tax"]);
 

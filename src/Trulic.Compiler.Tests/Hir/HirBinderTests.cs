@@ -75,7 +75,7 @@ public sealed class HirBinderTests
             (2) == 4
           }
         {
-          return k * 2;
+          return k * 2
         }
 
         pure Grow(n: Integer): Integer
@@ -83,7 +83,7 @@ public sealed class HirBinderTests
             (3) == 6
           }
         {
-          return n.Twice();
+          return n.Twice()
         }
 
         pure Widen(n: Integer): Decimal
@@ -91,7 +91,7 @@ public sealed class HirBinderTests
             (2) == 2.0
           }
         {
-          return n;
+          return n
         }
 
         pure Radius(n: Integer): RadiusKm
@@ -101,7 +101,7 @@ public sealed class HirBinderTests
             (0) rejects RadiusError.NotPositive
           }
         {
-          return n;
+          return n
         }
 
         pure Area(s: Shape): Integer
@@ -110,11 +110,11 @@ public sealed class HirBinderTests
             (Shape.Square(3)) == 9
           }
         {
-          let side = 1;
+          let side = 1
           return match s {
             Circle(r) => r * r * side
             Square(edge) => edge * edge
-          };
+          }
         }
 
         pure Band(n: Integer): String
@@ -129,7 +129,7 @@ public sealed class HirBinderTests
           return table (n) {
             (< 10) => "low"
             (_) => "high"
-          };
+          }
         }
         """;
 
@@ -372,7 +372,7 @@ public sealed class HirBinderTests
                 (42) == 42
               }
             {
-              return x;
+              return x
             }
             """;
         var parsed = TrulicParser.Parse(source);
@@ -458,7 +458,7 @@ public sealed class HirBinderTests
                 A => let value = 1
                 B => return 2
                 C => reject Err.Bad
-              };
+              }
             }
             """;
         var parsed = TrulicParser.Parse(source);
@@ -525,8 +525,8 @@ public sealed class HirBinderTests
             ("a") == 1
           }
         {
-          if (text == "") { reject ParseError.Empty; }
-          return text.Length;
+          if (text == "") { reject ParseError.Empty }
+          return text.Length
         }
 
         pure Size(text: String): Integer
@@ -541,7 +541,7 @@ public sealed class HirBinderTests
           return match Parse(text) {
             Empty => 0
             n => n
-          };
+          }
         }
         """;
 
@@ -556,7 +556,7 @@ public sealed class HirBinderTests
         module Scope.Caller
         import Scope.Library { Check, Make }
         type Count: Decimal
-        pure Rule(x: Integer): Integer { return Make(x).Check(); }
+        pure Rule(x: Integer): Integer { return Make(x).Check() }
         """, "Make(x).Check()", "Integer")]
     [InlineData("""
         module Scope.Caller
@@ -572,16 +572,16 @@ public sealed class HirBinderTests
           Red
           Blue
         }
-        pure Describe(c: Color): String { return "x"; }
-        pure Rule(): String { return Color.Red.Describe(); }
+        pure Describe(c: Color): String { return "x" }
+        pure Rule(): String { return Color.Red.Describe() }
         """, "Color.Red.Describe()", "String")]
     public void AReadTheRewriteUsedToType_IsTypedAsWritten(string source, string read, string type)
     {
         var library = TrulicParser.Parse("""
             module Scope.Library
             type Count: Integer
-            pure Make(n: Integer): Count { return n; }
-            pure Check(pin: Count): Integer { return 1; }
+            pure Make(n: Integer): Count { return n }
+            pure Check(pin: Count): Integer { return 1 }
             """);
         var caller = TrulicParser.Parse(source);
         var bound = HirBinder.Bind([library, caller])[1];
@@ -607,9 +607,9 @@ public sealed class HirBinderTests
           rejects E
         {
           if (n < 0) {
-            reject E.Bad;
+            reject E.Bad
           }
-          return n;
+          return n
         }
 
         pure Score(n: Integer): Integer
@@ -617,7 +617,7 @@ public sealed class HirBinderTests
           return match Risk(n) {
             E.Bad => 0
             value => value + 1
-          };
+          }
         }
         """;
 
@@ -702,7 +702,7 @@ public sealed class HirBinderTests
                 ("ab") == 2
               }
             {
-              return s.Length;
+              return s.Length
             }
 
             pure FromReceiver(text: String): Integer
@@ -713,7 +713,7 @@ public sealed class HirBinderTests
               return match text.Parse() {
                 Empty => 0,
                 n => n
-              };
+              }
             }
 
             pure FromAlias(n: Integer): Integer
@@ -724,7 +724,7 @@ public sealed class HirBinderTests
               return match PositiveInt(n) {
                 NotPositive => 0,
                 v => v
-              };
+              }
             }
 
             pure FromTemporal(dt: LocalDateTime, zone: Zone): Boolean
@@ -736,7 +736,7 @@ public sealed class HirBinderTests
                 AmbiguousByDaylightSaving => false,
                 SkippedByDaylightSaving => false,
                 _ => true
-              };
+              }
             }
             """;
         var module = BindParsed(source);
@@ -775,7 +775,7 @@ public sealed class HirBinderTests
                 ("ab") == 2
               }
             {
-              return s.Length;
+              return s.Length
             }
 
             shape Name {
@@ -807,7 +807,7 @@ public sealed class HirBinderTests
                 (2) == 4
               }
             {
-              return k * 2;
+              return k * 2
             }
 
             pure Same(k: Integer): Integer
@@ -821,7 +821,7 @@ public sealed class HirBinderTests
                 (k) == k
               }
             {
-              return k;
+              return k
             }
             """;
         var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
@@ -891,7 +891,7 @@ public sealed class HirBinderTests
             ("ab") == true
           }
         {
-          return code.startsWith("a");
+          return code.startsWith("a")
         }
 
         pure Keep(xs: List<Integer>): List<Integer>
@@ -899,7 +899,7 @@ public sealed class HirBinderTests
             ([1]) == [1]
           }
         {
-          return xs.filter(x => x > 0);
+          return xs.filter(x => x > 0)
         }
 
         contextual Late(at: Instant): Boolean
@@ -908,7 +908,7 @@ public sealed class HirBinderTests
             ("2026-01-01T00:00:00Z", Moment: "2026-03-02T00:00:00Z") == true
           }
         {
-          return Moment > at;
+          return Moment > at
         }
 
         union Gate {

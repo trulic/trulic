@@ -120,7 +120,7 @@ public sealed class Net11PackagedConsumerTests
                     return match status {
                         Pending => "pending"
                         Dispatched(carrier) => "dispatched:" + carrier
-                    };
+                    }
                 }
                 """;
             File.WriteAllText(modulePath, v1Module);
@@ -198,7 +198,7 @@ public sealed class Net11PackagedConsumerTests
                         Pending => "pending"
                         Dispatched(carrier) => "dispatched:" + carrier
                         Delivered(proof) => "delivered:" + proof
-                    };
+                    }
                 }
                 """;
             File.WriteAllText(modulePath, v2Module);

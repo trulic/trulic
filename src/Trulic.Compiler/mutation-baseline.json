@@ -125,7 +125,7 @@
             "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
           ],
           "Op": "ConditionNegation",
-          "Edit": "if (elements) -> if (!elements)",
+          "Edit": "elements ? … -> !elements ? …",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -269,7 +269,7 @@
             "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice"
           ],
           "Op": "ConditionNegation",
-          "Edit": "if (container) -> if (!container)",
+          "Edit": "container ? … -> !container ? …",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -434,7 +434,7 @@
             "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice"
           ],
           "Op": "ConditionNegation",
-          "Edit": "if (sourceAlias) -> if (!sourceAlias)",
+          "Edit": "sourceAlias ? … -> !sourceAlias ? …",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -641,7 +641,7 @@
             "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice"
           ],
           "Op": "ConditionNegation",
-          "Edit": "if (elements) -> if (!elements)",
+          "Edit": "elements ? … -> !elements ? …",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -704,7 +704,7 @@
             "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice"
           ],
           "Op": "ConditionNegation",
-          "Edit": "if (elements) -> if (!elements)",
+          "Edit": "elements ? … -> !elements ? …",
           "Occurrence": 2,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -7848,6 +7848,171 @@
         }
       ]
     },
+    "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase": {
+      "Logic": "20a4bc4a81f0a15b",
+      "Rows": "49083651367fceed",
+      "Verdicts": {
+        "Variants": 7,
+        "ByRow": 7,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
+          "Owners": [
+            "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(distance: Integer, length: Integer) -> (length: Integer, distance: Integer)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
+          "Owners": [
+            "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "&& -> ||",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
+          "Owners": [
+            "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": "> -> >=",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
+          "Owners": [
+            "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "|| -> &&",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
+          "Owners": [
+            "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": "== -> !=",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
+          "Owners": [
+            "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": "<= -> <",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
+          "Owners": [
+            "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase"
+          ],
+          "Op": "ArithmeticSwap",
+          "Edit": "* -> +",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
     "Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit": {
       "Logic": "d196753ab53c3153",
       "Rows": "2cef63d0d2855413",
@@ -8476,7 +8641,7 @@
             "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed"
           ],
           "Op": "ConditionNegation",
-          "Edit": "if (isPublic) -> if (!isPublic)",
+          "Edit": "isPublic ? … -> !isPublic ? …",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -10361,7 +10526,7 @@
             "Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility"
           ],
           "Op": "ConditionNegation",
-          "Edit": "if (EmitsPublic(value)) -> if (!EmitsPublic(value))",
+          "Edit": "EmitsPublic(value) ? … -> !EmitsPublic(value) ? …",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,

@@ -151,29 +151,21 @@ fractional operand denote Rational; Integer-only +, -, * stay checked.
 
 The type a sum, difference or product over two numbers denotes.
 
-**Rule:**
+**Rule:** conditional
 
-<details><summary>Source</summary>
-
-```trulic
-{
-    if (left == NumericKind.Decimal || right == NumericKind.Decimal) {
-        return ArithmeticResult.Denotes("Rational");
-    }
-    return ArithmeticResult.Denotes("Integer");
-}
-```
-
-</details>
+| when | result | shown by |
+|---|---|---|
+| `left == NumericKind.Decimal \|\| right == NumericKind.Decimal` | `ArithmeticResult.Denotes("Rational")` | ["numeric arithmetic", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/5), ["numeric arithmetic", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/6), ["numeric arithmetic", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/7), ["sum result", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/SumResult/verify/1/row/1), ["sum result", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/SumResult/verify/1/row/2) |
+| _otherwise_ | `ArithmeticResult.Denotes("Integer")` | ["numeric arithmetic", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/2), ["numeric arithmetic", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/3), ["numeric arithmetic", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/4), ["sum result", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/SumResult/verify/1/row/3) |
 
 **Called by Trulic functions:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4e756d65726963526573756c74)
 
 **Verified behaviors:**
 
 - **sum result** _[verified]_ — listed examples checked
-  - `(left: NumericKind.Decimal, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
-  - `(left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
-  - `(left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
+  - <a id="/functions/SumResult/verify/1/row/1"></a>`(left: NumericKind.Decimal, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
+  - <a id="/functions/SumResult/verify/1/row/2"></a>`(left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
+  - <a id="/functions/SumResult/verify/1/row/3"></a>`(left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
 
 **Evidence:** 6 outcomes · 6 by rows · CC 3
 
@@ -185,20 +177,12 @@ The type a sum, difference or product over two numbers denotes.
 
 Boolean for an ordering, refused for every other operator.
 
-**Rule:**
+**Rule:** conditional
 
-<details><summary>Source</summary>
-
-```trulic
-{
-    if (IsOrderingOperator(op)) {
-        return ArithmeticResult.Denotes("Boolean");
-    }
-    return ArithmeticResult.Refused;
-}
-```
-
-</details>
+| when | result | shown by |
+|---|---|---|
+| `IsOrderingOperator(op)` | `ArithmeticResult.Denotes("Boolean")` | ["numeric arithmetic", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/8), ["numeric arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/9), ["ordering result", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrderingResult/verify/1/row/1), ["text arithmetic", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/2), ["text arithmetic", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/3) |
+| _otherwise_ | `ArithmeticResult.Refused` | ["numeric arithmetic", row 10](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/10), ["ordering result", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrderingResult/verify/1/row/2), ["text arithmetic", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/4), ["text arithmetic", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/5) |
 
 **Calls:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734f72646572696e674f70657261746f72)
 
@@ -221,27 +205,19 @@ Boolean for an ordering, refused for every other operator.
 What an operator over two Strings denotes: + concatenates and ordering is
 by code point (section 3.1.2, ADR-0032). There is no String - String.
 
-**Rule:**
+**Rule:** conditional
 
-<details><summary>Source</summary>
-
-```trulic
-{
-    if (op == "+") {
-        return ArithmeticResult.Denotes("String");
-    }
-    return OrderingResult(op);
-}
-```
-
-</details>
+| when | result | shown by |
+|---|---|---|
+| `op == "+"` | `ArithmeticResult.Denotes("String")` | ["text arithmetic", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/1) |
+| _otherwise_ | `OrderingResult(op)` | ["text arithmetic", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/2), ["text arithmetic", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/3), ["text arithmetic", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/4), ["text arithmetic", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/5) |
 
 **Calls:** [Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572696e67526573756c74)
 
 **Verified behaviors:**
 
 - **text arithmetic** _[verified]_ — listed examples checked
-  - `"+"` == ArithmeticResult.Denotes("String")
+  - <a id="/functions/TextResult/verify/1/row/1"></a>`"+"` == ArithmeticResult.Denotes("String")
   - <a id="/functions/TextResult/verify/1/row/2"></a>`"<"` == ArithmeticResult.Denotes("Boolean")
   - <a id="/functions/TextResult/verify/1/row/3"></a>`">="` == ArithmeticResult.Denotes("Boolean")
   - <a id="/functions/TextResult/verify/1/row/4"></a>`"-"` == ArithmeticResult.Refused
@@ -360,11 +336,11 @@ decision-table encoder cannot read refuses its reachability claims (#751).
     if (IsOrderingOperator(op)) {
         if (left == right) {
             if (OrdersOnTimeline(left)) {
-                return ArithmeticResult.Denotes("Boolean");
+                return ArithmeticResult.Denotes("Boolean")
             }
         }
     }
-    return ArithmeticResult.Refused;
+    return ArithmeticResult.Refused
 }
 ```
 

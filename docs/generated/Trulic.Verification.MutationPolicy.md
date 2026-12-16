@@ -69,8 +69,8 @@ distinguished. The fold's identity is Agrees.
 
 | case | result | shown by |
 |---|---|---|
-| `Distinguishes(channel)` | `acc` | ["Signal fold precedence", row 1](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/1), ["Signal fold precedence", row 2](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/2), ["Signal fold precedence", row 3](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/3) |
-| `NoEvidence` | `match next { Distinguishes(channel) => next _ => RowSignal.NoEvidence }` | ["Signal fold precedence", row 4](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/4), ["Signal fold precedence", row 5](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/5), ["Signal fold precedence", row 6](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/6) |
+| `Distinguishes(_)` | `acc` | ["Signal fold precedence", row 1](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/1), ["Signal fold precedence", row 2](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/2), ["Signal fold precedence", row 3](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/3) |
+| `NoEvidence` | `match next { Distinguishes(_) => next, _ => RowSignal.NoEvidence }` | ["Signal fold precedence", row 4](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/4), ["Signal fold precedence", row 5](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/5), ["Signal fold precedence", row 6](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/6) |
 | `Agrees` | `next` | ["Signal fold precedence", row 7](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/7), ["Signal fold precedence", row 8](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/8), ["Signal fold precedence", row 9](Trulic.Verification.MutationPolicy.md#/functions/CombineSignals/verify/1/row/9) |
 
 **Verified behaviors:**
@@ -103,13 +103,24 @@ Indistinguishable.
 
 **Rule:**
 
+<details><summary>Source</summary>
+
 ```trulic
-if (analysisRejected) { MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis) } else { if (oracleEmpty) { MutationOutcome.NoIndependentOracle } else { match folded {
-    Distinguishes(channel) => MutationOutcome.Distinguished(channel)
-    NoEvidence => MutationOutcome.Unassessed
-    Agrees => MutationOutcome.Indistinguishable
-} } }
+{
+    if (analysisRejected) {
+        return MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
+    } else if (oracleEmpty) {
+        return MutationOutcome.NoIndependentOracle
+    }
+    return match folded {
+        Distinguishes(channel) => MutationOutcome.Distinguished(channel)
+        NoEvidence => MutationOutcome.Unassessed
+        Agrees => MutationOutcome.Indistinguishable
+    }
+}
 ```
+
+</details>
 
 **Verified behaviors:**
 
@@ -169,7 +180,7 @@ entitled channel.
 
 | case | result | shown by |
 |---|---|---|
-| `Indistinguishable` | `if (proofDistinguishes) { MutationOutcome.Distinguished(DistinguishedBy.ByProof) } else { MutationOutcome.Indistinguishable }` | ["Proof tier application", row 1](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/1), ["Proof tier application", row 2](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/2) |
+| `Indistinguishable` | `proofDistinguishes ? MutationOutcome.Distinguished(DistinguishedBy.ByProof) : MutationOutcome.Indistinguishable` | ["Proof tier application", row 1](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/1), ["Proof tier application", row 2](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/2) |
 | `_` | `rowOutcome` | ["Proof tier application", row 3](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/3), ["Proof tier application", row 4](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/4), ["Proof tier application", row 5](Trulic.Verification.MutationPolicy.md#/functions/ApplyProofTier/verify/1/row/5) |
 
 **Verified behaviors:**
@@ -195,7 +206,7 @@ Select guidance from typed evidence, never from diagnostic prose.
 
 | case | result | shown by |
 |---|---|---|
-| `DistinguishedAtInput` | `if (!rowPresent) { SurvivorGuidance.OfferRowNeutral } else { match variant { Returned => SurvivorGuidance.OfferRowWithDirection Rejected => SurvivorGuidance.OfferRowWithDirection _ => SurvivorGuidance.OfferRowNeutral } }` | ["Comparison guidance", row 1](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/1), ["Comparison guidance", row 2](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/2), ["Comparison guidance", row 3](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/3), ["Comparison guidance", row 4](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/4) |
+| `DistinguishedAtInput` | `!rowPresent ? SurvivorGuidance.OfferRowNeutral : match variant { Returned => SurvivorGuidance.OfferRowWithDirection, Rejected => SurvivorGuidance.OfferRowWithDirection, _ => SurvivorGuidance.OfferRowNeutral }` | ["Comparison guidance", row 1](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/1), ["Comparison guidance", row 2](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/2), ["Comparison guidance", row 3](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/3), ["Comparison guidance", row 4](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/4) |
 | `SampledEquivalent` | `SurvivorGuidance.AdviseDeletion` | ["Comparison guidance", row 5](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/5) |
 | `Inconclusive` | `SurvivorGuidance.ExplainInconclusive` | ["Comparison guidance", row 6](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/6) |
 | `OperationalLoss` | `SurvivorGuidance.ExplainOperationalLoss` | ["Comparison guidance", row 7](Trulic.Verification.MutationPolicy.md#/functions/GuidanceForComparison/verify/1/row/7) |
@@ -226,7 +237,7 @@ Indistinguishable candidate is submitted; disproof and refusal leave it.
 
 | case | result | shown by |
 |---|---|---|
-| `Indistinguishable` | `match verdict { Proved => MutationOutcome.Equivalent(EquivalenceEvidence.Proved) EquivalentBySampling => MutationOutcome.Equivalent(EquivalenceEvidence.Sampled) _ => MutationOutcome.Indistinguishable }` | ["Equivalence application", row 1](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/1), ["Equivalence application", row 2](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/2), ["Equivalence application", row 3](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/3), ["Equivalence application", row 4](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/4) |
+| `Indistinguishable` | `match verdict { Proved => MutationOutcome.Equivalent(EquivalenceEvidence.Proved), EquivalentBySampling => MutationOutcome.Equivalent(EquivalenceEvidence.Sampled), _ => MutationOutcome.Indistinguishable }` | ["Equivalence application", row 1](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/1), ["Equivalence application", row 2](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/2), ["Equivalence application", row 3](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/3), ["Equivalence application", row 4](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/4) |
 | `_` | `rowOutcome` | ["Equivalence application", row 5](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/5), ["Equivalence application", row 6](Trulic.Verification.MutationPolicy.md#/functions/ApplyEquivalence/verify/1/row/6) |
 
 **Verified behaviors:**
@@ -291,7 +302,24 @@ so a denominator only they empty is no loss. Which gate the caller
 selected plays no part: this is what the run measured, and every output
 reads it, and the build fails on VariantsLost and NothingAssessed.
 
-**Rule:** `if (derived == 0) { MutationLoss.NothingDerived } else { if (unassessed > 0) { MutationLoss.VariantsLost } else { if (noIndependentOracle > 0 && denominator == 0) { MutationLoss.NothingAssessed } else { MutationLoss.NoLoss } } }`
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (derived == 0) {
+        return MutationLoss.NothingDerived
+    } else if (unassessed > 0) {
+        return MutationLoss.VariantsLost
+    } else if (noIndependentOracle > 0 && denominator == 0) {
+        return MutationLoss.NothingAssessed
+    }
+    return MutationLoss.NoLoss
+}
+```
+
+</details>
 
 **Verified behaviors:**
 
@@ -306,7 +334,7 @@ reads it, and the build fails on VariantsLost and NothingAssessed.
 
 **Evidence:** 10 outcomes · 10 by rows · CC 5
 
-**Mutation:** 12 variants · 12 by rows
+**Mutation:** 13 variants · 13 by rows
 
 <a id="/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963"></a>
 
@@ -384,15 +412,20 @@ nothing either way.
 
 Operational failure and missing outcomes carry no mutation evidence.
 
-**Rule:** `if (noOutcome || operationalFailure) { RowReason.Infrastructure } else { RowReason.Defect }`
+**Rule:** conditional
+
+| when | result | shown by |
+|---|---|---|
+| `noOutcome \|\| operationalFailure` | `RowReason.Infrastructure` | ["all executed row loss states", row 2](Trulic.Verification.MutationPolicy.md#/functions/ExecutedRowReason/verify/1/row/2), ["all executed row loss states", row 3](Trulic.Verification.MutationPolicy.md#/functions/ExecutedRowReason/verify/1/row/3), ["all executed row loss states", row 4](Trulic.Verification.MutationPolicy.md#/functions/ExecutedRowReason/verify/1/row/4) |
+| _otherwise_ | `RowReason.Defect` | ["all executed row loss states", row 1](Trulic.Verification.MutationPolicy.md#/functions/ExecutedRowReason/verify/1/row/1) |
 
 **Verified behaviors:**
 
 - **all executed row loss states** _[verified]_ — listed examples checked
-  - `(noOutcome: false, operationalFailure: false)` == RowReason.Defect
-  - `(noOutcome: true, operationalFailure: false)` == RowReason.Infrastructure
-  - `(noOutcome: false, operationalFailure: true)` == RowReason.Infrastructure
-  - `(noOutcome: true, operationalFailure: true)` == RowReason.Infrastructure
+  - <a id="/functions/ExecutedRowReason/verify/1/row/1"></a>`(noOutcome: false, operationalFailure: false)` == RowReason.Defect
+  - <a id="/functions/ExecutedRowReason/verify/1/row/2"></a>`(noOutcome: true, operationalFailure: false)` == RowReason.Infrastructure
+  - <a id="/functions/ExecutedRowReason/verify/1/row/3"></a>`(noOutcome: false, operationalFailure: true)` == RowReason.Infrastructure
+  - <a id="/functions/ExecutedRowReason/verify/1/row/4"></a>`(noOutcome: true, operationalFailure: true)` == RowReason.Infrastructure
 
 **Evidence:** 6 outcomes · 6 by rows · CC 3
 
@@ -440,7 +473,7 @@ The tally column of a variant's result, for the progress a build shows.
 
 | case | result | shown by |
 |---|---|---|
-| `Distinguished(channel)` | `match channel { ByAnalysis => ProgressTally.Other _ => ProgressTally.Killed }` | ["every outcome's column", row 1](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/1), ["every outcome's column", row 2](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/2), ["every outcome's column", row 3](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/3), ["every outcome's column", row 4](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/4) |
+| `Distinguished(channel)` | `match channel { ByAnalysis => ProgressTally.Other, _ => ProgressTally.Killed }` | ["every outcome's column", row 1](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/1), ["every outcome's column", row 2](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/2), ["every outcome's column", row 3](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/3), ["every outcome's column", row 4](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/4) |
 | `Indistinguishable` | `ProgressTally.Survived` | ["every outcome's column", row 5](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/5) |
 | `Equivalent(_)` | `ProgressTally.Equivalent` | ["every outcome's column", row 8](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/8), ["every outcome's column", row 9](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/9) |
 | `_` | `ProgressTally.Other` | ["every outcome's column", row 6](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/6), ["every outcome's column", row 7](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/7) |
@@ -620,7 +653,7 @@ Fixed equivalence sampling constants; no project configuration overrides them.
 
 **Evidence:** 67 outcomes · 67 by rows · CC 52
 
-**Mutation:** 64 variants · 60 by rows · 4 equivalent (Z3)
+**Mutation:** 65 variants · 61 by rows · 4 equivalent (Z3)
 
 ## Trust
 

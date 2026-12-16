@@ -82,7 +82,7 @@ public sealed record DocSnippet(
     /// </para>
     /// </summary>
     public bool DeclaresRows =>
-        Lexer.Tokenize(Code).Tokens.Any(t => RowBearingBlocks.TokenKinds.Contains(t.Kind));
+        Lexer.Tokenize(Code).Tokens.Any(RowBearingBlocks.IsRowBearingToken);
 
     /// <summary>
     /// The diagnostic code a block DEMONSTRATES, from a <c>fails &lt;CODE&gt;</c>

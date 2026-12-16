@@ -194,13 +194,16 @@ internal static class SyntaxSpelling
                     MemberAccess(member.Object?.Node, member.MemberName);
                     break;
                 case IndexExpressionSyntax index:
-                    Add(index.Collection);
+                    var collection = Through(index.Collection?.Node);
+                    Parenthesized(collection, BinaryOperator(collection) is not null || IsUnary(collection) || collection?.Kind is
+                        SyntaxKind.RoundedExpression or SyntaxKind.WithExpression or SyntaxKind.TernaryExpression or SyntaxKind.LambdaExpression);
                     Add("[");
                     Add(index.Index);
                     Add("]");
                     break;
                 case WithExpressionSyntax with:
-                    Add(with.Base);
+                    var withBase = Through(with.Base?.Node);
+                    Parenthesized(withBase, withBase?.Kind is SyntaxKind.TernaryExpression or SyntaxKind.LambdaExpression);
                     Add(" with { ");
                     Items(with.Assignments);
                     Add(" }");
@@ -262,8 +265,8 @@ internal static class SyntaxSpelling
                 case TagApplicationSyntax tag:
                     Tag(tag);
                     break;
-                case IfExpressionSyntax:
-                    Add("<IfExpr>");
+                case TernaryExpressionSyntax ternary:
+                    Ternary(ternary);
                     break;
                 case MatchExpressionSyntax:
                     Add("<MatchExpr>");
@@ -306,12 +309,31 @@ internal static class SyntaxSpelling
         private void Operand(SyntaxNode? syntax, int parentPrecedence, bool isRight)
         {
             var node = Through(syntax);
-            var parenthesized = node is { Kind: SyntaxKind.RoundedExpression }
-                // A `rounded` term parses beside `+` and `-` only in parentheses (TRULIC1012).
-                ? parentPrecedence >= AdditivePrecedence
-                : BinaryOperator(node) is { } op
-                  && (isRight ? Precedence(op) <= parentPrecedence : Precedence(op) < parentPrecedence);
+            var parenthesized = node?.Kind switch
+            {
+                SyntaxKind.RoundedExpression =>
+                    // A `rounded` term parses beside `+` and `-` only in parentheses (TRULIC1012).
+                    parentPrecedence >= AdditivePrecedence,
+                SyntaxKind.TernaryExpression or SyntaxKind.LambdaExpression or SyntaxKind.WithExpression => true,
+                _ => BinaryOperator(node) is { } op
+                    && (isRight ? Precedence(op) <= parentPrecedence : Precedence(op) < parentPrecedence),
+            };
             Parenthesized(node, parenthesized);
+        }
+
+        private void Ternary(TernaryExpressionSyntax ternary)
+        {
+            TernaryPart(ternary.Condition?.Node);
+            Add(" ? ");
+            TernaryPart(ternary.ThenBranch?.Node);
+            Add(" : ");
+            TernaryPart(ternary.ElseBranch?.Node);
+        }
+
+        private void TernaryPart(SyntaxNode? syntax)
+        {
+            var node = Through(syntax);
+            Parenthesized(node, node?.Kind is SyntaxKind.TernaryExpression or SyntaxKind.RoundedExpression or SyntaxKind.LambdaExpression);
         }
 
         // An item of an `is { … }` expectation: the predicate the Ast builds for it.
@@ -350,14 +372,17 @@ internal static class SyntaxSpelling
         {
             Add(op);
             var node = Through(operand);
-            Parenthesized(node, BinaryOperator(node) is not null || IsRounded(node) || IsUnary(node));
+            Parenthesized(node, BinaryOperator(node) is not null || IsRounded(node) || IsUnary(node)
+                || node?.Kind is SyntaxKind.TernaryExpression or SyntaxKind.WithExpression or SyntaxKind.LambdaExpression);
         }
 
         private void Rounded(RoundedExpressionSyntax rounded)
         {
             var operand = Through(rounded.Operand?.Node);
             Parenthesized(operand,
-                BinaryOperator(operand) is { } op && Precedence(op) < MultiplicativePrecedence || IsRounded(operand));
+                BinaryOperator(operand) is { } op && Precedence(op) < MultiplicativePrecedence
+                || IsRounded(operand)
+                || operand?.Kind is SyntaxKind.TernaryExpression or SyntaxKind.WithExpression or SyntaxKind.LambdaExpression);
             Add(" rounded ");
             Add(rounded.RoundingMode);
             Add(" ");
@@ -384,7 +409,7 @@ internal static class SyntaxSpelling
         {
             var node = Through(obj);
             Parenthesized(node, BinaryOperator(node) is not null || IsUnary(node) || node?.Kind is
-                SyntaxKind.RoundedExpression or SyntaxKind.WithExpression or SyntaxKind.LambdaExpression);
+                SyntaxKind.RoundedExpression or SyntaxKind.WithExpression or SyntaxKind.TernaryExpression or SyntaxKind.LambdaExpression);
             Add(".");
             Add(member);
         }

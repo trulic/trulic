@@ -21,25 +21,25 @@ public sealed class OptionPresenceTests
         }
         pure Id(o: Option<Integer>): Option<Integer>
           verify "same" { (None) == None }
-        { return o; }
+        { return o }
 
         """;
 
     /// <summary>Each body in which a guard proves the read holds a value:
     /// no TRULIC2186, and no other error.</summary>
     [Theory]
-    [InlineData("if (o != None) { return o.Value; }\n  return 0;")]
-    [InlineData("if (None != o) { return o.Value; }\n  return 0;")]
-    [InlineData("if (o == None) { return 0; }\n  return o.Value;")]
-    [InlineData("if (o == None) { return 0; } else { return o.Value; }")]
-    [InlineData("if (o == Some(3)) { return o.Value; }\n  return 0;")]
-    [InlineData("return if (o != None) { o.Value } else { 0 };")]
-    [InlineData("return if (o != None && o.Value > 0) { 1 } else { 0 };")]
-    [InlineData("return if (o == None || o.Value > 0) { 1 } else { 0 };")]
-    [InlineData("if (b.O == None) { return 0; }\n  return b.O.Value;")]
-    [InlineData("if (b.Xs.Head == None) { return 0; }\n  return b.Xs.Head.Value;")]
-    [InlineData("if (o == None) { return 0; }\n  let n = o;\n  return n.Value;")]
-    [InlineData("let s = Some(2);\n  return s.Value;")]
+    [InlineData("if (o != None) { return o.Value }\n  return 0")]
+    [InlineData("if (None != o) { return o.Value }\n  return 0")]
+    [InlineData("if (o == None) { return 0 }\n  return o.Value")]
+    [InlineData("if (o == None) { return 0 } else { return o.Value }")]
+    [InlineData("if (o == Some(3)) { return o.Value }\n  return 0")]
+    [InlineData("return o != None ? o.Value : 0")]
+    [InlineData("return o != None && o.Value > 0 ? 1 : 0")]
+    [InlineData("return o == None || o.Value > 0 ? 1 : 0")]
+    [InlineData("if (b.O == None) { return 0 }\n  return b.O.Value")]
+    [InlineData("if (b.Xs.Head == None) { return 0 }\n  return b.Xs.Head.Value")]
+    [InlineData("if (o == None) { return 0 }\n  let n = o\n  return n.Value")]
+    [InlineData("let s = Some(2)\n  return s.Value")]
     public void AGuardedValue_IsAccepted(string body) =>
         Assert.Empty(Errors(Prelude + $$"""
             pure Read(b: Box, o: Option<Integer>): Integer {
@@ -50,16 +50,15 @@ public sealed class OptionPresenceTests
     /// <summary>Each body in which no guard proves the read holds a value:
     /// TRULIC2186 at the member.</summary>
     [Theory]
-    [InlineData("return o.Value;", 11, 12)]
-    [InlineData("if (o != None) { return 0; }\n  return o.Value;", 12, 12)]
-    [InlineData("if (o == None) { return o.Value; }\n  return 0;", 11, 29)]
-    [InlineData("if (p != None) { return o.Value; }\n  return 0;", 11, 29)]
-    [InlineData("return if (o != None || p != None) { o.Value } else { 0 };", 11, 42)]
-    [InlineData("if (o == Some(3) || o == None) { return o.Value; }\n  return 0;", 11, 45)]
-    [InlineData("return b.O.Value;", 11, 14)]
-    [InlineData("return b.Xs.Head.Value;", 11, 20)]
-    [InlineData("return Id(o).Value;", 11, 16)]
-    [InlineData("if (o == None) { return 0; }\n  let o = p;\n  return o.Value;", 13, 12)]
+    [InlineData("return o.Value", 11, 12)]
+    [InlineData("if (o != None) { return 0 }\n  return o.Value", 12, 12)]
+    [InlineData("if (o == None) { return o.Value }\n  return 0", 11, 29)]
+    [InlineData("if (p != None) { return o.Value }\n  return 0", 11, 29)]
+    [InlineData("return o != None || p != None ? o.Value : 0", 11, 37)]
+    [InlineData("if (o == Some(3) || o == None) { return o.Value }\n  return 0", 11, 45)]
+    [InlineData("return b.O.Value", 11, 14)]
+    [InlineData("return b.Xs.Head.Value", 11, 20)]
+    [InlineData("return Id(o).Value", 11, 16)]
     public void AnUnguardedValue_IsRefusedAtTheMember(string body, int line, int column)
     {
         var diagnostic = Assert.Single(Errors(Prelude + $$"""
@@ -90,7 +89,7 @@ public sealed class OptionPresenceTests
                 (None) rejects Bad
               }
             {
-              return o.Value;
+              return o.Value
             }
             """);
         Assert.Equal(
@@ -107,25 +106,25 @@ public sealed class OptionPresenceTests
     {
         Assert.Empty(Errors(Prelude + """
             pure Payload(o: Option<Integer>): Integer {
-              if (o == None) { return 0; }
-              return o;
+              if (o == None) { return 0 }
+              return o
             }
             pure Operand(o: Option<Integer>): Integer {
-              return if (o != None) { o * 2 } else { 0 };
+              return o != None ? o * 2 : 0
             }
             pure Bound(o: Option<Integer>): Integer {
-              if (o == None) { return 0; }
-              let n = o;
-              return n + 1;
+              if (o == None) { return 0 }
+              let n = o
+              return n + 1
             }
             pure Kept(o: Option<Integer>, p: Option<Integer>): Option<Integer> {
-              if (o == None) { return None; }
-              if (o == p) { return o; }
-              if (o < Some(9)) { return o; }
+              if (o == None) { return None }
+              if (o == p) { return o }
+              if (o < Some(9)) { return o }
               return match o {
                 Some(x) => Some(x + 1)
                 None => None
-              };
+              }
             }
             """));
     }
@@ -142,15 +141,15 @@ public sealed class OptionPresenceTests
               N: Option<String>
             }
             pure Length(s: Option<String>, b: Named): Integer {
-              if (s == None || b.N == None) { return 0; }
-              return s.Length + b.N.Length + (if (s.contains("a")) { 1 } else { 0 });
+              if (s == None || b.N == None) { return 0 }
+              return s.Length + b.N.Length + (s.contains("a") ? 1 : 0)
             }
             pure Missing(s: Option<String>): Integer {
-              if (s == None) { return 0; }
-              return s.Missing;
+              if (s == None) { return 0 }
+              return s.Missing
             }
             pure Open(s: Option<String>): Integer {
-              return s.Length;
+              return s.Length
             }
             """);
         Assert.Equal(
@@ -177,7 +176,7 @@ public sealed class OptionPresenceTests
               N: Option<String>
               check I == None || I.Value.L > 2 rejects E.Bad
               check I == None || I.L > 2 rejects E.Bad
-              check if (I != None) { I.Value.L > 2 } else { true } rejects E.Bad
+              check (I != None ? I.Value.L > 2 : true) rejects E.Bad
               check N == None || N.Value.contains("a") rejects E.Bad
               check N == None || N.Length > 0 rejects E.Bad
               check N == None || N.contains("a") rejects E.Bad
@@ -197,8 +196,8 @@ public sealed class OptionPresenceTests
                 (Some(Inner { L: 1 })) rejects Bad
               }
             {
-              if (i == None) { return 0; }
-              return i.Value.L + i.L;
+              if (i == None) { return 0 }
+              return i.Value.L + i.L
             }
             """));
     }
@@ -218,7 +217,7 @@ public sealed class OptionPresenceTests
               I: Option<Inner>
             }
             pure Read(i: Option<Inner>, b: Outer): Integer {
-              return i.Value.L + b.I.Value.L;
+              return i.Value.L + b.I.Value.L
             }
             """);
         Assert.Equal(
@@ -263,8 +262,8 @@ public sealed class OptionPresenceTests
               check Status == None || Status != Status.Live rejects E.Bad
             }
             pure IsDraft(d: Doc): Boolean {
-              if (d.Status == None) { return false; }
-              return d.Status == Status.Draft;
+              if (d.Status == None) { return false }
+              return d.Status == Status.Draft
             }
             """));
     }
@@ -276,7 +275,7 @@ public sealed class OptionPresenceTests
     {
         var diagnostic = Assert.Single(Errors(Prelude + """
             pure Read(o: Option<Integer>): Integer {
-              return o;
+              return o
             }
             """));
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, diagnostic.Code);
@@ -289,17 +288,17 @@ public sealed class OptionPresenceTests
     {
         var errors = Errors(Prelude + """
             pure Read(r: Result<Integer, E>): Integer {
-              return r.Value;
+              return r.Value
             }
             pure Other(o: Option<Integer>): Integer {
-              return o.Value;
+              return o.Value
             }
             """).Where(d => d.Code == DiagnosticCodes.UnwrapRefused);
         Assert.Equal(
             [
                 "11:12 `r.Value` throws when `r` holds an error. A `Result` has no `.Value`; pass it on whole.",
                 "14:12 `o.Value` throws when `o` is `None`, and no guard rules that out here. Rule it out first, "
-                + "as `if (o == None) { return …; }`, then read `o` itself as its value, or match `Some(x)`.",
+                + "as `if (o == None) { return … }`, then read `o` itself as its value, or match `Some(x)`.",
             ],
             errors.Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
@@ -311,13 +310,13 @@ public sealed class OptionPresenceTests
     {
         var diagnostic = Assert.Single(Errors(Prelude + """
             pure Read(o: Option<Integer>): Integer {
-              if (Id(o) == None) { return 0; }
-              return Id(o).Value;
+              if (Id(o) == None) { return 0 }
+              return Id(o).Value
             }
             """));
         Assert.Equal(
             "`Id(o).Value` throws when `Id(o)` is `None`, and no guard rules that out here. Name it first, as "
-            + "`let x = Id(o);`, then rule out `None` with `if (x == None) { return …; }` and read `x` itself as "
+            + "`let x = Id(o)`, then rule out `None` with `if (x == None) { return … }` and read `x` itself as "
             + "its value, or match `Some(x)`.",
             diagnostic.Message);
     }
@@ -331,7 +330,7 @@ public sealed class OptionPresenceTests
             module Test.AliasUnwrap
             type Maybe: Option<Integer>
             pure Read(m: Maybe): Option<Integer> {
-              return m.Value;
+              return m.Value
             }
             """));
     }

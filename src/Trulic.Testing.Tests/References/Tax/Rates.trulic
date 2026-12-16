@@ -13,5 +13,5 @@ pure Levy(total: Integer): Integer
     (99) == 0
   }
 {
-  return if (total >= 100) { 10 } else { 0 };
+  return total >= 100 ? 10 : 0
 }

@@ -712,7 +712,7 @@ public class TrulicProjectConfigLoaderTests
               return match amount {
                 >= 1000.00 => "expensive"
                 >= 100.00  => "moderate"
-              };
+              }
             }
             """);
 

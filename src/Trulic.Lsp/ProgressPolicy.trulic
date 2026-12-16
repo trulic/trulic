@@ -18,5 +18,5 @@ pure MutationProgressIsLive(processRunning: Boolean, secondsSinceUpdate: Integer
     (processRunning: false, secondsSinceUpdate: 0) == false
   }
 {
-  return processRunning && secondsSinceUpdate <= 30;
+  return processRunning && secondsSinceUpdate <= 30
 }

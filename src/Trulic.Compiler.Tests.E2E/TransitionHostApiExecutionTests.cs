@@ -636,7 +636,7 @@ public class TransitionHostApiExecutionTests
                 (9) == false
               }
             {
-              return n > 9;
+              return n > 9
             }
 
             union OrderStatus {

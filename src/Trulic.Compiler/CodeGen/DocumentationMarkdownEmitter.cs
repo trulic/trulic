@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Docs.ClaimScopePolicy;
 
 namespace Trulic.Compiler.CodeGen;
@@ -983,11 +984,32 @@ public static class DocumentationMarkdownEmitter
         switch (rule)
         {
             case DocRule.Formula { Text: var text } when !ValueText(text).Contains('\n'):
-                sb.Append("**Rule:** `").Append(ValueText(text)).Append("`\n\n");
+                sb.Append("**Rule:** ").Append(InlineCode(ValueText(text))).Append("\n\n");
                 break;
             case DocRule.Formula formula:
                 sb.Append("**Rule:**\n\n");
                 WriteCode(sb, ValueText(formula.Text));
+                break;
+            case DocRule.Conditional conditional
+                when ValueText(conditional.Condition).Contains('\n')
+                    || ValueText(conditional.Then).Contains('\n')
+                    || ValueText(conditional.Else).Contains('\n'):
+                sb.Append("**Rule:** conditional\n\n");
+                WriteConditionalBranch(sb, page, "**when**", conditional.Condition, conditional.Then, conditional.ThenOutcome, measured);
+                WriteConditionalBranch(sb, page, "_otherwise_", condition: null, conditional.Else, conditional.ElseOutcome, measured);
+                if (!measured)
+                    sb.Append("_No run joined these outcomes to examples._\n\n");
+                break;
+            case DocRule.Conditional conditional:
+                sb.Append("**Rule:** conditional\n\n");
+                WriteTable(sb,
+                    [("when", "---", false), ("result", "---", false), ("shown by", "---", true)],
+                    [
+                        [CodeCell(conditional.Condition), CodeCell(conditional.Then), measured ? ShownBy(page, conditional.ThenOutcome) : null],
+                        ["_otherwise_", CodeCell(conditional.Else), measured ? ShownBy(page, conditional.ElseOutcome) : null],
+                    ]);
+                if (!measured)
+                    sb.Append("_No run joined these outcomes to examples._\n\n");
                 break;
             case DocRule.Table table:
                 sb.Append("**Rule:** decision table\n\n");
@@ -1022,12 +1044,57 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
+    private static void WriteConditionalBranch(
+        StringBuilder sb,
+        Page page,
+        string heading,
+        DocValue? condition,
+        DocValue result,
+        DocOutcomeId outcome,
+        bool measured)
+    {
+        var shownBy = measured ? $" — shown by {ShownBy(page, outcome)}" : string.Empty;
+        if (condition is null)
+        {
+            sb.Append(heading).Append(shownBy).Append(":\n\n");
+        }
+        else
+        {
+            var condText = ValueText(condition);
+            if (condText.Contains('\n'))
+            {
+                sb.Append(heading).Append(shownBy).Append(":\n\n");
+                WriteCode(sb, condText);
+                sb.Append("Result:\n\n");
+            }
+            else
+            {
+                sb.Append(heading).Append(' ').Append(InlineCode(condText)).Append(shownBy).Append(":\n\n");
+            }
+        }
+
+        var resultText = ValueText(result);
+        if (resultText.Contains('\n'))
+            WriteCode(sb, resultText);
+        else
+            sb.Append(InlineCode(resultText)).Append("\n\n");
+    }
+
     private static string CodeCell(DocValue value) => CodeSpan(value, tableCell: true);
 
     private static string CodeSpan(DocValue value, bool tableCell = false)
     {
-        var text = Regex.Replace(ValueText(value), @"\s*\n\s*", " ");
-        return "`" + (tableCell ? EscapePipe(text) : text) + "`";
+        var text = Formatter.JoinLines(ValueText(value));
+        return InlineCode(tableCell ? EscapePipe(text) : text);
+    }
+
+    private static string InlineCode(string text)
+    {
+        var longest = Regex.Matches(text, "`+").Cast<Match>().Select(run => run.Length).DefaultIfEmpty(0).Max();
+        var delim = new string('`', longest + 1);
+        var needsPad = text.Length > 0 && (text[0] == '`' || text[text.Length - 1] == '`'
+            || (text[0] == ' ' && text[text.Length - 1] == ' ' && text.Trim().Length > 0));
+        return needsPad ? $"{delim} {text} {delim}" : $"{delim}{text}{delim}";
     }
 
     private static void WriteCode(StringBuilder sb, string code)

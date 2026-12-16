@@ -99,6 +99,7 @@ public enum TokenKind
     At,
     Underscore,
     Semicolon,
+    Question,
 
     // Operators
     Plus,
@@ -137,12 +138,13 @@ public sealed record Token(
     /// <c>[Start, End)</c>; text between two tokens is trivia.</summary>
     public int End { get; init; }
 
+    /// <summary>Globally reserved keywords lexed directly to their keyword <see cref="TokenKind"/>:
+    /// core structural keywords, visibility modifiers, and PascalCase built-in constructors/types.</summary>
     public static readonly Dictionary<string, TokenKind> Keywords = new()
     {
-        // Keywords
+        // Core structural keywords
         ["module"] = TokenKind.Module,
         ["import"] = TokenKind.Import,
-        ["as"] = TokenKind.As,
         ["type"] = TokenKind.Type,
         ["shape"] = TokenKind.Shape,
         ["entity"] = TokenKind.Entity,
@@ -153,6 +155,35 @@ public sealed record Token(
         ["pure"] = TokenKind.Pure,
         ["contextual"] = TokenKind.Contextual,
         ["extern"] = TokenKind.Extern,
+        ["return"] = TokenKind.Return,
+        ["reject"] = TokenKind.Reject,
+        ["emit"] = TokenKind.Emit,
+        ["match"] = TokenKind.Match,
+        ["if"] = TokenKind.If,
+        ["else"] = TokenKind.Else,
+        ["let"] = TokenKind.Let,
+        ["table"] = TokenKind.Table,
+        ["true"] = TokenKind.True,
+        ["false"] = TokenKind.False,
+
+        // Declaration visibility modifiers
+        ["private"] = TokenKind.Private,
+        ["public"] = TokenKind.Public,
+
+        // Type and value constructors are PascalCase (booleans are lowercase, above).
+        ["Some"] = TokenKind.Some,
+        ["None"] = TokenKind.None,
+        ["Option"] = TokenKind.Option,
+        ["Result"] = TokenKind.Result,
+        ["List"] = TokenKind.List,
+        ["Map"] = TokenKind.Map,
+    };
+
+    /// <summary>Words that the lexer emits as ordinary identifiers and the parser recognizes only in
+    /// their grammatical slots, retagging the CST token to the corresponding <see cref="TokenKind"/>.</summary>
+    public static readonly Dictionary<string, TokenKind> ContextualKeywords = new()
+    {
+        ["as"] = TokenKind.As,
         ["verify"] = TokenKind.Verify,
         ["example"] = TokenKind.Example,
         ["tag"] = TokenKind.Tag,
@@ -160,24 +191,13 @@ public sealed record Token(
         ["transitions"] = TokenKind.Transitions,
         ["check"] = TokenKind.Check,
         ["rejects"] = TokenKind.Rejects,
-        ["return"] = TokenKind.Return,
-        ["reject"] = TokenKind.Reject,
-        ["emit"] = TokenKind.Emit,
         ["emits"] = TokenKind.Emits,
-        ["match"] = TokenKind.Match,
-        ["if"] = TokenKind.If,
-        ["else"] = TokenKind.Else,
-        ["let"] = TokenKind.Let,
-        ["table"] = TokenKind.Table,
         ["with"] = TokenKind.With,
         ["using"] = TokenKind.Using,
         ["because"] = TokenKind.Because,
         ["rationale"] = TokenKind.Rationale,
         ["when"] = TokenKind.When,
         ["init"] = TokenKind.Init,
-        ["private"] = TokenKind.Private,
-        ["true"] = TokenKind.True,
-        ["false"] = TokenKind.False,
         ["handles"] = TokenKind.Handles,
         ["on"] = TokenKind.On,
         ["propagates"] = TokenKind.Propagates,
@@ -194,18 +214,21 @@ public sealed record Token(
         ["never"] = TokenKind.Never,
         ["where"] = TokenKind.Where,
         ["impl"] = TokenKind.ImplKeyword,
-        ["public"] = TokenKind.Public,
         ["it"] = TokenKind.It,
 
-        // Type and value constructors are PascalCase (booleans are lowercase, above).
-        ["Some"] = TokenKind.Some,
-        ["None"] = TokenKind.None,
-        ["Option"] = TokenKind.Option,
-        ["Result"] = TokenKind.Result,
-        ["List"] = TokenKind.List,
-        ["Map"] = TokenKind.Map,
+        // Rounding modes (contextual after `rounded`)
+        ["Ceiling"] = TokenKind.Ceiling,
+        ["Floor"] = TokenKind.Floor,
+        ["HalfUp"] = TokenKind.HalfUp,
+        ["HalfDown"] = TokenKind.HalfDown,
+        ["HalfEven"] = TokenKind.HalfEven,
+        ["Truncate"] = TokenKind.Truncate,
+        ["Away"] = TokenKind.Away,
+    };
 
-        // Rounding modes
+    /// <summary>Contextual rounding-mode names accepted after <c>rounded</c>.</summary>
+    public static readonly Dictionary<string, TokenKind> RoundingModes = new()
+    {
         ["Ceiling"] = TokenKind.Ceiling,
         ["Floor"] = TokenKind.Floor,
         ["HalfUp"] = TokenKind.HalfUp,

@@ -140,7 +140,7 @@ do not. So is TRULIC4020 ('references' and the .csproj's
 another set of modules than `trulic compile`. TRULIC4024 (an undeclared
 C# source in a standalone domain library) and TRULIC4025 (an unrelated
 host declaration inside a declared extern implementation file) are locked
-too: lowering them would reopen the standalone library boundary (ADR-0055).
+too: lowering them would reopen the standalone library boundary (ADR-0058).
 
 **Rule:** decision table
 

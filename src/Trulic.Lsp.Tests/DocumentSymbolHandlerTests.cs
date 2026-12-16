@@ -74,7 +74,7 @@ public class DocumentSymbolHandlerTests
             module Test.Funcs
 
             pure Add(a: Integer, b: Integer): Integer {
-                return a + b;
+                return a + b
             }
             """);
 
@@ -158,7 +158,7 @@ public class DocumentSymbolHandlerTests
             }
 
             pure GetId(o: Order): String {
-                return o.Id;
+                return o.Id
             }
 
             tag Audit
@@ -240,7 +240,7 @@ public class DocumentSymbolHandlerTests
             module Test.Ctx
 
             contextual Now(): Instant using [Moment] {
-                return Moment;
+                return Moment
             }
             """);
 

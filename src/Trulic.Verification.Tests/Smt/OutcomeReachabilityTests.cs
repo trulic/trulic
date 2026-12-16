@@ -34,8 +34,8 @@ public class OutcomeReachabilityTests
                 (x: q, q: 1) >= 0
               }
             {
-              if (x > 0) { return 1; }
-              return 0;
+              if (x > 0) { return 1 }
+              return 0
             }
             """);
 
@@ -63,7 +63,7 @@ public class OutcomeReachabilityTests
                 (SmallPositive(50)) rejects E.Bad
               }
               verify "claim" forall (q: Integer) { (q) == 1 }
-            { return 1; }
+            { return 1 }
             """);
 
         Assert.Equal(
@@ -86,8 +86,8 @@ public class OutcomeReachabilityTests
             pure Size(q: Box): Integer
               verify "claim" forall (n: Integer) { (Box { Inner: Bag { Count: n } }) == 1 }
             {
-              if (q.Inner.Count < 0) { return 0; }
-              return 1;
+              if (q.Inner.Count < 0) { return 0 }
+              return 1
             }
             """);
 
@@ -127,9 +127,9 @@ public class OutcomeReachabilityTests
           }
         {
           if (n < 0) {
-            return 0 - n;
+            return 0 - n
           } else {
-            return n;
+            return n
           }
         }
         """;
@@ -167,9 +167,9 @@ public class OutcomeReachabilityTests
               }
             {
               if (q > 0) {
-                return 1;
+                return 1
               }
-              return 0;
+              return 0
             }
             """);
 
@@ -198,9 +198,9 @@ public class OutcomeReachabilityTests
               }
             {
               if (q.Count < 0) {
-                return 0;
+                return 0
               }
-              return 1;
+              return 1
             }
             """);
 
@@ -230,9 +230,9 @@ public class OutcomeReachabilityTests
               }
             {
               if (q.Count < 0) {
-                return 0;
+                return 0
               }
-              return 1;
+              return 1
             }
             """);
 
@@ -260,12 +260,12 @@ public class OutcomeReachabilityTests
 
             pure Sign(n: Integer): Integer {
               if (n < 0) {
-                return 0 - 1;
+                return 0 - 1
               } else {
                 if (n >= 0) {
-                  return 1;
+                  return 1
                 } else {
-                  return 0;
+                  return 0
                 }
               }
             }
@@ -290,7 +290,7 @@ public class OutcomeReachabilityTests
                 x when x >= 0 => 1
                 x when x < 0 => 2
                 _ => 3
-              };
+              }
             }
             """);
 
@@ -322,9 +322,9 @@ public class OutcomeReachabilityTests
               }
             {
               if (n < 0) {
-                return 0;
+                return 0
               }
-              return n;
+              return n
             }
             """);
 
@@ -348,9 +348,9 @@ public class OutcomeReachabilityTests
 
             pure Label(q: Quantity): Integer {
               if (q.Value <= 0) {
-                return 0;
+                return 0
               }
-              return 1;
+              return 1
             }
             """);
 
@@ -370,7 +370,7 @@ public class OutcomeReachabilityTests
               return match n {
                 x when x > 5 && x > 3 => 1
                 _ => 0
-              };
+              }
             }
             """);
 
@@ -389,9 +389,9 @@ public class OutcomeReachabilityTests
           }
         {
           if (n > 9223372036854775807) {
-            return 0;
+            return 0
           }
-          return n;
+          return n
         }
         """;
 
@@ -440,9 +440,9 @@ public class OutcomeReachabilityTests
           }
         {
           if (n < 0) {
-            return 0;
+            return 0
           }
-          return n;
+          return n
         }
 
         pure Id(n: Integer): Integer
@@ -453,7 +453,7 @@ public class OutcomeReachabilityTests
             (-1) rejects E.Negative
           }
         {
-          return n;
+          return n
         }
         """;
 
@@ -491,9 +491,9 @@ public class OutcomeReachabilityTests
           }
         {
           if (n > 4611686018427387903) {
-            return 0;
+            return 0
           }
-          return n;
+          return n
         }
         """;
 
@@ -530,9 +530,9 @@ public class OutcomeReachabilityTests
 
             pure Label(h: Half): Integer {
               if (h.Value > 4611686018427387903) {
-                return 0;
+                return 0
               }
-              return 1;
+              return 1
             }
             """);
 
@@ -543,10 +543,10 @@ public class OutcomeReachabilityTests
     }
 
     [Fact]
-    public void ProvenClaim_ReachesOneSideOfAnIfExpression_NumberedAsTheEmittedTableNumbersIt()
+    public void ProvenClaim_ReachesOneSideOfAConditional_NumberedAsTheEmittedTableNumbersIt()
     {
-        // The emitted body records an if-expression's then side as 1 and its
-        // else side as 0; `where n >= 0` reaches only the else side.
+        // The emitted body records a conditional's then side as 1 and its
+        // else side as 0, at its `?`; `where n >= 0` reaches only the else side.
         var (module, fn, hir) = Parse("""
             module Test.Reach
 
@@ -555,12 +555,12 @@ public class OutcomeReachabilityTests
                 (n) == n
               }
             {
-              return if (n < 0) { 0 - n } else { n };
+              return n < 0 ? 0 - n : n
             }
             """);
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
 
-        Assert.Equal([new OutcomeKey(8, 10, BranchSiteKind.If, 0)], reached);
+        Assert.Equal([new OutcomeKey(8, 16, BranchSiteKind.If, 0)], reached);
     }
 
     private const string RoundedSumSource = """
@@ -572,9 +572,9 @@ public class OutcomeReachabilityTests
           }
         {
           if (a > 0.0) {
-            return a + b;
+            return a + b
           } else {
-            return b;
+            return b
           }
         }
         """;
@@ -601,9 +601,9 @@ public class OutcomeReachabilityTests
           }
         {
           if (d > 0.0) {
-            return 1;
+            return 1
           }
-          return 0;
+          return 0
         }
         """;
 
@@ -646,9 +646,9 @@ public class OutcomeReachabilityTests
               }
             {
               if (d < 0.0000000000000000000000000001) {
-                return 1;
+                return 1
               }
-              return 2;
+              return 2
             }
             """);
 
@@ -673,12 +673,12 @@ public class OutcomeReachabilityTests
               }
             {
               if (d > 0.0 && d < 0.0000000000000000000000000001) {
-                return 1;
+                return 1
               }
               if (d > d) {
-                return 2;
+                return 2
               }
-              return 0;
+              return 0
             }
             """);
         Assert.Equal(3, outcomes.Count);
@@ -698,7 +698,7 @@ public class OutcomeReachabilityTests
                 (a, b) == it(b, a)
               }
             {
-              return a + b;
+              return a + b
             }
             """);
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
@@ -723,11 +723,11 @@ public class OutcomeReachabilityTests
               let k = table (n) {
                 (>= 0) => 1
                 (< 0) => 2
-              };
-              if (n >= 0) {
-                return k;
               }
-              return 0;
+              if (n >= 0) {
+                return k
+              }
+              return 0
             }
             """);
         var reached = OutcomeReachability.ReachedByClaim(fn.Forall.Single(), fn, hir);
@@ -757,9 +757,9 @@ public class OutcomeReachabilityTests
           }
         {
           if (b.Quantity < 0) {
-            return -1;
+            return -1
           }
-          return b.Quantity;
+          return b.Quantity
         }
         """;
 
@@ -856,9 +856,9 @@ public class OutcomeReachabilityTests
           }
         {
           if (x.Inner.Quantity < 0) {
-            return -1;
+            return -1
           }
-          return x.Inner.Quantity;
+          return x.Inner.Quantity
         }
         """;
 
@@ -940,9 +940,9 @@ public class OutcomeReachabilityTests
               }
             {
               if (x.Inner.Quantity < 0) {
-                return -1;
+                return -1
               }
-              return x.Inner.Quantity;
+              return x.Inner.Quantity
             }
             """);
 
@@ -978,9 +978,9 @@ public class OutcomeReachabilityTests
               }
             {
               if (x.Inner.Quantity < 100) {
-                return -1;
+                return -1
               }
-              return 0;
+              return 0
             }
             """);
 
@@ -1009,9 +1009,9 @@ public class OutcomeReachabilityTests
               }
             {
               if (x.Inner.Quantity < 0) {
-                return -1;
+                return -1
               }
-              return x.Inner.Quantity;
+              return x.Inner.Quantity
             }
             """);
 
@@ -1038,7 +1038,7 @@ public class OutcomeReachabilityTests
                 (1) == 0
               }
             {
-              return 0;
+              return 0
             }
 
             shape Bag {
@@ -1060,7 +1060,7 @@ public class OutcomeReachabilityTests
                 (1) == 100
               }
             {
-              return 100;
+              return 100
             }
 
             pure Level(x: Box): Integer
@@ -1069,9 +1069,9 @@ public class OutcomeReachabilityTests
               }
             {
               if (x.Inner.Quantity < 100) {
-                return -1;
+                return -1
               }
-              return 0;
+              return 0
             }
             """);
 
@@ -1094,7 +1094,7 @@ public class OutcomeReachabilityTests
             (0) == 0
           }
         {
-          return n;
+          return n
         }
 
         shape Bag {
@@ -1108,7 +1108,7 @@ public class OutcomeReachabilityTests
             (1) == Bag { Quantity: 1 }
           }
         {
-          return Bag { Quantity: 1 };
+          return Bag { Quantity: 1 }
         }
         """, """
         module Test.App
@@ -1125,11 +1125,11 @@ public class OutcomeReachabilityTests
         {
           if (n > 5) {
             if (n < 3) {
-              return 2;
+              return 2
             }
-            return 1;
+            return 1
           }
-          return 0;
+          return 0
         }
         """);
 
@@ -1200,12 +1200,12 @@ public class OutcomeReachabilityTests
               }
             {
               if (s < 0) {
-                return -2;
+                return -2
               }
               if (s < 100) {
-                return -1;
+                return -1
               }
-              return 0;
+              return 0
             }
             """);
 
@@ -1242,9 +1242,9 @@ public class OutcomeReachabilityTests
               }
             {
               if (n > 5) {
-                return 1;
+                return 1
               }
-              return n;
+              return n
             }
             """);
 
@@ -1282,12 +1282,12 @@ public class OutcomeReachabilityTests
               }
             {
               if (p.Size > 5) {
-                return 5;
+                return 5
               }
               if (p.Size < 0) {
-                return -1;
+                return -1
               }
-              return p.Size;
+              return p.Size
             }
             """);
 
@@ -1328,9 +1328,9 @@ public class OutcomeReachabilityTests
                   }
                 {
                   if (b.Inner.Quantity < 0) {
-                    return -1;
+                    return -1
                   }
-                  return b.Inner.Quantity;
+                  return b.Inner.Quantity
                 }
                 """).Select(d => (d.Key, string.Join(" ", d.ConditionLines), string.Join(" ", d.AliasTypes))));
     }
@@ -1360,9 +1360,9 @@ public class OutcomeReachabilityTests
                   }
                 {
                   if (a.Balance < 0) {
-                    return -1;
+                    return -1
                   }
-                  return a.Balance;
+                  return a.Balance
                 }
                 """).Select(d => (d.Key, string.Join(" ", d.ConditionLines), string.Join(" ", d.AliasTypes))));
     }
@@ -1397,9 +1397,9 @@ public class OutcomeReachabilityTests
                   }
                 {
                   if (b.Quantity < 0) {
-                    return -1;
+                    return -1
                   }
-                  return b.Quantity;
+                  return b.Quantity
                 }
                 """).Select(d => (d.Key, string.Join(" ", d.ConditionLines))));
     }
@@ -1410,13 +1410,13 @@ public class OutcomeReachabilityTests
           Has(v) when v < 0 => -1
           Has(v) => v
           Empty => 0
-        };
+        }
         """, "Match1 Match2 Guard0", "Guard1 Match0")]
     [InlineData("""
         return match a {
-          Has(v) => if (v < 0) { -1 } else { v }
+          Has(v) => v < 0 ? -1 : v
           Empty => 0
-        };
+        }
         """, "Match0 Match1 If0", "If1")]
     public void DecisionOverAUnionPayload_IsRead_AndThePayloadsAliasCheckHolds(string body, string reachedKeys, string deadKeys)
     {
@@ -1483,9 +1483,9 @@ public class OutcomeReachabilityTests
               }
             {
               if (xs[0] < 0) {
-                return -1;
+                return -1
               }
-              return 0;
+              return 0
             }
             """;
         var (module, fn, hir) = Parse(source);
@@ -1507,11 +1507,11 @@ public class OutcomeReachabilityTests
                 (>= 0) => 1
                 (< 0) => 2
                 (_) => 3
-              };
-              if (n > n) {
-                return k;
               }
-              return 0;
+              if (n > n) {
+                return k
+              }
+              return 0
             }
             """));
     }

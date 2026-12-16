@@ -130,17 +130,17 @@
    | "{"→-
 75 |   if (value < min) {
    | "if"→keyword.control.trulic  " (value "→-  "<"→keyword.operator.comparison.trulic  " min) {"→-
-76 |     return min;
-   | "return"→keyword.control.trulic  " min"→-  ";"→punctuation.terminator.statement.trulic
+76 |     return min
+   | "return"→keyword.control.trulic  " min"→-
 77 |   }
    | "  }"→-
 78 |   if (value > max) {
    | "if"→keyword.control.trulic  " (value "→-  ">"→keyword.operator.comparison.trulic  " max) {"→-
-79 |     return max;
-   | "return"→keyword.control.trulic  " max"→-  ";"→punctuation.terminator.statement.trulic
+79 |     return max
+   | "return"→keyword.control.trulic  " max"→-
 80 |   }
    | "  }"→-
-81 |   return value;
-   | "return"→keyword.control.trulic  " value"→-  ";"→punctuation.terminator.statement.trulic
+81 |   return value
+   | "return"→keyword.control.trulic  " value"→-
 82 | }
    | "}"→-

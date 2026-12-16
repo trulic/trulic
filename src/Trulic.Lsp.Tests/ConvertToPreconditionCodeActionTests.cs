@@ -42,8 +42,8 @@ public class ConvertToPreconditionCodeActionTests
                 ("b") == "b"
               }
             {
-              if (s == "x") { reject s.startsWith("x"); }
-              return s;
+              if (s == "x") { reject s.startsWith("x") }
+              return s
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -62,7 +62,7 @@ public class ConvertToPreconditionCodeActionTests
             error E { Bad }
             pure Copy(e: E): E
               verify "copy" { (E.Bad) == E.Bad }
-            { return e; }
+            { return e }
             """);
         var source = "module Test.Guard\nimport Test.Library as L\npure F(n: Integer): Integer\n"
             + clause
@@ -85,7 +85,7 @@ public class ConvertToPreconditionCodeActionTests
     public async Task MemberClauseFieldActionProducesALegalCheck(string value, bool substituted)
     {
         var declarations = "module Test.Guard\nerror E { Bad }\nshape Inner { Err: E }\nshape Box { Err: E, Inner: Inner }\n"
-            + "pure GetBox(n: Integer): Box verify \"box\" { (7) == Box { Err: E.Bad, Inner: Inner { Err: E.Bad } } } { return Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }; }\n";
+            + "pure GetBox(n: Integer): Box verify \"box\" { (7) == Box { Err: E.Bad, Inner: Inner { Err: E.Bad } } } { return Box { Err: E.Bad, Inner: Inner { Err: E.Bad } } }\n";
         var signature = "pure F(n: Integer, b: Box): Integer rejects E.Bad\n";
         var rows = "verify \"f\" { (1, Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }) == 1\n(7, Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }) rejects E.Bad }\n";
         var source = declarations + signature + rows + "{\n" + (substituted ? "let local = " + value + ";\n" : "")
@@ -106,7 +106,8 @@ public class ConvertToPreconditionCodeActionTests
         var rewrite = IfRejectRewriter.Rewrite(source, onlyGuardLine: line + 1);
         var expected = Trulic.Compiler.Formatting.Formatter.Format(declarations + signature + "check n != 7 rejects " + value + "\n" + rows + "{ return n; }").Output;
         Assert.Equal(expected, Trulic.Compiler.Formatting.Formatter.Format(rewrite.Output!).Output);
-        Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(rewrite.Output!)]).Diagnostics);
+        Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(rewrite.Output!)]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
         workspace.OpenDocument(Uri, rewrite.Output!);
         Assert.DoesNotContain("Convert to precondition check", await ActionTitlesAtAsync(workspace, line));
     }
@@ -133,9 +134,9 @@ public class ConvertToPreconditionCodeActionTests
             rejects MoneyError
         {
             if (a.Currency != b.Currency) {
-                reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };
+                reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency }
             }
-            return a;
+            return a
         }
         shape MoneyValue { Currency: String }
         error MoneyError { CurrencyMismatch(Left: String, Right: String) }
@@ -178,7 +179,7 @@ public class ConvertToPreconditionCodeActionTests
         if (imported)
             ws.OpenDocument("file:///library.trulic", "module Test.Library\ntype Code: Integer check value > 0 rejects Worse");
         ws.OpenDocument(Uri, "module Test.Fix\n" + (imported ? "import Test.Library\n" : "type Code: Integer check value > 0 rejects Worse\n")
-            + $"pure F(n: Integer): Integer rejects Code.Worse\n{{\n  if (n == 7) {{ reject Code.Worse{application}; }}\n  return n;\n}}");
+            + $"pure F(n: Integer): Integer rejects Code.Worse\n{{\n  if (n == 7) {{ reject Code.Worse{application} }}\n  return n\n}}");
         var titles = await ActionTitlesAtAsync(ws, 4);
         Assert.DoesNotContain("Convert to precondition check", titles);
     }
@@ -202,8 +203,8 @@ public class ConvertToPreconditionCodeActionTests
               verify "f" { (1) == 1
                 (2) rejects E.Bad }
             {
-              if (n == 2) { reject E.Bad; }
-              return n;
+              if (n == 2) { reject E.Bad }
+              return n
             }
             error W { Worse }
             """;
@@ -216,8 +217,8 @@ public class ConvertToPreconditionCodeActionTests
               verify "g" { (1, 1) == 1
                 (1, 9) rejects W.Worse }
             {
-              let m = k; if (m == 9) { reject W.Worse; }
-              return n;
+              let m = k; if (m == 9) { reject W.Worse }
+              return n
             }
             error E { Bad }
             """;
@@ -279,12 +280,12 @@ public class ConvertToPreconditionCodeActionTests
                 rejects RangeError
             {
                 if (value < min) {
-                    reject RangeError.TooLow(value);
+                    reject RangeError.TooLow(value)
                 }
                 if (value > max) {
-                    reject RangeError.TooHigh(value);
+                    reject RangeError.TooHigh(value)
                 }
-                return value;
+                return value
             }
             error RangeError { TooLow(Value: Integer), TooHigh(Value: Integer) }
             """;

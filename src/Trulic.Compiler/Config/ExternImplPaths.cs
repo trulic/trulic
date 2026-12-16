@@ -10,7 +10,7 @@ namespace Trulic.Compiler.Config;
 public sealed record ExternImplTarget(string ModuleName, string EmitNamespace, string FunctionsClassName);
 
 /// <summary>Single owner of resolving <c>extern module ... impl "..."</c> paths within the declaring module's
-/// directory (ADR-0005, ADR-0055).</summary>
+/// directory (ADR-0005, ADR-0058).</summary>
 public static class ExternImplPaths
 {
     private static readonly Regex RawExternImplHeader = new(

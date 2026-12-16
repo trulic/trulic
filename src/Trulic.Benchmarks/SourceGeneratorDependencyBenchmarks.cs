@@ -209,7 +209,7 @@ public class SourceGeneratorDependencyBenchmarks
                 (1) == {{1 + ExpectedBaseFees[index]}}
               }
             {
-              return {{expression}};
+              return {{expression}}
             }
             """;
     }

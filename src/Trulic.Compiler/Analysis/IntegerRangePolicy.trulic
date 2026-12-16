@@ -27,5 +27,5 @@ pure Judge(outsideHostRange: Boolean, deadBoundary: Boolean): RangeJudgment
     (true, _) => RangeJudgment.Unrepresentable
     (false, true) => RangeJudgment.DeadBoundary
     (_, _) => RangeJudgment.Accepted
-  };
+  }
 }

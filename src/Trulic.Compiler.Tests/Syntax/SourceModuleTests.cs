@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Tests.Syntax;
 /// and is the same module version only as the same object.</summary>
 public class SourceModuleTests
 {
-    private const string Valid = "module Test.Carrier\n\n// a comment\npure F(n: Integer): Integer { return n + 1; }\n";
+    private const string Valid = "module Test.Carrier\n\n// a comment\npure F(n: Integer): Integer { return n + 1 }\n";
 
     [Theory]
     [InlineData(Valid)]

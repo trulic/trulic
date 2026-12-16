@@ -22,7 +22,7 @@ public class MemberSurfaceAnalyzerTests
             }
             pure Read(h: Holder): String
               verify "text" { (Holder.Sample) == "wire" }
-            { return h.Item.{{spelling}}; }
+            { return h.Item.{{spelling}} }
             """;
         Assert.Empty(Analyze(source));
     }
@@ -44,7 +44,7 @@ public class MemberSurfaceAnalyzerTests
               example Sample { Item: Channel.First }
             }
             pure Read(): String {
-              return Holder.Sample.Item.{{suffix}};
+              return Holder.Sample.Item.{{suffix}}
             }
             """;
         var error = Assert.Single(Analyze(source), diagnostic => diagnostic.Code == DiagnosticCodes.UndeclaredMember);
@@ -66,7 +66,7 @@ public class MemberSurfaceAnalyzerTests
             }
             pure Read(): Integer
               verify "reads" { () == 1 }
-            { return String.TrulicOnly.N; }
+            { return String.TrulicOnly.N }
             """);
 
         var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
@@ -82,7 +82,7 @@ public class MemberSurfaceAnalyzerTests
             shape Instant { UtcDateTime: HostLocal }
             pure Read(i: Instant): Integer
               verify "hour" { (Instant("2026-01-01T00:00:00Z")) == 0 }
-            { return i.UtcDateTime.Hour; }
+            { return i.UtcDateTime.Hour }
             """);
 
         var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
@@ -97,7 +97,7 @@ public class MemberSurfaceAnalyzerTests
             shape HostLocal { Hour: Integer }
             shape Instant { UtcDateTime: HostLocal }
             type Wrapped: Instant
-            pure Read(w: Wrapped): Integer { return w.UtcDateTime.Hour; }
+            pure Read(w: Wrapped): Integer { return w.UtcDateTime.Hour }
             """);
 
         var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
@@ -115,7 +115,7 @@ public class MemberSurfaceAnalyzerTests
             }
             pure Read(): Integer
               verify "reads" { () == 1 }
-            { return String.Empty.N; }
+            { return String.Empty.N }
             """);
 
         var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
@@ -127,9 +127,9 @@ public class MemberSurfaceAnalyzerTests
     {
         var errors = Analyze("""
             module Test.StaticHost
-            pure Text(): String { return String.Empty; }
-            pure Now(): LocalDateTime { return LocalDateTime.Now; }
-            pure Id(): Uuid { return Uuid.NewGuid(); }
+            pure Text(): String { return String.Empty }
+            pure Now(): LocalDateTime { return LocalDateTime.Now }
+            pure Id(): Uuid { return Uuid.NewGuid() }
             """);
 
         var members = errors
@@ -148,9 +148,9 @@ public class MemberSurfaceAnalyzerTests
     {
         var errors = Analyze("""
             module Test.StaticHostPaths
-            pure Text(): String { return String.Empty.Length.Text; }
-            pure Now(): Integer { return LocalDateTime.Now.Year; }
-            pure Id(): Integer { return Uuid.Empty.GetHashCode(); }
+            pure Text(): String { return String.Empty.Length.Text }
+            pure Now(): Integer { return LocalDateTime.Now.Year }
+            pure Id(): Integer { return Uuid.Empty.GetHashCode() }
             """);
 
         var members = errors
@@ -172,7 +172,7 @@ public class MemberSurfaceAnalyzerTests
             tag LocalDateTime
             pure Read(): LocalDateTime
               verify "closed" { () == LocalDateTime("2026-01-01T00:00:00") }
-            { return LocalDateTime.Now; }
+            { return LocalDateTime.Now }
             """);
 
         var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
@@ -184,13 +184,13 @@ public class MemberSurfaceAnalyzerTests
     {
         var errors = Analyze("""
             module Test.StaticLanguage
-            pure EmptyId(): Uuid { return Uuid.Empty; }
-            pure EmptyData(): Bytes { return Bytes.Empty; }
-            pure Repeat(n: Integer): List<Decimal> { return List.Repeat(1.0, n); }
-            pure Sunday(): DayOfWeek { return DayOfWeek.Sunday; }
-            pure Culture(): Locale { return Locale.Invariant; }
-            pure Fixed(): Zone { return Zone.FixedOffset(1, 30); }
-            pure Span(): CalendarDuration { return CalendarDuration.Of(1, 2, 3); }
+            pure EmptyId(): Uuid { return Uuid.Empty }
+            pure EmptyData(): Bytes { return Bytes.Empty }
+            pure Repeat(n: Integer): List<Decimal> { return List.Repeat(1.0, n) }
+            pure Sunday(): DayOfWeek { return DayOfWeek.Sunday }
+            pure Culture(): Locale { return Locale.Invariant }
+            pure Fixed(): Zone { return Zone.FixedOffset(1, 30) }
+            pure Span(): CalendarDuration { return CalendarDuration.Of(1, 2, 3) }
             """);
 
         Assert.DoesNotContain(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
@@ -206,7 +206,7 @@ public class MemberSurfaceAnalyzerTests
 
         var refused = heads.Count(head => Analyze($$"""
             module Test.Static{{head}}
-            pure Read(): String { return {{head}}.HostMember; }
+            pure Read(): String { return {{head}}.HostMember }
             """).Any(diagnostic => diagnostic.Code == DiagnosticCodes.UndeclaredMember));
 
         Assert.NotEmpty(heads);
@@ -222,8 +222,8 @@ public class MemberSurfaceAnalyzerTests
                 module Test.MemberSurface
                 shape Event { At: Instant }
                 pure Read(e: Event): Integer {
-                  let padding = 0;
-                  let morePadding = 0;
+                  let padding = 0
+                  let morePadding = 0
                   {{expression}}
                 }
                 """;
@@ -245,7 +245,7 @@ public class MemberSurfaceAnalyzerTests
         var errors = Analyze($$"""
             module Test.MemberSurface
             pure Read(s: String): String {
-              return s.{{member}}();
+              return s.{{member}}()
             }
             """);
 
@@ -278,7 +278,7 @@ public class MemberSurfaceAnalyzerTests
                 ("x".HostLength) == 0
               }
             {
-              return s.HostText;
+              return s.HostText
             }
             """);
 
@@ -305,7 +305,7 @@ public class MemberSurfaceAnalyzerTests
                 (x.ConjectureHost) == 0
               }
             {
-              return 0;
+              return 0
             }
             """);
 
@@ -328,14 +328,14 @@ public class MemberSurfaceAnalyzerTests
             shape Item { Name: String }
 
             pure Names(items: List<Item>): List<String> {
-              return items.map(item => item.Name);
+              return items.map(item => item.Name)
             }
 
             pure Read(item: Option<Item>): String {
               return match item {
                 Some(value) => value.Name
                 None => ""
-              };
+              }
             }
             """);
 
@@ -352,8 +352,8 @@ public class MemberSurfaceAnalyzerTests
         var errors = Analyze("""
             module Test.MemberAggregation
             pure Read(left: String, right: String): String {
-              let a = left.HostOne;
-              return right.HostTwo;
+              let a = left.HostOne
+              return right.HostTwo
             }
             """);
 
@@ -375,9 +375,9 @@ public class MemberSurfaceAnalyzerTests
             shape Inner { Name: String }
             shape Outer { Inner: Inner }
 
-            pure Normalize(s: String): String { return s.toUpper(Locale.Invariant); }
+            pure Normalize(s: String): String { return s.toUpper(Locale.Invariant) }
             pure Read(o: Outer): String {
-              return o.Inner.Name.Normalize().Text;
+              return o.Inner.Name.Normalize().Text
             }
             """);
 
@@ -391,7 +391,7 @@ public class MemberSurfaceAnalyzerTests
             module Test.MemberSurface
             shape Event { At: Instant }
             pure Read(e: Event): Integer {
-              return e.At.LocalDateTime.Hour;
+              return e.At.LocalDateTime.Hour
             }
             """);
 
@@ -400,11 +400,11 @@ public class MemberSurfaceAnalyzerTests
     }
 
     [Theory]
-    [InlineData("pure Read(Tier: Integer): Tier { return Tier.Gold; }")]
-    [InlineData("pure Read(): Boolean { return [1].any(Tier => Tier.Gold == 1); }")]
+    [InlineData("pure Read(Tier: Integer): Tier { return Tier.Gold }")]
+    [InlineData("pure Read(): Boolean { return [1].any(Tier => Tier.Gold == 1) }")]
     // An arm binder is lowercase (#1241, D16): `Number(Tier)` names a case,
     // so the bound head is spelled `tier` and reads the payload.
-    [InlineData("pure Read(h: Holder): Boolean { return match h { Number(tier) => tier.Gold == 1 }; }")]
+    [InlineData("pure Read(h: Holder): Boolean { return match h { Number(tier) => tier.Gold == 1 } }")]
     public void BoundHeadNamedAfterADeclaration_DoesNotBecomeAStaticReference(string body)
     {
         var errors = Analyze($$"""
@@ -419,8 +419,8 @@ public class MemberSurfaceAnalyzerTests
     }
 
     [Theory]
-    [InlineData("pure Read(Tier: Tier): Tier { return Tier.Gold; }")]
-    [InlineData("pure Read(): Boolean { return [Tier.Basic].any(Tier => Tier.Gold == Tier.Gold); }")]
+    [InlineData("pure Read(Tier: Tier): Tier { return Tier.Gold }")]
+    [InlineData("pure Read(): Boolean { return [Tier.Basic].any(Tier => Tier.Gold == Tier.Gold) }")]
     // No arm row: an arm binder is lowercase (#1241, D16), so it is never
     // spelled like its type; `Tiered(Tier)` names a case.
     public void BoundHeadWithTheDeclarationType_KeepsTheSameTypeStaticReference(string body)
@@ -447,7 +447,7 @@ public class MemberSurfaceAnalyzerTests
             pure Read(): Integer
               verify "closed" { () == 0 }
             {
-              return Event.Basic.At.LocalDateTime.Hour;
+              return Event.Basic.At.LocalDateTime.Hour
             }
             """);
 
@@ -465,7 +465,7 @@ public class MemberSurfaceAnalyzerTests
                 (x.HostValue) == 0
               }
             {
-              return 0;
+              return 0
             }
             """);
 

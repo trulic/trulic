@@ -41,7 +41,7 @@ public sealed class ProjectBoundaryAnalysisTests
         pure Total(a: Amount, b: Amount): Amount
           verify "adds" { (Amount(1), Amount(2)) == Amount(3) }
         {
-          return Add(a, b);
+          return Add(a, b)
         }
         """;
 
@@ -53,7 +53,7 @@ public sealed class ProjectBoundaryAnalysisTests
         pure Add(a: Amount, b: Amount): Amount
           verify "adds" { (Amount(1), Amount(2)) == Amount(3) }
         {
-          return Amount(a.Value + b.Value);
+          return Amount(a.Value + b.Value)
         }
         """;
 
@@ -104,7 +104,7 @@ public sealed class ProjectBoundaryAnalysisTests
               rejects ExternFault
               verify "empty" { (Bytes.Empty) == Bytes.Empty }
             {
-              return Mix(Digest(data));
+              return Mix(Digest(data))
             }
             """;
         var across = new ProjectBoundaries([Project("App", ["Orders"], "Lib"), Project("Lib", ["Hashing"])]);

@@ -866,7 +866,7 @@
             "Trulic.Verification.VerificationPolicy.FailingCount"
           ],
           "Op": "ConditionNegation",
-          "Edit": "if (failOnFailed) -> if (!failOnFailed)",
+          "Edit": "failOnFailed ? … -> !failOnFailed ? …",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -887,7 +887,7 @@
             "Trulic.Verification.VerificationPolicy.FailingCount"
           ],
           "Op": "ConditionNegation",
-          "Edit": "if (failOnUnverified) -> if (!failOnUnverified)",
+          "Edit": "failOnUnverified ? … -> !failOnUnverified ? …",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -908,7 +908,7 @@
             "Trulic.Verification.VerificationPolicy.FailingCount"
           ],
           "Op": "ConditionNegation",
-          "Edit": "if (failOnRefused) -> if (!failOnRefused)",
+          "Edit": "failOnRefused ? … -> !failOnRefused ? …",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -929,7 +929,7 @@
             "Trulic.Verification.VerificationPolicy.FailingCount"
           ],
           "Op": "ConditionNegation",
-          "Edit": "if (failOnSampled) -> if (!failOnSampled)",
+          "Edit": "failOnSampled ? … -> !failOnSampled ? …",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -1031,7 +1031,7 @@
             "Trulic.Verification.VerificationPolicy.FoldWithUnanswered"
           ],
           "Op": "ConditionNegation",
-          "Edit": "if (hasUnanswered) -> if (!hasUnanswered)",
+          "Edit": "hasUnanswered ? … -> !hasUnanswered ? …",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -1976,7 +1976,7 @@
             "Trulic.Verification.VerificationPolicy.StateAfterResourceLoss"
           ],
           "Op": "ConditionNegation",
-          "Edit": "if (resourceLoss) -> if (!resourceLoss)",
+          "Edit": "resourceLoss ? … -> !resourceLoss ? …",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,

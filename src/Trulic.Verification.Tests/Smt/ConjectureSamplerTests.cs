@@ -33,7 +33,7 @@ public class ConjectureSamplerTests
                 (n) == ["\uE000", "𐀀"]
               }
             {
-              return ["𐀀", "\uE000"].sort(value => value, Collation);
+              return ["𐀀", "\uE000"].sort(value => value, Collation)
             }
             """);
 
@@ -55,7 +55,7 @@ public class ConjectureSamplerTests
                 ({{inputs}}) == ["Åke", "Zed"]
               }
             {
-              return ["Zed", "Åke"].sort(value => value, Collation);
+              return ["Zed", "Åke"].sort(value => value, Collation)
             }
             """);
 
@@ -75,7 +75,7 @@ pure Double(n: Integer): Integer
     (n) == n + n
   }
 {
-  return n * 2;
+  return n * 2
 }
 ");
         // ADR-0009: the sampler now draws long.MaxValue as a boundary, so an
@@ -101,7 +101,7 @@ pure Id(n: Integer): Integer
     (n) != n + 1
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -119,7 +119,7 @@ pure Demorgan(a: Boolean, b: Boolean): Boolean
     (a, b) == (!(!a || !b))
   }
 {
-  return a && b;
+  return a && b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -136,7 +136,7 @@ pure OrEqAnd(a: Boolean, b: Boolean): Boolean
     (a, b) == (a && b)
   }
 {
-  return a || b;
+  return a || b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -156,7 +156,7 @@ pure NegateTwice(x: Decimal): Rational
     (x) == -(-x)
   }
 {
-  return x;
+  return x
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -178,7 +178,7 @@ pure Triple(n: Integer): Integer
     (n) > 0
   }
 {
-  return n * 3;
+  return n * 3
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -202,7 +202,7 @@ pure Square(n: Integer): Integer
     (n) >= 0
   }
 {
-  return n * n;
+  return n * n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -220,7 +220,7 @@ pure Square(n: Integer): Integer
     (n) == n + n
   }
 {
-  return n * n;
+  return n * n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -240,7 +240,7 @@ pure Abs(n: Integer): Integer
     (n) == n
   }
 {
-  if (n < 0) { return 0 - n; } else { return n; }
+  if (n < 0) { return 0 - n } else { return n }
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -258,14 +258,14 @@ pure Abs(n: Integer): Integer
         var r = Sample(@"
 module Test.Conj
 
-pure G(y: Integer): Integer { return y + n; }
+pure G(y: Integer): Integer { return y + n }
 
 pure F(n: Integer): Integer
   verify ""scope leak"" forall (n) {
     (n) == G(n)
   }
 {
-  return G(n);
+  return G(n)
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
@@ -288,7 +288,7 @@ pure DoubleHalf(n: Integer): Rational
     (n) == n
   }
 {
-  return (n + n) / 2;
+  return (n + n) / 2
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -319,7 +319,7 @@ pure DoubleHalf(n: Integer): Rational
               verify "constructor domain" forall (other)
                 where Amount(other) == Amount(other) { (true) == true }
             {
-              return flag;
+              return flag
             }
             """);
         var hir = EngineModules.Bind(app, [app, library]);
@@ -342,7 +342,7 @@ pure Echo(s: String): String
     (s) == s
   }
 {
-  return s;
+  return s
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
@@ -384,7 +384,7 @@ pure Square(n: Integer): Integer
     (n) == n + n
   }
 {
-  return n * n;
+  return n * n
 }
 ";
         var a = Sample(src, seed: 0xABCD);
@@ -414,7 +414,7 @@ pure Double(x: Decimal): Rational
     (x) == x + x
   }
 {
-  return x * 2.0;
+  return x * 2.0
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -432,7 +432,7 @@ pure Idem(b: Boolean): Boolean
     (b) == b
   }
 {
-  return b;
+  return b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -453,7 +453,7 @@ pure Echo(n: Integer): Integer
     (n) == n
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
@@ -478,7 +478,7 @@ pure F(c: Color): Color
     (c) == c
   }
 {
-  return c;
+  return c
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
@@ -502,7 +502,7 @@ pure Apply(r: Rate): Rate
     (r) == r
   }
 {
-  return r;
+  return r
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -528,7 +528,7 @@ pure Echo(n: Integer): Integer
     (n) == n + 1
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
@@ -553,7 +553,7 @@ pure Echo(n: Integer): Integer
     (n) == n
   }
 {
-  return n;
+  return n
 }
 ");
         var hir = EngineModules.Bind(module);
@@ -582,7 +582,7 @@ pure Inc(n: Integer): Integer
     (n) != n
   }
 {
-  return n + 1;
+  return n + 1
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -599,7 +599,7 @@ pure Inc(n: Integer): Integer
     (n) > n
   }
 {
-  return n + 1;
+  return n + 1
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -616,7 +616,7 @@ pure Id(x: Decimal): Rational
     (x) <= x
   }
 {
-  return x;
+  return x
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -633,7 +633,7 @@ pure Neg(n: Integer): Integer
     (n) == 0 - n
   }
 {
-  return -n;
+  return -n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -650,7 +650,7 @@ pure Flip(b: Boolean): Boolean
     (b) == b
   }
 {
-  return !(!b);
+  return !(!b)
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -672,7 +672,7 @@ pure F(b: Boolean): Boolean
     (b) == (false && b)
   }
 {
-  return false;
+  return false
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -689,7 +689,7 @@ pure T(b: Boolean): Boolean
     (b) == (true || b)
   }
 {
-  return true;
+  return true
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -711,7 +711,7 @@ pure Abs(n: Integer): Integer
     (n) >= 0
   }
 {
-  if (n < 0) { return 0 - n; } else { return n; }
+  if (n < 0) { return 0 - n } else { return n }
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -732,8 +732,8 @@ pure Sum(n: Integer): Integer
     (n) == n + n
   }
 {
-  let twice = n + n;
-  return twice;
+  let twice = n + n
+  return twice
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -749,14 +749,14 @@ pure Sum(n: Integer): Integer
         var r = Sample(@"
 module T
 
-pure Helper(n: Integer): Integer { return n + n; }
+pure Helper(n: Integer): Integer { return n + n }
 
 pure Outer(n: Integer): Integer
   verify ""outer routes through helper"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
 {
-  return Helper(n);
+  return Helper(n)
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -778,7 +778,7 @@ pure Zero(n: Integer): Integer
     (n) == 0
   }
 {
-  return n - n;
+  return n - n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -804,7 +804,7 @@ pure Zero(n: Integer): Integer
                 (0) rejects Fault.Low
               }
             {
-              return x;
+              return x
             }
             pure Outer(x: Integer): Integer
               verify "non-negative" forall (x) { (x) >= 0 }
@@ -812,7 +812,7 @@ pure Zero(n: Integer): Integer
               return match Inner(x) {
                 Low => -1
                 v => v
-              };
+              }
             }
             """);
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -828,7 +828,7 @@ pure Zero(n: Integer): Integer
             pure Whole(d: Decimal): Integer
               verify "whole" forall (d) { (d) == (d) }
             {
-              return (d rounded Floor to 0).toIntegerExact();
+              return (d rounded Floor to 0).toIntegerExact()
             }
             """);
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -850,7 +850,7 @@ pure Bad(n: Integer): Integer
     (n) == n
   }
 {
-  return Hash(n);
+  return Hash(n)
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
@@ -877,7 +877,7 @@ pure Sum(a: Integer, b: Integer): Integer
     (a, b) <= a + b
   }
 {
-  return a + b;
+  return a + b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -904,7 +904,7 @@ pure PickThird(a: Integer, b: Integer, c: Integer): Integer
     (a, b, c) != 1
   }
 {
-  return c;
+  return c
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -927,7 +927,7 @@ pure SubOne(x: Decimal): Rational
     (x) == x - 1.0
   }
 {
-  return x - 1.0;
+  return x - 1.0
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -944,7 +944,7 @@ pure MulTwo(x: Decimal): Rational
     (x) == x + x
   }
 {
-  return x * 2.0;
+  return x * 2.0
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -963,7 +963,7 @@ pure Half(x: Decimal): Rational
     (x) == x / 2.0
   }
 {
-  return x / 2.0;
+  return x / 2.0
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -980,7 +980,7 @@ pure HalfI(n: Integer): Integer
     (n) == n / 2
   }
 {
-  return n / 2;
+  return n / 2
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1004,7 +1004,7 @@ pure DivIt(a: Integer, b: Integer): Integer
     (a, b) == a + b
   }
 {
-  return a / b;
+  return a / b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -1022,7 +1022,7 @@ pure DivIt(a: Decimal, b: Decimal): Rational
     (a, b) == a + b
   }
 {
-  return a / b;
+  return a / b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -1045,7 +1045,7 @@ pure Idem(b: Boolean): Boolean
     (b) == b
   }
 {
-  return b;
+  return b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1062,7 +1062,7 @@ pure Flip(b: Boolean): Boolean
     (b) != b
   }
 {
-  return !b;
+  return !b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1083,7 +1083,7 @@ pure F(b: Boolean): Boolean
     (b) == (true && b)
   }
 {
-  return b;
+  return b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1100,7 +1100,7 @@ pure F(b: Boolean): Boolean
     (b) == (false || b)
   }
 {
-  return b;
+  return b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1124,7 +1124,7 @@ pure Triangle(n: Integer): Integer
     (n) >= n
   }
 {
-  if (n > 0) { return n; } else { return n; }
+  if (n > 0) { return n } else { return n }
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1148,7 +1148,7 @@ pure Echo(s: Name): Name
     (s) == s
   }
 {
-  return s;
+  return s
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
@@ -1171,7 +1171,7 @@ pure One(n: Integer): Integer
     (n) == 1
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -1197,7 +1197,7 @@ pure Double(n: Integer): Integer
     (n) == n + n
   }
 {
-  return n * 2;
+  return n * 2
 }
 ");
         var hir = EngineModules.Bind(module);
@@ -1232,7 +1232,7 @@ pure Sum(n: Integer, x: Decimal): Rational
     (n, x) == x + n
   }
 {
-  return n + x;
+  return n + x
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1250,7 +1250,7 @@ pure Sub(n: Integer, x: Decimal): Rational
     (n, x) == n - x
   }
 {
-  return n - x;
+  return n - x
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1267,7 +1267,7 @@ pure Mul(n: Integer, x: Decimal): Rational
     (n, x) == x * n
   }
 {
-  return n * x;
+  return n * x
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1286,7 +1286,7 @@ pure Div(n: Integer, x: Decimal): Rational
     (n, x) == n
   }
 {
-  return n / x;
+  return n / x
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1310,7 +1310,7 @@ pure IsTrue(n: Integer): Boolean
     (n) >= false
   }
 {
-  return n > 0;
+  return n > 0
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1331,7 +1331,7 @@ pure NegD(x: Decimal): Rational
     (x) == 0.0 - x
   }
 {
-  return -x;
+  return -x
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1358,7 +1358,7 @@ pure F(n: Integer): Integer
     (n) == n
   }
 {
-  reject F_Error.Bad;
+  reject F_Error.Bad
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
@@ -1381,7 +1381,7 @@ pure F(n: Integer): List<Integer>
     (n) == [n]
   }
 {
-  return [n];
+  return [n]
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1439,7 +1439,7 @@ pure Abs(n: Integer): Integer
     (n) >= 0
   }
 {
-  return if (n < 0) { 0 - n } else { n };
+  return n < 0 ? 0 - n : n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1463,7 +1463,7 @@ pure Sign(n: Integer): Integer
     (n) != 0
   }
 {
-  if (n > 0) { return 1; } else { return 0 - 1; }
+  if (n > 0) { return 1 } else { return 0 - 1 }
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1486,7 +1486,7 @@ pure And(a: Boolean, b: Boolean): Boolean
     (a, b) == b
   }
 {
-  return a && b;
+  return a && b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1504,7 +1504,7 @@ pure Or(a: Boolean, b: Boolean): Boolean
     (a, b) == b
   }
 {
-  return a || b;
+  return a || b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1546,7 +1546,7 @@ pure Compute(a: {typeName}): {typeName}
     (a) >= {zero}
   }}
 {{
-  return {body};
+  return {body}
 }}
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -1567,7 +1567,7 @@ pure Ratio(a: Decimal, b: Decimal): Rational
     (a, b) >= 0.0
   }
 {
-  return a / b;
+  return a / b
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
@@ -1633,7 +1633,7 @@ pure Id(n: {typeName}): {typeName}
     (n) < {bound}
   }}
 {{
-  return n;
+  return n
 }}
 ";
         var sampled = Sample(source);
@@ -1681,7 +1681,7 @@ pure Id(n: Integer): Integer
     (n) >= 0
   }
 {
-  return n;
+  return n
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);

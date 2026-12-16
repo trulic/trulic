@@ -15,5 +15,5 @@ pure Discount(total: Integer): Integer
     (100) == 10
   }
 {
-  return if (total >= 100) { 10 } else { 0 };
+  return total >= 100 ? 10 : 0
 }

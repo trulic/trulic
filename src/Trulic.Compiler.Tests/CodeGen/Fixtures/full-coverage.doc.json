@@ -1,5 +1,5 @@
 {
-  "version": "0.46",
+  "version": "0.48",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -904,7 +904,7 @@
                 },
                 "result": {
                   "kind": "shown",
-                  "text": "return true"
+                  "text": "true"
                 },
                 "outcome": {
                   "owner": "Test.FullCoverage.CanCancel",
@@ -921,7 +921,7 @@
                 },
                 "result": {
                   "kind": "shown",
-                  "text": "return true"
+                  "text": "true"
                 },
                 "outcome": {
                   "owner": "Test.FullCoverage.CanCancel",
@@ -938,7 +938,7 @@
                 },
                 "result": {
                   "kind": "shown",
-                  "text": "return false"
+                  "text": "false"
                 },
                 "outcome": {
                   "owner": "Test.FullCoverage.CanCancel",
@@ -1054,7 +1054,7 @@
                 },
                 "result": {
                   "kind": "shown",
-                  "text": "{\n    emit OrderEvent.OrderPlaced(order.Id);\n    return order;\n}"
+                  "text": "{\n    emit OrderEvent.OrderPlaced(order.Id)\n    return order\n}"
                 },
                 "outcome": {
                   "owner": "Test.FullCoverage.SubmitOrder",
@@ -1106,7 +1106,7 @@
           ],
           "params": [
             {
-              "name": "email",
+              "name": "_email",
               "type": "String",
               "tags": [
                 {
@@ -1734,7 +1734,7 @@
           "module": "Test.FullCoverage",
           "target": "param",
           "owner": "AnonymizeEmail",
-          "field": "email"
+          "field": "_email"
         },
         {
           "module": "Test.FullCoverage",
@@ -1789,8 +1789,8 @@
   ],
   "trackers": {},
   "revision": {
-    "sourceDigest": "84c4620f009bd43305cf60f21df91e20988acb19c4364a262b6dfc3ebe367408",
-    "logicDigest": "f172674c223644d47bcb2dd2148bd2100b6720008b85c5a49520b5830c1ca2e0",
+    "sourceDigest": "6aadd46d8222fbbd07b34942e1b9ea9b772a179df604e92e32c33668a3b81069",
+    "logicDigest": "2d75d407f34739239d36b45851a941992451e860d80cf55556f86713ec0be8fc",
     "toolchain": "1.0.0.0"
   }
 }

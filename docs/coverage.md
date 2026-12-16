@@ -95,11 +95,11 @@ the figures and links the generated pages display.
   the decision's outcomes: a row that throws in an operand before a `match`
   later in the same statement does not count on the `match`
   (`TrulicCoverageTests.RowThatThrowsBeforeADecisionLaterInItsStatement_CreditsNeitherTheDecisionNorItsOutcomes`).
-- **Decision outcomes**: each side of an `if` statement or if-expression, each
+- **Decision outcomes**: each side of an `if` statement or a `?:` conditional, each
   match arm and each table row is an outcome of its decision. The decision's
   own line carries `branch="true"` and `condition-coverage` (outcomes taken /
   possible) (`TrulicCoverageTests.PartiallyVerifiedMatch_ReportsExactlyTheTakenArm`,
-  `TrulicCoverageTests.IfExpression_WithOneOutcome_ReportsHalfConditionCoverage`,
+  `TrulicCoverageTests.Conditional_WithOneOutcome_ReportsHalfConditionCoverage`,
   `TrulicCoverageTests.IfAndTable_ReportPerOutcomeCoverage`). A match guard is
   a decision of its own (#403): each `&&`/`||` leaf of the guard reports a
   false/true pair, gated on the decisions that reach the match, not on the arm
@@ -296,7 +296,7 @@ generated from it
   branch table names them
   (`TrulicCoverageTests.SampledForallClaim_CreditsTheOutcomeItsSamplesRan_SampledOnly_OnAColdAndAWarmBuild`,
   `TrulicCoverageTests.SampledOutcomes_AreNamedAsTheEmittedBranchTableNamesThem`,
-  and for a proof `OutcomeReachabilityTests.ProvenClaim_ReachesOneSideOfAnIfExpression_NumberedAsTheEmittedTableNumbersIt`).
+  and for a proof `OutcomeReachabilityTests.ProvenClaim_ReachesOneSideOfAConditional_NumberedAsTheEmittedTableNumbersIt`).
   A lambda the body runs is the body's code, so a decision in it counts; one
   in a callee's lambda is the callee's
   (`TrulicCoverageTests.SampledOutcomeInALambdaTheBodyRuns_IsCredited`,

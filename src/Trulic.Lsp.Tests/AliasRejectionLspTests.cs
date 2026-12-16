@@ -29,8 +29,8 @@ public class AliasRejectionLspTests
             (-1) rejects WireId.OutOfRange
           }
         {
-          let wire: WireId = i;
-          return wire;
+          let wire: WireId = i
+          return wire
         }
 
         pure Bare(i: Integer): Integer
@@ -41,9 +41,9 @@ public class AliasRejectionLspTests
           }
         {
           if (i < 0) {
-            reject OutOfRange;
+            reject OutOfRange
           }
-          return i;
+          return i
         }
 
         pure Direct(i: Integer): Integer
@@ -55,7 +55,7 @@ public class AliasRejectionLspTests
           return match WireId(i) {
             WireId.OutOfRange => -100
             w => w.Value
-          };
+          }
         }
         """;
 

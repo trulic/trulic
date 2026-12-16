@@ -20,9 +20,9 @@ public class RejectionQuickFixTests
             pure NextDay(day: Date): Date
               verify "crosses a month end" { (Date("2024-01-31")) == Date("2024-02-01") }
             {
-              let span = CalendarDuration.Days(1);
-              let shifted = day.plus(span);
-              return match {{subject}} { {{pattern}} => day, value => value };
+              let span = CalendarDuration.Days(1)
+              let shifted = day.plus(span)
+              return match {{subject}} { {{pattern}} => day, value => value }
             }
             """;
         var current = new TrulicWorkspace();
@@ -48,7 +48,7 @@ public class RejectionQuickFixTests
             pure NextDay(day: Date): Date
               verify "crosses a month end" { (Date("2024-01-31")) == Date("2024-02-01") }
             {
-              return match day.plus(CalendarDuration.Days(1)) { NoSuchDayInMonth => day, value => value };
+              return match day.plus(CalendarDuration.Days(1)) { NoSuchDayInMonth => day, value => value }
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -103,7 +103,7 @@ public class RejectionQuickFixTests
                 (0) rejects Fault.Live
               }
             {
-              return n;
+              return n
             }
             """.ReplaceLineEndings(newline);
         var current = new TrulicWorkspace();
@@ -128,7 +128,7 @@ public class RejectionQuickFixTests
               verify "a unique instant" {
                 (LocalDateTime("2026-03-29T02:30:00")) == Instant("2026-03-29T02:30:00Z")
               }
-            { return local.at(Zone.Utc); }
+            { return local.at(Zone.Utc) }
             """;
         var current = new TrulicWorkspace();
         current.OpenDocument(Uri, source, version: 7);
@@ -159,7 +159,7 @@ public class RejectionQuickFixTests
                 (1) == 1
                 (0) rejects Fault.Live
               }
-            { return n; }
+            { return n }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source, version: 7);
@@ -184,7 +184,7 @@ public class RejectionQuickFixTests
                 NoSuchDayInMonth => day
                 // The successful shift
                 ,value => value
-              };
+              }
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -205,7 +205,7 @@ public class RejectionQuickFixTests
         var source = $$"""
             module Test.Temporal
             private pure NextDay(day: Date): Date {
-              return match day.plus(CalendarDuration.Days(1)) { {{pattern}} => day };
+              return match day.plus(CalendarDuration.Days(1)) { {{pattern}} => day }
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -228,7 +228,7 @@ public class RejectionQuickFixTests
                 (LocalDateTime("2026-03-29T02:30:00"), Zone.Utc, true) == true
                 (LocalDateTime("2026-03-29T02:30:00"), Zone.Utc, false) rejects Fault.Bad(Instant("2026-03-29T02:30:00Z"))
               }
-            { return allow; }
+            { return allow }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source, version: 7);
@@ -252,7 +252,7 @@ public class RejectionQuickFixTests
             private pure Inspect(day: Date, span: CalendarDuration, limit: Date): Date
               rejects Fault | CalendarShiftFault
               check day.plus(span) <= limit rejects Fault.Invalid
-            { return day; }
+            { return day }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source, version: 7);
@@ -276,6 +276,6 @@ public class RejectionQuickFixTests
 
     private static IEnumerable<CommandOrCodeAction> Actions(TrulicWorkspace workspace,
         IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> findings) =>
-        new TrulicCodeActionHandler(workspace).RejectionActions(Uri,
+        new TrulicCodeActionHandler(workspace).SourceFixActions(Uri,
             new Container<LspDiagnostic>(DiagnosticsPublisher.ConvertDiagnostics(findings)));
 }

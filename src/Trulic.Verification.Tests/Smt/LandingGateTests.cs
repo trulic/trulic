@@ -82,35 +82,35 @@ public class LandingGateTests
         pure Bare(i: Integer): Integer
           verify "rows" { (1) == 1 }
         {
-          let w: WireId = i;
-          return w.Value;
+          let w: WireId = i
+          return w.Value
         }
 
         pure Guarded(i: Integer): Integer
           verify "rows" { (1) == 1 }
         {
           if (i >= 0) {
-            let w: WireId = i;
-            return w.Value;
+            let w: WireId = i
+            return w.Value
           }
-          return 0;
+          return 0
         }
 
         pure Earlier(i: Integer): Integer
           verify "rows" { (1) == 1 }
         {
           if (i < 0) {
-            return 0;
+            return 0
           }
-          let w: WireId = i;
-          return w.Value;
+          let w: WireId = i
+          return w.Value
         }
 
         pure FromParam(w: SmallWireId): Integer
           verify "rows" { (1) == 2 }
         {
-          let next: WireId = w.Value + 1;
-          return next.Value;
+          let next: WireId = w.Value + 1
+          return next.Value
         }
 
         pure Carried(i: Integer): Integer
@@ -120,32 +120,32 @@ public class LandingGateTests
             (-1) rejects WireId.OutOfRange
           }
         {
-          let w: WireId = i;
-          return w.Value;
+          let w: WireId = i
+          return w.Value
         }
 
         pure Lam(xs: List<Integer>): List<WireId>
           verify "rows" { ([1]) == [1] }
         {
-          return xs.map(x => WireId(x));
+          return xs.map(x => WireId(x))
         }
 
         pure Filtered(xs: List<Integer>): List<WireId>
           verify "rows" { ([1, -1]) == [1] }
         {
-          return xs.filter(x => x >= 0).map(x => WireId(x));
+          return xs.filter(x => x >= 0).map(x => WireId(x))
         }
 
         pure Doubled(item: Billable): Money
           verify "rows" { (Line { Total: 1.00 }) == 2.00 }
         {
-          return item.Total.Value * 2.0;
+          return item.Total.Value * 2.0
         }
 
         pure Nested(o: Outer, i: Integer): Outer
           verify "rows" { (Outer { In: Inner { Id: 1 } }, 2) == Outer { In: Inner { Id: 2 } } }
         {
-          return o with { In: o.In with { Id: i } };
+          return o with { In: o.In with { Id: i } }
         }
 
         pure Fee(zip: String, base: Money): Money
@@ -157,13 +157,13 @@ public class LandingGateTests
           return table (zip) {
             ("1") => base
             (_) => base.Value - 1.00
-          };
+          }
         }
 
         pure Split(total: Money, parts: Quantity): Money
           verify "rows" { (4.00, 2) == 2.00 }
         {
-          return total / parts;
+          return total / parts
         }
 
         pure Tiered(n: Integer): WireId
@@ -175,16 +175,16 @@ public class LandingGateTests
           return table (n) {
             (< 0) => 0
             (_) => n
-          };
+          }
         }
 
         pure Magnitude(n: Integer): Integer
           verify "rows" { (-2) == 2 }
         {
           if (n < 0) {
-            return 0 - n;
+            return 0 - n
           }
-          return n;
+          return n
         }
 
         pure AlwaysOut(i: Integer, strict: Boolean): Integer
@@ -195,10 +195,10 @@ public class LandingGateTests
           }
         {
           if (strict) {
-            let w: WireId = -Magnitude(i) - 1;
-            return w.Value;
+            let w: WireId = -Magnitude(i) - 1
+            return w.Value
           }
-          return i;
+          return i
         }
 
         type A: Integer
@@ -225,9 +225,9 @@ public class LandingGateTests
           let x = match k {
             _ when k == 7 => A(i).Value
             _ => 0
-          };
-          let b: B = i;
-          return b.Value + x;
+          }
+          let b: B = i
+          return b.Value + x
         }
 
         pure EarlierLanding(i: Integer): Integer
@@ -237,15 +237,15 @@ public class LandingGateTests
             (-1) rejects A.ANeg
           }
         {
-          let a: A = i;
-          let b: B = i;
-          return a.Value + b.Value;
+          let a: A = i
+          let b: B = i
+          return a.Value + b.Value
         }
 
         pure UseWire(w: WireId): Integer
           verify "rows" { (1) == 1 }
         {
-          return w.Value;
+          return w.Value
         }
 
         pure Shadowed(n: WireId, o: Option<Integer>): Integer
@@ -257,7 +257,7 @@ public class LandingGateTests
           return match o {
             Some(n) => UseWire(n)
             None => 0
-          };
+          }
         }
 
         pure Twice(i: Integer): Integer
@@ -268,7 +268,7 @@ public class LandingGateTests
             (0) rejects E.Zero
           }
         {
-          return i * 2;
+          return i * 2
         }
 
         pure UnreadCallee(s: String, i: Integer): Integer
@@ -280,10 +280,10 @@ public class LandingGateTests
           }
         {
           if (s.startsWith("x")) {
-            return Twice(i);
+            return Twice(i)
           }
-          let n: NonZero = i;
-          return n.Value;
+          let n: NonZero = i
+          return n.Value
         }
 
         pure UnreadLanding(s: String, i: Integer): Integer
@@ -295,11 +295,11 @@ public class LandingGateTests
           }
         {
           if (s.startsWith("x")) {
-            let a: A = i;
-            return a.Value + 1;
+            let a: A = i
+            return a.Value + 1
           }
-          let b: B = i;
-          return b.Value;
+          let b: B = i
+          return b.Value
         }
 
         pure ElseExit(i: Integer): Integer
@@ -310,14 +310,14 @@ public class LandingGateTests
           }
         {
           if (i < 0) {
-            return 0;
+            return 0
           } else {
             if (i > 100) {
-              return 100;
+              return 100
             }
           }
-          let w: WireId = i;
-          return w.Value;
+          let w: WireId = i
+          return w.Value
         }
 
         pure DeadNested(i: Integer): Integer
@@ -327,14 +327,14 @@ public class LandingGateTests
             (-1) rejects WireId.OutOfRange
           }
         {
-          let w: WireId = i;
+          let w: WireId = i
           if (i > 5) {
             if (i < 3) {
-              let v: WireId = i;
-              return v.Value;
+              let v: WireId = i
+              return v.Value
             }
           }
-          return w.Value;
+          return w.Value
         }
 
         pure DeadAfterLanding(i: Integer): Integer
@@ -344,49 +344,49 @@ public class LandingGateTests
             (-1) rejects WireId.OutOfRange
           }
         {
-          let w: WireId = i;
+          let w: WireId = i
           if (i < 0) {
-            let v: WireId = 0 - i;
-            return v.Value;
+            let v: WireId = 0 - i
+            return v.Value
           }
-          return w.Value;
+          return w.Value
         }
 
         pure Minus(x: Integer): Integer
           verify "rows" { (5) == -5 }
         {
-          return x - 10;
+          return x - 10
         }
 
         pure CallConstant(b: Boolean): Integer
           verify "rows" { (false) == 0 }
         {
           if (b) {
-            let w: WireId = Minus(5);
-            return w.Value;
+            let w: WireId = Minus(5)
+            return w.Value
           }
-          return 0;
+          return 0
         }
 
         pure ArmWrapper(i: Integer): Integer
           verify "rows" { (1) == 0 }
         {
-          let w = WireId(match i { _ => 0 });
-          return w.Value;
+          let w = WireId(match i { _ => 0 })
+          return w.Value
         }
 
         pure GuardedArmLeaf(i: Integer): Integer
           verify "rows" { (1) == 1 }
         {
-          let w = WireId(match i { _ when i >= 0 => i, _ => 0 });
-          return w.Value;
+          let w = WireId(match i { _ when i >= 0 => i, _ => 0 })
+          return w.Value
         }
 
         pure ArmLeafOwed(i: Integer): Integer
           verify "rows" { (1) == 1 }
         {
-          let w = WireId(match i { 1 => 1, _ => i });
-          return w.Value;
+          let w = WireId(match i { 1 => 1, _ => i })
+          return w.Value
         }
         type SmallWireId: Integer
           check value >= 0 && value <= 1000000 rejects OutOfRange("outside increment range")
@@ -526,9 +526,9 @@ public class LandingGateTests
                   verify "rows" { (-2) == 2 }
                 {
                   if (n < 0) {
-                    return 0 - n;
+                    return 0 - n
                   }
-                  return n;
+                  return n
                 }
 
                 pure AlwaysOut(i: Integer, strict: Boolean): Integer
@@ -539,10 +539,10 @@ public class LandingGateTests
                   }
                 {
                   if (strict) {
-                    let w: WireId = -Magnitude(i) - 1;
-                    return w.Value;
+                    let w: WireId = -Magnitude(i) - 1
+                    return w.Value
                   }
-                  return i;
+                  return i
                 }
                 """);
             var cache = Path.Combine(root, "cache");

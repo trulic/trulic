@@ -15,8 +15,8 @@ public class ImportGraphPartitionerTests
     [Fact]
     public void Partition_DisjointModules_AreSeparateComponents()
     {
-        var a = Parse("module A\n\npure F(n: Integer): Integer { return n; }");
-        var b = Parse("module B\n\npure G(n: Integer): Integer { return n; }");
+        var a = Parse("module A\n\npure F(n: Integer): Integer { return n }");
+        var b = Parse("module B\n\npure G(n: Integer): Integer { return n }");
 
         var components = ImportGraphPartitioner.Partition(
             new[] { ("a.trulic", a), ("b.trulic", b) });
@@ -28,8 +28,8 @@ public class ImportGraphPartitionerTests
     [Fact]
     public void Partition_ImportedModule_SharesAComponent()
     {
-        var lib = Parse("module Lib\n\npure Helper(n: Integer): Integer { return n; }");
-        var app = Parse("module App\n\nimport Lib\n\npure F(n: Integer): Integer { return n; }");
+        var lib = Parse("module Lib\n\npure Helper(n: Integer): Integer { return n }");
+        var app = Parse("module App\n\nimport Lib\n\npure F(n: Integer): Integer { return n }");
 
         var components = ImportGraphPartitioner.Partition(
             new[] { ("lib.trulic", lib), ("app.trulic", app) });
@@ -42,10 +42,10 @@ public class ImportGraphPartitionerTests
     public void Partition_TransitiveImports_AreOneComponentDisjointFromUnrelated()
     {
         // A -> B -> C is one closure; D stands alone.
-        var c = Parse("module C\n\npure H(n: Integer): Integer { return n; }");
-        var b = Parse("module B\n\nimport C\n\npure G(n: Integer): Integer { return n; }");
-        var a = Parse("module A\n\nimport B\n\npure F(n: Integer): Integer { return n; }");
-        var d = Parse("module D\n\npure K(n: Integer): Integer { return n; }");
+        var c = Parse("module C\n\npure H(n: Integer): Integer { return n }");
+        var b = Parse("module B\n\nimport C\n\npure G(n: Integer): Integer { return n }");
+        var a = Parse("module A\n\nimport B\n\npure F(n: Integer): Integer { return n }");
+        var d = Parse("module D\n\npure K(n: Integer): Integer { return n }");
 
         var components = ImportGraphPartitioner.Partition(new[]
         {
@@ -67,10 +67,10 @@ public class ImportGraphPartitionerTests
         // #401 (d): Top -> Left -> Common and Top -> Right -> Common. Two paths
         // reach Common; the closure must contain Common exactly once, and the
         // whole diamond is a single component.
-        var common = Parse("module Common\n\npure Base(n: Integer): Integer { return n; }");
-        var left = Parse("module Left\n\nimport Common\n\npure L(n: Integer): Integer { return n; }");
-        var right = Parse("module Right\n\nimport Common\n\npure R(n: Integer): Integer { return n; }");
-        var top = Parse("module Top\n\nimport Left\nimport Right\n\npure T(n: Integer): Integer { return n; }");
+        var common = Parse("module Common\n\npure Base(n: Integer): Integer { return n }");
+        var left = Parse("module Left\n\nimport Common\n\npure L(n: Integer): Integer { return n }");
+        var right = Parse("module Right\n\nimport Common\n\npure R(n: Integer): Integer { return n }");
+        var top = Parse("module Top\n\nimport Left\nimport Right\n\npure T(n: Integer): Integer { return n }");
 
         var components = ImportGraphPartitioner.Partition(new[]
         {
@@ -88,8 +88,8 @@ public class ImportGraphPartitionerTests
     public void Partition_UnknownImport_AddsNoEdge()
     {
         // App imports a module that isn't in the workspace; it stays alone.
-        var app = Parse("module App\n\nimport Missing\n\npure F(n: Integer): Integer { return n; }");
-        var other = Parse("module Other\n\npure G(n: Integer): Integer { return n; }");
+        var app = Parse("module App\n\nimport Missing\n\npure F(n: Integer): Integer { return n }");
+        var other = Parse("module Other\n\npure G(n: Integer): Integer { return n }");
 
         var components = ImportGraphPartitioner.Partition(
             new[] { ("app.trulic", app), ("other.trulic", other) });
@@ -100,9 +100,9 @@ public class ImportGraphPartitionerTests
     [Fact]
     public void Partition_IsStable_AcrossReorderedInput()
     {
-        var lib = Parse("module Lib\n\npure Helper(n: Integer): Integer { return n; }");
-        var app = Parse("module App\n\nimport Lib\n\npure F(n: Integer): Integer { return n; }");
-        var lone = Parse("module Lone\n\npure G(n: Integer): Integer { return n; }");
+        var lib = Parse("module Lib\n\npure Helper(n: Integer): Integer { return n }");
+        var app = Parse("module App\n\nimport Lib\n\npure F(n: Integer): Integer { return n }");
+        var lone = Parse("module Lone\n\npure G(n: Integer): Integer { return n }");
 
         var first = ImportGraphPartitioner.Partition(
             new[] { ("app.trulic", app), ("lib.trulic", lib), ("lone.trulic", lone) });

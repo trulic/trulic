@@ -103,7 +103,7 @@ blockquote { margin: 0 0 16px; padding: 2px 16px; background: var(--wash); borde
 <body>
 <nav id="sidebar">
 <div class="brand"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path class="lintel" d="M4 15h92L85 29H15zM19 41h62v10H19z"/><path class="pillar" d="M33 29h13v56H33zM54 29h13v56H54z"/></svg><span>Documentation</span></div>
-<div class="revision-meta" data-source-digest="84c4620f009bd43305cf60f21df91e20988acb19c4364a262b6dfc3ebe367408" data-logic-digest="f172674c223644d47bcb2dd2148bd2100b6720008b85c5a49520b5830c1ca2e0">Revision <code>84c4620f009b</code></div>
+<div class="revision-meta" data-source-digest="6aadd46d8222fbbd07b34942e1b9ea9b772a179df604e92e32c33668a3b81069" data-logic-digest="2d75d407f34739239d36b45851a941992451e860d80cf55556f86713ec0be8fc">Revision <code>6aadd46d8222</code></div>
 <div class="filter">
 <input id="filter" type="search" placeholder="Filter" aria-label="Filter declarations" autocomplete="off">
 <span class="help" tabindex="0" title="Plain text matches declaration names and requirement ids. @Tag matches declarations that carry the tag. trust: matches declarations with trust entries; trust:sampled names one kind. missing: matches functions with an unmet obligation; missing:Variant names one. Several terms must all match.">?</span>
@@ -138,9 +138,9 @@ with its docs, fields, and verify assertions intact.</p>
 <tr><th>case</th><th>result</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Draft</code></td><td><code>return true</code></td></tr>
-<tr><td><code>Confirmed</code></td><td><code>return true</code></td></tr>
-<tr><td><code>_</code></td><td><code>return false</code></td></tr>
+<tr><td><code>Draft</code></td><td><code>true</code></td></tr>
+<tr><td><code>Confirmed</code></td><td><code>true</code></td></tr>
+<tr><td><code>_</code></td><td><code>false</code></td></tr>
 </tbody>
 </table>
 <p><em>No run joined these cases to examples.</em></p>
@@ -169,7 +169,7 @@ governed by the transitions block.</p>
 <tr><th>case</th><th>result</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Draft</code></td><td><code>{ emit OrderEvent.OrderPlaced(order.Id); return order; }</code></td></tr>
+<tr><td><code>Draft</code></td><td><code>{ emit OrderEvent.OrderPlaced(order.Id); return order }</code></td></tr>
 <tr><td><code>_</code></td><td><code>reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Confirmed" }</code></td></tr>
 </tbody>
 </table>
@@ -177,7 +177,7 @@ governed by the transitions block.</p>
 </div>
 <div class="decl" id="d-Test.FullCoverage.AnonymizeEmail" data-name="anonymizeemail" data-tags="pii public">
 <p><a id="m-Test.FullCoverage/declarations/function/416e6f6e796d697a65456d61696c"></a></p>
-<h3><code>pure AnonymizeEmail</code>(email: @PII <code>String</code>): @Public <code>String</code></h3>
+<h3><code>pure AnonymizeEmail</code>(_email: @PII <code>String</code>): @Public <code>String</code></h3>
 <p>Strips personal data; the return contract proves the output is clean.</p>
 <p><strong>Rule:</strong> <code>"REDACTED"</code></p>
 <p><strong>Verified behaviors:</strong></p>

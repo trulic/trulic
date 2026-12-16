@@ -21,12 +21,12 @@ public class BareVariantReferenceTests
 
         pure Clear(h: Holder): Holder
         {
-          return Nothing;
+          return Nothing
         }
 
         pure Fill(n: Integer): Holder
         {
-          return if (n == 0) { Holds(n) } else { Holds { Slot: n } };
+          return n == 0 ? Holds(n) : Holds { Slot: n }
         }
 
         pure IsEmpty(h: Holder): Boolean
@@ -34,12 +34,12 @@ public class BareVariantReferenceTests
             (Nothing) == true
           }
         {
-          return h == Nothing;
+          return h == Nothing
         }
 
         pure Keep(Nothing: Holder): Holder
         {
-          return Nothing;
+          return Nothing
         }
         """;
 
@@ -50,7 +50,7 @@ public class BareVariantReferenceTests
 
         pure Use(n: Integer): Boolean
         {
-          return IsEmpty(Nothing);
+          return IsEmpty(Nothing)
         }
         """;
 
@@ -91,7 +91,7 @@ public class BareVariantReferenceTests
         Assert.Equal(
             LibModule.ReplaceLineEndings("\n")
                 .Replace("  Nothing\n}", "  Empty\n}", StringComparison.Ordinal)
-                .Replace("return Nothing;\n}\n\npure Fill", "return Empty;\n}\n\npure Fill", StringComparison.Ordinal)
+                .Replace("return Nothing\n}\n\npure Fill", "return Empty\n}\n\npure Fill", StringComparison.Ordinal)
                 .Replace("(Nothing) == true", "(Empty) == true", StringComparison.Ordinal)
                 .Replace("h == Nothing", "h == Empty", StringComparison.Ordinal),
             Apply(LibModule, lib));
@@ -114,7 +114,7 @@ public class BareVariantReferenceTests
         Assert.Equal(
             LibModule.ReplaceLineEndings("\n")
                 .Replace("  Holds(Slot", "  Has(Slot", StringComparison.Ordinal)
-                .Replace("{ Holds(n) } else { Holds { Slot: n } }", "{ Has(n) } else { Has { Slot: n } }", StringComparison.Ordinal),
+                .Replace("? Holds(n) : Holds { Slot: n }", "? Has(n) : Has { Slot: n }", StringComparison.Ordinal),
             Apply(LibModule, outcome.Edits));
     }
 
@@ -123,7 +123,7 @@ public class BareVariantReferenceTests
     {
         var graph = CreateWorkspace().GetSymbolGraph();
 
-        // `return Nothing;` in `Keep`: line 28, column 10.
+        // `return Nothing` in `Keep`: line 28, column 10.
         var occurrence = graph.FindOccurrenceAt("file:///lib.trulic", 28, 10);
 
         Assert.NotNull(occurrence);
@@ -151,8 +151,8 @@ public class BareVariantReferenceTests
 
             pure Count(n: Integer): Integer
             {
-              let x = Nothing;
-              return n;
+              let x = Nothing
+              return n
             }
             {{(twoUnions ? "union Other {\n  Nothing\n}" : "")}}
             """);

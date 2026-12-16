@@ -57,7 +57,7 @@ public static class RejectionPositions
                 (2) == 2
                 (-1) rejects Neg
               }
-            { return a; }
+            { return a }
             """,
         "reject statement" => $$"""
             pure F(a: Integer): Integer
@@ -69,9 +69,9 @@ public static class RejectionPositions
               }
             {
               if (a < 0) {
-                reject {{member}};
+                reject {{member}}
               }
-              return a;
+              return a
             }
             """,
         "alias check" => $$"""

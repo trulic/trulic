@@ -67,11 +67,11 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 ```trulic
 {
-    let divisor = firstWeight + secondWeight;
-    let entitlement = Entitlement(total, firstWeight, divisor);
-    let first = entitlement rounded Floor by 0.01;
-    let second = total - first;
-    return Settlement { First: first, Second: second, ExactFirst: entitlement };
+    let divisor = firstWeight + secondWeight
+    let entitlement = Entitlement(total, firstWeight, divisor)
+    let first = entitlement rounded Floor by 0.01
+    let second = total - first
+    return Settlement { First: first, Second: second, ExactFirst: entitlement }
 }
 ```
 
@@ -138,12 +138,12 @@ Storage conversion checks the representation after the domain has settled its am
 
 ```trulic
 {
-    let settled = Allocate(request.Total, request.FirstWeight, request.SecondWeight);
+    let settled = Allocate(request.Total, request.FirstWeight, request.SecondWeight)
     return StoredSettlement {
-        First: ToStorage(settled.First),
-        Second: ToStorage(settled.Second),
-        ExactFirst: settled.ExactFirst,
-    };
+        First: ToStorage(settled.First)
+        Second: ToStorage(settled.Second)
+        ExactFirst: settled.ExactFirst
+    }
 }
 ```
 

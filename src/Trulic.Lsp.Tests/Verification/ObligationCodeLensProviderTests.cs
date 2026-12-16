@@ -12,7 +12,7 @@ public class ObligationCodeLensProviderTests
     [Fact]
     public async Task LiveCodeLens_UsesVerifiedCallerRejections_AndDoesNotSuggestAHelperRow()
     {
-        var source = "module Lens.Private\n\nerror Fault { Bad }\n\nprivate pure Helper(n: Integer): Integer\n  rejects Fault\n  check n > 0 rejects Fault.Bad\n{ return n; }\n\npure Caller(n: Integer): Integer\n  rejects Fault\n  verify \"caller\" {\n    (1) == 1\n    (0) rejects Fault.Bad\n  }\n{ return Helper(n); }\n";
+        var source = "module Lens.Private\n\nerror Fault { Bad }\n\nprivate pure Helper(n: Integer): Integer\n  rejects Fault\n  check n > 0 rejects Fault.Bad\n{ return n }\n\npure Caller(n: Integer): Integer\n  rejects Fault\n  verify \"caller\" {\n    (1) == 1\n    (0) rejects Fault.Bad\n  }\n{ return Helper(n) }\n";
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
         using var coordinator = new LiveVerificationCoordinator(new QuietPublisher(), configuredSeverities: null);
@@ -79,12 +79,12 @@ public class ObligationCodeLensProviderTests
                 (2) == 4
               }
             {
-              return n * 2;
+              return n * 2
             }
 
             pure Twice(n: Integer): Integer
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -116,7 +116,7 @@ public class ObligationCodeLensProviderTests
                 true => 1
                 false => 2
                 _ when p && q => 3
-              };
+              }
             }
             """);
 
@@ -142,9 +142,9 @@ public class ObligationCodeLensProviderTests
               }
             {
               if (n < 1) {
-                reject SizeError.TooSmall;
+                reject SizeError.TooSmall
               }
-              return n;
+              return n
             }
 
             pure Missing(n: Integer): Integer
@@ -155,17 +155,17 @@ public class ObligationCodeLensProviderTests
               }
             {
               if (n < 1) {
-                reject SizeError.TooSmall;
+                reject SizeError.TooSmall
               }
               if (n > 9) {
-                reject SizeError.TooLarge;
+                reject SizeError.TooLarge
               }
-              return n;
+              return n
             }
 
             pure Bare(n: Integer): Integer
             {
-              return n;
+              return n
             }
             """);
 

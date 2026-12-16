@@ -20,15 +20,20 @@ _Project: `src/Trulic.Cli`_
 Redraw in place only on a terminal: a redirected or CI log keeps every
 frame a live display draws.
 
-**Rule:** `if (!outputRedirected && consoleInteractive) { ProgressStyle.Live } else { ProgressStyle.Lines }`
+**Rule:** conditional
+
+| when | result | shown by |
+|---|---|---|
+| `!outputRedirected && consoleInteractive` | `ProgressStyle.Live` | ["every console", row 1](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/1) |
+| _otherwise_ | `ProgressStyle.Lines` | ["every console", row 2](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/2), ["every console", row 3](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/3), ["every console", row 4](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/4) |
 
 **Verified behaviors:**
 
 - **every console** _[verified]_ — listed examples checked
-  - `(outputRedirected: false, consoleInteractive: true)` == ProgressStyle.Live
-  - `(outputRedirected: false, consoleInteractive: false)` == ProgressStyle.Lines
-  - `(outputRedirected: true, consoleInteractive: true)` == ProgressStyle.Lines
-  - `(outputRedirected: true, consoleInteractive: false)` == ProgressStyle.Lines
+  - <a id="/functions/ProgressStyleOf/verify/1/row/1"></a>`(outputRedirected: false, consoleInteractive: true)` == ProgressStyle.Live
+  - <a id="/functions/ProgressStyleOf/verify/1/row/2"></a>`(outputRedirected: false, consoleInteractive: false)` == ProgressStyle.Lines
+  - <a id="/functions/ProgressStyleOf/verify/1/row/3"></a>`(outputRedirected: true, consoleInteractive: true)` == ProgressStyle.Lines
+  - <a id="/functions/ProgressStyleOf/verify/1/row/4"></a>`(outputRedirected: true, consoleInteractive: false)` == ProgressStyle.Lines
 
 **Evidence:** 6 outcomes · 6 by rows · CC 3
 

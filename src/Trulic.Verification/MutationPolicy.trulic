@@ -109,7 +109,7 @@ pure SignalOf(state: RowState, reason: RowReason): RowSignal
     (Unverified, _) => RowSignal.NoEvidence
     (Refused, _) => RowSignal.NoEvidence
     (_, _) => RowSignal.Agrees
-  };
+  }
 }
 
 /// Fold two row signals. Distinguishing evidence dominates — one failing
@@ -130,13 +130,13 @@ pure CombineSignals(acc: RowSignal, next: RowSignal): RowSignal
   }
 {
   return match acc {
-    Distinguishes(channel) => acc
+    Distinguishes(_) => acc
     NoEvidence => match next {
-      Distinguishes(channel) => next
+      Distinguishes(_) => next
       _ => RowSignal.NoEvidence
     }
     Agrees => next
-  };
+  }
 }
 
 /// Classify a variant run. Analysis rejection is decided before any
@@ -156,11 +156,16 @@ pure Classify(analysisRejected: Boolean, oracleEmpty: Boolean, folded: RowSignal
     (analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees) == MutationOutcome.Indistinguishable
   }
 {
-  return if (analysisRejected) { MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis) } else { if (oracleEmpty) { MutationOutcome.NoIndependentOracle } else { match folded {
+  if (analysisRejected) {
+    return MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
+  } else if (oracleEmpty) {
+    return MutationOutcome.NoIndependentOracle
+  }
+  return match folded {
     Distinguishes(channel) => MutationOutcome.Distinguished(channel)
     NoEvidence => MutationOutcome.Unassessed
     Agrees => MutationOutcome.Indistinguishable
-  } } };
+  }
 }
 
 /// Whether a re-discharged forall claim's outcome, against its
@@ -180,7 +185,7 @@ pure ProofFlipDistinguishes(variantOutcome: RowState): Boolean
     Failed => true
     Refused => true
     _ => false
-  };
+  }
 }
 
 /// Fold the opt-in forall tier into a row-based outcome. Its evidence
@@ -197,9 +202,9 @@ pure ApplyProofTier(rowOutcome: MutationOutcome, proofDistinguishes: Boolean): M
   }
 {
   return match rowOutcome {
-    Indistinguishable => if (proofDistinguishes) { MutationOutcome.Distinguished(DistinguishedBy.ByProof) } else { MutationOutcome.Indistinguishable }
+    Indistinguishable => proofDistinguishes ? MutationOutcome.Distinguished(DistinguishedBy.ByProof) : MutationOutcome.Indistinguishable
     _ => rowOutcome
-  };
+  }
 }
 
 /// What the lazy equivalence check concluded about an indistinguishable
@@ -262,15 +267,15 @@ pure GuidanceForComparison(
   }
 {
   return match evidence {
-    DistinguishedAtInput => if (!rowPresent) { SurvivorGuidance.OfferRowNeutral } else { match variant {
+    DistinguishedAtInput => !rowPresent ? SurvivorGuidance.OfferRowNeutral : match variant {
       Returned => SurvivorGuidance.OfferRowWithDirection
       Rejected => SurvivorGuidance.OfferRowWithDirection
       _ => SurvivorGuidance.OfferRowNeutral
-    } }
+    }
     SampledEquivalent => SurvivorGuidance.AdviseDeletion
     Inconclusive => SurvivorGuidance.ExplainInconclusive
     OperationalLoss => SurvivorGuidance.ExplainOperationalLoss
-  };
+  }
 }
 
 /// Fold proof or sampled evidence into an outcome. Only an
@@ -292,7 +297,7 @@ pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict):
       _ => MutationOutcome.Indistinguishable
     }
     _ => rowOutcome
-  };
+  }
 }
 
 /// Whether a distinguishing channel enters the distinguishing-power
@@ -309,7 +314,7 @@ pure ChannelCountsInDenominator(channel: DistinguishedBy): Boolean
   return match channel {
     ByAnalysis => false
     _ => true
-  };
+  }
 }
 
 /// What a run lost, if anything. A property of the RUN, not of the gate:
@@ -359,7 +364,14 @@ pure MutateMeasurementLoss(
     (unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1) == MutationLoss.NoLoss
   }
 {
-  return if (derived == 0) { MutationLoss.NothingDerived } else { if (unassessed > 0) { MutationLoss.VariantsLost } else { if (noIndependentOracle > 0 && denominator == 0) { MutationLoss.NothingAssessed } else { MutationLoss.NoLoss } } };
+  if (derived == 0) {
+    return MutationLoss.NothingDerived
+  } else if (unassessed > 0) {
+    return MutationLoss.VariantsLost
+  } else if (noIndependentOracle > 0 && denominator == 0) {
+    return MutationLoss.NothingAssessed
+  }
+  return MutationLoss.NoLoss
 }
 
 /// Whether an assessed variant surfaces the per-declaration contract
@@ -383,7 +395,7 @@ pure SurfacesContractDiagnostic(outcome: MutationOutcome, isLibraryInternalExter
   return match outcome {
     Indistinguishable => !isLibraryInternalExtern
     _ => false
-  };
+  }
 }
 
 /// Whether an outcome enters the distinguishing-power denominator.
@@ -407,7 +419,7 @@ pure CountsInDenominator(outcome: MutationOutcome): Boolean
     Distinguished(channel) => ChannelCountsInDenominator(channel)
     Indistinguishable => true
     _ => false
-  };
+  }
 }
 
 /// Operational failure and missing outcomes carry no mutation evidence.
@@ -419,7 +431,7 @@ pure ExecutedRowReason(noOutcome: Boolean, operationalFailure: Boolean): RowReas
     (noOutcome: true, operationalFailure: true) == RowReason.Infrastructure
   }
 {
-  return if (noOutcome || operationalFailure) { RowReason.Infrastructure } else { RowReason.Defect };
+  return noOutcome || operationalFailure ? RowReason.Infrastructure : RowReason.Defect
 }
 
 /// Reuse requires current producer evidence, matching source and a complete assessment.
@@ -448,7 +460,7 @@ pure ReuseEvidence(
     (catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: true) == true
   }
 {
-  return catalogMatches && sourceMatches && currentMeasurement && complete;
+  return catalogMatches && sourceMatches && currentMeasurement && complete
 }
 
 /// The column of a running mutation tally a variant's result counts in.
@@ -486,5 +498,5 @@ pure ProgressTallyOf(outcome: MutationOutcome): ProgressTally
     Indistinguishable => ProgressTally.Survived
     Equivalent(_) => ProgressTally.Equivalent
     _ => ProgressTally.Other
-  };
+  }
 }

@@ -450,7 +450,7 @@ public class ParserErrorPathTests
               return table (x) {
                 {{row}}
                 (_) => 0
-              };
+              }
             }
             """);
         Assert.NotNull(module);
@@ -522,14 +522,6 @@ public class ParserErrorPathTests
     // -------------------------------------------------------------------------
     // Lists and tables
     // -------------------------------------------------------------------------
-
-    [Fact]
-    public void ListLiteral_NewlineBeforeClosingBracket_Fails()
-    {
-        // Matches the previous parser: list elements and `]` must not be
-        // separated by a bare newline.
-        ParseErrors(WrapInFunction("  return [1\n];"));
-    }
 
     [Fact]
     public void Table_Empty_FailsWithRowHelp()

@@ -1094,10 +1094,8 @@ public static partial class DocSystemBuilder
                     + Delimited("{ ", " }", mapExpr.Entries.Select(e => Expr(e, redacted)), HasTrailingComma(mapExpr)),
                 BoundSome some => "Some(" + Expr(some.Value, redacted) + ")",
                 BoundNone => "None",
-                BoundConditional ife => "if (" + Expr(ife.Condition, redacted) + ") { " + Expr(ife.Then, redacted)
-                    + (ife.View is IfExpressionSyntax { IsElseIf: true }
-                        ? " } else " + Expr(ife.Else, redacted)
-                        : " } else { " + Expr(ife.Else, redacted) + " }"),
+                BoundConditional ife =>
+                    TernaryPart(ife.Condition, redacted) + " ? " + TernaryPart(ife.Then, redacted) + " : " + TernaryPart(ife.Else, redacted),
                 BoundList list => Delimited("[", "]", list.Elements.Select(e => Expr(e, redacted)), HasTrailingComma(list)),
                 BoundLambda lambda => lambda.Parameter + " => " + Expr(lambda.Body, redacted),
                 BoundMatch match => "match " + Expr(match.Subject, redacted) + " {\n"
@@ -1180,6 +1178,14 @@ public static partial class DocSystemBuilder
             var isAtom = unwrapped is BoundReference or BoundPath or BoundRecord or BoundIt
                 or BoundLiteral { Kind: not LiteralKind.None };
             return isAtom ? Expr(node, redacted) : "(" + Expr(node, redacted) + ")";
+        }
+
+        private static string TernaryPart(BoundExpr node, ISet<SyntaxNode>? redacted)
+        {
+            if (IsRedacted(node, redacted))
+                return DocRedaction.Placeholder;
+            var unwrapped = HirBinder.Unwrap(node);
+            return Parenthesized(node, unwrapped is BoundConditional or BoundRounded or BoundLambda, redacted);
         }
 
         private static string Parenthesized(BoundNode node, bool parenthesize, ISet<SyntaxNode>? redacted) =>

@@ -40,7 +40,7 @@ public class ModuleVcGeneratorTests
         var output = Run(@"
 module Test.NoChecks
 
-pure Identity(n: Integer): Integer { return n; }
+pure Identity(n: Integer): Integer { return n }
 ");
         Assert.Empty(output.Results);
         Assert.Empty(output.Diagnostics);
@@ -471,7 +471,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
   rejects DivError
   check b != 0 rejects DivError.ZeroDivisor
 {
-  return a / b;
+  return a / b
 }
 ");
         var rcVcs = output.Results.Where(r => r.Claim == ModuleVcClaim.RejectionCompleteness).ToList();
@@ -512,7 +512,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
               {{check}}
             {
               {{body}}
-              return a + b;
+              return a + b
             }
             """;
         // No row witnesses the member, which the build reports (TRULIC3002);
@@ -543,7 +543,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
   rejects DivError
   check b != 0 rejects DivError.ZeroDivisor
 {
-  return a / b;
+  return a / b
 }
 ");
         var deadVariantVcs = output.Results.Where(r =>
@@ -572,13 +572,13 @@ error SizeError {
 }
 
 pure DummySize(): SizeError {
-  return SizeError.Overflow;
+  return SizeError.Overflow
 }
 
 pure SafeDiv(a: Integer, b: Integer): Integer
   rejects DivError
 {
-  return a / b;
+  return a / b
 }
 ");
         var deadVariantVcs = output.Results.Where(r =>
@@ -607,7 +607,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
   rejects DivError
   check true rejects DivError.ZeroDivisor
 {
-  return a;
+  return a
 }
 ");
         var deadVariantVcs = output.Results.Where(r =>
@@ -634,9 +634,9 @@ pure SafeDiv(a: Integer, b: Integer): Integer
   rejects DivError
 {
   if (false) {
-    return DivError.ZeroDivisor;
+    return DivError.ZeroDivisor
   }
-  return a;
+  return a
 }
 ");
         var deadVariantVcs = output.Results.Where(r =>
@@ -665,7 +665,7 @@ error Math {
 pure SafeDiv(a: Integer, b: Integer): Integer
   rejects Math
 {
-  return a;
+  return a
 }
 ");
         var deadVariantVcs = output.Results.Where(r =>
@@ -684,7 +684,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
         var output = Run(@"
 module Test.Rejection
 
-pure Identity(n: Integer): Integer { return n; }
+pure Identity(n: Integer): Integer { return n }
 ");
         Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.RejectionCompleteness);
     }
@@ -706,7 +706,7 @@ pure Sign(n: Integer): Integer {
     _ when n > 0 => 1,
     _ when n < 0 => -1,
     _ when n == 0 => 0,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -725,7 +725,7 @@ pure NonZeroSign(n: Integer): Integer {
   return match n {
     _ when n > 0 => 1,
     _ when n < 0 => -1,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -746,7 +746,7 @@ pure Always(n: Integer): Integer {
   return match n {
     _ when n > 0 => 1,
     _ => 0,
-  };
+  }
 }
 ");
         Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -776,7 +776,7 @@ pure Pick(n: Integer): Integer {
   return match n {
     Draft => 1,
     _ when n > 0 => 2,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -808,7 +808,7 @@ pure Pick(n: Integer): Integer {
     Draft => 1,
     Active => 2,
     _ when n > 0 => 3,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -827,7 +827,7 @@ module Test.Match
 pure Positive(n: Integer): Integer {
   return match n {
     _ when n > 0 => 1,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -850,7 +850,7 @@ pure Sign(n: Integer): Integer {
     _ when n > 0 => 1,
     _ when n < 0 => -1,
     _ when n == 0 => 0,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -871,7 +871,7 @@ pure Pick(x: Tri): Integer {
     A => 1,
     B => 2,
     C => 3,
-  };
+  }
 }
 ");
         Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -896,7 +896,7 @@ pure UpdateQty(order: Order, n: Integer): Order {
   return order with { Items[0].Quantity: match n {
     _ when n > 0 => 1,
     _ when n < 0 => -1,
-  } };
+  } }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -916,7 +916,7 @@ pure SignD(x: Decimal): Integer {
     _ when x > 0.0 => 1,
     _ when x < 0.0 => -1,
     _ when x == 0.0 => 0,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -933,7 +933,7 @@ pure Keep(xs: List<Decimal>, n: Integer): List<Decimal> {
   return xs.filter(n => match n {
     _ when n >= 1 => true,
     _ when n <= 0 => false,
-  });
+  })
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -958,7 +958,7 @@ pure Keep(ns: List<Integer>, n: Integer): List<Integer> {
   return ns.filter(x => match n {
     _ when n > 0 => true,
     _ when n < 0 => false,
-  });
+  })
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -981,9 +981,9 @@ pure Keep(xs: List<Integer>, n: Integer): List<Integer> {
   if (n > 5) {
     return xs.filter(x => match n {
       _ when n > 3 => true,
-    });
+    })
   }
-  return xs;
+  return xs
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1004,10 +1004,10 @@ pure Keep(xs: List<Integer>, n: Integer): List<Integer> {
 module Test.Match
 
 pure Keep(xs: List<Integer>, n: Integer): List<Integer> {
-  if (n <= 5) { return xs; }
+  if (n <= 5) { return xs }
   return xs.filter(q => match n {
     _ when n > 3 => true,
-  });
+  })
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1044,11 +1044,11 @@ pure Keep(ns: List<Integer>, n: Integer, stop: Boolean): List<Integer> {{
 module Test.Match
 
 pure Keep(ns: List<Integer>, n: Integer, stop: Boolean): List<Integer> {
-  if (stop) { return ns; }
+  if (stop) { return ns }
   return ns.filter(x => match n {
     _ when n > 0 => true,
     _ when n < 0 => false,
-  });
+  })
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1068,11 +1068,11 @@ pure Keep(ns: List<Integer>, n: Integer, stop: Boolean): List<Integer> {
 module Test.Match
 
 pure Keep(ns: List<Integer>, n: Integer): List<Integer> {
-  let unrelated = ns.Length;
+  let unrelated = ns.Length
   return ns.filter(x => match n {
     _ when n > 0 => true,
     _ when n < 0 => false,
-  });
+  })
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1096,7 +1096,7 @@ pure Sign(n: Integer): Integer
 {
   return match n {
     _ when n > 3 => 1,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1160,7 +1160,7 @@ pure Q(n: Integer): Integer {
   return match n {
     _ when n / 2 > 0 => 1,
     _ when n < 0 => -1,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1185,7 +1185,7 @@ pure Sgn(n: PositiveInt): Integer {
   return match n {
     _ when n > 5 => 1,
     _ when n < 5 => -1,
-  };
+  }
 }
 ");
         var matchVc = output.Results.SingleOrDefault(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1212,7 +1212,7 @@ pure Q(n: Integer): Integer {
   return match n {
     0 => 0,
     _ when n > 0 => 1,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1234,7 +1234,7 @@ pure Q(n: Integer): Integer {
     0 => 0,
     _ when n > 0 => 1,
     _ when n < 0 => -1,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1252,7 +1252,7 @@ module Test.Match
 pure One(n: Integer): Integer {
   return match n {
     _ when n >= 0 => 1,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1272,7 +1272,7 @@ pure Compound(n: Integer): Integer {
   return match n + 1 {
     _ when n > 0 => 1,
     _ when n < 0 => -1,
-  };
+  }
 }
 ");
         Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1290,11 +1290,11 @@ pure Compound(n: Integer): Integer {
 module Test.Match
 
 pure Local(): Integer {
-  let m = 5;
+  let m = 5
   return match m {
     _ when m > 0 => 1,
     _ when m < 0 => -1,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1318,7 +1318,7 @@ pure Which(s: Side): Integer {
   return match s {
     Left when true => 0,
     Right when true => 1,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1340,7 +1340,7 @@ pure Which(s: Side): Integer {
   return match s {
     Left when true => 0,
     Right when true => 1,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1373,7 +1373,7 @@ pure Describe(e: MoveError): Integer {
   return match e {
     TooFast(s) when s > 0 => 1,
     TooFast(s) when s <= 0 => 0,
-  };
+  }
 }
 ");
         var native = TrulicParser.Parse(@"
@@ -1426,7 +1426,7 @@ pure Describe(e: MoveError): Integer {
   return match e {
     TooFast(s) when s > 0 => 1,
     TooFast(s) when s <= 0 => 0,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1449,7 +1449,7 @@ pure Read(w: Wrapper): Integer {
   return match w {
     Holds(One(v)) when v > 0 => v,
     Nothing when true => 0,
-  };
+  }
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
@@ -1474,7 +1474,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
   rejects DivError
   check b != 0 rejects DivError.ZeroDivisor
 {
-  return a / b;
+  return a / b
 }
 ";
         var refused = Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
@@ -1505,8 +1505,8 @@ pure F(amount: Integer): Integer
   rejects E
   check amount > 0 rejects E.Bad
 {
-  let x = -amount;
-  return x;
+  let x = -amount
+  return x
 }
 ");
         var rcVcs = output.Results.Where(r => r.Claim == ModuleVcClaim.RejectionCompleteness).ToList();
@@ -1529,8 +1529,8 @@ pure F(amount: Integer): Integer
   rejects E
   check amount > 0 rejects E.Bad
 {
-  let v = if (amount > 100) { 100 } else { amount };
-  return v;
+  let v = amount > 100 ? 100 : amount
+  return v
 }
 ");
         var rcVcs = output.Results.Where(r => r.Claim == ModuleVcClaim.RejectionCompleteness).ToList();
@@ -1546,7 +1546,7 @@ pure F(amount: Integer): Integer
         var output = Run(@"
 module Test.Rejection
 
-pure Foo(a: Integer): Integer rejects UnknownType { return a; }
+pure Foo(a: Integer): Integer rejects UnknownType { return a }
 ");
         Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.RejectionCompleteness);
     }
@@ -1708,7 +1708,7 @@ union AccountStatus {
   Active
 }
 
-pure IsValidStatus(s: AccountStatus): Boolean { return true; }
+pure IsValidStatus(s: AccountStatus): Boolean { return true }
 
 shape Account {
   Balance: Integer

@@ -53,7 +53,7 @@ internal static class ConstantListJoin
             }
             case ExpressionStatementSyntax { Expression: { } expr }:
                 return ShapeOf(expr, typeOf);
-            case IfExpressionSyntax { ThenBranch: { } thenBranch, ElseBranch: { } elseBranch }:
+            case TernaryExpressionSyntax { ThenBranch: { } thenBranch, ElseBranch: { } elseBranch }:
                 return ShapeOf(thenBranch, typeOf) is { } thenShape
                     && ShapeOf(elseBranch, typeOf) is { } elseShape
                     ? Join(thenShape, elseShape)

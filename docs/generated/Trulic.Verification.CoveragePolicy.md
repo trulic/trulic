@@ -30,7 +30,28 @@ before a proof, a proof before a sample, a sample before an Unverified
 row, any of them before a dead path, and a dead path before nothing
 (Unestablished).
 
-**Rule:** `if (byRow) { OutcomeEvidence.ByExample } else { if (byProof) { OutcomeEvidence.ByProofOnly } else { if (bySample) { OutcomeEvidence.SampledOnly } else { if (byUnverified) { OutcomeEvidence.UnverifiedOnly } else { if (dead) { OutcomeEvidence.Dead } else { OutcomeEvidence.Unestablished } } } } }`
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (byRow) {
+        return OutcomeEvidence.ByExample
+    } else if (byProof) {
+        return OutcomeEvidence.ByProofOnly
+    } else if (bySample) {
+        return OutcomeEvidence.SampledOnly
+    } else if (byUnverified) {
+        return OutcomeEvidence.UnverifiedOnly
+    } else if (dead) {
+        return OutcomeEvidence.Dead
+    }
+    return OutcomeEvidence.Unestablished
+}
+```
+
+</details>
 
 **Verified behaviors:**
 

@@ -32,7 +32,7 @@ pure Double(n: Integer): Integer
     (n) == n + n
   }
 {
-  return n * 2;
+  return n * 2
 }
 
 error AmountError {
@@ -64,7 +64,7 @@ pure Sum(a: Amount, b: Amount): Rational
     (a, 0.0) == a + 0.0
   }
 {
-  return a + b;
+  return a + b
 }
 
 /// `where` narrows the universe the claim quantifies over: a
@@ -80,9 +80,9 @@ pure Abs(n: Integer): Integer
   }
 {
   if (n < 0) {
-    return 0 - n;
+    return 0 - n
   } else {
-    return n;
+    return n
   }
 }
 
@@ -102,5 +102,5 @@ pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational
     (amount, rate) <= amount
   }
 {
-  return amount * (1.0 - rate);
+  return amount * (1.0 - rate)
 }

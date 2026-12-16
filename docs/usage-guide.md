@@ -234,24 +234,23 @@ Most domain logic lives in `pure` functions. They take inputs, return outputs, a
 ```trulic ignore
 pure AddItem(order: Order, item: LineItem): Order rejects OrderError {
   if (order.Items.Length >= 10) {
-    reject OrderError.TooManyItems(order.Items.Length + 1, 10);
+    reject OrderError.TooManyItems(order.Items.Length + 1, 10)
   }
 
-  let lineTotal = item.UnitPrice * item.Quantity;
+  let lineTotal = item.UnitPrice * item.Quantity
   return order with {
-    Items: order.Items.add(item),
-    Total: order.Total + lineTotal,
-  };
+    Items: order.Items.add(item)
+    Total: order.Total + lineTotal
+  }
 }
 ```
 
 Key patterns:
 
 - `let` binds intermediate values
-- `if` / `else if` / `else` for [conditional logic](language-reference.md#421-conditional-statements-and-expressions)
+- `if` / `else if` / `else` statements and `cond ? a : b` values for [conditional logic](language-reference.md#421-conditional-statements-and-values)
 - `match` for exhaustive pattern matching
-- `return` for the success path, `reject` for the error path
-- The last expression in a block is the implicit return value
+- `return` for the success path, `reject` for the error path; a block has no implicit value
 
 ## 7. Verification Blocks
 
@@ -262,8 +261,8 @@ pure AddItem(order: Order, item: LineItem): Order
   rejects OrderError
   verify "Adding an item updates total and list" {
     (Order.Draft, LineItem.Standard) is {
-      Items.Length: 2,
-      Total: 40.00,
+      Items.Length: 2
+      Total: 40.00
     }
   }
 {
@@ -313,7 +312,7 @@ pure Double(n: Integer): Integer
     (n) == n + n
   }
 {
-  return n * 2;
+  return n * 2
 }
 ```
 
@@ -338,7 +337,7 @@ pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational
     (amount, rate) <= amount
   }
 {
-  return amount * (1.0 - rate);
+  return amount * (1.0 - rate)
 }
 ```
 
@@ -458,7 +457,7 @@ pure ShippingFee(zip: ZipCode, subtotal: Money): Money
     ("10001", >= 100.00) => 0.00
     ("10001", _)        => 8.00
     (_, _)              => 10.00
-  };
+  }
 }
 ```
 
@@ -468,7 +467,7 @@ Patterns support exact values, wildcards (`_`), and comparison guards (`>=`, `<=
 
 ```trulic ignore
 pure SplitBill(total: Money, guests: Quantity): Money {
-  return total / guests rounded HalfUp to 2;
+  return total / guests rounded HalfUp to 2
 }
 ```
 
@@ -488,13 +487,13 @@ contextual RecordPayment(order: Order, amount: Money): Order
   }
 {
   if (amount != order.Total) {
-    reject OrderError.InvalidPayment(order.Total, amount);
+    reject OrderError.InvalidPayment(order.Total, amount)
   }
 
   return order with {
-    Status: OrderStatus.Paid,
-    Audit.UpdatedAt: Some(Moment),
-  };
+    Status: OrderStatus.Paid
+    Audit.UpdatedAt: Some(Moment)
+  }
 }
 ```
 
@@ -523,20 +522,20 @@ contextual SubmitOrder(order: Order): Order
       == Order.Draft with { Status: OrderStatus.Submitted }
       emits [
         OrderEvent.OrderSubmitted {
-          OrderId: "11111111-1111-1111-1111-111111111111",
-          CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
-          At: "2026-01-20T12:00:00Z",
+          OrderId: "11111111-1111-1111-1111-111111111111"
+          CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+          At: "2026-01-20T12:00:00Z"
         }
       ]
   }
 {
   match order.Status {
     Draft => {
-      emit OrderEvent.OrderSubmitted(order.Id, order.CustomerId, Moment);
-      return order with { Status: OrderStatus.Submitted };
+      emit OrderEvent.OrderSubmitted(order.Id, order.CustomerId, Moment)
+      return order with { Status: OrderStatus.Submitted }
     }
     _ => reject OrderError.InvalidStateTransition("NonDraft", "Submitted")
-  };
+  }
 }
 ```
 
@@ -551,21 +550,21 @@ shape CustomerDashboard {
 
   transitions {
     init {
-      CustomerId: Uuid.Empty,
-      OrdersSubmitted: 0,
-      TotalPaid: 0.00,
-      LastActivityAt: None,
+      CustomerId: Uuid.Empty
+      OrdersSubmitted: 0
+      TotalPaid: 0.00
+      LastActivityAt: None
     }
 
     OrderEvent {
       OrderSubmitted evt: _ => with {
-        CustomerId: evt.CustomerId,
-        OrdersSubmitted: OrdersSubmitted + 1,
-        LastActivityAt: Some(evt.At),
+        CustomerId: evt.CustomerId
+        OrdersSubmitted: OrdersSubmitted + 1
+        LastActivityAt: Some(evt.At)
       }
       PaymentCaptured evt: _ => with {
-        TotalPaid: TotalPaid + evt.Amount,
-        LastActivityAt: Some(evt.At),
+        TotalPaid: TotalPaid + evt.Amount
+        LastActivityAt: Some(evt.At)
       }
       InventoryReserved: _ => unchanged
     }
@@ -603,7 +602,7 @@ type Rate: Decimal
   check value >= 0.0 && value <= 1.0 rejects InvalidRate("Rate must be between 0.0 and 1.0")
 
 pure ApplyDiscount(item: Billable, rate: Rate): Money {
-  return item.Total * (1.0 - rate);
+  return item.Total * (1.0 - rate)
 }
 ```
 
@@ -645,11 +644,11 @@ shape Product {
 
 pure FirstPage(products: List<Product>): Page<Product> {
   return Page<Product> {
-    Items: products,
-    PageNumber: 1,
-    PageSize: 50,
-    TotalCount: products.Length,
-  };
+    Items: products
+    PageNumber: 1
+    PageSize: 50
+    TotalCount: products.Length
+  }
 }
 ```
 
@@ -699,7 +698,7 @@ pure ExtractEmailDomain(email: @PII Email): String
     ("alice@example.com") is "example.com" tagged [@PII]
   }
 {
-  return email.split("@")[1];
+  return email.split("@")[1]
 }
 ```
 
@@ -738,7 +737,7 @@ pure CreateCustomer(
   check pre.CustomerBelowDailyLimit
     rejects CustomerError.DailyLimitExceeded
 {
-  return Customer { Email: email, Name: name };
+  return Customer { Email: email, Name: name }
 }
 ```
 
@@ -825,7 +824,7 @@ union TrialStatus { Active, Expired, Cancelled }
 
 pure TrialShouldExpire(trial: Trial, now: Instant): Boolean {
   return trial.Status == TrialStatus.Active
-      && now >= trial.ActivatedAt + 30.days;
+      && now >= trial.ActivatedAt + 30.days
 }
 
 pure ExpireTrial(trial: Trial): Trial
@@ -833,7 +832,7 @@ pure ExpireTrial(trial: Trial): Trial
   check trial.Status == TrialStatus.Active
     rejects TrialError.AlreadyExpired
 {
-  return trial with { Status: TrialStatus.Expired };
+  return trial with { Status: TrialStatus.Expired }
 }
 ```
 
@@ -1114,7 +1113,7 @@ Notice the intentional difference between creation and restoration on JSON round
 
 ### 15.5 Standalone Domain Library Layout
 
-When multiple applications — such as an API and a background worker — share one domain model, keep the `.trulic` modules in a **standalone domain library** `.csproj` and reference it from each host through `<ProjectReference>` ([ADR-0055](adr/0055-standalone-domain-library-boundary.md)):
+When multiple applications — such as an API and a background worker — share one domain model, keep the `.trulic` modules in a **standalone domain library** `.csproj` and reference it from each host through `<ProjectReference>` ([ADR-0058](adr/0058-standalone-domain-library-boundary.md)):
 
 ```text
 src/
@@ -1124,7 +1123,7 @@ src/
 ```
 
 1. **Scaffold the standalone library first.** `trulic init src/Orders.Domain --name Orders.Domain` creates a `net11.0` library project referencing `Trulic.SourceGenerator` and a default `trulic.json` (`"layout": "library"`).
-2. **Keep host code outside the library.** Repositories, endpoints, workers, and test fixtures live in host projects. In `"layout": "library"`, the build accepts only generated domain code, required SDK build infrastructure, and handwritten C# files named by an `extern module ... impl "..."` clause. Any other `.cs` input — including linked or explicitly included `<Compile>` files — fails `dotnet build` (in Debug and Release, even with host analyzers disabled) with locked error `TRULIC4024` naming the file. `trulic compile` reports `TRULIC4024` only for a project folder without a `.csproj`; with one, the build owns the check ([ADR-0055](adr/0055-standalone-domain-library-boundary.md)).
+2. **Keep host code outside the library.** Repositories, endpoints, workers, and test fixtures live in host projects. In `"layout": "library"`, the build accepts only generated domain code, required SDK build infrastructure, and handwritten C# files named by an `extern module ... impl "..."` clause. Any other `.cs` input — including linked or explicitly included `<Compile>` files — fails `dotnet build` (in Debug and Release, even with host analyzers disabled) with locked error `TRULIC4024` naming the file. `trulic compile` reports `TRULIC4024` only for a project folder without a `.csproj`; with one, the build owns the check ([ADR-0058](adr/0058-standalone-domain-library-boundary.md)).
 3. **Keep `extern` implementation files pure and narrow.** Declared `impl` files retain all purity checks (`TRULIC3011`) and may declare only the declaring extern module's `public static partial class <ModuleLeaf>Functions` with `private static` implementations, helpers, and constant tables. Extra types, subclasses, non-private helpers, mutable static state, `using` aliases, conditional compilation (`#if`), assembly attributes, or top-level statements fail with locked error `TRULIC4025` in both `dotnet build` and `trulic compile`.
 4. **Split multi-project domains with ADR-0050.** A standalone domain library can reference another standalone domain library through `"references"` in `trulic.json` and a matching `<ProjectReference>` (`TRULIC4020`); project ownership and cross-project exports (`TRULIC2195`, `TRULIC2196`) stay unchanged.
 5. **Migrate an existing in-host project.** If an existing `.csproj` mixes `.trulic` files and handwritten C# in one assembly, either:
@@ -1176,9 +1175,9 @@ pure AddItem(order: Order, item: LineItem): Order
   rejects ItemLimitError
 {
   if (order.Items.Length >= 10) {
-    reject ItemLimitError.TooManyItems { Count: order.Items.Length + 1, Limit: 10 };
+    reject ItemLimitError.TooManyItems { Count: order.Items.Length + 1, Limit: 10 }
   }
-  return order with { Items: order.Items.add(item) };
+  return order with { Items: order.Items.add(item) }
 }
 ```
 
@@ -1189,7 +1188,7 @@ pure AddItem(order: Order, item: LineItem): Order
   rejects ItemLimitError
   check order.Items.Length < 10 rejects ItemLimitError.TooManyItems { Count: order.Items.Length + 1, Limit: 10 }
 {
-  return order with { Items: order.Items.add(item) };
+  return order with { Items: order.Items.add(item) }
 }
 ```
 

@@ -26,7 +26,7 @@ pure Area(s: Shape): Integer
         Circle(r) => r * r * 3
         Rect { Width: w, Height: h } => w * h
         Point => 0
-    };
+    }
 }
 
 /// GUARDED destructuring — the form §4.7.6 documents. The guard reads the
@@ -49,7 +49,7 @@ pure Label(s: Shape): String
         Rect { Width: w, Height: h } when w == h => "square"
         Rect { Width: _, Height: _ } => "rect"
         Point() => "point"
-    };
+    }
 }
 
 /// Positional destructuring in a match STATEMENT arm (block bodies), guarded
@@ -66,24 +66,24 @@ pure Describe(s: Shape): String
 {
     match s {
         Circle(0) => {
-            return "flat";
+            return "flat"
         }
         Circle(r) when r > 3 => {
-            return "big";
+            return "big"
         }
         Circle(_) => {
-            return "small";
+            return "small"
         }
         Rect { Width: w, Height: h } when h > w => {
-            return "tall";
+            return "tall"
         }
         Rect { Width: _, Height: _ } => {
-            return "wide";
+            return "wide"
         }
         _ => {
-            return "dot";
+            return "dot"
         }
-    };
+    }
 }
 
 /// A SECOND union declaring a variant with the same name and payload shape as
@@ -111,7 +111,7 @@ pure BlobKind(b: Blob): String
         Circle(r) when r > 3 => "wide blob"
         Circle(_) => "blob"
         Blank() => "blank"
-    };
+    }
 }
 
 /// The subject of a pattern-predicate verification.
@@ -132,7 +132,7 @@ pure Wrap(s: Shape): Box
         }
     }
 {
-    return Box { Content: s };
+    return Box { Content: s }
 }
 
 /// A `table` row dispatches on a variant with the same pattern grammar a match
@@ -153,5 +153,5 @@ pure Score(s: Shape, urgent: Boolean): Integer
         (Circle(r), false) => r
         (Rect { Width: w, Height: h }, _) => w * h
         (_, _) => 0
-    };
+    }
 }

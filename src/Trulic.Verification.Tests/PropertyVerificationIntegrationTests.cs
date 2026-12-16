@@ -60,7 +60,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (total) is { {{pattern}} }
               }
             {
-              return Pair { First: total - 1, Second: 1 };
+              return Pair { First: total - 1, Second: 1 }
             }
             """);
 
@@ -112,7 +112,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (first) is { First.Value == 4 }
               }
             {
-              return Pair { First: first - 1, Second: 1 };
+              return Pair { First: first - 1, Second: 1 }
             }
             """);
 
@@ -155,7 +155,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (1) == Positive { First: 1 }
                 (0) rejects Positive.NonPositive
               }
-            { return Positive { First: first }; }
+            { return Positive { First: first } }
             """);
         WriteSource("predicate.trulic", $$"""
             module Test.ForeignPredicate
@@ -170,11 +170,11 @@ public class PropertyVerificationIntegrationTests : IDisposable
                     {{offset}}First == {{returned}} && Consume(Positive { First: {{constructed}} }) == {{constructed}}
                 }
               }
-            { return Output { First: {{returned}} }; }
+            { return Output { First: {{returned}} } }
 
             pure Consume(p: Positive): Integer
               verify "concrete" { (Positive { First: 1 }) == 1 }
-            { return p.First; }
+            { return p.First }
 
             pure Wrap(n: Integer): Positive
               rejects Positive.NonPositive
@@ -183,7 +183,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (0) rejects Positive.NonPositive
               }
               verify "body" forall (n) { (n) is { First == n } }
-            { return Positive { First: n }; }
+            { return Positive { First: n } }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -254,7 +254,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (1) == true
                 (0) == false
               }
-            { return n > 0; }
+            { return n > 0 }
             """);
         WriteSource("predicate.trulic", $$"""
             module Test.ForeignPredicate
@@ -273,8 +273,8 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (0) rejects Positive.NonPositive
               }
             {
-              let p = Positive { First: n };
-              return p.First;
+              let p = Positive { First: n }
+              return p.First
             }
 
             pure Guarded(n: Integer): Integer
@@ -284,22 +284,22 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (1) == 1
                 (2) rejects GuardError.Low
               }
-            { return n; }
+            { return n }
 
             pure Consume(p: Positive): Integer
               verify "concrete" { (Positive { First: 1 }) == 1 }
-            { return p.First; }
+            { return p.First }
 
             pure Echo(o: Output): Integer
               verify "concrete" { (Output { First: 3 }) == 3 }
-            { return o.First; }
+            { return o.First }
 
             pure Run(n: Integer): Output
               verify "concrete" { (0) == Output { First: 1 } }
               verify "construction" forall (n){{where}} {
             {{rows}}
               }
-            { return Output { First: 1 }; }
+            { return Output { First: 1 } }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -340,11 +340,11 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "update" forall (p, n) where n == 0 {
                 (p, n) is { First == 1 && Consume(p with { First: n }) == 0 }
               }
-            { return Output { First: 1 }; }
+            { return Output { First: 1 } }
 
             pure Consume(p: Positive): Integer
               verify "concrete" { (Positive { First: 1 }) == 1 }
-            { return p.First; }
+            { return p.First }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -382,7 +382,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (1) == Positive { First: 1 }
                 (0) rejects Positive.NonPositive
               }
-            { return Positive { First: first }; }
+            { return Positive { First: first } }
             """);
         const string predicate = """
             module Test.ForeignPredicate
@@ -457,7 +457,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (n) is { it(n) == n }
               }
             {
-              return n;
+              return n
             }
             """);
 
@@ -494,7 +494,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (a, b) is { it(a, b) * b == a }
               }
             {
-              return a / b;
+              return a / b
             }
 
             pure DivInverts(a: Rational, b: Rational): Boolean
@@ -505,7 +505,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               }
               verify "helper" forall (a, b) { (a, b) == true }
             {
-              return Div(a, b) * b == a;
+              return Div(a, b) * b == a
             }
             """);
 
@@ -546,7 +546,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (n) is { it(n + 5) < 9223372036854775803 }
               }
             {
-              return n + 9223372036854775797;
+              return n + 9223372036854775797
             }
             """);
 
@@ -585,7 +585,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (n) is { it(n + 9223372036854775807) == 1 }
               }
             {
-              return n;
+              return n
             }
             """);
 
@@ -629,7 +629,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (n) is { it(n + 10) == 12345 }
               }
             {
-              return n;
+              return n
             }
             """);
 
@@ -668,7 +668,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               }
               check b != 0 rejects E.Bad
             {
-              return b;
+              return b
             }
             """);
 
@@ -706,7 +706,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               }
               check b != 0 rejects E.Bad { Limit: 0 }
             {
-              return b;
+              return b
             }
             """);
 
@@ -738,7 +738,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (n) == n + n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -765,7 +765,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (n) == n + n
               }
             {
-              return n * n;
+              return n * n
             }
             """);
 
@@ -797,7 +797,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 {{assertion}}
               }
             {
-              return x / n rounded HalfUp to 2;
+              return x / n rounded HalfUp to 2
             }
             shape SampleScope { Values: List<Integer> }
             """);
@@ -832,7 +832,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "halve identity" forall (n, scope: SampleScope) where scope.Values == scope.Values {
                 {{assertion}}
               }
-            { return n / 2.0; }
+            { return n / 2.0 }
             shape SampleScope { Values: List<Integer> }
             """);
 
@@ -879,14 +879,14 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "never more than itself plus one" forall (n, scope: SampleScope) where (n >= 0.0 && n <= 100.0) && scope.Values == scope.Values {
                 (n) <= n + 1.0
               }
-            { return n / 2.0; }
+            { return n / 2.0 }
 
             pure Double(n: Integer): Integer
               verify "concrete" { (3) == 6 }
               verify "double is plus self" forall (n) where n >= -1000 && n <= 1000 {
                 (n) == n + n
               }
-            { return n * 2; }
+            { return n * 2 }
             shape SampleScope { Values: List<Integer> }
             """);
 
@@ -930,7 +930,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (n) == n + n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 
@@ -957,7 +957,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "bogus binding" forall (typo) where typo > 0 {
                 (1) == 1
               }
-            { return n; }
+            { return n }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -979,7 +979,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "doubling adds" forall (k) where k >= -1000000000 && k <= 1000000000 {
                 (k) == k + k
               }
-            { return n + n; }
+            { return n + n }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -1002,7 +1002,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
           verify "tagged halve" forall (n, s, scope: SampleScope) where scope.Values == scope.Values {
             (n, s) == n / 2.0
           }
-        { return n / 2.0; }
+        { return n / 2.0 }
         shape SampleScope { Values: List<Integer> }
         """;
 
@@ -1161,7 +1161,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "list identity" forall (n) {
                 (n) == [n]
               }
-            { return [n]; }
+            { return [n] }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -1188,7 +1188,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "list identity" forall (n) {
                 (n) == [n]
               }
-            { return [n]; }
+            { return [n] }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -1263,7 +1263,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (2) == 4
               }
             {
-              return n + n;
+              return n + n
             }
 
             pure Quad(n: Integer): Integer
@@ -1274,7 +1274,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (n) == n.Double().Double()
               }
             {
-              return n + n + n + n;
+              return n + n + n + n
             }
             """);
 
@@ -1306,7 +1306,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "row" { (0.035) == 0.04 }
               verify "within half a cent" forall (x) { (x) <= x + 0.005 }
             {
-              return (x rounded HalfEven to 2).toDecimalExact();
+              return (x rounded HalfEven to 2).toDecimalExact()
             }
             """);
 
@@ -1340,7 +1340,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (n) == n + n
               }
             {
-              return n * 2;
+              return n * 2
             }
             """);
 

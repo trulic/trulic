@@ -15,7 +15,7 @@ pure IsInternalSwedish(code: String): Boolean
     ("INT-482-NO") == false
   }
 {
-  return code.startsWith("INT-") && code.endsWith("-SE");
+  return code.startsWith("INT-") && code.endsWith("-SE")
 }
 
 /// The two-code-point country field at the start of a dispatch code.
@@ -24,7 +24,7 @@ pure CountryField(code: String): String
     ("SE355000") == "SE"
   }
 {
-  return code.slice(0, 2);
+  return code.slice(0, 2)
 }
 
 /// The final tag, when the route has any tags.
@@ -36,7 +36,7 @@ pure FinalTag(tags: List<String>): Option<String>
     ([]) == None
   }
 {
-  return tags.Last;
+  return tags.Last
 }
 
 /// The first occurrence of each tag, in the author's order.
@@ -45,7 +45,7 @@ pure UniqueTags(tags: List<String>): List<String>
     (["fragile", "bulk", "fragile"]) == ["fragile", "bulk"]
   }
 {
-  return tags.Distinct;
+  return tags.Distinct
 }
 
 /// All tags from ordered batches, with one list level removed.
@@ -54,7 +54,7 @@ pure AllTags(batches: List<List<String>>): List<String>
     ([["bulk"], [], ["fragile", "insured"]]) == ["bulk", "fragile", "insured"]
   }
 {
-  return batches.Flatten;
+  return batches.Flatten
 }
 
 /// Routing overrides without one destination.
@@ -66,5 +66,5 @@ pure WithoutDestination(routes: Map<String, Integer>, destination: String): Map<
     (Map<String, Integer> { "SE": 1 }, "NO") == Map<String, Integer> { "SE": 1 }
   }
 {
-  return routes.remove(destination);
+  return routes.remove(destination)
 }

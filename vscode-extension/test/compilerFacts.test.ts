@@ -6,12 +6,15 @@ import { describe, expect, it } from "vitest";
 import {
   builtInGenericNames,
   builtInTypeNames,
+  hardLexerKeywords,
   lexerKeywords,
   parseBuiltInGenericNames,
   parseBuiltInTypeNames,
+  parseContextualDeclarationWords,
   fileHeaderKeywords,
   parseDeclarationKinds,
   parseFileHeaderKinds,
+  parseHardLexerKeywords,
   parseKeywordLexemes,
   parseLexerKeywords,
   parseStringConstants,
@@ -196,6 +199,23 @@ describe("lexer keywords", () => {
 
   it("spells each lexeme by the kind it produces", () => {
     expect(parseKeywordLexemes(KEYWORDS).get("Shape")).toBe("shape");
+  });
+
+  it("reads only Token.Keywords as hard lexer keywords", () => {
+    const hard = hardLexerKeywords();
+    expect(hard.has("module")).toBe(true);
+    expect(hard.has("shape")).toBe(true);
+    expect(hard.has("to")).toBe(false);
+    expect(hard.has("Floor")).toBe(false);
+    expect(parseHardLexerKeywords(KEYWORDS).has("module")).toBe(true);
+  });
+
+  it("reads contextual declaration words before the dispatch switch", () => {
+    const source = DECLARATION_SWITCH.replace(
+      "var doc = ParseDocComments();",
+      'var doc = ParseDocComments(); if (IsContextual("tag")) return;',
+    );
+    expect([...parseContextualDeclarationWords(source)]).toEqual(["tag"]);
   });
 });
 

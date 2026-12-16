@@ -51,6 +51,7 @@ internal sealed class DocEvidenceLinks
         var rules = docs.Modules.SelectMany(module => module.Functions).Select(function => function.Rule)
             .SelectMany(rule => rule switch
             {
+                DocRule.Conditional conditional => [conditional.ThenOutcome, conditional.ElseOutcome],
                 DocRule.Table table => table.Rows.Select(row => row.Outcome),
                 DocRule.Cases cases => cases.Arms.Select(arm => arm.Outcome),
                 _ => [],

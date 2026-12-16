@@ -8,7 +8,7 @@ using Xunit;
 namespace Trulic.Testing.Tests;
 
 /// <summary>
-/// End-to-end verification of the standalone domain library boundary (#1776, #1774, ADR-0055):
+/// End-to-end verification of the standalone domain library boundary (#1776, #1774, ADR-0058):
 /// multi-host Order sharing on .NET 11 / C# 15 with host analyzers off, incremental build isolation,
 /// rule evolution, CS9382 external subclassing, ADR-0050 project references and exports (TRULIC4020,
 /// TRULIC2196), undeclared C# inputs / SDK attribute tampering / InternalsVisibleTo / extra source
@@ -366,7 +366,7 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
                 """;
             File.WriteAllText(csprojPath, baseCsproj);
 
-            // With a .csproj, dotnet build owns TRULIC4024 (ADR-0055); trulic compile's folder scan is covered in ExternImplBoundaryTests.
+            // With a .csproj, dotnet build owns TRULIC4024 (ADR-0058); trulic compile's folder scan is covered in ExternImplBoundaryTests.
             // 1. Plain undeclared .cs file refused in Debug and Release (host analyzers off + NoWarn).
             var sneaky = Path.Combine(libDir, "SneakyHelper.cs");
             File.WriteAllText(sneaky, "public static class SneakyHelper { }\n");

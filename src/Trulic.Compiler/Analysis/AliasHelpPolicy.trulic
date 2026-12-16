@@ -44,12 +44,12 @@ pure SiblingAdvice(inside: Boolean, elements: Boolean, comparable: Boolean): Ali
   }
 {
   if (!comparable) {
-    return AliasAdvice.NoEquality;
+    return AliasAdvice.NoEquality
   }
   if (inside) {
-    return if (elements) { AliasAdvice.UnwrapContainedAndElements } else { AliasAdvice.UnwrapContained };
+    return elements ? AliasAdvice.UnwrapContainedAndElements : AliasAdvice.UnwrapContained
   }
-  return if (elements) { AliasAdvice.UnwrapOperandsAndElements } else { AliasAdvice.UnwrapOperands };
+  return elements ? AliasAdvice.UnwrapOperandsAndElements : AliasAdvice.UnwrapOperands
 }
 
 /// The advice for an alias beside its own base: inside the operands, at a
@@ -63,9 +63,9 @@ pure BaseAdvice(inside: Boolean, container: Boolean): AliasAdvice
   }
 {
   if (inside) {
-    return AliasAdvice.UnwrapContainedBase;
+    return AliasAdvice.UnwrapContainedBase
   }
-  return if (container) { AliasAdvice.UnwrapContainerAlias } else { AliasAdvice.UnwrapBase };
+  return container ? AliasAdvice.UnwrapContainerAlias : AliasAdvice.UnwrapBase
 }
 
 /// The advice for a value a builder converts to an alias it does not
@@ -80,9 +80,9 @@ pure BuilderAdvice(sourceAlias: Boolean, converts: Boolean): AliasAdvice
   }
 {
   if (!converts) {
-    return AliasAdvice.UseExpected;
+    return AliasAdvice.UseExpected
   }
-  return if (sourceAlias) { AliasAdvice.UseOrRevalidate } else { AliasAdvice.UseOrValidate };
+  return sourceAlias ? AliasAdvice.UseOrRevalidate : AliasAdvice.UseOrValidate
 }
 
 /// The advice for an argument of a sibling alias of its parameter.
@@ -97,9 +97,9 @@ pure ArgumentAdvice(elements: Boolean, converts: Boolean): AliasAdvice
   }
 {
   if (!converts) {
-    return AliasAdvice.PassExpected;
+    return AliasAdvice.PassExpected
   }
-  return if (elements) { AliasAdvice.PassOrRevalidateElements } else { AliasAdvice.PassOrRevalidate };
+  return elements ? AliasAdvice.PassOrRevalidateElements : AliasAdvice.PassOrRevalidate
 }
 
 /// The help text of an advice. The reason says why no conversion helps: the
@@ -140,5 +140,5 @@ pure Text(advice: AliasAdvice, reason: String): String
     AliasAdvice.PassOrRevalidate => "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias"
     AliasAdvice.PassOrRevalidateElements => "pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias"
     AliasAdvice.PassExpected => ["pass a value of the parameter's alias; ", reason].join("")
-  };
+  }
 }

@@ -381,7 +381,7 @@ public static class VerifyRunner
 
         Emit(ExternImplPaths.ResolutionFailures(ownBoundaryModules, ownModulePaths));
 
-        // With a .csproj, dotnet build owns TRULIC4024: only the compiler sees every C# input (ADR-0055).
+        // With a .csproj, dotnet build owns TRULIC4024: only the compiler sees every C# input (ADR-0058).
         if (config is { Layout: ProjectLayout.Library } && configDirectory is not null && !HasCSharpProject(configDirectory))
         {
             foreach (var csPath in TrulicSources.ScanCSharpFiles(configDirectory, config.Exclude, claimedSubdirectories))

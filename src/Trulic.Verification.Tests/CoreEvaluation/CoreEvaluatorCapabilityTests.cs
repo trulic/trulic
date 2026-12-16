@@ -24,7 +24,7 @@ public sealed class CoreEvaluatorCapabilityTests(ITestOutputHelper output)
             ("2000-01-01T00:00:00Z") == true
           }
         {
-          return Moment > deadline;
+          return Moment > deadline
         }
 
         contextual Stamp(label: String, after: Instant): String
@@ -36,9 +36,9 @@ public sealed class CoreEvaluatorCapabilityTests(ITestOutputHelper output)
           }
         {
           if (Later(after)) {
-            return label;
+            return label
           }
-          return "";
+          return ""
         }
 
         pure Name(label: String): String
@@ -46,7 +46,7 @@ public sealed class CoreEvaluatorCapabilityTests(ITestOutputHelper output)
             ("x") == "x"
           }
         {
-          return label;
+          return label
         }
         """;
 

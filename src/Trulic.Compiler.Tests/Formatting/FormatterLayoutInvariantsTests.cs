@@ -151,8 +151,8 @@ public class FormatterLayoutInvariantsTests
     public void TheWidthRule_NamesALineThePrinterWillNotBreak()
     {
         const string source = "module M\n\npure F(): Integer\n  verify \"v\" {\n"
-            + "    (1) is { Total: > 9 && (a || b) && c }\n  }\n{ return 1; }\n";
-        const string unbroken = "Total: > 9 && (a || b) && c,";
+            + "    (1) is { Total: > 9 && (a || b) && c }\n  }\n{ return 1 }\n";
+        const string unbroken = "Total: > 9 && (a || b) && c";
         var narrow = new FormattingOptions(16, IndentStyle.Spaces2);
 
         Assert.Contains(

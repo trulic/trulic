@@ -53,7 +53,7 @@ public class ParserRecoveryTests
 
             pure Add(a: Integer, b: Integer): Integer
             {
-              return a + b
+              let s = a + b return s
             }
 
             union Status {
@@ -98,9 +98,8 @@ public class ParserRecoveryTests
 
             pure Calc(x: Integer): Integer
             {
-              let y = x + 1
-              let z = y * 2
-              return z;
+              let y = x + 1 let z = y * 2
+              let w = z + 1 return w
             }
             """);
 
@@ -150,6 +149,124 @@ public class ParserRecoveryTests
         Assert.InRange(errors.Count, 1, 3);
     }
 
+    // A statement's own error must not make its inner `}` end the function, nor its unclosed `{` swallow the next one.
+    [Theory]
+    [InlineData("""
+        module Test.R
+        pure G(on: Boolean, k: Integer): Integer
+        {
+          let v = match k {
+            1 => if (on) { 1 } else { 2 }
+            _ => 3
+          }
+          let w = v return w
+        }
+        """,
+        "5:10 `if` is a statement, so a conditional value is written `condition ? whenTrue : whenFalse`",
+        "8:12 expected a line break or `;` after the `let` binding, found `return`")]
+    [InlineData("""
+        module Test.R
+        shape Line { Qty: Integer }
+        pure G(): Line
+        {
+          let l = Line { Qty: * 2 }
+          let w = l return w
+        }
+        """,
+        "5:23 expected an expression, found `*`",
+        "6:12 expected a line break or `;` after the `let` binding, found `return`")]
+    [InlineData("""
+        module Test.R
+        shape Line { Qty: Integer }
+        pure F(): Integer
+        {
+          let l = Line { Qty: * 2
+          return 1
+        }
+
+        pure G(): Integer
+        {
+          let a = 1 return a
+        }
+        """,
+        "5:23 expected an expression, found `*`",
+        "7:3 expected `}` to close the block, found `pure`",
+        "11:12 expected a line break or `;` after the `let` binding, found `return`")]
+    [InlineData("""
+        module Test.R
+        shape Line { Qty: Integer }
+        pure F(on: Boolean): Integer
+        {
+          if (on) {
+            let l = Line { Qty: * 2
+            return 1
+          }
+          return 2
+        }
+        pure G(): Integer
+        {
+          let a = 1 return a
+        }
+        """,
+        "6:25 expected an expression, found `*`",
+        "10:3 expected `}` to close the block, found `pure`",
+        "13:12 expected a line break or `;` after the `let` binding, found `return`")]
+    [InlineData("""
+        module Test.R
+        pure F(): Integer
+        {
+          return 1
+
+        pure G(): Integer
+        {
+          let a = 1 return a
+        }
+        """,
+        "4:12 expected `}` to close the block, found `pure`",
+        "8:12 expected a line break or `;` after the `let` binding, found `return`")]
+    [InlineData("""
+        module Test.R
+        pure F(): Integer
+        {
+          let a = * 2
+
+        private pure G(): Integer
+        {
+          let b = 1 return b
+        }
+        """,
+        "4:11 expected an expression, found `*`",
+        "4:15 expected `}` to close the block, found `private`",
+        "8:12 expected a line break or `;` after the `let` binding, found `return`")]
+    [InlineData("""
+        module Test.R
+        pure F(n: Integer): Integer
+        {
+          let shape = n + 1
+          let b = shape * 2
+          return b
+        }
+        """,
+        "4:7 expected an identifier after `let` to name the binding, found `shape`",
+        "5:11 expected an expression, found `shape`")]
+    [InlineData("""
+        module Test.R
+        pure F(x: Integer): Integer
+        {
+          return x.
+            private
+          let a = * 2
+        }
+        """,
+        "5:5 expected a member name after `.`, found `private`",
+        "6:11 expected an expression, found `*`")]
+    public void AStatementErrorInsideABrace_ResumesAtTheNextStatementOfItsBlock(string source, params string[] expected)
+    {
+        var errors = ParseErrors(source);
+
+        Assert.Equal(expected, errors.Select(e => $"{e.Location.Line}:{e.Location.Column} {e.Message}"));
+    }
+
     // =========================================================================
     // Diagnostic codes and locations
     // =========================================================================
@@ -183,24 +300,6 @@ public class ParserRecoveryTests
     }
 
     [Fact]
-    public void MissingSemicolon_LocationPointsAfterTheExpression_NotAtNextLine()
-    {
-        var errors = ParseErrors("""
-            module Test.Loc
-
-            pure Add(a: Integer, b: Integer): Integer
-            {
-              return a + b
-            }
-            """);
-
-        var error = Assert.Single(errors);
-        // The cause is at line 5 (end of `return a + b`), not line 6 (`}`).
-        Assert.Equal(5, error.Location.Line);
-        Assert.Equal(15, error.Location.Column); // one past `b`
-    }
-
-    [Fact]
     public void AllErrors_HavePopulatedLocations()
     {
         var errors = ParseErrors("""
@@ -227,19 +326,19 @@ public class ParserRecoveryTests
     // =========================================================================
 
     [Fact]
-    public void MissingSemicolon_CarriesAddSemicolonHelp()
+    public void MissingStatementSeparator_CarriesLineBreakOrSemicolonHelp()
     {
         var errors = ParseErrors("""
             module Test.Help
 
             pure Add(a: Integer, b: Integer): Integer
             {
-              return a + b
+              let s = a + b return s
             }
             """);
 
         var error = Assert.Single(errors);
-        Assert.Equal("add a semicolon", error.Help);
+        Assert.Equal("put the next statement on its own line, or separate statements on one line with `;`", error.Help);
         Assert.Contains("`;`", error.Label);
     }
 
@@ -464,7 +563,7 @@ public class ParserRecoveryTests
 
             pure Add(a: Integer, b: Integer): Integer
             {
-              return a + b;
+              return a + b
             }
             """);
 

@@ -4,9 +4,10 @@ using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.Docs;
 
-[Description("The rule a function's body states: one formula, a decision table, the cases of a match, or the source of any other body.")]
+[Description("The rule a function's body states: one formula, a conditional, a decision table, the cases of a match, or the source of any other body.")]
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(Formula), "formula")]
+[JsonDerivedType(typeof(Conditional), "conditional")]
 [JsonDerivedType(typeof(Table), "table")]
 [JsonDerivedType(typeof(Cases), "cases")]
 [JsonDerivedType(typeof(Source), "source")]
@@ -14,10 +15,23 @@ public abstract record DocRule
 {
     private DocRule() { }
 
-    [Description("A body that returns one expression other than a table or a match: the expression.")]
+    [Description("A body that returns one expression other than a conditional, a table or a match: the expression.")]
     public sealed record Formula(
         [property: Description("The returned expression as canonical source.")]
         DocValue Text) : DocRule;
+
+    [Description("A body that returns `condition ? whenTrue : whenFalse`, or an `if` that returns one of two values: its condition, its two results, and both outcomes.")]
+    public sealed record Conditional(
+        [property: Description("The condition, as canonical source.")]
+        DocValue Condition,
+        [property: Description("The result when the condition holds, as canonical source.")]
+        DocValue Then,
+        [property: Description("The result otherwise, as canonical source.")]
+        DocValue Else,
+        [property: Description("The outcome taken when the condition holds.")]
+        DocOutcomeId ThenOutcome,
+        [property: Description("The outcome taken otherwise.")]
+        DocOutcomeId ElseOutcome) : DocRule;
 
     [Description("A body that returns a decision table: its columns and its rows, in source order.")]
     public sealed record Table(
@@ -27,7 +41,7 @@ public abstract record DocRule
         [property: Description("Every row the source writes, in source order, a row no run can reach included.")]
         IReadOnlyList<DocRuleRow> Rows) : DocRule;
 
-    [Description("A body that returns a match: its subject and its cases, in source order.")]
+    [Description("A body that returns a match, or is a statement `match`: its subject and its cases, in source order.")]
     public sealed record Cases(
         [property: Description("The value the cases match.")]
         DocValue Subject,

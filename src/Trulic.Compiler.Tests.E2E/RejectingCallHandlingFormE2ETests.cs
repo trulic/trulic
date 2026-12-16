@@ -105,9 +105,9 @@ public class RejectingCallHandlingFormE2ETests
           }
         {
           if (n < 0) {
-            reject MathError.Bad("negative");
+            reject MathError.Bad("negative")
           }
-          return n * 2;
+          return n * 2
         }
         """;
 
@@ -535,7 +535,7 @@ public class RejectingCallHandlingFormE2ETests
                 ({{zero}}) rejects MathError.DivideByZero
               }
             {
-              return {{alias.Alias}}({{(alias.Base == "Decimal" ? $"(n * {two}).toDecimalExact()" : $"n * {two}")}});
+              return {{alias.Alias}}({{(alias.Base == "Decimal" ? $"(n * {two}).toDecimalExact()" : $"n * {two}")}})
             }
 
             {{body}}
@@ -605,7 +605,7 @@ public class RejectingCallHandlingFormE2ETests
             (0) rejects MathError.Bad
           }
         {
-          return n > 0;
+          return n > 0
         }
 
         /// The host.
@@ -618,7 +618,7 @@ public class RejectingCallHandlingFormE2ETests
         {
           return match Positive(n) {
             {{arms}}
-          };
+          }
         }
         """;
 
@@ -659,7 +659,7 @@ public class RejectingCallHandlingFormE2ETests
     public void AValueArmAfterTrueAndFalse_IsTRULIC2049_AndAKindArmIsNot()
     {
         var reported = SemanticAnalyzer.Analyze([TrulicParser.Parse(BooleanSuccessSource(
-                "true => 1\n    false => 0\n    v => if (v) { 1 } else { 0 }\n    Bad => 2"))])
+                "true => 1\n    false => 0\n    v => v ? 1 : 0\n    Bad => 2"))])
             .Diagnostics
             .Where(d => d.Code.StartsWith("TRULIC20", StringComparison.Ordinal)
                         || d.Code.StartsWith("TRULIC21", StringComparison.Ordinal))
@@ -705,7 +705,7 @@ public class RejectingCallHandlingFormE2ETests
                 (3) rejects MathError.Bad
               }
             {
-              return n - 2;
+              return n - 2
             }
 
             /// A job.
@@ -1086,9 +1086,9 @@ public class RejectingCallHandlingFormE2ETests
               }
             {
               if (n > 5) {
-                return None;
+                return None
               }
-              return Some(n);
+              return Some(n)
             }
 
             /// The host.
@@ -1103,7 +1103,7 @@ public class RejectingCallHandlingFormE2ETests
                 DivideByZero => -1
                 Some(x) => x
                 None => 0
-              };
+              }
             }
             """;
         var reported = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
@@ -1155,7 +1155,7 @@ public class RejectingCallHandlingFormE2ETests
                 DivideByZero => 0
                 Bad(why) => why.Length
                 v => v
-              };
+              }
             }
             """;
         var assembly = Load(
@@ -1200,7 +1200,7 @@ public class RejectingCallHandlingFormE2ETests
                 L.MathError.DivideByZero => 0
                 L.MathError.Bad(why) => why.Length
                 v => v
-              };
+              }
             }
             """;
         var assembly = Load(
@@ -1241,7 +1241,7 @@ public class RejectingCallHandlingFormE2ETests
                 L.MathError.DivideByZero => 0
                 {{arm}}
                 v => v
-              };
+              }
             }
             """;
         var assembly = Load(
@@ -1264,10 +1264,10 @@ public class RejectingCallHandlingFormE2ETests
     /// (TRULIC2099).
     /// </summary>
     [Theory]
-    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Other => Other.Active\n  };", true)]
-    [InlineData("match Find(n) {\n    DivideByZero => {\n      Pick.Dot;\n    }\n    Other => {\n      Other.Active;\n    }\n  };", true)]
-    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Pick => Pick.Wide\n  };", false)]
-    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    MathError => Pick.Wide\n  };", false)]
+    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Other => Other.Active\n  }", true)]
+    [InlineData("match Find(n) {\n    DivideByZero => {\n      return Pick.Dot\n    }\n    Other => {\n      return Other.Active\n    }\n  }", true)]
+    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Pick => Pick.Wide\n  }", false)]
+    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    MathError => Pick.Wide\n  }", false)]
     public void AUnionsName_IsACase_AndIsRefusedAtThePattern_InEveryArmForm(string body, bool readsAnotherUnion)
     {
         var app = $$"""
@@ -1299,7 +1299,7 @@ public class RejectingCallHandlingFormE2ETests
                 (0) rejects MathError.DivideByZero
               }
             {
-              return Pick.Wide;
+              return Pick.Wide
             }
 
             /// The host.
@@ -1354,7 +1354,7 @@ public class RejectingCallHandlingFormE2ETests
                 (0) rejects MathError.DivideByZero
               }
             {
-              return n * 2;
+              return n * 2
             }
 
             /// The host.
@@ -1366,7 +1366,7 @@ public class RejectingCallHandlingFormE2ETests
               return match Half(n) {
                 DivideByZero => 0
                 Integer => Integer + 1
-              };
+              }
             }
             """;
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
@@ -1419,7 +1419,7 @@ public class RejectingCallHandlingFormE2ETests
               }
             {{(host == "Flip" ? "  verify \"applies it\" {\n    " + row + "\n  }" : "")}}
             {
-              return !b;
+              return !b
             }
 
             /// Picks one.
@@ -1430,7 +1430,7 @@ public class RejectingCallHandlingFormE2ETests
               }
             {{(host == "Pick" ? "  verify \"applies it\" {\n    " + row + "\n  }" : "")}}
             {
-              reject Err.Bad;
+              reject Err.Bad
             }
             """;
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics;

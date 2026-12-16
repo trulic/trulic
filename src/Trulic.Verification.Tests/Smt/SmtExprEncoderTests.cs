@@ -260,14 +260,14 @@ public class SmtExprEncoderTests
     }
 
     [Fact]
-    public void IfExpr_NonBooleanCondition_ThrowsEncoderUnknown()
+    public void Conditional_NonBooleanCondition_ThrowsEncoderUnknown()
     {
         using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx);
         var ife = If(Int(0), Int(1), Int(2));
         var error = Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(ife, new Dictionary<string, Expr>()));
-        Assert.Equal("if expression condition is not Boolean", error.Message);
+        Assert.Equal("`? :` condition is not Boolean", error.Message);
     }
 
     [Fact]

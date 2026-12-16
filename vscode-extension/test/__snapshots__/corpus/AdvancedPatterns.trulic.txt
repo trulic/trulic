@@ -114,8 +114,8 @@
     | "}"→punctuation.section.block.end.trulic
  72 | {
     | "{"→-
- 73 |   return a.Content.Length;
-    | "return"→keyword.control.trulic  " a"→-  "."→punctuation.accessor.trulic  "Content"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
+ 73 |   return a.Content.Length
+    | "return"→keyword.control.trulic  " a"→-  "."→punctuation.accessor.trulic  "Content"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic
  74 | }
     | "}"→-
  76 | // -----------------------------------------------------------------------------
@@ -158,8 +158,8 @@
     | ">="→keyword.operator.comparison.trulic  "100.00"→constant.numeric.decimal.trulic  "=>"→keyword.operator.arrow.trulic  "\""→punctuation.definition.string.begin.trulic  "gold"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  96 |     _ => "standard"
     | "    _ "→-  "=>"→keyword.operator.arrow.trulic  "\""→punctuation.definition.string.begin.trulic  "standard"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
- 97 |   };
-    | "  }"→-  ";"→punctuation.terminator.statement.trulic
+ 97 |   }
+    | "  }"→-
  98 | }
     | "}"→-
 100 | // -----------------------------------------------------------------------------
@@ -192,8 +192,8 @@
     | "}"→punctuation.section.block.end.trulic
 116 | {
     | "{"→-
-117 |   return userId;
-    | "return"→keyword.control.trulic  " userId"→-  ";"→punctuation.terminator.statement.trulic
+117 |   return userId
+    | "return"→keyword.control.trulic  " userId"→-
 118 | }
     | "}"→-
 120 | pure FirstPage(products: List<Product>): Page<Product>
@@ -202,12 +202,12 @@
     | "verify"→keyword.declaration.verify.trulic  "\"First page envelope\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 122 |     ([Product.Widget]) is {
     | "    (["→meta.verify.attached.trulic  "Product"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Widget"→variable.other.member.trulic  "]) "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
-123 |       PageNumber: 1,
-    | "PageNumber"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ","→meta.block.trulic
-124 |       PageSize: 50,
-    | "PageSize"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "50"→constant.numeric.decimal.trulic  ","→meta.block.trulic
-125 |       TotalCount: 1,
-    | "TotalCount"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ","→meta.block.trulic
+123 |       PageNumber: 1
+    | "PageNumber"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic
+124 |       PageSize: 50
+    | "PageSize"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "50"→constant.numeric.decimal.trulic
+125 |       TotalCount: 1
+    | "TotalCount"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic
 126 |     }
     | "}"→punctuation.section.block.end.trulic
 127 |   }
@@ -216,15 +216,15 @@
     | "{"→-
 129 |   return Page<Product> {
     | "return"→keyword.control.trulic  "Page"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Product"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  " {"→-
-130 |     Items: products,
-    | "Items"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " products,"→-
-131 |     PageNumber: 1,
-    | "PageNumber"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ","→-
-132 |     PageSize: 50,
-    | "PageSize"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "50"→constant.numeric.decimal.trulic  ","→-
-133 |     TotalCount: products.Length,
-    | "TotalCount"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " products"→-  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  ","→-
-134 |   };
-    | "  }"→-  ";"→punctuation.terminator.statement.trulic
+130 |     Items: products
+    | "Items"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " products"→-
+131 |     PageNumber: 1
+    | "PageNumber"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic
+132 |     PageSize: 50
+    | "PageSize"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "50"→constant.numeric.decimal.trulic
+133 |     TotalCount: products.Length
+    | "TotalCount"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " products"→-  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic
+134 |   }
+    | "  }"→-
 135 | }
     | "}"→-

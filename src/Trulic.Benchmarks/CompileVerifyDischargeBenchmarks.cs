@@ -161,7 +161,7 @@ public class CompileVerifyDischargeBenchmarks
                     (n) == n
                   }
                 {
-                  return n;
+                  return n
                 }
                 """);
             sb.AppendLine();
@@ -185,21 +185,21 @@ public class CompileVerifyDischargeBenchmarks
           rejects E
           check n >= 0 rejects E.Bad
         {
-          return n;
+          return n
         }
 
         pure Sign(n: Integer): Integer {
           return match n {
             _ when n > 0 => 1,
             _ when n < 0 => -1,
-          };
+          }
         }
 
         pure Tier(x: Integer): String {
           return table (x) {
             (>= 100) => "hi"
             (< 100) => "lo"
-          };
+          }
         }
         """;
 }

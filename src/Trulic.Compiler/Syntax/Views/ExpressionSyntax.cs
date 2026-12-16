@@ -84,7 +84,8 @@ public sealed class BinaryExpressionSyntax : ExpressionSyntax
 
     public SyntaxView? Left => ValueAt(0);
 
-    public SyntaxToken? OperatorToken => Node.ChildTokens().FirstOrDefault();
+    /// <summary>The operator; a line break before it, inside a statement, is a token of this node.</summary>
+    public SyntaxToken? OperatorToken => Node.ChildTokens().FirstOrDefault(t => t.Kind != TokenKind.Newline);
 
     public string? Operator => OperatorToken?.Value;
 
@@ -99,7 +100,7 @@ public sealed class RoundedExpressionSyntax : ExpressionSyntax
     public SyntaxView? Operand => ValueAt(0);
 
     public SyntaxToken? RoundingModeToken =>
-        Node.ChildTokens().SkipWhile(t => t.Kind != TokenKind.Rounded).Skip(1).FirstOrDefault();
+        Node.ChildTokens().SkipWhile(t => t.Kind != TokenKind.Rounded).Skip(1).FirstOrDefault(t => t.Kind != TokenKind.Newline);
 
     public string? RoundingMode => RoundingModeToken?.Value;
 
@@ -290,21 +291,20 @@ public sealed class PathSegmentSyntax : SyntaxView
     public SyntaxView? Index => ValueAt(0);
 }
 
-/// <summary><c>if (c) { a } else { b }</c>.</summary>
-public sealed class IfExpressionSyntax : ExpressionSyntax
+/// <summary>The conditional value <c>condition ? whenTrue : whenFalse</c>.</summary>
+public sealed class TernaryExpressionSyntax : ExpressionSyntax
 {
-    internal IfExpressionSyntax(SyntaxNode node) : base(node) { }
+    internal TernaryExpressionSyntax(SyntaxNode node) : base(node) { }
 
     public SyntaxView? Condition => ValueAt(0);
 
     public SyntaxView? ThenBranch => ValueAt(1);
 
-    /// <summary>The value of the <c>else</c> branch; for <c>else if</c>, the inner
-    /// <see cref="IfExpressionSyntax"/>.</summary>
-    public SyntaxView? ElseBranch => Child(SyntaxKind.ElseExpressionClause) is { } clause ? ValueAt(clause, 0) : null;
+    public SyntaxView? ElseBranch => ValueAt(2);
 
-    public bool IsElseIf =>
-        Child(SyntaxKind.ElseExpressionClause) is { } clause && clause.ChildToken(TokenKind.LBrace) is null;
+    /// <summary>The <c>?</c> token, which keys this conditional's decision site.</summary>
+    public SourceLocation DecisionLocation =>
+        Token(TokenKind.Question)?.Location ?? Location;
 }
 
 /// <summary><c>match subject { arms }</c>.</summary>
@@ -494,7 +494,7 @@ internal static class QualifiedNames
         List<SyntaxToken>? tokens = null;
         for (var i = 0; i < children.Length; i++)
         {
-            if (children[i] is SyntaxToken token && token.Kind != TokenKind.Dot)
+            if (children[i] is SyntaxToken token && token.Kind is not (TokenKind.Dot or TokenKind.Newline))
             {
                 tokens ??= [];
                 tokens.Add(token);

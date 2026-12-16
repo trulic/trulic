@@ -22,7 +22,7 @@ public class EnumLspTests
         }
 
         pure Pick(): Channel {
-            return Channel.Web;
+            return Channel.Web
         }
         """;
 

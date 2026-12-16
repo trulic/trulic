@@ -33,7 +33,7 @@ public static class SyntaxWalk
     {
         switch (view)
         {
-            case IfExpressionSyntax ife:
+            case TernaryExpressionSyntax ife:
                 if (ife.Condition is not null) yield return (ife.Condition, false);
                 if (ife.ThenBranch is not null) yield return (ife.ThenBranch, true);
                 if (ife.ElseBranch is not null) yield return (ife.ElseBranch, true);
@@ -93,7 +93,6 @@ public static class SyntaxWalk
                 break;
             case BlockSyntax block:
                 foreach (var s in block.Statements) yield return s;
-                if (block.TrailingExpr is not null) yield return block.TrailingExpr;
                 break;
             case ExpressionStatementSyntax expr:
                 if (expr.Expression is not null) yield return expr.Expression;
@@ -130,7 +129,7 @@ public static class SyntaxWalk
             case UnaryPatternSyntax unaPat:
                 if (unaPat.Operand is not null) yield return unaPat.Operand;
                 break;
-            case IfExpressionSyntax ife:
+            case TernaryExpressionSyntax ife:
                 if (ife.Condition is not null) yield return ife.Condition;
                 if (ife.ThenBranch is not null) yield return ife.ThenBranch;
                 if (ife.ElseBranch is not null) yield return ife.ElseBranch;

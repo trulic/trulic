@@ -73,7 +73,7 @@ pure Submit(order: Order, actor: User): Order rejects OrderError
   match order.Status {
     Draft => return order with { Status: OrderStatus.Submitted }
     _     => reject OrderError.InvalidStateTransition
-  };
+  }
 }
 ```
 
@@ -89,7 +89,7 @@ Beyond the row-by-row `verify` shown here, a `verify` block with `forall` states
 
 ## Standalone Domain Library (Recommended)
 
-The recommended .NET layout puts your `.trulic` modules in a **standalone domain library** `.csproj` and references that library from every host application (API, worker, persistence adapters, test projects) via `<ProjectReference>` ([ADR-0055](adr/0055-standalone-domain-library-boundary.md)).
+The recommended .NET layout puts your `.trulic` modules in a **standalone domain library** `.csproj` and references that library from every host application (API, worker, persistence adapters, test projects) via `<ProjectReference>` ([ADR-0058](adr/0058-standalone-domain-library-boundary.md)).
 
 Run `trulic init` in a new library folder:
 

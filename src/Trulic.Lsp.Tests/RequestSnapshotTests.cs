@@ -135,7 +135,7 @@ public sealed class RequestSnapshotTests : IDisposable
     private const string ChecksUri = "file:///checks.trulic";
 
     private const string Withdraw =
-        "module Ex.Checks\n\npure Withdraw(n: Integer, balance: Integer): Integer\n  check n > 0 rejects ValidationError.Bad\n{\n  return balance - n;\n}\n";
+        "module Ex.Checks\n\npure Withdraw(n: Integer, balance: Integer): Integer\n  check n > 0 rejects ValidationError.Bad\n{\n  return balance - n\n}\n";
 
     [Theory]
     [InlineData(true)]
@@ -176,7 +176,7 @@ public sealed class RequestSnapshotTests : IDisposable
         Assert.Equal(Read, Assert.Single(plan.Edit!.DocumentVersions()).Value);
         Assert.Equal(
             "module Ex.Checks\n\ntype PositiveCount: Integer\n  check value > 0 rejects ValidationError.Bad\n\n"
-            + "pure Withdraw(n: PositiveCount, balance: Integer): Integer\n{\n  return balance - n;\n}\n",
+            + "pure Withdraw(n: PositiveCount, balance: Integer): Integer\n{\n  return balance - n\n}\n",
             Apply(Withdraw, Assert.Single(plan.Edit!.DocumentEdits()).Value));
     }
 
@@ -244,8 +244,8 @@ public sealed class RequestSnapshotTests : IDisposable
             (1) == 1
           }
         {
-          let w: WireId = i;
-          return w.Value;
+          let w: WireId = i
+          return w.Value
         }
         """;
 
@@ -342,7 +342,7 @@ public sealed class RequestSnapshotTests : IDisposable
 
             pure Keep(s: Status): Status
             {
-              return s;
+              return s
             }
             """);
         var workspace = new TrulicWorkspace();

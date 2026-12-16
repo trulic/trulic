@@ -30,7 +30,7 @@ public sealed partial class Parser
         {
             var saved = Mark();
             SkipNonCode();
-            if (Kind == TokenKind.Rationale)
+            if (Kind == TokenKind.Rationale || IsContextual("rationale"))
             {
                 ParseRationaleBlock();
                 SkipNewlines();
@@ -115,10 +115,10 @@ public sealed partial class Parser
             help: "a module is named with a dotted path: `module Orders.Billing`");
 
         // ADR-0005: extern modules bind their host C# implementation file(s).
-        if (Kind == TokenKind.ImplKeyword)
+        if (IsContextual("impl"))
         {
             using var implClause = Node(SyntaxKind.ImplClause);
-            Advance();
+            AdvanceContextual(TokenKind.ImplKeyword);
             ExpectImplPath();
             while (Match(TokenKind.Comma))
                 ExpectImplPath();
@@ -139,9 +139,9 @@ public sealed partial class Parser
             "after `import` for the module path",
             help: "imports name a module path: `import Examples.Shared`");
 
-        if (Kind == TokenKind.As)
+        if (IsContextual("as"))
         {
-            Advance();
+            AdvanceContextual(TokenKind.As);
             Expect(TokenKind.TypeIdentifier, "after `as` for the import alias");
         }
 
@@ -165,7 +165,7 @@ public sealed partial class Parser
     private void ParseRationaleBlock()
     {
         using var node = Node(SyntaxKind.Rationale);
-        Advance(); // rationale
+        AdvanceContextual(TokenKind.Rationale); // rationale
         Expect(TokenKind.LBrace, "to open the rationale block");
         Expect(TokenKind.RationaleText, "inside the rationale block");
         Expect(TokenKind.RBrace, "to close the rationale block");
@@ -247,8 +247,8 @@ public sealed partial class Parser
 
     private void ParseDeclarationAfterModifiers(bool hasDoc, bool hasTags, bool isPrivate)
     {
-        if (isPrivate && Kind is TokenKind.Extern or TokenKind.Public or TokenKind.Tag
-            or TokenKind.Projection or TokenKind.Private)
+        if (isPrivate && (Kind is TokenKind.Extern or TokenKind.Public or TokenKind.Private
+            || IsContextual("tag") || IsContextual("projection")))
         {
             throw Error(
                 Kind == TokenKind.Private
@@ -262,6 +262,22 @@ public sealed partial class Parser
                         "an extern's visibility is `extern` (library-internal) or `public extern` (ADR-0005)",
                     _ => "`private` modifies a `pure` or `contextual` function, or a `type`, `shape`, `entity`, `union`, `enum`, `error` or `trait`",
                 });
+        }
+
+        if (IsContextual("tag"))
+        {
+            RequireNoDoc(hasDoc, "tag");
+            RequireNoTags(hasTags, "tag");
+            ParseTagDecl();
+            return;
+        }
+
+        if (IsContextual("projection"))
+        {
+            RequireNoDoc(hasDoc, "projection");
+            RequireNoTags(hasTags, "projection");
+            ParseProjectionDecl();
+            return;
         }
 
         switch (Kind)
@@ -302,16 +318,6 @@ public sealed partial class Parser
                 RequireNoTags(hasTags, "function");
                 ParseExternFunction();
                 break;
-            case TokenKind.Tag:
-                RequireNoDoc(hasDoc, "tag");
-                RequireNoTags(hasTags, "tag");
-                ParseTagDecl();
-                break;
-            case TokenKind.Projection:
-                RequireNoDoc(hasDoc, "projection");
-                RequireNoTags(hasTags, "projection");
-                ParseProjectionDecl();
-                break;
             default:
                 if (!isPrivate && TryRejectNamespaceClause())
                     return;
@@ -323,16 +329,16 @@ public sealed partial class Parser
     {
         var help = Kind switch
         {
+            TokenKind.Identifier when Current.Value == "rejects" =>
+                "extern functions cannot declare `rejects` — failure paths are expressed in the Result return type",
+            TokenKind.Identifier when Current.Value == "implement" =>
+                "`implement` blocks live inside the shape or entity that implements the trait",
             _ when IsAnyName(Kind) =>
                 Suggestions.ClosestKeyword(Current.Value, Suggestions.DeclarationKeywords) is { } keyword
                     ? $"did you mean `{keyword}`?"
                     : null,
             TokenKind.LBrace =>
                 "a stray block here usually means the preceding declaration cannot have a body (extern functions are host-implemented)",
-            TokenKind.Rejects =>
-                "extern functions cannot declare `rejects` — failure paths are expressed in the Result return type",
-            TokenKind.Implement =>
-                "`implement` blocks live inside the shape or entity that implements the trait",
             TokenKind.Module =>
                 "a file contains exactly one `module` header, on its first line",
             _ => null,
@@ -561,7 +567,7 @@ public sealed partial class Parser
     private void ParseUsingCapabilities()
     {
         using var node = Node(SyntaxKind.UsingClause);
-        Advance(); // using
+        AdvanceContextual(TokenKind.Using); // using
         Expect(TokenKind.LBracket, "after `using` to list capabilities",
             help: "capabilities are listed in brackets: `using [Moment, CauseId]`");
         _ = ParseCommaSep(
@@ -573,7 +579,7 @@ public sealed partial class Parser
     private void ParseFulfillsClause()
     {
         using var node = Node(SyntaxKind.FulfillsClause);
-        Advance(); // fulfills
+        AdvanceContextual(TokenKind.Fulfills); // fulfills
         Expect(TokenKind.LParen, "after `fulfills`",
             help: "fulfills clauses reference tracker IDs: `fulfills(\"JIRA-42\")`");
         Expect(TokenKind.StringLiteral, "for the tracker reference");
@@ -594,18 +600,18 @@ public sealed partial class Parser
         _ = ParseTypeRefInternal();
 
         SkipNewlines();
-        while (Kind == TokenKind.Check)
+        while (IsContextual("check"))
         {
             ParseCheckClause();
             SkipNewlines();
         }
 
-        while (Kind is TokenKind.Verify or TokenKind.DocComment)
+        while (IsContextual("verify") || Kind == TokenKind.DocComment)
         {
             var beforeDoc = Mark();
             var verifyStart = Checkpoint();
             ParseDocComments();
-            if (Kind != TokenKind.Verify)
+            if (!IsContextual("verify"))
             {
                 Reset(beforeDoc);
                 break;
@@ -619,13 +625,21 @@ public sealed partial class Parser
     private void ParseCheckClause()
     {
         using var node = Node(SyntaxKind.CheckClause);
-        Advance(); // check
+        AdvanceContextual(TokenKind.Check); // check
 
         string? label = null;
         if (Kind == TokenKind.StringLiteral && !StringContinuesAsCondition(Peek()))
             label = Advance().Value;
 
-        if (label is not null && Kind == TokenKind.Rejects)
+        if (label is not null && IsContextual("rejects")
+            && Probe(() =>
+            {
+                var startPos = _pos;
+                _ = ParseExpr();
+                var consumedOnlyRejects = _pos == startPos + 1;
+                SkipNewlines();
+                return consumedOnlyRejects && !IsContextual("rejects");
+            }))
         {
             throw Error(
                 $"expected a condition after the check label `{label}`, found {DescribeActual(Current)}",
@@ -636,16 +650,16 @@ public sealed partial class Parser
         _ = ParseExpr();
         SkipNewlines();
 
-        Expect(TokenKind.Rejects, "after the check condition",
+        ExpectContextual("rejects", TokenKind.Rejects, "after the check condition",
             help: "check clauses are written `check <condition> rejects <error> [because \"reason\"]`");
         _ = ParseExpr();
 
         var saved = Mark();
         SkipNewlines();
-        if (Kind == TokenKind.Because)
+        if (IsContextual("because"))
         {
             using var becauseClause = Node(SyntaxKind.BecauseClause);
-            Advance();
+            AdvanceContextual(TokenKind.Because);
             Expect(TokenKind.StringLiteral, "after `because` to state the reason",
                 help: "the reason is a quoted string: `because \"total must be positive\"`");
         }
@@ -770,7 +784,7 @@ public sealed partial class Parser
         }
 
         SkipNonCode();
-        if (Kind == TokenKind.Transitions && kind == "union")
+        if (IsContextual("transitions") && kind == "union")
         {
             ParseTransitionsBlock(unionHost: true);
             SkipNonCode();
@@ -867,10 +881,10 @@ public sealed partial class Parser
             }
         }
 
-        if (Kind == TokenKind.As)
+        if (IsContextual("as"))
         {
             using var aliasNode = Node(SyntaxKind.EnumAlias);
-            Advance();
+            AdvanceContextual(TokenKind.As);
             Expect(TokenKind.StringLiteral, $"for the alias of enum member `{name.Value}`",
                 help: "an alias is a string literal: `PastDue as \"past_due\"`");
         }
@@ -971,31 +985,37 @@ public sealed partial class Parser
     {
         var start = Checkpoint();
         var hasDoc = ParseDocComments();
-        switch (Kind)
+        if (!hasDoc && IsContextual("transitions"))
         {
-            case TokenKind.Transitions when !hasDoc:
-                ParseTransitionsBlock();
-                break;
-            case TokenKind.Example:
-                ParseExampleBlock();
-                break;
-            case TokenKind.Implement when !hasDoc:
-                ParseImplementBlock();
-                break;
-            case TokenKind.Check when !hasDoc:
-                ParseCheckClause();
-                break;
-            case var _ when hasDoc && (IsAnyName(Kind) || Kind == TokenKind.At):
-                ParseFieldDeclInternal(hasLeadingDoc: true);
-                break;
-            case var _ when hasDoc:
-                throw Error(
-                    "a doc comment in a shape or entity must describe a field or example",
-                    Current,
-                    help: "move the comment before a field or an `example` block, or use `//` for a regular comment");
-            default:
-                ParseFieldDeclInternal();
-                break;
+            ParseTransitionsBlock();
+        }
+        else if (IsContextual("example"))
+        {
+            ParseExampleBlock();
+        }
+        else if (!hasDoc && IsContextual("implement"))
+        {
+            ParseImplementBlock();
+        }
+        else if (!hasDoc && IsContextual("check"))
+        {
+            ParseCheckClause();
+        }
+        else if (hasDoc && (IsAnyName(Kind) || Kind == TokenKind.At)
+            && !IsContextual("transitions") && !IsContextual("implement") && !IsContextual("check"))
+        {
+            ParseFieldDeclInternal(hasLeadingDoc: true);
+        }
+        else if (hasDoc)
+        {
+            throw Error(
+                "a doc comment in a shape or entity must describe a field or example",
+                Current,
+                help: "move the comment before a field or an `example` block, or use `//` for a regular comment");
+        }
+        else
+        {
+            ParseFieldDeclInternal();
         }
         _cst.AbsorbLeading(start);
     }
@@ -1003,7 +1023,7 @@ public sealed partial class Parser
     private void ParseExampleBlock()
     {
         using var node = Node(SyntaxKind.ExampleBlock);
-        Advance(); // example
+        AdvanceContextual(TokenKind.Example); // example
 
         var name = Expect(TokenKind.TypeIdentifier, "after `example` to name it",
             help: "examples are named values: `example Standard { Sku: \"WIDGET-001\" }`");
@@ -1029,7 +1049,7 @@ public sealed partial class Parser
     private void ParseImplementBlock()
     {
         using var node = Node(SyntaxKind.ImplementBlock);
-        Advance(); // implement
+        AdvanceContextual(TokenKind.Implement); // implement
 
         var traitName = Expect(TokenKind.TypeIdentifier, "after `implement` to name the trait",
             help: "implement blocks map shape fields to trait fields: `implement Taxable { Total = OrderTotal }`");
@@ -1070,17 +1090,17 @@ public sealed partial class Parser
     private void ParseTagDecl()
     {
         using var node = Node(SyntaxKind.TagDeclaration);
-        Advance(); // tag
+        AdvanceContextual(TokenKind.Tag); // tag
 
         var name = Expect(TokenKind.TypeIdentifier, "after `tag` to name it",
             help: "tags are declared `tag Name`, `tag Name propagates`, or `tag Name { Field: Type }`");
 
-        if (Kind == TokenKind.Propagates)
+        if (IsContextual("propagates"))
         {
-            Advance();
-            if (Kind == TokenKind.Blocks)
+            AdvanceContextual(TokenKind.Propagates);
+            if (IsContextual("blocks"))
             {
-                Advance();
+                AdvanceContextual(TokenKind.Blocks);
                 Expect(TokenKind.LBracket, "after `blocks` to list the blocked capabilities",
                     help: "blocked capabilities are listed in brackets: `tag PII propagates blocks [Export]`");
                 _ = ParseCommaSep(
@@ -1109,16 +1129,16 @@ public sealed partial class Parser
     private void ParseProjectionDecl()
     {
         using var node = Node(SyntaxKind.ProjectionDeclaration);
-        Advance(); // projection
+        AdvanceContextual(TokenKind.Projection); // projection
 
         var name = Expect(TokenKind.TypeIdentifier, "after `projection` to name it");
-        Expect(TokenKind.Handles, $"after the projection name `{name.Value}`",
+        ExpectContextual("handles", TokenKind.Handles, $"after the projection name `{name.Value}`",
             help: "projections declare the event union they fold: `projection Dashboard handles OrderEvent { ... }`");
         _ = ParseTypeRefInternal();
 
-        if (Kind == TokenKind.Rejects)
+        if (IsContextual("rejects"))
         {
-            Advance();
+            AdvanceContextual(TokenKind.Rejects);
             _ = ParseTypeRefInternal();
         }
 
@@ -1128,7 +1148,7 @@ public sealed partial class Parser
         // Required init block.
         using (Node(SyntaxKind.ProjectionInit))
         {
-            Expect(TokenKind.Init, $"to open the initial state of projection `{name.Value}`",
+            ExpectContextual("init", TokenKind.Init, $"to open the initial state of projection `{name.Value}`",
                 help: "every projection starts with an `init { Field: value, ... }` block");
             Expect(TokenKind.LBrace, "after `init`");
             SkipNewlines();
@@ -1145,7 +1165,7 @@ public sealed partial class Parser
         SkipNewlines();
 
         // When handlers.
-        while (Kind == TokenKind.When)
+        while (IsContextual("when"))
         {
             ParseWhenHandler();
             if (!ConsumeMemberSep())
@@ -1155,11 +1175,11 @@ public sealed partial class Parser
         SkipNewlines();
 
         // Verify blocks.
-        while (Kind is TokenKind.Verify or TokenKind.DocComment)
+        while (IsContextual("verify") || Kind == TokenKind.DocComment)
         {
             var verifyStart = Checkpoint();
             ParseDocComments();
-            if (Kind != TokenKind.Verify)
+            if (!IsContextual("verify"))
                 throw Error(
                     "a doc comment in a projection must describe a verify block",
                     Current,
@@ -1176,7 +1196,7 @@ public sealed partial class Parser
     private void ParseWhenHandler()
     {
         using var node = Node(SyntaxKind.WhenHandler);
-        Advance(); // when
+        AdvanceContextual(TokenKind.When); // when
 
         var variant = Expect(TokenKind.TypeIdentifier, "after `when` to name the event variant",
             help: "handlers are written `when VariantName(binding) { ... }`");
@@ -1209,17 +1229,17 @@ public sealed partial class Parser
 
         while (true)
         {
-            if (Kind == TokenKind.Rejects)
+            if (IsContextual("rejects"))
             {
                 if (hasRejects)
                     throw DuplicateSignatureClause("rejects");
 
                 using var rejectsClause = Node(SyntaxKind.RejectsClause);
                 hasRejects = true;
-                Advance();
+                AdvanceContextual(TokenKind.Rejects);
                 ParseRejectsChannels();
             }
-            else if (Kind == TokenKind.Using)
+            else if (IsContextual("using"))
             {
                 if (hasCapabilities)
                     throw DuplicateSignatureClause("using");
@@ -1227,7 +1247,7 @@ public sealed partial class Parser
                 hasCapabilities = true;
                 ParseUsingCapabilities();
             }
-            else if (Kind == TokenKind.Fulfills)
+            else if (IsContextual("fulfills"))
             {
                 if (hasFulfills)
                     throw DuplicateSignatureClause("fulfills");
@@ -1235,15 +1255,15 @@ public sealed partial class Parser
                 hasFulfills = true;
                 ParseFulfillsClause();
             }
-            else if (Kind == TokenKind.Check)
+            else if (IsContextual("check"))
             {
                 ParseCheckClause();
             }
-            else if (Kind is TokenKind.Verify or TokenKind.DocComment)
+            else if (IsContextual("verify") || Kind == TokenKind.DocComment)
             {
                 var verifyStart = Checkpoint();
                 var verifyHasDoc = ParseDocComments();
-                if (Kind != TokenKind.Verify)
+                if (!IsContextual("verify"))
                     throw Error(
                         "a doc comment in a function signature must describe a verify block",
                         Current,
@@ -1320,25 +1340,25 @@ public sealed partial class Parser
         var hasBecause = false;
         while (true)
         {
-            if (Kind == TokenKind.Because)
+            if (IsContextual("because"))
             {
                 if (hasBecause)
                     throw DuplicateSignatureClause("because");
 
                 using var becauseClause = Node(SyntaxKind.BecauseClause);
                 hasBecause = true;
-                Advance();
+                AdvanceContextual(TokenKind.Because);
                 Expect(TokenKind.StringLiteral,
                     "after `because` to state what the domain relies on in the host implementation");
             }
-            else if (Kind == TokenKind.Check)
+            else if (IsContextual("check"))
                 ParseCheckClause();
-            else if (Kind is TokenKind.Verify or TokenKind.DocComment)
+            else if (IsContextual("verify") || Kind == TokenKind.DocComment)
             {
                 var beforeDoc = Mark();
                 var verifyStart = Checkpoint();
                 var verifyHasDoc = ParseDocComments();
-                if (Kind != TokenKind.Verify)
+                if (!IsContextual("verify"))
                 {
                     Reset(beforeDoc);
                     break;
@@ -1390,7 +1410,7 @@ public sealed partial class Parser
         if (Peek(offset).Kind != TokenKind.StringLiteral)
             return false;
         offset++;
-        if (Peek(offset).Kind == TokenKind.Fulfills)
+        if (IsContextual("fulfills", offset))
         {
             offset++;
             if (Peek(offset).Kind != TokenKind.LParen)
@@ -1406,7 +1426,7 @@ public sealed partial class Parser
             }
             while (depth > 0);
         }
-        return Peek(offset).Kind == TokenKind.Forall;
+        return IsContextual("forall", offset);
     }
 
     private bool IsRemovedClaimKeyword() =>
@@ -1423,18 +1443,21 @@ public sealed partial class Parser
     private void ParseFunctionVerifyBlock()
     {
         using var node = Node(SyntaxKind.VerifyBlock);
-        Advance(); // verify
+        AdvanceContextual(TokenKind.Verify); // verify
 
         ParseVerifyHeader();
         SkipNewlines();
 
-        while (Kind is TokenKind.LParen or TokenKind.It)
+        InVerifyBlock(() =>
         {
-            ParseFunctionVerifyAssertion();
-            if (Kind != TokenKind.Newline)
-                break;
-            SkipNewlines();
-        }
+            while (Kind == TokenKind.LParen || IsContextual("it"))
+            {
+                ParseFunctionVerifyAssertion();
+                if (Kind != TokenKind.Newline)
+                    break;
+                SkipNewlines();
+            }
+        });
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the verify block");
@@ -1443,9 +1466,9 @@ public sealed partial class Parser
     private void ParseVerifyHeader()
     {
         ExpectVerifyName();
-        if (Kind == TokenKind.Fulfills)
+        if (IsContextual("fulfills"))
             ParseFulfillsClause();
-        if (Kind == TokenKind.Forall)
+        if (IsContextual("forall"))
             throw Error(
                 "`forall` is only allowed on a function's or a `transitions` block's `verify` block",
                 Current,
@@ -1461,12 +1484,12 @@ public sealed partial class Parser
     {
         using var node = Node(SyntaxKind.VerifyRow);
 
-        var explicitSubject = Kind == TokenKind.It;
+        var explicitSubject = IsContextual("it");
         using (Node(SyntaxKind.VerifyInputList))
         {
             if (explicitSubject)
             {
-                Advance(); // it
+                AdvanceContextual(TokenKind.It); // it
                 Expect(TokenKind.LParen, "after `it` to apply the verify subject",
                     help: "`it` is the block's subject; apply it to inputs like a call: `it(a, b)`");
             }
@@ -1479,7 +1502,7 @@ public sealed partial class Parser
             Expect(TokenKind.RParen, "to close the verify inputs");
         }
         SkipNewlines();
-        if (forall && Kind == TokenKind.Rejects)
+        if (forall && IsContextual("rejects"))
             throw Error(
                 "a `rejects` row cannot sit inside a `forall` block, because a universal claim states a value, not a rejection",
                 Current,
@@ -1503,23 +1526,25 @@ public sealed partial class Parser
 
     private void ParseVerifyExpectation(VerifyExpectationSet set)
     {
+        if (IsContextual("is"))
+        {
+            ParseIsExpectation(set);
+            return;
+        }
+
+        if (IsContextual("rejects"))
+        {
+            using var node = Node(SyntaxKind.RejectsExpectation);
+            AdvanceContextual(TokenKind.Rejects);
+            _ = ParseExpr();
+            return;
+        }
+
         switch (Kind)
         {
-            case TokenKind.Is:
-                ParseIsExpectation(set);
-                break;
-
             case TokenKind.EqualEqual:
                 ParseEqualityExpectation(set);
                 break;
-
-            case TokenKind.Rejects:
-                {
-                    using var node = Node(SyntaxKind.RejectsExpectation);
-                    Advance();
-                    _ = ParseExpr();
-                    break;
-                }
 
             case TokenKind.LessEqual:
             case TokenKind.GreaterEqual:
@@ -1554,25 +1579,25 @@ public sealed partial class Parser
     private void ParseIsExpectation(VerifyExpectationSet set)
     {
         using var node = Node(SyntaxKind.IsExpectation);
-        Advance(); // is
+        AdvanceContextual(TokenKind.Is); // is
 
         if (Kind == TokenKind.LBrace)
         {
             node.Retag(SyntaxKind.IsPatternExpectation);
             Advance();
             SkipNewlines();
-            InPatternContext(() => _ = ParseCommaSepTrailing(ParseVerifyPatternItem, TokenKind.RBrace));
+            InPatternContext(() => _ = ParseMemberSepTrailing(ParseVerifyPatternItem, TokenKind.RBrace));
             SkipNewlines();
             Expect(TokenKind.RBrace, "to close the `is` pattern");
             return;
         }
 
-        if (Kind == TokenKind.Not)
+        if (IsContextual("not"))
         {
             if (set != VerifyExpectationSet.Full)
                 throw ComparisonOnlyInFunctionVerifies();
             node.Retag(SyntaxKind.IsNotExpectation);
-            Advance(); // not
+            AdvanceContextual(TokenKind.Not); // not
             _ = ParseExpr();
             RejectTagClauseOnComparison("is not");
             return;
@@ -1580,7 +1605,7 @@ public sealed partial class Parser
 
         _ = ParseExpr();
 
-        if (Kind == TokenKind.Tagged || (Kind == TokenKind.Not && Peek().Kind == TokenKind.Tagged))
+        if (IsContextual("tagged") || (IsContextual("not") && IsContextual("tagged", offset: 1)))
         {
             if (set != VerifyExpectationSet.Full)
                 throw Error(
@@ -1589,8 +1614,8 @@ public sealed partial class Parser
                     help: "tagged-value expectations (`is value tagged [...]`) are only supported in function verifies");
 
             using var tagged = Node(SyntaxKind.TaggedClause);
-            var notTagged = Match(TokenKind.Not);
-            Expect(TokenKind.Tagged, notTagged ? "after `not`" : "after the expected value");
+            var notTagged = MatchContextual("not", TokenKind.Not);
+            ExpectContextual("tagged", TokenKind.Tagged, notTagged ? "after `not`" : "after the expected value");
             Expect(TokenKind.LBracket, "after `tagged` to list the expected tags");
             SkipNewlines();
             _ = ParseCommaSep(ParseTagApplication, TokenKind.RBracket);
@@ -1664,7 +1689,7 @@ public sealed partial class Parser
         Advance(); // {
         SkipNewlines();
         var entryCount = InPatternContext(
-            () => ParseCommaSepTrailing(ParseNestedEntry, TokenKind.RBrace));
+            () => ParseMemberSepTrailing(ParseNestedEntry, TokenKind.RBrace));
         SkipNewlines();
         Expect(TokenKind.RBrace, "to close the nested field expectation");
 
@@ -1708,7 +1733,7 @@ public sealed partial class Parser
 
     private void RejectTagClauseOnComparison(string op)
     {
-        if (Kind == TokenKind.Tagged || (Kind == TokenKind.Not && Peek().Kind == TokenKind.Tagged))
+        if (IsContextual("tagged") || (IsContextual("not") && IsContextual("tagged", offset: 1)))
             throw Error(
                 $"tag clauses are only valid on equality expectations; `{op}` is a comparison",
                 Current,
@@ -1726,10 +1751,10 @@ public sealed partial class Parser
         {
             var saved = Mark();
             SkipNewlines();
-            if (Kind == TokenKind.Emits)
+            if (IsContextual("emits"))
             {
                 using var emits = Node(SyntaxKind.EmitsClause);
-                Advance();
+                AdvanceContextual(TokenKind.Emits);
                 Expect(TokenKind.LBracket, "after `emits` to list the expected events");
                 SkipNewlines();
                 _ = ParseCommaSepTrailing(() => _ = ParseExpr(), TokenKind.RBracket);
@@ -1743,14 +1768,14 @@ public sealed partial class Parser
 
     private void ParseForallBlock() =>
         ParseForallBlock(
-            static kind => kind is TokenKind.LParen or TokenKind.It,
+            static parser => parser.Kind == TokenKind.LParen || parser.IsContextual("it"),
             static parser => parser.ParseFunctionVerifyAssertion(forall: true));
 
     private void ParseTransitionForallBlock()
     {
         string? entry = null;
         ParseForallBlock(
-            static kind => kind == TokenKind.TypeIdentifier,
+            static parser => parser.Kind == TokenKind.TypeIdentifier,
             parser =>
             {
                 var head = parser.Current;
@@ -1764,15 +1789,15 @@ public sealed partial class Parser
             });
     }
 
-    private void ParseForallBlock(Func<TokenKind, bool> startsRow, Action<Parser> parseRow)
+    private void ParseForallBlock(Func<Parser, bool> startsRow, Action<Parser> parseRow)
     {
         using var node = Node(SyntaxKind.VerifyForallBlock);
-        Advance(); // verify
+        AdvanceContextual(TokenKind.Verify); // verify
         ExpectVerifyName();
-        if (Kind == TokenKind.Fulfills)
+        if (IsContextual("fulfills"))
             ParseFulfillsClause();
 
-        Advance(); // forall
+        AdvanceContextual(TokenKind.Forall); // forall
         using (Node(SyntaxKind.ForallBindingList))
         {
             Expect(TokenKind.LParen, "after `forall` to list the bindings");
@@ -1781,26 +1806,29 @@ public sealed partial class Parser
         }
         SkipNewlines();
 
-        if (Kind == TokenKind.Where)
+        InVerifyBlock(() =>
         {
-            using (Node(SyntaxKind.WhereClause))
+            if (IsContextual("where"))
             {
-                Advance();
-                _ = ParseExpr();
+                using (Node(SyntaxKind.WhereClause))
+                {
+                    AdvanceContextual(TokenKind.Where);
+                    _ = ParseExpr();
+                }
+                SkipNewlines();
             }
-            SkipNewlines();
-        }
 
-        Expect(TokenKind.LBrace, "to open the `forall` block");
-        SkipNewlines();
-
-        while (startsRow(Kind))
-        {
-            parseRow(this);
-            if (Kind != TokenKind.Newline)
-                break;
+            Expect(TokenKind.LBrace, "to open the `forall` block");
             SkipNewlines();
-        }
+
+            while (startsRow(this))
+            {
+                parseRow(this);
+                if (Kind != TokenKind.Newline)
+                    break;
+                SkipNewlines();
+            }
+        });
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the `forall` block");
@@ -1817,6 +1845,8 @@ public sealed partial class Parser
                 Current,
                 help: "bindings name function parameters or fresh variables: `forall (n: Integer)`");
         }
+        if (Current.Value == "it")
+            throw ItCannotBeBinderError(Current);
         Advance();
 
         if (Kind == TokenKind.Colon)
@@ -1839,12 +1869,12 @@ public sealed partial class Parser
     private void ParseTransitionsBlock(bool unionHost = false)
     {
         using var node = Node(SyntaxKind.TransitionsBlock);
-        Advance(); // transitions
+        AdvanceContextual(TokenKind.Transitions); // transitions
 
         var hasFieldName = false;
         if (unionHost)
         {
-            if (Kind == TokenKind.On)
+            if (IsContextual("on"))
             {
                 throw Error(
                     "a union's `transitions` block governs the whole union value, so it names no field",
@@ -1854,7 +1884,7 @@ public sealed partial class Parser
         }
         else if (Kind != TokenKind.LBrace)
         {
-            Expect(TokenKind.On, "after `transitions` to name the state field",
+            ExpectContextual("on", TokenKind.On, "after `transitions` to name the state field",
                 help: "transitions blocks are written `transitions on <FieldName> { ... }`, or `transitions { ... }` when the whole record is the state");
             Expect(TokenKind.TypeIdentifier, "for the state field name");
             hasFieldName = true;
@@ -1880,7 +1910,7 @@ public sealed partial class Parser
         SkipNewlines();
 
         // Optional capability list.
-        if (Kind == TokenKind.Using)
+        if (IsContextual("using"))
         {
             ParseUsingCapabilities();
             SkipNewlines();
@@ -1892,7 +1922,7 @@ public sealed partial class Parser
         {
             var memberStart = Checkpoint();
             var hasDoc = ParseDocComments();
-            if (Kind == TokenKind.Init && !hasDoc)
+            if (IsContextual("init") && !hasDoc)
             {
                 if (hasInit)
                 {
@@ -1907,7 +1937,7 @@ public sealed partial class Parser
                 else
                     ParseInitState(host);
             }
-            else if (Kind == TokenKind.Handles && Peek().Kind == TokenKind.TypeIdentifier)
+            else if (IsContextual("handles") && Peek().Kind == TokenKind.TypeIdentifier)
             {
                 throw Error(
                     "a fact group is headed by its union's name alone: `handles` is not written",
@@ -1923,11 +1953,11 @@ public sealed partial class Parser
                         help: "move the comment before one of its facts, or use `//` for a regular comment");
                 ParseFactGroup();
             }
-            else if ((Kind == TokenKind.Never || IsRetiredForbidden) && !hasDoc)
+            else if ((IsContextual("never") || IsRetiredForbidden) && !hasDoc)
             {
                 ParseNeverMember();
             }
-            else if (Kind == TokenKind.Verify && IsForallVerify())
+            else if (IsContextual("verify") && IsForallVerify())
             {
                 if (hasDoc)
                     throw Error(
@@ -1936,7 +1966,7 @@ public sealed partial class Parser
                         help: "use `//` for a regular comment, or move the doc comment before a `verify` block without `forall`");
                 ParseTransitionForallBlock();
             }
-            else if (Kind == TokenKind.Verify)
+            else if (IsContextual("verify"))
             {
                 ParseTransitionVerifyBlock();
             }
@@ -1968,7 +1998,7 @@ public sealed partial class Parser
     private void ParseInitRecord(TransitionsHost host)
     {
         using var node = Node(SyntaxKind.InitRecord);
-        Advance(); // init
+        AdvanceContextual(TokenKind.Init); // init
         if (host == TransitionsHost.Union)
         {
             throw Error(
@@ -1978,7 +2008,7 @@ public sealed partial class Parser
         }
         Advance(); // {
         SkipNewlines();
-        var fieldCount = ParseCommaSepTrailing(() => _ = ParseFieldAssignmentInternal(), TokenKind.RBrace);
+        var fieldCount = ParseMemberSepTrailing(() => _ = ParseFieldAssignmentInternal(), TokenKind.RBrace);
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the `init` record");
         if (fieldCount == 0)
@@ -1989,7 +2019,7 @@ public sealed partial class Parser
     private void ParseInitState(TransitionsHost host)
     {
         using var node = Node(SyntaxKind.InitState);
-        Advance(); // init
+        AdvanceContextual(TokenKind.Init); // init
         if (host == TransitionsHost.WholeRecord)
         {
             throw Error(
@@ -2016,7 +2046,10 @@ public sealed partial class Parser
     {
         var start = Checkpoint();
         var retired = IsRetiredForbidden;
-        Advance(); // never
+        if (retired)
+            Advance();
+        else
+            AdvanceContextual(TokenKind.Never); // never
 
         if (!retired && Kind == TokenKind.Identifier && Current.Value == "ever")
             Advance();
@@ -2080,13 +2113,13 @@ public sealed partial class Parser
                 help: $"drop the payload: `never ... => {target.Value}`");
         }
 
-        if (Kind == TokenKind.Because)
+        if (IsContextual("because"))
         {
-            Advance();
+            AdvanceContextual(TokenKind.Because);
             Expect(TokenKind.StringLiteral, "after `because` to state the reason");
         }
 
-        if (Kind == TokenKind.When)
+        if (IsContextual("when"))
         {
             throw Error(
                 "a `never` claim takes no `when` condition",
@@ -2099,9 +2132,10 @@ public sealed partial class Parser
     {
         void Source()
         {
-            if (Kind == TokenKind.Init)
+            if (IsContextual("init"))
             {
-                AdvanceAs(SyntaxKind.InitState);
+                using var initNode = Node(SyntaxKind.InitState);
+                AdvanceContextual(TokenKind.Init);
                 return;
             }
 
@@ -2195,10 +2229,10 @@ public sealed partial class Parser
             ParseParamListOrEmpty();
 
         var hasRationale = false;
-        if (Kind == TokenKind.Because)
+        if (IsContextual("because"))
         {
             using var becauseClause = Node(SyntaxKind.BecauseClause);
-            Advance(); // because
+            AdvanceContextual(TokenKind.Because); // because
             Expect(TokenKind.StringLiteral, "after `because` to state why the transition exists",
                 help: "the reason is a quoted string: `Submit because \"an order is checked first\" { ... }`");
             hasRationale = true;
@@ -2219,7 +2253,7 @@ public sealed partial class Parser
         }
 
         if (clausesOnlyAllowed && !hasRationale && Kind != TokenKind.LBrace
-            && (NextPastNewlinesIs(TokenKind.Check) || NextPastNewlinesIs(TokenKind.With) || NextPastNewlinesIs(TokenKind.Fulfills)))
+            && (NextPastNewlinesIsContextual("check") || NextPastNewlinesIsContextual("with") || NextPastNewlinesIsContextual("fulfills")))
         {
             ParseTransitionClauses();
             return;
@@ -2232,7 +2266,7 @@ public sealed partial class Parser
                   + "or, when the field's union declares the graph, the clauses it adds (`check …`, `with { … }`) indented below the name");
         SkipNewlines();
 
-        while (IsTypeNameStart(Kind) || Kind is TokenKind.LBracket or TokenKind.Init or TokenKind.Underscore)
+        while (IsTypeNameStart(Kind) || Kind is TokenKind.LBracket or TokenKind.Underscore || IsContextual("init"))
         {
             _ = ParseTransitionArrow();
             ConsumeMemberSep();
@@ -2243,12 +2277,12 @@ public sealed partial class Parser
             using (Node(SyntaxKind.OtherwiseClause))
             {
                 Advance(); // otherwise
-                Expect(TokenKind.Rejects, "after `otherwise`",
+                ExpectContextual("rejects", TokenKind.Rejects, "after `otherwise`",
                     help: "a transition's guarded chain closes with `otherwise rejects E.Member`");
                 _ = ParseExpr();
             }
             ConsumeMemberSep();
-            if (IsTypeNameStart(Kind) || Kind is TokenKind.LBracket or TokenKind.Init or TokenKind.Underscore || IsOtherwise())
+            if (IsTypeNameStart(Kind) || Kind is TokenKind.LBracket or TokenKind.Underscore || IsContextual("init") || IsOtherwise())
             {
                 throw Error(
                     $"`otherwise` is the last member of the transition `{name.Value}`",
@@ -2270,14 +2304,6 @@ public sealed partial class Parser
         }
         _ = ParsePostfixExpr();
         return false;
-    }
-
-    private bool NextPastNewlinesIs(TokenKind kind)
-    {
-        var i = _pos;
-        while (TokenAt(i).Kind == TokenKind.Newline)
-            i++;
-        return TokenAt(i).Kind == kind;
     }
 
     private bool ParseTransitionArrow(bool clausesOnly = false)
@@ -2316,10 +2342,10 @@ public sealed partial class Parser
         {
             SkipNewlines();
             using var withClause = Node(SyntaxKind.ArrowWithClause);
-            Advance(); // with
+            AdvanceContextual(TokenKind.With); // with
             Expect(TokenKind.LBrace, "after `with` to open the field updates");
             SkipNewlines();
-            var updateCount = ParseCommaSepTrailing(() => _ = ParseFieldAssignmentInternal(), TokenKind.RBrace);
+            var updateCount = ParseMemberSepTrailing(() => _ = ParseFieldAssignmentInternal(), TokenKind.RBrace);
             SkipNewlines();
             Expect(TokenKind.RBrace, "to close the `with` updates");
             emptyWith = updateCount == 0;
@@ -2329,7 +2355,7 @@ public sealed partial class Parser
         {
             Expect(TokenKind.Arrow, "in the transition",
                 help: "transition arrows are written `Source => Target`");
-            if (Kind == TokenKind.With)
+            if (IsContextual("with"))
             {
                 targetOmitted = true;
                 ParseWith();
@@ -2350,40 +2376,40 @@ public sealed partial class Parser
                 }
             }
 
-            if (NextPastNewlinesIs(TokenKind.When))
+            if (NextPastNewlinesIsContextual("when"))
             {
                 SkipNewlines();
                 using var guardClause = Node(SyntaxKind.GuardClause);
-                Advance(); // when
-                _ = ParseLogicalOr();
+                AdvanceContextual(TokenKind.When); // when
+                _ = ParseTernary(allowWith: false);
             }
         }
 
-        if (!clausesOnly && NextPastNewlinesIs(TokenKind.Because))
+        if (!clausesOnly && NextPastNewlinesIsContextual("because"))
         {
             SkipNewlines();
             using var becauseClause = Node(SyntaxKind.BecauseClause);
-            Advance(); // because
+            AdvanceContextual(TokenKind.Because); // because
             Expect(TokenKind.StringLiteral, "after `because` to state why the arrow is taken",
                 help: "the reason is a quoted string: `because \"a reminder never changes the order\"`");
         }
 
-        while (NextPastNewlinesIs(TokenKind.Check))
+        while (NextPastNewlinesIsContextual("check"))
         {
             SkipNewlines();
             ParseCheckClause();
         }
 
-        if (!targetOmitted && NextPastNewlinesIs(TokenKind.With))
+        if (!targetOmitted && NextPastNewlinesIsContextual("with"))
             ParseWith();
 
-        if (NextPastNewlinesIs(TokenKind.Fulfills))
+        if (NextPastNewlinesIsContextual("fulfills"))
         {
             SkipNewlines();
             ParseFulfillsClause();
         }
 
-        if (NextPastNewlinesIs(TokenKind.Because))
+        if (NextPastNewlinesIsContextual("because"))
         {
             SkipNewlines();
             throw Error(
@@ -2536,7 +2562,7 @@ public sealed partial class Parser
         Expect(TokenKind.LBrace, $"to open the fact `{name}`",
             help: $"a fact is one arrow, `{name}: From => To`, or a block of arrows, `{name} {{ From => To ... }}`");
         SkipNewlines();
-        while (IsTypeNameStart(Kind) || Kind is TokenKind.LBracket or TokenKind.Init or TokenKind.Underscore)
+        while (IsTypeNameStart(Kind) || Kind is TokenKind.LBracket or TokenKind.Underscore || IsContextual("init"))
         {
             _ = ParseTransitionArrow();
             ConsumeMemberSep();
@@ -2550,22 +2576,25 @@ public sealed partial class Parser
     private void ParseTransitionVerifyBlock()
     {
         using var node = Node(SyntaxKind.VerifyBlock);
-        Advance(); // verify
+        AdvanceContextual(TokenKind.Verify); // verify
 
         ParseVerifyHeader();
         SkipNewlines();
 
-        while (Kind is TokenKind.TypeIdentifier or TokenKind.LBracket)
+        InVerifyBlock(() =>
         {
-            // A row of facts (#744) is a sequence the block folds from its seed.
-            if (Kind == TokenKind.LBracket)
-                ParseFactSequenceRow();
-            else
-                ParseTransitionVerifyAssertion();
-            if (Kind != TokenKind.Newline)
-                break;
-            SkipNewlines();
-        }
+            while (Kind is TokenKind.TypeIdentifier or TokenKind.LBracket)
+            {
+                // A row of facts (#744) is a sequence the block folds from its seed.
+                if (Kind == TokenKind.LBracket)
+                    ParseFactSequenceRow();
+                else
+                    ParseTransitionVerifyAssertion();
+                if (Kind != TokenKind.Newline)
+                    break;
+                SkipNewlines();
+            }
+        });
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the verify block");
@@ -2613,7 +2642,7 @@ public sealed partial class Parser
         }
 
         SkipNewlines();
-        if (forall && Kind == TokenKind.Rejects)
+        if (forall && IsContextual("rejects"))
             throw Error(
                 "a `rejects` row cannot sit inside a `forall` block, because a universal claim states a value, not a rejection",
                 Current,
@@ -2624,18 +2653,21 @@ public sealed partial class Parser
     private void ParseProjectionVerifyBlock()
     {
         using var node = Node(SyntaxKind.VerifyBlock);
-        Advance(); // verify
+        AdvanceContextual(TokenKind.Verify); // verify
 
         ParseVerifyHeader();
         SkipNewlines();
 
-        while (Kind == TokenKind.LBracket)
+        InVerifyBlock(() =>
         {
-            ParseProjectionVerifyAssertion();
-            if (Kind != TokenKind.Newline)
-                break;
-            SkipNewlines();
-        }
+            while (Kind == TokenKind.LBracket)
+            {
+                ParseProjectionVerifyAssertion();
+                if (Kind != TokenKind.Newline)
+                    break;
+                SkipNewlines();
+            }
+        });
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the verify block");

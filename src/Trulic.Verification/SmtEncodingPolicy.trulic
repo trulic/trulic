@@ -89,7 +89,7 @@ pure SortFamily(typeName: String): SmtSort
     "Date" => SmtSort.IntSort
     "Time" => SmtSort.IntSort
     _ => SmtSort.Uninterpreted
-  };
+  }
 }
 
 /// What the declarations say about a type name at an equality site. The
@@ -152,7 +152,7 @@ pure EqualityEncodingFor(typeName: String, declared: TypeDeclKind): EqualityEnco
     TypeDeclKind.Hidden => EqualityEncoding.Inexpressible
     TypeDeclKind.Ambiguous => EqualityEncoding.Inexpressible
     TypeDeclKind.Undeclared => UndeclaredEquality(typeName)
-  };
+  }
 }
 
 /// Equality for a name nothing in the parsed module set declares: the
@@ -199,7 +199,7 @@ pure UndeclaredEquality(typeName: String): EqualityEncoding
     "Zone" => EqualityEncoding.ByValue
     "CalendarDuration" => EqualityEncoding.ByValue
     _ => PrimitiveEquality(SortFamily(typeName))
-  };
+  }
 }
 
 /// A name that reaches a primitive sort carries its value in that sort, so
@@ -227,7 +227,7 @@ pure PrimitiveEquality(sort: SmtSort): EqualityEncoding
     SmtSort.BoolSort => EqualityEncoding.ByValue
     SmtSort.SeqSort => EqualityEncoding.Inexpressible
     SmtSort.Uninterpreted => EqualityEncoding.Inexpressible
-  };
+  }
 }
 
 /// Whether a term bound into a declared slot can carry that slot's runtime
@@ -262,7 +262,7 @@ pure CanCarrySlotObligation(slotSort: SmtSort, termIsWholeNumber: Boolean): Bool
     SmtSort.BoolSort => true
     SmtSort.SeqSort => true
     SmtSort.Uninterpreted => true
-  };
+  }
 }
 
 /// Which side of the encoder boundary a refusal sits on. The distinction
@@ -408,7 +408,7 @@ pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
     UnencodedCapabilityInput => RefusalOwnership.EncoderOwned
     UnencodableTableColumn => RefusalOwnership.EncoderOwned
     StringRefinementBeyondEquality => RefusalOwnership.EncoderOwned
-  };
+  }
 }
 
 /// A runtime Decimal representation carries bounds; Rational arithmetic does not.
@@ -419,7 +419,7 @@ pure HasDecimalDomain(typeName: String): Boolean
     ("Integer") == false
   }
 {
-  return typeName == "Decimal";
+  return typeName == "Decimal"
 }
 
 /// Supplied host collections and text expose a signed 32-bit length.
@@ -435,5 +435,5 @@ pure SizeHasHostWidth(receiver: String, member: String): Boolean
     (receiver: "String", member: "Value") == false
   }
 {
-  return member == "Length" && (receiver == "String" || receiver == "Bytes" || receiver == "List" || receiver == "Map" || receiver == "Set");
+  return member == "Length" && (receiver == "String" || receiver == "Bytes" || receiver == "List" || receiver == "Map" || receiver == "Set")
 }

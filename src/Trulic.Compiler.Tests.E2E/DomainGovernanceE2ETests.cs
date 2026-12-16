@@ -709,7 +709,7 @@ public sealed class DomainGovernanceE2ETests
         Assert.Contains("**Action field effects:**", md, StringComparison.Ordinal);
         Assert.Contains("`Archived`", md, StringComparison.Ordinal);
         Assert.Contains("_(keeps status)_", md, StringComparison.Ordinal);
-        Assert.Contains("\"version\": \"0.46\"", json, StringComparison.Ordinal);
+        Assert.Contains($"\"version\": \"{Trulic.Compiler.Docs.DocSystem.ArtifactVersion}\"", json, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -757,7 +757,7 @@ public sealed class DomainGovernanceE2ETests
                 (5, 2) rejects LibError.Invalid
               }
             {
-              return Bounds { Start: s, End: e };
+              return Bounds { Start: s, End: e }
             }
 
             pure MakeUnitBounds(): Bounds
@@ -765,7 +765,7 @@ public sealed class DomainGovernanceE2ETests
                 () is { Start: 0, End: 1 }
               }
             {
-              return Bounds { Start: 0, End: 1 };
+              return Bounds { Start: 0, End: 1 }
             }
 
             pure WidenBounds(b: Bounds, extra: Integer): Bounds rejects LibError
@@ -775,7 +775,7 @@ public sealed class DomainGovernanceE2ETests
                 (Bounds { Start: 2, End: 5 }, -1) rejects LibError.Invalid
               }
             {
-              return b with { End: b.End + extra };
+              return b with { End: b.End + extra }
             }
 
             pure MakeTicket(id: String, amt: Integer): Ticket rejects LibError
@@ -785,7 +785,7 @@ public sealed class DomainGovernanceE2ETests
                 ("t-1", 0) rejects LibError.Invalid
               }
             {
-              return Ticket { Id: id, Amount: amt };
+              return Ticket { Id: id, Amount: amt }
             }
 
             pure MakeDefaultTicket(id: String): Ticket
@@ -793,7 +793,7 @@ public sealed class DomainGovernanceE2ETests
                 ("t-0") is { Id: "t-0", Amount: 1, State: TicketState.Open }
               }
             {
-              return Ticket { Id: id, Amount: 1 };
+              return Ticket { Id: id, Amount: 1 }
             }
 
             shape TicketWrapper {

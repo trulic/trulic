@@ -46,7 +46,7 @@ public sealed class ProjectReferenceTests : IDisposable
             (Amount(1), Amount(2)) == Amount(3)
           }
         {
-          return Amount(a.Value + b.Value);
+          return Amount(a.Value + b.Value)
         }
         """;
 
@@ -60,11 +60,11 @@ public sealed class ProjectReferenceTests : IDisposable
             (Amount(1), Amount(2)) == Amount(3)
           }
         {
-          return Add(a, b);
+          return Add(a, b)
         }
         """;
 
-    private const string Broken = "return Amount(a.Value + missing);";
+    private const string Broken = "return Amount(a.Value + missing)";
 
     private void LibAndApp(string money = Money, string appConfig = """{ "references": ["../Lib"] }""")
     {
@@ -109,7 +109,7 @@ public sealed class ProjectReferenceTests : IDisposable
         Write("Core/trulic.json", "{}");
         Write("Core/Money.trulic", Money);
         Write("Lib/trulic.json", """{ "references": ["../Core"] }""");
-        Write("Lib/Prices.trulic", "module Lib.Prices\n\nimport Lib.Money\n\npure Twice(a: Amount): Amount {\n  return Add(a, a);\n}\n");
+        Write("Lib/Prices.trulic", "module Lib.Prices\n\nimport Lib.Money\n\npure Twice(a: Amount): Amount {\n  return Add(a, a)\n}\n");
         Write("App/trulic.json", """{ "references": ["../Lib"] }""");
         Write("App/Orders.trulic", Orders);
 
@@ -122,7 +122,7 @@ public sealed class ProjectReferenceTests : IDisposable
     [Fact]
     public void AReferenceThatDoesNotAnalyze_IsOneTrulic4018_AsInTrulicCompile()
     {
-        LibAndApp(money: Money.Replace("return Amount(a.Value + b.Value);", Broken, StringComparison.Ordinal));
+        LibAndApp(money: Money.Replace("return Amount(a.Value + b.Value)", Broken, StringComparison.Ordinal));
 
         var (workspace, _) = Open("App");
 
@@ -141,7 +141,7 @@ public sealed class ProjectReferenceTests : IDisposable
         var orders = Uri("App/Orders.trulic");
         var money = Uri("Lib/Money.trulic");
 
-        workspace.OpenDocument(money, Money.Replace("return Amount(a.Value + b.Value);", Broken, StringComparison.Ordinal), version: 1);
+        workspace.OpenDocument(money, Money.Replace("return Amount(a.Value + b.Value)", Broken, StringComparison.Ordinal), version: 1);
         Assert.Contains(workspace.GetDiagnostics(orders), d => d.Code == DiagnosticCodes.ReferenceDoesNotAnalyze);
         Assert.Empty(workspace.GetDiagnostics(money));
 
@@ -341,7 +341,7 @@ public sealed class ProjectReferenceTests : IDisposable
         var (workspace, _) = Open("App");
         workspace.TakeChangedDiagnostics();
 
-        workspace.OpenDocument(Uri("Lib/Money.trulic"), Money.Replace("return Amount(a.Value + b.Value);", Broken, StringComparison.Ordinal), version: 1);
+        workspace.OpenDocument(Uri("Lib/Money.trulic"), Money.Replace("return Amount(a.Value + b.Value)", Broken, StringComparison.Ordinal), version: 1);
 
         Assert.Contains(Uri("App/Orders.trulic"), workspace.TakeChangedDiagnostics());
     }

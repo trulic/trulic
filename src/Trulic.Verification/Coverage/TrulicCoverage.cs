@@ -785,7 +785,7 @@ public static class TrulicCoverage
                 break;
 
             case BoundConditional ife:
-                WalkDecision(ife.Location, BranchSiteKind.If, state, chain,
+                WalkDecision(ife.DecisionLocation, BranchSiteKind.If, state, chain,
                     walkOutcomes: (site, ch) =>
                     {
                         WalkCondition(ife.Condition, state, ch);

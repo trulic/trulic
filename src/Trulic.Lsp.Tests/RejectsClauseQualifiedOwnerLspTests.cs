@@ -37,7 +37,7 @@ public class RejectsClauseQualifiedOwnerLspTests
                 (1) == 1
               }
             {
-              return n;
+              return n
             }
             """);
         return workspace;
