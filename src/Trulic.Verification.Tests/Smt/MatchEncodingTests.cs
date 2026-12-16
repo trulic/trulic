@@ -599,6 +599,45 @@ public class MatchEncodingTests
         Assert.Equal((expected, sampled), (claim.State, claim.SampledCases is not null));
     }
 
+    /// <summary>A callee in a claim's input or expected value reads its second check's payload where its first check
+    /// holds, so a payload that the first check keeps in range keeps the proof.</summary>
+    [Theory]
+    [InlineData("(Steep(n)) == n")]
+    [InlineData("(n) == Steep(n)")]
+    public void ACalleeInARow_ReadsAPayloadWhereItsEarlierChecksHold(string row)
+    {
+        var run = Verify($$"""
+            module Check.Row
+
+            error Fault { Bad(Value: Integer) }
+
+            pure Steep(n: Integer): Integer rejects Fault
+              check n > -100 rejects Fault.Bad(0)
+              check n > 0 rejects Fault.Bad(n * n * n * n * n * n * n * n)
+              verify "steep" {
+                (1) == 1
+                (0) rejects Fault.Bad
+              }
+            {
+              return n
+            }
+
+            pure Same(n: Integer): Integer
+              verify "rows" {
+                (1) == 1
+              }
+              verify "claim" forall (n) {
+                {{row}}
+              }
+            {
+              return n
+            }
+            """);
+
+        var claim = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((VerificationState.Verified, false), (claim.State, claim.SampledCases is not null));
+    }
+
     /// <summary>A payload part that cannot fail, such as a message, keeps the proof, and so does a payload the tier
     /// cannot read on a path that no input of the claim reaches.</summary>
     [Theory]

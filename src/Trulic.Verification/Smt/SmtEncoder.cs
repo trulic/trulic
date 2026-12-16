@@ -1014,6 +1014,7 @@ internal sealed partial class SmtEncoder : IDisposable
         List<UnsatCoreAssumption> tracked,
         List<DefectRegion> regions)
     {
+        var calleeMark = _calleeCheckAssumptions.Count;
         foreach (var check in EncodeRowSlotLandingChecks(
                      parameter,
                      input,
@@ -1030,7 +1031,7 @@ internal sealed partial class SmtEncoder : IDisposable
                     check.ObligationStart,
                     check.ObligationEnd,
                     earlier,
-                    Array.Empty<GatedCheck>()));
+                    CalleeChecksSince(calleeMark)));
         }
     }
 
@@ -1069,7 +1070,6 @@ internal sealed partial class SmtEncoder : IDisposable
 
         var regions = new List<DefectRegion>();
         var empty = System.Array.Empty<BoolExpr>();
-        var emptyGated = System.Array.Empty<GatedCheck>();
 
         var calleeMark = _calleeCheckAssumptions.Count;
         var landingPreconditions = new List<BoolExpr>();
@@ -1082,6 +1082,7 @@ internal sealed partial class SmtEncoder : IDisposable
                     string.Equals(candidate.Name, parameterInput.Name, StringComparison.Ordinal))
                 ?? throw new EncoderUnknownException($"row input names no parameter `{parameterInput.Name}`");
             var inputStart = _exprEncoder.OverflowObligations.Count;
+            var inputCallees = _calleeCheckAssumptions.Count;
             var inputSlot = BaseTypeNameOf(parameter.Type);
             var inputExpr = Encode(parameterInput.Input, env, inputSlot);
             RefuseSlotMismatch(inputExpr, parameter, $"row input `{parameter.Name}`", parameterInput.Input);
@@ -1091,7 +1092,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 inputStart,
                 _exprEncoder.OverflowObligations.Count,
                 empty,
-                emptyGated));
+                CalleeChecksSince(inputCallees)));
             AssumeRowSlotLandingChecks(
                 parameter,
                 inputExpr,
@@ -1193,10 +1194,12 @@ internal sealed partial class SmtEncoder : IDisposable
             }
 
             var rhsStart = _exprEncoder.OverflowObligations.Count;
+            var rhsCallees = _calleeCheckAssumptions.Count;
             rhsValue = Encode(
                 expectation.Equality, env,
                 BaseTypeNameOf(Function.ReturnType));
-            regions.Add(new DefectRegion(rhsStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
+            regions.Add(new DefectRegion(
+                rhsStart, _exprEncoder.OverflowObligations.Count, empty, CalleeChecksSince(rhsCallees)));
 
             if (CompareCalleeRejections)
                 return CompareCalls(
@@ -1815,7 +1818,7 @@ internal sealed partial class SmtEncoder : IDisposable
             _unreadPayloads.Add((
                 _exprEncoder.CurrentPathGuard() ?? _ctx.MkTrue(),
                 $"{site} rejects with a value this tier does not encode "
-                + $"({unknown.Message}), and an input of the claim reaches it",
+                + $"({unknown.Message}), and Z3 cannot rule out that an input of the claim reaches it",
                 false));
         }
     }
