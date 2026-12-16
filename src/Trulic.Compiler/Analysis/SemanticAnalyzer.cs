@@ -642,6 +642,15 @@ public sealed class SemanticAnalyzer
         foreach (var moduleIndex in TargetIndices())
             AddModuleDiagnostics(modules[moduleIndex].Name, slotOwnerArray[moduleIndex].AfterTyping);
         // After typing errors: a binding under an error, or in an arm that cannot match, gets no second report.
+        var unreachableIn = moduleDiagnostics.ToLookup(d => d.ModuleName, d => d.Diagnostic);
+        HashSet<SourceLocation> Unreachable(string moduleName)
+        {
+            var own = unreachableIn[moduleName].ToList();
+            var errorLocations = new HashSet<SourceLocation>(own.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Location));
+            return new HashSet<SourceLocation>(own.Where(d => d.Code is DiagnosticCodes.UnreachableMatchArm
+                    or DiagnosticCodes.RedundantVariantMatchArm or DiagnosticCodes.UnreachableTableRow)
+                .Select(d => d.Location).Where(location => !errorLocations.Contains(location)));
+        }
         foreach (var moduleIndex in TargetIndices())
         {
             var moduleName = modules[moduleIndex].Name;
@@ -651,7 +660,7 @@ public sealed class SemanticAnalyzer
                     || d.Code is DiagnosticCodes.UnreachableMatchArm or DiagnosticCodes.RedundantVariantMatchArm
                         or DiagnosticCodes.UnreachableTableRow)
                 .Select(d => d.Location));
-            AddModuleDiagnostics(moduleName, BindingUseAnalyzer.Analyze(hir[moduleIndex], reportedAt, errorsAt, writtenAnalyses));
+            AddModuleDiagnostics(moduleName, BindingUseAnalyzer.Analyze(hir[moduleIndex], reportedAt, errorsAt, writtenAnalyses, Unreachable));
         }
 
         var copied = change is null

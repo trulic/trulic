@@ -21,12 +21,14 @@ internal static class BindingUseAnalyzer
     /// binding in a pattern, arm or row there gets no second report.</param>
     /// <param name="errors">The locations of the errors alone. A repeated <c>let</c> is an error of its own, so it
     /// stands down only under another error.</param>
+    /// <param name="unreachableIn">The locations of the arms and rows that cannot match, by module.</param>
     internal static IEnumerable<Diagnostic> Analyze(
-        BoundModule hir, HashSet<SourceLocation> errorsAt, HashSet<SourceLocation> errors, ModuleAnalysisSet analyses)
+        BoundModule hir, HashSet<SourceLocation> errorsAt, HashSet<SourceLocation> errors, ModuleAnalysisSet analyses,
+        Func<string, HashSet<SourceLocation>> unreachableIn)
     {
         var scope = hir.Analysis.VariantInjectionScope();
         var conversions = new Lazy<TemporalRejectionSites.Sites>(() => TemporalRejectionSites.Collect(hir.Analysis.Module, hir.Analysis));
-        var failing = new FailingCalls(hir.Analysis, analyses);
+        var failing = new FailingCalls(hir.Analysis, analyses, unreachableIn);
         // A `let` runs its value whether or not the name is read: a call that can reject, fail or emit, or a landing
         // on a checked type, is an effect.
         // An arm or a row that cannot match never runs, so what it holds is no effect.
@@ -69,12 +71,14 @@ internal static class BindingUseAnalyzer
 
     /// <summary>Whether a call to a function can end other than by returning. It <c>Fails</c> when it declares
     /// <c>rejects</c>, has a <c>check</c> or a <c>reject</c>, or escapes. It <c>Escapes</c>, past a handling
-    /// <c>match</c> that takes what it declares, when it lands on a checked type, converts a temporal value, or calls a
-    /// function that fails without handling it or that escapes. A rejection that a function does not declare
-    /// propagates as a throw, so both facts are transitive.</summary>
-    private sealed class FailingCalls(ModuleAnalysis home, ModuleAnalysisSet analyses)
+    /// <c>match</c> that takes what it declares, when it lands on a checked type that its <c>rejects</c> clause does not
+    /// take, or calls a function that escapes, or that fails with no <c>rejects</c> clause, without handling it. A
+    /// rejection that a function does not declare propagates as a throw, so both facts are transitive. What an arm or
+    /// a row that cannot match holds never runs.</summary>
+    private sealed class FailingCalls(ModuleAnalysis home, ModuleAnalysisSet analyses, Func<string, HashSet<SourceLocation>> unreachableIn)
     {
         private readonly Dictionary<FunctionDeclarationSyntax, (bool Fails, bool Escapes)> _known = new();
+        private readonly Dictionary<string, HashSet<SourceLocation>> _unreachable = new(StringComparer.Ordinal);
         private readonly Dictionary<string, (ModuleAnalysis Analysis, SymbolTable Symbols, IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> Conversions)?> _modules = new(StringComparer.Ordinal);
 
         internal bool MayFail(FunctionDeclarationSyntax function, string? module, bool handled) =>
@@ -87,21 +91,34 @@ internal static class BindingUseAnalyzer
             // A call graph has no cycle (TRULIC2038), so the guard only stops a malformed module.
             _known[function] = (false, false);
             var analysis = module.Analysis;
-            var unhandled = RejectionSites.UnhandledInFunction(function, module.Conversions, analysis);
-            var handledSubjects = RejectionSites.CallRootsOf(function)
-                .SelectMany(root => RejectionSites.FindMatchSubjectCallSites(root, analysis))
+            var roots = RejectionSites.CallRootsOf(function)
+                .Concat(function.Checks.Select(check => check.Condition).OfType<SyntaxView>()).ToList();
+            if (!_unreachable.TryGetValue(analysis.Module.Name, out var deadAt))
+                _unreachable[analysis.Module.Name] = deadAt = unreachableIn(analysis.Module.Name);
+            var dead = new HashSet<SyntaxNode>(deadAt.Count == 0 ? [] : roots.SelectMany(root => NodeDescendants(root.Node))
+                .Where(node => SyntaxView.Of(node) is MatchArmSyntax or TableRowSyntax && deadAt.Contains(SyntaxView.Of(node)!.Location)));
+            var calls = roots.SelectMany(root => RejectionSites.Unhandled(root, module.Conversions, analysis).Calls)
+                .Where(site => !Under(site.Call.Node, dead));
+            var handledSubjects = roots.SelectMany(root => RejectionSites.FindMatchSubjectCallSites(root, analysis))
+                .Where(call => !Under(call.Node, dead))
                 .Select(call => RejectionSites.CallSiteOf(call, analysis)).OfType<RejectionCallSite>();
-            var escapes = LandingSites.InFunction(function, analysis).Count > 0
-                || unhandled.Conversions.Count > 0
-                || unhandled.Calls.Any(site => Callee(site, module) is { } callee && Of(callee.Function, callee.Module).Fails)
+            var channels = RejectionChannels.Of(function, analysis.RejectionDomains);
+            // A rejection that the function passes on is one it declares (TRULIC2027), so only a throw escapes.
+            var escapes = LandingSites.InFunction(function, analysis).Any(landing => !Under(landing.Node, dead)
+                    && RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, analysis).Count == 0)
+                || calls.Any(site => Callee(site, module) is { } callee && Of(callee.Function, callee.Module) is var facts
+                    && (facts.Escapes || facts.Fails && ExternContracts.GetEffectiveRejects(callee.Function) is null))
                 || handledSubjects.Any(site => Callee(site, module) is { } callee && Of(callee.Function, callee.Module).Escapes);
             var fails = escapes
                 || ExternContracts.GetEffectiveRejects(function) is not null
                 || function.Checks.Count > 0
-                || function.Body is { } body && RejectionSites.FindRejectStatements(body).Any();
+                || function.Body is { } body && RejectionSites.FindRejectStatements(body).Any(reject => !Under(reject.Node, dead));
             _known[function] = (fails, escapes);
             return (fails, escapes);
         }
+
+        private static IEnumerable<SyntaxNode> NodeDescendants(SyntaxNode root) =>
+            root.Children.OfType<SyntaxNode>().SelectMany(NodeDescendants).Prepend(root);
 
         private (FunctionDeclarationSyntax Function, (ModuleAnalysis, SymbolTable, IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member>) Module)? Callee(
             RejectionCallSite site, (ModuleAnalysis Analysis, SymbolTable Symbols, IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> Conversions) module) =>
@@ -406,7 +423,7 @@ internal static class BindingUseAnalyzer
                             Named = NamedAt(earlier, binder.Slot),
                         };
                     earlier.Add(arm.Pattern);
-                    if (arm.Guard is null && MatchArmSubsumption.VariantName(arm.Pattern.Case) is { Length: > 0 } taken
+                    if (arm.Guard is null && CaseName(arm.Pattern.Case) is { Length: > 0 } taken
                         && arm.Pattern.Case.Descendants().All(below => below.IsWildcard || below is BoundBinderPattern))
                         covered.Add(taken);
                 }
@@ -470,10 +487,17 @@ internal static class BindingUseAnalyzer
         if (slot is null || earlier.Count == 0) return null;
         var named = new HashSet<string>(StringComparer.Ordinal);
         foreach (var pattern in earlier.SelectMany(top => top.Descendants().Prepend(top)).Select(found => found.Case))
-            if (pattern.Slot is { } at && ModuleAnalysis.SameType(at, slot) && MatchArmSubsumption.VariantName(pattern) is { Length: > 0 } name)
+            if (pattern.Slot is { } at && ModuleAnalysis.SameType(at, slot) && CaseName(pattern) is { Length: > 0 } name)
                 named.Add(name);
         return named;
     }
+
+    private static string? CaseName(BoundPattern pattern) => pattern switch
+    {
+        BoundSomePattern => "Some",
+        BoundNonePattern => "None",
+        _ => MatchArmSubsumption.VariantName(pattern),
+    };
 
     private static SyntaxNode SiteKey(BoundBinderPattern binder) =>
         binder.Symbol is BoundPatternBinderSymbol symbol ? symbol.Binder : binder.Syntax;

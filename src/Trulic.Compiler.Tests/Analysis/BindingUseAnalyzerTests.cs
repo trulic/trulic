@@ -802,6 +802,248 @@ public sealed class BindingUseAnalyzerTests
                 """));
     }
 
+    // A function passes on only the rejections it declares, so a handling match over it takes them all.
+    [Fact]
+    public void AHandlingMatchOverACallThatPassesOnADeclaredRejection_HasNoEffect()
+    {
+        Assert.Equal(
+            [
+                "TRULIC2204 Warning 24:12+1 `m` is read only by `ignored`, which has no effect; remove the parameter, or name it `_m` to keep it",
+                "TRULIC2203 Warning 29:7+7 `ignored` is never read; remove the `let`, or name it `_ignored` to keep it",
+                "TRULIC2203 Warning 31:5+1 `v` is read only by `ignored`, which has no effect; remove it with the `let` that reads it",
+            ],
+            Reports("""
+                module Test.Use
+
+                error Fault { Bad }
+
+                pure Inner(n: Integer): Integer rejects Fault
+                  check n != 1 rejects Fault.Bad
+                  verify "inner" {
+                    (1) rejects Fault.Bad
+                    (2) == 2
+                  }
+                {
+                  return n
+                }
+
+                pure Mid(n: Integer): Integer rejects Fault
+                  verify "mid" {
+                    (1) rejects Fault.Bad
+                    (2) == 3
+                  }
+                {
+                  return Inner(n) + 1
+                }
+
+                pure Outer(m: Integer): Integer
+                  verify "outer" {
+                    (3) == 1
+                  }
+                {
+                  let ignored = match Mid(m) {
+                    Bad => 0
+                    v => v
+                  }
+                  return 1
+                }
+                """));
+    }
+
+    // A `check` predicate runs on every call, so a throw from a call in it escapes a handling match.
+    [Fact]
+    public void ALetOverACallWhoseCheckCallsAThrowingFunction_KeepsItsEffect()
+    {
+        Assert.Equal(
+            [
+                "TRULIC2203 Warning 32:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect",
+            ],
+            Reports("""
+                module Test.Use
+
+                error Other { Zero }
+
+                error Fault { One }
+
+                pure Require(n: Integer): Integer
+                  check n != 0 rejects Other.Zero
+                  verify "require" {
+                    (0) rejects Other.Zero
+                    (1) == 1
+                  }
+                {
+                  return n
+                }
+
+                pure Inner(n: Integer): Integer rejects Fault
+                  check Require(n) != 1 rejects Fault.One
+                  verify "inner" {
+                    (1) rejects Fault.One
+                    (2) == 2
+                  }
+                {
+                  return n
+                }
+
+                pure F(n: Integer): Integer
+                  verify "f" {
+                    (2) == 3
+                  }
+                {
+                  let ignored = match Inner(n) {
+                    One => 0
+                    value => value
+                  }
+                  return 3
+                }
+                """));
+    }
+
+    // A landing rejects through the clause that takes it, and throws past one that does not.
+    [Fact]
+    public void ALandingEscapes_OnlyWhenTheRejectsClauseDoesNotTakeIt()
+    {
+        Assert.Equal(
+            [
+                "TRULIC2204 Warning 26:8+1 `n` is read only by `ignored`, which has no effect; remove the parameter, or name it `_n` to keep it",
+                "TRULIC2203 Warning 31:7+7 `ignored` is never read; remove the `let`, or name it `_ignored` to keep it",
+                "TRULIC2203 Warning 33:5+5 `value` is read only by `ignored`, which has no effect; remove it with the `let` that reads it",
+                "TRULIC2203 Warning 43:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect",
+            ],
+            Reports("""
+                module Test.Use
+
+                error Fault { Bad }
+
+                type Positive: Integer check value > 0 rejects NonPositive("Value must be positive")
+
+                pure Taken(n: Integer): Positive rejects Positive.NonPositive
+                  verify "taken" {
+                    (0) rejects Positive.NonPositive
+                    (1) == 1
+                  }
+                {
+                  return n
+                }
+
+                pure Thrown(n: Integer): Positive rejects Fault
+                  check n != 5 rejects Fault.Bad
+                  verify "thrown" {
+                    (5) rejects Fault.Bad
+                    (1) == 1
+                  }
+                {
+                  return n
+                }
+
+                pure F(n: Integer): Integer
+                  verify "f" {
+                    (1) == 3
+                  }
+                {
+                  let ignored = match Taken(n) {
+                    Positive.NonPositive => 0
+                    value => value.Value
+                  }
+                  return 3
+                }
+
+                pure G(n: Integer): Integer
+                  verify "g" {
+                    (1) == 3
+                  }
+                {
+                  let ignored = match Thrown(n) {
+                    Bad => 0
+                    value => value.Value
+                  }
+                  return 3
+                }
+                """));
+    }
+
+    [Fact]
+    public void ALetOverACallWhoseThrowIsInAnArmThatCannotMatch_HasNoEffect()
+    {
+        Assert.Equal(
+            [
+                "TRULIC2049 Warning 22:5+1 Match arm 2 is unreachable because arm 1 is a wildcard (_) that matches all values",
+                "TRULIC2204 Warning 26:8+1 `n` is read only by `ignored`, which has no effect; remove the parameter, or name it `_n` to keep it",
+                "TRULIC2203 Warning 31:7+7 `ignored` is never read; remove the `let`, or name it `_ignored` to keep it",
+            ],
+            Reports("""
+                module Test.Use
+
+                error Fault { Zero }
+
+                pure Require(n: Integer): Integer
+                  check n != 0 rejects Fault.Zero
+                  verify "require" {
+                    (0) rejects Fault.Zero
+                    (1) == 1
+                  }
+                {
+                  return n
+                }
+
+                pure Mid(n: Integer): Integer
+                  verify "mid" {
+                    (1) == 1
+                  }
+                {
+                  return match n {
+                    _ => n
+                    _ => Require(n)
+                  }
+                }
+
+                pure F(n: Integer): Integer
+                  verify "f" {
+                    (1) == 1
+                  }
+                {
+                  let ignored = Mid(n)
+                  return 1
+                }
+                """));
+    }
+
+    [Fact]
+    public void AnEarlierSomeOrNone_KeepsTheFixFromRepeatingIt()
+    {
+        var diagnostics = All("""
+            module Test.Use
+
+            pure F(x: Option<Integer>): Integer
+              verify "f" {
+                (Some(1)) == 1
+              }
+            {
+              return match x {
+                Some(_) => 1
+                smoe => 0
+              }
+            }
+
+            pure G(x: Option<Integer>): Integer
+              verify "g" {
+                (None) == 0
+              }
+            {
+              return match x {
+                None => 0
+                none => 1
+              }
+            }
+            """);
+        Assert.Equal(
+            [
+                "TRULIC2202 Error 10:5 `smoe` is never read, so it matches every `Option<Integer>`; write a case, or `_` to match any value | Write `_`",
+                "TRULIC2190 Error 21:5 `none` binds the value, so it matches every `Option<Integer>`; the case is `None`. An earlier arm takes `None`, so write `_` to match the rest, or rename `none` to keep the binding. | ",
+            ],
+            diagnostics.Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message} | {d.Fix?.Title}"));
+    }
+
     [Fact]
     public void ALetOverACallInAnArmThatCannotMatch_HasNoEffect()
     {

@@ -6370,8 +6370,10 @@ pattern binder that only such a `let` reads is a warning. A read in an arm or
 a row that cannot match never runs, so it keeps nothing live. A `let` whose value
 calls a function that can reject, fail or emit, or lands on a checked type,
 has an effect. A call fails when a `check`, a `reject` or a checked type that it
-reaches without a handling `match` rejects. A call in an arm or a row that
-cannot match never runs, so it gives no effect. Its reads count, and its own message
+reaches without a handling `match` rejects. A handling `match` takes what its
+subject declares, so the subject has an effect only when it emits or can throw
+past its `rejects` clause. A call in an arm or a row that cannot match never
+runs, so it gives no effect. Its reads count, and its own message
 asks for a name that starts with `_`, not removal. A name that starts with `_`, such as `_reason`, is kept on purpose and gets no
 report; write `_` alone in a pattern to match any value without a name. A
 binder under a pattern that already has an error, or in an arm or a `table`
