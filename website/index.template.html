@@ -118,7 +118,7 @@
                 <h3>The new example catches it</h3>
                 <p>You confirm the $5 rate. Add one verification. The original rule passes and the altered rule fails.</p>
                 <p class="success">Build passed · {{count}} examples verified</p>
-                <a class="link" href="#living">Read the updated documentation <svg><use href="#arrow"/></svg></a>
+                <a class="link" href="#living">See the generated HTML <svg><use href="#arrow"/></svg></a>
               </div>
               <div class="walk-actions">
                 <button class="back">Back</button>
@@ -171,32 +171,30 @@
       <div class="wrap split">
         <div>
           <p class="eyebrow">Living documentation</p>
-          <h2>One source of truth.<br><em>Three ways to read it.</em></h2>
-          <p>Follow the same shipping rule from source to a business review and a structured record an agent can read.</p>
-          <p>Trulic generates Markdown, HTML and JSON from the model it uses for C#. It withholds stale results when the evidence and source revisions disagree.</p>
-          <a class="link" href="docs/index.html#d-Examples.MutationStrengthened.ParcelFee">Open the generated documentation <svg><use href="#external"/></svg></a>
+          <h2>Change the rule.<br><em>The docs follow.</em></h2>
+          <p>At exactly 20 kg, which fee applies? Follow the row links in the generated HTML to see which examples check each price.</p>
+          <p>The HTML excerpt comes directly from <code>trulic compile</code>. Compare it with the source rule and its record in <code>docs.json</code>.</p>
+          <div class="caption resource-links">
+            <a href="docs/index.html#d-Examples.MutationStrengthened.ParcelFee">Open full HTML</a>
+            <a href="{{source}}/docs/generated/Examples.MutationStrengthened.md">Read Markdown</a>
+            <a href="docs/docs.json" download>Download JSON</a>
+          </div>
         </div>
         <div class="reader card">
-          <div role="tablist" class="tabs" aria-label="Documentation views">
-            <button role="tab" id="business-tab" aria-controls="business" aria-selected="true">Business</button>
-            <button role="tab" id="developer-tab" aria-controls="developer" aria-selected="false">Developer</button>
-            <button role="tab" id="agent-tab" aria-controls="agent" aria-selected="false">Agent</button>
+          <div role="tablist" class="tabs" aria-label="Compare the rule and compiler output">
+            <button role="tab" id="html-tab" aria-controls="html-preview" aria-selected="true">HTML excerpt</button>
+            <button role="tab" id="source-tab" aria-controls="rule-source" aria-selected="false">Source</button>
+            <button role="tab" id="json-tab" aria-controls="json-preview" aria-selected="false">JSON</button>
           </div>
-          <div role="tabpanel" id="business" aria-labelledby="business-tab">
-            <h3>Parcel fees</h3>
-            <p>Parcels over 20 kg pay the bulk rate.</p>
-            <table aria-label="Shipping policy">
-              <thead><tr><th scope="col">Weight</th><th scope="col">Fee</th><th scope="col">Examples</th></tr></thead>
-              <tbody>{{business}}</tbody>
-            </table>
-            <ul class="checks"><li>{{count}} verified examples</li><li>{{coverage}} outcomes covered</li><li>Boundary mutation detected</li></ul>
+          <div role="tabpanel" id="html-preview" aria-labelledby="html-tab">
+            <iframe src="parcel.html" title="ParcelFee from the generated HTML documentation" sandbox="allow-same-origin"></iframe>
           </div>
-          <div role="tabpanel" id="developer" aria-labelledby="developer-tab">
-            <div class="source" data-file="Sample.trulic">
+          <div role="tabpanel" id="rule-source" aria-labelledby="source-tab">
+            <div class="source" data-file="MutationStrengthened.trulic">
               <pre><code id="fixed-code">{{fixed}}</code></pre>
             </div>
           </div>
-          <div role="tabpanel" id="agent" aria-labelledby="agent-tab">
+          <div role="tabpanel" id="json-preview" aria-labelledby="json-tab">
             <div class="source" data-file="docs.json">
               <pre><code>{{json}}</code></pre>
             </div>
@@ -239,6 +237,7 @@
               <pre><code>{{fixed}}</code></pre>
             </div>
             <div class="docs">
+              <div class="toolbar"><svg aria-hidden="true"><use href="#book"/></svg>Example summary</div>
               <h3>ParcelFee</h3>
               <p>Parcels over 20 kg pay the bulk rate.</p>
               <h4>Bulk and standard rates {{shippingBadge}}</h4>
@@ -259,6 +258,7 @@
               <pre><code>{{order}}</code></pre>
             </div>
             <div class="docs">
+              <div class="toolbar"><svg aria-hidden="true"><use href="#book"/></svg>Example summary</div>
               <h3>Order</h3>
               <p>Orders start in Draft. Shipped and Cancelled are final.</p>
               <svg class="states" viewBox="0 0 360 172" role="img" aria-label="Pay in full to move from Draft to Paid. Ship moves Paid to Shipped. Cancel moves Draft or Paid to Cancelled.">
@@ -284,6 +284,7 @@
               <pre><code>{{payment}}</code></pre>
             </div>
             <div class="docs">
+              <div class="toolbar"><svg aria-hidden="true"><use href="#book"/></svg>Example summary</div>
               <h3>Allocate</h3>
               <p>The first recipient’s exact share is 10/3 dollars.</p>
               <h4>Weighted settlement {{paymentBadge}}</h4>
@@ -304,6 +305,7 @@
               <pre><code>{{eligibility}}</code></pre>
             </div>
             <div class="docs">
+              <div class="toolbar"><svg aria-hidden="true"><use href="#book"/></svg>Example summary</div>
               <h3>ShippingFee</h3>
               <p>The first matching row sets the price.</p>
               <h4>Shipping fee grid {{eligibilityBadge}}</h4>
@@ -324,6 +326,7 @@
               <pre><code>{{validation}}</code></pre>
             </div>
             <div class="docs">
+              <div class="toolbar"><svg aria-hidden="true"><use href="#book"/></svg>Example summary</div>
               <h3>Money</h3>
               <code>Rational</code>
               <h4>Constraint</h4>
@@ -336,7 +339,7 @@
             </div>
           </div>
         </div>
-        <p class="caption"><strong>Verified with Trulic {{version}}</strong> &middot; The same build checks these examples and generates their documentation.</p>
+        <p class="caption"><strong>Verified with Trulic {{version}}</strong> &middot; This page summarizes each example. Open the generated HTML to see Trulic’s full output.</p>
         <p class="caption resource-links"><a href="examples/index.html">View source</a><a href="docs/index.html">Browse living documentation</a>{{runLink}}</p>
         <details class="more">
           <summary>More language features</summary>

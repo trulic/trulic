@@ -225,7 +225,7 @@ h4 { margin: 23px 0 6px; font-weight: 620; gap: 12px; flex-wrap: wrap; letter-sp
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; font-variant-numeric: tabular-nums }
 td, th { padding: 7px 4px; border-bottom: 1px solid var(--line) }
 th { font-weight: 510; color: var(--muted); font-size: 13px }
-.docs p, td, .reader p { color: var(--body) }
+.docs p, td { color: var(--body) }
 .caption { color: var(--muted); font-size: 14px; margin-top: 18px }
 .link, .caption a, .architecture a { color: var(--accent); font-weight: 550 }
 .link:hover, .caption a:hover, .architecture a:hover { text-decoration: underline; text-underline-offset: .2em }
@@ -270,8 +270,8 @@ th { font-weight: 510; color: var(--muted); font-size: 13px }
 .steps [aria-selected=true] span { background: var(--fill); color: var(--bg); border-color: transparent }
 .walk-body { display: grid; grid-template-columns: 50% 50% }
 .results { padding: 32px; display: flex; flex-direction: column; min-height: 355px }
-.results p, .reader p, .paths p, .more p { margin: 12px 0 0; letter-spacing: -.015em; color: var(--body); text-wrap: pretty }
-.results table, .reader table { margin-top: 14px }
+.results p, .paths p, .more p { margin: 12px 0 0; letter-spacing: -.015em; color: var(--body); text-wrap: pretty }
+.results table { margin-top: 14px }
 .results .success { color: var(--green); margin-bottom: 18px }
 .diff, .coverage { display: flex; gap: 12px; justify-content: space-between; flex-wrap: wrap; margin-top: 16px }
 .coverage { color: var(--green); font-size: 14px; font-weight: 600; border-bottom: 6px solid currentColor; padding-bottom: 8px }
@@ -290,17 +290,15 @@ summary::after { content: "+"; color: var(--accent); font-weight: 400; font-size
 details[open] summary::after { content: "−" }
 .questions p { max-width: 58ch; margin: 0 20px 20px 0; color: var(--body) }
 #living .split, #integration, #agents { align-items: center }
-.reader { min-height: 410px }
+.reader { --preview-height: clamp(390px, 60vh, 590px) }
 .reader .tabs { border: 0; border-bottom: 1px solid var(--line); padding: 10px; border-radius: 0 }
 .reader .tabs button { flex: 1 }
-#business { padding: 30px }
-.checks, .workflow { list-style: none; margin: 22px 0 0; padding: 0 }
-.checks li { font-size: 15px; margin-top: 5px; color: var(--body) }
-.checks li::before { content: "✓"; color: var(--green); font-weight: 650; margin-right: 10px }
-#agent pre { font-size: 13px; line-height: 1.6 }
+.reader iframe { display: block; width: 100%; height: var(--preview-height); border: 0 }
+.reader pre { max-height: calc(var(--preview-height) - 52px); overflow: auto }
+#json-preview pre { font-size: 13px; line-height: 1.6 }
 #agents { grid-template-columns: 48% 46% }
 .garden { aspect-ratio: 3 / 2; background: var(--garden) center/contain no-repeat; mix-blend-mode: var(--blend) }
-.workflow { counter-reset: step; margin-block: 26px; color: var(--body); letter-spacing: -.01em }
+.workflow { list-style: none; padding: 0; counter-reset: step; margin-block: 26px; color: var(--body); letter-spacing: -.01em }
 .workflow li { position: relative; padding-left: 42px; margin-top: 18px; counter-increment: step }
 .workflow li::before { content: "0" counter(step); position: absolute; left: 0; top: .22em; font: 500 14px var(--mono); color: var(--green) }
 .workflow strong, .more strong { color: var(--ink); font-weight: 610 }
@@ -351,7 +349,6 @@ footer .mark { width: 30px; height: 30px }
   .paths > div, .architecture { padding: 23px }
   .split { grid-template-columns: 40% 56% }
   #examples .section-head { flex-direction: column; align-items: flex-start }
-  .reader { min-height: 0 }
   .architecture code { font-size: 13px }
   .theme { padding-left: 14px }
   .comparison { grid-template-columns: 51% 49% }
@@ -386,7 +383,6 @@ footer .mark { width: 30px; height: 30px }
   .results { min-height: 292px }
   .walk .source pre { padding-block: 14px; line-height: 1.7 }
   .walk-actions { padding-top: 16px }
-  #business { padding: 22px }
   #agents .garden { order: 2 }
   .paths { gap: 16px }
   .paths > div { padding: 22px }

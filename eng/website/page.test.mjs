@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 const pageUrl = new URL("../../artifacts/site/index.html", import.meta.url);
 const read = path => readFileSync(new URL(path, pageUrl), "utf8").replaceAll("\r\n", "\n");
 const example = name => read("../../examples/" + name + ".trulic");
-const documentation = read("docs/index.html");
+const documentation = read("../../docs/generated/index.html");
 const modules = JSON.parse(read("docs/docs.json")).modules;
 const docs = name => modules.find(m => m.name === name);
 const parcel = docs("Examples.MutationStrengthened").functions.find(f => f.name === "ParcelFee");
@@ -78,21 +78,27 @@ for (const [width, scheme] of [[390, "dark"], [1280, "light"]]) {
     }
     const fixed = parcelRule("MutationStrengthened");
     assert.equal(await copy(page, walk), fixed);
-    await walk.getByRole("link", { name: "Read the updated documentation" }).click();
+    await walk.getByRole("link", { name: "See the generated HTML" }).click();
     const reader = page.locator("#living");
-    assert.deepEqual(await reader.getByRole("cell").allTextContents(), ["Up to 20 kg", "$5", "10 kg, 20 kg", "Over 20 kg", "$12", "30 kg"]);
-    await reader.getByRole("tab", { name: "Developer" }).click();
+    const preview = reader.frameLocator("iframe");
+    const id = "d-Examples.MutationStrengthened.ParcelFee";
+    const original = await page.evaluate(({ documentation, id }) => {
+      const doc = new DOMParser().parseFromString(documentation, "text/html");
+      return { markup: doc.getElementById(id).outerHTML, style: doc.querySelector("style").textContent };
+    }, { documentation, id });
+    assert.equal(await preview.locator(".decl").evaluate(el => el.outerHTML), original.markup);
+    assert.equal(await preview.locator("style").textContent(), original.style);
+    const row = preview.getByRole("link", { name: /row 2$/ });
+    await row.click();
+    assert.equal(await preview.locator(":target").evaluate(el => el.parentElement.innerText), "20 == 5");
+    assert.equal(await reader.getByRole("link", { name: "Open full HTML" }).getAttribute("href"), "docs/index.html#" + id);
+    await reader.getByRole("tab", { name: "Source" }).click();
     assert.equal(await copy(page, reader), fixed);
-    await reader.getByRole("tab", { name: "Agent" }).click();
-    const { name, kind, returns, rule, obligations } = parcel;
-    const { happyPaths, requiredHappyPaths, missing } = obligations;
-    assert.deepEqual(JSON.parse(await copy(page, reader)), {
-      name, kind, returns, obligations: { happyPaths, requiredHappyPaths, missing },
-      rule: { kind: rule.kind, condition: rule.condition, then: rule.then, else: rule.else },
-    });
+    await reader.getByRole("tab", { name: "JSON" }).click();
+    assert.deepEqual(JSON.parse(await copy(page, reader)), parcel);
     await walk.getByRole("button", { name: "Start over" }).click();
     assert.equal(await copy(page, walk), parcelRule("MutationUnderConstrained"));
-    assert.equal(await reader.getByRole("tabpanel").getAttribute("id"), "agent");
+    assert.equal(await reader.getByRole("tabpanel").getAttribute("id"), "json-preview");
   });
 
   test("Examples and evidence at " + width + "px", async t => {
@@ -124,7 +130,8 @@ for (const [width, scheme] of [[390, "dark"], [1280, "light"]]) {
       const moduleName = await panel.getAttribute("data-module");
       const sourceLink = panel.getByRole("link", { name: "Full module" });
       assert.equal(read(await sourceLink.getAttribute("href")), example(file));
-      const docsLink = panel.getByRole("link", { name: "Generated documentation" });
+      assert.equal(await panel.locator(".docs .toolbar").innerText(), "Example summary");
+      const docsLink = panel.getByRole("link", { name: "Open generated HTML" });
       const anchor = "d-" + moduleName + "." + declaration.name;
       assert.equal(await docsLink.getAttribute("href"), "docs/index.html#" + anchor);
       assert.ok(documentation.includes('id="' + anchor + '"'));
@@ -148,6 +155,7 @@ test("Manual setup starts with the same two examples as the walkthrough", async 
 
 test("The release links lead to the verified modules and documentation", async t => {
   const page = await openPage(t, 390, "dark");
+  assert.equal(read("docs/index.html"), documentation);
   const tag = read("version.txt").trim();
   assert.equal(await page.locator(".release span").innerText(), tag);
   assert.equal(await page.getByText("Verified with Trulic " + tag, { exact: true }).count(), 1);

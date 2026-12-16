@@ -106,13 +106,11 @@ for (const block of document.querySelectorAll(".source")) {
   renderCode(code, code.textContent);
 }
 for (const panel of document.querySelectorAll("[data-module]")) {
-  const toolbar = clone("docs-header");
-  panel.querySelector(".docs").prepend(toolbar);
   const links = document.createElement("div");
   links.className = "caption resource-links";
   for (const [label, path] of [
     ["Full module", "examples/" + panel.querySelector(".source").dataset.file],
-    ["Generated documentation", "docs/index.html#d-" + panel.dataset.module + "." + panel.querySelector("h3").textContent],
+    ["Open generated HTML", "docs/index.html#d-" + panel.dataset.module + "." + panel.querySelector("h3").textContent],
   ]) {
     const link = document.createElement("a");
     link.textContent = label;
@@ -195,5 +193,5 @@ function advance(offset) {
 }
 back.addEventListener("click", () => advance(-1));
 next.addEventListener("click", () => advance(1));
-document.querySelector('#fix a').addEventListener("click", () => document.getElementById("business-tab").click());
+document.querySelector('#fix a').addEventListener("click", () => document.getElementById("html-tab").click());
 root.classList.add("js");

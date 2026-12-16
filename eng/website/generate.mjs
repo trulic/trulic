@@ -42,12 +42,19 @@ assert.deepEqual(grid, [
 
 const { before, after } = walkthrough();
 assert.deepEqual(after.rows, parcel.rows);
-const { name, kind, returns, rule, obligations } = parcel.fn;
-const { happyPaths, requiredHappyPaths, missing } = obligations;
-const json = JSON.stringify({
-  name, kind, returns, obligations: { happyPaths, requiredHappyPaths, missing },
-  rule: { kind: rule.kind, condition: rule.condition, then: rule.then, else: rule.else },
-}, null, 2);
+const { rule } = parcel.fn;
+const json = JSON.stringify(parcel.fn, null, 2);
+
+// Keep the compiler's markup and stylesheet isolated from the landing page.
+const documentation = read("docs/generated/index.html");
+const styles = documentation.match(/<style>[\s\S]*?<\/style>/)?.[0];
+const declaration = documentation.match(/<div class="decl" id="d-Examples\.MutationStrengthened\.ParcelFee"[^>]*>[\s\S]*?\n<\/div>/)?.[0];
+assert.ok(styles && declaration, "Missing ParcelFee HTML or stylesheet in the generated documentation");
+const preview = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>ParcelFee · Generated HTML excerpt</title>
+${styles}
+</head><body><main>${declaration}</main></body></html>
+`;
 
 function escape(value) {
   return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -67,10 +74,6 @@ const diff = before.variant.edit.split(" -> ").map((op, index) => {
 });
 const checks = before.rows.map(({ kg, expected, actual }) =>
   row(weight(kg), price(expected), price(actual), badge(before.fn.verifications)));
-const business = [rule.else, rule.then].map((rate, index) => {
-  const examples = parcel.rows.filter(r => r.actual === rate.text).map(r => weight(r.kg));
-  return row((index === 0 ? "Up to " : "Over ") + weight(threshold), price(rate.text), examples.join(", "));
-});
 const values = money.verifications[0].assertions.map(a => {
   const result = a.expected.value.text;
   return row(escape(a.inputs[0].value.text), escape(a.expected.kind === "rejects" ? "Rejects " + result.split(".").at(-1) : result));
@@ -89,7 +92,7 @@ const fields = {
   payment: escape(excerpt("WeightedSettlement", '  verify "conservation"', "\n}") + "\n}"),
   eligibility: escape(excerpt("Core", "pure ShippingFee(", "\n}") + "\n}"),
   validation: escape(excerpt("Orders", "type Money:", "\ntype Rate:")),
-  checks: checks.join(""), business: business.join(""), difference: diff.join(""),
+  checks: checks.join(""), difference: diff.join(""),
   coverage: before.covered + " of " + before.total, percent: 100 * before.covered / before.total,
   diagnostic: before.diagnostic, suggestion: escape(before.variant.row), count: after.rows.length,
   shippingBadge: badge(parcel.fn.verifications), orderBadge: badge(graph.verifications),
@@ -126,6 +129,7 @@ for (const file of ["MutationUnderConstrained", "MutationStrengthened", "Orders"
   cpSync(join(root, path), join(site, path));
 }
 writeFileSync(join(site, "index.html"), html);
+writeFileSync(join(site, "parcel.html"), preview);
 writeFileSync(join(site, "examples/index.html"), examples);
 writeFileSync(join(site, "version.txt"), tag + "\n");
 console.log("Generated %s with Trulic %s", site, tag);
