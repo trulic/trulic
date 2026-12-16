@@ -11,6 +11,8 @@ DOGFOOD_PREFIXES = (
     "src/Trulic.Runtime/",
     "src/Trulic.Cli/",
     "docs/generated/",
+    "eng/website/",
+    "website/",
     "examples/",
     "patterns/",
     "samples/",

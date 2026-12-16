@@ -1,9 +1,5 @@
 name: Release
 
-# The website gate runs the packaged CLI and supplies that exact package,
-# the generated docs and the tested site to the draft. Publishing the draft
-# triggers publish.yml after human review.
-
 on:
   push:
     tags:
@@ -12,7 +8,6 @@ on:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
-  # The website job packs Trulic.Cli. Check all package versions together.
   PACKAGES: >-
     Trulic.Cli
     Trulic.Runtime
@@ -21,18 +16,10 @@ env:
     Trulic.Testing
 
 jobs:
-  trulic:
-    uses: ./.github/workflows/website.yml
-    with:
-      release: true
-    permissions:
-      contents: read
-
-  release:
-    needs: trulic
+  build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - uses: actions/checkout@v4
@@ -72,17 +59,10 @@ jobs:
           dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release
           dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release
 
-      - name: Download the verified CLI, docs and website
-        uses: actions/download-artifact@v4
-        with:
-          name: verified-site-and-cli
-          path: artifacts
-
-      - name: Pack remaining NuGet packages
+      - name: Pack NuGet packages
         run: |
           for proj in $PACKAGES; do
-            if [ "$proj" = Trulic.Cli ]; then continue; fi
-            dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts
+            dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts/release
           done
 
       - name: Verify packed version matches tag
@@ -98,15 +78,30 @@ jobs:
           expected="${{ steps.version.outputs.version }}"
           missing=""
           for proj in $PACKAGES; do
-            if [ ! -f "artifacts/${proj}.${expected}.nupkg" ]; then
+            if [ ! -f "artifacts/release/${proj}.${expected}.nupkg" ]; then
               missing="${missing} ${proj}"
             fi
           done
           if [ -n "$missing" ]; then
             echo "::error::No package at version ${expected} for:${missing}"
-            ls artifacts/
+            ls artifacts/release/
             exit 1
           fi
+
+      - name: Install the release CLI
+        run: >-
+          dotnet tool install Trulic.Cli --version "${GITHUB_REF_NAME#v}"
+          --source "$PWD/artifacts/release" --tool-path "$RUNNER_TEMP/cli"
+
+      - uses: ./.github/actions/verify-workspace
+        env:
+          TRULIC_CLI: ${{ runner.temp }}/cli/trulic
+
+      - name: Package the tested site and documentation
+        working-directory: artifacts/site
+        run: |
+          cp docs/index.html "../release/trulic-docs-$GITHUB_REF_NAME.html"
+          zip -qr "../release/trulic-site-$GITHUB_REF_NAME.zip" .
 
       - name: Package VS Code extension
         working-directory: vscode-extension
@@ -118,10 +113,29 @@ jobs:
           npm ci --no-audit --no-fund
           npm version --no-git-tag-version "${{ steps.version.outputs.version }}"
           npm run package
-          mv trulic-*.vsix ../artifacts/
+          mv trulic-*.vsix ../artifacts/release/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: artifacts/release/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: artifacts
 
       - name: Draft GitHub Release
         env:
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
           assets=(artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix artifacts/trulic-docs-*.html artifacts/trulic-site-*.zip)

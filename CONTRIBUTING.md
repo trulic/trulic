@@ -300,7 +300,8 @@ npm ci
 ## Releasing
 
 1. Push a `v*` tag. [Release](.github/workflows/release.yml) prepares a draft with the packages, VS Code extension, docs and website.
-   The [website workflow](.github/workflows/website.yml) installs the CLI package from that tag. It checks all projects, the mutation baselines and the generated docs.
+   The workflow builds the solution once, packs the CLI with `--no-build` and installs that package.
+   The [workspace check](.github/actions/verify-workspace/action.yml) runs that CLI on all projects and checks the mutation baselines and generated docs.
    It verifies the parcel fee example before and after the fix. Chromium tests the generated site before the workflow creates the release archive.
    A failed check blocks the draft.
 2. Review and publish the draft. [Publish](.github/workflows/publish.yml) sends the attached packages to NuGet.org and the extension to the VS Code Marketplace.
@@ -326,19 +327,20 @@ Untagged builds (CI on `main`, local dev) version as the next patch with an
 ### Website
 
 Keep the templates and assets in [website](website/) and the generator and checks in [eng/website](eng/website/).
-Pull requests and pushes to `main` run the website workflow without deployment.
+The [dogfood job](.github/workflows/dotnet-tests.yml) uses the CLI from the Linux build artifact.
+It checks the site with the docs it just generated. Changes under `website/` and `eng/website/` select this job.
+To run it manually, use **.NET Tests** in GitHub Actions.
 Use excerpts from the compiler output for all product previews. Keep the generated HTML, styles and diagram renderer intact.
 The walkthrough shows the CLI output, the diagnostic and the Cobertura report from the same example run.
 Edit the example modules and regenerate the site to change the results.
 
 To preview from the repository root, use the .NET 11 SDK, Node.js 22 and Git.
-Use an empty tool directory and package folder for each build.
+Skip the first command if you already have a Release build of this checkout.
 
 ```sh
-dotnet pack src/Trulic.Cli -c Release -o artifacts/site-release
-dotnet tool install Trulic.Cli --prerelease --source "$PWD/artifacts/site-release" --tool-path "$PWD/artifacts/site-cli"
-export PATH="$PWD/artifacts/site-cli:$PATH"
-trulic compile
+dotnet build src/Trulic.Cli -c Release
+export TRULIC_CLI="$PWD/src/Trulic.Cli/bin/Release/net11.0/trulic"
+"$TRULIC_CLI" compile
 cd eng/website
 npm ci
 npx playwright install --only-shell chromium
