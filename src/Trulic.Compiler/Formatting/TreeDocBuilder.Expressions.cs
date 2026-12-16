@@ -560,13 +560,16 @@ internal sealed partial class TreeDocBuilder
     }
 
     /// <summary>The comments on the line of <paramref name="token"/> that no member took, when a line break follows
-    /// the token; null otherwise. A comment keeps its line and its order, so a block comment before code on the line
-    /// moves to the end of the line.</summary>
+    /// the token or its comma; null otherwise. A comment keeps its line and its order, so a block comment before code
+    /// on the line moves to the end of the line.</summary>
     private Doc? TrailingAtLineEnd(SyntaxToken token)
     {
-        var index = IndexOf(token);
-        return index + 1 < _tokens.Count && _tokens[index + 1].Kind is TokenKind.Newline
-            ? TakeTrailing(LineOf(token))
+        var next = IndexOf(token) + 1;
+        if (next < _tokens.Count && _tokens[next].Kind is TokenKind.Comma)
+            next++;
+        var line = LineOf(token);
+        return next < _tokens.Count && _tokens[next].Kind is TokenKind.Newline && !CommentWaitsAbove(line)
+            ? TakeTrailing(line)
             : null;
     }
 

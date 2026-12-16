@@ -138,10 +138,38 @@ public class FormatterCommentTests
     [InlineData("return /* before */ S {\n    A: n // item\n    B: 2", "return S {  /* before */\n        A: n  // item\n        B: 2")]
     [InlineData("return S { /* before */ A: n // header\n    // own\n    B: 2", "return S {\n        A: n  /* before */ // header\n        // own\n        B: 2")]
     [InlineData("return S {\n    A: n, /* before */ B: 2 // after", "return S {\n        A: n\n        B: 2  /* before */ // after")]
+    [InlineData("return S {\n    A: n, // after\n    B: 2", "return S {\n        A: n  // after\n        B: 2")]
     public void ACommentStaysOnItsLine_InOrder(string written, string formatted)
     {
         var source = "module M\nshape S {\n  A: Integer\n  B: Integer\n}\npure F(n: Integer): S\n{\n  " + written + "\n  }\n}\n";
         var expected = "module M\n\nshape S {\n    A: Integer\n    B: Integer\n}\n\npure F(n: Integer): S\n{\n    " + formatted + "\n    }\n}\n";
+
+        Assert.Equal(expected, Formatter.Format(source).Output);
+        Assert.Equal(expected, Formatter.Format(expected).Output);
+    }
+
+    /// <summary>A comment of a member on a line above a braced list waits for the member's end, so the list leaves
+    /// its own comments and the format stops rather than put them before that comment.</summary>
+    [Fact]
+    public void ACommentAboveTheListInItsMember_StopsTheFormat()
+    {
+        const string source = "module M\nshape S {\n  A: Integer\n  B: Integer\n}\npure F(k: Integer): Integer\n  verify \"f\" {\n    (1, // a\n      S { // b\n        A: 1\n        B: 2\n      }) == 1\n  }\n{\n  return k\n}\n";
+
+        var result = Formatter.Format(source);
+
+        Assert.Null(result.Output);
+        Assert.Equal(
+            [(DiagnosticCodes.FormatterWouldDropComment, new SourceLocation(9, 11))],
+            result.Diagnostics.Select(d => (d.Code, d.Location)));
+    }
+
+    /// <summary>A comment that the formatter brings to the end of a line comment starts a new line, so the line
+    /// comment does not hold it.</summary>
+    [Fact]
+    public void ACommentAfterALineComment_StartsANewLine()
+    {
+        const string source = "module M\npure F(n: Integer): Integer\n{\n  let x = n + // first\n    1 /* last */\n  return x\n}\n";
+        const string expected = "module M\n\npure F(n: Integer): Integer\n{\n    let x = n + 1  // first\n    /* last */\n    return x\n}\n";
 
         Assert.Equal(expected, Formatter.Format(source).Output);
         Assert.Equal(expected, Formatter.Format(expected).Output);

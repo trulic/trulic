@@ -17,12 +17,16 @@ internal sealed partial class TreeDocBuilder
     private readonly Dictionary<int, int> _tokenIndex = new();
     private readonly Dictionary<int, List<SyntaxTrivia>> _trailingByLine = new();
     private readonly HashSet<int> _emitted = new();
+    private readonly List<Doc> _endsInLineComment = new();
 
     // The next token whose leading trivia no member has taken.
     private int _leadingCursor;
 
     // When set, the span outside of which no trailing comment is taken.
     private SourceSpan? _within;
+
+    // Where the member that the builder builds now starts; null outside a member.
+    private int? _memberStart;
 
     public TreeDocBuilder(SyntaxTree tree) : this(tree, tree.Root, redacted: null) { }
 
@@ -244,13 +248,35 @@ internal sealed partial class TreeDocBuilder
         if (!_trailingByLine.TryGetValue(line, out var onLine))
             return null;
         List<Doc>? found = null;
+        SyntaxTrivia? last = null;
         foreach (var piece in onLine)
         {
             if (_emitted.Contains(piece.Position) || _within is { } within && !within.Contains(piece.Position))
                 continue;
             (found ??= new List<Doc>()).Add(Comment(piece));
+            last = piece;
         }
-        return found is null ? null : Doc.Join(T(" "), found);
+        if (found is null)
+            return null;
+        var joined = Doc.Join(T(" "), found);
+        if (last?.Kind == SyntaxTriviaKind.LineComment)
+            _endsInLineComment.Add(joined);
+        return joined;
+    }
+
+    /// <summary>Whether a comment of the current member on a line above <paramref name="line"/> waits for the
+    /// member's end. A list that took its own comments then would put them before that comment.</summary>
+    private bool CommentWaitsAbove(int line)
+    {
+        if (_memberStart is not { } start)
+            return false;
+        for (var above = LineOf(start); above < line; above++)
+        {
+            if (_trailingByLine.TryGetValue(above, out var onLine)
+                && onLine.Exists(piece => piece.Position >= start && !_emitted.Contains(piece.Position)))
+                return true;
+        }
+        return false;
     }
 
     private Doc Comment(SyntaxTrivia piece)
@@ -281,7 +307,10 @@ internal sealed partial class TreeDocBuilder
             }
             AppendMemberLeading(entries, leading, isFirst: entries.Count == 0);
 
+            var outer = _memberStart;
+            _memberStart = item.First.Span.Start;
             var doc = item.Build();
+            _memberStart = outer;
             var trailing = Joined(TakeTrailing(item.SelfLine), TakeTrailingAtEnd(item.Last, item.SelfLine));
             entries.Add(trailing is null ? doc : Doc.Concat(doc, T("  "), trailing));
         }
@@ -330,8 +359,12 @@ internal sealed partial class TreeDocBuilder
         return TakeTrailing(lastLine);
     }
 
-    private static Doc? Joined(Doc? first, Doc? second) =>
-        first is null ? second : second is null ? first : Doc.Concat(first, T(" "), second);
+    /// <summary>The comments of two lines on one line; after a line comment, the second starts a new line, since
+    /// a line comment would hold it.</summary>
+    private Doc? Joined(Doc? first, Doc? second) =>
+        first is null ? second
+        : second is null ? first
+        : Doc.Concat(first, _endsInLineComment.Exists(doc => ReferenceEquals(doc, first)) ? Doc.Hardline : T(" "), second);
 
     private readonly struct MemberItem
     {

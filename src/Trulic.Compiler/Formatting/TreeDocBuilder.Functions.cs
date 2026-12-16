@@ -58,7 +58,10 @@ internal sealed partial class TreeDocBuilder
         foreach (var item in pending)
         {
             var leading = TakeLeading(First(item.Node));
+            var outer = _memberStart;
+            _memberStart = item.Node.Span.Start;
             var content = BuildFunctionSpec(item.Node);
+            _memberStart = outer;
             var trailing = Joined(
                 item.Category != FunctionSpecCategory.Verify ? TakeTrailing(SelfLine(item.Node)) : null,
                 TakeTrailingAtEnd(item.Node.LastToken()!, SelfLine(item.Node)));
