@@ -328,8 +328,9 @@ Untagged builds (CI on `main`, local dev) version as the next patch with an
 
 Keep the templates and assets in [website](website/) and the generator and checks in [eng/website](eng/website/).
 The [dogfood job](.github/workflows/dotnet-tests.yml) uses the CLI from the Linux build artifact.
-It checks the site with the docs it just generated. Changes under `website/` and `eng/website/` select this job.
-To run it manually, use **.NET Tests** in GitHub Actions.
+On `main`, this job checks the site with the docs it just generated.
+On pull requests, only changes under `website/`, `eng/website/` or [the website action](.github/actions/verify-website/) trigger the site checks.
+To run them manually, select **.NET Tests** on `main` in GitHub Actions.
 Use excerpts from the compiler output for all product previews. Keep the generated HTML, styles and diagram renderer intact.
 The walkthrough shows the CLI output, the diagnostic and the Cobertura report from the same example run.
 Edit the example modules and regenerate the site to change the results.

@@ -1,0 +1,25 @@
+name: Verify the website
+description: Build the site with TRULIC_CLI and the verified workspace docs, then test it in Chromium.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Verify the walkthrough and generate the site
+      working-directory: eng/website
+      shell: bash
+      run: npm run build
+
+    - name: Install Chromium and the browser test dependencies
+      working-directory: eng/website
+      shell: bash
+      run: |
+        npm ci --no-audit --no-fund
+        npx playwright install --with-deps --only-shell chromium
+
+    - name: Test the generated site in Chromium
+      working-directory: eng/website
+      shell: bash
+      run: npm test

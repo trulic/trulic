@@ -38,11 +38,6 @@ jobs:
       - name: Cache NuGet packages
         uses: ./.github/actions/cache-nuget
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
       - name: Derive version from tag
         id: version
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
@@ -94,6 +89,9 @@ jobs:
           --source "$PWD/artifacts/release" --tool-path "$RUNNER_TEMP/cli"
 
       - uses: ./.github/actions/verify-workspace
+        env:
+          TRULIC_CLI: ${{ runner.temp }}/cli/trulic
+      - uses: ./.github/actions/verify-website
         env:
           TRULIC_CLI: ${{ runner.temp }}/cli/trulic
 

@@ -1,5 +1,5 @@
-name: Verify the Trulic workspace and website
-description: Use TRULIC_CLI to check the workspace and build the site from its generated documentation.
+name: Verify the Trulic workspace
+description: Use TRULIC_CLI to check the workspace, generated documentation and mutation baselines.
 inputs:
   solver:
     description: Solver mode for the workspace compile
@@ -28,16 +28,3 @@ runs:
           echo '::error::Run trulic compile --update-baseline and commit the generated docs and mutation baselines.'
           exit 1
         fi
-
-    - name: Verify the walkthrough and generate the site
-      working-directory: eng/website
-      shell: bash
-      run: npm run build
-
-    - name: Test the generated site in Chromium
-      working-directory: eng/website
-      shell: bash
-      run: |
-        npm ci --no-audit --no-fund
-        npx playwright install --with-deps --only-shell chromium
-        npm test
