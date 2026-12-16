@@ -292,10 +292,10 @@ public static class IfRejectPreconditionAnalyzer
     /// <summary>Whether <paramref name="call"/> can reject or emit, so running it has an effect.</summary>
     /// <param name="handled">The call is the subject of a handling <c>match</c>, so only an emit is left.</param>
     /// <param name="mayFail">Whether a declared callee, with the module that declares it, can end other than by
-    /// returning through what it calls; counted when the call is not handled.</param>
+    /// returning; the last argument says whether a handling <c>match</c> takes the rejections it declares.</param>
     internal static bool CanRejectOrEmit(BoundCall call, BoundModule hir,
         System.Lazy<TemporalRejectionSites.Sites> conversions, bool handled = false,
-        System.Func<FunctionDeclarationSyntax, string?, bool>? mayFail = null)
+        System.Func<FunctionDeclarationSyntax, string?, bool, bool>? mayFail = null)
     {
         var analysis = hir.Analysis;
         if (!handled && SyntaxView.Of(call.Syntax) is CallExpressionSyntax written && conversions.Value.ByNode.ContainsKey(written))
@@ -303,7 +303,7 @@ public static class IfRejectPreconditionAnalyzer
         var (callee, owner) = GuardCallee(call, analysis);
         if (callee is not null)
             return !handled && ExternContracts.GetEffectiveRejects(callee) is not null
-                || !handled && mayFail is not null && mayFail(callee, owner)
+                || mayFail is not null && mayFail(callee, owner, handled)
                 || (owner is not null && callee.Name is { } calleeName && analysis.FunctionEmits(owner, calleeName));
         return analysis.CallEmits(call.Callee.Syntax);
     }

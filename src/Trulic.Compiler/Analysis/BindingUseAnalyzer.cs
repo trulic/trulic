@@ -29,14 +29,18 @@ internal static class BindingUseAnalyzer
         var failing = new FailingCalls(hir.Analysis, analyses);
         // A `let` runs its value whether or not the name is read: a call that can reject, fail or emit, or a landing
         // on a checked type, is an effect.
+        // An arm or a row that cannot match never runs, so what it holds is no effect.
+        var unreachable = new HashSet<SourceLocation>(errorsAt.Where(location => !errors.Contains(location)));
         bool HasEffect(BoundLet let)
         {
-            var nodes = HirWalk.DescendantsAndSelf(let.Value).ToList();
+            var nodes = Reachable(let.Value, unreachable).ToList();
+            var dead = new HashSet<SyntaxNode>(Reachable(let.Value, null).OfType<BoundNode>()
+                .Where(node => node is BoundMatchArm or BoundTableRow && unreachable.Contains(node.Location)).Select(node => node.Syntax));
             var handled = new HashSet<SyntaxNode>(nodes.OfType<BoundMatch>()
                 .Where(match => match.Handled is not null).Select(match => HirBinder.Unwrap(match.Subject).Syntax));
             return nodes.OfType<BoundCall>().Any(call => IfRejectPreconditionAnalyzer.CanRejectOrEmit(
                     call, hir, conversions, handled.Contains(call.Syntax), failing.MayFail))
-                || LandingSites.In(let.Syntax, hir.Analysis).Count > 0;
+                || LandingSites.In(let.Syntax, hir.Analysis).Any(landing => !Under(landing.Node, dead));
         }
         foreach (var decl in hir.Declarations)
         {
@@ -46,38 +50,66 @@ internal static class BindingUseAnalyzer
         }
     }
 
-    /// <summary>Whether a call to a function can end other than by returning: the function rejects, has a
-    /// <c>check</c>, rejects in its body, lands on a checked type, or makes an unhandled call that can. A rejection
-    /// that the function does not declare propagates as a throw, so the question is transitive.</summary>
+    /// <summary>The nodes under <paramref name="root"/>, without the arms and rows at <paramref name="unreachable"/>.</summary>
+    private static IEnumerable<BoundNode> Reachable(BoundNode root, HashSet<SourceLocation>? unreachable)
+    {
+        if (unreachable is not null && root is BoundMatchArm or BoundTableRow && unreachable.Contains(root.Location)) yield break;
+        yield return root;
+        foreach (var child in HirWalk.Children(root))
+            foreach (var below in Reachable(child, unreachable))
+                yield return below;
+    }
+
+    private static bool Under(SyntaxNode node, HashSet<SyntaxNode> roots)
+    {
+        for (var at = node; at is not null; at = at.Parent)
+            if (roots.Contains(at)) return true;
+        return false;
+    }
+
+    /// <summary>Whether a call to a function can end other than by returning. It <c>Fails</c> when it declares
+    /// <c>rejects</c>, has a <c>check</c> or a <c>reject</c>, or escapes. It <c>Escapes</c>, past a handling
+    /// <c>match</c> that takes what it declares, when it lands on a checked type, converts a temporal value, or calls a
+    /// function that fails without handling it or that escapes. A rejection that a function does not declare
+    /// propagates as a throw, so both facts are transitive.</summary>
     private sealed class FailingCalls(ModuleAnalysis home, ModuleAnalysisSet analyses)
     {
-        private readonly Dictionary<FunctionDeclarationSyntax, bool> _known = new();
+        private readonly Dictionary<FunctionDeclarationSyntax, (bool Fails, bool Escapes)> _known = new();
         private readonly Dictionary<string, (ModuleAnalysis Analysis, SymbolTable Symbols, IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> Conversions)?> _modules = new(StringComparer.Ordinal);
 
-        internal bool MayFail(FunctionDeclarationSyntax function, string? module) =>
-            Module(module ?? home.Module.Name) is { } found && MayFail(function, found);
+        internal bool MayFail(FunctionDeclarationSyntax function, string? module, bool handled) =>
+            Module(module ?? home.Module.Name) is { } found && Of(function, found) is var facts && (handled ? facts.Escapes : facts.Fails);
 
-        private bool MayFail(FunctionDeclarationSyntax function,
+        private (bool Fails, bool Escapes) Of(FunctionDeclarationSyntax function,
             (ModuleAnalysis Analysis, SymbolTable Symbols, IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> Conversions) module)
         {
             if (_known.TryGetValue(function, out var known)) return known;
             // A call graph has no cycle (TRULIC2038), so the guard only stops a malformed module.
-            _known[function] = false;
+            _known[function] = (false, false);
             var analysis = module.Analysis;
             var unhandled = RejectionSites.UnhandledInFunction(function, module.Conversions, analysis);
-            var fails = ExternContracts.GetEffectiveRejects(function) is not null
-                || function.Checks.Count > 0
-                || function.Body is { } body && RejectionSites.FindRejectStatements(body).Any()
-                || LandingSites.InFunction(function, analysis).Count > 0
+            var handledSubjects = RejectionSites.CallRootsOf(function)
+                .SelectMany(root => RejectionSites.FindMatchSubjectCallSites(root, analysis))
+                .Select(call => RejectionSites.CallSiteOf(call, analysis)).OfType<RejectionCallSite>();
+            var escapes = LandingSites.InFunction(function, analysis).Count > 0
                 || unhandled.Conversions.Count > 0
-                || unhandled.Calls.Any(site =>
-                    RejectionSites.ResolveCallee(site.OnReceiver ? null : site.Qualifier, site.Name, module.Symbols,
-                        analysis.FunctionsByName, out var owner) is { } callee
-                    && Module(owner ?? analysis.Module.Name) is { } calleeModule
-                    && MayFail(callee, calleeModule));
-            _known[function] = fails;
-            return fails;
+                || unhandled.Calls.Any(site => Callee(site, module) is { } callee && Of(callee.Function, callee.Module).Fails)
+                || handledSubjects.Any(site => Callee(site, module) is { } callee && Of(callee.Function, callee.Module).Escapes);
+            var fails = escapes
+                || ExternContracts.GetEffectiveRejects(function) is not null
+                || function.Checks.Count > 0
+                || function.Body is { } body && RejectionSites.FindRejectStatements(body).Any();
+            _known[function] = (fails, escapes);
+            return (fails, escapes);
         }
+
+        private (FunctionDeclarationSyntax Function, (ModuleAnalysis, SymbolTable, IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member>) Module)? Callee(
+            RejectionCallSite site, (ModuleAnalysis Analysis, SymbolTable Symbols, IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> Conversions) module) =>
+            RejectionSites.ResolveCallee(site.OnReceiver ? null : site.Qualifier, site.Name, module.Symbols,
+                module.Analysis.FunctionsByName, out var owner) is { } callee
+            && Module(owner ?? module.Analysis.Module.Name) is { } calleeModule
+                ? (callee, calleeModule)
+                : null;
 
         private (ModuleAnalysis, SymbolTable, IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member>)? Module(string name)
         {
@@ -135,7 +167,7 @@ internal static class BindingUseAnalyzer
                 .Select(r => bindings[r.Reader!].Name).Distinct(StringComparer.Ordinal).ToList();
             // A fix that writes over the binder is offered only when nothing reads the name, not even dead code.
             var free = unread && !reads.Any(r => Equals(r.Key, key));
-            if (binding.SpellsCase && SpellsCase(binding, free, hir.Analysis, scope) is { } spelled)
+            if (binding.SpellsCase && SpellsCase(binding, free, names, hir.Analysis, scope) is { } spelled)
                 yield return spelled;
             else if (unread)
             {
@@ -149,19 +181,24 @@ internal static class BindingUseAnalyzer
 
     /// <summary>A binder whose name spells a case of its position, or a kind its <c>match</c> handles, matches every
     /// value instead of the case (TRULIC2190).</summary>
-    private static Diagnostic? SpellsCase(Binding binding, bool free, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
+    private static Diagnostic? SpellsCase(
+        Binding binding, bool free, HashSet<string> names, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
     {
         var binder = binding.Pattern!;
         if (binding.Handling is { } handling && KindSpelled(binder.Name, handling) is { } kind)
         {
             var sharing = RejectionSites.OwnersSharing(handling, kind.Name);
-            var msg = sharing.Count == 0
+            var kindTaken = binding.Covered?.Contains(kind.Name) == true;
+            var msg = kindTaken
+                ? $"`{binder.Name}` binds the success value; the kind of `{kind.Owner}` is `{kind.Name}`. An earlier arm takes `{kind.Name}`, so rename `{binder.Name}` to keep the binding."
+                : sharing.Count == 0
                 ? $"`{binder.Name}` binds the success value; the kind of `{kind.Owner}` is `{kind.Name}`. Write `{kind.Name}` to handle the kind, or rename `{binder.Name}` to keep the binding."
                 : $"`{binder.Name}` binds the success value; {string.Join(" and ", sharing.Select(o => $"`{o.Errors.Format()}`"))} each declare the kind `{kind.Name}`. Write {string.Join(" or ", sharing.Select(o => $"`{o.Errors.Format()}.{kind.Name}`"))} to handle a kind, or rename `{binder.Name}` to keep the binding.";
             return new Diagnostic(DiagnosticCodes.BinderSpellsCase, msg, DiagnosticSeverity.Error, binder.Location)
             {
                 Length = binder.Name.Length,
-                Fix = free && sharing.Count == 0 && binding.Covered?.Contains(kind.Name) != true ? SurfaceRulesAnalyzer.WriteOver(binder, kind.Name) : null,
+                Fix = free && sharing.Count == 0 && !kindTaken && binding.Named?.Contains(kind.Name) != true
+                    ? SurfaceRulesAnalyzer.WriteOver(binder, kind.Name) : null,
             };
         }
         if (binder.Slot is not { } slot) return null;
@@ -170,7 +207,10 @@ internal static class BindingUseAnalyzer
             if (!MatchPatternPolicyFunctions.SpellsCase(binder.Name, spelled)) continue;
             var noun = MatchPatternPolicyFunctions.CaseNoun(owner);
             var taken = binding.Covered?.Contains(name) == true;
-            var remedy = taken
+            // At the top of a handling arm `_` also takes the kinds, so only a fresh `_name` matches the rest.
+            var remedy = taken && binding.Handling is not null
+                ? $"An earlier arm takes `{name}`, so name it `{Fresh("_" + binder.Name, names)}` to bind the other success values."
+                : taken
                 ? $"An earlier arm takes `{name}`, so write `_` to match the rest, or rename `{binder.Name}` to keep the binding."
                 : $"Write `{name}` to match the {noun}, or rename `{binder.Name}` to keep the binding.";
             return new Diagnostic(DiagnosticCodes.BinderSpellsCase,
@@ -178,7 +218,7 @@ internal static class BindingUseAnalyzer
                 DiagnosticSeverity.Error, binder.Location)
             {
                 Length = binder.Name.Length,
-                Fix = free && !taken ? SurfaceRulesAnalyzer.WriteOver(binder, name) : null,
+                Fix = free && !taken && binding.Named?.Contains(name) != true ? SurfaceRulesAnalyzer.WriteOver(binder, name) : null,
             };
         }
         return null;
@@ -251,7 +291,8 @@ internal static class BindingUseAnalyzer
         return new Diagnostic(DiagnosticCodes.UnusedPatternBinder, message, DiagnosticSeverity.Error, binding.Location)
         {
             Length = binding.Name.Length,
-            Fix = !free || near is { Qualified: true } ? null : SurfaceRulesAnalyzer.WriteOver(pattern, near?.Name ?? "_"),
+            Fix = !free || near is { Qualified: true } || near is { } named && binding.Named?.Contains(named.Name) == true ? null
+                : SurfaceRulesAnalyzer.WriteOver(pattern, near?.Name ?? "_"),
         };
     }
 
@@ -355,22 +396,33 @@ internal static class BindingUseAnalyzer
             case BoundMatch match:
                 // A case that an earlier arm takes whole is no fix for a later binder: writing it adds a redundant arm.
                 var covered = new HashSet<string>(StringComparer.Ordinal);
+                var earlier = new List<BoundPattern>();
                 foreach (var arm in match.Arms)
                 {
                     foreach (var (binder, isTop) in Binders(arm.Pattern, isTop: true))
                         context.Sites[SiteKey(binder)] = new Site(SpellsCase: true, CaseCanStand: true, isTop ? match.Handled : null)
                         {
                             Covered = isTop ? new HashSet<string>(covered, StringComparer.Ordinal) : null,
+                            Named = NamedAt(earlier, binder.Slot),
                         };
+                    earlier.Add(arm.Pattern);
                     if (arm.Guard is null && MatchArmSubsumption.VariantName(arm.Pattern.Case) is { Length: > 0 } taken
                         && arm.Pattern.Case.Descendants().All(below => below.IsWildcard || below is BoundBinderPattern))
                         covered.Add(taken);
                 }
                 break;
             case BoundTable table:
-                foreach (var cell in table.Rows.SelectMany(row => row.Patterns))
-                    foreach (var (binder, _) in Binders(cell, isTop: true))
-                        context.Sites[SiteKey(binder)] = new Site(SpellsCase: true, CaseCanStand: true, Handling: null);
+                for (var row = 0; row < table.Rows.Length; row++)
+                    for (var column = 0; column < table.Rows[row].Patterns.Length; column++)
+                    {
+                        var above = table.Rows.Take(row).Where(prior => column < prior.Patterns.Length)
+                            .Select(prior => prior.Patterns[column]).ToList();
+                        foreach (var (binder, _) in Binders(table.Rows[row].Patterns[column], isTop: true))
+                            context.Sites[SiteKey(binder)] = new Site(SpellsCase: true, CaseCanStand: true, Handling: null)
+                            {
+                                Named = NamedAt(above, binder.Slot),
+                            };
+                    }
                 break;
             // A transition source or a fact head binds a payload; a case cannot stand there.
             // Each source of a list binds the same names, so a fix writes over the name in every source.
@@ -411,6 +463,18 @@ internal static class BindingUseAnalyzer
     // symbol's node is the binder's own.
     private static readonly object Unreachable = new();
 
+    /// <summary>The cases that the earlier patterns name at a position of type <paramref name="slot"/>. Writing one of
+    /// them over a later binder could repeat an earlier arm or row, so no fix does.</summary>
+    private static HashSet<string>? NamedAt(List<BoundPattern> earlier, BoundType? slot)
+    {
+        if (slot is null || earlier.Count == 0) return null;
+        var named = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var pattern in earlier.SelectMany(top => top.Descendants().Prepend(top)).Select(found => found.Case))
+            if (pattern.Slot is { } at && ModuleAnalysis.SameType(at, slot) && MatchArmSubsumption.VariantName(pattern) is { Length: > 0 } name)
+                named.Add(name);
+        return named;
+    }
+
     private static SyntaxNode SiteKey(BoundBinderPattern binder) =>
         binder.Symbol is BoundPatternBinderSymbol symbol ? symbol.Binder : binder.Syntax;
 
@@ -423,6 +487,7 @@ internal static class BindingUseAnalyzer
             CaseCanStand = site.CaseCanStand,
             Handling = site.Handling,
             Covered = site.Covered,
+            Named = site.Named,
             Together = site.Together,
         };
     }
@@ -479,6 +544,8 @@ internal static class BindingUseAnalyzer
         public RejectionHandling? Handling { get; init; }
         /// <summary>The cases that the earlier arms of the binder's <c>match</c> take whole.</summary>
         public HashSet<string>? Covered { get; init; }
+        /// <summary>The cases that the earlier arms or rows name at the binder's position.</summary>
+        public HashSet<string>? Named { get; init; }
         /// <summary>The binders of the same name in the other sources of a transition's list.</summary>
         public IReadOnlyList<BoundBinderPattern>? Together { get; init; }
     }
@@ -486,6 +553,7 @@ internal static class BindingUseAnalyzer
     private sealed record Site(bool SpellsCase, bool CaseCanStand, RejectionHandling? Handling)
     {
         public HashSet<string>? Covered { get; init; }
+        public HashSet<string>? Named { get; init; }
         public IReadOnlyList<BoundBinderPattern>? Together { get; init; }
     }
 

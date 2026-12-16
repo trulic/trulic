@@ -618,7 +618,8 @@ public sealed class BindingUseAnalyzerTests
         Assert.Equal("Write `_v2`", warning.Fix?.Title);
     }
 
-    // Writing a case that an earlier arm takes makes the arm redundant and leaves the rest uncovered.
+    // Writing a case that an earlier pattern names can repeat that pattern, so no fix writes it; at the top of a
+    // handling arm only a fresh `_name` matches the other success values.
     [Fact]
     public void ACaseThatAnEarlierArmTakes_IsNeverWrittenByAFix()
     {
@@ -648,13 +649,195 @@ public sealed class BindingUseAnalyzerTests
                 draft => 2
               }
             }
+
+            union Outcome {
+              Wrap(Value: State)
+              Other
+            }
+
+            pure Nested(o: Outcome): Integer
+              verify "other" {
+                (Outcome.Other) == 3
+              }
+            {
+              return match o {
+                Wrap(Draft) => 1
+                Wrap(draft) => 2
+                Other => 3
+              }
+            }
+
+            pure Row(s: State): Integer
+              verify "draft" {
+                (State.Draft) == 1
+              }
+            {
+              return table (s) {
+                (Draft) => 1
+                (draft) => 2
+              }
+            }
+
+            error Fault { Empty }
+
+            union Read { Draft, Paid }
+
+            pure Load(n: Integer): Read rejects Fault
+              check n != 0 rejects Fault.Empty
+              verify "load" {
+                (0) rejects Fault.Empty
+                (1) == Read.Draft
+                (2) == Read.Paid
+              }
+            {
+              if (n == 1) { return Read.Draft }
+              return Read.Paid
+            }
+
+            pure Handled(n: Integer): Integer
+              verify "handled" {
+                (0) == 3
+                (1) == 1
+                (2) == 2
+              }
+            {
+              return match Load(n) {
+                Draft => 1
+                draft => 2
+                Empty => 3
+              }
+            }
             """);
         Assert.Equal(
             [
                 "TRULIC2202 Error 12:5 `darft` is never read, so it matches every `State`; write a case, or `_` to match any value | Write `_`",
                 "TRULIC2190 Error 23:5 `draft` binds the value, so it matches every `State`; the member is `Draft`. An earlier arm takes `Draft`, so write `_` to match the rest, or rename `draft` to keep the binding. | ",
+                "TRULIC2190 Error 39:10 `draft` binds the value, so it matches every `State`; the member is `Draft`. Write `Draft` to match the member, or rename `draft` to keep the binding. | ",
+                "TRULIC2190 Error 51:6 `draft` binds the value, so it matches every `State`; the member is `Draft`. Write `Draft` to match the member, or rename `draft` to keep the binding. | ",
+                "TRULIC2190 Error 80:5 `draft` binds the value, so it matches every `Read`; the variant is `Draft`. An earlier arm takes `Draft`, so name it `_draft` to bind the other success values. | ",
             ],
             diagnostics.Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message} | {d.Fix?.Title}"));
+    }
+
+    // A handling match takes what its subject declares, not a rejection that escapes from what the subject calls.
+    [Fact]
+    public void AHandlingMatchOverACallThatEscapes_KeepsItsEffect()
+    {
+        Assert.Equal(
+            [
+                "TRULIC2203 Warning 44:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect",
+                "TRULIC2203 Warning 53:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect",
+                "TRULIC2190 Error 67:5+3 `one` binds the success value; the kind of `Fault` is `One`. An earlier arm takes `One`, so rename `one` to keep the binding.",
+            ],
+            Reports("""
+                module Test.Use
+
+                error Other { Zero }
+
+                error Fault { One }
+
+                pure Require(n: Integer): Integer
+                  check n != 0 rejects Other.Zero
+                  verify "require" {
+                    (0) rejects Other.Zero
+                    (1) == 1
+                  }
+                {
+                  return n
+                }
+
+                pure Inner(n: Integer): Integer rejects Fault
+                  check n != 1 rejects Fault.One
+                  verify "inner" {
+                    (1) rejects Fault.One
+                    (2) == 2
+                  }
+                {
+                  return Require(n)
+                }
+
+                pure Mid(n: Integer): Integer
+                  verify "mid" {
+                    (1) == 0
+                    (2) == 2
+                  }
+                {
+                  return match Inner(n) {
+                    One => 0
+                    v => v
+                  }
+                }
+
+                pure F(n: Integer): Integer
+                  verify "f" {
+                    (2) == 1
+                  }
+                {
+                  let ignored = Mid(n)
+                  return 1
+                }
+
+                pure G(n: Integer): Integer
+                  verify "g" {
+                    (2) == 1
+                  }
+                {
+                  let ignored = match Inner(n) {
+                    One => 0
+                    v => v
+                  }
+                  return 1
+                }
+
+                pure H(n: Integer): Integer
+                  verify "h" {
+                    (2) == 0
+                  }
+                {
+                  return match Inner(n) {
+                    One => 0
+                    one => 1
+                  }
+                }
+                """));
+    }
+
+    [Fact]
+    public void ALetOverACallInAnArmThatCannotMatch_HasNoEffect()
+    {
+        Assert.Equal(
+            [
+                "TRULIC2049 Warning 22:5+1 Match arm 2 is unreachable because arm 1 is a wildcard (_) that matches all values",
+                "TRULIC2204 Warning 15:8+1 `n` is read only by `ignored`, which has no effect; remove the parameter, or name it `_n` to keep it",
+                "TRULIC2203 Warning 20:7+7 `ignored` is never read; remove the `let`, or name it `_ignored` to keep it",
+            ],
+            Reports("""
+                module Test.Use
+
+                error Internal { Invalid }
+
+                pure Require(n: Integer): Integer
+                  check n != 0 rejects Internal.Invalid
+                  verify "require" {
+                    (0) rejects Internal.Invalid
+                    (1) == 1
+                  }
+                {
+                  return n
+                }
+
+                pure F(n: Integer): Integer
+                  verify "f" {
+                    (1) == 1
+                  }
+                {
+                  let ignored = match n {
+                    _ => n
+                    _ => Require(n)
+                  }
+                  return 1
+                }
+                """));
     }
 
     // A binder in an arm or a row that cannot match is not reported again, whatever the pattern around it.
