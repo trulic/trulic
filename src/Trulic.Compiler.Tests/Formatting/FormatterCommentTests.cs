@@ -151,12 +151,14 @@ public class FormatterCommentTests
     /// <summary>The format stops at a comment it would move out of its order, or that a second format would move:
     /// a comment of a member that waits above a braced list, a block comment before code on a line below
     /// <c>return</c>, a comment of a match arm below a comment that waits for the end of the statement, and a
-    /// comment after a line comment before the body.</summary>
+    /// comment after a line comment before the body, and a comment of a clause that the formatter moves.</summary>
     [Theory]
     [InlineData("pure F(k: Integer): Integer\n  verify \"f\" {\n    (1, // a\n      S { // b\n        A: 1\n        B: 2\n      }) == 1\n  }\n{\n  return k\n}\n", "9:11 drop b")]
     [InlineData("pure F(n: Integer): S\n{\n  return\n    /* a */ S { // b\n      A: n\n      B: 2\n    }\n}\n", "9:5 order a")]
     [InlineData("pure F(n: Integer): S\n{\n  return // a\n    match n {\n      0 => S {\n        A: 1 // b\n        B: 2\n      }\n      _ => S { A: n, B: 2 }\n    }\n}\n", "8:10 order a")]
     [InlineData("pure F(n: Integer): S\n  check n > 0 // a\n    rejects Fault.Bad /* b */\n{\n  return S { A: n, B: 2 }\n}\n", "8:23 again b")]
+    [InlineData("pure F(n: Integer): Integer\n  verify \"g\" forall (k: Integer) // c1\n    where k > 0 {\n    (k) == k\n  } // c0\n  verify \"f\" {\n    (1) == 1 // v1\n  } // v2\n{\n  return n\n}\n", "10:5 again c0")]
+    [InlineData("pure F(n: Integer): Integer\n  check n >= 0 // guard\n    rejects Fault.Bad /* cause */\n  rejects Fault // channel\n{\n  return n\n}\n", "8:23 again cause")]
     public void ACommentThatWouldMove_StopsTheFormat(string function, string named)
     {
         var result = Formatter.Format("module M\nshape S {\n  A: Integer\n  B: Integer\n}\n" + function);
@@ -173,6 +175,21 @@ public class FormatterCommentTests
         };
         Assert.Equal($"{at[0]} Formatter {how} refusing to write lossy output.",
             $"{diagnostic.Location.Line}:{diagnostic.Location.Column} {diagnostic.Message}");
+    }
+
+    /// <summary>The spaces after a line comment do not count for the width, because the printer drops them: a
+    /// line that fits without them stays on one line.</summary>
+    [Fact]
+    public void TheSpacesAfterALineComment_DoNotWrapItsLine()
+    {
+        const string clause = "check n >= 0 rejects Fault.Bad // xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+        const string expected = "module M\n\nerror Fault {\n    Bad\n}\n\npure F(n: Integer): Integer\n    rejects Fault\n"
+            + "    check n >= 0 rejects Fault.Bad  // xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n{\n    return n\n}\n";
+
+        var source = "module M\nerror Fault { Bad }\npure F(n: Integer): Integer\n  rejects Fault\n  " + clause + " \n{\n  return n\n}\n";
+
+        Assert.Equal(100, expected.Split('\n').Max(line => line.Length));
+        Assert.Equal(expected, Formatter.Format(source).Output);
     }
 
     /// <summary>The formatter writes each <c>check</c> before each <c>verify</c> block, and each comment moves with

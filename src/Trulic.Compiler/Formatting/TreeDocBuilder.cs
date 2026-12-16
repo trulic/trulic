@@ -283,7 +283,8 @@ internal sealed partial class TreeDocBuilder
     {
         _emitted.Add(piece.Position);
         _taken.Add(piece.Position);
-        return T(piece.Text);
+        // A line comment ends its line, where the printer drops the trailing spaces; they must not count for width.
+        return T(piece.Text.StartsWith("//", System.StringComparison.Ordinal) ? piece.Text.TrimEnd(' ', '\t') : piece.Text);
     }
 
     // The position of each comment the builder took, in the order it took them.

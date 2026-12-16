@@ -15,7 +15,7 @@ Under [ADR-0051](0051-lossless-concrete-syntax-tree.md), the formatter marks eac
 
 ## Decision
 
-After it prints a module, the formatter parses the output and compares its comments with the comments of the source, in order and by text. The order is the source order, except where the formatter moves a clause on purpose: it writes each `check` of a function before each `verify` block, and the comments of a clause move with the clause. The spaces at the end of a line do not count, because the printer drops them. Then the formatter formats its output again, and the output must come back unchanged. When a comment differs, or the second format changes the output, the format stops with TRULIC9002, and the message says that the formatter would move the comment. The author moves the comment and runs `trulic compile fix` again, as for a comment that the formatter would drop.
+After it prints a module, the formatter parses the output and compares its comments with the comments of the source, in order and by text. The order is the source order, except where the formatter moves a clause on purpose. It writes the clauses of a function in a fixed order: `because`, `rejects`, `using`, `fulfills`, `check`, the `verify` blocks with rows, and then the `verify … forall` blocks. The comments of a clause move with the clause. The spaces at the end of a line do not count, because the printer drops them. Then the formatter formats its output again, and the output must come back unchanged. When a comment differs, or the second format changes the output, the format stops with TRULIC9002, and the message says that the formatter would move the comment. The author moves the comment and runs `trulic compile fix` again, as for a comment that the formatter would drop.
 
 The placement rules stay. They decide where a comment goes. The check makes sure that no rule changes the order, and that the next format does not move a comment again.
 
@@ -33,5 +33,5 @@ The placement rules stay. They decide where a comment goes. The check makes sure
 ## Consequences
 
 - No format changes the order of the comments or puts a comment into a line comment, except that the comments of a moved clause move with it. A second format of the output changes nothing.
-- Some inputs that the formatter wrote with comments out of order now stop with TRULIC9002. An example is a comment on its own line inside a statement that wraps, before a comment at the end of the statement.
+- Some inputs that the formatter wrote with comments out of order now stop with TRULIC9002. An example is a comment on its own line inside a statement that wraps, before a comment at the end of the statement. `trulic compile` reports such a file with the error TRULIC9002 and fails, where it gave the warning TRULIC9001 before. A comment that the formatter would drop fails the build in the same way.
 - The CLI reports such a file as "formatting would drop or move a comment".
