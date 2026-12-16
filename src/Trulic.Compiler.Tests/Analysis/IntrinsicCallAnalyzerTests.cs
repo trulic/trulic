@@ -165,6 +165,50 @@ public sealed class IntrinsicCallAnalyzerTests
             (diagnostic.Code, diagnostic.Message));
     }
 
+    /// <summary>A collection operation on a declared type that is not a collection names the receivers it takes, as
+    /// `Head` does; before, `map` reached the emitted C# untyped.</summary>
+    [Theory]
+    [InlineData("xs.map(a => a).Length", "`map` requires a `List<T>` or `Map<K, V>` receiver, and `xs` has type `Box`.")]
+    [InlineData("xs.count(a => true)", "`count` requires a `List<T>`, `Map<K, V>` or `String` receiver, and `xs` has type `Box`.")]
+    [InlineData("xs.fold(0, (acc, a) => acc)", "`fold` requires a `List<T>`, `Map<K, V>` or `String` receiver, and `xs` has type `Box`.")]
+    public void ACollectionOperationOnADeclaredType_NamesTheReceiversItTakes(string call, string message)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Probe.Box
+
+            entity Box {
+              Id: Integer
+              Values: List<Integer>
+            }
+
+            pure F(xs: Box): Integer
+              verify "v" { (Box { Id: 1, Values: [1] }) == 1 }
+            {
+              return {{call}}
+            }
+            """));
+
+        Assert.Equal(("TRULIC2120", message, 11, 10), (diagnostic.Code, diagnostic.Message, diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    /// <summary>A built-in receiver keeps its own members: `add` on a temporal value is no collection operation.</summary>
+    [Theory]
+    [InlineData("Instant")]
+    [InlineData("LocalDateTime")]
+    [InlineData("Time")]
+    [InlineData("Duration")]
+    public void ATemporalAdd_IsNotACollectionOperation(string type)
+    {
+        Assert.Empty(Errors($$"""
+            module Probe.Add
+
+            pure F(t: {{type}}): {{type}}
+            {
+              return t.add(Duration("PT1H"))
+            }
+            """).Where(e => e.Code != "TRULIC3001"));
+    }
+
     /// <summary>
     /// A receiver that the declared reading cannot type is judged by its bound
     /// type: an <c>Option</c>'s <c>Value</c>, a call result's <c>Value</c>

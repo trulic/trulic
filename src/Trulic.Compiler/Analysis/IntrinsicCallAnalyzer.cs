@@ -281,6 +281,15 @@ public static class IntrinsicCallAnalyzer
 
         if (named.Count == 0)
         {
+            // A declared type carries no collection operation; a built-in receiver keeps its own members (TRULIC2122).
+            if (called && collection is not null && receiver is not null && resolvedCollection is null
+                && analysis.ResolveBaseType(receiver)?.Base.Identity is BoundTypeIdentity.Declared
+                && !WouldRefuse(node.Syntax, scope, analysis))
+            {
+                Add($"`{memberName}` requires a {ReceiverSpelling(collection.ReceiverKind)} receiver, and "
+                    + $"`{receiverDescription}` {MapEntry.TypeClause(receiver)}.");
+                return;
+            }
             if (called && collection is not null
                 && resolvedCollection is not null
                 && !WouldRefuse(node.Syntax, scope, analysis))
@@ -721,6 +730,16 @@ public static class IntrinsicCallAnalyzer
         return HirReader.After.Read(
             lambda.Body.Syntax, lambdaScope, lambdaTypes, lambdaBoundTypes, hir.Analysis, lambdaBinders);
     }
+
+    private static string ReceiverSpelling(CollectionReceiverKind kind) => kind switch
+    {
+        CollectionReceiverKind.List => "`List<T>`",
+        CollectionReceiverKind.Map => "`Map<K, V>`",
+        CollectionReceiverKind.String => "`String`",
+        CollectionReceiverKind.ListOrMap => "`List<T>` or `Map<K, V>`",
+        CollectionReceiverKind.ListOrString => "`List<T>` or `String`",
+        _ => "`List<T>`, `Map<K, V>` or `String`",
+    };
 
     private static bool WouldRefuse(SyntaxNode node, BoundScope? scope, ModuleAnalysis analysis) =>
         SyntaxView.Of(node) is { } view
