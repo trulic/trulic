@@ -818,7 +818,7 @@ public static class UndefinedReferenceAnalyzer
                 : ($"which '{head}' names as an import spelling", "import");
             context.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ColorColorCallAmbiguity,
-                $"'{head}.{member}' has two readings: the case '{member}' of the type '{head}', and the function "
+                $"'{head}.{member}' has two readings: the case '{member}' of the type '{WithoutHolder(head)}', and the function "
                     + $"'{member}' of the module '{readings.Module}', {named}. {write} the {renamed} or the type.",
                 DiagnosticSeverity.Error,
                 target.Location));
@@ -850,7 +850,8 @@ public static class UndefinedReferenceAnalyzer
                 && TypeNamedBy(qualifier, analysis) is null);
         var declaring = domain.DeclaringModule ?? analysis.Module.Name;
         var moduleSpellings = ImportBindings.ModuleQualifiers(analysis.Module);
-        var caseSpelling = moduleSpellings
+        // A generic union's case takes its type arguments from the slot, which a spelling cannot state.
+        var caseSpelling = domain.TypeParameters.Count > 0 ? null : moduleSpellings
             .Where(qualifier => !moduleSpellings.Contains($"{qualifier}.{domain.Name}")
                 && imports.Bind(qualifier, domain.Name) == declaring)
             .OrderBy(qualifier => qualifier.Length).ThenBy(qualifier => qualifier, StringComparer.Ordinal)
@@ -861,9 +862,14 @@ public static class UndefinedReferenceAnalyzer
             own ? member : functionSpelling is null ? null : $"{functionSpelling}.{member}");
     }
 
-    /// <summary>The type <paramref name="spelling"/> names: a bare type name, or a module spelling and a type name.</summary>
+    private static string WithoutHolder(string spelling) =>
+        spelling.EndsWith(".Variants", StringComparison.Ordinal) ? spelling[..^".Variants".Length] : spelling;
+
+    /// <summary>The type <paramref name="spelling"/> names: a bare type name, or a module spelling and a type name,
+    /// either one also followed by the holder of the cases, <c>Variants</c>.</summary>
     private static BoundType? TypeNamedBy(string spelling, ModuleAnalysis analysis)
     {
+        spelling = WithoutHolder(spelling);
         var dot = spelling.LastIndexOf('.');
         if (dot < 0)
             return analysis.BindTypeNamed(spelling);

@@ -1354,6 +1354,82 @@ public sealed class BindingUseAnalyzerTests
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
 
+    // `Cases.Answer.Variants` spells the holder of the cases of `Answer`, and also the module of that name.
+    [Fact]
+    public void AHolderHeadThatIsAlsoAModule_HasTwoReadings()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("module Test.Cases\n\nunion Answer {\n  Number(Value: Integer)\n}\n"),
+            TrulicParser.Parse("""
+                module Cases.Answer.Variants
+
+                pure Number(n: Integer): Integer
+                  verify "number" { (2) == 2 }
+                {
+                  return n
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Use
+
+                import Test.Cases { Answer }
+                import Cases.Answer.Variants as Events
+
+                pure Mid(n: Integer): Answer
+                  verify "calls" { (2) == Answer.Number(2) }
+                {
+                  return Cases.Answer.Variants.Number(n)
+                }
+                """),
+        ]).Diagnostics;
+        Assert.Equal(
+            ["TRULIC2130 9:10 'Cases.Answer.Variants.Number' has two readings: the case 'Number' of the type "
+                + "'Cases.Answer', and the function 'Number' of the module 'Cases.Answer.Variants', which "
+                + "'Cases.Answer.Variants' names as an import spelling. Write 'Cases.Answer.Number' for the case or "
+                + "'Events.Number' for the function, or rename the import or the type."],
+            diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
+    // A case of a generic union takes `T` from the slot, so a spelling of the case alone may not compile.
+    [Fact]
+    public void TheMessageForAGenericUnion_SuggestsNoCaseSpelling()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("module Test.Cases\n\nunion Inner<T> {\n  Number(Value: Option<T>)\n}\n"),
+            TrulicParser.Parse("""
+                module Test.Events
+
+                pure Number(_value: Option<String>): Integer
+                  verify "number" { (None) == 2 }
+                {
+                  return 2
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Use
+
+                import Test.Cases { Inner }
+                import Test.Events as Answer
+
+                type Answer: Inner<String>
+
+                pure Mid(): Answer
+                  verify "calls" { () == Inner<String>.Number(None) }
+                {
+                  let number = Answer.Number(None)
+                  return number
+                }
+                """),
+        ]).Diagnostics;
+        Assert.Equal(
+            ["TRULIC2130 11:16 'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
+                + "function 'Number' of the module 'Test.Events', which 'Answer' names as an import spelling. Write "
+                + "'Events.Number' for the function, or rename the import or the type."],
+            diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
     // `Answer` is a local alias of the imported `Inner`, and `Test.Cases` also declares a union `Answer`.
     [Fact]
     public void TheCaseSpellingThatTwoReadingsSuggest_NamesTheUnionOfTheCase()
