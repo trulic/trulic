@@ -699,6 +699,58 @@ public class MatchEncodingTests
         Assert.Equal((VerificationState.Verified, false), (claim.State, claim.SampledCases is not null));
     }
 
+    /// <summary>Z3 reads a row and a payload in the order the program runs them: row inputs in slot order, after the
+    /// slot checks of the inputs before them, and the fields of a case in their declared order, whatever order the
+    /// row writes them in.</summary>
+    [Theory]
+    [InlineData("pure F(_a: Nonnegative, b: Integer): Integer\n  verify \"rows\" { (0, 1) == 1 }\n  verify \"claim\" forall (n: Integer) {\n    (n, Guard(n)) == 1\n  }\n{\n  return b\n}", false)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Pair { Second: Stop(n), First: n * 9223372036854775807 }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", true)]
+    public void AStepIsReadInTheOrderItRuns(string function, bool sampled)
+    {
+        var run = Verify($$"""
+            module Check.Order
+
+            type Nonnegative: Integer
+              check value >= 0 rejects Negative("negative")
+              verify "alias" {
+                (0) == 0
+                (-1) rejects Negative
+              }
+
+            error Gap { Bad(Value: Integer) }
+
+            error Fault {
+              Pair(First: Integer, Second: Integer)
+              Halt
+            }
+
+            pure Guard(n: Integer): Integer rejects Gap
+              check n >= 0 rejects Gap.Bad([0][n + 1])
+              verify "guard" {
+                (0) == 1
+                (-1) rejects Gap.Bad
+              }
+            {
+              return 1
+            }
+
+            pure Stop(n: Integer): Integer rejects Fault.Halt
+              check n >= -1 rejects Fault.Halt
+              verify "stop" {
+                (-1) == -1
+                (-2) rejects Fault.Halt
+              }
+            {
+              return n
+            }
+
+            {{function}}
+            """);
+
+        var claim = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((VerificationState.Verified, sampled), (claim.State, claim.SampledCases is not null));
+    }
+
     /// <summary>A payload part that cannot fail, such as a message, keeps the proof, and so does a payload the tier
     /// cannot read on a path that no input of the claim reaches.</summary>
     [Theory]

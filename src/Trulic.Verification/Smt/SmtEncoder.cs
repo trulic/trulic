@@ -1081,16 +1081,21 @@ internal sealed partial class SmtEncoder : IDisposable
             var parameter = Function.Parameters.FirstOrDefault(candidate =>
                     string.Equals(candidate.Name, parameterInput.Name, StringComparison.Ordinal))
                 ?? throw new EncoderUnknownException($"row input names no parameter `{parameterInput.Name}`");
+            // The inputs run in slot order, so an input runs where the slot checks of the inputs before it hold.
             var inputStart = _exprEncoder.OverflowObligations.Count;
+            var earlierSlots = new List<BoolExpr>(landingPreconditions);
             var inputSlot = BaseTypeNameOf(parameter.Type);
-            var inputExpr = Encode(parameterInput.Input, env, inputSlot);
+            Expr inputExpr;
+            _rowPassedChecks = earlierSlots;
+            try { inputExpr = Encode(parameterInput.Input, env, inputSlot); }
+            finally { _rowPassedChecks = null; }
             RefuseSlotMismatch(inputExpr, parameter, $"row input `{parameter.Name}`", parameterInput.Input);
             BindIntoSlot(inputExpr, ScopeTypeOf(parameter.Type), parameter.Name);
             callEnv.Bind(parameter.Name, inputExpr);
             regions.Add(new DefectRegion(
                 inputStart,
                 _exprEncoder.OverflowObligations.Count,
-                empty,
+                earlierSlots,
                 CalleeChecksSince(calleeMark)));
             AssumeRowSlotLandingChecks(
                 parameter,
@@ -1864,8 +1869,9 @@ internal sealed partial class SmtEncoder : IDisposable
                     ReadPayloadPart(argument, env, site);
                 break;
             case BoundRecord record:
-                foreach (var field in record.Fields)
-                    ReadPayloadPart(field.Value, env, site);
+                foreach (var value in _exprEncoder.FieldValuesInBuildOrder(record, env.Table)
+                    ?? throw new EncoderUnknownException("the order of the fields of a construction is not known"))
+                    ReadPayloadPart(value, env, site);
                 break;
             case BoundList list:
                 foreach (var element in list.Elements)
