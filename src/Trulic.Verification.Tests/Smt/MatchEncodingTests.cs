@@ -497,6 +497,310 @@ public class MatchEncodingTests
         Assert.Equal((expected, sampled), (result.State, result.SampledCases is not null));
     }
 
+    /// <summary>A failed check rejects with its payload, so Z3 reads the payload on the path where the earlier checks
+    /// pass and that check fails, for the function's own checks and for the checks of a function it calls, also from
+    /// a payload. A callee's obligations there assume the callee's checks. A payload it cannot read, or one that can
+    /// overflow, refuses the claim where an input of the claim reaches it, and the sampler answers.</summary>
+    [Theory]
+    [InlineData("n < 5", "Bad([0, 1, 2, 3, 4, 5][n])", "Bad(n)", "", "1", VerificationState.Verified, true)]
+    [InlineData("n < 5", "Bad([0, 1, 2, 3, 4, 5][n])", "Bad(n)", "where n < 5", "1", VerificationState.Verified, false)]
+    [InlineData("n < 5", "Bad(n * 4000000000000)", "Bad(n)", "", "1", VerificationState.Verified, true)]
+    [InlineData("n < 9", "Bad(n)", "Bad([0, 1, 2, 3, 4, 5][n])", "", "Help(n)", VerificationState.Refused, true)]
+    [InlineData("n < 5", "Bad(n)", "Bad([0, 1, 2, 3, 4, 5][n])", "", "Help(n)", VerificationState.Verified, false)]
+    [InlineData("n < 5", "Bad(Help(n - 5))", "Bad([0, 1, 2, 3, 4, 5][n])", "", "1", VerificationState.Verified, true)]
+    [InlineData("n < 5", "Bad(Scale(n))", "Bad(n)", "", "1", VerificationState.Verified, false)]
+    public void ACheckPayload_IsReadOnItsPath(
+        string condition, string payload, string helpPayload, string where, string result, VerificationState expected,
+        bool sampled)
+    {
+        var run = Verify($$"""
+            module Check.Payload
+
+            error Fault { Bad(Value: Integer) }
+
+            pure Help(n: Integer): Integer rejects Fault
+              check n < 5 rejects Fault.{{helpPayload}}
+              verify "help" {
+                (1) == 1
+                (5) rejects Fault.Bad
+              }
+            {
+              return 1
+            }
+
+            pure Scale(n: Integer): Integer rejects Fault
+              check n < 1000 rejects Fault.Bad(0)
+              verify "scale" {
+                (1) == 4000000000000
+                (1000) rejects Fault.Bad
+              }
+            {
+              return n * 4000000000000
+            }
+
+            pure Pick(n: Integer): Integer rejects Fault
+              check {{condition}} rejects Fault.{{payload}}
+              verify "rows" {
+                (1) == 1
+                (9) rejects Fault.Bad
+              }
+              verify "claim" forall (n) {{where}} {
+                (n) == 1
+              }
+            {
+              return {{result}}
+            }
+            """);
+
+        var claim = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((expected, sampled), (claim.State, claim.SampledCases is not null));
+    }
+
+    /// <summary>A callee in a check's condition or in a claim's input rejects with its own payload where its check
+    /// fails, so Z3 reads that payload too. A later payload is read where the callee's check holds.</summary>
+    [Theory]
+    [InlineData("Guard(n)", "[0][n + 1]", "0", "0", "n", VerificationState.Verified, true)]
+    [InlineData("n < 9", "[0][n + 1]", "0", "9", "Guard(n) ? 1 : n", VerificationState.Verified, true)]
+    [InlineData("Guard(n)", "0", "n < 0 ? [1][n] : 0", "0", "n", VerificationState.Verified, false)]
+    public void ACalleeInAConditionOrAnInput_HasItsPayloadRead(
+        string condition, string guardPayload, string payload, string rejected, string input,
+        VerificationState expected, bool sampled)
+    {
+        var run = Verify($$"""
+            module Check.Condition
+
+            error Fault { Bad(Value: Integer) }
+
+            pure Guard(n: Integer): Boolean
+              check n >= 0 rejects Fault.Bad({{guardPayload}})
+              verify "guard" {
+                (0) == false
+                (2) == true
+              }
+            {
+              return n == 2
+            }
+
+            pure Pick(n: Integer): Integer rejects Fault
+              check {{condition}} rejects Fault.Bad({{payload}})
+              verify "rows" {
+                (2) == 1
+                ({{rejected}}) rejects Fault.Bad
+              }
+              verify "claim" forall (n) {
+                ({{input}}) == 1
+              }
+            {
+              return 1
+            }
+            """);
+
+        var claim = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((expected, sampled), (claim.State, claim.SampledCases is not null));
+    }
+
+    /// <summary>A callee in a claim's input or expected value reads its second check's payload where its first check
+    /// holds, so a payload that the first check keeps in range keeps the proof.</summary>
+    [Theory]
+    [InlineData("(Steep(n)) == n")]
+    [InlineData("(n) == Steep(n)")]
+    public void ACalleeInARow_ReadsAPayloadWhereItsEarlierChecksHold(string row)
+    {
+        var run = Verify($$"""
+            module Check.Row
+
+            error Fault { Bad(Value: Integer) }
+
+            pure Steep(n: Integer): Integer rejects Fault
+              check n > -100 rejects Fault.Bad(0)
+              check n > 0 rejects Fault.Bad(n * n * n * n * n * n * n * n)
+              verify "steep" {
+                (1) == 1
+                (0) rejects Fault.Bad
+              }
+            {
+              return n
+            }
+
+            pure Same(n: Integer): Integer
+              verify "rows" {
+                (1) == 1
+              }
+              verify "claim" forall (n) {
+                {{row}}
+              }
+            {
+              return n
+            }
+            """);
+
+        var claim = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((VerificationState.Verified, false), (claim.State, claim.SampledCases is not null));
+    }
+
+    /// <summary>A row runs its inputs in order, and its expected value only on an input where the function returns. A
+    /// payload that an earlier step keeps from running keeps the proof.</summary>
+    [Theory]
+    [InlineData("pure Pick(a: Integer, b: Integer): Integer\n  verify \"rows\" { (a: 1, b: 0) == 1 }\n  verify \"claim\" forall (n: Integer) {\n    (a: First(n), b: Second(n)) == n\n  }\n{\n  return a\n}")]
+    [InlineData("pure Pick(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Bad(0)\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Bad\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == Index(n)\n  }\n{\n  return 1\n}")]
+    [InlineData("pure Pick(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Bad(0)\n  verify \"rows\" {\n    (0) == 0\n    (-1) rejects Fault.Bad\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == Second(n)\n  }\n{\n  return n\n}")]
+    [InlineData("pure Pick(n: Integer): Integer rejects Fault\n  verify \"rows\" {\n    (0) == 0\n    (-1) rejects Fault.Bad\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == Second(n)\n  }\n{\n  return Guard(n)\n}")]
+    public void AStepThatAnEarlierStepSkips_KeepsTheProof(string pick)
+    {
+        var run = Verify($$"""
+            module Check.Steps
+
+            error Fault { Bad(Value: Integer) }
+
+            pure First(n: Integer): Integer rejects Fault
+              check n > -2 rejects Fault.Bad(0)
+              verify "first" {
+                (-1) == -1
+                (-2) rejects Fault.Bad
+              }
+            {
+              return n
+            }
+
+            pure Second(n: Integer): Integer rejects Fault
+              check n >= 0 rejects Fault.Bad(n * 9223372036854775807)
+              verify "second" {
+                (0) == 0
+                (-1) rejects Fault.Bad
+              }
+            {
+              return n
+            }
+
+            pure Guard(n: Integer): Integer rejects Fault
+              check n >= 0 rejects Fault.Bad(0)
+              verify "guard" {
+                (0) == 0
+                (-1) rejects Fault.Bad
+              }
+            {
+              return n
+            }
+
+            pure Index(n: Integer): Integer rejects Fault
+              check n >= 0 rejects Fault.Bad([31][n + 1])
+              verify "index" {
+                (0) == 1
+                (-1) rejects Fault.Bad
+              }
+            {
+              return 1
+            }
+
+            {{pick}}
+            """);
+
+        var claim = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((VerificationState.Verified, false), (claim.State, claim.SampledCases is not null));
+    }
+
+    /// <summary>Z3 reads row inputs in slot order, after the slot checks of the inputs before them. In a payload, a
+    /// callee without a <c>rejects</c> clause runs where the value builds its part, and one with a clause runs first,
+    /// so no call may assume the checks of a callee that is not its argument. Calls of callees with no checks keep
+    /// the proof in any order.</summary>
+    [Theory]
+    [InlineData("pure F(_a: Nonnegative, b: Integer): Integer\n  verify \"rows\" { (0, 1) == 1 }\n  verify \"claim\" forall (n: Integer) {\n    (n, Guard(n)) == 1\n  }\n{\n  return b\n}", false)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n != 1 rejects Fault.Halt\n  check n >= 0 rejects Fault.Pair { Second: Quiet(n), First: n * 9223372036854775807 }\n  verify \"rows\" {\n    (0) == 1\n    (1) rejects Fault.Halt\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", true)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n < 3 rejects Fault.Pair { Second: Boom(n), First: Below(n) }\n  verify \"rows\" {\n    (0) == 1\n    (3) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", true)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Pair { First: 0, Second: Quiet(n) - Grow(n) }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", true)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault.Pair\n  check n >= 0 rejects Fault.Pair { First: Same(n), Second: Same(n) + Same(n) }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) where n > -1000 {\n    (n) == 1\n  }\n{\n  return 1\n}", false)]
+    public void AStepIsReadInTheOrderItRuns(string function, bool sampled)
+    {
+        var run = Verify($$"""
+            module Check.Order
+
+            type Nonnegative: Integer
+              check value >= 0 rejects Negative("negative")
+              verify "alias" {
+                (0) == 0
+                (-1) rejects Negative
+              }
+
+            error Gap { Bad(Value: Integer) }
+
+            error Fault {
+              Pair(First: Integer, Second: Integer)
+              Halt
+            }
+
+            pure Guard(n: Integer): Integer rejects Gap
+              check n >= 0 rejects Gap.Bad([0][n + 1])
+              verify "guard" {
+                (0) == 1
+                (-1) rejects Gap.Bad
+              }
+            {
+              return 1
+            }
+
+            pure Stop(n: Integer): Integer rejects Fault.Halt
+              check n >= -1 rejects Fault.Halt
+              verify "stop" {
+                (-1) == -1
+                (-2) rejects Fault.Halt
+              }
+            {
+              return n
+            }
+
+            pure Quiet(n: Integer): Integer
+              check n >= -1 rejects Fault.Halt
+              verify "quiet" {
+                (-1) == -1
+                (-2) rejects Fault.Halt
+              }
+            {
+              return n
+            }
+
+            pure Same(n: Integer): Integer
+              verify "same" { (1) == 1 }
+            {
+              return n
+            }
+
+            pure Grow(n: Integer): Integer rejects Fault.Halt
+              check n != 100 rejects Fault.Halt
+              verify "grow" {
+                (0) == -9223372036854775801
+                (100) rejects Fault.Halt
+              }
+            {
+              return n - 9223372036854775801
+            }
+
+            pure Below(n: Integer): Integer rejects Fault.Halt
+              check n < 5 rejects Fault.Halt
+              verify "below" {
+                (4) == 4
+                (5) rejects Fault.Halt
+              }
+            {
+              return n
+            }
+
+            pure Boom(n: Integer): Integer rejects Fault.Pair
+              check n < 5 rejects Fault.Pair { First: n * 1000000000000000000, Second: 0 }
+              verify "boom" {
+                (4) == 4
+                (5) rejects Fault.Pair
+              }
+            {
+              return n
+            }
+
+            {{function}}
+            """);
+
+        var claim = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((VerificationState.Verified, sampled), (claim.State, claim.SampledCases is not null));
+    }
+
     /// <summary>A payload part that cannot fail, such as a message, keeps the proof, and so does a payload the tier
     /// cannot read on a path that no input of the claim reaches.</summary>
     [Theory]

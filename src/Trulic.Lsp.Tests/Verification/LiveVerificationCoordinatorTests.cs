@@ -266,6 +266,115 @@ public class LiveVerificationCoordinatorTests
         Assert.All(observed, names => Assert.Equal(new[] { "Coord.TopoClient" }, names));
     }
 
+    // A capture of a component's coverage that a newer generation overtakes runs again: the change that overtook it
+    // can belong to another component, which captures nothing for this one.
+    [Fact]
+    public async Task ACaptureThatANewerGenerationOvertakes_RunsAgain()
+    {
+        var client = Parse("""
+            module Coord.Retry
+            pure Use(n: Integer): Integer
+              verify "basic" { (2) == 4 }
+            { return n * 2 }
+            """);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        coordinator.Initialize([("client.trulic", client)]);
+        await coordinator.OnDocumentChangedAsync("client.trulic", client);
+        await coordinator.WorkIdle;
+
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var byFile = (System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<string, DeadOutcomeReport>>)
+            typeof(LiveVerificationCoordinator).GetField("_deadOutcomesByFile", Private)!.GetValue(coordinator)!;
+        System.Collections.Generic.List<DeadOutcomeReport> reports = [.. byFile["client.trulic"].Values];
+        Assert.NotEmpty(reports);
+
+        var captures = 0;
+        var overtaken = false;
+        coordinator.BeforeOutcomeCoverage = _ => captures++;
+        coordinator.BeforeCallerContextCommit = () =>
+        {
+            if (overtaken) return;
+            overtaken = true;
+            typeof(LiveVerificationCoordinator).GetMethod("OnCoverage", Private)!
+                .Invoke(coordinator, [new DriverRun([], [])]);
+        };
+        typeof(LiveVerificationCoordinator).GetMethod("OnDeadOutcomes", Private)!.Invoke(coordinator, [reports]);
+
+        Assert.Equal((true, 2), (overtaken, captures));
+    }
+
+    // A newer batch of reports for the same component captures it, so the overtaken capture does not run a third time.
+    [Fact]
+    public async Task ACaptureThatANewerRequestForItsComponentOvertakes_DoesNotRunAgain()
+    {
+        var client = Parse("""
+            module Coord.Retry
+            pure Use(n: Integer): Integer
+              verify "basic" { (2) == 4 }
+            { return n * 2 }
+            """);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        coordinator.Initialize([("client.trulic", client)]);
+        await coordinator.OnDocumentChangedAsync("client.trulic", client);
+        await coordinator.WorkIdle;
+
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var byFile = (System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<string, DeadOutcomeReport>>)
+            typeof(LiveVerificationCoordinator).GetField("_deadOutcomesByFile", Private)!.GetValue(coordinator)!;
+        System.Collections.Generic.List<DeadOutcomeReport> reports = [.. byFile["client.trulic"].Values];
+        Assert.NotEmpty(reports);
+
+        var captures = 0;
+        var overtaken = false;
+        coordinator.BeforeOutcomeCoverage = _ => captures++;
+        coordinator.BeforeCallerContextCommit = () =>
+        {
+            if (overtaken) return;
+            overtaken = true;
+            typeof(LiveVerificationCoordinator).GetMethod("OnDeadOutcomes", Private)!.Invoke(coordinator, [reports]);
+        };
+        typeof(LiveVerificationCoordinator).GetMethod("OnDeadOutcomes", Private)!.Invoke(coordinator, [reports]);
+
+        Assert.Equal((true, 2), (overtaken, captures));
+    }
+
+    // Reports for files in two components capture each component, not their union. One batch can reach two components,
+    // for example when an earlier report credits a function of another component.
+    [Fact]
+    public async Task ReportsForTwoComponents_CaptureEachComponent()
+    {
+        var lib = Parse("""
+            module Coord.SplitLib
+            pure Double(n: Integer): Integer
+              verify "basic" { (2) == 4 }
+            { return n * 2 }
+            """);
+        var client = Parse("""
+            module Coord.SplitClient
+            pure Use(n: Integer): Integer
+              verify "basic" { (2) == 4 }
+            { return n + n }
+            """);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        coordinator.Initialize([("lib.trulic", lib), ("client.trulic", client)]);
+        await coordinator.OnDocumentChangedAsync("lib.trulic", lib);
+        await coordinator.OnDocumentChangedAsync("client.trulic", client);
+        await coordinator.WorkIdle;
+
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var byFile = (System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<string, DeadOutcomeReport>>)
+            typeof(LiveVerificationCoordinator).GetField("_deadOutcomesByFile", Private)!.GetValue(coordinator)!;
+        System.Collections.Generic.List<DeadOutcomeReport> reports =
+            [.. byFile["client.trulic"].Values, .. byFile["lib.trulic"].Values];
+
+        var observed = new ConcurrentQueue<string>();
+        coordinator.BeforeOutcomeCoverage = closure =>
+            observed.Enqueue(string.Join(",", closure.Select(m => m.Name).OrderBy(n => n, StringComparer.Ordinal)));
+        typeof(LiveVerificationCoordinator).GetMethod("OnDeadOutcomes", Private)!.Invoke(coordinator, [reports]);
+
+        Assert.Equal(["Coord.SplitClient", "Coord.SplitLib"], observed.OrderBy(n => n, StringComparer.Ordinal));
+    }
+
     [Fact]
     public void CallerContext_ComponentScopedUpdate_PreservesPrefixCollidingOtherModuleAndPrunesDeletedModule()
     {

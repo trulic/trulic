@@ -31,6 +31,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         new(StringComparer.Ordinal);
     private readonly CallerContext _callerContext = new();
     private long _historyGeneration;
+    private readonly Dictionary<string, long> _captureRequested = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SourceModule> _callerWorkspaceByName = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<string, DeadOutcomeReport>> _deadOutcomesByFile =
         new(StringComparer.Ordinal);
@@ -531,7 +532,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
                     currentDeadHashes[(entry.Name, entry.TargetFunction)] = entry.LogicHash;
         }
         var affectedFiles = new HashSet<string>(StringComparer.Ordinal);
-        List<(string FilePath, SourceModule Module)>? affectedComponent = null;
+        List<OpenComponent> affectedComponents = [];
         long generation = 0;
         lock (_gate)
         {
@@ -583,13 +584,12 @@ public sealed class LiveVerificationCoordinator : IDisposable
             if (affectedFiles.Count > 0)
             {
                 generation = _historyGeneration;
-                affectedComponent = OpenComponentForLocked(affectedFiles);
+                affectedComponents = RequestCapturesLocked(affectedFiles);
             }
         }
         if (affectedFiles.Count > 0)
         {
-            if (affectedComponent is { Count: > 0 })
-                CaptureComponentCoverage(affectedComponent, generation);
+            CaptureCurrentComponentCoverage(affectedComponents, generation);
             foreach (var file in affectedFiles)
                 _onResultsChanged?.Invoke(file);
         }
@@ -1038,7 +1038,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private void RecordDeadOutcomes(IReadOnlyList<DeadOutcomeReport> reports, bool open, ClosedRun? owner = null)
     {
         var files = new HashSet<string>(StringComparer.Ordinal);
-        List<(string FilePath, SourceModule Module)>? affectedComponent = null;
+        List<OpenComponent> affectedComponents = [];
         long generation = 0;
         lock (_gate)
         {
@@ -1077,11 +1077,10 @@ public sealed class LiveVerificationCoordinator : IDisposable
             if (files.Count > 0)
             {
                 generation = _historyGeneration;
-                affectedComponent = OpenComponentForLocked(files);
+                affectedComponents = RequestCapturesLocked(files);
             }
         }
-        if (affectedComponent is { Count: > 0 })
-            CaptureComponentCoverage(affectedComponent, generation);
+        CaptureCurrentComponentCoverage(affectedComponents, generation);
         foreach (var file in files)
             _onResultsChanged?.Invoke(file);
     }
@@ -1131,6 +1130,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
     private void UntrackModuleLocked(string filePath, SourceModule module)
     {
+        _captureRequested.Remove(filePath);
         if (_filesByModuleName.TryGetValue(module.Name, out var files))
         {
             files.Remove(filePath);
@@ -1290,9 +1290,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
         CaptureComponentCoverage(component, requestGeneration: null);
     }
 
-    private void CaptureComponentCoverage(List<(string FilePath, SourceModule Module)> component, long? requestGeneration)
+    private bool CaptureComponentCoverage(List<(string FilePath, SourceModule Module)> component, long? requestGeneration)
     {
-        if (component.Count == 0) return;
+        if (component.Count == 0) return false;
         var closure = new List<SourceModule>(component.Count);
         var paths = new List<string>(component.Count);
         for (var i = 0; i < component.Count; i++)
@@ -1300,7 +1300,66 @@ public sealed class LiveVerificationCoordinator : IDisposable
             closure.Add(component[i].Module);
             paths.Add(component[i].FilePath);
         }
-        CurrentOutcomeCoverage(closure, paths, allModules: true, completePopulation: false, requestGeneration);
+        return CurrentOutcomeCoverage(closure, paths, allModules: true, completePopulation: false, requestGeneration) is not null;
+    }
+
+    private const int CaptureAttempts = 8;
+
+    /// <summary>An open component, and the affected files in it.</summary>
+    private sealed record OpenComponent(HashSet<string> Files, List<(string FilePath, SourceModule Module)> Members);
+
+    /// <summary>The open components of <paramref name="files"/>, one for each component, so that a capture covers one
+    /// component and not the union of several.</summary>
+    private List<OpenComponent> OpenComponentsForLocked(HashSet<string> files)
+    {
+        var components = new List<OpenComponent>();
+        var placed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            if (placed.Contains(file) || !_modules.ContainsKey(file)) continue;
+            var members = OpenComponentForLocked([file]);
+            var memberFiles = new HashSet<string>(members.Select(member => member.FilePath), StringComparer.Ordinal);
+            var seeds = new HashSet<string>(files.Where(memberFiles.Contains), StringComparer.Ordinal) { file };
+            placed.UnionWith(seeds);
+            components.Add(new OpenComponent(seeds, members));
+        }
+        return components;
+    }
+
+    /// <summary>The open components of <paramref name="files"/>, recorded as requested at the current generation, so that
+    /// an older capture that this request overtakes does not run again.</summary>
+    private List<OpenComponent> RequestCapturesLocked(HashSet<string> files)
+    {
+        var components = OpenComponentsForLocked(files);
+        foreach (var component in components)
+            foreach (var (file, _) in component.Members)
+                _captureRequested[file] = _historyGeneration;
+        return components;
+    }
+
+    /// <summary>Captures the coverage of each of <paramref name="components"/> at <paramref name="generation"/>. A
+    /// capture that a newer generation overtook runs again on the newer state, unless a newer request captures that
+    /// component: the change that overtook it may belong to another component and capture nothing for this one.</summary>
+    private void CaptureCurrentComponentCoverage(List<OpenComponent> components, long generation)
+    {
+        var pending = new Queue<(OpenComponent Component, long Generation, int Attempt)>(
+            components.Select(component => (component, generation, 0)));
+        while (pending.TryDequeue(out var item))
+        {
+            if (item.Component.Members.Count == 0
+                || CaptureComponentCoverage(item.Component.Members, item.Generation)
+                || item.Attempt + 1 >= CaptureAttempts)
+                continue;
+            lock (_gate)
+            {
+                if (_disposed != 0) return;
+                if (_historyGeneration == item.Generation) continue;
+                var uncovered = item.Component.Files.Where(file =>
+                    !(_captureRequested.TryGetValue(file, out var requested) && requested > item.Generation));
+                foreach (var again in RequestCapturesLocked(new HashSet<string>(uncovered, StringComparer.Ordinal)))
+                    pending.Enqueue((again, _historyGeneration, item.Attempt + 1));
+            }
+        }
     }
 
     private bool ClosureMatchesOpenComponentLocked(
