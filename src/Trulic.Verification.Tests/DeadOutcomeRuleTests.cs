@@ -44,7 +44,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
                 : head + " else {\n" + Chain(index + 1, indent + "  ") + "\n" + indent + "}";
         }
         var indent = nested ? "    " : "  ";
-        var body = Chain(0, indent) + "\n" + indent + "return 99;\n" + indent + "return 100;";
+        var body = Chain(0, indent) + "\n" + indent + "let x = 99;\n" + indent + "return x;";
         var rows = string.Join("\n", Enumerable.Range(0, links).Select(i => $"    ({i - 1}, true) == {i}"));
         var source = "module Test.Location\npure Pick(n: Integer, flag: Boolean): Integer\n"
             + "  verify \"branches\" {\n" + rows + (nested ? "\n    (0, false) == 0" : "") + "\n  }\n{\n"
@@ -57,7 +57,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         var lines = source.Split('\n');
         var conditions = lines.Select((text, index) => (text, line: index + 1))
             .Where(x => x.text.Contains("if (n", StringComparison.Ordinal)).ToArray();
-        var deadLine = Array.FindIndex(lines, l => l.Trim() == "return 99;") + 1;
+        var deadLine = Array.FindIndex(lines, l => l.Trim() == "let x = 99;") + 1;
         Assert.Equal((deadLine, indent.Length + 1), (finding.Diagnostic.Location.Line, finding.Diagnostic.Location.Column));
         Assert.Equal("TRULIC3022", finding.Diagnostic.Code);
         Assert.Equal($"Pick: code after the `if` on line {conditions[0].line} (line {deadLine}) is unreachable: "
@@ -72,7 +72,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         var end = finding.End!;
         var text = string.Join("\n", lines[(deadLine - 1)..end.Line].Select((line, index) =>
             index == end.Line - deadLine ? line[..(end.Column - 1)].Trim() : line.Trim())).Trim();
-        Assert.Equal("return 99;\nreturn 100;", text);
+        Assert.Equal("let x = 99;\nreturn x;", text);
         Assert.Null(DeadOutcomeRemoval.Plan(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), finding));
     }
 

@@ -93,6 +93,7 @@ internal sealed partial class SmtEncoder : IDisposable
             Hir = hir,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
+        _exprEncoder.StatementArm = (arm, env) => EncodeBlock(arm, Environment.Wrap(env));
     }
 
     private static Dictionary<string, BoundFunctionDecl> FunctionsByName(BoundModule hir)
@@ -148,6 +149,7 @@ internal sealed partial class SmtEncoder : IDisposable
             Hir = hir,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
+        _exprEncoder.StatementArm = (arm, env) => EncodeBlock(arm, Environment.Wrap(env));
     }
 
     /// <summary>The built-in base type of the value the typed IR types <paramref name="node"/> with.</summary>

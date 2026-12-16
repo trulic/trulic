@@ -38,11 +38,94 @@ public sealed class CompileCommandTests
             Assert.Equal(1, exit);
             var generated = Path.Combine(dir, "docs", "generated");
             Assert.Equal("  ERR TRULIC2093 Module.trulic(6,18): operator `==` mixes distinct constrained aliases `UserId` and `OrderId` inside its operands — sibling aliases are nominally distinct even when they share a base \ntype, so comparing them defeats the distinction the aliases exist to create\n"
+                + "       unwrap the contained alias chains to their raw bases before comparing the containers\n"
                 + $"Docs: 1 file(s) written to {generated}.\n"
                 + "Build aborted due to compilation errors.\n", output);
             var readme = File.ReadAllText(Path.Combine(generated, "README.md"));
             Assert.Contains("Build failed", readme, StringComparison.Ordinal);
             Assert.Contains("TRULIC2093", readme, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>A diagnostic's help prints on the line under it.</summary>
+    [Fact]
+    public void ADiagnosticWithHelp_PrintsTheHelpUnderIt()
+    {
+        InTempWorkspace("""
+            module Bare
+            pure F(n: Integer): Integer
+              verify "v" { (1) == 1 }
+            {
+              n
+            }
+            """, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            var generated = Path.Combine(dir, "docs", "generated");
+            Assert.Equal("  ERR TRULIC1001 Module.trulic(5,3): expected a statement (`let`, `return`, `reject`, `emit`, `if`, or `match`), found `n`\n"
+                + "       blocks contain only statements; write `return <value>` to return a value\n"
+                + $"Docs: 1 file(s) written to {generated}.\n"
+                + "Build aborted due to compilation errors.\n", output);
+        });
+    }
+
+    /// <summary><c>Cases.Answer.Number(n)</c> constructs a case, even where an import alias makes
+    /// <c>Answer.Number</c> name a function that rejects.</summary>
+    [Fact]
+    public void ACaseConstruction_SpelledLikeARejectingFunction_Builds()
+    {
+        InTempWorkspace(null, dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "Cases.trulic"), """
+                module Test.Cases
+
+                union Answer {
+                    Number(Value: Integer)
+                }
+
+                """);
+            File.WriteAllText(Path.Combine(dir, "Events.trulic"), """
+                module Test.Events
+
+                error Fault {
+                    Zero
+                }
+
+                pure Number(n: Integer): Integer
+                    rejects Fault
+                    check n != 0 rejects Fault.Zero
+                    verify "checked" {
+                        (2) == 2
+                        (0) rejects Fault.Zero
+                    }
+                {
+                    return n
+                }
+
+                """);
+            File.WriteAllText(Path.Combine(dir, "Use.trulic"), """
+                module Test.Use
+
+                import Test.Cases { Answer }
+                import Test.Events as Answer
+
+                pure Mid(n: Integer): Answer
+                    verify "wraps" {
+                        (0) == Cases.Answer.Number(0)
+                    }
+                {
+                    return Cases.Answer.Number(n)
+                }
+
+                """);
+
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            Assert.DoesNotContain(output.Split('\n'), line => line.StartsWith("  ERR", StringComparison.Ordinal)
+                || line.StartsWith("  WRN", StringComparison.Ordinal));
+            Assert.Contains("Build passed.", output, StringComparison.Ordinal);
         });
     }
 
@@ -62,6 +145,7 @@ public sealed class CompileCommandTests
             var generated = Path.Combine(dir, "docs", "generated");
             Assert.Equal(
                 "  ERR TRULIC2077 Module.trulic(5,10): Match on 'State' does not cover variant 'B'\n"
+                + "       Add an arm for 'B', or an unguarded wildcard (_) arm.\n"
                 + $"Docs: 1 file(s) written to {generated}.\n"
                 + "Build aborted due to compilation errors.\n", output);
             var readme = File.ReadAllText(Path.Combine(generated, "README.md"));

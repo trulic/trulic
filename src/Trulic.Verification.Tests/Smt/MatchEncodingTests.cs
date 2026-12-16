@@ -428,6 +428,69 @@ public class MatchEncodingTests
     }
 
     /// <summary>A guarded arm conjoins its guard to the arm's pattern.</summary>
+    /// <summary>A `reject` arm of a statement `match` leaves the claim's domain, as a `reject` in an `if` does.</summary>
+    [Theory]
+    [InlineData("(n) == 1", VerificationState.Verified)]
+    [InlineData("(n) == 2", VerificationState.Failed)]
+    public void ARejectArmOfAStatementMatch_LeavesTheDomain(string claim, VerificationState expected)
+    {
+        var run = Verify($$"""
+            module Match.RejectArm
+
+            error Fault { Neg }
+
+            pure Pick(n: Integer): Integer rejects Fault
+              verify "rows" {
+                (1) == 1
+                (-1) rejects Fault.Neg
+              }
+              verify "claim" forall (n) {
+                {{claim}}
+              }
+            {
+              match n > 0 {
+                true => return 1
+                false => reject Fault.Neg
+              }
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(expected, result.State);
+    }
+
+    /// <summary>A block arm of a statement `match` encodes as a block of the body does.</summary>
+    [Theory]
+    [InlineData("(n) == n + 1", VerificationState.Verified)]
+    [InlineData("(n) == n", VerificationState.Failed)]
+    public void ABlockArmOfAStatementMatch_IsEncodedAsABlock(string claim, VerificationState expected)
+    {
+        var run = Verify($$"""
+            module Match.BlockArm
+
+            pure Next(n: Integer): Integer
+              verify "rows" {
+                (1) == 2
+                (0) == 0
+              }
+              verify "claim" forall (n) where n > 0 && n < 100 {
+                {{claim}}
+              }
+            {
+              match n > 0 {
+                true => {
+                  let m = n + 1
+                  return m
+                }
+                false => return 0
+              }
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(expected, result.State);
+    }
+
     [Fact]
     public void AGuardedArm_ConjoinsItsGuard()
     {

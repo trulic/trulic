@@ -68,6 +68,63 @@ public class FormatterCommentTests
             StringComparer.Ordinal);
     }
 
+    /// <summary>A record literal or a <c>with</c> update written over lines keeps each comment where it stood: on
+    /// its own line before an item or the closing brace, or after an item.</summary>
+    [Fact]
+    public void CommentsInABracedItemList_StayWhereTheyStood()
+    {
+        const string expected = """
+            module M
+
+            shape S {
+                A: Integer
+                B: Integer
+            }
+
+            pure F(s: S): S
+                verify "f" {
+                    (S {
+                        // first
+                        A: 1  // one
+                        // second
+                        B: 2
+                        // last
+                    }) == S { A: 1, B: 2 }
+                }
+            {
+                return s with {
+                    A: 1  // one
+                }
+            }
+
+            """;
+        const string source = """
+            module M
+            shape S {
+              A: Integer
+              B: Integer
+            }
+            pure F(s: S): S
+              verify "f" {
+                (S {
+                  // first
+                  A: 1 // one
+                  // second
+                  B: 2
+                  // last
+                }) == S { A: 1, B: 2 }
+              }
+            {
+              return s with {
+                A: 1 // one
+              }
+            }
+            """;
+
+        Assert.Equal(expected, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
+        Assert.Equal(expected, Formatter.FormatOrThrow(expected), StringComparer.Ordinal);
+    }
+
     [Fact]
     public void EachCommentedVariantOfTheCorpus_ThatFormats_FormatsAgainToTheSameText()
     {

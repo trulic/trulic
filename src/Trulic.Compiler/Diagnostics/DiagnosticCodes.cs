@@ -458,6 +458,8 @@ public static class DiagnosticCodes
 
     public const string RepeatedBinding = "TRULIC2205";
 
+    public const string UnreachableStatement = "TRULIC2206";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

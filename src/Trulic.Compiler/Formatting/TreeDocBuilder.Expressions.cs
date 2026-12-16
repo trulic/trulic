@@ -119,7 +119,7 @@ internal sealed partial class TreeDocBuilder
                 return Doc.Concat(
                     ParenIf(baseValue, Prec(baseValue) < LogicalOrLevel),
                     T(" with "),
-                    BraceFields(updates.ChildNodes().Select(Expr).ToList(), IsWrittenMultiline(updates)));
+                    BraceFields(updates, updates.ChildNodes(), Expr));
             case SyntaxKind.ConstructExpression:
             case SyntaxKind.BareConstructExpression:
             case SyntaxKind.RecordPattern:
@@ -219,8 +219,7 @@ internal sealed partial class TreeDocBuilder
             ? TypeText(head.ChildNode(SyntaxKind.TypeReference)!)
             : string.Join(".", head.ChildTokens().Where(t => t.Kind != TokenKind.Dot).Select(t => t.Value));
 
-    private Doc ConstructFields(SyntaxNode list) =>
-        BraceFields(list.ChildNodes().Select(BuildFieldAssignment).ToList(), IsWrittenMultiline(list));
+    private Doc ConstructFields(SyntaxNode list) => BraceFields(list, list.ChildNodes(), BuildFieldAssignment);
 
     private Doc BuildTernaryExpression(SyntaxNode ternary)
     {
@@ -533,6 +532,32 @@ internal sealed partial class TreeDocBuilder
     /// separate lines.</summary>
     private static Doc BraceFields(IReadOnlyList<Doc> items, bool forceBreak) =>
         DelimitedList("{", "}", items, forceBreak, spaceWhenInline: true, commasWhenBroken: false);
+
+    /// <summary>As <see cref="BraceFields(IReadOnlyList{Doc}, bool)"/> for the braced <paramref name="list"/>, whose
+    /// <paramref name="items"/> are its nodes. A list written over lines keeps the comments on its own lines before
+    /// an item or the closing brace, and a comment after an item.</summary>
+    private Doc BraceFields(SyntaxNode list, IEnumerable<SyntaxNode> items, Func<SyntaxNode, Doc> build)
+    {
+        if (!IsWrittenMultiline(list))
+            return BraceFields(items.Select(build).ToList(), forceBreak: false);
+        var entries = new List<Doc>();
+        foreach (var item in items)
+        {
+            entries.AddRange(TakeLeading(First(item)).Where(line => !IsBlankEntry(line)));
+            var doc = build(item);
+            var last = item.LastToken()!;
+            var index = IndexOf(last);
+            var trailing = index + 1 < _tokens.Count && _tokens[index + 1].Kind is TokenKind.Newline
+                ? TakeTrailing(LineOf(last))
+                : null;
+            entries.Add(trailing is null ? doc : Doc.Concat(doc, T("  "), trailing));
+        }
+        if (list.LastToken() is { Kind: TokenKind.RBrace } closing)
+            entries.AddRange(TakeLeading(closing).Where(line => !IsBlankEntry(line)));
+        return entries.Count == 0
+            ? T("{ }")
+            : Doc.Concat(T("{"), Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, entries))), Doc.Hardline, T("}"));
+    }
 
     private static Doc DelimitedList(string open, string close, IReadOnlyList<Doc> items, bool forceBreak, bool spaceWhenInline,
         bool commasWhenBroken = true)

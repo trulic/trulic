@@ -62,7 +62,7 @@ public class DeadOutcomeLiveTests
             + "  verify \"rows\" { (-1) == 1\n (1) == 2 }\n{\n"
             + "  if (n < 0) {\n    return 1;\n  } else " + (shortForm ? "" : "{\n    ")
             + "if (n >= 0) {\n    return 2;\n  }" + (shortForm ? "" : "\n  }")
-            + "\n  return 99;\n  return 100;\n}";
+            + "\n  let x = 99;\n  return x;\n}";
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
@@ -74,7 +74,7 @@ public class DeadOutcomeLiveTests
         var lines = source.Split('\n');
         var outer = Array.FindIndex(lines, l => l.Contains("if (n < 0)", StringComparison.Ordinal)) + 1;
         var inner = Array.FindIndex(lines, l => l.Contains("if (n >= 0)", StringComparison.Ordinal)) + 1;
-        var at = Array.FindIndex(lines, l => l.Trim() == "return 99;");
+        var at = Array.FindIndex(lines, l => l.Trim() == "let x = 99;");
         Assert.Equal((at, 2, lines.Length - 1, 0),
             (dead.Range.Start.Line, dead.Range.Start.Character, dead.Range.End.Line, dead.Range.End.Character));
         Assert.Equal($"Pick: code after the `if` on line {outer} (line {at + 1}) is unreachable: "
