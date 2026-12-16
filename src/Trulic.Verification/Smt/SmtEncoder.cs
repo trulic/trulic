@@ -32,6 +32,7 @@ internal sealed partial class SmtEncoder : IDisposable
     private readonly BoundModule _hir;
 
     private List<(BoolExpr When, string? Kind)>? _rejectionArms;
+    private readonly List<(BoolExpr Reached, string Reason)> _unreadPayloads = [];
 
     private bool _inRowPattern;
 
@@ -277,6 +278,7 @@ internal sealed partial class SmtEncoder : IDisposable
         _calleeCheckOwners.Clear();
         _inputWidthBounds.Clear();
         _representableInputBounds.Clear();
+        _unreadPayloads.Clear();
         _exprEncoder.DropObligationsSince(0);
         var fieldReadMark = _exprEncoder.InputFieldReadCount;
 
@@ -382,7 +384,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
         return status switch
         {
-            Status.UNSATISFIABLE => BuildVerifiedResult(
+            Status.UNSATISFIABLE => ReachedUnreadPayload(assumptions, rows, evaluations) ?? BuildVerifiedResult(
                 assumptions, trackedAssumptions, rows, globalObEnd, collectProofEvidence,
                 primaryQuery, captureVerifiedQuery, evaluations, Counterexample),
             Status.SATISFIABLE => Counterexample(solver.Model, null),
@@ -1756,37 +1758,83 @@ internal sealed partial class SmtEncoder : IDisposable
         return Encode(block.Result, localEnv, resultBaseType);
     }
 
-    /// <summary>Reads the value a <c>reject</c> leaves with, so its obligations hold on the path. A case built with a
-    /// payload reads its payload values; any other form reads whole. A form this tier cannot read refuses, so the
-    /// sampler answers.</summary>
+    /// <summary>Reads the value a <c>reject</c> leaves with, so the obligations of its operations hold on the path. A
+    /// part that cannot fail, such as a literal, a name or a case construction, reads only its parts; any other part
+    /// reads whole. A part this tier cannot read keeps its path, which <see cref="ReachedUnreadPayload"/> checks.</summary>
     private void EncodePayload(BoundExpr error, Environment env)
     {
         try
         {
-            switch (HirBinder.Unwrap(error))
-            {
-                // A bare head such as `Account.Negative` carries no value to read.
-                case BoundReference or BoundPath or BoundFieldReference:
-                    break;
-                case BoundCall { Target: not (BoundDeclarationSymbol or BoundIntrinsicSymbol) } construction:
-                    foreach (var argument in construction.Arguments)
-                        Encode(argument, env);
-                    break;
-                case BoundRecord record:
-                    foreach (var field in record.Fields)
-                        Encode(field.Value, env);
-                    break;
-                default:
-                    Encode(error, env);
-                    break;
-            }
+            ReadPayloadPart(error, env);
         }
-        catch (EncoderUnknownException unknown) when (unknown is not (EncoderRefusalException or EncoderResourceException))
+        catch (EncoderUnknownException unknown) when (unknown is not EncoderResourceException)
         {
-            throw new EncoderRefusalException(
+            _unreadPayloads.Add((
+                _exprEncoder.CurrentPathGuard() ?? _ctx.MkTrue(),
                 $"the `reject` at line {error.Location.Line} leaves with a value this tier does not encode "
-                + $"({unknown.Message}), so the path it ends is not encoded",
-                VerificationFailureReason.RefusedOperator);
+                + $"({unknown.Message}), and an input of the claim reaches it"));
+        }
+    }
+
+    /// <summary>A claim is proved only when no input of it reaches a payload the tier could not read, because that
+    /// payload may fail where the claim expects a rejection. Such a claim refuses, so the sampler answers.</summary>
+    private DischargeResult? ReachedUnreadPayload(
+        IReadOnlyList<BoolExpr> assumptions, IReadOnlyList<RowEncoding> rows, Expr[] evaluations)
+    {
+        foreach (var (reached, reason) in _unreadPayloads)
+        {
+            using var solver = SolverBounds.NewSolver(_ctx);
+            foreach (var assumption in assumptions.Concat(_inputWidthBounds)) solver.Assert(assumption);
+            if (rows.Count > 0)
+                solver.Assert(_ctx.MkOr(rows.Select(row => Conjoin(row.Assumptions.ToList())).ToArray()));
+            solver.Assert(reached);
+            if (solver.Check(evaluations) != Status.UNSATISFIABLE)
+                return new DischargeResult(DischargeStatus.Refused, reason, VerificationFailureReason.RefusedOperator);
+        }
+        return null;
+    }
+
+    private void ReadPayloadPart(BoundExpr part, Environment env)
+    {
+        switch (HirBinder.Unwrap(part))
+        {
+            case BoundLiteral or BoundReference or BoundPath or BoundNone:
+                break;
+            case BoundMemberAccess { Symbol: BoundFieldSymbol } access:
+                ReadPayloadPart(access.Object, env);
+                break;
+            case BoundCall { Target: not (BoundDeclarationSymbol or BoundIntrinsicSymbol) } construction:
+                foreach (var argument in construction.Arguments)
+                    ReadPayloadPart(argument, env);
+                break;
+            case BoundRecord record:
+                foreach (var field in record.Fields)
+                    ReadPayloadPart(field.Value, env);
+                break;
+            case BoundList list:
+                foreach (var element in list.Elements)
+                    ReadPayloadPart(element, env);
+                break;
+            case BoundSome some:
+                ReadPayloadPart(some.Value, env);
+                break;
+            case BoundBinary { Operator: "+", Type.Identity: BoundTypeIdentity.BuiltIn { Name: "String" } } concatenation:
+                ReadPayloadPart(concatenation.Left, env);
+                ReadPayloadPart(concatenation.Right, env);
+                break;
+            case BoundConditional conditional:
+                if (_exprEncoder.EncodeCondition(conditional.Condition, env.Table) is not BoolExpr condition)
+                    throw new EncoderUnknownException("the condition of a `?:` is not Boolean");
+                _exprEncoder.PushPathGuard(condition);
+                try { ReadPayloadPart(conditional.Then, env); }
+                finally { _exprEncoder.PopPathGuard(); }
+                _exprEncoder.PushPathGuard((BoolExpr)_ctx.MkNot(condition));
+                try { ReadPayloadPart(conditional.Else, env); }
+                finally { _exprEncoder.PopPathGuard(); }
+                break;
+            default:
+                Encode(part, env);
+                break;
         }
     }
 

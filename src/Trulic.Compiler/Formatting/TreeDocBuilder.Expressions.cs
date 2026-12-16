@@ -541,7 +541,11 @@ internal sealed partial class TreeDocBuilder
         if (!IsWrittenMultiline(list))
             return BraceFields(items.Select(build).ToList(), forceBreak: false);
         var opening = T("{");
-        var header = list.ChildToken(TokenKind.LBrace) is { } open ? TrailingAtLineEnd(open) : null;
+        // A comment before the brace on its line goes to the end of the member, so the comment after the brace
+        // goes with it to keep their order.
+        var header = list.ChildToken(TokenKind.LBrace) is { } open && !UntakenBefore(LineOf(open), open.Span.Start)
+            ? TrailingAtLineEnd(open)
+            : null;
         if (header is not null)
             opening = Doc.Concat(opening, T("  "), header);
         var entries = new List<Doc>();

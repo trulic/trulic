@@ -497,6 +497,35 @@ public class MatchEncodingTests
         Assert.Equal((expected, sampled), (result.State, result.SampledCases is not null));
     }
 
+    /// <summary>A payload part that cannot fail, such as a message, keeps the proof, and so does a payload the tier
+    /// cannot read on a path that no input of the claim reaches.</summary>
+    [Theory]
+    [InlineData("if (n < 0) {\n    reject n == -1 ? Fault.Low(\"one\") : Fault.Low(\"low: \" + \"n\")\n  }\n  return 1")]
+    [InlineData("if (n == 7) {\n    reject Fault.Low([\"a\"][n])\n  }\n  if (n < 0) {\n    reject Fault.Low(\"low\")\n  }\n  return 1")]
+    public void APayloadThatCannotFailHere_KeepsTheProof(string body)
+    {
+        var run = Verify($$"""
+            module Match.Message
+
+            error Fault { Low(Text: String) }
+
+            pure Pick(n: Integer): Integer rejects Fault
+              verify "rows" {
+                (1) == 1
+                (-1) rejects Fault.Low
+              }
+              verify "claim" forall (n) where n != 7 {
+                (n) == 1
+              }
+            {
+              {{body}}
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((VerificationState.Verified, false), (result.State, result.SampledCases is not null));
+    }
+
     /// <summary>A block arm, or an arm that is a statement `match`, whose nested `match` rejects in every arm is an
     /// arm that rejects.</summary>
     [Theory]

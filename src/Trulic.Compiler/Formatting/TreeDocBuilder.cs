@@ -255,6 +255,12 @@ internal sealed partial class TreeDocBuilder
         return found is null ? null : Doc.Join(T(" "), found);
     }
 
+    /// <summary>Whether a comment on <paramref name="line"/> before <paramref name="position"/> waits for a member.</summary>
+    private bool UntakenBefore(int line, int position) =>
+        _trailingByLine.TryGetValue(line, out var onLine)
+        && onLine.Any(piece => piece.Position < position && !_emitted.Contains(piece.Position)
+            && (_within is not { } within || within.Contains(piece.Position)));
+
     private Doc Comment(SyntaxTrivia piece)
     {
         _emitted.Add(piece.Position);
