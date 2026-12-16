@@ -383,6 +383,46 @@ public sealed class BindingUseAnalyzerTests
                 """));
     }
 
+    // A rejection that a function does not declare propagates through it, so a call that reaches a `check` can fail.
+    [Fact]
+    public void ALetOverACallThatReachesACheck_KeepsItsEffect()
+    {
+        Assert.Equal(
+            ["TRULIC2203 Warning 28:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect"],
+            Reports("""
+                module Test.Use
+
+                error Fault { Empty }
+
+                pure Require(n: Integer): Integer
+                  check n != 0 rejects Fault.Empty
+                  verify "require" {
+                    (0) rejects Fault.Empty
+                    (1) == 1
+                  }
+                {
+                  return n
+                }
+
+                pure Wrap(n: Integer): Integer
+                  verify "wrap" {
+                    (1) == 1
+                  }
+                {
+                  return Require(n)
+                }
+
+                pure F(n: Integer): Integer
+                  verify "f" {
+                    (1) == 1
+                  }
+                {
+                  let ignored = Wrap(n)
+                  return 1
+                }
+                """));
+    }
+
     [Fact]
     public void ALetOverACallWhoseCheckThrows_KeepsItsEffect()
     {
@@ -414,11 +454,12 @@ public sealed class BindingUseAnalyzerTests
                 """));
     }
 
+    // A repeated `let` is an error of its own (ADR-0057 item 6), so an arm that cannot match does not hide it.
     [Fact]
-    public void ALetInAnArmThatCannotMatch_IsNotReportedAsARebinding()
+    public void ALetInAnArmThatCannotMatch_IsStillARebinding()
     {
         Assert.Equal(
-            [DiagnosticCodes.UnreachableMatchArm],
+            [DiagnosticCodes.UnreachableMatchArm, DiagnosticCodes.RepeatedBinding],
             All("""
                 module Test.Use
 
@@ -507,6 +548,113 @@ public sealed class BindingUseAnalyzerTests
         Assert.Equal(
             ["10:10-10:11 _", "10:16-10:17 _"],
             warning.Fix!.Changes.Select(c => $"{c.Start.Line}:{c.Start.Column}-{c.End.Line}:{c.End.Column} {c.Replacement}"));
+    }
+
+    // A read in an arm that cannot match never runs, so the binder is a catch-all; a fix would leave that read
+    // undefined, so none is offered.
+    [Fact]
+    public void ABinderReadOnlyInAnArmThatCannotMatch_IsUnread_WithNoFix()
+    {
+        var diagnostics = All("""
+            module Test.Use
+
+            union State { Draft, Paid }
+
+            pure Keep(s: State): Integer
+              verify "keep" {
+                (State.Draft) == 1
+              }
+            {
+              return match s {
+                padi => match 0 {
+                  _ => 1
+                  _ => padi == State.Paid ? 1 : 2
+                }
+              }
+            }
+            """);
+        Assert.Equal(
+            [
+                "TRULIC2049 Warning 13:7",
+                "TRULIC2202 Error 11:5 `padi` is read only in an arm that cannot match, so it matches every `State`; did you mean the variant `Paid`? Write `_` to match any value",
+            ],
+            diagnostics.Select(d => d.Code == DiagnosticCodes.UnreachableMatchArm
+                ? $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column}"
+                : $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+        Assert.Null(diagnostics[1].Fix);
+    }
+
+    [Fact]
+    public void ASuggestedNameThatTheDeclarationSpells_GetsASuffix()
+    {
+        var warning = Assert.Single(All("""
+            module Test.Use
+
+            error Fault { Empty }
+
+            pure Read(n: Integer): Integer rejects Fault
+              check n != 0 rejects Fault.Empty
+              verify "read" {
+                (0) rejects Fault.Empty
+                (2) == 2
+              }
+            {
+              return n
+            }
+
+            pure Handle(n: Integer, _v: Integer): Integer
+              verify "handle" {
+                (0, 7) == 0
+                (2, 7) == 7
+              }
+            {
+              return match Read(n) {
+                Empty => 0
+                v => _v
+              }
+            }
+            """), d => d.Code == DiagnosticCodes.UnusedBinding);
+        Assert.Equal("`v` is never read; `_` here also takes the error kinds, so name it `_v2` to bind every success value", warning.Message);
+        Assert.Equal("Write `_v2`", warning.Fix?.Title);
+    }
+
+    // Writing a case that an earlier arm takes makes the arm redundant and leaves the rest uncovered.
+    [Fact]
+    public void ACaseThatAnEarlierArmTakes_IsNeverWrittenByAFix()
+    {
+        var diagnostics = All("""
+            module Test.Use
+
+            enum State { Draft, Paid }
+
+            pure Name(s: State): Integer
+              verify "draft" {
+                (State.Draft) == 1
+              }
+            {
+              return match s {
+                Draft => 1
+                darft => 2
+              }
+            }
+
+            pure Spelled(s: State): Integer
+              verify "draft" {
+                (State.Draft) == 1
+              }
+            {
+              return match s {
+                Draft => 1
+                draft => 2
+              }
+            }
+            """);
+        Assert.Equal(
+            [
+                "TRULIC2202 Error 12:5 `darft` is never read, so it matches every `State`; write a case, or `_` to match any value | Write `_`",
+                "TRULIC2190 Error 23:5 `draft` binds the value, so it matches every `State`; the member is `Draft`. An earlier arm takes `Draft`, so write `_` to match the rest, or rename `draft` to keep the binding. | ",
+            ],
+            diagnostics.Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message} | {d.Fix?.Title}"));
     }
 
     // A binder in an arm or a row that cannot match is not reported again, whatever the pattern around it.

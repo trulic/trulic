@@ -645,12 +645,13 @@ public sealed class SemanticAnalyzer
         foreach (var moduleIndex in TargetIndices())
         {
             var moduleName = modules[moduleIndex].Name;
-            var reportedAt = new HashSet<SourceLocation>(moduleDiagnostics
-                .Where(d => d.ModuleName == moduleName && (d.Diagnostic.Severity == DiagnosticSeverity.Error
-                    || d.Diagnostic.Code is DiagnosticCodes.UnreachableMatchArm or DiagnosticCodes.RedundantVariantMatchArm
-                        or DiagnosticCodes.UnreachableTableRow))
-                .Select(d => d.Diagnostic.Location));
-            AddModuleDiagnostics(moduleName, BindingUseAnalyzer.Analyze(hir[moduleIndex], reportedAt));
+            var own = moduleDiagnostics.Where(d => d.ModuleName == moduleName).Select(d => d.Diagnostic).ToList();
+            var errorsAt = new HashSet<SourceLocation>(own.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Location));
+            var reportedAt = new HashSet<SourceLocation>(own.Where(d => d.Severity == DiagnosticSeverity.Error
+                    || d.Code is DiagnosticCodes.UnreachableMatchArm or DiagnosticCodes.RedundantVariantMatchArm
+                        or DiagnosticCodes.UnreachableTableRow)
+                .Select(d => d.Location));
+            AddModuleDiagnostics(moduleName, BindingUseAnalyzer.Analyze(hir[moduleIndex], reportedAt, errorsAt, writtenAnalyses));
         }
 
         var copied = change is null
