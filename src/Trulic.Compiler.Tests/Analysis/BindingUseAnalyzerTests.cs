@@ -1276,6 +1276,47 @@ public sealed class BindingUseAnalyzerTests
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
 
+    // A spelling that is also a type would have two readings too, so the message offers the module's path.
+    [Fact]
+    public void TheSpellingThatTwoReadingsSuggest_IsNotAType()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("module Test.Cases\n\nunion Answer {\n  Number(Value: Integer)\n}\n"),
+            TrulicParser.Parse("""
+                module Test.Events
+
+                pure Number(n: Integer): Integer
+                  verify "number" { (2) == 2 }
+                {
+                  return n
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Use
+
+                import Test.Cases { Answer }
+                import Test.Events as Answer
+
+                union Events {
+                  Number(Value: Integer)
+                }
+
+                pure Mid(n: Integer): Integer
+                  verify "calls" { (2) == 2 }
+                {
+                  return Answer.Number(n)
+                }
+                """),
+        ]).Diagnostics;
+        Assert.Equal(
+            ["TRULIC2130 13:10 'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
+                + "function 'Number' of the module 'Test.Events', which 'Answer' names as an import spelling. Write "
+                + "'Cases.Answer.Number' for the case or 'Test.Events.Number' for the function, or rename the import "
+                + "or the type."],
+            diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
     // Two imports share the spelling `Answer`, and only one of them declares the function.
     [Fact]
     public void AHeadThatTwoImportsShare_HasTwoReadings()

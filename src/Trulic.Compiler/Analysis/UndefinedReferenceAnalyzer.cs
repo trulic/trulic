@@ -846,7 +846,8 @@ public static class UndefinedReferenceAnalyzer
             .Where(import => import.ModulePath == moduleName)
             .ToList();
         var functionSpelling = importsOfModule.SelectMany(ImportBindings.QualifiersOf)
-            .FirstOrDefault(qualifier => qualifier != head && imports.ModuleOf(qualifier) == moduleName);
+            .FirstOrDefault(qualifier => qualifier != head && imports.ModuleOf(qualifier) == moduleName
+                && analysis.BindTypeNamed(qualifier) is null);
         var declaring = domain.DeclaringModule ?? analysis.Module.Name;
         var caseSpelling = ImportBindings.ModuleQualifiers(analysis.Module)
             .Where(qualifier => qualifier != head && imports.Bind(qualifier, head) == declaring)
