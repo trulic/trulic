@@ -126,8 +126,8 @@
     | "// link in the generated docs and their REQUIREMENTS.md page."→comment.line.double-slash.trulic
  84 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
- 86 | pure RedactEmail(email: @PII Email): @Public String
-    | "pure"→storage.type.function.trulic  "RedactEmail"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "email"→variable.parameter.trulic  ": "→meta.function.trulic  "@"→meta.annotation.trulic  "PII"→entity.name.tag.trulic  "Email"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "@"→meta.annotation.trulic  "Public"→entity.name.tag.trulic  "String"→support.type.primitive.trulic
+ 86 | pure RedactEmail(_email: @PII Email): @Public String
+    | "pure"→storage.type.function.trulic  "RedactEmail"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "_email"→variable.parameter.trulic  ": "→meta.function.trulic  "@"→meta.annotation.trulic  "PII"→entity.name.tag.trulic  "Email"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "@"→meta.annotation.trulic  "Public"→entity.name.tag.trulic  "String"→support.type.primitive.trulic
  87 |   verify "Redaction declassifies" fulfills("PRIV-14") {
     | "verify"→keyword.declaration.verify.trulic  "\"Redaction declassifies\""→string.quoted.double.title.trulic  "fulfills"→keyword.other.trulic  "("→meta.fulfills.trulic  "\""→string.quoted.double.requirement.trulic  "PRIV-14"→string.quoted.double.requirement.trulic  "\""→string.quoted.double.requirement.trulic  ")"→meta.fulfills.trulic  "{"→punctuation.section.block.begin.trulic
  88 |     ("alice@example.com") is "***" not tagged [@PII]
@@ -140,8 +140,8 @@
     | "return"→keyword.control.trulic  "\""→punctuation.definition.string.begin.trulic  "***"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  92 | }
     | "}"→-
- 94 | pure RedactName(name: @PII String): @Public String
-    | "pure"→storage.type.function.trulic  "RedactName"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "name"→variable.parameter.trulic  ": "→meta.function.trulic  "@"→meta.annotation.trulic  "PII"→entity.name.tag.trulic  "String"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "@"→meta.annotation.trulic  "Public"→entity.name.tag.trulic  "String"→support.type.primitive.trulic
+ 94 | pure RedactName(_name: @PII String): @Public String
+    | "pure"→storage.type.function.trulic  "RedactName"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "_name"→variable.parameter.trulic  ": "→meta.function.trulic  "@"→meta.annotation.trulic  "PII"→entity.name.tag.trulic  "String"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "@"→meta.annotation.trulic  "Public"→entity.name.tag.trulic  "String"→support.type.primitive.trulic
  95 |   verify "Name redaction declassifies" {
     | "verify"→keyword.declaration.verify.trulic  "\"Name redaction declassifies\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
  96 |     ("Alice Smith") is "Member" not tagged [@PII]
