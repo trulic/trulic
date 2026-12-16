@@ -25,8 +25,9 @@ public sealed class BindingUseAnalyzerTests
     private static string[] Reports(string source) =>
         [.. All(source).Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column}+{d.Length} {d.Message}")];
 
+    // A fix that writes a case keeps the match whole: here only because another arm takes `Closed`.
     [Fact]
-    public void AMisspelledCase_IsAnError_ThatNamesTheCase_AndItsFixWritesIt()
+    public void AMisspelledCase_IsAnError_ThatNamesTheCase_AndItsFixWritesIt_WhenTheMatchStaysWhole()
     {
         var source = Status + """
             pure IsPaid(s: OrderStatus): Boolean
@@ -36,18 +37,40 @@ public sealed class BindingUseAnalyzerTests
             {
               return match s {
                 Draft => false
+                Closed(_) => false
                 padi => true
               }
             }
             """;
 
         Assert.Equal(
-            ["TRULIC2202 Error 15:5+4 `padi` is never read, so it matches every `OrderStatus`; did you mean the variant `Paid`? Write `_` to match any value"],
+            ["TRULIC2202 Error 16:5+4 `padi` is never read, so it matches every `OrderStatus`; did you mean the variant `Paid`? Write `_` to match any value"],
             Reports(source));
         var fix = Assert.Single(All(source)).Fix!;
         Assert.Equal("Write `Paid`", fix.Title);
-        Assert.Equal((new SourceLocation(15, 5), new SourceLocation(15, 9), "Paid"),
+        Assert.Equal((new SourceLocation(16, 5), new SourceLocation(16, 9), "Paid"),
             Assert.Single(fix.Changes) is var change ? (change.Start, change.End, change.Replacement) : default);
+    }
+
+    // Writing `Paid` would leave `Closed` with no arm, so neither report offers a fix.
+    [Theory]
+    [InlineData("padi", DiagnosticCodes.UnusedPatternBinder)]
+    [InlineData("paid", DiagnosticCodes.BinderSpellsCase)]
+    public void AFixThatWouldLeaveACaseWithNoArm_IsWithheld(string binder, string code)
+    {
+        var diagnostics = All(Status + $$"""
+            pure IsPaid(s: OrderStatus): Boolean
+              verify "paid" {
+                (OrderStatus.Paid) == true
+              }
+            {
+              return match s {
+                Draft => false
+                {{binder}} => true
+              }
+            }
+            """);
+        Assert.Equal([(code, (SourceFix?)null)], diagnostics.Select(d => (d.Code, d.Fix)));
     }
 
     [Fact]
@@ -1042,6 +1065,51 @@ public sealed class BindingUseAnalyzerTests
                 "TRULIC2190 Error 21:5 `none` binds the value, so it matches every `Option<Integer>`; the case is `None`. An earlier arm takes `None`, so write `_` to match the rest, or rename `none` to keep the binding. | ",
             ],
             diagnostics.Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message} | {d.Fix?.Title}"));
+    }
+
+    [Fact]
+    public void ALetOverACallWhoseEmitIsInAnArmThatCannotMatch_HasNoEffect()
+    {
+        Assert.Equal(
+            [
+                "TRULIC2049 Warning 17:5+1 Match arm 2 is unreachable because arm 1 is a wildcard (_) that matches all values",
+                "TRULIC2204 Warning 24:14+1 `n` is read only by `ignored`, which has no effect; remove the parameter, or name it `_n` to keep it",
+                "TRULIC2203 Warning 30:7+7 `ignored` is never read; remove the `let`, or name it `_ignored` to keep it",
+            ],
+            Reports("""
+                module Test.Use
+
+                union Event {
+                  Logged(Value: Integer)
+                }
+
+                contextual Mid(n: Integer): Integer
+                  using [Moment]
+                  verify "mid" {
+                    (1, Moment: "2026-01-20T12:00:00Z") == 1
+                  }
+                {
+                  match n {
+                    _ => {
+                      return n
+                    }
+                    _ => {
+                      emit Event.Logged { Value: n }
+                      return 2
+                    }
+                  }
+                }
+
+                contextual F(n: Integer): Integer
+                  using [Moment]
+                  verify "f" {
+                    (1, Moment: "2026-01-20T12:00:00Z") == 1
+                  }
+                {
+                  let ignored = Mid(n)
+                  return 1
+                }
+                """));
     }
 
     [Fact]

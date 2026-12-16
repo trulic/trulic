@@ -41,7 +41,7 @@ internal static class BindingUseAnalyzer
             var handled = new HashSet<SyntaxNode>(nodes.OfType<BoundMatch>()
                 .Where(match => match.Handled is not null).Select(match => HirBinder.Unwrap(match.Subject).Syntax));
             return nodes.OfType<BoundCall>().Any(call => IfRejectPreconditionAnalyzer.CanRejectOrEmit(
-                    call, hir, conversions, handled.Contains(call.Syntax), failing.MayFail))
+                    call, hir, conversions, handled.Contains(call.Syntax), failing.MayFail, failing.Emits))
                 || LandingSites.In(let.Syntax, hir.Analysis).Any(landing => !Under(landing.Node, dead));
         }
         foreach (var decl in hir.Declarations)
@@ -79,6 +79,8 @@ internal static class BindingUseAnalyzer
     {
         private readonly Dictionary<FunctionDeclarationSyntax, (bool Fails, bool Escapes)> _known = new();
         private readonly Dictionary<string, HashSet<SourceLocation>> _unreachable = new(StringComparer.Ordinal);
+        private readonly Dictionary<FunctionDeclarationSyntax, HashSet<SyntaxNode>> _dead = new();
+        private readonly Dictionary<FunctionDeclarationSyntax, bool> _emits = new();
         private readonly Dictionary<string, (ModuleAnalysis Analysis, SymbolTable Symbols, IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> Conversions)?> _modules = new(StringComparer.Ordinal);
 
         internal bool MayFail(FunctionDeclarationSyntax function, string? module, bool handled) =>
@@ -91,12 +93,8 @@ internal static class BindingUseAnalyzer
             // A call graph has no cycle (TRULIC2038), so the guard only stops a malformed module.
             _known[function] = (false, false);
             var analysis = module.Analysis;
-            var roots = RejectionSites.CallRootsOf(function)
-                .Concat(function.Checks.Select(check => check.Condition).OfType<SyntaxView>()).ToList();
-            if (!_unreachable.TryGetValue(analysis.Module.Name, out var deadAt))
-                _unreachable[analysis.Module.Name] = deadAt = unreachableIn(analysis.Module.Name);
-            var dead = new HashSet<SyntaxNode>(deadAt.Count == 0 ? [] : roots.SelectMany(root => NodeDescendants(root.Node))
-                .Where(node => SyntaxView.Of(node) is MatchArmSyntax or TableRowSyntax && deadAt.Contains(SyntaxView.Of(node)!.Location)));
+            var roots = Roots(function);
+            var dead = Dead(function, module.Analysis);
             var calls = roots.SelectMany(root => RejectionSites.Unhandled(root, module.Conversions, analysis).Calls)
                 .Where(site => !Under(site.Call.Node, dead));
             var handledSubjects = roots.SelectMany(root => RejectionSites.FindMatchSubjectCallSites(root, analysis))
@@ -115,6 +113,43 @@ internal static class BindingUseAnalyzer
                 || function.Body is { } body && RejectionSites.FindRejectStatements(body).Any(reject => !Under(reject.Node, dead));
             _known[function] = (fails, escapes);
             return (fails, escapes);
+        }
+
+        internal bool Emits(FunctionDeclarationSyntax function, string module) =>
+            Module(module) is { } found && EmitsIn(function, found);
+
+        /// <summary>Whether a function emits outside the arms and rows that cannot match. A function with no such arm
+        /// keeps what the module's emit inference says.</summary>
+        private bool EmitsIn(FunctionDeclarationSyntax function,
+            (ModuleAnalysis Analysis, SymbolTable Symbols, IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> Conversions) module)
+        {
+            if (function.Name is not { } name || !module.Analysis.FunctionEmits(module.Analysis.Module.Name, name)) return false;
+            var dead = Dead(function, module.Analysis);
+            if (dead.Count == 0 || function.Body is null) return true;
+            if (_emits.TryGetValue(function, out var known)) return known;
+            _emits[function] = false;
+            var roots = Roots(function);
+            var emits = roots.SelectMany(root => NodeDescendants(root.Node))
+                    .Any(node => SyntaxView.Of(node) is EmitStatementSyntax && !Under(node, dead))
+                || roots.SelectMany(root => RejectionSites.FindCallSites(root, module.Analysis))
+                    .Any(site => !Under(site.Call.Node, dead) && (Callee(site, module) is not { } callee || EmitsIn(callee.Function, callee.Module)));
+            _emits[function] = emits;
+            return emits;
+        }
+
+        private static List<SyntaxView> Roots(FunctionDeclarationSyntax function) =>
+            RejectionSites.CallRootsOf(function).Concat(function.Checks.Select(check => check.Condition).OfType<SyntaxView>()).ToList();
+
+        /// <summary>The arms and rows of <paramref name="function"/> that cannot match.</summary>
+        private HashSet<SyntaxNode> Dead(FunctionDeclarationSyntax function, ModuleAnalysis analysis)
+        {
+            if (_dead.TryGetValue(function, out var known)) return known;
+            if (!_unreachable.TryGetValue(analysis.Module.Name, out var deadAt))
+                _unreachable[analysis.Module.Name] = deadAt = unreachableIn(analysis.Module.Name);
+            var dead = new HashSet<SyntaxNode>(deadAt.Count == 0 ? [] : Roots(function).SelectMany(root => NodeDescendants(root.Node))
+                .Where(node => SyntaxView.Of(node) is MatchArmSyntax or TableRowSyntax && deadAt.Contains(SyntaxView.Of(node)!.Location)));
+            _dead[function] = dead;
+            return dead;
         }
 
         private static IEnumerable<SyntaxNode> NodeDescendants(SyntaxNode root) =>
@@ -214,7 +249,7 @@ internal static class BindingUseAnalyzer
             return new Diagnostic(DiagnosticCodes.BinderSpellsCase, msg, DiagnosticSeverity.Error, binder.Location)
             {
                 Length = binder.Name.Length,
-                Fix = free && sharing.Count == 0 && !kindTaken && binding.Named?.Contains(kind.Name) != true
+                Fix = free && sharing.Count == 0 && !kindTaken && binding.Named?.Contains(kind.Name) != true && Completes(binding, kind.Name, analysis, scope)
                     ? SurfaceRulesAnalyzer.WriteOver(binder, kind.Name) : null,
             };
         }
@@ -235,7 +270,8 @@ internal static class BindingUseAnalyzer
                 DiagnosticSeverity.Error, binder.Location)
             {
                 Length = binder.Name.Length,
-                Fix = free && !taken && binding.Named?.Contains(name) != true ? SurfaceRulesAnalyzer.WriteOver(binder, name) : null,
+                Fix = free && !taken && binding.Named?.Contains(name) != true && Completes(binding, name, analysis, scope)
+                    ? SurfaceRulesAnalyzer.WriteOver(binder, name) : null,
             };
         }
         return null;
@@ -308,10 +344,18 @@ internal static class BindingUseAnalyzer
         return new Diagnostic(DiagnosticCodes.UnusedPatternBinder, message, DiagnosticSeverity.Error, binding.Location)
         {
             Length = binding.Name.Length,
-            Fix = !free || near is { Qualified: true } || near is { } named && binding.Named?.Contains(named.Name) == true ? null
+            Fix = !free || near is { Qualified: true }
+                || near is { } named && (binding.Named?.Contains(named.Name) == true || !Completes(binding, named.Name, analysis, scope)) ? null
                 : SurfaceRulesAnalyzer.WriteOver(pattern, near?.Name ?? "_"),
         };
     }
+
+    /// <summary>Whether writing <paramref name="name"/> over the binder leaves its <c>match</c> whole. A binder in a
+    /// position or a row has no such proof, so no fix writes a case there.</summary>
+    private static bool Completes(Binding binding, string name, ModuleAnalysis analysis, VariantDomains.InjectionScope scope) =>
+        binding.LaterCatchAll
+        || binding is { Handling: null, OthersTake: { } others, Pattern.Slot: { } slot }
+            && SurfaceRulesAnalyzer.CasesOf(slot, analysis, scope).All(found => found.Name == name || others.Contains(found.Name));
 
     private static string Fresh(string name, HashSet<string> names)
     {
@@ -412,20 +456,22 @@ internal static class BindingUseAnalyzer
                 return;
             case BoundMatch match:
                 // A case that an earlier arm takes whole is no fix for a later binder: writing it adds a redundant arm.
-                var covered = new HashSet<string>(StringComparer.Ordinal);
-                var earlier = new List<BoundPattern>();
-                foreach (var arm in match.Arms)
+                // A fix that writes a case over a top binder must leave the match whole: a later arm takes the rest, or
+                // the other arms take every other case.
+                var whole = match.Arms.Select(arm => arm.Guard is null && CaseName(arm.Pattern.Case) is { Length: > 0 } taken
+                    && arm.Pattern.Case.Descendants().All(below => below.IsWildcard || below is BoundBinderPattern) ? taken : null).ToList();
+                var catchAll = match.Arms.Select(arm => arm.Guard is null && arm.Pattern.Case is BoundWildcardPattern or BoundBinderPattern).ToList();
+                for (var index = 0; index < match.Arms.Length; index++)
                 {
-                    foreach (var (binder, isTop) in Binders(arm.Pattern, isTop: true))
+                    var at = index;
+                    foreach (var (binder, isTop) in Binders(match.Arms[at].Pattern, isTop: true))
                         context.Sites[SiteKey(binder)] = new Site(SpellsCase: true, CaseCanStand: true, isTop ? match.Handled : null)
                         {
-                            Covered = isTop ? new HashSet<string>(covered, StringComparer.Ordinal) : null,
-                            Named = NamedAt(earlier, binder.Slot),
+                            Covered = isTop ? new HashSet<string>(whole.Take(at).OfType<string>(), StringComparer.Ordinal) : null,
+                            Named = NamedAt(match.Arms.Take(at).Select(arm => arm.Pattern).ToList(), binder.Slot),
+                            OthersTake = isTop ? new HashSet<string>(whole.Where((_, other) => other != at).OfType<string>(), StringComparer.Ordinal) : null,
+                            LaterCatchAll = isTop && catchAll.Skip(at + 1).Any(all => all),
                         };
-                    earlier.Add(arm.Pattern);
-                    if (arm.Guard is null && CaseName(arm.Pattern.Case) is { Length: > 0 } taken
-                        && arm.Pattern.Case.Descendants().All(below => below.IsWildcard || below is BoundBinderPattern))
-                        covered.Add(taken);
                 }
                 break;
             case BoundTable table:
@@ -512,6 +558,8 @@ internal static class BindingUseAnalyzer
             Handling = site.Handling,
             Covered = site.Covered,
             Named = site.Named,
+            OthersTake = site.OthersTake,
+            LaterCatchAll = site.LaterCatchAll,
             Together = site.Together,
         };
     }
@@ -570,6 +618,10 @@ internal static class BindingUseAnalyzer
         public HashSet<string>? Covered { get; init; }
         /// <summary>The cases that the earlier arms or rows name at the binder's position.</summary>
         public HashSet<string>? Named { get; init; }
+        /// <summary>The cases that the other arms of the binder's <c>match</c> take whole.</summary>
+        public HashSet<string>? OthersTake { get; init; }
+        /// <summary>A later unguarded arm of the binder's <c>match</c> matches every value.</summary>
+        public bool LaterCatchAll { get; init; }
         /// <summary>The binders of the same name in the other sources of a transition's list.</summary>
         public IReadOnlyList<BoundBinderPattern>? Together { get; init; }
     }
@@ -578,6 +630,8 @@ internal static class BindingUseAnalyzer
     {
         public HashSet<string>? Covered { get; init; }
         public HashSet<string>? Named { get; init; }
+        public HashSet<string>? OthersTake { get; init; }
+        public bool LaterCatchAll { get; init; }
         public IReadOnlyList<BoundBinderPattern>? Together { get; init; }
     }
 

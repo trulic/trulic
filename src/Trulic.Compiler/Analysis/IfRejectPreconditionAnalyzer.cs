@@ -295,7 +295,8 @@ public static class IfRejectPreconditionAnalyzer
     /// returning; the last argument says whether a handling <c>match</c> takes the rejections it declares.</param>
     internal static bool CanRejectOrEmit(BoundCall call, BoundModule hir,
         System.Lazy<TemporalRejectionSites.Sites> conversions, bool handled = false,
-        System.Func<FunctionDeclarationSyntax, string?, bool, bool>? mayFail = null)
+        System.Func<FunctionDeclarationSyntax, string?, bool, bool>? mayFail = null,
+        System.Func<FunctionDeclarationSyntax, string, bool>? emits = null)
     {
         var analysis = hir.Analysis;
         if (!handled && SyntaxView.Of(call.Syntax) is CallExpressionSyntax written && conversions.Value.ByNode.ContainsKey(written))
@@ -304,7 +305,8 @@ public static class IfRejectPreconditionAnalyzer
         if (callee is not null)
             return !handled && ExternContracts.GetEffectiveRejects(callee) is not null
                 || mayFail is not null && mayFail(callee, owner, handled)
-                || (owner is not null && callee.Name is { } calleeName && analysis.FunctionEmits(owner, calleeName));
+                || (owner is not null && callee.Name is { } calleeName
+                    && (emits is null ? analysis.FunctionEmits(owner, calleeName) : emits(callee, owner)));
         return analysis.CallEmits(call.Callee.Syntax);
     }
 
