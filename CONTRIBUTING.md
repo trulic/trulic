@@ -302,7 +302,7 @@ npm ci
 1. Push a `v*` tag. [Release](.github/workflows/release.yml) prepares a draft with the packages, VS Code extension, docs and website.
    The workflow builds the solution once, packs the CLI with `--no-build` and installs that package.
    The [workspace check](.github/actions/verify-workspace/action.yml) runs that CLI on all projects and checks the mutation baselines and generated docs.
-   It verifies the parcel fee example before and after the fix. Chromium tests the generated site before the workflow creates the release archive.
+   The site generator verifies the parcel fee example before and after the fix and builds the previews from the compiler output.
    A failed check blocks the draft.
 2. Review and publish the draft. [Publish](.github/workflows/publish.yml) sends the attached packages to NuGet.org and the extension to the VS Code Marketplace.
    GitHub Pages receives the approved website archive only for the latest stable release of a public repository. No job rebuilds the site at publication.
@@ -319,6 +319,7 @@ To publish a release (substituting the version being released for `X.Y.Z`):
 
 1. Tag and push with `git tag vX.Y.Z && git push origin vX.Y.Z`.
 2. Review the release notes and open `index.html` from the extracted `trulic-site-vX.Y.Z.zip` archive.
+   Try the walkthrough and copy buttons. Open **Order states** and check that the diagram appears in both themes.
 3. Publish the release to trigger external publishing.
 
 Untagged builds (CI on `main`, local dev) version as the next patch with an
@@ -342,11 +343,7 @@ Skip the first command if you already have a Release build of this checkout.
 dotnet build src/Trulic.Cli -c Release
 export TRULIC_CLI="$PWD/src/Trulic.Cli/bin/Release/net11.0/trulic"
 "$TRULIC_CLI" compile
-cd eng/website
-npm ci
-npx playwright install --only-shell chromium
-npm run build
-npm test
+node eng/website/generate.mjs
 ```
 
 Open `artifacts/site/index.html` from the repository root. Git ignores the generated site.

@@ -95,7 +95,7 @@ jobs:
         env:
           TRULIC_CLI: ${{ runner.temp }}/cli/trulic
 
-      - name: Package the tested site and documentation
+      - name: Package the generated site and documentation
         working-directory: artifacts/site
         run: |
           cp docs/index.html "../release/trulic-docs-$GITHUB_REF_NAME.html"
