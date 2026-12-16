@@ -26,6 +26,8 @@ public class NegativeParserTests
         "a callback with more than one parameter takes them in one list: `(acc, x) => ...`")]
     [InlineData("(acc, acc) => acc", 27, "the lambda names the parameter `acc` twice", "a second parameter with this name",
         "give each parameter its own name, or write `_` for a value the body does not read")]
+    [InlineData("(_, x) => xs.fold(1, (_, _) => _)", 52, "the lambda names `_` for more than one parameter, so its body cannot read `_`",
+        "a read of `_`", "give the parameter that the body reads its own name")]
     public void LambdaHead_ReportsTheWrittenMistake(string lambda, int column, string message, string label, string help)
     {
         var (_, diagnostics) = TrulicParser.TryParse(
@@ -36,11 +38,12 @@ public class NegativeParserTests
             (diagnostic.Code, diagnostic.Message, diagnostic.Location.Line, diagnostic.Location.Column, diagnostic.Label, diagnostic.Help));
     }
 
+    /// <summary>A repeated <c>_</c> is not read; a nested lambda that names <c>_</c> once can read its own.</summary>
     [Fact]
     public void LambdaHead_AllowsARepeatedDiscard()
     {
         var (_, diagnostics) = TrulicParser.TryParse(
-            "module Test.Ok\npure F(xs: List<Integer>): Integer\n{\n  return xs.fold(0, (_, _) => 1)\n}");
+            "module Test.Ok\npure F(xs: List<Integer>): Integer\n{\n  return xs.fold(0, (_, _) => xs.map(_ => _).Length)\n}");
         Assert.Empty(diagnostics);
     }
 

@@ -145,7 +145,7 @@
       ]
     },
     "Patterns.Money.Allocate": {
-      "Logic": "dbc1a0c220f257c7",
+      "Logic": "6746e7fcafe4bd48",
       "Rows": "fbe1a777b1053bc2",
       "Verdicts": {
         "Variants": 31,
@@ -832,7 +832,7 @@
       ]
     },
     "Patterns.Money.AllocateEvenly": {
-      "Logic": "d894b1f2b4dd3c8c",
+      "Logic": "00fb99834e360149",
       "Rows": "ec10d9f309704d1c",
       "Verdicts": {
         "Variants": 2,
@@ -892,7 +892,7 @@
       ]
     },
     "Patterns.Money.AllocationDrift": {
-      "Logic": "5ba20c504d314004",
+      "Logic": "942039bdb53bd94a",
       "Rows": "5b0385c479d2447c",
       "Verdicts": {
         "Variants": 4,

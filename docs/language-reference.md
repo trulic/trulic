@@ -5530,8 +5530,9 @@ names one parameter bare, `x => …`, or several in parentheses,
 `x => …`. `fold` and `reduce` pass the accumulator and an element, so their
 callback takes two parameters. Every other operation passes one element. A
 callback with another count is **`TRULIC2120`**, and the message names the head
-to write. `_` names a parameter that the body does not read, and it can repeat.
-Another name written twice in one head is **`TRULIC1001`**. A lambda cannot
+to write. `_` names a parameter that the body does not read, and it can repeat;
+a body that reads `_` from a head that repeats it is **`TRULIC1001`**. Another
+name written twice in one head is **`TRULIC1001`**. A lambda cannot
 return another lambda: the curried `acc => x => …` is `TRULIC1001`, and its
 help names `(acc, x) => …`.
 

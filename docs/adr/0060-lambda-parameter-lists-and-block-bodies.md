@@ -15,7 +15,7 @@ A callback of `fold` or `reduce` takes an accumulator and an element. Before #16
 
 - A lambda head names one parameter bare, `x => …`, or several in parentheses, `(acc, x) => …`. `(x) => …` is legal, and the formatter writes it `x => …`.
 - A lambda that returns another lambda is a parse error (TRULIC1001). Its help names the one-list form. `trulic compile fix` does not rewrite it.
-- A collection operation fixes the parameter count of its callback: two for `fold` and `reduce`, one for every other operation. Another count is TRULIC2120, which names the head to write. `_` can repeat; another repeated name is TRULIC1001.
+- A collection operation fixes the parameter count of its callback: two for `fold` and `reduce`, one for every other operation. Another count is TRULIC2120, which names the head to write. `_` can repeat, and then the body cannot read `_`; another repeated name is TRULIC1001.
 - A body can be a block in braces. The block holds `let`, `if`, `match` and `return`, under the rules of a function body: every path ends with `return` (TRULIC2185 at the lambda), an unread `let` warns, and a guard narrows the paths after it. `return` leaves the lambda, also from a `match` arm. The lambda's value is the join of the returned values.
 - A block body cannot `reject` or `emit` (TRULIC2139). A landing inside it throws, as one in an expression body does.
 - A call in a lambda body to a function whose only rejections come from a `check … rejects` on a function without a `rejects` clause stays legal. Such a check is a throwing precondition for every caller (§3.3 of the language reference), and a lambda is one more caller.

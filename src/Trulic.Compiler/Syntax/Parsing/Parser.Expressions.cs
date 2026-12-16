@@ -659,11 +659,40 @@ public sealed partial class Parser
         SkipNewlines();
         if (LambdaHeadEnd(_pos) is { } innerEnd)
             throw CurriedLambdaError(parameters, innerEnd);
-        if (Kind == TokenKind.LBrace && !LooksLikeBareConstruction())
-            ParseLambdaBlock();
-        else
-            _ = ParseExpr();
+        _lambdaDiscards.Add(parameters.Count(name => name == "_"));
+        try
+        {
+            if (Kind == TokenKind.LBrace && !LooksLikeBareConstruction())
+                ParseLambdaBlock();
+            else
+                _ = ParseExpr();
+        }
+        finally
+        {
+            _lambdaDiscards.RemoveAt(_lambdaDiscards.Count - 1);
+        }
         return default;
+    }
+
+    /// <summary>The number of <c>_</c> parameters each enclosing lambda names, innermost last.</summary>
+    private readonly List<int> _lambdaDiscards = [];
+
+    /// <summary>Refuses a read of <c>_</c> where the lambda that binds it names <c>_</c> more than once, so the read
+    /// would pick one of several values.</summary>
+    private void RefuseAmbiguousDiscardRead()
+    {
+        for (var i = _lambdaDiscards.Count - 1; i >= 0; i--)
+        {
+            if (_lambdaDiscards[i] == 0)
+                continue;
+            if (_lambdaDiscards[i] > 1)
+                throw Error(
+                    "the lambda names `_` for more than one parameter, so its body cannot read `_`",
+                    Current,
+                    label: "a read of `_`",
+                    help: "give the parameter that the body reads its own name");
+            return;
+        }
     }
 
     /// <summary>The index of the <c>=&gt;</c> that ends a lambda head starting at <paramref name="start"/>
@@ -809,6 +838,8 @@ public sealed partial class Parser
                 return ArmBinding(default, acceptsPayloadAfterBinder: false, start);
 
             case TokenKind.Underscore:
+                if (_armPatternDepth == 0)
+                    RefuseAmbiguousDiscardRead();
                 AdvanceAs(_armPatternDepth > 0 ? SyntaxKind.WildcardPattern : SyntaxKind.NameExpression);
                 return ExprInfo.LeafBinder;
 

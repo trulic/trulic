@@ -3758,8 +3758,8 @@ internal sealed partial class HirTyping
                 return accumulator;
             if (node is CallExpressionSyntax map && _mappedLists.TryGetValue(map, out var mapped))
             {
-                if (map.Arguments.OfType<LambdaExpressionSyntax>().FirstOrDefault() is not { Body: { } mapperBody }
-                    || LambdaBodyType(mapperBody) is not { } produced
+                if (map.Arguments.OfType<LambdaExpressionSyntax>().FirstOrDefault() is not { Body: { } mapperBody } mapper
+                    || LambdaBodyType(mapper, mapperBody) is not { } produced
                     || mapped.TypeArguments is not [var element]
                     || _analysis.ValueFitsSlot(produced, element)
                     || LiteralShaped(mapperBody))
@@ -3771,7 +3771,7 @@ internal sealed partial class HirTyping
                 && !(node is CallExpressionSyntax { Target: { } applied } && _typed.SubjectReadByName(applied) is not null))
                 return _analysis.BindType(subjectReturn);
             if (node is LambdaExpressionSyntax { Body: { } lambdaBody } lambda)
-                return LambdaParameterTypes(lambda) is { } parameters && LambdaBodyType(lambdaBody) is { } body
+                return LambdaParameterTypes(lambda) is { } parameters && LambdaBodyType(lambda, lambdaBody) is { } body
                     ? _analysis.BuiltInType("Func", [.. parameters, body], lambda.Location)
                     : null;
             if (node is NameExpressionSyntax && _typed.SymbolOf(node) is Symbol.LambdaParam { Lambda: var lambdaOf, Index: var indexOf }
@@ -4796,6 +4796,8 @@ internal sealed partial class HirTyping
             IEnumerable<IEnumerable<SyntaxView>> groups = node switch
             {
                 TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax => [ResultFlow.Leaves(node)],
+                LambdaExpressionSyntax { BlockBody: { } block } lambda when !_lambdaResults.ContainsKey(lambda) =>
+                    [SyntaxBlockReturn.LambdaResults(block)],
                 ListExpressionSyntax list => [list.Elements],
                 VerifyFactSequenceSyntax seq => [seq.Elements],
                 ConstructExpressionSyntax map when OpenMap(map) =>
@@ -5707,8 +5709,8 @@ internal sealed partial class HirTyping
         }
 
         /// <summary>The type of a lambda's value: its expression body's, or the join of the values a block body
-        /// returns.</summary>
-        private BoundType? LambdaBodyType(SyntaxView body)
+        /// returns. Returns that share no join still give the result slot they each convert to.</summary>
+        private BoundType? LambdaBodyType(LambdaExpressionSyntax lambda, SyntaxView body)
         {
             if (!SyntaxBlockReturn.IsLambdaBody(body)) return _typed.TypeOf(body);
             var results = new List<BoundType>();
@@ -5717,7 +5719,8 @@ internal sealed partial class HirTyping
                 if (_typed.TypeOf(result) is not { } type) return null;
                 results.Add(type);
             }
-            return results.Count == 0 ? null : TypesJoin(results, body);
+            return results.Count == 0 ? null
+                : TypesJoin(results, body) ?? (_lambdaResults.TryGetValue(lambda, out var slot) ? slot : null);
         }
 
         private void Lambda(LambdaExpressionSyntax lambda, ImmutableDictionary<string, Symbol> env)
@@ -5738,13 +5741,15 @@ internal sealed partial class HirTyping
             _typed.RecordLambdaParameters(lambda, [.. parameters]);
             var untypedAt = Array.IndexOf(parameters, null);
             // A callback with the wrong parameter count still has its body typed, so the names it reads stay read.
-            // The holes that body leaves follow from the count, and do not hide it.
+            // The holes that body leaves follow from the count, and do not hide it; a callback inside it with its
+            // own wrong count is still reported.
             if (_miscountedCallbacks.TryGetValue(lambda, out var contract))
             {
                 var bodyHoles = _holes.Count;
                 LambdaBody(lambda, env);
                 for (var i = bodyHoles; i < _holes.Count; i++)
-                    _holes[i] = _holes[i] with { Message = null };
+                    if (!_countRefusals.Contains(_holes[i].Node))
+                        _holes[i] = _holes[i] with { Message = null };
                 Hole(lambda,
                     $"`{contract.Name}` calls its callback with {contract.CallbackArity} "
                     + (contract.CallbackArity == 1 ? "value" : "values")
@@ -5791,10 +5796,10 @@ internal sealed partial class HirTyping
                     foreach (var (value, at, type) in open)
                         if (type is null ? HoleShaped(value) : join is not null && !ModuleAnalysis.SameType(type, join))
                             Value(value, at, join);
-                    // The reader takes a block's type from its returns, and their join may be numeric, which it
-                    // does not draw.
-                    if (join is not null) _typed.RecordType(block, join);
                 }
+                // The reader joins a block's returns without a numeric join or the result slot, so it takes the
+                // lambda's value from here.
+                if (LambdaBodyType(lambda, block) is { } produced) _typed.RecordType(block, produced);
             }
             finally
             {

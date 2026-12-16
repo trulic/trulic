@@ -58,6 +58,55 @@ public class LambdaCallbackTests
         Assert.Equal((DiagnosticCodes.IntrinsicCallTypeMismatch, 9, 21), (only.Code, only.Location.Line, only.Location.Column));
     }
 
+    [Fact]
+    public void ANestedCallbackWithAnotherParameterCount_IsReportedToo()
+    {
+        var errors = Errors("""
+            module Test.Arity
+
+            pure F(xs: List<Integer>): Integer
+            {
+              return xs.fold(0, a => xs.count((b, c) => true))
+            }
+            """);
+
+        Assert.Equal(
+            [("`fold` calls its callback with 2 values, and this lambda takes 1; write `(acc, x) => ...`", 5, 21),
+                ("`count` calls its callback with 1 value, and this lambda takes 2; write `x => ...`", 5, 35)],
+            errors.Where(e => e.Code == DiagnosticCodes.IntrinsicCallTypeMismatch)
+                .Select(e => (e.Message, e.Location.Line, e.Location.Column)).OrderBy(e => e.Column));
+    }
+
+    /// <summary>The returns of a block callback convert to the slot the call gives it, as the branches of a `? :`
+    /// do; without a slot, sibling aliases share no type.</summary>
+    [Theory]
+    [InlineData("List<Integer>", "return xs.map(x => {", "  })", null)]
+    [InlineData("Integer", "return xs.fold(0, (acc, x) => {", "  })", null)]
+    [InlineData("Integer", "return xs.reduce((a, x) => {", "  })", null)]
+    [InlineData("Integer", "let ys = xs.map(x => {", "  })\n  return ys.Length", DiagnosticCodes.DistinctAliasMixing)]
+    public void BlockCallbackReturnsOfSiblingAliases_TakeTheCallbackSlot(string type, string head, string tail, string? code)
+    {
+        var errors = Errors($$"""
+            module Test.Siblings
+
+            type UserId: Integer
+            type OrderId: Integer
+
+            pure F(xs: List<Integer>, u: UserId, o: OrderId): {{type}}
+            {
+              {{head}}
+                if (x == 0) {
+                  return u
+                }
+                return o
+            {{tail}}
+            }
+            """);
+
+        Assert.Equal(code is null ? [] : [(code, 12)],
+            errors.Where(e => e.Code != DiagnosticCodes.MissingHappyPathVerification).Select(e => (e.Code, e.Location.Line)));
+    }
+
     [Theory]
     [InlineData("reject E.Neg", "reject", "return a value that the function tests, and reject there")]
     [InlineData("emit Audit.Seen { N: x }", "emit", "return a value and emit from the function")]
