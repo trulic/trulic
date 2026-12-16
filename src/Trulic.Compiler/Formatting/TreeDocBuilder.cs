@@ -279,6 +279,21 @@ internal sealed partial class TreeDocBuilder
         return false;
     }
 
+    /// <summary>Whether an own-line comment of the member that the builder builds now stands before
+    /// <paramref name="token"/>, and no member took it.</summary>
+    private bool OwnLineCommentWaitsBefore(SyntaxToken token)
+    {
+        if (_memberStart is not { } start)
+            return false;
+        var last = IndexOf(token);
+        for (var i = _leadingCursor; i <= last; i++)
+        {
+            if (_tokens[i].LeadingTrivia.Any(piece => piece.IsComment && piece.Position >= start && !_emitted.Contains(piece.Position)))
+                return true;
+        }
+        return false;
+    }
+
     private Doc Comment(SyntaxTrivia piece)
     {
         _emitted.Add(piece.Position);

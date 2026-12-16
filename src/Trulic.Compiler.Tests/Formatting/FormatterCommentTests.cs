@@ -154,7 +154,7 @@ public class FormatterCommentTests
     /// comment after a line comment before the body, and a comment of a clause that the formatter moves.</summary>
     [Theory]
     [InlineData("pure F(k: Integer): Integer\n  verify \"f\" {\n    (1, // a\n      S { // b\n        A: 1\n        B: 2\n      }) == 1\n  }\n{\n  return k\n}\n", "9:11 drop b")]
-    [InlineData("pure F(n: Integer): S\n{\n  return\n    /* a */ S { // b\n      A: n\n      B: 2\n    }\n}\n", "9:5 order a")]
+    [InlineData("pure F(n: Integer): S\n{\n  return\n    /* a */ S { // b\n      A: n\n      B: 2\n    }\n}\n", "9:17 drop b")]
     [InlineData("pure F(n: Integer): S\n{\n  return // a\n    match n {\n      0 => S {\n        A: 1 // b\n        B: 2\n      }\n      _ => S { A: n, B: 2 }\n    }\n}\n", "8:10 order a")]
     [InlineData("pure F(n: Integer): S\n  check n > 0 // a\n    rejects Fault.Bad /* b */\n{\n  return S { A: n, B: 2 }\n}\n", "8:23 again b")]
     [InlineData("pure F(n: Integer): Integer\n  verify \"g\" forall (k: Integer) // c1\n    where k > 0 {\n    (k) == k\n  } // c0\n  verify \"f\" {\n    (1) == 1 // v1\n  } // v2\n{\n  return n\n}\n", "10:5 again c0")]
@@ -219,6 +219,7 @@ public class FormatterCommentTests
     [InlineData("return // first\n    S {\n      A: n\n      B: 2\n    } /* third */ /* fourth */", "return S {\n        A: n\n        B: 2\n    }  // first\n    /* third */\n    /* fourth */")]
     [InlineData("return S { /* first */ A: n +\n      1\n    // second\n  }", "return S {\n        A: n + 1\n    }  /* first */\n    // second")]
     [InlineData("return S { A: n, B: 2 } // spaces after  ", "return S { A: n, B: 2 }  // spaces after")]
+    [InlineData("return\n    // first\n    n > 0 ? S {\n      A: n\n      B: 2\n    } : S { A: 0, B: 2 }", "return n > 0 ? S {\n        A: n\n        B: 2\n    } : S { A: 0, B: 2 }\n    // first")]
     [InlineData("return /* first\n     second */\n    S {\n      A: n\n      B: 2\n    } // third", "return S {\n        A: n\n        B: 2\n    }  /* first\n     second */\n    // third")]
     [InlineData("return /* first\r second */\n    S {\n      A: n\n      B: 2\n    } // third", "return S {\n        A: n\n        B: 2\n    }  /* first\r second */\n    // third")]
     public void ACommentThatWaitsForTheEnd_KeepsItsOrder(string written, string formatted)

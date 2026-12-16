@@ -540,7 +540,8 @@ internal sealed partial class TreeDocBuilder
     {
         // A comment of the member that waits above the list goes to the member's end, so the list takes no comment
         // that would then stand before it.
-        if (!IsWrittenMultiline(list) || CommentWaitsAbove(LineOf(list.FirstToken()!)))
+        if (!IsWrittenMultiline(list) || CommentWaitsAbove(LineOf(list.FirstToken()!))
+            || list.ChildToken(TokenKind.LBrace) is { } brace && OwnLineCommentWaitsBefore(brace))
             return BraceFields(items.Select(build).ToList(), forceBreak: IsWrittenMultiline(list));
         var opening = T("{");
         var header = list.ChildToken(TokenKind.LBrace) is { } open ? TrailingAtLineEnd(open) : null;
