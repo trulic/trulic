@@ -559,15 +559,14 @@ internal sealed partial class TreeDocBuilder
         return Doc.Concat(opening, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, entries))), Doc.Hardline, T("}"));
     }
 
-    /// <summary>The comments after <paramref name="token"/> when a line break follows it; null otherwise. When a
-    /// comment before the token on its line waits for another member, the comments after it wait too, so the
-    /// member that takes them keeps their order.</summary>
+    /// <summary>The comments on the line of <paramref name="token"/> that no member took, when a line break follows
+    /// the token; null otherwise. A comment keeps its line and its order, so a block comment before code on the line
+    /// moves to the end of the line.</summary>
     private Doc? TrailingAtLineEnd(SyntaxToken token)
     {
         var index = IndexOf(token);
-        var line = LineOf(token);
-        return index + 1 < _tokens.Count && _tokens[index + 1].Kind is TokenKind.Newline && !UntakenBefore(line, token.Span.Start)
-            ? TakeTrailing(line)
+        return index + 1 < _tokens.Count && _tokens[index + 1].Kind is TokenKind.Newline
+            ? TakeTrailing(LineOf(token))
             : null;
     }
 

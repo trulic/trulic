@@ -131,34 +131,19 @@ public class FormatterCommentTests
         Assert.Equal(expected, Formatter.FormatOrThrow(expected), StringComparer.Ordinal);
     }
 
-    /// <summary>A comment between two items on one line of a list written over lines has no place, so the format
-    /// stops at it rather than move it past an item.</summary>
-    [Fact]
-    public void ACommentBetweenTwoItemsOnOneLine_StopsTheFormat()
-    {
-        const string source = "module M\nshape S {\n  A: Integer\n  B: Integer\n}\npure F(): S\n{\n  return S {\n    A: 1, /* before B */ B: 2 // after B\n  }\n}\n";
-
-        var result = Formatter.Format(source);
-
-        Assert.Null(result.Output);
-        var diagnostic = Assert.Single(result.Diagnostics);
-        Assert.Equal(DiagnosticCodes.FormatterWouldDropComment, diagnostic.Code);
-        Assert.Equal(new SourceLocation(9, 11), diagnostic.Location);
-    }
-
-    /// <summary>A comment that waits on the line of the opening brace goes to the end of the member, and a later
-    /// comment on that line follows it there, so the two keep their order.</summary>
+    /// <summary>A comment in a braced list over lines keeps its line and its order; a block comment before code on
+    /// the line moves to the end of that line.</summary>
     [Theory]
-    [InlineData("return /* before */ S { // header\n    A: n")]
-    [InlineData("return S { /* before */ A: n // header")]
-    public void CommentsAroundTheOpeningBrace_KeepTheirOrder(string head)
+    [InlineData("return /* before */ S { // header\n    A: n\n    B: 2", "return S {  /* before */ // header\n        A: n\n        B: 2")]
+    [InlineData("return /* before */ S {\n    A: n // item\n    B: 2", "return S {  /* before */\n        A: n  // item\n        B: 2")]
+    [InlineData("return S { /* before */ A: n // header\n    // own\n    B: 2", "return S {\n        A: n  /* before */ // header\n        // own\n        B: 2")]
+    [InlineData("return S {\n    A: n, /* before */ B: 2 // after", "return S {\n        A: n\n        B: 2  /* before */ // after")]
+    public void ACommentStaysOnItsLine_InOrder(string written, string formatted)
     {
-        var source = "module M\nshape S {\n  A: Integer\n  B: Integer\n}\npure F(n: Integer): S\n{\n  " + head + "\n    B: 2\n  }\n}\n";
-        const string expected = "module M\n\nshape S {\n    A: Integer\n    B: Integer\n}\n\npure F(n: Integer): S\n{\n    return S {\n        A: n\n        B: 2\n    }  /* before */ // header\n}\n";
+        var source = "module M\nshape S {\n  A: Integer\n  B: Integer\n}\npure F(n: Integer): S\n{\n  " + written + "\n  }\n}\n";
+        var expected = "module M\n\nshape S {\n    A: Integer\n    B: Integer\n}\n\npure F(n: Integer): S\n{\n    " + formatted + "\n    }\n}\n";
 
-        var output = Formatter.Format(source).Output;
-
-        Assert.Equal(expected, output);
+        Assert.Equal(expected, Formatter.Format(source).Output);
         Assert.Equal(expected, Formatter.Format(expected).Output);
     }
 
