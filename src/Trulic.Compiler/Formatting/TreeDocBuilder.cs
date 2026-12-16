@@ -282,8 +282,26 @@ internal sealed partial class TreeDocBuilder
     private Doc Comment(SyntaxTrivia piece)
     {
         _emitted.Add(piece.Position);
+        _taken.Add(piece.Position);
         return T(piece.Text);
     }
+
+    // The position of each comment the builder took, in the order it took them.
+    private readonly List<int> _taken = new();
+
+    // For a comment that moves with a member the builder writes out of source order: where the group of members
+    // starts and the place its member takes in the output.
+    private readonly Dictionary<int, (int Anchor, int Rank)> _reordered = new();
+
+    /// <summary>The order in which the output holds the comments of the tree: source order, except that the comments
+    /// of a member the builder writes out of source order move with it.</summary>
+    public IEnumerable<SyntaxTrivia> CommentsInOutputOrder(IEnumerable<SyntaxTrivia> comments) =>
+        comments
+            .Select(comment => (Comment: comment, Key: _reordered.TryGetValue(comment.Position, out var moved)
+                ? (moved.Anchor, moved.Rank, comment.Position)
+                : (comment.Position, 0, comment.Position)))
+            .OrderBy(entry => entry.Key)
+            .Select(entry => entry.Comment);
 
     private Doc BracedMembers(
         Doc header,

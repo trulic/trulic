@@ -1236,7 +1236,7 @@ public sealed class CompileFixCommandTests : IDisposable
         var (exit, output) = RunFix();
 
         Assert.Equal(0, exit);
-        Assert.Contains("skipped a.trulic (rewrite would drop a comment)", output, StringComparison.Ordinal);
+        Assert.Contains("skipped a.trulic (rewrite would drop or move a comment)", output, StringComparison.Ordinal);
         Assert.Equal(skipped, File.ReadAllText(skippedPath));
         Assert.Equal("""
             module B

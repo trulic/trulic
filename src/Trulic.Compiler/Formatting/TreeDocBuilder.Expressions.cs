@@ -549,12 +549,13 @@ internal sealed partial class TreeDocBuilder
         var entries = new List<Doc>();
         foreach (var item in items)
         {
-            entries.AddRange(TakeLeading(First(item)).Where(line => !IsBlankEntry(line)));
+            if (!CommentWaitsAbove(LineOf(First(item))))
+                entries.AddRange(TakeLeading(First(item)).Where(line => !IsBlankEntry(line)));
             var doc = build(item);
             var trailing = TrailingAtLineEnd(item.LastToken()!);
             entries.Add(trailing is null ? doc : Doc.Concat(doc, T("  "), trailing));
         }
-        if (list.LastToken() is { Kind: TokenKind.RBrace } closing)
+        if (list.LastToken() is { Kind: TokenKind.RBrace } closing && !CommentWaitsAbove(LineOf(closing)))
             entries.AddRange(TakeLeading(closing).Where(line => !IsBlankEntry(line)));
         if (entries.Count == 0)
             return header is null ? T("{ }") : Doc.Concat(opening, Doc.Hardline, T("}"));

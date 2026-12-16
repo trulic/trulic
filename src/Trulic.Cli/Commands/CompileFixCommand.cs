@@ -160,7 +160,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 var path = systemPaths[i];
                 var name = Path.GetRelativePath(system.Directory, path);
                 var reason = result.Diagnostics.Any(d => d.Code == DiagnosticCodes.FormatterWouldDropComment)
-                    ? "rewrite would drop a comment"
+                    ? "rewrite would drop or move a comment"
                     : "rewrite failed";
                 AnsiConsole.MarkupLine($"  [yellow]skipped[/] {Markup.Escape(name)} ({reason})");
                 filesSkipped += pending.RemoveAll(file => file.Path == path);

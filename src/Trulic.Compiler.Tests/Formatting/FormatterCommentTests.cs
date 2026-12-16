@@ -148,30 +148,61 @@ public class FormatterCommentTests
         Assert.Equal(expected, Formatter.Format(expected).Output);
     }
 
-    /// <summary>The format stops at a comment it would move out of its order: a comment of a member that waits
-    /// above a braced list, a block comment before code on a line below <c>return</c>, and a comment of a match
-    /// arm below a comment that waits for the end of the statement.</summary>
+    /// <summary>The format stops at a comment it would move out of its order, or that a second format would move:
+    /// a comment of a member that waits above a braced list, a block comment before code on a line below
+    /// <c>return</c>, a comment of a match arm below a comment that waits for the end of the statement, and a
+    /// comment after a line comment before the body.</summary>
     [Theory]
-    [InlineData("pure F(k: Integer): Integer\n  verify \"f\" {\n    (1, // a\n      S { // b\n        A: 1\n        B: 2\n      }) == 1\n  }\n{\n  return k\n}\n")]
-    [InlineData("pure F(n: Integer): S\n{\n  return\n    /* a */ S { // b\n      A: n\n      B: 2\n    }\n}\n")]
-    [InlineData("pure F(n: Integer): S\n{\n  return // a\n    match n {\n      0 => S {\n        A: 1 // b\n        B: 2\n      }\n      _ => S { A: n, B: 2 }\n    }\n}\n")]
-    public void ACommentThatWouldMoveOutOfOrder_StopsTheFormat(string function)
+    [InlineData("pure F(k: Integer): Integer\n  verify \"f\" {\n    (1, // a\n      S { // b\n        A: 1\n        B: 2\n      }) == 1\n  }\n{\n  return k\n}\n", "9:11 drop b")]
+    [InlineData("pure F(n: Integer): S\n{\n  return\n    /* a */ S { // b\n      A: n\n      B: 2\n    }\n}\n", "9:5 order a")]
+    [InlineData("pure F(n: Integer): S\n{\n  return // a\n    match n {\n      0 => S {\n        A: 1 // b\n        B: 2\n      }\n      _ => S { A: n, B: 2 }\n    }\n}\n", "8:10 order a")]
+    [InlineData("pure F(n: Integer): S\n  check n > 0 // a\n    rejects Fault.Bad /* b */\n{\n  return S { A: n, B: 2 }\n}\n", "8:23 again b")]
+    public void ACommentThatWouldMove_StopsTheFormat(string function, string named)
     {
         var result = Formatter.Format("module M\nshape S {\n  A: Integer\n  B: Integer\n}\n" + function);
 
         Assert.Null(result.Output);
-        Assert.All(result.Diagnostics, d => Assert.Equal(DiagnosticCodes.FormatterWouldDropComment, d.Code));
-        Assert.NotEmpty(result.Diagnostics);
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.FormatterWouldDropComment, diagnostic.Code);
+        var at = named.Split(' ');
+        var how = at[1] switch
+        {
+            "drop" => $"would drop a comment ('{at[2]}');",
+            "order" => $"would move a comment ('{at[2]}') out of its order or into another comment;",
+            _ => $"would move a comment ('{at[2]}') again when the output is formatted;",
+        };
+        Assert.Equal($"{at[0]} Formatter {how} refusing to write lossy output.",
+            $"{diagnostic.Location.Line}:{diagnostic.Location.Column} {diagnostic.Message}");
     }
 
-    /// <summary>A comment that the formatter brings to the end of a line comment starts a new line, one line for
-    /// each comment, so the line comment does not hold it and a second format keeps the text.</summary>
+    /// <summary>The formatter writes each <c>check</c> before each <c>verify</c> block, and each comment moves with
+    /// its clause.</summary>
+    [Fact]
+    public void AClauseTheFormatterMovesUp_TakesItsComments()
+    {
+        const string source = "module M\nerror Fault { Neg }\npure F(n: Integer): Integer\n  rejects Fault\n"
+            + "  // before verify\n  verify \"f\" {\n    (1) == 1\n    (-1) rejects Fault.Neg\n  } // after verify\n"
+            + "  // before check\n  check n >= 0 rejects Fault.Neg  // after check\n{\n  return n\n}\n";
+        const string expected = "module M\n\nerror Fault {\n    Neg\n}\n\npure F(n: Integer): Integer\n    rejects Fault\n"
+            + "    // before check\n    check n >= 0 rejects Fault.Neg  // after check\n    // before verify\n"
+            + "    verify \"f\" {\n        (1) == 1\n        (-1) rejects Fault.Neg\n    }  // after verify\n"
+            + "{\n    return n\n}\n";
+
+        Assert.Equal(expected, Formatter.Format(source).Output);
+        Assert.Equal(expected, Formatter.Format(expected).Output);
+    }
+
+    /// <summary>A comment that waits for the end of its statement keeps its order with the comments of a list in the
+    /// statement, a comment brought after a line comment starts a new line, one line for each, and a second format
+    /// keeps the text.</summary>
     [Theory]
     [InlineData("let x = n + // first\n    1 /* last */\n  return S { A: x, B: 2 }", "let x = n + 1  // first\n    /* last */\n    return S { A: x, B: 2 }")]
     [InlineData("return // first\n    S {\n      A: n\n      B: 2\n      // second\n    }", "return S {\n        A: n\n        B: 2\n    }  // first\n    // second")]
     [InlineData("return // first\n    S {\n      // second\n      A: n\n      B: 2\n    }", "return S {\n        A: n\n        B: 2\n    }  // first\n    // second")]
     [InlineData("return // first\n    S {\n      A: n\n      B: 2\n    } /* third */ /* fourth */", "return S {\n        A: n\n        B: 2\n    }  // first\n    /* third */\n    /* fourth */")]
-    public void ACommentAfterALineComment_StartsANewLine(string written, string formatted)
+    [InlineData("return S { /* first */ A: n +\n      1\n    // second\n  }", "return S {\n        A: n + 1\n    }  /* first */\n    // second")]
+    [InlineData("return S { A: n, B: 2 } // spaces after  ", "return S { A: n, B: 2 }  // spaces after")]
+    public void ACommentThatWaitsForTheEnd_KeepsItsOrder(string written, string formatted)
     {
         var source = "module M\nshape S {\n  A: Integer\n  B: Integer\n}\npure F(n: Integer): S\n{\n  " + written + "\n}\n";
         var expected = "module M\n\nshape S {\n    A: Integer\n    B: Integer\n}\n\npure F(n: Integer): S\n{\n    " + formatted + "\n}\n";

@@ -16,7 +16,12 @@ public static class Formatter
 
     /// <summary>The canonical text of <paramref name="tree"/>'s module, built from the tree alone; null
     /// output, with the tree's diagnostics, when the source has an error.</summary>
-    public static FormatResult Format(SyntaxTree tree, FormattingOptions? options = null)
+    public static FormatResult Format(SyntaxTree tree, FormattingOptions? options = null) =>
+        Format(tree, options, checkStable: true);
+
+    /// <summary>As <see cref="Format(SyntaxTree, FormattingOptions?)"/>; with <paramref name="checkStable"/>, the
+    /// output also has to come back unchanged when it is formatted again.</summary>
+    private static FormatResult Format(SyntaxTree tree, FormattingOptions? options, bool checkStable)
     {
         if (tree == null) throw new System.ArgumentNullException(nameof(tree));
         options ??= FormattingOptions.Default;
@@ -41,33 +46,55 @@ public static class Formatter
         }
 
         var output = printed.TrimEnd('\r', '\n') + newline;
-        if (FirstMovedComment(tree, output) is { } moved)
-        {
-            return new FormatResult(null, new[]
-            {
-                new Diagnostic(
-                    DiagnosticCodes.FormatterWouldDropComment,
-                    $"Formatter would move a comment ('{CommentBody(moved.Text).Trim()}') out of its order or into another comment; refusing to write lossy output.",
-                    DiagnosticSeverity.Error,
-                    tree.GetLocation(moved.Position)),
-            });
-        }
+        if (FirstMovedComment(tree, builder, output) is { } moved)
+            return Moved(tree, moved, "out of its order or into another comment");
+        if (checkStable && Format(SyntaxTree.Parse(output), options, checkStable: false).Output is var again && again != output)
+            return Moved(tree, FirstCommentOnFirstChangedLine(tree, output, again), "again when the output is formatted");
         return new FormatResult(output, tree.Diagnostics);
     }
 
-    /// <summary>The first comment of <paramref name="tree"/> that <paramref name="output"/> does not hold as the same
-    /// comment in the same order; null when the output holds each comment in its order.</summary>
-    private static SyntaxTrivia? FirstMovedComment(SyntaxTree tree, string output)
+    private static FormatResult Moved(SyntaxTree tree, SyntaxTrivia? comment, string how) =>
+        new(null, new[]
+        {
+            new Diagnostic(
+                DiagnosticCodes.FormatterWouldDropComment,
+                comment is null
+                    ? $"Formatter would move a comment {how}; refusing to write lossy output."
+                    : $"Formatter would move a comment ('{CommentBody(comment.Text).Trim()}') {how}; refusing to write lossy output.",
+                DiagnosticSeverity.Error,
+                tree.GetLocation(comment?.Position ?? 0)),
+        });
+
+    /// <summary>The first comment of <paramref name="tree"/> on the first line where <paramref name="again"/>
+    /// differs from <paramref name="output"/>, or after it; null when no comment is there.</summary>
+    private static SyntaxTrivia? FirstCommentOnFirstChangedLine(SyntaxTree tree, string output, string? again)
     {
-        var written = Comments(tree).ToList();
-        var printed = Comments(SyntaxTree.Parse(output)).Select(comment => comment.Text).ToList();
+        var outputLines = output.Split('\n');
+        var againLines = (again ?? "").Split('\n');
+        var changed = 0;
+        while (changed < outputLines.Length && changed < againLines.Length && outputLines[changed] == againLines[changed])
+            changed++;
+        var before = Comments(SyntaxTree.Parse(string.Join("\n", outputLines.Take(changed)))).Count();
+        return Comments(tree).Skip(before).FirstOrDefault();
+    }
+
+    /// <summary>The first comment of <paramref name="tree"/> that <paramref name="output"/> does not hold as the same
+    /// comment at the same place in the order the builder writes them; null when the output holds each.</summary>
+    private static SyntaxTrivia? FirstMovedComment(SyntaxTree tree, TreeDocBuilder builder, string output)
+    {
+        var written = builder.CommentsInOutputOrder(Comments(tree)).ToList();
+        var printed = Comments(SyntaxTree.Parse(output)).Select(comment => Bytes(comment.Text)).ToList();
         for (var i = 0; i < written.Count; i++)
         {
-            if (i >= printed.Count || printed[i] != written[i].Text)
+            if (i >= printed.Count || printed[i] != Bytes(written[i].Text))
                 return written[i];
         }
         return null;
     }
+
+    // The printer drops the spaces at the end of each line, also in a comment.
+    private static string Bytes(string comment) =>
+        string.Join("\n", comment.Split('\n').Select(line => line.TrimEnd(' ', '\t', '\r')));
 
     private static IEnumerable<SyntaxTrivia> Comments(SyntaxTree tree) =>
         tree.Root.DescendantTokens()

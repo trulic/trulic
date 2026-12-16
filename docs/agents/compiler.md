@@ -49,9 +49,9 @@ Read this before changing compiler semantics, language constructs, dogfooded mod
 
 ## Formatter
 
-- `Formatter.Format` formats a module from its lossless `SyntaxTree` (`Formatting/TreeDocBuilder*.cs`), reading each comment from the trivia of the token that holds it. The builder marks each comment it writes; a comment it does not write stops the format with TRULIC9002. The formatter then parses its output, and a comment out of its source order also stops the format with TRULIC9002 ([ADR-0059](../adr/0059-formatter-checks-comment-order.md)).
+- `Formatter.Format` formats a module from its lossless `SyntaxTree` (`Formatting/TreeDocBuilder*.cs`), reading each comment from the trivia of the token that holds it. The builder marks each comment it writes; a comment it does not write stops the format with TRULIC9002. The formatter then parses its output and formats it again: a comment out of order, or an output that the second format changes, also stops the format with TRULIC9002 ([ADR-0059](../adr/0059-formatter-checks-comment-order.md)).
 - An own-line comment goes before the next member the builder visits after it; a comment after code goes at the end of the member that asks for its line. A comment with line breaks keeps its own bytes.
-- `Formatter.Format(SyntaxTree)` formats a tree a caller has parsed already, so a file is parsed once.
+- `Formatter.Format(SyntaxTree)` formats a tree a caller has parsed already, so the formatter does not parse the source again. It parses only its own output, for the check of ADR-0059.
 - A fragment that code writes or quotes, such as a new `check` condition or a suggested verify row, goes through `Formatter.FormatExpression(string)`, `FormatVerifyRow(string, …)` and their peers, so a fragment and a module share one layout.
 - A code action that changes a module edits the source text and then formats the edited text.
 
