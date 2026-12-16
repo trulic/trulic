@@ -1270,8 +1270,8 @@ public sealed class BindingUseAnalyzerTests
         ]).Diagnostics;
         Assert.Equal(
             ["TRULIC2130 16:10 'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
-                + "function 'Number' of the module 'Answer', which is the module's own name. Write 'Number' for the "
-                + "function, or rename the module or the type."],
+                + "function 'Number' of the module 'Answer', which is the module's own name. Write 'Answer.Answer.Number' "
+                + "for the case or 'Number' for the function, or rename the module or the type."],
             diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
@@ -1312,6 +1312,82 @@ public sealed class BindingUseAnalyzerTests
             ["TRULIC2130 13:10 'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
                 + "function 'Number' of the module 'Test.Events', which 'Answer' names as an import spelling. Write "
                 + "'Cases.Answer.Number' for the case or 'Test.Events.Number' for the function, or rename the import "
+                + "or the type."],
+            diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
+    // `Cases.Answer` spells the imported type `Answer` and the full path of the module `Cases.Answer`.
+    [Fact]
+    public void AQualifiedHeadThatIsAModuleAndAType_HasTwoReadings()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("module Test.Cases\n\nunion Answer {\n  Number(Value: Integer)\n}\n"),
+            TrulicParser.Parse("""
+                module Cases.Answer
+
+                pure Number(n: Integer): Integer
+                  verify "number" { (2) == 2 }
+                {
+                  return n
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Use
+
+                import Test.Cases { Answer }
+                import Cases.Answer as Other
+
+                pure Mid(n: Integer): Answer
+                  verify "calls" { (2) == Test.Cases.Answer.Number(2) }
+                {
+                  return Cases.Answer.Number(n)
+                }
+                """),
+        ]).Diagnostics;
+        Assert.Equal(
+            ["TRULIC2130 9:10 'Cases.Answer.Number' has two readings: the case 'Number' of the type 'Cases.Answer', and "
+                + "the function 'Number' of the module 'Cases.Answer', which 'Cases.Answer' names as an import spelling. "
+                + "Write 'Test.Cases.Answer.Number' for the case or 'Other.Number' for the function, or rename the import "
+                + "or the type."],
+            diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
+    // `Answer` is a local alias of the imported `Inner`, and `Test.Cases` also declares a union `Answer`.
+    [Fact]
+    public void TheCaseSpellingThatTwoReadingsSuggest_NamesTheUnionOfTheCase()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("module Test.Cases\n\nunion Inner {\n  Number(Value: Integer)\n}\n\nunion Answer {\n  Number(Value: Integer)\n}\n"),
+            TrulicParser.Parse("""
+                module Test.Events
+
+                pure Number(n: Integer): Integer
+                  verify "number" { (2) == 2 }
+                {
+                  return n
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Use
+
+                import Test.Cases { Inner }
+                import Test.Events as Answer
+
+                type Answer: Inner
+
+                pure Mid(n: Integer): Answer
+                  verify "calls" { (2) == Cases.Inner.Number(2) }
+                {
+                  return Answer.Number(n)
+                }
+                """),
+        ]).Diagnostics;
+        Assert.Equal(
+            ["TRULIC2130 11:10 'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
+                + "function 'Number' of the module 'Test.Events', which 'Answer' names as an import spelling. Write "
+                + "'Cases.Inner.Number' for the case or 'Events.Number' for the function, or rename the import "
                 + "or the type."],
             diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));

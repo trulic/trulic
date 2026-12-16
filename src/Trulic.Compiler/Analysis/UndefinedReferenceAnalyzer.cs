@@ -784,8 +784,8 @@ public static class UndefinedReferenceAnalyzer
         }
     }
 
-    /// <summary>Refuses a call of a two-part path whose head is an import spelling of a module that declares a
-    /// function named like the second part, and also a type that declares a case of that name which one argument
+    /// <summary>Refuses a call of a path whose head, all parts but the last, is an import spelling of a module that
+    /// declares a function named like the last part, and also a type that declares a case of that name which one argument
     /// constructs. Neither reading wins: which one the binder took would turn on facts of the other module, such as
     /// whether the function rejects. A path that is not called names no function, and a call with another count of
     /// arguments constructs no case (ADR-0013), so each has one reading. A head with type arguments names only the
@@ -798,12 +798,12 @@ public static class UndefinedReferenceAnalyzer
         {
             if (node is not BoundCall { Arguments.Length: 1 } call
                 || NamesARejection(call)
-                || HirBinder.Unwrap(call.Callee) is not { WrittenPath: { Count: 2 } parts } target
+                || HirBinder.Unwrap(call.Callee) is not { WrittenPath: { Count: >= 2 } parts } target
                 || SyntaxView.Of(target.Syntax) is QualifiedNameExpressionSyntax { HeadTypeArguments.Count: > 0 }
                 || reported.Contains(target.Location))
                 continue;
-            var (head, member) = (parts[0], parts[1]);
-            if ((hir.ScopeAt(node) ?? hir.ScopeAt(target))?.Binders.Contains(head) == true
+            var (head, member) = (string.Join(".", parts.Take(parts.Count - 1)), parts[^1]);
+            if ((hir.ScopeAt(node) ?? hir.ScopeAt(target))?.Binders.Contains(parts[0]) == true
                 || ImportAndTypeReadings(head, member, analysis) is not { } readings)
                 continue;
             reported.Add(target.Location);
@@ -837,7 +837,7 @@ public static class UndefinedReferenceAnalyzer
         string head, string member, ModuleAnalysis analysis)
     {
         var imports = analysis.ImportBindings;
-        if (analysis.BindTypeNamed(head) is not { } type
+        if (TypeNamedBy(head, analysis) is not { } type
             || analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is not { IsEnum: false } domain
             || domain.Variant(member) is not ({ Fields.Count: 1, TypeCase: null } or { TypeCase: not null })
             || FunctionModuleOf(head, member, analysis) is not { } moduleName)
@@ -847,16 +847,30 @@ public static class UndefinedReferenceAnalyzer
             .ToList();
         var functionSpelling = importsOfModule.SelectMany(ImportBindings.QualifiersOf)
             .FirstOrDefault(qualifier => qualifier != head && imports.ModuleOf(qualifier) == moduleName
-                && analysis.BindTypeNamed(qualifier) is null);
+                && TypeNamedBy(qualifier, analysis) is null);
         var declaring = domain.DeclaringModule ?? analysis.Module.Name;
-        var caseSpelling = ImportBindings.ModuleQualifiers(analysis.Module)
-            .Where(qualifier => qualifier != head && imports.Bind(qualifier, head) == declaring)
+        var moduleSpellings = ImportBindings.ModuleQualifiers(analysis.Module);
+        var caseSpelling = moduleSpellings
+            .Where(qualifier => !moduleSpellings.Contains($"{qualifier}.{domain.Name}")
+                && imports.Bind(qualifier, domain.Name) == declaring)
             .OrderBy(qualifier => qualifier.Length).ThenBy(qualifier => qualifier, StringComparer.Ordinal)
             .FirstOrDefault();
         var own = moduleName == analysis.Module.Name;
         return (moduleName, own,
-            caseSpelling is null ? null : $"{caseSpelling}.{head}.{member}",
+            caseSpelling is null ? null : $"{caseSpelling}.{domain.Name}.{member}",
             own ? member : functionSpelling is null ? null : $"{functionSpelling}.{member}");
+    }
+
+    /// <summary>The type <paramref name="spelling"/> names: a bare type name, or a module spelling and a type name.</summary>
+    private static BoundType? TypeNamedBy(string spelling, ModuleAnalysis analysis)
+    {
+        var dot = spelling.LastIndexOf('.');
+        if (dot < 0)
+            return analysis.BindTypeNamed(spelling);
+        var name = spelling[(dot + 1)..];
+        return analysis.ImportBindings.Bind(spelling[..dot], name) is { } declaring
+            ? analysis.BindTypeNamedIn(name, declaring)
+            : null;
     }
 
     /// <summary>The module whose function <paramref name="member"/>, with one parameter, the head names: the own
