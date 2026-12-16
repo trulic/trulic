@@ -738,23 +738,6 @@ internal sealed class SmtExprEncoder
         }
     }
 
-    /// <summary>The field values of <paramref name="record"/> in the order the program builds them: the declared order of
-    /// the case or the record. Null when that order is not known and the order can matter.</summary>
-    internal IReadOnlyList<BoundExpr>? FieldValuesInBuildOrder(BoundRecord record, IReadOnlyDictionary<string, Expr> env)
-    {
-        if (_variants is not null
-            && PayloadCaseConstruction.Of(record, _variants.VariantsOf, BareUnion, CallsFunction, env.ContainsKey) is { } built)
-            return built.Values;
-        var values = record.Fields.Select(field => field.Value).ToList();
-        if (values.Count < 2)
-            return values;
-        if (record.Written.Arity != 0
-            || _equality?.DeclaredFieldsOf(record.Written.Head) is not { Count: > 0 } declared
-            || record.Fields.Any(field => field.Path.Length != 1 || !declared.Contains(field.Path[0])))
-            return null;
-        return [.. record.Fields.OrderBy(field => declared.ToList().IndexOf(field.Path[0])).Select(field => field.Value)];
-    }
-
     /// <summary>The written type and the field initializers of a construction <c>Type { Field: value }</c>.</summary>
     private static (BoundTypeRef Written, IReadOnlyList<BoundFieldInit> Fields)? Construction(BoundExpr node) => node switch
     {

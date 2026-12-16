@@ -1865,24 +1865,19 @@ internal sealed partial class SmtEncoder : IDisposable
                 ReadPayloadPart(access.Object, env, site);
                 break;
             case BoundCall { Target: not (BoundDeclarationSymbol or BoundIntrinsicSymbol) } construction:
-                foreach (var argument in construction.Arguments)
-                    ReadPayloadPart(argument, env, site);
+                ReadPayloadParts([.. construction.Arguments], env, site);
                 break;
             case BoundRecord record:
-                foreach (var value in _exprEncoder.FieldValuesInBuildOrder(record, env.Table)
-                    ?? throw new EncoderUnknownException("the order of the fields of a construction is not known"))
-                    ReadPayloadPart(value, env, site);
+                ReadPayloadParts([.. record.Fields.Select(field => field.Value)], env, site);
                 break;
             case BoundList list:
-                foreach (var element in list.Elements)
-                    ReadPayloadPart(element, env, site);
+                ReadPayloadParts([.. list.Elements], env, site);
                 break;
             case BoundSome some:
                 ReadPayloadPart(some.Value, env, site);
                 break;
             case BoundBinary { Operator: "+", Type.Identity: BoundTypeIdentity.BuiltIn { Name: "String" } } concatenation:
-                ReadPayloadPart(concatenation.Left, env, site);
-                ReadPayloadPart(concatenation.Right, env, site);
+                ReadPayloadParts([concatenation.Left, concatenation.Right], env, site);
                 break;
             case BoundConditional conditional:
                 if (_exprEncoder.EncodeCondition(conditional.Condition, env.Table) is not BoolExpr condition)
@@ -1899,6 +1894,20 @@ internal sealed partial class SmtEncoder : IDisposable
                 break;
         }
     }
+
+    /// <summary>Reads the parts of one value. A rejecting call runs before the other parts of its statement (§4.3), and
+    /// any other part runs where the construction builds it, so this tier does not know the order of two parts that
+    /// call a function. The one part that calls a function reads last, so no other part assumes its checks.</summary>
+    private void ReadPayloadParts(IReadOnlyList<BoundExpr> parts, Environment env, string site)
+    {
+        if (parts.Count(CallsAFunction) > 1)
+            throw new EncoderUnknownException("two parts of the value call a function, and the order of the calls is not known");
+        foreach (var part in parts.OrderBy(CallsAFunction))
+            ReadPayloadPart(part, env, site);
+    }
+
+    private static bool CallsAFunction(BoundExpr part) =>
+        HirWalk.EvaluatedDescendantsAndSelf(part).Any(node => node is BoundCall { Target: BoundDeclarationSymbol });
 
     private Expr Encode(BoundExpr node, Environment env, string? expectedBaseType = null)
     {

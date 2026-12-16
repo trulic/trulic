@@ -699,12 +699,13 @@ public class MatchEncodingTests
         Assert.Equal((VerificationState.Verified, false), (claim.State, claim.SampledCases is not null));
     }
 
-    /// <summary>Z3 reads a row and a payload in the order the program runs them: row inputs in slot order, after the
-    /// slot checks of the inputs before them, and the fields of a case in their declared order, whatever order the
-    /// row writes them in.</summary>
+    /// <summary>Z3 reads row inputs in slot order, after the slot checks of the inputs before them. In a payload, a
+    /// callee without a <c>rejects</c> clause runs where the case builds its field, and one with a clause runs first,
+    /// so no part may assume the checks of a callee in another part.</summary>
     [Theory]
     [InlineData("pure F(_a: Nonnegative, b: Integer): Integer\n  verify \"rows\" { (0, 1) == 1 }\n  verify \"claim\" forall (n: Integer) {\n    (n, Guard(n)) == 1\n  }\n{\n  return b\n}", false)]
-    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Pair { Second: Stop(n), First: n * 9223372036854775807 }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", true)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n != 1 rejects Fault.Halt\n  check n >= 0 rejects Fault.Pair { Second: Quiet(n), First: n * 9223372036854775807 }\n  verify \"rows\" {\n    (0) == 1\n    (1) rejects Fault.Halt\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", true)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n < 3 rejects Fault.Pair { Second: Boom(n), First: Below(n) }\n  verify \"rows\" {\n    (0) == 1\n    (3) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", true)]
     public void AStepIsReadInTheOrderItRuns(string function, bool sampled)
     {
         var run = Verify($$"""
@@ -739,6 +740,36 @@ public class MatchEncodingTests
               verify "stop" {
                 (-1) == -1
                 (-2) rejects Fault.Halt
+              }
+            {
+              return n
+            }
+
+            pure Quiet(n: Integer): Integer
+              check n >= -1 rejects Fault.Halt
+              verify "quiet" {
+                (-1) == -1
+                (-2) rejects Fault.Halt
+              }
+            {
+              return n
+            }
+
+            pure Below(n: Integer): Integer rejects Fault.Halt
+              check n < 5 rejects Fault.Halt
+              verify "below" {
+                (4) == 4
+                (5) rejects Fault.Halt
+              }
+            {
+              return n
+            }
+
+            pure Boom(n: Integer): Integer rejects Fault.Pair
+              check n < 5 rejects Fault.Pair { First: n * 1000000000000000000, Second: 0 }
+              verify "boom" {
+                (4) == 4
+                (5) rejects Fault.Pair
               }
             {
               return n
