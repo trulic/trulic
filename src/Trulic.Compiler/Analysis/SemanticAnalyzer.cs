@@ -467,7 +467,6 @@ public sealed class SemanticAnalyzer
             var table = tables[moduleName];
             AddModuleDiagnostics(moduleName, TransitionAnalyzer.CheckMatchExhaustiveness(hir[i], table));
             AddModuleDiagnostics(moduleName, ForeignVariantPatternAnalyzer.Analyze(hir[i], table));
-            AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.BinderSpellsCase(hir[i]));
             AddModuleDiagnostics(moduleName, TransitionAnalyzer.CheckTableCellTyping(hir[i], table));
         }
 
@@ -648,7 +647,8 @@ public sealed class SemanticAnalyzer
             var moduleName = modules[moduleIndex].Name;
             var reportedAt = new HashSet<SourceLocation>(moduleDiagnostics
                 .Where(d => d.ModuleName == moduleName && (d.Diagnostic.Severity == DiagnosticSeverity.Error
-                    || d.Diagnostic.Code is DiagnosticCodes.UnreachableMatchArm or DiagnosticCodes.RedundantVariantMatchArm))
+                    || d.Diagnostic.Code is DiagnosticCodes.UnreachableMatchArm or DiagnosticCodes.RedundantVariantMatchArm
+                        or DiagnosticCodes.UnreachableTableRow))
                 .Select(d => d.Diagnostic.Location));
             AddModuleDiagnostics(moduleName, BindingUseAnalyzer.Analyze(hir[moduleIndex], reportedAt));
         }

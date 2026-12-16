@@ -121,8 +121,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(LandingActions(snapshot, parsed, diagnostics));
         actions.AddRange(ForallBindingActions(snapshot, diagnostics));
         actions.AddRange(MissingImportActions(snapshot, parsed, diagnostics));
-        actions.AddRange(RejectionActions(snapshot, diagnostics));
-        actions.AddRange(BinderActions(snapshot, diagnostics));
+        actions.AddRange(SourceFixActions(snapshot, diagnostics));
         actions.AddRange(ValueNameActions(uri, diagnostics));
         actions.AddRange(RowLabelActions(snapshot, module, diagnostics));
         actions.AddRange(DeadOutcomeActions(snapshot, parsed, diagnostics));
@@ -388,15 +387,17 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         }
     }
 
-    internal IEnumerable<CommandOrCodeAction> RejectionActions(string uri, Container<LspDiagnostic>? diagnostics) =>
-        _workspace.Snapshot(uri) is { } snapshot ? RejectionActions(snapshot, diagnostics) : [];
+    internal IEnumerable<CommandOrCodeAction> SourceFixActions(string uri, Container<LspDiagnostic>? diagnostics) =>
+        _workspace.Snapshot(uri) is { } snapshot ? SourceFixActions(snapshot, diagnostics) : [];
 
-    private static IEnumerable<CommandOrCodeAction> RejectionActions(DocumentSnapshot snapshot, Container<LspDiagnostic>? diagnostics)
+    /// <summary>The fix that a compiler diagnostic carries. A rejection fix also keeps the commas and comments of its
+    /// clause, and a binder fix is the preferred action.</summary>
+    private static IEnumerable<CommandOrCodeAction> SourceFixActions(DocumentSnapshot snapshot, Container<LspDiagnostic>? diagnostics)
     {
-        // A rejection fix is offered only for a document whose version the client gave.
+        // A fix is offered only for a document whose version the client gave.
         if (diagnostics is null || snapshot.Version is null) yield break;
-        var candidates = diagnostics.Where(d => d.Code?.String is DiagnosticCodes.DeadContractMember
-            or DiagnosticCodes.UnknownVariantPattern).ToList();
+        var candidates = diagnostics.Where(d => d.Code?.String is { } code && (IsRejectionFix(code) || code
+            is DiagnosticCodes.BinderSpellsCase or DiagnosticCodes.UnusedPatternBinder or DiagnosticCodes.UnusedBinding)).ToList();
         if (candidates.Count == 0) yield break;
         var tree = snapshot.Tree;
         var offered = new HashSet<SourceFix>();
@@ -410,42 +411,26 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (current is null) continue;
 
             offered.Add(fix);
+            var rejection = IsRejectionFix(diagnostic.Code);
+            var edits = rejection ? RejectionEdits(fix, tree) : Changes(fix, tree);
             yield return QuickFix(snapshot, fix.Title, [current],
-                RejectionEdits(fix, tree).Select(edit => LspTextEdits.From(tree.Lines, edit)).ToList());
+                edits.Select(edit => LspTextEdits.From(tree.Lines, edit)).ToList(), isPreferred: !rejection);
         }
     }
 
-    /// <summary>A binder that spells a case, or that nothing reads, is replaced by the fix its diagnostic carries.</summary>
-    private static IEnumerable<CommandOrCodeAction> BinderActions(DocumentSnapshot snapshot, Container<LspDiagnostic>? diagnostics)
-    {
-        if (diagnostics is null || snapshot.Version is null) yield break;
-        var candidates = diagnostics.Where(d => d.Code?.String is DiagnosticCodes.BinderSpellsCase
-            or DiagnosticCodes.UnusedPatternBinder).ToList();
-        if (candidates.Count == 0) yield break;
-        var tree = snapshot.Tree;
-        foreach (var diagnostic in snapshot.Diagnostics)
-        {
-            if (diagnostic.Fix is not { } fix) continue;
-            var current = candidates.FirstOrDefault(d => d.Code?.String == diagnostic.Code
-                && d.Message == diagnostic.Message && d.Range.Start.Line == diagnostic.Location.Line - 1
-                && d.Range.Start.Character == diagnostic.Location.Column - 1);
-            if (current is null) continue;
-            yield return QuickFix(snapshot, fix.Title, [current], fix.Changes.Select(change =>
-            {
-                var start = tree.GetOffset(change.Start);
-                return LspTextEdits.From(tree.Lines,
-                    new TextChange(new SourceSpan(start, tree.GetOffset(change.End) - start), change.Replacement));
-            }).ToList(), isPreferred: true);
-        }
-    }
+    private static bool IsRejectionFix(string code) =>
+        code is DiagnosticCodes.DeadContractMember or DiagnosticCodes.UnknownVariantPattern;
 
-    internal static IEnumerable<TextChange> RejectionEdits(SourceFix fix, SyntaxTree tree)
-    {
-        var changes = fix.Changes.Select(change =>
+    private static List<TextChange> Changes(SourceFix fix, SyntaxTree tree) =>
+        fix.Changes.Select(change =>
         {
             var start = tree.GetOffset(change.Start);
             return new TextChange(new SourceSpan(start, tree.GetOffset(change.End) - start), change.Replacement);
         }).ToList();
+
+    internal static IEnumerable<TextChange> RejectionEdits(SourceFix fix, SyntaxTree tree)
+    {
+        var changes = Changes(fix, tree);
         foreach (var change in fix.RemoveTrailingComma ? changes : KeepRejectsWithItsFirstKind(changes, tree))
         {
             if (!fix.RemoveTrailingComma)

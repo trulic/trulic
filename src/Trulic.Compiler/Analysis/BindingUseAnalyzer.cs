@@ -6,36 +6,43 @@ using Trulic.Compiler.Analysis.MatchPatternPolicy;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>Reports a binding that has no effect: a <c>let</c>, a parameter or a pattern binder that nothing reads,
 /// or that only another binding with no effect reads. Only a pattern binder that could be a misspelled case is an
-/// error (ADR-0057). A name that starts with <c>_</c> opts out. Also reports a <c>let</c> that binds a name the
-/// binder already has in scope.</summary>
+/// error (ADR-0057). A name that starts with <c>_</c> opts out. Also reports a pattern binder that spells a case of
+/// its position, and a <c>let</c> that binds a name the binder already has in scope.</summary>
 internal static class BindingUseAnalyzer
 {
-    /// <param name="errorsAt">The locations that already carry an error or an unreachable arm; a binding there, or
-    /// in a pattern there, gets no second report.</param>
+    /// <param name="errorsAt">The locations that already carry an error or an arm that cannot match; a binding in a
+    /// pattern, arm or row there gets no second report.</param>
     internal static IEnumerable<Diagnostic> Analyze(BoundModule hir, HashSet<SourceLocation> errorsAt)
     {
         var scope = hir.Analysis.VariantInjectionScope();
+        var conversions = new Lazy<TemporalRejectionSites.Sites>(() => TemporalRejectionSites.Collect(hir.Analysis.Module, hir.Analysis));
+        // A `let` runs its value whether or not the name is read: a call that can reject or emit, or a landing on a
+        // checked type, is an effect.
+        bool HasEffect(BoundLet let) =>
+            HirWalk.DescendantsAndSelf(let.Value).OfType<BoundCall>().Any(call => IfRejectPreconditionAnalyzer.CanRejectOrEmit(call, hir, conversions))
+            || LandingSites.In(let.Syntax, hir.Analysis).Count > 0;
         foreach (var decl in hir.Declarations)
         {
             if (decl is BoundProjectionDecl) continue;
-            foreach (var diagnostic in Analyze(decl, hir, scope, errorsAt))
+            foreach (var diagnostic in Analyze(decl, hir, scope, errorsAt, HasEffect))
                 yield return diagnostic;
         }
     }
 
     private static IEnumerable<Diagnostic> Analyze(
-        BoundDecl decl, BoundModule hir, VariantDomains.InjectionScope scope, HashSet<SourceLocation> skip)
+        BoundDecl decl, BoundModule hir, VariantDomains.InjectionScope scope, HashSet<SourceLocation> skip, Func<BoundLet, bool> hasEffect)
     {
         var bindings = new Dictionary<object, Binding>();
         var reads = new List<(object Key, object? Reader)>();
         var lets = new List<LetStatementSyntax>();
-        Collect(decl, reader: null, refused: false, hir.Facts, skip, bindings, reads, lets);
+        Collect(decl, reader: null, refused: false, inVerify: false, new Context(hir.Facts, skip, hasEffect, bindings, reads, lets));
         if (decl is BoundFunctionDecl { IsExtern: false, Body: not null } function)
             foreach (var parameter in function.Parameters)
                 if (!parameter.Synthesized && parameter.WrittenSyntax?.NameToken is { } name && !OptsOut(parameter.Name))
@@ -61,11 +68,58 @@ internal static class BindingUseAnalyzer
         foreach (var pair in bindings.OrderBy(b => b.Value.Location.Line).ThenBy(b => b.Value.Location.Column))
         {
             var (key, binding) = (pair.Key, pair.Value);
-            if (!dead.Contains(key) || reported.Contains(binding.Location)) continue;
+            if (reported.Contains(binding.Location)) continue;
+            var unread = dead.Contains(key);
             var readers = reads.Where(r => Equals(r.Key, key) && r.Reader is not null && bindings.ContainsKey(r.Reader))
                 .Select(r => bindings[r.Reader!].Name).Distinct(StringComparer.Ordinal).ToList();
-            yield return Report(binding, readers, hir.Analysis, scope);
+            // A fix that writes over the binder is offered only when nothing reads the name.
+            var free = unread && readers.Count == 0;
+            if (binding.SpellsCase && SpellsCase(binding, free, hir.Analysis, scope) is { } spelled)
+                yield return spelled;
+            else if (unread)
+                yield return Report(binding, readers, hir.Analysis, scope);
         }
+    }
+
+    /// <summary>A binder whose name spells a case of its position, or a kind its <c>match</c> handles, matches every
+    /// value instead of the case (TRULIC2190).</summary>
+    private static Diagnostic? SpellsCase(Binding binding, bool free, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
+    {
+        var binder = binding.Pattern!;
+        if (binding.Handling is { } handling && KindSpelled(binder.Name, handling) is { } kind)
+        {
+            var sharing = RejectionSites.OwnersSharing(handling, kind.Name);
+            var msg = sharing.Count == 0
+                ? $"`{binder.Name}` binds the success value; the kind of `{kind.Owner}` is `{kind.Name}`. Write `{kind.Name}` to handle the kind, or rename `{binder.Name}` to keep the binding."
+                : $"`{binder.Name}` binds the success value; {string.Join(" and ", sharing.Select(o => $"`{o.Errors.Format()}`"))} each declare the kind `{kind.Name}`. Write {string.Join(" or ", sharing.Select(o => $"`{o.Errors.Format()}.{kind.Name}`"))} to handle a kind, or rename `{binder.Name}` to keep the binding.";
+            return new Diagnostic(DiagnosticCodes.BinderSpellsCase, msg, DiagnosticSeverity.Error, binder.Location)
+            {
+                Length = binder.Name.Length,
+                Fix = free && sharing.Count == 0 ? SurfaceRulesAnalyzer.WriteOver(binder, kind.Name) : null,
+            };
+        }
+        if (binder.Slot is not { } slot) return null;
+        foreach (var (owner, name, spelled) in SurfaceRulesAnalyzer.CasesOf(slot, analysis, scope))
+        {
+            if (!MatchPatternPolicyFunctions.SpellsCase(binder.Name, spelled)) continue;
+            var noun = MatchPatternPolicyFunctions.CaseNoun(owner);
+            return new Diagnostic(DiagnosticCodes.BinderSpellsCase,
+                $"`{binder.Name}` binds the value, so it matches every `{slot.Name.Format()}`; the {noun} is `{name}`. Write `{name}` to match the {noun}, or rename `{binder.Name}` to keep the binding.",
+                DiagnosticSeverity.Error, binder.Location)
+            {
+                Length = binder.Name.Length,
+                Fix = free ? SurfaceRulesAnalyzer.WriteOver(binder, name) : null,
+            };
+        }
+        return null;
+    }
+
+    private static (string Owner, string Name)? KindSpelled(string binder, RejectionHandling handling)
+    {
+        foreach (var owner in handling.Owners ?? [handling])
+            foreach (var kind in owner.Kinds)
+                if (MatchPatternPolicyFunctions.SpellsCase(binder, kind)) return (owner.Errors.Format(), kind);
+        return null;
     }
 
     private static Diagnostic Report(Binding binding, List<string> readers, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
@@ -77,47 +131,78 @@ internal static class BindingUseAnalyzer
         {
             case BindingKind.Let:
                 return new Diagnostic(DiagnosticCodes.UnusedBinding,
-                    $"{read}; remove the `let`, or name it `_{binding.Name}` to keep it", DiagnosticSeverity.Warning, binding.Location)
+                    binding.HasEffect
+                        ? $"{read}; its value can reject or emit, so name it `_{binding.Name}` to keep the call"
+                        : $"{read}; remove the `let`, or name it `_{binding.Name}` to keep it",
+                    DiagnosticSeverity.Warning, binding.Location)
                     { Length = binding.Name.Length };
             case BindingKind.Parameter:
                 return new Diagnostic(DiagnosticCodes.UnusedParameter,
                     $"{read}; remove the parameter, or name it `_{binding.Name}` to keep it", DiagnosticSeverity.Warning, binding.Location)
                     { Length = binding.Name.Length };
         }
-        // A binder after a case, or over a slot with no cases, cannot be a misspelled case, so it changes no match.
-        var slot = binding.Pattern?.Slot;
-        if (binding.AfterCase || slot is null || !SurfaceRulesAnalyzer.CasesOf(slot, analysis, scope).Any())
+        // A binder after a case, in a position where no case can stand, or over a slot with no cases cannot be a
+        // misspelled case, so it changes no match. One that an unread `let` reads goes with that `let`.
+        var pattern = binding.Pattern!;
+        var cases = Cases(binding, analysis, scope).ToList();
+        if (binding.AfterCase || !binding.CaseCanStand || cases.Count == 0 || readers.Count > 0)
             return new Diagnostic(DiagnosticCodes.UnusedBinding,
-                binding.AfterCase
-                    ? $"{read}; the pattern before it matches without a name, so remove `{binding.Name}`"
-                    : $"{read}; write `_` to match without a name",
+                binding.AfterCase ? $"{read}; the pattern before it matches without a name, so remove `{binding.Name}`"
+                : readers.Count > 0 ? $"{read}; remove it with the `let` that reads it"
+                : $"{read}; write `_` to match without a name",
                 DiagnosticSeverity.Warning, binding.Location)
             {
                 Length = binding.Name.Length,
-                Fix = binding.AfterCase ? null : SurfaceRulesAnalyzer.WriteOver(binding.Pattern!, "_"),
+                Fix = binding.AfterCase || readers.Count > 0 ? null : SurfaceRulesAnalyzer.WriteOver(pattern, "_"),
             };
-        var near = NearestCase(binding.Name, slot, analysis, scope);
+        var near = NearestCase(binding.Name, cases);
+        // At the top of a handling arm, `_` also takes the kinds, so only a name that starts with `_` binds every
+        // success value without a read; such a binder is an error only when it is near a case.
+        var keep = binding.Handling is null ? "Write `_` to match any value" : $"Name it `_{binding.Name}` to bind every success value";
+        if (binding.Handling is not null && near is null)
+            return new Diagnostic(DiagnosticCodes.UnusedBinding,
+                $"{read}; `_` here also takes the error kinds, so name it `_{binding.Name}` to bind every success value",
+                DiagnosticSeverity.Warning, binding.Location)
+            {
+                Length = binding.Name.Length,
+                Fix = SurfaceRulesAnalyzer.WriteOver(pattern, "_" + binding.Name),
+            };
+        var matched = pattern.Slot is { } slot ? $"every `{slot.Name.Format()}`" : "every success value";
         var message = near is { } found
-            ? $"{read}, so it matches every `{slot.Name.Format()}`; did you mean the {MatchPatternPolicyFunctions.CaseNoun(found.Owner)} `{found.Name}`? Write `_` to match any value"
-            : $"{read}, so it matches every `{slot.Name.Format()}`; write a case, or `_` to match any value";
+            ? $"{read}, so it matches {matched}; did you mean the {MatchPatternPolicyFunctions.CaseNoun(found.Owner)} `{found.Name}`? {keep}"
+            : $"{read}, so it matches {matched}; write a case, or `_` to match any value";
         return new Diagnostic(DiagnosticCodes.UnusedPatternBinder, message, DiagnosticSeverity.Error, binding.Location)
         {
             Length = binding.Name.Length,
-            Fix = SurfaceRulesAnalyzer.WriteOver(binding.Pattern!, near?.Name ?? "_"),
+            Fix = near is { Qualified: true } ? null : SurfaceRulesAnalyzer.WriteOver(pattern, near?.Name ?? "_"),
         };
     }
 
-    private static (CaseOwner Owner, string Name)? NearestCase(
-        string binder, BoundType slot, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
+    /// <summary>The cases a binder's position can name: those of its slot, and the kinds its <c>match</c> handles at
+    /// the top of an arm. <c>Qualified</c> marks a kind that more than one handled error declares.</summary>
+    private static IEnumerable<(CaseOwner Owner, string Name, string Spelled, bool Qualified)> Cases(
+        Binding binding, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
     {
-        (CaseOwner Owner, string Name, int Distance)? best = null;
-        foreach (var (owner, name, spelled) in SurfaceRulesAnalyzer.CasesOf(slot, analysis, scope))
+        if (binding.Pattern?.Slot is { } slot)
+            foreach (var (owner, name, spelled) in SurfaceRulesAnalyzer.CasesOf(slot, analysis, scope))
+                yield return (owner, name, spelled, false);
+        if (binding.Handling is { } handling)
+            foreach (var owner in handling.Owners ?? [handling])
+                foreach (var kind in owner.Kinds)
+                    yield return (CaseOwner.Kind, kind, kind, RejectionSites.OwnersSharing(handling, kind).Count > 0);
+    }
+
+    private static (CaseOwner Owner, string Name, bool Qualified)? NearestCase(
+        string binder, IEnumerable<(CaseOwner Owner, string Name, string Spelled, bool Qualified)> cases)
+    {
+        (CaseOwner Owner, string Name, bool Qualified, int Distance)? best = null;
+        foreach (var (owner, name, spelled, qualified) in cases)
         {
             var distance = EditDistance(binder, spelled);
             if (MatchPatternPolicyFunctions.IsNearCase(distance, spelled.Length) && (best is null || distance < best.Value.Distance))
-                best = (owner, name, distance);
+                best = (owner, name, qualified, distance);
         }
-        return best is { } b ? (b.Owner, b.Name) : null;
+        return best is { } b ? (b.Owner, b.Name, b.Qualified) : null;
     }
 
     /// <summary>The optimal string alignment distance between two names, ignoring case: a swap of two adjacent
@@ -152,34 +237,86 @@ internal static class BindingUseAnalyzer
 
     private static string At(SourceLocation location) => $"{location.Line}:{location.Column}";
 
-    private static void Collect(
-        BoundNode node, object? reader, bool refused, BoundFacts facts, HashSet<SourceLocation> errorsAt,
-        Dictionary<object, Binding> bindings, List<(object, object?)> reads, List<LetStatementSyntax> lets)
+    private static void Collect(BoundNode node, object? reader, bool refused, bool inVerify, Context context)
     {
-        // A binder under a reported pattern, or with no type, already has a report that explains it.
-        refused |= node is BoundPattern && errorsAt.Contains(node.Location);
+        // A binding under a reported pattern, or in an arm or a row that cannot match, already has a report.
+        refused |= node is BoundPattern or BoundMatchArm or BoundTableRow && context.ErrorsAt.Contains(node.Location);
+        inVerify |= node is BoundVerify or BoundForall;
         switch (node)
         {
             case BoundLet { WrittenSyntax: { NameToken: { } name } written } let:
-                lets.Add(written);
-                if (!OptsOut(let.Name))
-                    Declare(bindings, written, new Binding(BindingKind.Let, let.Name, name.Location, Pattern: null));
-                Collect(let.Value, written, refused, facts, errorsAt, bindings, reads, lets);
+                context.Lets.Add(written);
+                // A value with an effect runs whether or not the name is read, so its reads count.
+                var hasEffect = context.HasEffect(let);
+                if (!refused && !OptsOut(let.Name))
+                    Declare(context.Bindings, written, new Binding(BindingKind.Let, let.Name, name.Location, Pattern: null, HasEffect: hasEffect));
+                Collect(let.Value, hasEffect ? reader : written, refused, inVerify, context);
                 return;
-            case BoundAsPattern { Inner: not BoundWildcardPattern, Binder: { Symbol: BoundPatternBinderSymbol symbol } binder }
-                when Reported(binder, symbol, refused, facts):
-                Declare(bindings, symbol.Binder, new Binding(BindingKind.PatternBinder, binder.Name, binder.Location, binder, AfterCase: true));
+            case BoundMatch match:
+                foreach (var arm in match.Arms)
+                    foreach (var (binder, isTop) in Binders(arm.Pattern, isTop: true))
+                        context.Sites[binder.Syntax] = new Site(SpellsCase: true, CaseCanStand: true, isTop ? match.Handled : null);
                 break;
-            case BoundBinderPattern { Symbol: BoundPatternBinderSymbol symbol } binder when Reported(binder, symbol, refused, facts):
-                Declare(bindings, symbol.Binder, new Binding(BindingKind.PatternBinder, binder.Name, binder.Location, binder));
+            case BoundTable table:
+                foreach (var cell in table.Rows.SelectMany(row => row.Patterns))
+                    foreach (var (binder, _) in Binders(cell, isTop: true))
+                        context.Sites[binder.Syntax] = new Site(SpellsCase: true, CaseCanStand: true, Handling: null);
+                break;
+            // A transition source or a fact head binds a payload; a case cannot stand there.
+            case BoundTransitionArrow arrow:
+                foreach (var source in arrow.SourcePatterns)
+                    foreach (var (binder, _) in Binders(source, isTop: true))
+                        context.Sites[binder.Syntax] = new Site(SpellsCase: false, CaseCanStand: false, Handling: null);
+                break;
+            case BoundTransitionEntry { HeadPattern: { } head }:
+                foreach (var (binder, _) in Binders(head, isTop: true))
+                    context.Sites[binder.Syntax] = new Site(SpellsCase: false, CaseCanStand: false, Handling: null);
+                break;
+            case BoundAsPattern { Inner: not BoundWildcardPattern, Binder: { Symbol: BoundPatternBinderSymbol symbol } binder }
+                when Reported(binder, symbol, refused, context.Facts):
+                Declare(context.Bindings, symbol.Binder, PatternBinding(binder, context, afterCase: true));
+                break;
+            case BoundBinderPattern { Symbol: BoundPatternBinderSymbol symbol } binder when Reported(binder, symbol, refused, context.Facts):
+                Declare(context.Bindings, symbol.Binder, PatternBinding(binder, context, afterCase: false));
                 break;
             case BoundReference { Symbol: { } symbol } reference:
-                if ((facts.RootBinderOf(reference.Syntax) ?? KeyOf(symbol)) is { } key)
-                    reads.Add((key, reader));
+                if (context.Facts.RootBindersOf(reference.Syntax) is { Count: > 0 } binders)
+                    context.Reads.AddRange(binders.Select(binder => ((object)binder, reader)));
+                // A `verify` row or a `forall` claim names its own values; a name there is never a parameter of the function.
+                else if (KeyOf(symbol) is { } key && !(inVerify && symbol is BoundParameterSymbol))
+                    context.Reads.Add((key, reader));
                 break;
         }
         foreach (var child in HirWalk.Children(node))
-            Collect(child, reader, refused, facts, errorsAt, bindings, reads, lets);
+            Collect(child, reader, refused, inVerify, context);
+    }
+
+    private static Binding PatternBinding(BoundBinderPattern binder, Context context, bool afterCase)
+    {
+        var site = context.Sites.TryGetValue(binder.Syntax, out var found) ? found : new Site(SpellsCase: false, CaseCanStand: true, Handling: null);
+        return new Binding(BindingKind.PatternBinder, binder.Name, binder.Location, binder, afterCase)
+        {
+            SpellsCase = site.SpellsCase && !afterCase,
+            CaseCanStand = site.CaseCanStand,
+            Handling = site.Handling,
+        };
+    }
+
+    /// <summary>The binders of a pattern; <c>IsTop</c> marks the pattern itself, as against one of its positions.</summary>
+    private static IEnumerable<(BoundBinderPattern Binder, bool IsTop)> Binders(BoundPattern pattern, bool isTop)
+    {
+        switch (pattern)
+        {
+            case BoundAsPattern { Inner: BoundWildcardPattern, Binder: var name }:
+                yield return (name, isTop); yield break;
+            case BoundBinderPattern binder:
+                yield return (binder, isTop); yield break;
+            case BoundComparisonPattern or BoundLiteralPattern or BoundValuePattern:
+                yield break;
+        }
+        foreach (var below in pattern.Positions)
+            foreach (var nested in Binders(below.Pattern, isTop: false))
+                yield return nested;
     }
 
     private static bool Reported(BoundBinderPattern binder, BoundPatternBinderSymbol symbol, bool refused, BoundFacts facts) =>
@@ -206,5 +343,23 @@ internal static class BindingUseAnalyzer
     private enum BindingKind { Let, Parameter, PatternBinder }
 
     /// <param name="AfterCase">The binder follows a case, as in <c>Paid p</c>, so the case does the matching.</param>
-    private sealed record Binding(BindingKind Kind, string Name, SourceLocation Location, BoundBinderPattern? Pattern, bool AfterCase = false);
+    /// <param name="HasEffect">The value of a <c>let</c> has an effect, so the <c>let</c> cannot go.</param>
+    private sealed record Binding(
+        BindingKind Kind, string Name, SourceLocation Location, BoundBinderPattern? Pattern, bool AfterCase = false, bool HasEffect = false)
+    {
+        /// <summary>The binder is in a <c>match</c> arm or a <c>table</c> cell, where TRULIC2190 applies.</summary>
+        public bool SpellsCase { get; init; }
+        public bool CaseCanStand { get; init; } = true;
+        /// <summary>The handling of the <c>match</c> whose arm the binder tops.</summary>
+        public RejectionHandling? Handling { get; init; }
+    }
+
+    private sealed record Site(bool SpellsCase, bool CaseCanStand, RejectionHandling? Handling);
+
+    private sealed record Context(
+        BoundFacts Facts, HashSet<SourceLocation> ErrorsAt, Func<BoundLet, bool> HasEffect,
+        Dictionary<object, Binding> Bindings, List<(object, object?)> Reads, List<LetStatementSyntax> Lets)
+    {
+        public Dictionary<SyntaxNode, Site> Sites { get; } = new();
+    }
 }

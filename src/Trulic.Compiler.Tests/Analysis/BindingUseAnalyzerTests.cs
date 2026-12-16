@@ -121,6 +121,261 @@ public sealed class BindingUseAnalyzerTests
     }
 
     [Fact]
+    public void ALetWhoseValueCanReject_KeepsItsReadsLive_AndItsWarningKeepsTheCall()
+    {
+        Assert.Equal(
+            ["TRULIC2203 Warning 23:7+1 `v` is never read; its value can reject or emit, so name it `_v` to keep the call"],
+            Reports("""
+                module Test.Use
+
+                error ParseFault {
+                  Empty
+                }
+
+                pure Parse(s: String): Integer rejects ParseFault
+                  check s != "" rejects ParseFault.Empty
+                  verify "parse" {
+                    ("a") == 1
+                    ("") rejects ParseFault.Empty
+                  }
+                {
+                  return 1
+                }
+
+                pure Check(s: String): Integer rejects ParseFault
+                  verify "check" {
+                    ("a") == 0
+                    ("") rejects ParseFault.Empty
+                  }
+                {
+                  let v = Parse(s)
+                  return 0
+                }
+                """));
+    }
+
+    [Fact]
+    public void ALetThatLandsOnACheckedType_KeepsItsReadsLive()
+    {
+        Assert.Equal(
+            ["TRULIC2203 Warning 16:7+10 `validation` is never read; its value can reject or emit, so name it `_validation` to keep the call"],
+            Reports("""
+                module Test.Use
+
+                type Positive: Integer
+                  check value > 0 rejects TooSmall("positive required")
+                  verify "boundary" {
+                    (0) rejects TooSmall
+                    (1) == 1
+                  }
+
+                pure Check(n: Integer): Integer rejects Positive.TooSmall
+                  verify "accept or reject" {
+                    (1) == 1
+                    (0) rejects Positive.TooSmall
+                  }
+                {
+                  let validation: Positive = n
+                  return 1
+                }
+                """));
+    }
+
+    [Fact]
+    public void AParameterThatOnlyAForallClaimNames_IsUnread()
+    {
+        Assert.Equal(
+            ["TRULIC2204 Warning 3:15+1 `n` is never read; remove the parameter, or name it `_n` to keep it"],
+            Reports("""
+                module Test.Use
+
+                pure Constant(n: Integer): Integer
+                  verify "example" {
+                    (0) == 1
+                  }
+                  verify "law" forall (n: Integer) {
+                    (n) == 1
+                  }
+                {
+                  return 1
+                }
+                """));
+    }
+
+    [Fact]
+    public void ABinderThatOnlyAnUnreadLetReads_IsAWarning_WithNoFix()
+    {
+        var diagnostics = All(Status + """
+            pure IsDraft(s: OrderStatus): Boolean
+              verify "draft" {
+                (OrderStatus.Draft) == true
+                (OrderStatus.Paid) == false
+              }
+            {
+              match s {
+                Paid => return false
+                draf => {
+                  let ignored = draf
+                  return true
+                }
+              }
+            }
+            """);
+        Assert.Equal(
+            [
+                "TRULIC2203 Warning 16:5+4 `draf` is read only by `ignored`, which has no effect; remove it with the `let` that reads it",
+                "TRULIC2203 Warning 17:11+7 `ignored` is never read; remove the `let`, or name it `_ignored` to keep it",
+            ],
+            diagnostics.Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column}+{d.Length} {d.Message}"));
+        Assert.Null(diagnostics[0].Fix);
+    }
+
+    [Fact]
+    public void ABinderAtTheTopOfAHandlingArm_IsAnError_OnlyNearACase_AndNeverAsksForTheWildcard()
+    {
+        Assert.Equal(
+            [
+                "TRULIC2077 Error 26:10+1 Match on 'OrderError' does not cover variant 'Empty'",
+                "TRULIC2202 Error 27:5+5 `empyt` is never read, so it matches every `Integer`; did you mean the kind `Empty`? Name it `_empyt` to bind every success value",
+                "TRULIC2203 Warning 41:5+1 `v` is never read; `_` here also takes the error kinds, so name it `_v` to bind every success value",
+            ],
+            Reports("""
+                module Test.Use
+
+                error OrderError {
+                  Empty
+                  NotFound
+                }
+
+                pure Parse(n: Integer): Integer rejects OrderError
+                  check n != 0 rejects OrderError.Empty
+                  check n != 1 rejects OrderError.NotFound
+                  verify "parse" {
+                    (2) == 2
+                    (0) rejects OrderError.Empty
+                    (1) rejects OrderError.NotFound
+                  }
+                {
+                  return n
+                }
+
+                pure Handle(n: Integer): Integer
+                  verify "handle" {
+                    (2) == 0
+                    (1) == -1
+                  }
+                {
+                  return match Parse(n) {
+                    empyt => 0
+                    NotFound => -1
+                  }
+                }
+
+                pure Keep(n: Integer): Integer
+                  verify "keep" {
+                    (2) == 1
+                    (0) == 0
+                  }
+                {
+                  return match Parse(n) {
+                    Empty => 0
+                    NotFound => -1
+                    v => 1
+                  }
+                }
+                """));
+    }
+
+    // A binder in an arm or a row that cannot match is not reported again, whatever the pattern around it.
+    [Theory]
+    [InlineData("match s {\n    _ => true\n    (other) => false\n  }", DiagnosticCodes.UnreachableMatchArm)]
+    [InlineData("match s {\n    _ => true\n    _ => match s {\n      other => false\n    }\n  }", DiagnosticCodes.UnreachableMatchArm)]
+    [InlineData("match s {\n    _ => true\n    draft => false\n  }", DiagnosticCodes.UnreachableMatchArm)]
+    [InlineData("table (s) {\n    (_) => true\n    (padi) => false\n  }", DiagnosticCodes.UnreachableTableRow)]
+    public void ABinderInAnArmThatCannotMatch_GetsOnlyTheReachabilityReport(string body, string code)
+    {
+        var diagnostics = All(Status + $$"""
+            pure F(s: OrderStatus): Boolean
+              verify "yes" {
+                (OrderStatus.Draft) == true
+              }
+            {
+              return {{body}}
+            }
+            """);
+        Assert.Equal([code], diagnostics.Select(d => d.Code));
+    }
+
+    // A transition source or a fact head binds a payload; writing a case there is TRULIC1014.
+    private static readonly string[] BindOnly =
+    [
+        """
+        module Test.Use
+
+        enum Detail { Low, High }
+
+        union State {
+          A(Value: Detail)
+          B
+
+          transitions {
+            Finish {
+              A(lwo) => B
+            }
+
+            verify "finish" {
+              Finish(A(Detail.Low)) == B
+            }
+          }
+        }
+        """,
+        """
+        module Test.Use
+
+        enum Detail { Low, High }
+
+        union Ev {
+          Tagged(Value: Detail)
+        }
+
+        union Status {
+          Draft
+          Paid
+        }
+
+        shape Order {
+          Status: Status
+
+          transitions on Status {
+            init { Status: Draft }
+
+            Ev {
+              Tagged(lwo) {
+                Draft => Paid
+                _ => unchanged
+              }
+            }
+
+            verify "rows" {
+              [Ev.Tagged(Detail.Low)] is { Status: Paid }
+            }
+          }
+        }
+        """,
+    ];
+
+    [Theory]
+    [InlineData(0, "11:9")]
+    [InlineData(1, "21:14")]
+    public void ABinderWhereNoCaseCanStand_IsAWarning_WhoseFixWritesTheWildcard(int source, string at)
+    {
+        var warning = Assert.Single(All(BindOnly[source]));
+        Assert.Equal($"TRULIC2203 Warning {at} `lwo` is never read; write `_` to match without a name",
+            $"{warning.Code} {warning.Severity} {warning.Location.Line}:{warning.Location.Column} {warning.Message}");
+        Assert.Equal("Write `_`", warning.Fix?.Title);
+    }
+
+    [Fact]
     public void ANameThatStartsWithAnUnderscore_OptsOut()
     {
         Assert.Empty(Reports(Status + """
@@ -198,6 +453,7 @@ public sealed class BindingUseAnalyzerTests
             union Status {
               Draft
               Held(Amount: Integer)
+              Authorized(Amount: Integer)
               Paid
             }
 
@@ -209,6 +465,7 @@ public sealed class BindingUseAnalyzerTests
                 init { Status: Draft, Last: 0 }
 
                 Release: Held(amount) => Paid with { Last: amount }
+                Settle: [Held(n), Authorized { Amount: n }] => Paid with { Last: n }
 
                 Ev {
                   Captured c {
@@ -225,24 +482,27 @@ public sealed class BindingUseAnalyzerTests
             """).Where(r => r.Contains("TRULIC22", System.StringComparison.Ordinal)));
     }
 
-    [Fact]
-    public void ABinderThatSpellsACase_IsAnError_AndItsFixWritesTheCase()
+    // A fix that writes the case over a binder that the arm reads would leave the read undefined.
+    [Theory]
+    [InlineData("draft => draft == OrderStatus.Draft", null)]
+    [InlineData("Paid => false\n    Closed(_) => false\n    draft => true", "Write `Draft`")]
+    public void ABinderThatSpellsACase_IsAnError_WhoseFixWritesTheCase_OnlyWhenNothingReadsIt(string arms, string? fix)
     {
-        var source = Status + """
+        var source = Status + $$"""
             pure IsDraft(s: OrderStatus): Boolean
               verify "draft" {
                 (OrderStatus.Draft) == true
               }
             {
               return match s {
-                draft => draft == OrderStatus.Draft
+                {{arms}}
               }
             }
             """;
 
         var error = Assert.Single(All(source));
-        Assert.Equal((DiagnosticCodes.BinderSpellsCase, DiagnosticSeverity.Error, new SourceLocation(14, 5), 5),
-            (error.Code, error.Severity, error.Location, error.Length));
-        Assert.Equal("Write `Draft`", error.Fix!.Title);
+        Assert.Equal((DiagnosticCodes.BinderSpellsCase, DiagnosticSeverity.Error, 5),
+            (error.Code, error.Severity, error.Length));
+        Assert.Equal(fix, error.Fix?.Title);
     }
 }

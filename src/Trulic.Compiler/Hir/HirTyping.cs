@@ -593,7 +593,7 @@ internal sealed partial class HirTyping
                 {
                     Self(root, owner);
                     if (wholeName is { } named && fact.HeadPattern is { } headBinder)
-                        _rootBinders[(root, named)] = (RetiredFactBindings.WholeBinderOf(headBinder, _analysis) ?? headBinder).Node;
+                        AddRootBinder(root, named, (RetiredFactBindings.WholeBinderOf(headBinder, _analysis) ?? headBinder).Node);
                     if (wholeName is { } binding && held is not null)
                         _rootNames[root][binding] = held;
                     else if (wholeName is { } wholeBinding && events is not null)
@@ -840,10 +840,9 @@ internal sealed partial class HirTyping
                     if (!_rootNames.TryGetValue(root, out var names))
                         _rootNames[root] = names = new Dictionary<string, BoundType?>(StringComparer.Ordinal);
                     if (_seededBinders.Add((root, binder.Value)))
-                    {
                         names[binder.Value] = _typed.TypeOf(binder.Parent!);
-                        _rootBinders[(root, binder.Value)] = binder.Parent!;
-                    }
+                    // Each pattern of a source list binds the name, and the arrow reads one value whichever state it leaves.
+                    AddRootBinder(root, binder.Value, binder.Parent!);
                 }
         }
         foreach (var (node, message, code, branchJoin, at) in walker.Causes())
@@ -859,8 +858,17 @@ internal sealed partial class HirTyping
 
     private readonly HashSet<(SyntaxView, string)> _seededBinders = new(RootNameComparer.Instance);
 
-    /// <summary>The pattern node that binds a name an arrow's root reads as a parameter: a source's or a fact head's binder.</summary>
-    private readonly Dictionary<(SyntaxView, string), SyntaxNode> _rootBinders = new(RootNameComparer.Instance);
+    /// <summary>The pattern nodes that bind a name an arrow's root reads as a parameter: a fact head's binder, or each
+    /// source's binder of a source list.</summary>
+    private readonly Dictionary<(SyntaxView, string), List<SyntaxNode>> _rootBinders = new(RootNameComparer.Instance);
+
+    private void AddRootBinder(SyntaxView root, string name, SyntaxNode binder)
+    {
+        if (!_rootBinders.TryGetValue((root, name), out var binders))
+            _rootBinders[(root, name)] = binders = [];
+        if (!binders.Any(known => ReferenceEquals(known, binder)))
+            binders.Add(binder);
+    }
 
     private sealed class RootNameComparer : IEqualityComparer<(SyntaxView Root, string Name)>
     {
@@ -1168,8 +1176,8 @@ internal sealed partial class HirTyping
         var parents = ParentsWithin(root.Node);
         foreach (var read in parents.Keys.Append(root.Node))
             if (_typed.SymbolOf(read) is Symbol.Parameter { Name: var readName }
-                && _rootBinders.TryGetValue((root.Node, readName), out var readBinder))
-                _typed.RecordRootBinderRead(read.Node, readBinder);
+                && _rootBinders.TryGetValue((root.Node, readName), out var readBinders))
+                _typed.RecordRootBinderRead(read.Node, readBinders);
         List<SyntaxNode> Causes(SyntaxView node) =>
             walker.IsItsOwnCause(node) ? [node.Node]
             : walker.RefusesAsAnotherDeclaration(node) ? [OutermostHolder(node, parents).Node]

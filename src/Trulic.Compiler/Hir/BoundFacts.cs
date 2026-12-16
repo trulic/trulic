@@ -389,13 +389,14 @@ internal sealed class BoundFacts
 
     private readonly Dictionary<SyntaxNode, Symbol> _rebindings = new(ByReference.Instance);
 
-    /// <summary>The pattern binder behind a read that an arrow's root types as a parameter: a source's or a fact
-    /// head's binder.</summary>
-    internal SyntaxNode? RootBinderOf(SyntaxNode read) => _rootBinderReads.TryGetValue(read, out var binder) ? binder : null;
+    /// <summary>The pattern binders behind a read that an arrow's root types as a parameter: a fact head's binder,
+    /// or each source's binder of a source list.</summary>
+    internal IReadOnlyList<SyntaxNode> RootBindersOf(SyntaxNode read) =>
+        _rootBinderReads.TryGetValue(read, out var binders) ? binders : [];
 
-    internal void RecordRootBinderRead(SyntaxNode read, SyntaxNode binder) => _rootBinderReads[read] = binder;
+    internal void RecordRootBinderRead(SyntaxNode read, IReadOnlyList<SyntaxNode> binders) => _rootBinderReads[read] = binders;
 
-    private readonly Dictionary<SyntaxNode, SyntaxNode> _rootBinderReads = new(ByReference.Instance);
+    private readonly Dictionary<SyntaxNode, IReadOnlyList<SyntaxNode>> _rootBinderReads = new(ByReference.Instance);
 
     internal void RecordPatternSlot(SyntaxNode node, BoundType? slot) => _patternSlots.Set(node, slot);
 

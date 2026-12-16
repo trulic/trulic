@@ -1,21 +1,21 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Trulic.Lsp.Handlers;
-using CompilerSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 
 namespace Trulic.Lsp.Tests.Refactoring;
 
-/// <summary>A binder that spells a case (TRULIC2190), or that nothing reads where a case can stand (TRULIC2202), gets a
-/// quick fix that writes the case or the wildcard over the binder.</summary>
+/// <summary>A binder that spells a case (TRULIC2190), or that nothing reads (TRULIC2202, TRULIC2203), gets a quick fix
+/// that writes the case or the wildcard over the binder.</summary>
 public class BinderQuickFixTests
 {
     private const string Uri = "file:///binder-fix.trulic";
 
     [Theory]
-    [InlineData("Paid", "draft => false", DiagnosticCodes.BinderSpellsCase, "Write `Draft`", "Draft => false")]
-    [InlineData("Draft", "padi => false", DiagnosticCodes.UnusedPatternBinder, "Write `Paid`", "Paid => false")]
-    [InlineData("Draft", "other => false", DiagnosticCodes.UnusedPatternBinder, "Write `_`", "_ => false")]
-    public async Task ABinderFinding_IsFixedOverTheBinder(string other, string arm, string code, string title, string fixedArm)
+    [InlineData("Closed(_) => true\n    Paid => false\n    draft => false", DiagnosticCodes.BinderSpellsCase, "Write `Draft`", "draft =>", "Draft =>")]
+    [InlineData("Closed(_) => true\n    Draft => false\n    padi => false", DiagnosticCodes.UnusedPatternBinder, "Write `Paid`", "padi =>", "Paid =>")]
+    [InlineData("Closed(_) => true\n    Draft => false\n    other => false", DiagnosticCodes.UnusedPatternBinder, "Write `_`", "other =>", "_ =>")]
+    [InlineData("Closed(reason) => true\n    _ => false", DiagnosticCodes.UnusedBinding, "Write `_`", "(reason)", "(_)")]
+    public async Task ABinderFinding_IsFixedOverTheBinder(string arms, string code, string title, string before, string after)
     {
         var source = $$"""
             module Test.Fix
@@ -23,25 +23,23 @@ public class BinderQuickFixTests
             union OrderStatus {
               Draft
               Paid
-              Closed
+              Closed(Reason: String)
             }
 
             pure IsClosed(s: OrderStatus): Boolean
               verify "closed" {
-                (OrderStatus.Closed) == true
+                (OrderStatus.Closed("x")) == true
                 (OrderStatus.Draft) == false
               }
             {
               return match s {
-                Closed => true
-                {{other}} => false
-                {{arm}}
+                {{arms}}
               }
             }
             """;
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source, version: 7);
-        var finding = Assert.Single(workspace.GetDiagnostics(Uri), d => d.Severity == CompilerSeverity.Error);
+        var finding = Assert.Single(workspace.GetDiagnostics(Uri));
         Assert.Equal(code, finding.Code);
         var published = DiagnosticsPublisher.ConvertDiagnostics([finding]);
         var request = new CodeActionParams
@@ -62,8 +60,8 @@ public class BinderQuickFixTests
         lines[edit.Range.Start.Line] = lines[edit.Range.Start.Line][..edit.Range.Start.Character] + edit.NewText
             + lines[edit.Range.Start.Line][edit.Range.End.Character..];
         var changed = string.Join('\n', lines);
-        Assert.Equal(source.Replace(arm, fixedArm, StringComparison.Ordinal), changed);
+        Assert.Equal(source.Replace(before, after, StringComparison.Ordinal), changed);
         workspace.OpenDocument(Uri, changed, version: 8);
-        Assert.DoesNotContain(workspace.GetDiagnostics(Uri), d => d.Severity == CompilerSeverity.Error);
+        Assert.Empty(workspace.GetDiagnostics(Uri));
     }
 }

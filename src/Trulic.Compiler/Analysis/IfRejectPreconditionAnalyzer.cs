@@ -113,7 +113,7 @@ public static class IfRejectPreconditionAnalyzer
             return null;
 
         bool CanUseCondition(BoundNode condition) =>
-            (condition is not BoundCall call || !CannotMoveCallToCheck(call, hir, conversions))
+            (condition is not BoundCall call || !CanRejectOrEmit(call, hir, conversions))
             && HirWalk.EvaluatedChildren(condition).All(CanUseCondition);
 
         if (!CanUseCondition(ifs.Condition))
@@ -289,7 +289,8 @@ public static class IfRejectPreconditionAnalyzer
             && CanMoveInitializer(boundReturn, ownerModule, analyses, allowCalls: false);
     }
 
-    private static bool CannotMoveCallToCheck(BoundCall call, BoundModule hir,
+    /// <summary>Whether <paramref name="call"/> can reject or emit, so running it has an effect.</summary>
+    internal static bool CanRejectOrEmit(BoundCall call, BoundModule hir,
         System.Lazy<TemporalRejectionSites.Sites> conversions)
     {
         var analysis = hir.Analysis;

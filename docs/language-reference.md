@@ -6328,9 +6328,13 @@ A binding that nothing reads has no effect, so `trulic compile` reports it
 
 | Binding | Code | Severity |
 | --- | --- | --- |
-| A pattern binder where a case can stand: its position has a union, an enum, an error or an `Option` type, and no case comes before it | `TRULIC2202` | error |
-| A `let`, or another pattern binder, such as `c` in `Captured c` or `r` in `Closed(r)` over a `String` field | `TRULIC2203` | warning |
+| A pattern binder where a case can stand: its position has a union, an enum, an error or an `Option` type, and no case comes before it; at the top of an arm of a handling `match` (§4.2), only a name near a case or a kind | `TRULIC2202` | error |
+| A `let`, or another pattern binder, such as `c` in `Captured c`, `r` in `Closed(r)` over a `String` field, or a binder in a transition source or a fact head | `TRULIC2203` | warning |
 | A parameter of a function with a body | `TRULIC2204` | warning |
+
+At the top of an arm of a handling `match`, `_` also takes the error kinds, so
+the fix for an unread binder there writes `_name`, which binds every success
+value, not `_`.
 
 A pattern binder matches every value. Where a case can stand, a misspelled case
 reads as a binder, and the arm matches more than its author meant. So
@@ -6361,11 +6365,14 @@ Here `padi` matches every `OrderStatus`, and the message asks: did you mean the
 variant `Paid`?
 
 A read counts only when its reader has an effect. A name that only the value of
-an unread `let` reads is unread as well, and the message names that `let`. A
-name that starts with `_`, such as `_reason`, is kept on purpose and gets no
+an unread `let` reads is unread as well, and the message names that `let`; a
+pattern binder that only such a `let` reads is a warning. A `let` whose value
+calls a function that can reject or emit, or lands on a checked type, has an
+effect, so its reads count, and its own message asks for a name that starts
+with `_`, not removal. A name that starts with `_`, such as `_reason`, is kept on purpose and gets no
 report; write `_` alone in a pattern to match any value without a name. A
-binder under a pattern that already has an error, or in an arm that cannot
-match, gets no second report.
+binder under a pattern that already has an error, or in an arm or a `table`
+row that cannot match, gets no second report, `TRULIC2190` included.
 
 A `let` cannot bind a name that is already in scope: a parameter, an earlier
 `let`, or a pattern, lambda or `forall` binder. `let total = total + fee` is
@@ -7293,7 +7300,7 @@ refused at parse with `TRULIC1001`. A negative number in an expression remains
 unary negation, including `-(-1)`. A comparison-pattern operand is an expression
 operand, so `> -1` remains a parse error and `> (-1)` is its spelling.
 
-- A **lowercase name** binds. At the top of an arm or a `table` cell it binds the whole subject and matches every value, so `n => n + 1` is the arm that closes a match; in a payload position, as in `Circle(r)`, `Some(v)` or `Hold { V: v }`, it binds the value there, at any depth. A name that spells a case of its position when case is ignored, `draft =>` over a `Status` that declares `Draft`, is **`TRULIC2190`**, an error at the name: it binds every value, so the arm does not test the case, and the editor's quick fix writes the case. The rule reads every position above, over a union, an enum, an error and an `Option`, and at the top of an arm of the handling form also the kinds of the callee's error union (§4.2). A name written after a case (`Draft draft`) binds what the case matched and is not read.
+- A **lowercase name** binds. At the top of an arm or a `table` cell it binds the whole subject and matches every value, so `n => n + 1` is the arm that closes a match; in a payload position, as in `Circle(r)`, `Some(v)` or `Hold { V: v }`, it binds the value there, at any depth. A name that spells a case of its position when case is ignored, `draft =>` over a `Status` that declares `Draft`, is **`TRULIC2190`**, an error at the name: it binds every value, so the arm does not test the case, and when nothing reads the name, the editor's quick fix writes the case. The rule reads every position above, over a union, an enum, an error and an `Option`, and at the top of an arm of the handling form also the kinds of the callee's error union (§4.2). A name written after a case (`Draft draft`) binds what the case matched and is not read.
 - A **PascalCase name** is always a case: a variant of the position's union or enum, or a type case (§3.5.3). A case may be followed by a lowercase name that binds the value it matches, and by its payload: `Ready r`, `Card c { Number: n }`. A type case binds a value of its type and destructures through that type's fields, and takes no positional payload (§3.5.3); a case with type arguments is written with them, as `List<Money> xs`.
 - A PascalCase name the position does not declare can never match and is refused at the pattern: one that another visible union declares is `TRULIC2098`, which names that union, and one nothing declares, a type's name, or `Some`/`None` over a subject that is no `Option`, is `TRULIC2100` (both errors, non-overridable). The message names the lowercase binder to write instead.
 
