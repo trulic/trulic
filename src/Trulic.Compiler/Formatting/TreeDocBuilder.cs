@@ -18,7 +18,7 @@ internal sealed partial class TreeDocBuilder
     private readonly Dictionary<int, List<SyntaxTrivia>> _trailingByLine = new();
     private readonly HashSet<int> _emitted = new();
     // Each run of comments that one line gave, with its comments, and whether a line comment ends it.
-    private readonly List<(Doc Run, List<Doc> Comments, bool EndsInLineComment)> _runs = new();
+    private readonly List<(Doc Run, List<Doc> Comments, bool EndsTheLine)> _runs = new();
 
     // The next token whose leading trivia no member has taken.
     private int _leadingCursor;
@@ -260,7 +260,7 @@ internal sealed partial class TreeDocBuilder
         if (found is null)
             return null;
         var joined = Doc.Join(T(" "), found);
-        _runs.Add((joined, found, last?.Kind == SyntaxTriviaKind.LineComment));
+        _runs.Add((joined, found, last?.Kind == SyntaxTriviaKind.LineComment || last?.Text.Contains('\n') == true));
         return joined;
     }
 
@@ -378,13 +378,13 @@ internal sealed partial class TreeDocBuilder
         return TakeTrailing(lastLine);
     }
 
-    /// <summary>The comments of two lines on one line. After a line comment, which would hold them, each comment of
-    /// the second line goes on its own line, as a comment on its own line stays.</summary>
+    /// <summary>The comments of two lines on one line. After a line comment, which would hold them, or a block comment
+    /// that spans lines, each comment of the second line goes on its own line, as a comment on its own line stays.</summary>
     private Doc? Joined(Doc? first, Doc? second)
     {
         if (first is null || second is null)
             return first ?? second;
-        if (!_runs.Exists(run => ReferenceEquals(run.Run, first) && run.EndsInLineComment))
+        if (!_runs.Exists(run => ReferenceEquals(run.Run, first) && run.EndsTheLine))
             return Doc.Concat(first, T(" "), second);
         var comments = _runs.Find(run => ReferenceEquals(run.Run, second)).Comments ?? [second];
         return Doc.Concat(first, Doc.Hardline, Doc.Join(Doc.Hardline, comments));

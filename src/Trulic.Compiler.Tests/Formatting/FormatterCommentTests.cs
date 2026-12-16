@@ -219,6 +219,7 @@ public class FormatterCommentTests
     [InlineData("return // first\n    S {\n      A: n\n      B: 2\n    } /* third */ /* fourth */", "return S {\n        A: n\n        B: 2\n    }  // first\n    /* third */\n    /* fourth */")]
     [InlineData("return S { /* first */ A: n +\n      1\n    // second\n  }", "return S {\n        A: n + 1\n    }  /* first */\n    // second")]
     [InlineData("return S { A: n, B: 2 } // spaces after  ", "return S { A: n, B: 2 }  // spaces after")]
+    [InlineData("return /* first\n     second */\n    S {\n      A: n\n      B: 2\n    } // third", "return S {\n        A: n\n        B: 2\n    }  /* first\n     second */\n    // third")]
     public void ACommentThatWaitsForTheEnd_KeepsItsOrder(string written, string formatted)
     {
         var source = "module M\nshape S {\n  A: Integer\n  B: Integer\n}\npure F(n: Integer): S\n{\n  " + written + "\n}\n";
