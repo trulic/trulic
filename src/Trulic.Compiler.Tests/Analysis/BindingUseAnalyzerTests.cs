@@ -1207,6 +1207,41 @@ public sealed class BindingUseAnalyzerTests
             diagnostics.Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
 
+    // A head that is both an import spelling of a module and a type: `Answer.Number` reads neither, whether or not
+    // the function rejects. On main the binder took the case when the function rejected, and the function otherwise.
+    [Theory]
+    [InlineData("pure Number(n: Integer): Integer rejects Fault\n  check n != 0 rejects Fault.Zero\n  verify \"checked\" {\n    (2) == 2\n    (0) rejects Fault.Zero\n  }\n{\n  return n\n}")]
+    [InlineData("pure Number(n: Integer): Integer\n  verify \"plain\" { (2) == 2 }\n{\n  return n\n}")]
+    public void AHeadThatIsAnImportAndAType_HasTwoReadings(string function)
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("module Test.Cases\n\nunion Answer {\n  Number(Value: Integer)\n}\n"),
+            TrulicParser.Parse("module Test.Events\n\nerror Fault { Zero }\n\n" + function + "\n"),
+            TrulicParser.Parse("""
+                module Test.Use
+
+                import Test.Cases { Answer }
+                import Test.Events as Answer
+
+                pure Mid(n: Integer): Answer
+                  verify "wraps" {
+                    (0) == Answer.Number(0)
+                  }
+                {
+                  return Answer.Number(n)
+                }
+                """),
+        ]).Diagnostics;
+        const string message = "'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
+            + "function 'Number' of the module 'Test.Events', which 'Answer' names as an import spelling. Write "
+            + "'Cases.Answer.Number' for the case or 'Events.Number' for the function, or rename the import or the type.";
+        Assert.Equal(
+            [$"TRULIC2130 8:12 {message}", $"TRULIC2130 11:10 {message}"],
+            diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
+                .OrderBy(d => d.Location.Line)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
     [Fact]
     public void ALetOverACallInAnArmThatCannotMatch_HasNoEffect()
     {

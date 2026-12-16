@@ -70,6 +70,7 @@ public static class UndefinedReferenceAnalyzer
         RefuseTwoReadingsInClaims(hir, analysis, context);
         RefuseVariantAndWrapperMember(hir, analysis, context);
         RefuseTwoExampleRoots(hir, analysis, context);
+        RefuseImportAndTypeHead(hir, analysis, context);
         RefuseEnumHolders(hir, analysis, context);
 
         context.PreciseValueScope = true;
@@ -781,6 +782,77 @@ public static class UndefinedReferenceAnalyzer
                 DiagnosticSeverity.Error,
                 target.Location));
         }
+    }
+
+    /// <summary>Refuses a two-part path whose head is an import spelling of a module that declares a function named
+    /// like the second part, and also a type that declares a case of that name. Neither reading wins: which one the
+    /// binder took would turn on facts of the other module, such as whether the function rejects.</summary>
+    private static void RefuseImportAndTypeHead(BoundModule hir, ModuleAnalysis analysis, Context context)
+    {
+        var reported = new HashSet<SourceLocation>();
+        foreach (var root in AllRoots(hir))
+        foreach (var node in EvaluatedNodes(root))
+        {
+            BoundExpr? target = node switch
+            {
+                BoundCall call when HirBinder.Unwrap(call.Callee) is { WrittenPath.Count: 2 } callee => callee,
+                BoundExpr expr when expr.WrittenPath is { Count: 2 } => expr,
+                _ => null,
+            };
+            if (target?.WrittenPath is not { Count: 2 } parts || reported.Contains(target.Location))
+                continue;
+            var (head, member) = (parts[0], parts[1]);
+            if ((hir.ScopeAt(node) ?? hir.ScopeAt(target))?.Binders.Contains(head) == true
+                || ImportAndTypeReadings(head, member, analysis) is not { } readings)
+                continue;
+            reported.Add(target.Location);
+            var spellings = new List<string>();
+            if (readings.CaseSpelling is { } caseSpelling)
+                spellings.Add($"'{caseSpelling}' for the case");
+            if (readings.FunctionSpelling is { } functionSpelling)
+                spellings.Add($"'{functionSpelling}' for the function");
+            var write = spellings.Count > 0 ? $"Write {string.Join(" or ", spellings)}, or rename" : "Rename";
+            context.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ColorColorCallAmbiguity,
+                $"'{head}.{member}' has two readings: the case '{member}' of the type '{head}', and the function "
+                    + $"'{member}' of the module '{readings.Module}', which '{head}' names as an import spelling. "
+                    + $"{write} the import or the type.",
+                DiagnosticSeverity.Error,
+                target.Location));
+        }
+    }
+
+    private static (string Module, string? CaseSpelling, string? FunctionSpelling)? ImportAndTypeReadings(
+        string head, string member, ModuleAnalysis analysis)
+    {
+        var imports = analysis.ImportBindings;
+        if (imports.ModuleOf(head) is not { } moduleName
+            || analysis.ModuleNamed(moduleName) is not { } module
+            || VariantDomains.TryModuleSyntax(module) is not { } declared
+            || analysis.BindTypeNamed(head) is not { } type
+            || analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is not { } domain
+            || !domain.Declares(member))
+            return null;
+        var own = ReferenceEquals(module, analysis.Module);
+        var importsOfModule = (VariantDomains.TryModuleSyntax(analysis.Module)?.Imports ?? [])
+            .Where(import => import.ModulePath == moduleName)
+            .ToList();
+        var function = declared.Declarations.OfType<FunctionDeclarationSyntax>().FirstOrDefault(fn =>
+            fn.Name == member
+            && (own || importsOfModule.Any(import => ImportBindings.QualifiersOf(import).Contains(head)
+                && ImportBindings.Brings(import, fn))));
+        if (function is null)
+            return null;
+        var functionSpelling = importsOfModule.SelectMany(ImportBindings.QualifiersOf)
+            .FirstOrDefault(qualifier => qualifier != head && imports.ModuleOf(qualifier) == moduleName);
+        var declaring = domain.DeclaringModule ?? analysis.Module.Name;
+        var caseSpelling = ImportBindings.ModuleQualifiers(analysis.Module)
+            .Where(qualifier => qualifier != head && imports.Bind(qualifier, head) == declaring)
+            .OrderBy(qualifier => qualifier.Length).ThenBy(qualifier => qualifier, StringComparer.Ordinal)
+            .FirstOrDefault();
+        return (moduleName,
+            caseSpelling is null ? null : $"{caseSpelling}.{head}.{member}",
+            functionSpelling is null ? null : $"{functionSpelling}.{member}");
     }
 
     private static void RefuseTwoExampleRoots(

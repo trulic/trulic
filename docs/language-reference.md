@@ -323,7 +323,13 @@ a `verify … forall` row, and refuses the call with **`TRULIC2130`**: `Bytes.Fr
 member. When the head is a module qualifier
 (an import spelling or the module's own path), the one name after it must be a
 function that the import admits, or `TRULIC2002` refuses the call. A variant
-there is written after its union (`Status.Ready(n)`). A call to a declared
+there is written after its union (`Status.Ready(n)`). When the head is also a type that
+declares a case of that name, the path has two readings and **`TRULIC2130`**
+refuses it, whatever the function declares: under `import Test.Cases { Answer }`
+and `import Test.Events as Answer`, `Answer.Number` names the case `Number` of
+`Answer` and the function `Number` of `Test.Events`. Write the type's module
+before it (`Cases.Answer.Number`) or another spelling of the import
+(`Events.Number`), or rename the import or the type. A call to a declared
 function passes the number of arguments the function declares, and a receiver
 written before the name is the first argument. For a declared receiver call,
 the first parameter supplies the contextual type for the receiver, as it does
