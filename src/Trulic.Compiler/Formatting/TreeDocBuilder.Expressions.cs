@@ -538,8 +538,10 @@ internal sealed partial class TreeDocBuilder
     /// an item or the closing brace, and a comment after an item.</summary>
     private Doc BraceFields(SyntaxNode list, IEnumerable<SyntaxNode> items, Func<SyntaxNode, Doc> build)
     {
-        if (!IsWrittenMultiline(list))
-            return BraceFields(items.Select(build).ToList(), forceBreak: false);
+        // A comment of the member that waits above the list goes to the member's end, so the list takes no comment
+        // that would then stand before it.
+        if (!IsWrittenMultiline(list) || CommentWaitsAbove(LineOf(list.FirstToken()!)))
+            return BraceFields(items.Select(build).ToList(), forceBreak: IsWrittenMultiline(list));
         var opening = T("{");
         var header = list.ChildToken(TokenKind.LBrace) is { } open ? TrailingAtLineEnd(open) : null;
         if (header is not null)

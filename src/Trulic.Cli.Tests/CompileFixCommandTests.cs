@@ -1180,8 +1180,8 @@ public sealed class CompileFixCommandTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.Equal(
-            "  skipped a.trulic (formatting would drop a comment)\n"
-            + "Fixed 0 of 1 file(s); 1 skipped: move the comment the formatter would drop, then run trulic compile fix again.\n",
+            "  skipped a.trulic (formatting would drop or move a comment)\n"
+            + "Fixed 0 of 1 file(s); 1 skipped: move the comment the formatter would drop or move, then run trulic compile fix again.\n",
             output);
         Assert.Equal(FormatterMustSkip, File.ReadAllText(path)); // untouched
     }
@@ -1194,8 +1194,8 @@ public sealed class CompileFixCommandTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            "  skipped a.trulic (formatting would drop a comment)\n"
-            + "1 of 1 file(s) skipped: move the comment the formatter would drop, then run trulic compile fix.\n",
+            "  skipped a.trulic (formatting would drop or move a comment)\n"
+            + "1 of 1 file(s) skipped: move the comment the formatter would drop or move, then run trulic compile fix.\n",
             output);
         Assert.Equal(FormatterMustSkip, File.ReadAllText(path)); // untouched
     }

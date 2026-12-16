@@ -198,7 +198,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             {
                 if (formatted.Diagnostics.Any(d => d.Code == DiagnosticCodes.FormatterWouldDropComment))
                 {
-                    AnsiConsole.MarkupLine($"  [yellow]skipped[/] {Markup.Escape(fileName)} (formatting would drop a comment)");
+                    AnsiConsole.MarkupLine($"  [yellow]skipped[/] {Markup.Escape(fileName)} (formatting would drop or move a comment)");
                     filesSkipped++;
                     continue;
                 }
@@ -232,7 +232,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
 
         if (settings.Check && filesSkipped > 0)
         {
-            AnsiConsole.MarkupLine($"[red]{filesSkipped} of {files.Count} file(s) skipped:[/] move the comment the formatter would drop, then run [yellow]trulic compile fix[/].");
+            AnsiConsole.MarkupLine($"[red]{filesSkipped} of {files.Count} file(s) skipped:[/] move the comment the formatter would drop or move, then run [yellow]trulic compile fix[/].");
             return 1;
         }
 
@@ -240,7 +240,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         if (filesSkipped > 0)
         {
             AnsiConsole.MarkupLine(
-                $"[yellow]Fixed {filesChanged} of {files.Count} file(s); {filesSkipped} skipped:[/] move the comment the formatter would drop, then run [yellow]trulic compile fix[/] again.");
+                $"[yellow]Fixed {filesChanged} of {files.Count} file(s); {filesSkipped} skipped:[/] move the comment the formatter would drop or move, then run [yellow]trulic compile fix[/] again.");
             return 0;
         }
 

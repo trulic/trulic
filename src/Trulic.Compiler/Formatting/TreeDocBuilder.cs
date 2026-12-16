@@ -17,7 +17,8 @@ internal sealed partial class TreeDocBuilder
     private readonly Dictionary<int, int> _tokenIndex = new();
     private readonly Dictionary<int, List<SyntaxTrivia>> _trailingByLine = new();
     private readonly HashSet<int> _emitted = new();
-    private readonly List<Doc> _endsInLineComment = new();
+    // Each run of comments that one line gave, with its comments, and whether a line comment ends it.
+    private readonly List<(Doc Run, List<Doc> Comments, bool EndsInLineComment)> _runs = new();
 
     // The next token whose leading trivia no member has taken.
     private int _leadingCursor;
@@ -259,8 +260,7 @@ internal sealed partial class TreeDocBuilder
         if (found is null)
             return null;
         var joined = Doc.Join(T(" "), found);
-        if (last?.Kind == SyntaxTriviaKind.LineComment)
-            _endsInLineComment.Add(joined);
+        _runs.Add((joined, found, last?.Kind == SyntaxTriviaKind.LineComment));
         return joined;
     }
 
@@ -359,12 +359,17 @@ internal sealed partial class TreeDocBuilder
         return TakeTrailing(lastLine);
     }
 
-    /// <summary>The comments of two lines on one line; after a line comment, the second starts a new line, since
-    /// a line comment would hold it.</summary>
-    private Doc? Joined(Doc? first, Doc? second) =>
-        first is null ? second
-        : second is null ? first
-        : Doc.Concat(first, _endsInLineComment.Exists(doc => ReferenceEquals(doc, first)) ? Doc.Hardline : T(" "), second);
+    /// <summary>The comments of two lines on one line. After a line comment, which would hold them, each comment of
+    /// the second line goes on its own line, as a comment on its own line stays.</summary>
+    private Doc? Joined(Doc? first, Doc? second)
+    {
+        if (first is null || second is null)
+            return first ?? second;
+        if (!_runs.Exists(run => ReferenceEquals(run.Run, first) && run.EndsInLineComment))
+            return Doc.Concat(first, T(" "), second);
+        var comments = _runs.Find(run => ReferenceEquals(run.Run, second)).Comments ?? [second];
+        return Doc.Concat(first, Doc.Hardline, Doc.Join(Doc.Hardline, comments));
+    }
 
     private readonly struct MemberItem
     {

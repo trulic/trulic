@@ -41,8 +41,38 @@ public static class Formatter
         }
 
         var output = printed.TrimEnd('\r', '\n') + newline;
+        if (FirstMovedComment(tree, output) is { } moved)
+        {
+            return new FormatResult(null, new[]
+            {
+                new Diagnostic(
+                    DiagnosticCodes.FormatterWouldDropComment,
+                    $"Formatter would move a comment ('{CommentBody(moved.Text).Trim()}') out of its order or into another comment; refusing to write lossy output.",
+                    DiagnosticSeverity.Error,
+                    tree.GetLocation(moved.Position)),
+            });
+        }
         return new FormatResult(output, tree.Diagnostics);
     }
+
+    /// <summary>The first comment of <paramref name="tree"/> that <paramref name="output"/> does not hold as the same
+    /// comment in the same order; null when the output holds each comment in its order.</summary>
+    private static SyntaxTrivia? FirstMovedComment(SyntaxTree tree, string output)
+    {
+        var written = Comments(tree).ToList();
+        var printed = Comments(SyntaxTree.Parse(output)).Select(comment => comment.Text).ToList();
+        for (var i = 0; i < written.Count; i++)
+        {
+            if (i >= printed.Count || printed[i] != written[i].Text)
+                return written[i];
+        }
+        return null;
+    }
+
+    private static IEnumerable<SyntaxTrivia> Comments(SyntaxTree tree) =>
+        tree.Root.DescendantTokens()
+            .SelectMany(token => token.LeadingTrivia.Concat(token.TrailingTrivia))
+            .Where(piece => piece.IsComment);
 
     /// <summary>The canonical text of the verify block <paramref name="block"/> of <paramref name="tree"/>, from
     /// its <c>verify</c> keyword on, as it stands one level in; its first line has no indent. A doc comment
