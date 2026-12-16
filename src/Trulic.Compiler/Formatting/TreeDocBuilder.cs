@@ -260,7 +260,7 @@ internal sealed partial class TreeDocBuilder
         if (found is null)
             return null;
         var joined = Doc.Join(T(" "), found);
-        _runs.Add((joined, found, last?.Kind == SyntaxTriviaKind.LineComment || last?.Text.Contains('\n') == true));
+        _runs.Add((joined, found, last?.Kind == SyntaxTriviaKind.LineComment || last?.Text.IndexOfAny(['\n', '\r']) >= 0));
         return joined;
     }
 
