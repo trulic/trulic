@@ -1,6 +1,6 @@
 ---
 name: council
-description: "Review or get feedback from three delegates on strong models from different providers, then fix and re-review until they are satisfied. Trigger this if the user says 'council'."
+description: "Review or get feedback from three delegates on strong models from different providers, then fix and re-review in up to three rounds. Trigger this if the user says 'council'."
 ---
 
 # Council
@@ -9,7 +9,7 @@ Adapted from the `council` skill in
 [t3dotgg/tstack](https://github.com/t3dotgg/tstack), under the MIT license
 in [LICENSE](LICENSE).
 
-Council gets variety from models, not roles. It loops until it converges. For
+Council gets variety from models, not roles. It runs in up to three rounds. For
 one-shot design review through repo-specific lenses, use
 `/review-with-personas` instead. Its personas are meant to disagree, so never
 loop them until they are all satisfied.
@@ -63,9 +63,17 @@ If a delegate gives no score, write `no score`. Do not invent one.
 If the PR is open, edit the description. Do not post a comment for this.
 If there is no PR, put the same results in the final reply only.
 
-If you agree with their recommendations, make the changes and request a fresh
-review after. Continue this process until all delegates are satisfied with the
-outcome.
+Aim to finish in two or three rounds:
+
+- Round 1 reviews the whole change. Each later round gets the previous
+  findings, how each was resolved or declined, and the delta. It confirms the
+  fixes and checks the delta, because unchanged code was already reviewed.
+- Fix the blockers that the change introduces: a wrong result, a crash, or a
+  failure of the request. File a pre-existing or adjacent defect as an issue.
+  Put minor findings and polish in the PR notes.
+- The review is done when a round reports no such blocker, or after round 3.
+  If round 3 still finds one, check the approach and bring it to the user with
+  a recommendation. Otherwise report what remains and move on.
 
 Inside `/ship-plan`, council is the loop's reviewer, and **Extra review
 sources** in

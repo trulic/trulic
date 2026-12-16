@@ -77,7 +77,7 @@ This skill runs on many models, so ask the user which reviewer to use during the
 
 ### Review loop
 
-- **Loop until approved.** Triage each finding against the code yourself, batch the in-scope fixes into one commit, run the affected checks, and ask the reviewer again: send a local reviewer the delta, or re-request the cloud review on the new head. If new blockers still appear after three rounds, step back and check the approach rather than patching further.
+- **Review in up to three rounds.** Triage each finding against the code yourself, batch the in-scope fixes into one commit, run the affected checks, and ask the reviewer again: send a local reviewer the delta, or re-request the cloud review on the new head. A round approves when it reports no blocker that the change introduces; file pre-existing or adjacent defects as issues and list minor findings in the PR. After round 3, merge on green CI. If round 3 still finds a blocker, check the approach and bring it to the user with a recommendation.
 - Bring a finding to the user only when it is a genuine design choice that the up-front decisions did not cover.
 
 ### Personas and council
@@ -91,7 +91,7 @@ Two heavier reviews fit specific kinds of work. When the analysis shows one of t
 - a new ADR, or a change that supersedes one, or new `CONTEXT.md` terms
 - a choice between designs that the grilling left open: run it on the plan, before the build
 
-**`/council`: three reviewers that loop until all approve.** It replaces the single reviewer. Use it when a missed defect is expensive:
+**`/council`: three reviewers in up to three rounds.** It replaces the single reviewer. Use it when a missed defect is expensive:
 
 - a change to what the toolchain proves: verification, SMT encoding, VC generation, exhaustiveness, outcome analysis (the risk of a false clean result)
 - a change where emitted C# or generated docs could disagree with the source: lowering, codegen, `DocSystem`
