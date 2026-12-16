@@ -303,6 +303,41 @@ public class LiveVerificationCoordinatorTests
         Assert.Equal((true, 2), (overtaken, captures));
     }
 
+    // A newer batch of reports for the same component captures it, so the overtaken capture does not run a third time.
+    [Fact]
+    public async Task ACaptureThatANewerRequestForItsComponentOvertakes_DoesNotRunAgain()
+    {
+        var client = Parse("""
+            module Coord.Retry
+            pure Use(n: Integer): Integer
+              verify "basic" { (2) == 4 }
+            { return n * 2 }
+            """);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        coordinator.Initialize([("client.trulic", client)]);
+        await coordinator.OnDocumentChangedAsync("client.trulic", client);
+        await coordinator.WorkIdle;
+
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var byFile = (System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<string, DeadOutcomeReport>>)
+            typeof(LiveVerificationCoordinator).GetField("_deadOutcomesByFile", Private)!.GetValue(coordinator)!;
+        System.Collections.Generic.List<DeadOutcomeReport> reports = [.. byFile["client.trulic"].Values];
+        Assert.NotEmpty(reports);
+
+        var captures = 0;
+        var overtaken = false;
+        coordinator.BeforeOutcomeCoverage = _ => captures++;
+        coordinator.BeforeCallerContextCommit = () =>
+        {
+            if (overtaken) return;
+            overtaken = true;
+            typeof(LiveVerificationCoordinator).GetMethod("OnDeadOutcomes", Private)!.Invoke(coordinator, [reports]);
+        };
+        typeof(LiveVerificationCoordinator).GetMethod("OnDeadOutcomes", Private)!.Invoke(coordinator, [reports]);
+
+        Assert.Equal((true, 2), (overtaken, captures));
+    }
+
     // Reports for files in two components capture each component, not their union. One batch can reach two components,
     // for example when an earlier report credits a function of another component.
     [Fact]
