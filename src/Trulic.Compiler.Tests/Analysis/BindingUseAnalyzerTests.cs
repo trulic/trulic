@@ -1322,6 +1322,7 @@ public sealed class BindingUseAnalyzerTests
     [InlineData("union Answer {\n  Number(A: Integer, B: Integer)\n}", "Mid(n: Integer): Integer", "(1) == 1", "Answer.Number(n)")]
     [InlineData("union Answer {\n  Pair(Value: Integer)\n}", "Mid(n: Integer): Integer", "(1) == 1", "Answer.Pair(n, true)")]
     [InlineData("error Answer {\n  Number(Value: Integer)\n}", "Mid(n: Integer): Integer rejects Answer\n  check n != 0 rejects Answer.Number { Value: n }", "(1) == 1\n    (0) rejects Answer.Number(0)", "n")]
+    [InlineData("error Answer {\n  Number(Value: Integer)\n}", "Mid(n: Integer): Integer rejects Answer\n  check n != 0 rejects Answer.Number { Value: n }", "(1) == 1\n    (0) rejects (Answer.Number(0))", "n")]
     [InlineData("union Answer<T> {\n  Number(Value: T)\n}", "Mid(n: Integer): Answer<Integer>", "(2) == Answer<Integer>.Number(2)", "Answer<Integer>.Number(n)")]
     public void AHeadThatIsAnImportAndAType_HasOneReading_WhenTheTypeCannotTakeTheCall(
         string type, string signature, string row, string body)

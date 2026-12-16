@@ -797,7 +797,7 @@ public static class UndefinedReferenceAnalyzer
         foreach (var node in EvaluatedNodes(root))
         {
             if (node is not BoundCall { Arguments.Length: 1 } call
-                || call.Syntax.Parent is { Kind: SyntaxKind.RejectsExpectation }
+                || NamesARejection(call)
                 || HirBinder.Unwrap(call.Callee) is not { WrittenPath: { Count: 2 } parts } target
                 || SyntaxView.Of(target.Syntax) is QualifiedNameExpressionSyntax { HeadTypeArguments.Count: > 0 }
                 || reported.Contains(target.Location))
@@ -823,6 +823,14 @@ public static class UndefinedReferenceAnalyzer
                 DiagnosticSeverity.Error,
                 target.Location));
         }
+    }
+
+    private static bool NamesARejection(BoundCall call)
+    {
+        var parent = call.Syntax.Parent;
+        while (parent is { Kind: SyntaxKind.ParenthesizedExpression })
+            parent = parent.Parent;
+        return parent is { Kind: SyntaxKind.RejectsExpectation };
     }
 
     private static (string Module, bool Own, string? CaseSpelling, string? FunctionSpelling)? ImportAndTypeReadings(
