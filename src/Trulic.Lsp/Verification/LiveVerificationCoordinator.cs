@@ -589,7 +589,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         if (affectedFiles.Count > 0)
         {
             if (affectedComponent is { Count: > 0 })
-                CaptureComponentCoverage(affectedComponent, generation);
+                CaptureCurrentComponentCoverage(affectedFiles, affectedComponent, generation);
             foreach (var file in affectedFiles)
                 _onResultsChanged?.Invoke(file);
         }
@@ -1081,7 +1081,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             }
         }
         if (affectedComponent is { Count: > 0 })
-            CaptureComponentCoverage(affectedComponent, generation);
+            CaptureCurrentComponentCoverage(files, affectedComponent, generation);
         foreach (var file in files)
             _onResultsChanged?.Invoke(file);
     }
@@ -1290,9 +1290,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
         CaptureComponentCoverage(component, requestGeneration: null);
     }
 
-    private void CaptureComponentCoverage(List<(string FilePath, SourceModule Module)> component, long? requestGeneration)
+    private bool CaptureComponentCoverage(List<(string FilePath, SourceModule Module)> component, long? requestGeneration)
     {
-        if (component.Count == 0) return;
+        if (component.Count == 0) return false;
         var closure = new List<SourceModule>(component.Count);
         var paths = new List<string>(component.Count);
         for (var i = 0; i < component.Count; i++)
@@ -1300,7 +1300,27 @@ public sealed class LiveVerificationCoordinator : IDisposable
             closure.Add(component[i].Module);
             paths.Add(component[i].FilePath);
         }
-        CurrentOutcomeCoverage(closure, paths, allModules: true, completePopulation: false, requestGeneration);
+        return CurrentOutcomeCoverage(closure, paths, allModules: true, completePopulation: false, requestGeneration) is not null;
+    }
+
+    private const int CaptureAttempts = 8;
+
+    /// <summary>Captures the coverage of the open component of <paramref name="files"/> at
+    /// <paramref name="generation"/>. A capture that a newer generation overtook runs again on the newer state: the
+    /// change that overtook it may belong to another component and capture nothing for this one.</summary>
+    private void CaptureCurrentComponentCoverage(
+        HashSet<string> files, List<(string FilePath, SourceModule Module)> component, long generation)
+    {
+        for (var attempt = 0; attempt < CaptureAttempts && component.Count > 0; attempt++)
+        {
+            if (CaptureComponentCoverage(component, generation)) return;
+            lock (_gate)
+            {
+                if (_disposed != 0 || _historyGeneration == generation) return;
+                generation = _historyGeneration;
+                component = OpenComponentForLocked([.. files.Where(_modules.ContainsKey)]);
+            }
+        }
     }
 
     private bool ClosureMatchesOpenComponentLocked(

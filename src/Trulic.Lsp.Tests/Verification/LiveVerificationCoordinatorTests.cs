@@ -266,6 +266,43 @@ public class LiveVerificationCoordinatorTests
         Assert.All(observed, names => Assert.Equal(new[] { "Coord.TopoClient" }, names));
     }
 
+    // A capture of a component's coverage that a newer generation overtakes runs again: the change that overtook it
+    // can belong to another component, which captures nothing for this one.
+    [Fact]
+    public async Task ACaptureThatANewerGenerationOvertakes_RunsAgain()
+    {
+        var client = Parse("""
+            module Coord.Retry
+            pure Use(n: Integer): Integer
+              verify "basic" { (2) == 4 }
+            { return n * 2 }
+            """);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        coordinator.Initialize([("client.trulic", client)]);
+        await coordinator.OnDocumentChangedAsync("client.trulic", client);
+        await coordinator.WorkIdle;
+
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var byFile = (System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<string, DeadOutcomeReport>>)
+            typeof(LiveVerificationCoordinator).GetField("_deadOutcomesByFile", Private)!.GetValue(coordinator)!;
+        System.Collections.Generic.List<DeadOutcomeReport> reports = [.. byFile["client.trulic"].Values];
+        Assert.NotEmpty(reports);
+
+        var captures = 0;
+        var overtaken = false;
+        coordinator.BeforeOutcomeCoverage = _ => captures++;
+        coordinator.BeforeCallerContextCommit = () =>
+        {
+            if (overtaken) return;
+            overtaken = true;
+            typeof(LiveVerificationCoordinator).GetMethod("OnCoverage", Private)!
+                .Invoke(coordinator, [new DriverRun([], [])]);
+        };
+        typeof(LiveVerificationCoordinator).GetMethod("OnDeadOutcomes", Private)!.Invoke(coordinator, [reports]);
+
+        Assert.Equal((true, 2), (overtaken, captures));
+    }
+
     [Fact]
     public void CallerContext_ComponentScopedUpdate_PreservesPrefixCollidingOtherModuleAndPrunesDeletedModule()
     {
