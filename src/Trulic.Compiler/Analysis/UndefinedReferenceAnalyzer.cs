@@ -842,8 +842,12 @@ public static class UndefinedReferenceAnalyzer
             || domain.Variant(member) is not ({ Fields.Count: 1, TypeCase: null } or { TypeCase: not null })
             || FunctionModuleOf(head, member, analysis) is not { } moduleName)
             return null;
+        var function = analysis.ModuleNamed(moduleName) is { } functionModule
+            ? VariantDomains.TryModuleSyntax(functionModule)?.Declarations.OfType<FunctionDeclarationSyntax>()
+                .FirstOrDefault(fn => fn.Name == member && fn.Params.Count == 1)
+            : null;
         var importsOfModule = (VariantDomains.TryModuleSyntax(analysis.Module)?.Imports ?? [])
-            .Where(import => import.ModulePath == moduleName)
+            .Where(import => import.ModulePath == moduleName && function is not null && ImportBindings.Brings(import, function))
             .ToList();
         var functionSpelling = importsOfModule.SelectMany(ImportBindings.QualifiersOf)
             .FirstOrDefault(qualifier => qualifier != head && imports.ModuleOf(qualifier) == moduleName
@@ -853,7 +857,7 @@ public static class UndefinedReferenceAnalyzer
         // A generic union's case takes its type arguments from the slot, which a spelling cannot state.
         var caseSpelling = domain.TypeParameters.Count > 0 ? null : moduleSpellings
             .Where(qualifier => !moduleSpellings.Contains($"{qualifier}.{domain.Name}")
-                && imports.Bind(qualifier, domain.Name) == declaring)
+                && imports.Bind(qualifier, domain.Name) == declaring && !imports.Hides(qualifier, domain.Name))
             .OrderBy(qualifier => qualifier.Length).ThenBy(qualifier => qualifier, StringComparer.Ordinal)
             .FirstOrDefault();
         var own = moduleName == analysis.Module.Name;
@@ -874,7 +878,8 @@ public static class UndefinedReferenceAnalyzer
         if (dot < 0)
             return analysis.BindTypeNamed(spelling);
         var name = spelling[(dot + 1)..];
-        return analysis.ImportBindings.Bind(spelling[..dot], name) is { } declaring
+        var imports = analysis.ImportBindings;
+        return imports.Bind(spelling[..dot], name) is { } declaring && !imports.Hides(spelling[..dot], name)
             ? analysis.BindTypeNamedIn(name, declaring)
             : null;
     }

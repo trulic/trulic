@@ -1354,6 +1354,91 @@ public sealed class BindingUseAnalyzerTests
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
 
+    // The import spelled `X` does not list `Fault`, so `X.Fault` names no type, and the message offers `Admitted`.
+    [Fact]
+    public void TheCaseSpellingThatTwoReadingsSuggest_IsAdmittedByItsImport()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("module Test.VeryLongName\n\nerror Fault {\n  Bad(Value: Integer)\n}\n\nenum Other {\n  One\n}\n"),
+            TrulicParser.Parse("""
+                module Test.Functions
+
+                pure Bad(n: Integer): Integer
+                  verify "bad" { (2) == 2 }
+                {
+                  return n
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Use
+
+                import Test.VeryLongName as X { Other }
+                import Test.VeryLongName as Admitted { Fault }
+                import Test.Functions as Fault
+
+                pure Pick(n: Integer): Integer rejects Fault
+                  check n != 0 rejects Fault.Bad(n)
+                  verify "rows" {
+                    (1) == 1
+                    (0) rejects Fault.Bad(0)
+                  }
+                {
+                  return n
+                }
+                """),
+        ]).Diagnostics;
+        Assert.Equal(
+            ["TRULIC2130 8:24 'Fault.Bad' has two readings: the case 'Bad' of the type 'Fault', and the function 'Bad' "
+                + "of the module 'Test.Functions', which 'Fault' names as an import spelling. Write 'Admitted.Fault.Bad' "
+                + "for the case or 'Functions.Bad' for the function, or rename the import or the type."],
+            diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
+    // The import spelled `Ev` does not list `Number`, so `Ev.Number` names no function, and the message offers `Events`.
+    [Fact]
+    public void TheFunctionSpellingThatTwoReadingsSuggest_BringsTheFunction()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("module Test.Cases\n\nunion Answer {\n  Number(Value: Integer)\n}\n"),
+            TrulicParser.Parse("""
+                module Test.Events
+
+                pure Number(n: Integer): Integer
+                  verify "number" { (2) == 2 }
+                {
+                  return n
+                }
+
+                pure Other(n: Integer): Integer
+                  verify "other" { (2) == 2 }
+                {
+                  return n
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Use
+
+                import Test.Cases { Answer }
+                import Test.Events as Ev { Other }
+                import Test.Events as Answer
+
+                pure Mid(n: Integer): Answer
+                  verify "calls" { (2) == Cases.Answer.Number(2) }
+                {
+                  return Answer.Number(n)
+                }
+                """),
+        ]).Diagnostics;
+        Assert.Equal(
+            ["TRULIC2130 10:10 'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
+                + "function 'Number' of the module 'Test.Events', which 'Answer' names as an import spelling. Write "
+                + "'Cases.Answer.Number' for the case or 'Events.Number' for the function, or rename the import "
+                + "or the type."],
+            diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
     // `Cases.Answer.Variants` spells the holder of the cases of `Answer`, and also the module of that name.
     [Fact]
     public void AHolderHeadThatIsAlsoAModule_HasTwoReadings()
