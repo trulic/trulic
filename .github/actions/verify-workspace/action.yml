@@ -1,0 +1,30 @@
+name: Verify the Trulic workspace
+description: Use TRULIC_CLI to check the workspace, generated documentation and mutation baselines.
+inputs:
+  solver:
+    description: Solver mode for the workspace compile
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Fix and formatting gate
+      shell: bash
+      run: '"$TRULIC_CLI" compile fix --check'
+
+    - name: Compile the workspace from scratch
+      env:
+        TRULIC_SMT_SOLVER: ${{ inputs.solver }}
+      shell: bash
+      run: |
+        mkdir -p coverage
+        rm -rf .trulic
+        "$TRULIC_CLI" compile --update-baseline --report cobertura=coverage/trulic.xml
+
+    - name: Check documentation and mutation baselines
+      shell: bash
+      run: |
+        git add --intent-to-add -- docs/generated ':(glob)**/mutation-baseline.json'
+        if ! git diff --exit-code -- docs/generated ':(glob)**/mutation-baseline.json'; then
+          echo '::error::Run trulic compile --update-baseline and commit the generated docs and mutation baselines.'
+          exit 1
+        fi

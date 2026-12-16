@@ -1,16 +1,5 @@
 name: Release
 
-# Cuts a release when a v* tag is pushed: runs the Trulic gate, builds, tests,
-# packs the NuGet packages and the VS Code extension, and drafts a GitHub
-# Release with them and the rendered docs page (trulic-docs-<tag>.html)
-# attached. Every version number is derived from the pushed tag
-# (v0.2.0 -> 0.2.0): MinVer stamps the .NET assemblies and packages, and the
-# extension's package.json is stamped before packaging.
-#
-# This workflow does NOT publish anywhere external. Publishing the draft
-# Release (a human action, after review) triggers publish.yml, which pushes
-# the attached artifacts to NuGet.org and the VS Code Marketplace.
-
 on:
   push:
     tags:
@@ -19,10 +8,6 @@ on:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
-  # Every project that ships a NuGet package. The pack step and the version
-  # check read the same list, so a package can never be packed without being
-  # checked. Trulic.Verification is deliberately absent: it carries the solver
-  # and sets IsPackable=false (ADR-0023).
   PACKAGES: >-
     Trulic.Cli
     Trulic.Runtime
@@ -31,61 +16,10 @@ env:
     Trulic.Testing
 
 jobs:
-  # The Trulic gate, as dotnet-tests.yml runs it (#922): the fix and format
-  # check, a cold `trulic compile --update-baseline` over the system the root
-  # trulic.json holds, and the docs and mutation-baseline drift check. A release is cut only from a tree that passes
-  # it, and its rendered docs page is attached to the release.
-  trulic:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # MinVer derives the version from git tags; a shallow clone hides them.
-          fetch-depth: 0
-
-      - name: Setup .NET 11
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '11.0.x'
-
-      - name: Cache Z3 package feed
-        uses: ./.github/actions/cache-z3-feed
-
-      - name: Cache NuGet packages
-        uses: ./.github/actions/cache-nuget
-
-      - name: Build the CLI
-        run: dotnet build src/Trulic.Cli/Trulic.Cli.csproj -c Release
-
-      - name: Fix and formatting gate
-        run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile fix --check
-
-      - name: Cold build
-        run: |
-          rm -rf .trulic
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile --update-baseline
-
-      - name: Docs and baseline drift
-        run: |
-          git add --intent-to-add -- docs/generated ':(glob)**/mutation-baseline.json'
-          if ! git diff --exit-code -- docs/generated ':(glob)**/mutation-baseline.json'; then
-            echo "::error::The committed docs or mutation baseline differ from what this build wrote. Run \`trulic compile --update-baseline\` and commit docs/generated and each member's mutation-baseline.json."
-            exit 1
-          fi
-
-      - name: Upload the docs page
-        uses: actions/upload-artifact@v4
-        with:
-          name: trulic-docs
-          path: docs/generated/index.html
-          retention-days: 7
-
-  release:
-    needs: trulic
+  build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - uses: actions/checkout@v4
@@ -103,11 +37,6 @@ jobs:
 
       - name: Cache NuGet packages
         uses: ./.github/actions/cache-nuget
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
 
       - name: Derive version from tag
         id: version
@@ -128,7 +57,7 @@ jobs:
       - name: Pack NuGet packages
         run: |
           for proj in $PACKAGES; do
-            dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts
+            dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts/release
           done
 
       - name: Verify packed version matches tag
@@ -144,15 +73,33 @@ jobs:
           expected="${{ steps.version.outputs.version }}"
           missing=""
           for proj in $PACKAGES; do
-            if [ ! -f "artifacts/${proj}.${expected}.nupkg" ]; then
+            if [ ! -f "artifacts/release/${proj}.${expected}.nupkg" ]; then
               missing="${missing} ${proj}"
             fi
           done
           if [ -n "$missing" ]; then
             echo "::error::No package at version ${expected} for:${missing}"
-            ls artifacts/
+            ls artifacts/release/
             exit 1
           fi
+
+      - name: Install the release CLI
+        run: >-
+          dotnet tool install Trulic.Cli --version "${GITHUB_REF_NAME#v}"
+          --source "$PWD/artifacts/release" --tool-path "$RUNNER_TEMP/cli"
+
+      - uses: ./.github/actions/verify-workspace
+        env:
+          TRULIC_CLI: ${{ runner.temp }}/cli/trulic
+      - uses: ./.github/actions/verify-website
+        env:
+          TRULIC_CLI: ${{ runner.temp }}/cli/trulic
+
+      - name: Package the generated site and documentation
+        working-directory: artifacts/site
+        run: |
+          cp docs/index.html "../release/trulic-docs-$GITHUB_REF_NAME.html"
+          zip -qr "../release/trulic-site-$GITHUB_REF_NAME.zip" .
 
       - name: Package VS Code extension
         working-directory: vscode-extension
@@ -164,31 +111,42 @@ jobs:
           npm ci --no-audit --no-fund
           npm version --no-git-tag-version "${{ steps.version.outputs.version }}"
           npm run package
-          mv trulic-*.vsix ../artifacts/
+          mv trulic-*.vsix ../artifacts/release/
 
-      - name: Download the docs page
-        uses: actions/download-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: trulic-docs
-          path: docs-page
+          name: release-assets
+          path: artifacts/release/
+          if-no-files-found: error
+          retention-days: 7
 
-      - name: Name the docs page for the release
-        run: mv docs-page/index.html "artifacts/trulic-docs-${GITHUB_REF_NAME}.html"
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: artifacts
 
       - name: Draft GitHub Release
         env:
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        # Idempotent: on a re-run the release may already exist, so refresh its
-        # assets instead of failing on `gh release create`. The *.snupkg symbol
-        # packages are attached too so publish.yml can push them to the NuGet
-        # symbol server (it pushes *.snupkg explicitly).
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix artifacts/trulic-docs-*.html --clobber
+          assets=(artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix artifacts/trulic-docs-*.html artifacts/trulic-site-*.zip)
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
+            if [ "$draft" != true ]; then
+              echo "::error::Cannot replace assets on a published release."
+              exit 1
+            fi
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
           else
             gh release create "$GITHUB_REF_NAME" \
               --draft \
               --generate-notes \
               --title "$GITHUB_REF_NAME" \
-              artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix artifacts/trulic-docs-*.html
+              "${assets[@]}"
           fi

@@ -23,6 +23,7 @@ jobs:
       run: ${{ steps.changes.outputs.run }}
       docs: ${{ steps.changes.outputs.docs }}
       dogfood: ${{ steps.changes.outputs.dogfood }}
+      website: ${{ steps.changes.outputs.website }}
 
     steps:
       - uses: actions/checkout@v4
@@ -235,6 +236,8 @@ jobs:
     needs: [build]
     if: needs.build.outputs.run == 'true' && (github.event_name != 'pull_request' || needs.build.outputs.dogfood == 'true')
     runs-on: ubuntu-latest
+    env:
+      TRULIC_CLI: ${{ github.workspace }}/src/Trulic.Cli/bin/Release/net11.0/trulic
 
     steps:
       - uses: actions/checkout@v4
@@ -243,24 +246,9 @@ jobs:
           dotnet-version: '11.0.x'
       - uses: ./.github/actions/restore-linux-build
 
-      - name: Fix and formatting gate
-        run: dotnet src/Trulic.Cli/bin/Release/net11.0/trulic.dll compile fix --check
-
-      - name: Trulic dogfood gate
-        env:
-          TRULIC_SMT_SOLVER: ${{ github.event_name != 'pull_request' && 'cross-check' || '' }}
-        run: |
-          mkdir -p coverage
-          rm -rf .trulic
-          dotnet src/Trulic.Cli/bin/Release/net11.0/trulic.dll compile --update-baseline --report cobertura=coverage/trulic.xml
-
-      - name: Docs and baseline drift
-        run: |
-          git add --intent-to-add -- docs/generated ':(glob)**/mutation-baseline.json'
-          if ! git diff --exit-code -- docs/generated ':(glob)**/mutation-baseline.json'; then
-            echo "::error::The committed docs or mutation baseline differ from what this build wrote. Run \`trulic compile --update-baseline\` and commit docs/generated and each member's mutation-baseline.json."
-            exit 1
-          fi
+      - uses: ./.github/actions/verify-workspace
+        with:
+          solver: ${{ github.event_name != 'pull_request' && 'cross-check' || '' }}
 
       - name: Upload the source-level coverage report
         uses: actions/upload-artifact@v4
@@ -275,6 +263,9 @@ jobs:
           name: trulic-docs
           path: docs/generated/index.html
           retention-days: 7
+
+      - uses: ./.github/actions/verify-website
+        if: github.ref == 'refs/heads/main' || needs.build.outputs.website == 'true'
 
   main-gates:
     if: github.event_name != 'pull_request'

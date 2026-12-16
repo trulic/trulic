@@ -1,0 +1,12 @@
+name: Verify the website
+description: Verify the walkthrough with TRULIC_CLI and build the site from the workspace documentation.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Verify the walkthrough and generate the site
+      shell: bash
+      run: node eng/website/generate.mjs

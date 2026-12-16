@@ -4,7 +4,10 @@ from pathlib import Path
 import subprocess
 
 
+WEBSITE_PREFIXES = ("website/", "eng/website/", ".github/actions/verify-website/")
+
 DOGFOOD_PREFIXES = (
+    *WEBSITE_PREFIXES,
     "src/Trulic.Compiler/",
     "src/Trulic.Verification/",
     "src/Trulic.Verification.Execution/",
@@ -95,6 +98,7 @@ def main():
             ])
             paths = decode_paths(raw)
     result = dict(zip(("net", "docs", "extension", "dogfood"), select(paths, event)))
+    result["website"] = any(path.startswith(WEBSITE_PREFIXES) for path in paths)
     result["run"] = result[os.environ["CI_LANE"]]
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         for lane, enabled in result.items():
