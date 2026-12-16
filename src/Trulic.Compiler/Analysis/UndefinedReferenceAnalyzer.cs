@@ -788,7 +788,8 @@ public static class UndefinedReferenceAnalyzer
     /// function named like the second part, and also a type that declares a case of that name which one argument
     /// constructs. Neither reading wins: which one the binder took would turn on facts of the other module, such as
     /// whether the function rejects. A path that is not called names no function, and a call with another count of
-    /// arguments constructs no case (ADR-0013), so each has one reading.</summary>
+    /// arguments constructs no case (ADR-0013), so each has one reading. A head with type arguments names only the
+    /// type.</summary>
     private static void RefuseImportAndTypeHead(BoundModule hir, ModuleAnalysis analysis, Context context)
     {
         var reported = new HashSet<SourceLocation>();
@@ -797,6 +798,7 @@ public static class UndefinedReferenceAnalyzer
         {
             if (node is not BoundCall { Arguments.Length: 1 } call
                 || HirBinder.Unwrap(call.Callee) is not { WrittenPath: { Count: 2 } parts } target
+                || SyntaxView.Of(target.Syntax) is QualifiedNameExpressionSyntax { HeadTypeArguments.Count: > 0 }
                 || reported.Contains(target.Location))
                 continue;
             var (head, member) = (parts[0], parts[1]);
@@ -810,37 +812,30 @@ public static class UndefinedReferenceAnalyzer
             if (readings.FunctionSpelling is { } functionSpelling)
                 spellings.Add($"'{functionSpelling}' for the function");
             var write = spellings.Count > 0 ? $"Write {string.Join(" or ", spellings)}, or rename" : "Rename";
+            var (named, renamed) = readings.Own
+                ? ("which is the module's own name", "module")
+                : ($"which '{head}' names as an import spelling", "import");
             context.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ColorColorCallAmbiguity,
                 $"'{head}.{member}' has two readings: the case '{member}' of the type '{head}', and the function "
-                    + $"'{member}' of the module '{readings.Module}', which '{head}' names as an import spelling. "
-                    + $"{write} the import or the type.",
+                    + $"'{member}' of the module '{readings.Module}', {named}. {write} the {renamed} or the type.",
                 DiagnosticSeverity.Error,
                 target.Location));
         }
     }
 
-    private static (string Module, string? CaseSpelling, string? FunctionSpelling)? ImportAndTypeReadings(
+    private static (string Module, bool Own, string? CaseSpelling, string? FunctionSpelling)? ImportAndTypeReadings(
         string head, string member, ModuleAnalysis analysis)
     {
         var imports = analysis.ImportBindings;
-        if (imports.ModuleOf(head) is not { } moduleName
-            || analysis.ModuleNamed(moduleName) is not { } module
-            || VariantDomains.TryModuleSyntax(module) is not { } declared
-            || analysis.BindTypeNamed(head) is not { } type
+        if (analysis.BindTypeNamed(head) is not { } type
             || analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is not { IsEnum: false } domain
-            || domain.Variant(member) is not { Fields.Count: 1, TypeCase: null })
+            || domain.Variant(member) is not ({ Fields.Count: 1, TypeCase: null } or { TypeCase: not null })
+            || FunctionModuleOf(head, member, analysis) is not { } moduleName)
             return null;
-        var own = ReferenceEquals(module, analysis.Module);
         var importsOfModule = (VariantDomains.TryModuleSyntax(analysis.Module)?.Imports ?? [])
             .Where(import => import.ModulePath == moduleName)
             .ToList();
-        var function = declared.Declarations.OfType<FunctionDeclarationSyntax>().FirstOrDefault(fn =>
-            fn.Name == member
-            && (own || importsOfModule.Any(import => ImportBindings.QualifiersOf(import).Contains(head)
-                && ImportBindings.Brings(import, fn))));
-        if (function is null)
-            return null;
         var functionSpelling = importsOfModule.SelectMany(ImportBindings.QualifiersOf)
             .FirstOrDefault(qualifier => qualifier != head && imports.ModuleOf(qualifier) == moduleName);
         var declaring = domain.DeclaringModule ?? analysis.Module.Name;
@@ -848,9 +843,32 @@ public static class UndefinedReferenceAnalyzer
             .Where(qualifier => qualifier != head && imports.Bind(qualifier, head) == declaring)
             .OrderBy(qualifier => qualifier.Length).ThenBy(qualifier => qualifier, StringComparer.Ordinal)
             .FirstOrDefault();
-        return (moduleName,
+        var own = moduleName == analysis.Module.Name;
+        return (moduleName, own,
             caseSpelling is null ? null : $"{caseSpelling}.{head}.{member}",
-            functionSpelling is null ? null : $"{functionSpelling}.{member}");
+            own ? member : functionSpelling is null ? null : $"{functionSpelling}.{member}");
+    }
+
+    /// <summary>The module whose function <paramref name="member"/>, with one parameter, the head names: the own
+    /// module, or a module that an import spelled <paramref name="head"/> admits the function from. Two imports can
+    /// share that spelling.</summary>
+    private static string? FunctionModuleOf(string head, string member, ModuleAnalysis analysis)
+    {
+        static bool Declares(ParsedModule module, Func<FunctionDeclarationSyntax, bool> admits, string member) =>
+            VariantDomains.TryModuleSyntax(module)?.Declarations.OfType<FunctionDeclarationSyntax>()
+                .Any(fn => fn.Name == member && fn.Params.Count == 1 && admits(fn)) == true;
+        if (head == analysis.Module.Name && Declares(analysis.Module, _ => true, member))
+            return analysis.Module.Name;
+        foreach (var import in VariantDomains.TryModuleSyntax(analysis.Module)?.Imports ?? [])
+        {
+            if (import.ModulePath is { } path
+                && ImportBindings.QualifiersOf(import).Contains(head)
+                && analysis.ModuleNamed(path) is { } module
+                && !ReferenceEquals(module, analysis.Module)
+                && Declares(module, fn => ImportBindings.Brings(import, fn), member))
+                return path;
+        }
+        return null;
     }
 
     private static void RefuseTwoExampleRoots(

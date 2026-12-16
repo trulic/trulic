@@ -1207,15 +1207,16 @@ public sealed class BindingUseAnalyzerTests
             diagnostics.Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
 
-    // A head that is both an import spelling of a module and a type: `Answer.Number` reads neither, whether or not
-    // the function rejects. On main the binder took the case when the function rejected, and the function otherwise.
+    // A head that is both an import spelling of a module and a type: `Answer.Number(n)` reads neither, whether or not
+    // the function rejects, and whether the case has one field or is a type case.
     [Theory]
-    [InlineData("pure Number(n: Integer): Integer rejects Fault\n  check n != 0 rejects Fault.Zero\n  verify \"checked\" {\n    (2) == 2\n    (0) rejects Fault.Zero\n  }\n{\n  return n\n}")]
-    [InlineData("pure Number(n: Integer): Integer\n  verify \"plain\" { (2) == 2 }\n{\n  return n\n}")]
-    public void AHeadThatIsAnImportAndAType_HasTwoReadings(string function)
+    [InlineData("union Answer {\n  Number(Value: Integer)\n}", "pure Number(n: Integer): Integer rejects Fault\n  check n != 0 rejects Fault.Zero\n  verify \"checked\" {\n    (2) == 2\n    (0) rejects Fault.Zero\n  }\n{\n  return n\n}")]
+    [InlineData("union Answer {\n  Number(Value: Integer)\n}", "pure Number(n: Integer): Integer\n  verify \"plain\" { (2) == 2 }\n{\n  return n\n}")]
+    [InlineData("type Number: Integer\n\nunion Answer(Number, String)", "pure Number(n: Integer): Integer\n  verify \"plain\" { (2) == 2 }\n{\n  return n\n}")]
+    public void AHeadThatIsAnImportAndAType_HasTwoReadings(string cases, string function)
     {
         var diagnostics = SemanticAnalyzer.Analyze([
-            TrulicParser.Parse("module Test.Cases\n\nunion Answer {\n  Number(Value: Integer)\n}\n"),
+            TrulicParser.Parse("module Test.Cases\n\n" + cases + "\n"),
             TrulicParser.Parse("module Test.Events\n\nerror Fault { Zero }\n\n" + function + "\n"),
             TrulicParser.Parse("""
                 module Test.Use
@@ -1242,12 +1243,85 @@ public sealed class BindingUseAnalyzerTests
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
 
+    // The module's own name is a spelling of the module, so a type of that name gives a call two readings.
+    [Fact]
+    public void AModuleNameThatIsAlsoAType_HasTwoReadings()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("""
+                module Answer
+
+                union Answer {
+                  Number(Value: Integer)
+                }
+
+                pure Number(n: Integer): Integer
+                  verify "number" { (2) == 2 }
+                {
+                  return n
+                }
+
+                pure Mid(n: Integer): Integer
+                  verify "mid" { (2) == 2 }
+                {
+                  return Answer.Number(n)
+                }
+                """),
+        ]).Diagnostics;
+        Assert.Equal(
+            ["TRULIC2130 16:10 'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
+                + "function 'Number' of the module 'Answer', which is the module's own name. Write 'Number' for the "
+                + "function, or rename the module or the type."],
+            diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
+    // Two imports share the spelling `Answer`, and only one of them declares the function.
+    [Fact]
+    public void AHeadThatTwoImportsShare_HasTwoReadings()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("module Test.Cases\n\nunion Answer {\n  Number(Value: Integer)\n}\n"),
+            TrulicParser.Parse("""
+                module One.Answer
+
+                pure Number(n: Integer): Integer
+                  verify "number" { (2) == 2 }
+                {
+                  return n
+                }
+                """),
+            TrulicParser.Parse("module Two.Answer\n\nenum Other { A, B }\n"),
+            TrulicParser.Parse("""
+                module Test.Use
+
+                import Test.Cases { Answer }
+                import One.Answer
+                import Two.Answer
+
+                pure Mid(n: Integer): Integer
+                  verify "calls" { (2) == 2 }
+                {
+                  return Answer.Number(n)
+                }
+                """),
+        ]).Diagnostics;
+        Assert.Equal(
+            ["TRULIC2130 10:10 'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
+                + "function 'Number' of the module 'One.Answer', which 'Answer' names as an import spelling. Write "
+                + "'Cases.Answer.Number' for the case or 'One.Answer.Number' for the function, or rename the import "
+                + "or the type."],
+            diagnostics.Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
     // The type cannot read these paths as a call with one argument (ADR-0013), so the function is the only reading.
+    // Type arguments on the head name the type.
     [Theory]
     [InlineData("enum Answer { Number, Other }", "Mid(): Answer", "() == Answer.Number", "Answer.Number")]
     [InlineData("union Answer {\n  Number\n  Other(Value: Integer)\n}", "Mid(): Answer", "() == Answer.Number", "Answer.Number")]
     [InlineData("union Answer {\n  Number(A: Integer, B: Integer)\n}", "Mid(n: Integer): Integer", "(1) == 1", "Answer.Number(n)")]
     [InlineData("union Answer {\n  Pair(Value: Integer)\n}", "Mid(n: Integer): Integer", "(1) == 1", "Answer.Pair(n, true)")]
+    [InlineData("union Answer<T> {\n  Number(Value: T)\n}", "Mid(n: Integer): Answer<Integer>", "(2) == Answer<Integer>.Number(2)", "Answer<Integer>.Number(n)")]
     public void AHeadThatIsAnImportAndAType_HasOneReading_WhenTheTypeCannotTakeTheCall(
         string type, string signature, string row, string body)
     {

@@ -324,12 +324,14 @@ member. When the head is a module qualifier
 (an import spelling or the module's own path), the one name after it must be a
 function that the import admits, or `TRULIC2002` refuses the call. A variant
 there is written after its union (`Status.Ready(n)`). When the head is also a type that
-declares a case of that name with one payload field, a call with one argument has
-two readings and **`TRULIC2130`** refuses it, whatever the function declares: under
+declares a case of that name with one payload field, or a type case of that name,
+and the function takes one parameter, a call with one argument has two readings
+and **`TRULIC2130`** refuses it, whatever the function declares: under
 `import Test.Cases { Answer }` and `import Test.Events as Answer`,
 `Answer.Number(n)` builds the case `Number` of `Answer` or calls the function
 `Number` of `Test.Events`. An enum member, a case with more fields, or a call
-with other arguments cannot be that case call, so the path names the function. Write the type's module
+with other arguments cannot be that case call, and type arguments on the head
+(`Answer<Integer>.Number(n)`) name the type, so each has one reading. Write the type's module
 before it (`Cases.Answer.Number`) or another spelling of the import
 (`Events.Number`), or rename the import or the type. A call to a declared
 function passes the number of arguments the function declares, and a receiver
