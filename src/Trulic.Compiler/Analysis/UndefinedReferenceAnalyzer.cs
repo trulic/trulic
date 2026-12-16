@@ -803,8 +803,9 @@ public static class UndefinedReferenceAnalyzer
                 || reported.Contains(target.Location))
                 continue;
             var (head, member) = (string.Join(".", parts.Take(parts.Count - 1)), parts[^1]);
-            if ((hir.ScopeAt(node) ?? hir.ScopeAt(target))?.Binders.Contains(parts[0]) == true
-                || ImportAndTypeReadings(head, member, analysis) is not { } readings)
+            var binders = (hir.ScopeAt(node) ?? hir.ScopeAt(target))?.Binders;
+            bool Bound(string spelling) => binders?.Contains(spelling.Split('.')[0]) == true;
+            if (Bound(head) || ImportAndTypeReadings(head, member, analysis, Bound) is not { } readings)
                 continue;
             reported.Add(target.Location);
             var spellings = new List<string>();
@@ -818,7 +819,7 @@ public static class UndefinedReferenceAnalyzer
                 : ($"which '{head}' names as an import spelling", "import");
             context.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ColorColorCallAmbiguity,
-                $"'{head}.{member}' has two readings: the case '{member}' of the type '{WithoutHolder(head)}', and the function "
+                $"'{head}.{member}' has two readings: the case '{member}' of the type '{readings.Type}', and the function "
                     + $"'{member}' of the module '{readings.Module}', {named}. {write} the {renamed} or the type.",
                 DiagnosticSeverity.Error,
                 target.Location));
@@ -833,11 +834,13 @@ public static class UndefinedReferenceAnalyzer
         return parent is { Kind: SyntaxKind.RejectsExpectation };
     }
 
-    private static (string Module, bool Own, string? CaseSpelling, string? FunctionSpelling)? ImportAndTypeReadings(
-        string head, string member, ModuleAnalysis analysis)
+    /// <summary>The two readings of <paramref name="head"/>.<paramref name="member"/>, and a spelling of each that has
+    /// one reading. A spelling whose first part <paramref name="bound"/> names a value in scope reads that value.</summary>
+    private static (string Module, bool Own, string Type, string? CaseSpelling, string? FunctionSpelling)? ImportAndTypeReadings(
+        string head, string member, ModuleAnalysis analysis, Func<string, bool> bound)
     {
         var imports = analysis.ImportBindings;
-        if (TypeNamedBy(head, analysis) is not { } type
+        if (TypeSpelledBy(head, analysis) is not var (type, typeSpelling)
             || analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is not { IsEnum: false } domain
             || domain.Variant(member) is not ({ Fields.Count: 1, TypeCase: null } or { TypeCase: not null })
             || FunctionModuleOf(head, member, analysis) is not { } moduleName)
@@ -850,32 +853,40 @@ public static class UndefinedReferenceAnalyzer
             .Where(import => import.ModulePath == moduleName && function is not null && ImportBindings.Brings(import, function))
             .ToList();
         var functionSpelling = importsOfModule.SelectMany(ImportBindings.QualifiersOf)
-            .FirstOrDefault(qualifier => qualifier != head && imports.ModuleOf(qualifier) == moduleName
+            .FirstOrDefault(qualifier => qualifier != head && !bound(qualifier) && imports.ModuleOf(qualifier) == moduleName
                 && TypeNamedBy(qualifier, analysis) is null);
         var declaring = domain.DeclaringModule ?? analysis.Module.Name;
         var moduleSpellings = ImportBindings.ModuleQualifiers(analysis.Module);
         // A generic union's case takes its type arguments from the slot, which a spelling cannot state.
         var caseSpelling = domain.TypeParameters.Count > 0 ? null : moduleSpellings
-            .Where(qualifier => !moduleSpellings.Contains($"{qualifier}.{domain.Name}")
+            .Where(qualifier => !bound(qualifier) && !moduleSpellings.Contains($"{qualifier}.{domain.Name}")
                 && imports.Bind(qualifier, domain.Name) == declaring && !imports.Hides(qualifier, domain.Name)
                 && !(TypeNamedBy(qualifier, analysis) is { } qualifierType
                     && analysis.VariantDomainOf(qualifierType, analysis.VariantInjectionScope())?.Variant(domain.Name) is not null))
             .OrderBy(qualifier => qualifier.Length).ThenBy(qualifier => qualifier, StringComparer.Ordinal)
             .FirstOrDefault();
         var own = moduleName == analysis.Module.Name;
-        return (moduleName, own,
+        return (moduleName, own, typeSpelling,
             caseSpelling is null ? null : $"{caseSpelling}.{domain.Name}.{member}",
-            own ? member : functionSpelling is null ? null : $"{functionSpelling}.{member}");
+            own ? (bound(member) ? null : member) : functionSpelling is null ? null : $"{functionSpelling}.{member}");
     }
 
-    private static string WithoutHolder(string spelling) =>
-        spelling.EndsWith(".Variants", StringComparison.Ordinal) ? spelling[..^".Variants".Length] : spelling;
+    /// <summary>The type <paramref name="spelling"/> names and how it is spelled: the spelling itself, or the spelling
+    /// before the holder of the cases, <c>Variants</c>, when the whole spelling names no type.</summary>
+    private static (BoundType Type, string Spelling)? TypeSpelledBy(string spelling, ModuleAnalysis analysis)
+    {
+        if (TypeNamedBy(spelling, analysis) is { } type)
+            return (type, spelling);
+        const string holder = ".Variants";
+        return spelling.EndsWith(holder, StringComparison.Ordinal)
+            && spelling[..^holder.Length] is var owner && TypeNamedBy(owner, analysis) is { } ownerType
+            ? (ownerType, owner)
+            : null;
+    }
 
-    /// <summary>The type <paramref name="spelling"/> names: a bare type name, or a module spelling and a type name,
-    /// either one also followed by the holder of the cases, <c>Variants</c>.</summary>
+    /// <summary>The type <paramref name="spelling"/> names: a bare type name, or a module spelling and a type name.</summary>
     private static BoundType? TypeNamedBy(string spelling, ModuleAnalysis analysis)
     {
-        spelling = WithoutHolder(spelling);
         var dot = spelling.LastIndexOf('.');
         if (dot < 0)
             return analysis.BindTypeNamed(spelling);

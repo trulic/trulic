@@ -1480,6 +1480,88 @@ public sealed class BindingUseAnalyzerTests
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
 
+    // In the shape's check, the fields `Cases` and `Events` shadow those import spellings, so the message offers the paths.
+    [Fact]
+    public void TheSpellingsThatTwoReadingsSuggest_AreNotShadowedByAField()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("module Lib.Cases\n\nunion Answer {\n  Number(Value: Integer)\n}\n"),
+            TrulicParser.Parse("""
+                module Lib.Events
+
+                import Lib.Cases { Answer }
+
+                pure Number(n: Integer): Answer
+                  verify "number" { (2) == Answer.Number(2) }
+                {
+                  return Answer.Number(n)
+                }
+                """),
+            TrulicParser.Parse("""
+                module Use
+
+                import Lib.Cases { Answer }
+                import Lib.Events as Answer
+
+                error Fault {
+                  Bad
+                }
+
+                shape Item {
+                  Cases: Integer
+                  Events: Integer
+                  check Answer.Number(Cases) == Lib.Cases.Answer.Number(Events) rejects Fault.Bad
+                }
+                """),
+        ]).Diagnostics;
+        Assert.Equal(
+            ["TRULIC2130 13:9 'Answer.Number' has two readings: the case 'Number' of the type 'Answer', and the "
+                + "function 'Number' of the module 'Lib.Events', which 'Answer' names as an import spelling. Write "
+                + "'Lib.Cases.Answer.Number' for the case or 'Lib.Events.Number' for the function, or rename the import "
+                + "or the type."],
+            diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
+    // `Cases.Variants` is an imported alias of `Answer`, not the holder of the cases, and also a module.
+    [Fact]
+    public void AnAliasNamedVariantsThatIsAlsoAModule_HasTwoReadings()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("module Lib.Cases\n\nunion Answer {\n  Number(Value: Integer)\n}\n\ntype Variants: Answer\n"),
+            TrulicParser.Parse("""
+                module Cases.Variants
+
+                import Lib.Cases { Answer }
+
+                pure Number(_n: Integer): Answer
+                  verify "function" { (2) == Answer.Number(10) }
+                {
+                  return Answer.Number(10)
+                }
+                """),
+            TrulicParser.Parse("""
+                module Use
+
+                import Lib.Cases { Answer, Variants }
+                import Cases.Variants as Functions
+
+                pure Pick(n: Integer): Answer
+                  verify "pick" { (2) == Lib.Cases.Answer.Number(2) }
+                {
+                  return Cases.Variants.Number(n)
+                }
+                """),
+        ]).Diagnostics;
+        Assert.Equal(
+            ["TRULIC2130 9:10 'Cases.Variants.Number' has two readings: the case 'Number' of the type 'Cases.Variants', "
+                + "and the function 'Number' of the module 'Cases.Variants', which 'Cases.Variants' names as an import "
+                + "spelling. Write 'Cases.Answer.Number' for the case or 'Functions.Number' for the function, or rename "
+                + "the import or the type."],
+            diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
     // `Cases.Answer.Variants` spells the holder of the cases of `Answer`, and also the module of that name.
     [Fact]
     public void AHolderHeadThatIsAlsoAModule_HasTwoReadings()
