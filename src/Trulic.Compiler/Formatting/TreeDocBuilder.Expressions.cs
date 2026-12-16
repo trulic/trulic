@@ -541,7 +541,7 @@ internal sealed partial class TreeDocBuilder
         if (!IsWrittenMultiline(list))
             return BraceFields(items.Select(build).ToList(), forceBreak: false);
         var opening = T("{");
-        var header = list.FirstToken() is { Kind: TokenKind.LBrace } open ? TrailingAtLineEnd(open) : null;
+        var header = list.ChildToken(TokenKind.LBrace) is { } open ? TrailingAtLineEnd(open) : null;
         if (header is not null)
             opening = Doc.Concat(opening, T("  "), header);
         var entries = new List<Doc>();
@@ -559,12 +559,13 @@ internal sealed partial class TreeDocBuilder
         return Doc.Concat(opening, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, entries))), Doc.Hardline, T("}"));
     }
 
-    /// <summary>The comments after <paramref name="token"/> when a line break follows it; null otherwise.</summary>
+    /// <summary>The comments after <paramref name="token"/> when a line break follows it; null otherwise. A comment
+    /// before the token on its line stays for another member to take.</summary>
     private Doc? TrailingAtLineEnd(SyntaxToken token)
     {
         var index = IndexOf(token);
         return index + 1 < _tokens.Count && _tokens[index + 1].Kind is TokenKind.Newline
-            ? TakeTrailing(LineOf(token))
+            ? TakeTrailing(LineOf(token), after: token.Span.End)
             : null;
     }
 

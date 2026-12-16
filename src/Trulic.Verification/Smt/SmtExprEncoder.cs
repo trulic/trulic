@@ -1606,10 +1606,16 @@ internal sealed class SmtExprEncoder
             try
             {
                 OutcomeEntered?.Invoke(OutcomeKey.At(match.Location, BranchSiteKind.Match, armIndex), null, []);
-                body = HirBinder.Unwrap(arm.Body) is BoundBlock { Form: BoundBlockForm.Block or BoundBlockForm.Statement } statement
-                    && StatementArm is { } encodeArm
-                        ? encodeArm(statement, armEnv)
-                        : Encode(ArmValue(arm), armEnv);
+                body = StatementArm is { } encodeArm && HirBinder.Unwrap(arm.Body) is BoundBlock statement
+                    ? statement switch
+                    {
+                        { Form: BoundBlockForm.Block or BoundBlockForm.Statement } => encodeArm(statement, armEnv),
+                        { Form: BoundBlockForm.ExpressionStatement, Result: { } value }
+                            when HirBinder.Unwrap(value) is BoundMatch nested && BodyFlow.IsStatementShaped(nested) =>
+                            EncodeStatementMatch(nested, armEnv),
+                        _ => Encode(ArmValue(arm), armEnv),
+                    }
+                    : Encode(ArmValue(arm), armEnv);
             }
             finally
             {

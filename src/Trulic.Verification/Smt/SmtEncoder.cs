@@ -1756,18 +1756,37 @@ internal sealed partial class SmtEncoder : IDisposable
         return Encode(block.Result, localEnv, resultBaseType);
     }
 
+    /// <summary>Reads the value a <c>reject</c> leaves with, so its obligations hold on the path. A case built with a
+    /// payload reads its payload values; any other form reads whole. A form this tier cannot read refuses, so the
+    /// sampler answers.</summary>
     private void EncodePayload(BoundExpr error, Environment env)
     {
-        switch (HirBinder.Unwrap(error))
+        try
         {
-            case BoundCall call:
-                foreach (var argument in call.Arguments)
-                    Encode(argument, env);
-                break;
-            case BoundRecord record:
-                foreach (var field in record.Fields)
-                    Encode(field.Value, env);
-                break;
+            switch (HirBinder.Unwrap(error))
+            {
+                // A bare head such as `Account.Negative` carries no value to read.
+                case BoundReference or BoundPath or BoundFieldReference:
+                    break;
+                case BoundCall { Target: not (BoundDeclarationSymbol or BoundIntrinsicSymbol) } construction:
+                    foreach (var argument in construction.Arguments)
+                        Encode(argument, env);
+                    break;
+                case BoundRecord record:
+                    foreach (var field in record.Fields)
+                        Encode(field.Value, env);
+                    break;
+                default:
+                    Encode(error, env);
+                    break;
+            }
+        }
+        catch (EncoderUnknownException unknown) when (unknown is not (EncoderRefusalException or EncoderResourceException))
+        {
+            throw new EncoderRefusalException(
+                $"the `reject` at line {error.Location.Line} leaves with a value this tier does not encode "
+                + $"({unknown.Message}), so the path it ends is not encoded",
+                VerificationFailureReason.RefusedOperator);
         }
     }
 

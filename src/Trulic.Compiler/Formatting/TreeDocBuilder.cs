@@ -237,16 +237,18 @@ internal sealed partial class TreeDocBuilder
         return lines;
     }
 
-    /// <summary>The comments after code on <paramref name="line"/> that no member took before, joined by a
-    /// space; null when there is none. The first member that asks for a line takes all of its comments.</summary>
-    private Doc? TakeTrailing(int line)
+    /// <summary>The comments after code on <paramref name="line"/>, from <paramref name="after"/> on, that no member
+    /// took before, joined by a space; null when there is none. The first member that asks for a line takes all of
+    /// those comments.</summary>
+    private Doc? TakeTrailing(int line, int after = 0)
     {
         if (!_trailingByLine.TryGetValue(line, out var onLine))
             return null;
         List<Doc>? found = null;
         foreach (var piece in onLine)
         {
-            if (_emitted.Contains(piece.Position) || _within is { } within && !within.Contains(piece.Position))
+            if (piece.Position < after || _emitted.Contains(piece.Position)
+                || _within is { } within && !within.Contains(piece.Position))
                 continue;
             (found ??= new List<Doc>()).Add(Comment(piece));
         }

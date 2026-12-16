@@ -68,7 +68,7 @@ public class FormatterCommentTests
             StringComparer.Ordinal);
     }
 
-    /// <summary>A record literal or a <c>with</c> update written over lines keeps each comment where it stood: after
+    /// <summary>A record literal, an <c>is</c> row or a <c>with</c> update written over lines keeps each comment where it stood: after
     /// the opening brace, on its own line before an item or the closing brace, or after an item.</summary>
     [Fact]
     public void CommentsInABracedItemList_StayWhereTheyStood()
@@ -90,6 +90,9 @@ public class FormatterCommentTests
                         B: 2
                         // last
                     }) == S { A: 1, B: 2 }
+                    (S { A: 1, B: 2 }) is {  // head
+                        A: 1
+                    }
                 }
             {
                 return s with {  // update
@@ -113,6 +116,9 @@ public class FormatterCommentTests
                   B: 2
                   // last
                 }) == S { A: 1, B: 2 }
+                (S { A: 1, B: 2 }) is { // head
+                  A: 1
+                }
               }
             {
               return s with { // update
@@ -123,6 +129,21 @@ public class FormatterCommentTests
 
         Assert.Equal(expected, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
         Assert.Equal(expected, Formatter.FormatOrThrow(expected), StringComparer.Ordinal);
+    }
+
+    /// <summary>A comment between two items on one line of a list written over lines has no place, so the format
+    /// stops at it rather than move it past an item.</summary>
+    [Fact]
+    public void ACommentBetweenTwoItemsOnOneLine_StopsTheFormat()
+    {
+        const string source = "module M\nshape S {\n  A: Integer\n  B: Integer\n}\npure F(): S\n{\n  return S {\n    A: 1, /* before B */ B: 2 // after B\n  }\n}\n";
+
+        var result = Formatter.Format(source);
+
+        Assert.Null(result.Output);
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.FormatterWouldDropComment, diagnostic.Code);
+        Assert.Equal(new SourceLocation(9, 11), diagnostic.Location);
     }
 
     [Fact]

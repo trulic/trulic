@@ -458,17 +458,27 @@ public class MatchEncodingTests
         Assert.Equal(expected, result.State);
     }
 
-    /// <summary>A rejection's payload runs before the path leaves, so a payload the tier cannot encode refuses the
-    /// claim, in a `match` arm and in an `if` alike.</summary>
+    /// <summary>A rejection's payload runs before the path leaves, so Z3 proves no claim over a payload it cannot
+    /// read, in a `match` arm and in an `if` alike. It refuses the claim, and the sampler answers it.</summary>
     [Theory]
-    [InlineData("match n {\n    7 => reject Fault.Bad([0][n])\n    -1 => reject Fault.Bad(n)\n    _ => return 1\n  }")]
-    [InlineData("if (n == 7) {\n    reject Fault.Bad([0][n])\n  }\n  if (n == -1) {\n    reject Fault.Bad(n)\n  }\n  return 1")]
-    public void ARejectionPayload_IsReadOnItsPath(string body)
+    [InlineData("match n {\n    7 => reject Fault.Bad([0][n])\n    -1 => reject Fault.Bad(n)\n    _ => return 1\n  }", VerificationState.Verified, true)]
+    [InlineData("if (n == 7) {\n    reject Fault.Bad([0][n])\n  }\n  if (n == -1) {\n    reject Fault.Bad(n)\n  }\n  return 1", VerificationState.Verified, true)]
+    [InlineData("if (n == 7 || n == -1) {\n    reject n == 7 ? Fault.Bad([0][n]) : Fault.Bad(n)\n  }\n  return 1", VerificationState.Verified, true)]
+    [InlineData("if (n == 7 || n == -1) {\n    reject Make(n)\n  }\n  return 1", VerificationState.Refused, true)]
+    public void ARejectionPayload_IsReadOnItsPath(string body, VerificationState expected, bool sampled)
     {
         var run = Verify($$"""
             module Match.Payload
 
             error Fault { Bad(Value: Integer) }
+
+            pure Make(n: Integer): Fault
+              verify "made" {
+                (-1) == Fault.Bad(-1)
+              }
+            {
+              return n == 7 ? Fault.Bad([0][n]) : Fault.Bad(n)
+            }
 
             pure Pick(n: Integer): Integer rejects Fault
               verify "rows" {
@@ -484,14 +494,17 @@ public class MatchEncodingTests
             """);
 
         var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Unverified, result.State);
+        Assert.Equal((expected, sampled), (result.State, result.SampledCases is not null));
     }
 
-    /// <summary>A block arm whose nested statement `match` rejects in every arm is an arm that rejects.</summary>
-    [Fact]
-    public void ABlockArmWhoseNestedMatchAlwaysRejects_LeavesTheDomain()
+    /// <summary>A block arm, or an arm that is a statement `match`, whose nested `match` rejects in every arm is an
+    /// arm that rejects.</summary>
+    [Theory]
+    [InlineData("{\n      match c {\n        true => reject Fault.Neg\n        false => reject Fault.Neg\n      }\n    }")]
+    [InlineData("match c {\n      true => reject Fault.Neg\n      false => reject Fault.Neg\n    }")]
+    public void AnArmWhoseNestedMatchAlwaysRejects_LeavesTheDomain(string arm)
     {
-        var run = Verify("""
+        var run = Verify($$"""
             module Match.NestedReject
 
             error Fault { Neg }
@@ -507,12 +520,7 @@ public class MatchEncodingTests
             {
               match b {
                 true => return 1
-                false => {
-                  match c {
-                    true => reject Fault.Neg
-                    false => reject Fault.Neg
-                  }
-                }
+                false => {{arm}}
               }
             }
             """);
