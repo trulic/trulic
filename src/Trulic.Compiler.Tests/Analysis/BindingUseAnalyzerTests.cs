@@ -1242,6 +1242,51 @@ public sealed class BindingUseAnalyzerTests
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
 
+    // The type cannot read these paths as a call with one argument (ADR-0013), so the function is the only reading.
+    [Theory]
+    [InlineData("enum Answer { Number, Other }", "Mid(): Answer", "() == Answer.Number", "Answer.Number")]
+    [InlineData("union Answer {\n  Number\n  Other(Value: Integer)\n}", "Mid(): Answer", "() == Answer.Number", "Answer.Number")]
+    [InlineData("union Answer {\n  Number(A: Integer, B: Integer)\n}", "Mid(n: Integer): Integer", "(1) == 1", "Answer.Number(n)")]
+    [InlineData("union Answer {\n  Pair(Value: Integer)\n}", "Mid(n: Integer): Integer", "(1) == 1", "Answer.Pair(n, true)")]
+    public void AHeadThatIsAnImportAndAType_HasOneReading_WhenTheTypeCannotTakeTheCall(
+        string type, string signature, string row, string body)
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("module Test.Cases\n\n" + type + "\n"),
+            TrulicParser.Parse("""
+                module Test.Events
+
+                pure Number(n: Integer): Integer
+                  verify "number" { (2) == 2 }
+                {
+                  return n
+                }
+
+                pure Pair(a: Integer, b: Boolean): Integer
+                  verify "pair" { (2, true) == 2 }
+                {
+                  return match b {
+                    true => a
+                    false => 0
+                  }
+                }
+                """),
+            TrulicParser.Parse($$"""
+                module Test.Use
+
+                import Test.Cases { Answer }
+                import Test.Events as Answer
+
+                pure {{signature}}
+                  verify "one" { {{row}} }
+                {
+                  return {{body}}
+                }
+                """),
+        ]).Diagnostics;
+        Assert.Equal([], diagnostics.Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
     [Fact]
     public void ALetOverACallInAnArmThatCannotMatch_HasNoEffect()
     {

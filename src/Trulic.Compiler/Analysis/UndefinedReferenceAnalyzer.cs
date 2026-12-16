@@ -784,22 +784,20 @@ public static class UndefinedReferenceAnalyzer
         }
     }
 
-    /// <summary>Refuses a two-part path whose head is an import spelling of a module that declares a function named
-    /// like the second part, and also a type that declares a case of that name. Neither reading wins: which one the
-    /// binder took would turn on facts of the other module, such as whether the function rejects.</summary>
+    /// <summary>Refuses a call of a two-part path whose head is an import spelling of a module that declares a
+    /// function named like the second part, and also a type that declares a case of that name which one argument
+    /// constructs. Neither reading wins: which one the binder took would turn on facts of the other module, such as
+    /// whether the function rejects. A path that is not called names no function, and a call with another count of
+    /// arguments constructs no case (ADR-0013), so each has one reading.</summary>
     private static void RefuseImportAndTypeHead(BoundModule hir, ModuleAnalysis analysis, Context context)
     {
         var reported = new HashSet<SourceLocation>();
         foreach (var root in AllRoots(hir))
         foreach (var node in EvaluatedNodes(root))
         {
-            BoundExpr? target = node switch
-            {
-                BoundCall call when HirBinder.Unwrap(call.Callee) is { WrittenPath.Count: 2 } callee => callee,
-                BoundExpr expr when expr.WrittenPath is { Count: 2 } => expr,
-                _ => null,
-            };
-            if (target?.WrittenPath is not { Count: 2 } parts || reported.Contains(target.Location))
+            if (node is not BoundCall { Arguments.Length: 1 } call
+                || HirBinder.Unwrap(call.Callee) is not { WrittenPath: { Count: 2 } parts } target
+                || reported.Contains(target.Location))
                 continue;
             var (head, member) = (parts[0], parts[1]);
             if ((hir.ScopeAt(node) ?? hir.ScopeAt(target))?.Binders.Contains(head) == true
@@ -830,8 +828,8 @@ public static class UndefinedReferenceAnalyzer
             || analysis.ModuleNamed(moduleName) is not { } module
             || VariantDomains.TryModuleSyntax(module) is not { } declared
             || analysis.BindTypeNamed(head) is not { } type
-            || analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is not { } domain
-            || !domain.Declares(member))
+            || analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is not { IsEnum: false } domain
+            || domain.Variant(member) is not { Fields.Count: 1, TypeCase: null })
             return null;
         var own = ReferenceEquals(module, analysis.Module);
         var importsOfModule = (VariantDomains.TryModuleSyntax(analysis.Module)?.Imports ?? [])
