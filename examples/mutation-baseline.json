@@ -2483,7 +2483,7 @@
       ]
     },
     "Examples.CourierDispatch.RoomLeftKg": {
-      "Logic": "c8345c8bff8c25d7",
+      "Logic": "d57a80cfe9ef9f90",
       "Rows": "c2a7b115d738aeaa",
       "Verdicts": {
         "Variants": 2,
@@ -3417,7 +3417,7 @@
       "Variants": []
     },
     "Examples.GroupAndRank.TopMedia": {
-      "Logic": "a62fca6dbb93fca5",
+      "Logic": "b725f6eea35f4875",
       "Rows": "67222f2df69fce48",
       "Verdicts": {
         "Variants": 0,
@@ -3451,7 +3451,7 @@
       "Variants": []
     },
     "Examples.GroupAndRank.Totals": {
-      "Logic": "8a1eca2a3533e69f",
+      "Logic": "b48d3ed7e35718d5",
       "Rows": "9a7883906b7a0e09",
       "Verdicts": {
         "Variants": 0,

@@ -48,6 +48,33 @@ public sealed partial class TypeChecker
 
         foreach (var decl in hir.Declarations)
             RefuseEffectfulCallsInSpecification(decl, hir, functionsByName);
+        RefuseEffectsInLambdaBodies(hir);
+    }
+
+    /// <summary>A callback runs once per element, or not at all, so a lambda body has no channel for a rejection or
+    /// an intent.</summary>
+    private void RefuseEffectsInLambdaBodies(BoundModule hir)
+    {
+        var refused = new HashSet<BoundNode>(RejectionSites.ReferenceComparer<BoundNode>.Instance);
+        foreach (var lambda in hir.Declarations.SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundLambda>())
+        {
+            foreach (var node in HirWalk.DescendantsAndSelf(lambda.Body))
+            {
+                var (statement, instead) = node switch
+                {
+                    BoundReject => ("reject", "return a value that the function tests, and reject there"),
+                    BoundEmit => ("emit", "return a value and emit from the function"),
+                    _ => (null, null),
+                };
+                if (statement is null || !refused.Add(node)) continue;
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.EffectfulCallInConditionalPosition,
+                    $"A lambda body cannot `{statement}`: the callback runs once per element, or not at all, "
+                    + $"and has no channel for the effect; {instead}",
+                    DiagnosticSeverity.Error,
+                    node.Location));
+            }
+        }
     }
 
     private void RefuseEffectfulCallsInSpecification(
@@ -356,8 +383,11 @@ public sealed partial class TypeChecker
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.EffectfulCallInConditionalPosition,
                     $"{host} calls {effect.Description} in {position}, which runs only on some paths; "
-                    + "write it as an `if` or `match` statement, or bind the call with `let` before "
-                    + "the expression, which runs it on every path",
+                    + (position == LambdaBody
+                        ? "a callback runs once per element, or not at all, and has no channel for the effect; "
+                          + "call a function that neither rejects nor emits"
+                        : "write it as an `if` or `match` statement, or bind the call with `let` before "
+                          + "the expression, which runs it on every path"),
                     DiagnosticSeverity.Error,
                     call.Location));
             }
@@ -406,13 +436,15 @@ public sealed partial class TypeChecker
         }
     }
 
+    private const string LambdaBody = "a lambda body";
+
     private static string PositionName(BoundNode parent, BoundNode child) => parent switch
     {
         BoundConditional => "a `? :` conditional branch",
         BoundMatch match when match.Arms.Any(arm => ReferenceEquals(arm.Guard, child)) => "a match guard",
         BoundMatch => "a `match` expression arm",
         BoundBinary chain => $"the right operand of `{chain.Operator}`",
-        BoundLambda => "a lambda body",
+        BoundLambda => LambdaBody,
         BoundTable => "a decision-table row",
         _ => "a conditional position",
     };

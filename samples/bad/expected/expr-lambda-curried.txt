@@ -1,0 +1,7 @@
+error[TRULIC1001]: a lambda cannot return another lambda
+  --> expr-lambda-curried.trulic:5:28
+  |
+5 |   return xs.fold(0, acc => x => acc + x)
+  |                            ^ a second lambda starts here
+  |
+help: a callback with more than one parameter takes them in one list: `(acc, x) => ...`

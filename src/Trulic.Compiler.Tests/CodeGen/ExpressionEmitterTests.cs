@@ -707,13 +707,13 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
-    public void Fold_WithCurriedLambda_EmitsUncurriedAggregateArg()
+    public void Fold_WithTwoParameterLambda_EmitsAggregateCallback()
     {
         var source = """
             module Test.Expr
             pure Fn(items: List<Integer>): Integer
             {
-              return items.fold(100, acc => x => acc + x)
+              return items.fold(100, (acc, x) => acc + x)
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -722,44 +722,22 @@ public class ExpressionEmitterTests
         // The return position targets the integer-literal seed at the declared
         // Integer width (see the fold-seed-width section below).
         Assert.Contains(".Aggregate<long, long>((long)(100), (long acc, long x) => global::Trulic.Runtime.Internal.TrulicMath.AddInteger(acc, x))", code);
-        Assert.DoesNotContain("acc => x =>", code);
     }
 
     [Fact]
-    public void Fold_WithCollidingCurriedParamNames_RenamesOuterToAvoidCSharpError()
-    {
-        // `x => x => x * 2` shadows the outer x; flattening to `(x, x) => ...`
-        // would be a C# duplicate-parameter error. The outer must be renamed
-        // since the body references only the (shadowed) inner.
-        var source = """
-            module Test.Expr
-            pure Fn(items: List<Integer>): Integer
-            {
-              return items.fold(0, x => x => x * 2)
-            }
-            """;
-        var module = TrulicParser.Parse(source);
-        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
-
-        Assert.DoesNotContain("(x, x)", code);
-        Assert.Contains(".Aggregate<long, long>((long)(0), (long @__trulic_unused, long x) => global::Trulic.Runtime.Internal.TrulicMath.MultiplyInteger(x, 2))", code);
-    }
-
-    [Fact]
-    public void Reduce_WithCurriedLambda_EmitsUncurriedAggregateArg()
+    public void Reduce_WithTwoParameterLambda_EmitsAggregateCallback()
     {
         var source = """
             module Test.Expr
             pure Fn(items: List<Integer>): Integer
             {
-              return items.reduce(acc => x => acc + x)
+              return items.reduce((acc, x) => acc + x)
             }
             """;
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.Contains(".Aggregate<long>((long acc, long x) => global::Trulic.Runtime.Internal.TrulicMath.AddInteger(acc, x))", code);
-        Assert.DoesNotContain("acc => x =>", code);
     }
 
     [Fact]
@@ -866,7 +844,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse($$"""
             module Test.Expr
             pure Fn(items: List<{{declared}}>): {{result}}
-            { return items.fold(0, acc => x => acc + x) }
+            { return items.fold(0, (acc, x) => acc + x) }
             """);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(output => output.SourceText));
         Assert.Contains($".Aggregate<{element}, {accumulator}>({seed}, ({accumulator} acc, {element} x) => {operation})", code);
@@ -879,7 +857,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(items: List<Integer>): Integer
             {
-              return items.fold(-5, acc => x => acc + x)
+              return items.fold(-5, (acc, x) => acc + x)
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -889,8 +867,8 @@ public class ExpressionEmitterTests
     }
 
     [Theory]
-    [InlineData("items.fold(seed, acc => x => acc + x)", "Integer", ".Aggregate<long, long>(seed, (long acc, long x) => global::Trulic.Runtime.Internal.TrulicMath.AddInteger(acc, x))")]
-    [InlineData("items.fold(0.5, acc => x => acc + x)", "Rational", ".Aggregate<global::Trulic.Runtime.Rational, global::Trulic.Runtime.Rational>(global::Trulic.Runtime.Rational.ParseExact(\"0.5\"), (global::Trulic.Runtime.Rational acc, global::Trulic.Runtime.Rational x) => (((global::Trulic.Runtime.Rational)(acc)) + ((global::Trulic.Runtime.Rational)(x))))")]
+    [InlineData("items.fold(seed, (acc, x) => acc + x)", "Integer", ".Aggregate<long, long>(seed, (long acc, long x) => global::Trulic.Runtime.Internal.TrulicMath.AddInteger(acc, x))")]
+    [InlineData("items.fold(0.5, (acc, x) => acc + x)", "Rational", ".Aggregate<global::Trulic.Runtime.Rational, global::Trulic.Runtime.Rational>(global::Trulic.Runtime.Rational.ParseExact(\"0.5\"), (global::Trulic.Runtime.Rational acc, global::Trulic.Runtime.Rational x) => (((global::Trulic.Runtime.Rational)(acc)) + ((global::Trulic.Runtime.Rational)(x))))")]
     public void FoldNonPinnableSeed_TargetedReturn_KeepsTodaysEmit(string call, string declared, string expected)
     {
         var source = $$"""

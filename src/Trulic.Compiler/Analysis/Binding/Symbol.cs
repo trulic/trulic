@@ -11,7 +11,7 @@ internal abstract record Symbol
 
     internal sealed record Let(string Name, LetStatementSyntax Statement) : Symbol;
 
-    internal sealed record LambdaParam(string Name, LambdaExpressionSyntax Lambda) : Symbol;
+    internal sealed record LambdaParam(string Name, LambdaExpressionSyntax Lambda, int Index) : Symbol;
 
     internal sealed record ArmBinder(string Name, SyntaxNode Binder) : Symbol;
 

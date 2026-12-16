@@ -442,7 +442,7 @@ internal static class StructuralHir
                 return new BoundList(syntax, null, [.. listPat.Elements.Select(Expression)]);
             case LambdaExpressionSyntax lambda:
                 return new BoundLambda(
-                    syntax, null, lambda.Parameter ?? "", null,
+                    syntax, null, BoundLambda.Untyped(lambda.Parameters),
                     lambda.Body is null ? MissingExpr(lambda.Location) : Expression(lambda.Body));
             case RoundedExpressionSyntax rounded:
                 return new BoundRounded(

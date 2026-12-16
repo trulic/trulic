@@ -124,7 +124,8 @@ internal static class SelfBinderAnalyzer
                 add("let binding", let.Name, let.Location, null);
                 break;
             case LambdaExpressionSyntax lambda:
-                add("lambda parameter", lambda.Parameter, lambda.Location, null);
+                foreach (var parameter in lambda.ParameterTokens)
+                    add("lambda parameter", parameter.Value, parameter.Location, null);
                 break;
             case MatchExpressionSyntax match:
                 foreach (var arm in match.Arms)

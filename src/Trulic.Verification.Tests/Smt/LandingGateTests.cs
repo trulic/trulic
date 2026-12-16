@@ -562,6 +562,49 @@ public class LandingGateTests
         }
     }
 
+    /// <summary>A guard restates a landing only where their lambdas are the same expression; two block bodies are
+    /// never taken as the same, so the landing stays owed (#1670).</summary>
+    [Fact]
+    public void AGuardWithAnotherBlockLambda_DoesNotRestateTheLanding()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trulic-landing-block-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "Blocks.trulic"), """
+                module Gate.Blocks
+
+                type Positive: Integer
+                  check value > 0 rejects Bad("must be positive")
+
+                pure F(xs: List<Integer>): Positive
+                  verify "v" {
+                    ([0]) == 3
+                    ([1]) == 1
+                  }
+                {
+                  if (xs.sum(x => { return x }) > 0) {
+                    return Positive(xs.sum(x => { return 2 - x }))
+                  }
+                  return Positive(3)
+                }
+                """);
+
+            var error = Assert.Single(VerifyRunner.Run(root).Diagnostics, d => d.Code is Unproven or "TRULIC3021");
+            Assert.Equal(
+                (Unproven, 13, 21,
+                    "cannot prove that `xs.sum(x => { … })` is a valid Positive: Z3 does not read `xs.sum(x => { … })` "
+                    + "(member call `sum` is not encoded)."),
+                (error.Code, error.Location.Line, error.Location.Column, error.Message));
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { /* best-effort */ }
+            catch (UnauthorizedAccessException) { /* best-effort */ }
+        }
+    }
+
     [Fact]
     public void ATableLeafTheRowsAboveItGuard_Proves()
     {

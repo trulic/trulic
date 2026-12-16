@@ -145,13 +145,13 @@
       ]
     },
     "Patterns.Money.Allocate": {
-      "Logic": "6a6ee9b1c0c3280a",
+      "Logic": "6746e7fcafe4bd48",
       "Rows": "fbe1a777b1053bc2",
       "Verdicts": {
-        "Variants": 38,
-        "ByRow": 28,
+        "Variants": 31,
+        "ByRow": 23,
         "ByDefect": 0,
-        "ByAnalysis": 9,
+        "ByAnalysis": 7,
         "ByProof": 0,
         "EquivalentZ3": 1,
         "EquivalentSampled": 0,
@@ -541,6 +541,27 @@
             "Patterns.Money.Allocate"
           ],
           "Op": "ArithmeticSwap",
+          "Edit": "- -> +",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 21,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 12,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Patterns.Money.Allocate",
+          "Owners": [
+            "Patterns.Money.Allocate"
+          ],
+          "Op": "ArithmeticSwap",
           "Edit": "* -> /",
           "Occurrence": 3,
           "Verdict": "DistinguishedByAnalysis",
@@ -562,29 +583,8 @@
             "Patterns.Money.Allocate"
           ],
           "Op": "ArithmeticSwap",
-          "Edit": "+ -> -",
-          "Occurrence": 3,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 21,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 12,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Patterns.Money.Allocate",
-          "Owners": [
-            "Patterns.Money.Allocate"
-          ],
-          "Op": "RelationalSwap",
-          "Edit": "< -> <=",
-          "Occurrence": 1,
+          "Edit": "* -> /",
+          "Occurrence": 4,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
           "DiagnosticCode": null,
@@ -604,8 +604,50 @@
             "Patterns.Money.Allocate"
           ],
           "Op": "ArithmeticSwap",
-          "Edit": "+ -> -",
-          "Occurrence": 4,
+          "Edit": "- -> +",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 21,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 12,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Patterns.Money.Allocate",
+          "Owners": [
+            "Patterns.Money.Allocate"
+          ],
+          "Op": "ArithmeticSwap",
+          "Edit": "* -> /",
+          "Occurrence": 5,
+          "Verdict": "DistinguishedByAnalysis",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 21,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 0,
+          "SiteReached": false,
+          "InDenominator": false
+        },
+        {
+          "Subject": "Patterns.Money.Allocate",
+          "Owners": [
+            "Patterns.Money.Allocate"
+          ],
+          "Op": "ArithmeticSwap",
+          "Edit": "* -> /",
+          "Occurrence": 6,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
           "DiagnosticCode": null,
@@ -666,132 +708,6 @@
           "Owners": [
             "Patterns.Money.Allocate"
           ],
-          "Op": "ArithmeticSwap",
-          "Edit": "- -> +",
-          "Occurrence": 2,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 21,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 12,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Patterns.Money.Allocate",
-          "Owners": [
-            "Patterns.Money.Allocate"
-          ],
-          "Op": "ArithmeticSwap",
-          "Edit": "* -> /",
-          "Occurrence": 4,
-          "Verdict": "DistinguishedByAnalysis",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 21,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 0,
-          "SiteReached": false,
-          "InDenominator": false
-        },
-        {
-          "Subject": "Patterns.Money.Allocate",
-          "Owners": [
-            "Patterns.Money.Allocate"
-          ],
-          "Op": "ArithmeticSwap",
-          "Edit": "* -> /",
-          "Occurrence": 5,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 21,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 12,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Patterns.Money.Allocate",
-          "Owners": [
-            "Patterns.Money.Allocate"
-          ],
-          "Op": "ArithmeticSwap",
-          "Edit": "- -> +",
-          "Occurrence": 3,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 21,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 12,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Patterns.Money.Allocate",
-          "Owners": [
-            "Patterns.Money.Allocate"
-          ],
-          "Op": "ArithmeticSwap",
-          "Edit": "* -> /",
-          "Occurrence": 6,
-          "Verdict": "DistinguishedByAnalysis",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 21,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 0,
-          "SiteReached": false,
-          "InDenominator": false
-        },
-        {
-          "Subject": "Patterns.Money.Allocate",
-          "Owners": [
-            "Patterns.Money.Allocate"
-          ],
-          "Op": "ArithmeticSwap",
-          "Edit": "* -> /",
-          "Occurrence": 7,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 21,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 12,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Patterns.Money.Allocate",
-          "Owners": [
-            "Patterns.Money.Allocate"
-          ],
           "Op": "BooleanConnectiveSwap",
           "Edit": "&& -> ||",
           "Occurrence": 1,
@@ -834,114 +750,9 @@
           "Owners": [
             "Patterns.Money.Allocate"
           ],
-          "Op": "ArithmeticSwap",
-          "Edit": "- -> +",
-          "Occurrence": 4,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 21,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 12,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Patterns.Money.Allocate",
-          "Owners": [
-            "Patterns.Money.Allocate"
-          ],
-          "Op": "ArithmeticSwap",
-          "Edit": "* -> /",
-          "Occurrence": 8,
-          "Verdict": "DistinguishedByAnalysis",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 21,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 0,
-          "SiteReached": false,
-          "InDenominator": false
-        },
-        {
-          "Subject": "Patterns.Money.Allocate",
-          "Owners": [
-            "Patterns.Money.Allocate"
-          ],
-          "Op": "ArithmeticSwap",
-          "Edit": "* -> /",
-          "Occurrence": 9,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 21,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 12,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Patterns.Money.Allocate",
-          "Owners": [
-            "Patterns.Money.Allocate"
-          ],
-          "Op": "ArithmeticSwap",
-          "Edit": "- -> +",
-          "Occurrence": 5,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 21,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 12,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Patterns.Money.Allocate",
-          "Owners": [
-            "Patterns.Money.Allocate"
-          ],
-          "Op": "ArithmeticSwap",
-          "Edit": "* -> /",
-          "Occurrence": 10,
-          "Verdict": "DistinguishedByAnalysis",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 21,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 0,
-          "SiteReached": false,
-          "InDenominator": false
-        },
-        {
-          "Subject": "Patterns.Money.Allocate",
-          "Owners": [
-            "Patterns.Money.Allocate"
-          ],
-          "Op": "ArithmeticSwap",
-          "Edit": "* -> /",
-          "Occurrence": 11,
+          "Op": "RelationalSwap",
+          "Edit": "< -> <=",
+          "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
           "DiagnosticCode": null,
@@ -975,11 +786,53 @@
           "ExecutedRows": 12,
           "SiteReached": true,
           "InDenominator": true
+        },
+        {
+          "Subject": "Patterns.Money.Allocate",
+          "Owners": [
+            "Patterns.Money.Allocate"
+          ],
+          "Op": "ArithmeticSwap",
+          "Edit": "* -> /",
+          "Occurrence": 7,
+          "Verdict": "DistinguishedByAnalysis",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 21,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 0,
+          "SiteReached": false,
+          "InDenominator": false
+        },
+        {
+          "Subject": "Patterns.Money.Allocate",
+          "Owners": [
+            "Patterns.Money.Allocate"
+          ],
+          "Op": "ArithmeticSwap",
+          "Edit": "+ -> -",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 21,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 12,
+          "SiteReached": true,
+          "InDenominator": true
         }
       ]
     },
     "Patterns.Money.AllocateEvenly": {
-      "Logic": "0d529913b7c8989a",
+      "Logic": "00fb99834e360149",
       "Rows": "ec10d9f309704d1c",
       "Verdicts": {
         "Variants": 2,
@@ -1039,7 +892,7 @@
       ]
     },
     "Patterns.Money.AllocationDrift": {
-      "Logic": "53bc9c21f64dcab4",
+      "Logic": "942039bdb53bd94a",
       "Rows": "5b0385c479d2447c",
       "Verdicts": {
         "Variants": 4,

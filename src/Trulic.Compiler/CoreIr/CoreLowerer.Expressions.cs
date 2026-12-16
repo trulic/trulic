@@ -5,6 +5,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.CoreIr;
 
@@ -225,7 +226,9 @@ internal sealed partial class CoreLowerer
         _scope.ByDeclaration(symbol switch
         {
             BoundLocalSymbol local => local.Declaration,
-            BoundLambdaParameterSymbol lambda => lambda.Lambda,
+            BoundLambdaParameterSymbol lambda => lambda.Index < lambda.Lambda.ParameterTokens.Count
+                ? lambda.Lambda.ParameterTokens[lambda.Index]
+                : null,
             BoundPatternBinderSymbol binder => binder.Binder,
             BoundForallBinderSymbol forall => forall.Binding,
             _ => null,
@@ -610,11 +613,22 @@ internal sealed partial class CoreLowerer
     private CoreLambda LowerLambda(BoundLambda lambda)
     {
         using var frame = _scope.Push();
-        var parameter = Declare(lambda.Parameter, lambda.ParameterType, CoreLocalKind.LambdaParameter, lambda);
+        var tokens = (lambda.View as LambdaExpressionSyntax)?.ParameterTokens;
+        var parameters = ImmutableArray.CreateBuilder<CoreLocal>(lambda.Parameters.Length);
+        for (var i = 0; i < lambda.Parameters.Length; i++)
+        {
+            var parameter = lambda.Parameters[i];
+            var local = _scope.Declare(parameter.Name, parameter.Type, CoreLocalKind.LambdaParameter, null, lambda.Location);
+            // Each parameter is its own declaration, keyed by its name token.
+            if (tokens is not null && i < tokens.Count)
+                _scope.Alias(tokens[i], local);
+            parameters.Add(local);
+        }
         _scope.LambdaDepth++;
         try
         {
-            return new CoreLambda(CoreOrigin.Of(lambda), lambda.Type, parameter, LowerExpr(lambda.Body));
+            return new CoreLambda(
+                CoreOrigin.Of(lambda), lambda.Type, parameters.MoveToImmutable(), LowerExpr(lambda.Body), lambda.HasBlockBody);
         }
         finally
         {

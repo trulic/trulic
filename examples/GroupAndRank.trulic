@@ -115,7 +115,7 @@ pure Totals(rows: List<MediaImpression>): Map<String, Integer>
   }
 {
   let counting = rows.filter(r => Counts(r))
-  return counting.fold(Map<String, Integer> { }, acc => r => Accumulate(acc, r))
+  return counting.fold(Map<String, Integer> { }, (acc, r) => Accumulate(acc, r))
 }
 
 /// The top `n` media keys by impressions, best first.

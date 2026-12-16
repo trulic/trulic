@@ -173,16 +173,60 @@ public sealed class CallExpressionSyntax : ExpressionSyntax
         _arguments ??= Child(SyntaxKind.ArgumentList) is { } list ? ListItems(list) : ItemsOf(SyntaxKind.VerifyInputList);
 }
 
-/// <summary><c>x =&gt; body</c>.</summary>
+/// <summary><c>x =&gt; body</c>, <c>(a, b) =&gt; body</c>, or a lambda whose body is a statement block,
+/// <c>x =&gt; { … }</c>.</summary>
 public sealed class LambdaExpressionSyntax : ExpressionSyntax
 {
+    private IReadOnlyList<SyntaxToken>? _parameterTokens;
+
     internal LambdaExpressionSyntax(SyntaxNode node) : base(node) { }
 
-    public SyntaxToken? ParameterToken => AsName(Node.FirstToken());
+    /// <summary>The parameter names as written, before the <c>=&gt;</c>.</summary>
+    public IReadOnlyList<SyntaxToken> ParameterTokens
+    {
+        get
+        {
+            if (_parameterTokens is not null)
+                return _parameterTokens;
+            var children = Node.ChildrenArray;
+            List<SyntaxToken>? tokens = null;
+            for (var i = 0; i < children.Length; i++)
+            {
+                if (children[i] is not SyntaxToken token)
+                    break;
+                if (token.Kind == TokenKind.Arrow)
+                    break;
+                if (AsName(token) is not null)
+                {
+                    tokens ??= [];
+                    tokens.Add(token);
+                }
+            }
+            return _parameterTokens = tokens is null ? [] : tokens;
+        }
+    }
 
-    public string? Parameter => ParameterToken?.Value;
+    /// <summary>The parameter names, in order.</summary>
+    public IReadOnlyList<string> Parameters
+    {
+        get
+        {
+            var tokens = ParameterTokens;
+            var names = new string[tokens.Count];
+            for (var i = 0; i < names.Length; i++)
+                names[i] = tokens[i].Value;
+            return names;
+        }
+    }
 
-    public SyntaxView? Body => ValueAt(0);
+    /// <summary>Whether the parameters are written in parentheses, <c>(x) =&gt; …</c>.</summary>
+    public bool ParenthesizedParameters => Node.FirstToken() is { Kind: TokenKind.LParen };
+
+    /// <summary>The body: an expression, or a <see cref="BlockSyntax"/>.</summary>
+    public SyntaxView? Body => (SyntaxView?)Child<BlockSyntax>(SyntaxKind.Block) ?? ValueAt(0);
+
+    /// <summary>The statement block of a lambda written <c>x =&gt; { … }</c>, or null.</summary>
+    public BlockSyntax? BlockBody => Child<BlockSyntax>(SyntaxKind.Block);
 }
 
 /// <summary><c>Some(v)</c>.</summary>

@@ -210,8 +210,8 @@
     | "{"→-
 117 |   let counting = rows.filter(r => Counts(r))
     | "let"→keyword.other.trulic  " counting "→-  "="→keyword.operator.assignment.trulic  " rows"→-  "."→punctuation.accessor.trulic  "filter"→variable.other.member.trulic  "(r "→-  "=>"→keyword.operator.arrow.trulic  "Counts"→entity.name.type.custom.trulic  "(r))"→-
-118 |   return counting.fold(Map<String, Integer> { }, acc => r => Accumulate(acc, r))
-    | "return"→keyword.control.trulic  " counting"→-  "."→punctuation.accessor.trulic  "fold"→variable.other.member.trulic  "("→-  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  " { }, acc "→-  "=>"→keyword.operator.arrow.trulic  " r "→-  "=>"→keyword.operator.arrow.trulic  "Accumulate"→entity.name.type.custom.trulic  "(acc, r))"→-
+118 |   return counting.fold(Map<String, Integer> { }, (acc, r) => Accumulate(acc, r))
+    | "return"→keyword.control.trulic  " counting"→-  "."→punctuation.accessor.trulic  "fold"→variable.other.member.trulic  "("→-  "Map"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.comma.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  " { }, (acc, r) "→-  "=>"→keyword.operator.arrow.trulic  "Accumulate"→entity.name.type.custom.trulic  "(acc, r))"→-
 119 | }
     | "}"→-
 121 | /// The top `n` media keys by impressions, best first.

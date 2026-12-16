@@ -21,9 +21,10 @@ public static class InferredTypeProvider
         return new HoverResult(found switch
         {
             BoundLet let => $"```trulic\nlet {NameToken(snapshot.Tokens, let.Location)?.Value ?? let.Name}: {text}\n```",
-            BoundLambda lambda when type.TypeArguments.Count == 2 =>
-                $"```trulic\n({TokenAt(snapshot.Tokens, lambda.Location)?.Value ?? lambda.Parameter}: "
-                + $"{HirInferredTypes.Spell(type.TypeArguments[0])}) => {HirInferredTypes.Spell(type.TypeArguments[1])}\n```",
+            BoundLambda lambda when type.TypeArguments.Count == lambda.Parameters.Length + 1 =>
+                $"```trulic\n({string.Join(", ", lambda.Parameters.Select((parameter, i) =>
+                    $"{parameter.Name}: {HirInferredTypes.Spell(type.TypeArguments[i])}"))}) => "
+                + $"{HirInferredTypes.Spell(type.TypeArguments[lambda.Parameters.Length])}\n```",
             _ => $"```trulic\n{text}\n```",
         });
     }
@@ -104,9 +105,6 @@ public static class InferredTypeProvider
                 return tokens[i + 1].Kind == TokenKind.Identifier ? tokens[i + 1] : null;
         return null;
     }
-
-    private static Token? TokenAt(IReadOnlyList<Token> tokens, SourceLocation at) =>
-        tokens.FirstOrDefault(token => token.Line == at.Line && token.Column == at.Column);
 
     private static int IndexOf(IReadOnlyList<Token> tokens, Token token)
     {

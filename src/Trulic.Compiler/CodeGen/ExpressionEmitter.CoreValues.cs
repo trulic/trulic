@@ -500,14 +500,39 @@ internal sealed partial class ExpressionEmitSession
         _lambdaDepth++;
         try
         {
-            var name = NameOfLocal(lambda.Parameter);
-            var parameter = lambda.Parameter.Type is { } type ? $"{Common.ResolveType(type)} {name}" : name;
-            return $"({parameter}) => {Value(lambda.Body)}";
+            // C# types every parameter of a lambda or none of them.
+            var typed = lambda.Parameters.All(parameter => parameter.Type is not null);
+            var parameters = string.Join(", ", lambda.Parameters.Select(parameter => typed
+                ? $"{Common.ResolveType(parameter.Type!)} {NameOfLocal(parameter)}"
+                : NameOfLocal(parameter)));
+            return $"({parameters}) => {(lambda.BlockBody ? LambdaBlock(lambda) : Value(lambda.Body))}";
         }
         finally
         {
             _lambdaDepth--;
         }
+    }
+
+    /// <summary>The statement block of a lambda written <c>x =&gt; { … }</c>. Its <c>return</c> gives the lambda's value,
+    /// so it builds no result of the function and records no exit of it.</summary>
+    private string LambdaBlock(CoreLambda lambda)
+    {
+        var body = _coreBody ?? throw new InvalidOperationException("a lambda block outside a body");
+        var writer = new IndentedCodeWriter(body.Writer.Level + 1);
+        var returnType = lambda.ResultType is { } result ? Common.ResolveType(result) : null;
+        var (exit, intents) = (_returnExitOpen, _intentsBagInScope);
+        _returnExitOpen = null;
+        _intentsBagInScope = false;
+        try
+        {
+            WriteCoreBlock(body.ForLambdaBlock(writer), (CoreBlock)lambda.Body,
+                new StatementFrame(returnType, errorType: null, rejectingFunctions: null));
+        }
+        finally
+        {
+            (_returnExitOpen, _intentsBagInScope) = (exit, intents);
+        }
+        return "{" + Environment.NewLine + writer + body.Writer.CurrentIndent + "}";
     }
 
     private string TransitionCallValue(CoreTransitionCall call) =>

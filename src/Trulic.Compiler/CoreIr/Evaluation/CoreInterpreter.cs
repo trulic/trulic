@@ -856,43 +856,46 @@ internal sealed partial class CoreInterpreter
     private EvaluatedFunction? LambdaValue(CoreLambda lambda, Frame frame) =>
         new EvaluatedFunction(arguments =>
         {
-            if (arguments.Length != 1)
-            {
-                // A callback of two parameters is a lambda that gives a lambda.
-                if (arguments.Length == 2 && lambda.Body is CoreLambda inner)
-                    return InvokeLambda(inner, arguments[1], frame, outer: (lambda.Parameter, arguments[0]));
-                throw Refuse(lambda, $"a lambda called with {arguments.Length} arguments");
-            }
-            return InvokeLambda(lambda, arguments[0], frame, outer: null);
+            if (arguments.Length != lambda.Parameters.Length)
+                throw Refuse(lambda, $"a lambda of {lambda.Parameters.Length} parameters called with {arguments.Length} arguments");
+            return InvokeLambda(lambda, arguments, frame);
         });
 
-    private object? InvokeLambda(CoreLambda lambda, object? argument, Frame frame, (CoreLocal Local, object? Value)? outer)
+    private object? InvokeLambda(CoreLambda lambda, object?[] arguments, Frame frame)
     {
         _budget.Enter();
-        frame.Ensure(lambda.Parameter.Id);
-        var saved = frame.Locals[lambda.Parameter.Id];
-        object? savedOuter = null;
-        if (outer is { } o)
+        var parameters = lambda.Parameters;
+        var saved = new object?[parameters.Length];
+        for (var i = 0; i < parameters.Length; i++)
         {
-            frame.Ensure(o.Local.Id);
-            savedOuter = frame.Locals[o.Local.Id];
-            frame.Locals[o.Local.Id] = o.Value;
+            frame.Ensure(parameters[i].Id);
+            saved[i] = frame.Locals[parameters[i].Id];
         }
         var hoisted = frame.Hoisted;
+        // A `return` in a block body records its line; the function's exit line stays the caller's.
+        var (hasErrorType, intents, line) = (frame.HasErrorType, frame.Intents, frame.Line);
         frame.Hoisted = null;
         frame.LambdaDepth++;
         try
         {
-            frame.Locals[lambda.Parameter.Id] = argument;
-            return Eval(lambda.Body, frame);
+            for (var i = 0; i < parameters.Length; i++)
+                frame.Locals[parameters[i].Id] = arguments[i];
+            if (!lambda.BlockBody)
+                return Eval(lambda.Body, frame);
+            // A `return` in the block gives the lambda's value, never the function's result.
+            frame.HasErrorType = false;
+            frame.Intents = null;
+            return ExecBlock((CoreBlock)lambda.Body, frame) is { } done
+                ? done.Value
+                : throw Refuse(lambda, "a lambda body that ends without `return`");
         }
         finally
         {
             frame.LambdaDepth--;
             frame.Hoisted = hoisted;
-            frame.Locals[lambda.Parameter.Id] = saved;
-            if (outer is { } restore)
-                frame.Locals[restore.Local.Id] = savedOuter;
+            (frame.HasErrorType, frame.Intents, frame.Line) = (hasErrorType, intents, line);
+            for (var i = 0; i < parameters.Length; i++)
+                frame.Locals[parameters[i].Id] = saved[i];
             _budget.Exit();
         }
     }
@@ -950,13 +953,7 @@ internal sealed partial class CoreInterpreter
             ? repeated.Type
             : null;
 
-    private static BoundType? ConvertedResult(CoreExpr callback)
-    {
-        if (callback is not CoreLambda { Body: var body })
-            return null;
-        var value = body is CoreBlock { Statements.Length: 0, Result: { } result } ? result : body;
-        return value is CoreConversion or CoreLanding ? value.Type : null;
-    }
+    private static BoundType? ConvertedResult(CoreExpr callback) => (callback as CoreLambda)?.ConvertedResult;
 
     private object? Converted(CoreExpr operand, BoundType? from, BoundConversionKind kind, BoundType? to, Frame frame)
     {

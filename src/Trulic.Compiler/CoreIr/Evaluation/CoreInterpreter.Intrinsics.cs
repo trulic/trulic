@@ -277,7 +277,7 @@ internal sealed partial class CoreInterpreter
             case "sum":
             {
                 var f = Callback(0);
-                var produced = arguments[0] is CoreLambda { Body.Type: { } body } ? BuiltInNameOf(body, frame.Analysis) : null;
+                var produced = arguments[0] is CoreLambda { ResultType: { } body } ? BuiltInNameOf(body, frame.Analysis) : null;
                 var items = Sequence(receiver, call);
                 return produced switch
                 {

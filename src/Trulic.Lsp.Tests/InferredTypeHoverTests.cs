@@ -260,7 +260,9 @@ public class InferredTypeHoverTests
     [Theory]
     [InlineData("let q = [Box { V: n }]\n  return q.map(x => ‸x.V).Length", "Box<Integer>")]
     [InlineData("let q = [Box { V: n }]\n  return ‸q.map(x => x.V).Length", "List<Box<Integer>>")]
-    [InlineData("let q = n > 0 ? [Box { V: n }] : []\n  return ‸q.fold(0, acc => x => acc + x.V)", "List<Box<Integer>>")]
+    [InlineData("let q = n > 0 ? [Box { V: n }] : []\n  return ‸q.fold(0, (acc, x) => acc + x.V)", "List<Box<Integer>>")]
+    [InlineData("let q = n > 0 ? [Box { V: n }] : []\n  return q.fold(0, (acc, x) => ‸acc + x.V)", "Integer")]
+    [InlineData("let q = n > 0 ? [Box { V: n }] : []\n  return q.fold(0, (acc, x) => acc + ‸x.V)", "Box<Integer>")]
     public void ALetOverAGenericConstruction_ShowsItsInstance(string body, string type)
     {
         var lines = $"module Test.Generic\n\nshape Box<T> {{ V: T }}\n\npure Probe(n: Integer): Integer\n{{\n  {body}\n}}".Split('\n');

@@ -166,7 +166,7 @@ internal sealed partial class HirBinder
     {
         Analysis.Binding.Symbol.Parameter parameter => new BoundParameterSymbol(parameter.Name),
         Analysis.Binding.Symbol.Let let => new BoundLocalSymbol(let.Name, let.Statement),
-        Analysis.Binding.Symbol.LambdaParam lambda => new BoundLambdaParameterSymbol(lambda.Name, lambda.Lambda),
+        Analysis.Binding.Symbol.LambdaParam lambda => new BoundLambdaParameterSymbol(lambda.Name, lambda.Lambda, lambda.Index),
         Analysis.Binding.Symbol.ArmBinder binder => new BoundPatternBinderSymbol(binder.Name, binder.Binder),
         Analysis.Binding.Symbol.ForallBinder binder => new BoundForallBinderSymbol(binder.Name, binder.Binding),
         Analysis.Binding.Symbol.Field field => new BoundFieldSymbol(field.Name),
@@ -335,8 +335,9 @@ internal sealed partial class HirBinder
                 return new BoundList(syntax, type, [.. seq.Elements.Select(BindExpr)]);
             case LambdaExpressionSyntax lambda:
                 return new BoundLambda(
-                    syntax, type, lambda.Parameter ?? "",
-                    _facts.TryGetLambdaParameter(lambda, out var parameter) ? parameter : null,
+                    syntax, type,
+                    [.. lambda.Parameters.Select((name, i) => new BoundLambdaParameter(
+                        name, _facts.TryGetLambdaParameter(lambda, i, out var parameter) ? parameter : null))],
                     lambda.Body is null ? MissingExpr(lambda.Location) : BindExpr(lambda.Body));
             case RoundedExpressionSyntax rounded:
                 return new BoundRounded(

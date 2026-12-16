@@ -975,13 +975,13 @@ public static class TaintAnalyzer
         List<Diagnostic> diagnostics)
     {
         var scope = new LocalScope(locals);
-        if (lambda.Parameter != "_")
-        {
-            // One set serves both maps — LocalScope never mutates stored sets.
-            var tags = new HashSet<string>(parameterTags);
-            scope.Bind(lambda.Parameter, tags, tags, null);
-        }
-        WalkExpression(lambda.Body, func, ctx, scope, declaredReturnTags, diagnostics);
+        // One set serves both maps — LocalScope never mutates stored sets.
+        var tags = new HashSet<string>(parameterTags);
+        // A single `_` can be read, so it carries the tags as any parameter does.
+        foreach (var parameter in lambda.ParameterNames)
+            scope.Bind(parameter, tags, tags, null);
+        // A `return` in a block body gives the lambda's value, not the function's.
+        WalkExpression(lambda.Body, func, ctx, scope, lambda.HasBlockBody ? null : declaredReturnTags, diagnostics);
     }
 
     private static void CheckReturnPath(
@@ -1200,6 +1200,11 @@ public static class TaintAnalyzer
                     if (HirBinder.Unwrap(arm.Body) is not BoundBlock { Form: BoundBlockForm.Block })
                         tags.UnionWith(InferExpressionTags(arm.Body, func, ctx, armScope));
                 }
+                break;
+
+            case BoundLambda { HasBlockBody: true } blockLambda:
+                CollectReturnPathTags((BoundBlock)HirBinder.Unwrap(blockLambda.Body), isReturnPosition: true,
+                    func, ctx, new LocalScope(locals), tags);
                 break;
 
             case BoundLambda lambda:

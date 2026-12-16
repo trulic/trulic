@@ -1374,7 +1374,7 @@ public class DivisionGuardAnalyzerTests
             "guard it with a precondition such as `check b != 0 rejects MathError.DivideByZero`, "
             + "or an early return `if (b == 0) { reject MathError.DivideByZero }` before dividing — "
             + "a block-bodied match arm takes that early return as well; "
-            + "where no statement reaches the division — a lambda body, a decision-table row, an "
+            + "where no statement reaches the division — an expression-bodied lambda, a decision-table row, an "
             + "expression-bodied match arm — write the guard into the expression, as "
             + "`b != 0 ? <the division> : <a fallback>`, or, where the position holds a "
             + "`Boolean`, as `b != 0 && <a comparison over the division>`; "

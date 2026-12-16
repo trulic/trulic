@@ -85,7 +85,24 @@ internal sealed record CollectionOperationContract(
     int SeedArgumentIndex,
     CollectionResultKind ResultKind,
     int ResultArgumentIndex,
-    bool AllowsProperty);
+    bool AllowsProperty)
+{
+    /// <summary>The parameters the callback takes: an element, or an accumulator and an element; 0 without a callback.</summary>
+    public int CallbackArity => CallbackKind switch
+    {
+        CollectionCallbackKind.Element => 1,
+        CollectionCallbackKind.Fold or CollectionCallbackKind.Reduce => 2,
+        _ => 0,
+    };
+
+    /// <summary>A lambda head of <see cref="CallbackArity"/> parameters, as the language reference spells it.</summary>
+    public string CallbackHead => CallbackKind switch
+    {
+        CollectionCallbackKind.Fold => "(acc, x)",
+        CollectionCallbackKind.Reduce => "(a, b)",
+        _ => "x",
+    };
+}
 
 internal sealed record ResolvedBoundCollectionReceiver(
     BoundType Declared,

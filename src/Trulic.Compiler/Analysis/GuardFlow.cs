@@ -105,7 +105,7 @@ internal static class GuardFlow
                 }
                 break;
             case BoundLambda lambda:
-                WalkNode(lambda.Body, DropShadowed(facts, [lambda.Parameter]), visitor);
+                WalkNode(lambda.Body, DropShadowed(facts, lambda.ParameterNames), visitor);
                 break;
             case BoundBinary { Operator: "&&" } conj:
                 WalkNode(conj.Left, facts, visitor);

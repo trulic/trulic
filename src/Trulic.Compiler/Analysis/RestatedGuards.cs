@@ -131,10 +131,12 @@ internal static class RestatedGuards
                     && call.Arguments.Zip(otherCall.Arguments, (b, g) => (b, g)).All(pair => Recurse(pair.b, pair.g));
             case BoundLambda lambda:
             {
-                if (guard is not BoundLambda otherLambda
-                    || !string.Equals(otherLambda.Parameter, lambda.Parameter, StringComparison.Ordinal))
+                // Agrees compares expressions only, so a block body is never taken as the same as another.
+                if (guard is not BoundLambda otherLambda || lambda.HasBlockBody || otherLambda.HasBlockBody
+                    || !otherLambda.ParameterNames.SequenceEqual(lambda.ParameterNames, StringComparer.Ordinal))
                     return false;
-                var inner = new HashSet<string>(lambdas, StringComparer.Ordinal) { lambda.Parameter };
+                var inner = new HashSet<string>(lambdas, StringComparer.Ordinal);
+                inner.UnionWith(lambda.ParameterNames);
                 return Agrees(lambda.Body, otherLambda.Body, written, inner, sameName);
             }
             default:
@@ -276,7 +278,8 @@ internal static class RestatedGuards
             case BoundLambda lambda:
             {
                 // A lambda's parameter hides a binding of its name in its body.
-                var inner = new HashSet<string>(shadowed, StringComparer.Ordinal) { lambda.Parameter };
+                var inner = new HashSet<string>(shadowed, StringComparer.Ordinal);
+                inner.UnionWith(lambda.ParameterNames);
                 return Bind(lambda.Body, bindings, inner, unbound) is { } body
                     ? lambda with { Body = body, Synthesized = true, SynthesizedAt = lambda.Location }
                     : null;

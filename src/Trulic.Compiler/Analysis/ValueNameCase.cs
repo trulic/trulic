@@ -150,7 +150,8 @@ public static class ValueNameCase
                 add("let binding", let.Name, let.Location);
                 break;
             case LambdaExpressionSyntax lambda:
-                add("lambda parameter", lambda.Parameter, lambda.Location);
+                foreach (var parameter in lambda.ParameterTokens)
+                    add("lambda parameter", parameter.Value, parameter.Location);
                 break;
             case MatchExpressionSyntax match:
                 foreach (var binder in match.Arms.SelectMany(arm => arm.Pattern is null ? [] : HirReader.ArmBindingIdentifiers(arm.Pattern)))

@@ -26,6 +26,10 @@ internal static class SyntaxSpelling
     /// <inheritdoc cref="Spell(SyntaxNode?)"/>
     public static string Spell(SyntaxView? view) => Spell(view?.Node);
 
+    /// <summary>The canonical head of a lambda: <c>x</c> for one parameter, <c>(a, b)</c> for more.</summary>
+    public static string LambdaHead(IReadOnlyList<string> parameters) =>
+        parameters.Count == 1 ? parameters[0] : "(" + string.Join(", ", parameters) + ")";
+
     /// <summary>Whether <see cref="Spell(SyntaxNode?)"/> writes a node of <paramref name="kind"/>; it writes any
     /// other kind as <c>&lt;Kind&gt;</c>.</summary>
     public static bool Spells(SyntaxKind kind) => SyntaxViews.IsValue(kind) || kind is
@@ -233,9 +237,12 @@ internal static class SyntaxSpelling
                     Add(typeCase.Type);
                     break;
                 case LambdaExpressionSyntax lambda:
-                    Add(lambda.Parameter);
+                    Add(LambdaHead(lambda.Parameters));
                     Add(" => ");
-                    Add(lambda.Body);
+                    if (lambda.BlockBody is not null)
+                        Add("{ … }");
+                    else
+                        Add(lambda.Body);
                     break;
                 case ListExpressionSyntax list:
                     List(list.Elements);

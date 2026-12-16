@@ -176,7 +176,7 @@ sharing one key order.
 ```trulic
 {
     let counting = rows.filter(r => Counts(r))
-    return counting.fold(Map<String, Integer> { }, acc => r => Accumulate(acc, r))
+    return counting.fold(Map<String, Integer> { }, (acc, r) => Accumulate(acc, r))
 }
 ```
 

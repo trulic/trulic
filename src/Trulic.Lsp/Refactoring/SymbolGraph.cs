@@ -1319,11 +1319,20 @@ internal sealed class DocumentSymbolWalker
                 break;
 
             case BoundLambda lambda:
-                // The lambda parameter is a renameable local scoped to the body
-                AddDefinition(SymbolKind.Local, "", lambda.Parameter, lambda, lambda.Location);
-                WithLocals(_containerFunction, new Dictionary<string, BoundType?> { [lambda.Parameter] = null }, () =>
-                    WalkExpr(lambda.Body));
+            {
+                // Each lambda parameter is a renameable local scoped to the body
+                var tokens = (lambda.View as LambdaExpressionSyntax)?.ParameterTokens;
+                var parameters = new Dictionary<string, BoundType?>();
+                for (var i = 0; i < lambda.Parameters.Length; i++)
+                {
+                    var name = lambda.Parameters[i].Name;
+                    AddDefinition(SymbolKind.Local, "", name, lambda,
+                        tokens is not null && i < tokens.Count ? tokens[i].Location : lambda.Location);
+                    parameters[name] = null;
+                }
+                WithLocals(_containerFunction, parameters, () => WalkExpr(lambda.Body));
                 break;
+            }
 
             case BoundRounded rounded:
                 WalkExpr(rounded.Operand);

@@ -107,7 +107,7 @@ The room left in a van after loading the parcels in list order. A parcel
 that does not fit in the room left stays behind, and loading goes on with
 the next.
 
-**Rule:** `parcelsKg.fold(capacityKg, room => kg => kg <= room ? room - kg : room)`
+**Rule:** `parcelsKg.fold(capacityKg, (room, kg) => kg <= room ? room - kg : room)`
 
 **Verified behaviors:**
 

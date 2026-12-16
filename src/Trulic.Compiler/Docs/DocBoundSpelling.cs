@@ -83,7 +83,8 @@ internal static class DocBoundSpelling
         BoundSome some => "Some(" + Format(some.Value, redacted) + ")",
         BoundNone => "None",
         BoundList list => "[" + string.Join(", ", list.Elements.Select(e => Format(e, redacted))) + "]",
-        BoundLambda lambda => lambda.Parameter + " => " + Format(lambda.Body, redacted),
+        BoundLambda lambda => SyntaxSpelling.LambdaHead([.. lambda.ParameterNames]) + " => "
+            + (lambda.HasBlockBody ? "{ … }" : Format(lambda.Body, redacted)),
         BoundFieldInit fa => fa.Key is { } key
             ? Format(key, redacted) + ": " + Format(fa.Value, redacted)
             : string.Join(".", fa.Path) + ": " + Format(fa.Value, redacted),

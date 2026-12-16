@@ -184,8 +184,8 @@
     | "}"→punctuation.section.block.end.trulic
 101 | {
     | "{"→-
-102 |   return parcelsKg.fold(capacityKg, room => kg => kg <= room ? room - kg : room)
-    | "return"→keyword.control.trulic  " parcelsKg"→-  "."→punctuation.accessor.trulic  "fold"→variable.other.member.trulic  "(capacityKg, room "→-  "=>"→keyword.operator.arrow.trulic  " kg "→-  "=>"→keyword.operator.arrow.trulic  " kg "→-  "<="→keyword.operator.comparison.trulic  " room "→-  "?"→keyword.operator.ternary.trulic  " room "→-  "-"→keyword.operator.arithmetic.trulic  " kg "→-  ":"→punctuation.separator.keyvalue.trulic  " room)"→-
+102 |   return parcelsKg.fold(capacityKg, (room, kg) => kg <= room ? room - kg : room)
+    | "return"→keyword.control.trulic  " parcelsKg"→-  "."→punctuation.accessor.trulic  "fold"→variable.other.member.trulic  "(capacityKg, (room, kg) "→-  "=>"→keyword.operator.arrow.trulic  " kg "→-  "<="→keyword.operator.comparison.trulic  " room "→-  "?"→keyword.operator.ternary.trulic  " room "→-  "-"→keyword.operator.arithmetic.trulic  " kg "→-  ":"→punctuation.separator.keyvalue.trulic  " room)"→-
 103 | }
     | "}"→-
 105 | /// Whether the zone is staffed: some courier is free, and every courier is

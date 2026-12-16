@@ -161,7 +161,8 @@ internal sealed class CallSiteSecrets
                         var over = Reads(call.Callee);
                         foreach (var argument in call.Arguments)
                             if (HirBinder.Unwrap(argument) is not BoundLambda) over.UnionWith(Reads(argument));
-                        foreach (var lambda in lambdas) Bind(lambda.Parameter, over);
+                        foreach (var lambda in lambdas)
+                            foreach (var parameter in lambda.ParameterNames) Bind(parameter, over);
                         Bind("it", over);
                     }
                     break;

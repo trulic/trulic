@@ -1002,7 +1002,7 @@ internal sealed partial class HirTyping
         // A `map` callback's result is an element of the list it builds.
         CallExpressionSyntax { Target: MemberAccessExpressionSyntax { MemberName: { } member }, Arguments: [LambdaExpressionSyntax { Body: { } body }] }
             when IntrinsicCallSignatures.CollectionOperation(member) is { ResultKind: CollectionResultKind.LambdaList } =>
-            [body],
+            SyntaxBlockReturn.LambdaResults(body),
         _ => ResultFlow.Leaves(holder).Where(leaf => !leaf.Equals(holder)),
     };
 
@@ -1710,7 +1710,7 @@ internal sealed partial class HirTyping
                     builder.Arguments.Prepend(receiver),
                 CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts: ["List", "Repeat"] }, Arguments: [var repeated, _] } =>
                     [repeated],
-                CallExpressionSyntax { Arguments: [var seed, LambdaExpressionSyntax { Body: LambdaExpressionSyntax { Body: { } stepBody } }] } fold
+                CallExpressionSyntax { Arguments: [var seed, LambdaExpressionSyntax { Parameters.Count: 2, Body: { } stepBody }] } fold
                     when CalledMember(fold.Target) == "fold" => [seed, stepBody],
                 CallExpressionSyntax { Arguments: [LambdaExpressionSyntax { Body: { } mappedBody }] } mapped
                     when CalledMember(mapped.Target) == "map" => [mappedBody],
@@ -1765,7 +1765,7 @@ internal sealed partial class HirTyping
         {
             Symbol.Let { Statement: { TypeAnnotation: null, Value: { } letValue } } =>
                 !letValue.Equals(node) && DeclaredReceiver(letValue, env),
-            Symbol.LambdaParam { Lambda: var lambda } => !_inferredParameters.Contains(lambda),
+            Symbol.LambdaParam { Lambda: var lambda, Index: var index } => !_inferredParameters.Contains((lambda, index)),
             Symbol.ArmBinder { Binder: var binder } =>
                 !_binderSubjects.TryGetValue(binder, out var subject) || DeclaredReceiver(subject, env),
             _ => true,
@@ -1812,12 +1812,12 @@ internal sealed partial class HirTyping
             _ => null,
         };
 
-        private readonly HashSet<LambdaExpressionSyntax> _inferredParameters = [];
+        private readonly HashSet<(LambdaExpressionSyntax Lambda, int Index)> _inferredParameters = [];
 
-        private void Parameterised(LambdaExpressionSyntax callback, bool declared)
+        private void Parameterised(LambdaExpressionSyntax callback, int index, bool declared)
         {
-            if (declared) _inferredParameters.Remove(callback);
-            else _inferredParameters.Add(callback);
+            if (declared) _inferredParameters.Remove((callback, index));
+            else _inferredParameters.Add((callback, index));
         }
 
         private static bool OpenBuilder(SyntaxView receiver) => receiver switch
@@ -2092,7 +2092,7 @@ internal sealed partial class HirTyping
         private readonly ModuleAnalysis _analysis = typer._analysis;
         private readonly BoundFacts _typed = typer._typed;
         private BoundSite? _current;
-        private readonly Dictionary<LambdaExpressionSyntax, BoundType?> _lambdaHints = new();
+        private readonly Dictionary<(LambdaExpressionSyntax Lambda, int Index), BoundType?> _lambdaHints = new();
         private readonly Dictionary<SyntaxView, BoundType> _foldAccumulators = new();
 
         private readonly Dictionary<SyntaxView, BoundType> _mappedLists = new();
@@ -2123,6 +2123,9 @@ internal sealed partial class HirTyping
                 : integer;
         }
         private readonly Dictionary<LambdaExpressionSyntax, BoundType> _lambdaResults = new();
+
+        /// <summary>Each callback of a collection operation whose parameter count differs from what the operation passes.</summary>
+        private readonly Dictionary<LambdaExpressionSyntax, CollectionOperationContract> _miscountedCallbacks = new();
 
         private readonly Dictionary<SyntaxView, string> _unpinnedVariants = new();
 
@@ -2453,14 +2456,17 @@ internal sealed partial class HirTyping
         };
 
         public IEnumerable<(SyntaxView Node, bool Cascade)> Holes() =>
-            _holes.Select(hole => (hole.Node, hole.Message is null || CausedBeneath(hole.Node)));
+            _holes.Select(hole => (hole.Node, hole.Message is null || !_countRefusals.Contains(hole.Node) && CausedBeneath(hole.Node)));
+
+        /// <summary>The callbacks with the wrong parameter count: each is its own cause, whatever its body holds.</summary>
+        private readonly HashSet<SyntaxView> _countRefusals = [];
 
         public IEnumerable<(SyntaxView Node, string Message, string Code, bool BranchJoin, SourceLocation? At)> Causes()
         {
             foreach (var (node, message, code, branchJoin, at) in _holes)
             {
                 // A map a read gives its type has no join (§3.3.1).
-                if (message is null || CausedBeneath(node) || _mapJoins.Contains(node) && _typed.IsReadMerge(node)) continue;
+                if (message is null || !_countRefusals.Contains(node) && CausedBeneath(node) || _mapJoins.Contains(node) && _typed.IsReadMerge(node)) continue;
                 yield return (node, message, code, branchJoin, at);
                 if (code == DiagnosticCodes.DistinctAliasMixing && _moreSiblingRefusals.TryGetValue(node, out var more))
                     foreach (var other in more)
@@ -2704,7 +2710,11 @@ internal sealed partial class HirTyping
                     return;
                 }
                 case ReturnStatementSyntax ret:
-                    if (ret.Value is { } retVal)
+                    if (ret.Value is not { } retVal)
+                        return;
+                    if (returnSlot is null && _openLambdaReturns is { } open)
+                        open.Add((retVal, env, HoleShaped(retVal) ? null : Value(retVal, env, null)));
+                    else
                         Value(retVal, env, returnSlot);
                     return;
                 case RejectStatementSyntax reject:
@@ -3748,8 +3758,8 @@ internal sealed partial class HirTyping
                 return accumulator;
             if (node is CallExpressionSyntax map && _mappedLists.TryGetValue(map, out var mapped))
             {
-                if (map.Arguments.OfType<LambdaExpressionSyntax>().FirstOrDefault() is not { Body: { } mapperBody }
-                    || _typed.TypeOf(mapperBody) is not { } produced
+                if (map.Arguments.OfType<LambdaExpressionSyntax>().FirstOrDefault() is not { Body: { } mapperBody } mapper
+                    || LambdaBodyType(mapper, mapperBody) is not { } produced
                     || mapped.TypeArguments is not [var element]
                     || _analysis.ValueFitsSlot(produced, element)
                     || LiteralShaped(mapperBody))
@@ -3761,12 +3771,11 @@ internal sealed partial class HirTyping
                 && !(node is CallExpressionSyntax { Target: { } applied } && _typed.SubjectReadByName(applied) is not null))
                 return _analysis.BindType(subjectReturn);
             if (node is LambdaExpressionSyntax { Body: { } lambdaBody } lambda)
-                return _typed.TryGetLambdaParameter(lambda, out var parameter) && parameter is not null
-                       && _typed.TypeOf(lambdaBody) is { } body
-                    ? _analysis.BuiltInType("Func", [parameter, body], lambda.Location)
+                return LambdaParameterTypes(lambda) is { } parameters && LambdaBodyType(lambda, lambdaBody) is { } body
+                    ? _analysis.BuiltInType("Func", [.. parameters, body], lambda.Location)
                     : null;
-            if (node is NameExpressionSyntax && _typed.SymbolOf(node) is Symbol.LambdaParam { Lambda: var lambdaOf }
-                && _typed.TryGetLambdaParameter(lambdaOf, out var parameterType) && parameterType is not null)
+            if (node is NameExpressionSyntax && _typed.SymbolOf(node) is Symbol.LambdaParam { Lambda: var lambdaOf, Index: var indexOf }
+                && _typed.TryGetLambdaParameter(lambdaOf, indexOf, out var parameterType) && parameterType is not null)
                 return parameterType;
             if (NumericLiteralKind(node) is { } numberKind && expected is not null
                 && _analysis.ResolveBaseType(expected)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var numeric } } numericType
@@ -4382,7 +4391,7 @@ internal sealed partial class HirTyping
             Symbol.ArmBinder binder => _typed.TypeOf(binder.Binder),
             Symbol.Variant variant => _analysis.Relocate(variant.Owner, node.Location),
             Symbol.Let let => _typed.TypeOf(let.Statement),
-            Symbol.LambdaParam parameter => _typed.TryGetLambdaParameter(parameter.Lambda, out var type) ? type : null,
+            Symbol.LambdaParam parameter => _typed.TryGetLambdaParameter(parameter.Lambda, parameter.Index, out var type) ? type : null,
             Symbol.Example example => _analysis.Relocate(example.Owner, node.Location),
             Symbol.Member member => MemberSymbolType(
                 member,
@@ -4787,12 +4796,14 @@ internal sealed partial class HirTyping
             IEnumerable<IEnumerable<SyntaxView>> groups = node switch
             {
                 TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax => [ResultFlow.Leaves(node)],
+                LambdaExpressionSyntax { BlockBody: { } block } lambda when !_lambdaResults.ContainsKey(lambda) =>
+                    [SyntaxBlockReturn.LambdaResults(block)],
                 ListExpressionSyntax list => [list.Elements],
                 VerifyFactSequenceSyntax seq => [seq.Elements],
                 ConstructExpressionSyntax map when OpenMap(map) =>
                     [map.Assignments.Select(entry => entry.Key).OfType<SyntaxView>(), map.Assignments.Select(entry => entry.Value).OfType<SyntaxView>()],
-                CallExpressionSyntax { Target: { } foldTarget, Arguments: [var seed, LambdaExpressionSyntax { Body: LambdaExpressionSyntax { Body: { } stepBody } }] }
-                    when CalledMember(foldTarget) == "fold" => [[seed, stepBody]],
+                CallExpressionSyntax { Target: { } foldTarget, Arguments: [var seed, LambdaExpressionSyntax { Parameters.Count: 2, Body: { } stepBody }] }
+                    when CalledMember(foldTarget) == "fold" => [[seed, .. SyntaxBlockReturn.LambdaResults(stepBody)]],
                 _ => [],
             };
             var refused = false;
@@ -4892,8 +4903,7 @@ internal sealed partial class HirTyping
                     }
                     if (callTarget is MemberAccessExpressionSyntax { Object: { } untyped } && _untyped.Contains(untyped.Node))
                         foreach (var lambda in call.Arguments.OfType<LambdaExpressionSyntax>())
-                            for (SyntaxView? at = lambda; at is LambdaExpressionSyntax follower; at = follower.Body)
-                                _untyped.Add(follower.Node);
+                            _untyped.Add(lambda.Node);
                     if (intrinsic is { Receiver: { } receiver })
                     {
                         _typed.RecordReceiver(call, receiver);
@@ -4909,31 +4919,28 @@ internal sealed partial class HirTyping
                         if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpressionSyntax seeded
                             && _typed.TypeOf(call.Arguments[seedIndex]) is null
                             && _typed.HasSiblingRefusalBelow(call.Arguments[seedIndex], _analysis))
-                        {
                             _followers.Add(seeded.Node);
-                            if (seeded.Body is LambdaExpressionSyntax inner) _followers.Add(inner.Node);
-                        }
-                        if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpressionSyntax step)
+                        if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpressionSyntax { Parameters.Count: 2 } step)
                         {
                             if (FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver) is { } accumulator)
                             {
-                                _lambdaHints[step] = accumulator;
+                                _lambdaHints[(step, 0)] = accumulator;
                                 _foldAccumulators[call] = accumulator;
-                                if (step.Body is LambdaExpressionSyntax next && !_lambdaResults.ContainsKey(next))
+                                if (!_lambdaResults.ContainsKey(step))
                                 {
-                                    _lambdaResults[next] = accumulator;
-                                    if (next.Body is { } nextBody)
+                                    _lambdaResults[step] = accumulator;
+                                    if (step.Body is { } stepBody)
                                     {
-                                        typer.Source(nextBody, "the seed of 'fold'");
-                                        if (expected is null || _inherited.Contains(call)) Inherit(nextBody);
+                                        typer.Source(stepBody, "the seed of 'fold'");
+                                        if (expected is null || _inherited.Contains(call)) Inherit(stepBody);
                                     }
                                 }
                             }
-                            if (step.Body is LambdaExpressionSyntax foldedElement && !_lambdaHints.ContainsKey(foldedElement)
+                            if (!_lambdaHints.ContainsKey((step, 1))
                                 && intrinsic is { Receiver: { } foldReceiver }
                                 && IntrinsicCallSignatures.CollectionOperation("fold") is { } foldContract
                                 && IntrinsicCallSignatures.ResolveCollectionReceiver(foldContract, foldReceiver, _analysis)?.Element is { } foldElement)
-                                _lambdaHints[foldedElement] = foldElement;
+                                _lambdaHints[(step, 1)] = foldElement;
                         }
                         // A `map` callback's result is an element of the slot.
                         if (intrinsic is { Name: var mapped } && call.Arguments[i] is LambdaExpressionSyntax mapper
@@ -4944,30 +4951,27 @@ internal sealed partial class HirTyping
                             _mappedLists[call] = _analysis.BuiltInType("List", [produced], call.Location);
                         }
                         if (intrinsic is { Name: var walked, Receiver: { } walkedReceiver }
-                            && call.Arguments[i] is LambdaExpressionSyntax walker && !_lambdaHints.ContainsKey(walker)
+                            && call.Arguments[i] is LambdaExpressionSyntax walker && !_lambdaHints.ContainsKey((walker, 0))
                             && IntrinsicCallSignatures.CollectionOperation(walked) is
                                 { CallbackKind: CollectionCallbackKind.Element, CallbackArgumentIndex: var callbackAt } walkContract
                             && callbackAt == i
                             && IntrinsicCallSignatures.ResolveCollectionReceiver(walkContract, walkedReceiver, _analysis)?.Element is { } walkedElement)
-                            _lambdaHints[walker] = walkedElement;
+                            _lambdaHints[(walker, 0)] = walkedElement;
                         // `reduce`'s accumulator and elements share the receiver's element type.
                         if (intrinsic is { Name: "reduce" } reduce
-                            && call.Arguments is [LambdaExpressionSyntax combine]
+                            && call.Arguments is [LambdaExpressionSyntax { Parameters.Count: 2 } combine]
                             && ReducedElement(reduce.Receiver, combine) is { } element)
                         {
-                            _lambdaHints[combine] = element;
-                            if (combine.Body is LambdaExpressionSyntax next)
+                            _lambdaHints[(combine, 0)] = element;
+                            if (!_lambdaHints.ContainsKey((combine, 1)))
+                                _lambdaHints[(combine, 1)] = element;
+                            if (!_lambdaResults.ContainsKey(combine))
                             {
-                                if (!_lambdaHints.ContainsKey(next))
-                                    _lambdaHints[next] = element;
-                                if (!_lambdaResults.ContainsKey(next))
+                                _lambdaResults[combine] = element;
+                                if (combine.Body is { } combineBody)
                                 {
-                                    _lambdaResults[next] = element;
-                                    if (next.Body is { } nextBody)
-                                    {
-                                        typer.Source(nextBody, "the element type of 'reduce'");
-                                        if (expected is null || _inherited.Contains(call)) Inherit(nextBody);
-                                    }
+                                    typer.Source(combineBody, "the element type of 'reduce'");
+                                    if (expected is null || _inherited.Contains(call)) Inherit(combineBody);
                                 }
                             }
                         }
@@ -4981,22 +4985,29 @@ internal sealed partial class HirTyping
                         }
                         if (i == seedIndex && !NumericNarrowingAnalyzer.SeedTakesTheSlot(call.Arguments[i]))
                             _typed.RecordOwnTypeSeed(call.Arguments[i]);
+                        if (call.Arguments[i] is LambdaExpressionSyntax counted && intrinsic is { Name: var counter, Receiver: { } countedReceiver }
+                            && IntrinsicCallSignatures.CollectionOperation(counter) is { CallbackArity: > 0 } countContract
+                            && countContract.CallbackArgumentIndex == i
+                            && IntrinsicCallSignatures.Accepts(countContract, call.Arguments.Count)
+                            && counted.Parameters.Count != countContract.CallbackArity
+                            && IntrinsicCallSignatures.ResolveCollectionReceiver(countContract, countedReceiver, _analysis) is not null)
+                            _miscountedCallbacks[counted] = countContract;
                         if (call.Arguments[i] is LambdaExpressionSyntax callback && intrinsic is { Name: var operation }
                             && IntrinsicCallSignatures.CollectionOperation(operation) is { } contract
                             && DeclaredCallReceiver(callTarget, env) is { } sourceDeclared)
                         {
                             if (contract.CallbackKind == CollectionCallbackKind.Element && contract.CallbackArgumentIndex == i)
-                                Parameterised(callback, sourceDeclared);
+                                Parameterised(callback, 0, sourceDeclared);
                             else if (contract.CallbackKind == CollectionCallbackKind.Fold && i == seedIndex + 1 && seedIndex >= 0)
                             {
-                                Parameterised(callback, DeclaredReceiver(call.Arguments[seedIndex], env)
+                                Parameterised(callback, 0, DeclaredReceiver(call.Arguments[seedIndex], env)
                                     || expected is not null && !_inherited.Contains(call));
-                                if (callback.Body is LambdaExpressionSyntax folded) Parameterised(folded, sourceDeclared);
+                                Parameterised(callback, 1, sourceDeclared);
                             }
                             else if (contract.CallbackKind == CollectionCallbackKind.Reduce)
                             {
-                                Parameterised(callback, sourceDeclared);
-                                if (callback.Body is LambdaExpressionSyntax combined) Parameterised(combined, sourceDeclared);
+                                Parameterised(callback, 0, sourceDeclared);
+                                Parameterised(callback, 1, sourceDeclared);
                             }
                         }
                         Value(call.Arguments[i], env, slot, i == 0 ? alias?.AliasType : null);
@@ -5673,39 +5684,137 @@ internal sealed partial class HirTyping
                 && IntrinsicCallSignatures.CollectionOperation("reduce") is { } contract
                 && IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, _analysis)?.Element is { } element)
                 return element;
-            return combine.Body is LambdaExpressionSyntax next ? LambdaSiteType(next) : null;
+            return LambdaSiteType(combine, 1);
         }
 
-        private BoundType? LambdaSiteType(LambdaExpressionSyntax lambda)
+        private BoundType? LambdaSiteType(LambdaExpressionSyntax lambda, int index)
         {
-            if (lambda.Body is not { } body || lambda.Parameter is not { } paramName || sites.Find(body) is not { } site) return null;
+            var parameters = lambda.Parameters;
+            if (lambda.Body is not { } body || index >= parameters.Count || sites.Find(body) is not { } site) return null;
+            var paramName = parameters[index];
             if (site.BoundTypes.TryGetValue(paramName, out var bound)) return bound;
             return site.Types.TryGetValue(paramName, out var declared) ? _analysis.BindType(declared) : null;
         }
 
+        /// <summary>The recorded type of each parameter of <paramref name="lambda"/>, or null when one is untyped.</summary>
+        private List<BoundType>? LambdaParameterTypes(LambdaExpressionSyntax lambda)
+        {
+            var types = new List<BoundType>(lambda.Parameters.Count);
+            for (var i = 0; i < lambda.Parameters.Count; i++)
+            {
+                if (!_typed.TryGetLambdaParameter(lambda, i, out var type) || type is null) return null;
+                types.Add(type);
+            }
+            return types;
+        }
+
+        /// <summary>The type of a lambda's value: its expression body's, or the join of the values a block body
+        /// returns. Returns that share no join still give the result slot they each convert to.</summary>
+        private BoundType? LambdaBodyType(LambdaExpressionSyntax lambda, SyntaxView body)
+        {
+            if (!SyntaxBlockReturn.IsLambdaBody(body)) return _typed.TypeOf(body);
+            var results = new List<BoundType>();
+            foreach (var result in SyntaxBlockReturn.LambdaResults(body))
+            {
+                if (_typed.TypeOf(result) is not { } type) return null;
+                results.Add(type);
+            }
+            return results.Count == 0 ? null
+                : BlockJoin(results, body) ?? (_lambdaResults.TryGetValue(lambda, out var slot) ? slot : null);
+        }
+
+        /// <summary>The join of a block's returns, drawn as the join of a `? :` conditional's branches is.</summary>
+        private BoundType? BlockJoin(List<BoundType> types, SyntaxView block) =>
+            TypesJoin(types, block)
+            ?? (Join(block, _typed.TypeOf, _analysis) is { Agrees: true, Unknown: false, Type: { } landing } ? landing : null);
+
         private void Lambda(LambdaExpressionSyntax lambda, ImmutableDictionary<string, Symbol> env)
         {
-            var parameter = _lambdaHints.TryGetValue(lambda, out var hint) && hint is not null ? hint : LambdaSiteType(lambda);
+            var names = lambda.Parameters;
+            var parameters = new BoundType?[names.Count];
+            for (var i = 0; i < names.Count; i++)
+                parameters[i] = _lambdaHints.TryGetValue((lambda, i), out var hint) && hint is not null ? hint : LambdaSiteType(lambda, i);
             // A callback over a value that has no type keeps a parameter that is not open.
-            if (_untyped.Contains(lambda.Node) && parameter is not null && !UnfinishedWithin(parameter))
+            if (_untyped.Contains(lambda.Node) && parameters.All(parameter => parameter is not null && !UnfinishedWithin(parameter)))
                 _untyped.Remove(lambda.Node);
             else if (_untyped.Contains(lambda.Node))
             {
-                parameter = null;
+                Array.Clear(parameters, 0, parameters.Length);
                 _followers.Add(lambda.Node);
                 _typed.RecordRefusedPatternBinder(lambda);
             }
-            _typed.RecordLambdaParameter(lambda, parameter);
-            if (parameter is null)
-                Hole(lambda, _followers.Contains(lambda.Node) ? null : $"the type of the lambda parameter `{lambda.Parameter}` cannot be inferred here");
-            if (lambda.Body is { } body)
+            _typed.RecordLambdaParameters(lambda, [.. parameters]);
+            var untypedAt = Array.IndexOf(parameters, null);
+            // A callback with the wrong parameter count still has its body typed, so the names it reads stay read.
+            // The holes that body leaves follow from the count, and do not hide it; a callback inside it with its
+            // own wrong count is still reported.
+            if (_miscountedCallbacks.TryGetValue(lambda, out var contract))
             {
-                var bodyEnv = lambda.Parameter is { } paramName
-                    ? env.SetItem(paramName, new Symbol.LambdaParam(paramName, lambda))
-                    : env;
-                Value(body, bodyEnv, _lambdaResults.TryGetValue(lambda, out var result) ? result : null);
+                var bodyHoles = _holes.Count;
+                LambdaBody(lambda, env);
+                for (var i = bodyHoles; i < _holes.Count; i++)
+                    if (!_countRefusals.Contains(_holes[i].Node))
+                        _holes[i] = _holes[i] with { Message = null };
+                Hole(lambda,
+                    $"`{contract.Name}` calls its callback with {contract.CallbackArity} "
+                    + (contract.CallbackArity == 1 ? "value" : "values")
+                    + $", and this lambda takes {names.Count}; write `{contract.CallbackHead} => ...`",
+                    DiagnosticCodes.IntrinsicCallTypeMismatch);
+                _countRefusals.Add(lambda);
+                return;
+            }
+            if (untypedAt >= 0)
+                Hole(lambda, _followers.Contains(lambda.Node) ? null : $"the type of the lambda parameter `{names[untypedAt]}` cannot be inferred here");
+            LambdaBody(lambda, env);
+        }
+
+        private void LambdaBody(LambdaExpressionSyntax lambda, ImmutableDictionary<string, Symbol> env)
+        {
+            var names = lambda.Parameters;
+            if (lambda.Body is not { } body)
+                return;
+            var bodyEnv = env;
+            for (var i = 0; i < names.Count; i++)
+                bodyEnv = bodyEnv.SetItem(names[i], new Symbol.LambdaParam(names[i], lambda, i));
+            var result = _lambdaResults.TryGetValue(lambda, out var slot) ? slot : null;
+            if (lambda.BlockBody is not { } block)
+            {
+                Value(body, bodyEnv, result);
+                return;
+            }
+            // A `return` in the block gives the lambda's value, so it takes the lambda's result slot. Without a slot,
+            // the returns meet at their join, as the branches of a `? :` do: a `None` or `[]` waits for it, and a
+            // value of another type converts to it.
+            var (outerReturn, outerOpen) = (returnSlot, _openLambdaReturns);
+            returnSlot = result;
+            _openLambdaReturns = result is null ? [] : null;
+            try
+            {
+                Statement(block, ref bodyEnv, result);
+                if (_openLambdaReturns is { Count: > 0 } open)
+                {
+                    _openLambdaReturns = null;
+                    var known = open.Where(returned => !HoleShaped(returned.Value)).ToList();
+                    var join = known.Count > 0 && known.All(returned => returned.Type is not null)
+                        ? BlockJoin([.. known.Select(returned => returned.Type!)], block)
+                        : null;
+                    foreach (var (value, at, type) in open)
+                        if (type is null ? HoleShaped(value) : join is not null && !ModuleAnalysis.SameType(type, join))
+                            Value(value, at, join);
+                }
+                // The reader joins a block's returns without a numeric join or the result slot, so it takes the
+                // lambda's value from here.
+                if (LambdaBodyType(lambda, block) is { } produced) _typed.RecordType(block, produced);
+            }
+            finally
+            {
+                (returnSlot, _openLambdaReturns) = (outerReturn, outerOpen);
             }
         }
+
+        /// <summary>The values the returns of the innermost slot-less lambda block hold, with their scope and their
+        /// own type; null for a hole-shaped value, which waits for the join.</summary>
+        private List<(SyntaxView Value, ImmutableDictionary<string, Symbol> Env, BoundType? Type)>? _openLambdaReturns;
 
         private void Match(MatchExpressionSyntax match, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
@@ -7140,7 +7249,7 @@ internal sealed partial class HirTyping
     {
         Symbol.ArmBinder binder => _typed.TypeOf(binder.Binder),
         Symbol.Let let => _typed.TypeOf(let.Statement),
-        Symbol.LambdaParam parameter => _typed.TryGetLambdaParameter(parameter.Lambda, out var type) ? type : null,
+        Symbol.LambdaParam parameter => _typed.TryGetLambdaParameter(parameter.Lambda, parameter.Index, out var type) ? type : null,
         _ => null,
     };
 

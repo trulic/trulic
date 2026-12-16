@@ -326,7 +326,7 @@ internal sealed record BoundParameterSymbol(string Name) : BoundSymbol(Name);
 
 internal sealed record BoundLocalSymbol(string Name, LetStatementSyntax Declaration) : BoundSymbol(Name);
 
-internal sealed record BoundLambdaParameterSymbol(string Name, LambdaExpressionSyntax Lambda) : BoundSymbol(Name);
+internal sealed record BoundLambdaParameterSymbol(string Name, LambdaExpressionSyntax Lambda, int Index) : BoundSymbol(Name);
 
 internal sealed record BoundPatternBinderSymbol(string Name, SyntaxNode Binder) : BoundSymbol(Name);
 

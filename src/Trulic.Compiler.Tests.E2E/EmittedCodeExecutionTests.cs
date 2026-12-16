@@ -573,13 +573,139 @@ public class EmittedCodeExecutionTests
             module Test.FoldDestination
             pure Total(xs: List<Integer>): {{destination}}
               verify "sum" { ([1, 2]) == 3 }
-            { return xs.fold(0, acc => item => acc + item) }
+            { return xs.fold(0, (acc, item) => acc + item) }
             """);
         var total = assembly.GetType("Test.FoldDestination.FoldDestinationFunctions")!.GetMethod("Total")!;
         object expected = destination switch { "Integer" => (object)3L, "Decimal" => (object)3m, _ => new Rational(3) };
         Assert.Equal(expected, total.Invoke(null, [TrulicList.Of(1L, 2L)]));
         Assert.IsType<OverflowException>(Assert.Throws<TargetInvocationException>(() => total.Invoke(null,
             [TrulicList.Of(long.MaxValue, 1L)])).InnerException);
+    }
+
+    /// <summary>A `return` in a block lambda gives the callback's value, also from a `match` arm, and is not the
+    /// rejecting function's result (#1670).</summary>
+    [Fact]
+    public void BlockLambdas_ReturnTheCallbackValue_InsideARejectingFunction()
+    {
+        var assembly = LoadAssembly("""
+            module Test.BlockLambda
+
+            error E {
+              Empty
+            }
+
+            union Size {
+              Small
+              Large
+            }
+
+            pure Label(xs: List<Integer>, cut: Integer): List<String>
+              rejects E
+              check xs.Length > 0 rejects E.Empty
+              verify "labels" {
+                ([1, 5], 4) == ["small", "large"]
+                ([], 4) rejects E.Empty
+              }
+            {
+              return xs.map(x => {
+                let size = x < cut ? Size.Small : Size.Large
+                match size {
+                  Small => {
+                    return "small"
+                  }
+                  Large => {
+                    return "large"
+                  }
+                }
+              })
+            }
+
+            pure Capped(xs: List<Integer>, cap: Integer): Integer
+              verify "caps" {
+                ([1, 9, 2], 5) == 8
+              }
+            {
+              return xs.fold(0, (acc, x) => {
+                if (x > cap) {
+                  return acc + cap
+                }
+                return acc + x
+              })
+            }
+            """);
+        var functions = assembly.GetType("Test.BlockLambda.BlockLambdaFunctions")!;
+
+        var labelled = functions.GetMethod("Label")!.Invoke(null, [TrulicList.Of(1L, 5L, 3L), 4L])!;
+        Assert.Equal(false, Get(labelled, "IsError"));
+        Assert.Equal(["small", "large", "small"], ((IEnumerable<string>)Get(labelled, "Value")).ToArray());
+        Assert.Equal(true, Get(functions.GetMethod("Label")!.Invoke(null, [TrulicList.Of<long>(), 4L])!, "IsError"));
+        Assert.Equal(9L, functions.GetMethod("Capped")!.Invoke(null, [TrulicList.Of(1L, 9L, 3L), 5L]));
+
+        static object Get(object value, string name) => value.GetType().GetProperty(name)!.GetValue(value)!;
+    }
+
+    /// <summary>The returns of a block lambda convert to the callback's value: to the slot the call fills, and to the
+    /// join of the returns, numeric or of lists, where no slot gives one (#1670).</summary>
+    [Fact]
+    public void BlockLambdas_ConvertTheirReturns_ToTheCallbackValue()
+    {
+        var assembly = LoadAssembly("""
+            module Test.BlockJoin
+
+            pure Widen(xs: List<Integer>): List<Rational>
+              verify "v" {
+                ([1, 2]) == [1, 2]
+              }
+            {
+              return xs.map(x => {
+                return x
+              })
+            }
+
+            pure Mixed(xs: List<Integer>): Rational
+              verify "v" {
+                ([1, 0]) == 2.5
+              }
+            {
+              return xs.sum(x => {
+                if (x > 0) {
+                  return x
+                }
+                return 1.5
+              })
+            }
+
+            pure Lists(xs: List<Integer>): Rational
+              verify "v" {
+                ([1, 0, 2]) == 4.5
+              }
+            {
+              return xs.map(x => {
+                if (x == 0) {
+                  return [1.5]
+                }
+                return [x]
+              }).sum(ys => ys.sum(y => y))
+            }
+
+            pure Nested(xs: List<Integer>): List<List<Decimal>>
+              verify "v" {
+                ([1]) == [[1]]
+              }
+            {
+              return xs.map(x => {
+                return [x]
+              })
+            }
+            """);
+        var functions = assembly.GetType("Test.BlockJoin.BlockJoinFunctions")!;
+
+        var widened = (IEnumerable<Rational>)functions.GetMethod("Widen")!.Invoke(null, [TrulicList.Of(1L, 2L)])!;
+        Assert.Equal([new Rational(1), new Rational(2)], widened.ToArray());
+        Assert.Equal(new Rational(5, 2), functions.GetMethod("Mixed")!.Invoke(null, [TrulicList.Of(1L, 0L)]));
+        Assert.Equal(new Rational(9, 2), functions.GetMethod("Lists")!.Invoke(null, [TrulicList.Of(1L, 0L, 2L)]));
+        var nested = (TrulicList<TrulicList<decimal>>)functions.GetMethod("Nested")!.Invoke(null, [TrulicList.Of(1L, 3L)])!;
+        Assert.Equal([[1m], [3m]], nested.Select(inner => inner.ToArray()).ToArray());
     }
 
     [Fact]
@@ -701,7 +827,7 @@ public class EmittedCodeExecutionTests
             { return (1 / 3 rounded Ceiling to 0).toIntegerExact() }
             pure Fold(xs: List<Integer>): Rational
               verify "sum" { ([1, 2]) == 3 }
-            { return xs.fold(0, acc => x => acc + x) }
+            { return xs.fold(0, (acc, x) => acc + x) }
             pure Overflow(a: Integer): Rational
               verify "one" { (1) == 2 }
             { return a + 1 }
@@ -1425,12 +1551,12 @@ public class EmittedCodeExecutionTests
             pure FoldAtArgument(xs: List<Decimal>): Rational
               verify "the step accumulates at the argument's type" { ([2.5, 1.2]) == 6.0 }
             {
-              return Thin(xs.fold(0, acc => x => acc + (x rounded HalfUp to 0).toIntegerExact())) * 1.5
+              return Thin(xs.fold(0, (acc, x) => acc + (x rounded HalfUp to 0).toIntegerExact())) * 1.5
             }
             pure ReduceAtElement(ks: List<Integer>): Rational
               verify "the step accumulates at the element's type" { ([12, 3]) == 18.0 }
             {
-              return Thin(ks.reduce(acc => k => acc + (k rounded HalfUp by 10).toIntegerExact())) * 1.5
+              return Thin(ks.reduce((acc, k) => acc + (k rounded HalfUp by 10).toIntegerExact())) * 1.5
             }
             """);
         var t = asm.GetType("Test.Round749.Round749Functions")!;

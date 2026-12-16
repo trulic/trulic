@@ -2,9 +2,9 @@
   "version": "0.48",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 906,
+    "cc": 903,
     "coverage": {
-      "byExample": 924,
+      "byExample": 916,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,10 +12,10 @@
       "none": 2
     },
     "mutation": {
-      "variants": 1055,
-      "byRow": 966,
+      "variants": 1048,
+      "byRow": 961,
       "byDefect": 7,
-      "byAnalysis": 49,
+      "byAnalysis": 47,
       "byProof": 0,
       "equivalentZ3": 22,
       "equivalentSampled": 11,
@@ -18358,8 +18358,8 @@
       {
         "id": {
           "owner": "Patterns.Money.Allocate",
-          "line": 232,
-          "column": 323,
+          "line": 237,
+          "column": 37,
           "kind": "If",
           "ordinal": 1
         },
@@ -18401,8 +18401,8 @@
       {
         "id": {
           "owner": "Patterns.Money.Allocate",
-          "line": 232,
-          "column": 323,
+          "line": 237,
+          "column": 37,
           "kind": "If",
           "ordinal": 0
         },
@@ -18427,480 +18427,6 @@
           {
             "target": "Patterns.Money.Allocate",
             "entry": "Allocate_offgrid_total_rejects_Case3",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_zeroweight_parts_get_nothing",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocateEvenly",
-            "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Patterns.Money.Allocate",
-          "line": 232,
-          "column": 298,
-          "kind": "If",
-          "ordinal": 1
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_negative_totals_allocate_symmetrically",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_zeroweight_parts_get_nothing",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocateEvenly",
-            "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Patterns.Money.Allocate",
-          "line": 232,
-          "column": 298,
-          "kind": "If",
-          "ordinal": 0
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_negative_totals_allocate_symmetrically",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_offgrid_total_rejects_Case3",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_zeroweight_parts_get_nothing",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocateEvenly",
-            "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Patterns.Money.Allocate",
-          "line": 232,
-          "column": 77,
-          "kind": "Condition",
-          "ordinal": 0
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_negative_totals_allocate_symmetrically",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_offgrid_total_rejects_Case3",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_zeroweight_parts_get_nothing",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocateEvenly",
-            "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Patterns.Money.Allocate",
-          "line": 232,
-          "column": 77,
-          "kind": "Condition",
-          "ordinal": 1
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Patterns.Money.Allocate",
-          "line": 232,
-          "column": 77,
-          "kind": "Condition",
-          "ordinal": 2
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Patterns.Money.Allocate",
-          "line": 232,
-          "column": 77,
-          "kind": "Condition",
-          "ordinal": 3
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_negative_totals_allocate_symmetrically",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_offgrid_total_rejects_Case3",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_zeroweight_parts_get_nothing",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocateEvenly",
-            "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Patterns.Money.Allocate",
-          "line": 232,
-          "column": 77,
-          "kind": "Condition",
-          "ordinal": 4
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_negative_totals_allocate_symmetrically",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_offgrid_total_rejects_Case3",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_zeroweight_parts_get_nothing",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocateEvenly",
-            "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.AllocationDrift",
-            "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Patterns.Money.Allocate",
-          "line": 232,
-          "column": 77,
-          "kind": "Condition",
-          "ordinal": 5
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-            "kind": "row"
-          },
-          {
-            "target": "Patterns.Money.Allocate",
-            "entry": "Allocate_negative_totals_allocate_symmetrically",
             "kind": "row"
           },
           {
@@ -18948,7 +18474,7 @@
       {
         "id": {
           "owner": "Patterns.Money.AllocateEvenly",
-          "line": 240,
+          "line": 248,
           "column": 9,
           "kind": "Check",
           "ordinal": 0
@@ -18966,7 +18492,7 @@
       {
         "id": {
           "owner": "Patterns.Money.AllocateEvenly",
-          "line": 240,
+          "line": 248,
           "column": 9,
           "kind": "Check",
           "ordinal": 1
@@ -18989,7 +18515,7 @@
       {
         "id": {
           "owner": "Patterns.Money.AllocationDrift",
-          "line": 262,
+          "line": 270,
           "column": 9,
           "kind": "Check",
           "ordinal": 0
@@ -19012,7 +18538,7 @@
       {
         "id": {
           "owner": "Patterns.Money.AllocationDrift",
-          "line": 262,
+          "line": 270,
           "column": 9,
           "kind": "Check",
           "ordinal": 1
@@ -40635,6 +40161,27 @@
           "Patterns.Money.Allocate"
         ],
         "op": "ArithmeticSwap",
+        "edit": "- -> +",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 21,
+        "disqualifiedRows": 0,
+        "executedRows": 12,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Patterns.Money.Allocate",
+        "owners": [
+          "Patterns.Money.Allocate"
+        ],
+        "op": "ArithmeticSwap",
         "edit": "* -> /",
         "occurrence": 3,
         "verdict": "DistinguishedByAnalysis",
@@ -40656,29 +40203,8 @@
           "Patterns.Money.Allocate"
         ],
         "op": "ArithmeticSwap",
-        "edit": "+ -> -",
-        "occurrence": 3,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 21,
-        "disqualifiedRows": 0,
-        "executedRows": 12,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Patterns.Money.Allocate",
-        "owners": [
-          "Patterns.Money.Allocate"
-        ],
-        "op": "RelationalSwap",
-        "edit": "< -> <=",
-        "occurrence": 1,
+        "edit": "* -> /",
+        "occurrence": 4,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
         "diagnosticCode": null,
@@ -40698,8 +40224,50 @@
           "Patterns.Money.Allocate"
         ],
         "op": "ArithmeticSwap",
-        "edit": "+ -> -",
-        "occurrence": 4,
+        "edit": "- -> +",
+        "occurrence": 3,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 21,
+        "disqualifiedRows": 0,
+        "executedRows": 12,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Patterns.Money.Allocate",
+        "owners": [
+          "Patterns.Money.Allocate"
+        ],
+        "op": "ArithmeticSwap",
+        "edit": "* -> /",
+        "occurrence": 5,
+        "verdict": "DistinguishedByAnalysis",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 21,
+        "disqualifiedRows": 0,
+        "executedRows": 0,
+        "siteReached": false,
+        "inDenominator": false
+      },
+      {
+        "subject": "Patterns.Money.Allocate",
+        "owners": [
+          "Patterns.Money.Allocate"
+        ],
+        "op": "ArithmeticSwap",
+        "edit": "* -> /",
+        "occurrence": 6,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
         "diagnosticCode": null,
@@ -40760,132 +40328,6 @@
         "owners": [
           "Patterns.Money.Allocate"
         ],
-        "op": "ArithmeticSwap",
-        "edit": "- -> +",
-        "occurrence": 2,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 21,
-        "disqualifiedRows": 0,
-        "executedRows": 12,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Patterns.Money.Allocate",
-        "owners": [
-          "Patterns.Money.Allocate"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "* -> /",
-        "occurrence": 4,
-        "verdict": "DistinguishedByAnalysis",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 21,
-        "disqualifiedRows": 0,
-        "executedRows": 0,
-        "siteReached": false,
-        "inDenominator": false
-      },
-      {
-        "subject": "Patterns.Money.Allocate",
-        "owners": [
-          "Patterns.Money.Allocate"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "* -> /",
-        "occurrence": 5,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 21,
-        "disqualifiedRows": 0,
-        "executedRows": 12,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Patterns.Money.Allocate",
-        "owners": [
-          "Patterns.Money.Allocate"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "- -> +",
-        "occurrence": 3,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 21,
-        "disqualifiedRows": 0,
-        "executedRows": 12,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Patterns.Money.Allocate",
-        "owners": [
-          "Patterns.Money.Allocate"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "* -> /",
-        "occurrence": 6,
-        "verdict": "DistinguishedByAnalysis",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 21,
-        "disqualifiedRows": 0,
-        "executedRows": 0,
-        "siteReached": false,
-        "inDenominator": false
-      },
-      {
-        "subject": "Patterns.Money.Allocate",
-        "owners": [
-          "Patterns.Money.Allocate"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "* -> /",
-        "occurrence": 7,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 21,
-        "disqualifiedRows": 0,
-        "executedRows": 12,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Patterns.Money.Allocate",
-        "owners": [
-          "Patterns.Money.Allocate"
-        ],
         "op": "BooleanConnectiveSwap",
         "edit": "&& -> ||",
         "occurrence": 1,
@@ -40928,114 +40370,9 @@
         "owners": [
           "Patterns.Money.Allocate"
         ],
-        "op": "ArithmeticSwap",
-        "edit": "- -> +",
-        "occurrence": 4,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 21,
-        "disqualifiedRows": 0,
-        "executedRows": 12,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Patterns.Money.Allocate",
-        "owners": [
-          "Patterns.Money.Allocate"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "* -> /",
-        "occurrence": 8,
-        "verdict": "DistinguishedByAnalysis",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 21,
-        "disqualifiedRows": 0,
-        "executedRows": 0,
-        "siteReached": false,
-        "inDenominator": false
-      },
-      {
-        "subject": "Patterns.Money.Allocate",
-        "owners": [
-          "Patterns.Money.Allocate"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "* -> /",
-        "occurrence": 9,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 21,
-        "disqualifiedRows": 0,
-        "executedRows": 12,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Patterns.Money.Allocate",
-        "owners": [
-          "Patterns.Money.Allocate"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "- -> +",
-        "occurrence": 5,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 21,
-        "disqualifiedRows": 0,
-        "executedRows": 12,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Patterns.Money.Allocate",
-        "owners": [
-          "Patterns.Money.Allocate"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "* -> /",
-        "occurrence": 10,
-        "verdict": "DistinguishedByAnalysis",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 21,
-        "disqualifiedRows": 0,
-        "executedRows": 0,
-        "siteReached": false,
-        "inDenominator": false
-      },
-      {
-        "subject": "Patterns.Money.Allocate",
-        "owners": [
-          "Patterns.Money.Allocate"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "* -> /",
-        "occurrence": 11,
+        "op": "RelationalSwap",
+        "edit": "< -> <=",
+        "occurrence": 1,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
         "diagnosticCode": null,
@@ -41057,6 +40394,48 @@
         "op": "RelationalSwap",
         "edit": "< -> <=",
         "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 21,
+        "disqualifiedRows": 0,
+        "executedRows": 12,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Patterns.Money.Allocate",
+        "owners": [
+          "Patterns.Money.Allocate"
+        ],
+        "op": "ArithmeticSwap",
+        "edit": "* -> /",
+        "occurrence": 7,
+        "verdict": "DistinguishedByAnalysis",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 21,
+        "disqualifiedRows": 0,
+        "executedRows": 0,
+        "siteReached": false,
+        "inDenominator": false
+      },
+      {
+        "subject": "Patterns.Money.Allocate",
+        "owners": [
+          "Patterns.Money.Allocate"
+        ],
+        "op": "ArithmeticSwap",
+        "edit": "+ -> -",
+        "occurrence": 3,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
         "diagnosticCode": null,
@@ -209055,9 +208434,9 @@
       "name": "Patterns.Money",
       "isExtern": false,
       "evidence": {
-        "cc": 21,
+        "cc": 18,
         "coverage": {
-          "byExample": 28,
+          "byExample": 20,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -209065,10 +208444,10 @@
           "none": 0
         },
         "mutation": {
-          "variants": 61,
-          "byRow": 49,
+          "variants": 54,
+          "byRow": 44,
           "byDefect": 0,
-          "byAnalysis": 10,
+          "byAnalysis": 8,
           "byProof": 0,
           "equivalentZ3": 2,
           "equivalentSampled": 0,
@@ -209537,8 +208916,8 @@
           {
             "id": {
               "owner": "Patterns.Money.Allocate",
-              "line": 232,
-              "column": 323,
+              "line": 237,
+              "column": 37,
               "kind": "If",
               "ordinal": 1
             },
@@ -209580,8 +208959,8 @@
           {
             "id": {
               "owner": "Patterns.Money.Allocate",
-              "line": 232,
-              "column": 323,
+              "line": 237,
+              "column": 37,
               "kind": "If",
               "ordinal": 0
             },
@@ -209606,480 +208985,6 @@
               {
                 "target": "Patterns.Money.Allocate",
                 "entry": "Allocate_offgrid_total_rejects_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_zeroweight_parts_get_nothing",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocateEvenly",
-                "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Patterns.Money.Allocate",
-              "line": 232,
-              "column": 298,
-              "kind": "If",
-              "ordinal": 1
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_negative_totals_allocate_symmetrically",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_zeroweight_parts_get_nothing",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocateEvenly",
-                "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Patterns.Money.Allocate",
-              "line": 232,
-              "column": 298,
-              "kind": "If",
-              "ordinal": 0
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_negative_totals_allocate_symmetrically",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_offgrid_total_rejects_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_zeroweight_parts_get_nothing",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocateEvenly",
-                "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Patterns.Money.Allocate",
-              "line": 232,
-              "column": 77,
-              "kind": "Condition",
-              "ordinal": 0
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_negative_totals_allocate_symmetrically",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_offgrid_total_rejects_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_zeroweight_parts_get_nothing",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocateEvenly",
-                "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Patterns.Money.Allocate",
-              "line": 232,
-              "column": 77,
-              "kind": "Condition",
-              "ordinal": 1
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Patterns.Money.Allocate",
-              "line": 232,
-              "column": 77,
-              "kind": "Condition",
-              "ordinal": 2
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Patterns.Money.Allocate",
-              "line": 232,
-              "column": 77,
-              "kind": "Condition",
-              "ordinal": 3
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_negative_totals_allocate_symmetrically",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_offgrid_total_rejects_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_zeroweight_parts_get_nothing",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocateEvenly",
-                "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Patterns.Money.Allocate",
-              "line": 232,
-              "column": 77,
-              "kind": "Condition",
-              "ordinal": 4
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_negative_totals_allocate_symmetrically",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_offgrid_total_rejects_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_zeroweight_parts_get_nothing",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocateEvenly",
-                "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.AllocationDrift",
-                "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Patterns.Money.Allocate",
-              "line": 232,
-              "column": 77,
-              "kind": "Condition",
-              "ordinal": 5
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                "kind": "row"
-              },
-              {
-                "target": "Patterns.Money.Allocate",
-                "entry": "Allocate_negative_totals_allocate_symmetrically",
                 "kind": "row"
               },
               {
@@ -210127,7 +209032,7 @@
           {
             "id": {
               "owner": "Patterns.Money.AllocateEvenly",
-              "line": 240,
+              "line": 248,
               "column": 9,
               "kind": "Check",
               "ordinal": 0
@@ -210145,7 +209050,7 @@
           {
             "id": {
               "owner": "Patterns.Money.AllocateEvenly",
-              "line": 240,
+              "line": 248,
               "column": 9,
               "kind": "Check",
               "ordinal": 1
@@ -210168,7 +209073,7 @@
           {
             "id": {
               "owner": "Patterns.Money.AllocationDrift",
-              "line": 262,
+              "line": 270,
               "column": 9,
               "kind": "Check",
               "ordinal": 0
@@ -210191,7 +209096,7 @@
           {
             "id": {
               "owner": "Patterns.Money.AllocationDrift",
-              "line": 262,
+              "line": 270,
               "column": 9,
               "kind": "Check",
               "ordinal": 1
@@ -210743,6 +209648,27 @@
               "Patterns.Money.Allocate"
             ],
             "op": "ArithmeticSwap",
+            "edit": "- -> +",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 21,
+            "disqualifiedRows": 0,
+            "executedRows": 12,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Patterns.Money.Allocate",
+            "owners": [
+              "Patterns.Money.Allocate"
+            ],
+            "op": "ArithmeticSwap",
             "edit": "* -> /",
             "occurrence": 3,
             "verdict": "DistinguishedByAnalysis",
@@ -210764,29 +209690,8 @@
               "Patterns.Money.Allocate"
             ],
             "op": "ArithmeticSwap",
-            "edit": "+ -> -",
-            "occurrence": 3,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 21,
-            "disqualifiedRows": 0,
-            "executedRows": 12,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Patterns.Money.Allocate",
-            "owners": [
-              "Patterns.Money.Allocate"
-            ],
-            "op": "RelationalSwap",
-            "edit": "< -> <=",
-            "occurrence": 1,
+            "edit": "* -> /",
+            "occurrence": 4,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
             "diagnosticCode": null,
@@ -210806,8 +209711,50 @@
               "Patterns.Money.Allocate"
             ],
             "op": "ArithmeticSwap",
-            "edit": "+ -> -",
-            "occurrence": 4,
+            "edit": "- -> +",
+            "occurrence": 3,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 21,
+            "disqualifiedRows": 0,
+            "executedRows": 12,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Patterns.Money.Allocate",
+            "owners": [
+              "Patterns.Money.Allocate"
+            ],
+            "op": "ArithmeticSwap",
+            "edit": "* -> /",
+            "occurrence": 5,
+            "verdict": "DistinguishedByAnalysis",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 21,
+            "disqualifiedRows": 0,
+            "executedRows": 0,
+            "siteReached": false,
+            "inDenominator": false
+          },
+          {
+            "subject": "Patterns.Money.Allocate",
+            "owners": [
+              "Patterns.Money.Allocate"
+            ],
+            "op": "ArithmeticSwap",
+            "edit": "* -> /",
+            "occurrence": 6,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
             "diagnosticCode": null,
@@ -210868,132 +209815,6 @@
             "owners": [
               "Patterns.Money.Allocate"
             ],
-            "op": "ArithmeticSwap",
-            "edit": "- -> +",
-            "occurrence": 2,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 21,
-            "disqualifiedRows": 0,
-            "executedRows": 12,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Patterns.Money.Allocate",
-            "owners": [
-              "Patterns.Money.Allocate"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "* -> /",
-            "occurrence": 4,
-            "verdict": "DistinguishedByAnalysis",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 21,
-            "disqualifiedRows": 0,
-            "executedRows": 0,
-            "siteReached": false,
-            "inDenominator": false
-          },
-          {
-            "subject": "Patterns.Money.Allocate",
-            "owners": [
-              "Patterns.Money.Allocate"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "* -> /",
-            "occurrence": 5,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 21,
-            "disqualifiedRows": 0,
-            "executedRows": 12,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Patterns.Money.Allocate",
-            "owners": [
-              "Patterns.Money.Allocate"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "- -> +",
-            "occurrence": 3,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 21,
-            "disqualifiedRows": 0,
-            "executedRows": 12,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Patterns.Money.Allocate",
-            "owners": [
-              "Patterns.Money.Allocate"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "* -> /",
-            "occurrence": 6,
-            "verdict": "DistinguishedByAnalysis",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 21,
-            "disqualifiedRows": 0,
-            "executedRows": 0,
-            "siteReached": false,
-            "inDenominator": false
-          },
-          {
-            "subject": "Patterns.Money.Allocate",
-            "owners": [
-              "Patterns.Money.Allocate"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "* -> /",
-            "occurrence": 7,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 21,
-            "disqualifiedRows": 0,
-            "executedRows": 12,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Patterns.Money.Allocate",
-            "owners": [
-              "Patterns.Money.Allocate"
-            ],
             "op": "BooleanConnectiveSwap",
             "edit": "&& -> ||",
             "occurrence": 1,
@@ -211036,114 +209857,9 @@
             "owners": [
               "Patterns.Money.Allocate"
             ],
-            "op": "ArithmeticSwap",
-            "edit": "- -> +",
-            "occurrence": 4,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 21,
-            "disqualifiedRows": 0,
-            "executedRows": 12,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Patterns.Money.Allocate",
-            "owners": [
-              "Patterns.Money.Allocate"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "* -> /",
-            "occurrence": 8,
-            "verdict": "DistinguishedByAnalysis",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 21,
-            "disqualifiedRows": 0,
-            "executedRows": 0,
-            "siteReached": false,
-            "inDenominator": false
-          },
-          {
-            "subject": "Patterns.Money.Allocate",
-            "owners": [
-              "Patterns.Money.Allocate"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "* -> /",
-            "occurrence": 9,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 21,
-            "disqualifiedRows": 0,
-            "executedRows": 12,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Patterns.Money.Allocate",
-            "owners": [
-              "Patterns.Money.Allocate"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "- -> +",
-            "occurrence": 5,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 21,
-            "disqualifiedRows": 0,
-            "executedRows": 12,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Patterns.Money.Allocate",
-            "owners": [
-              "Patterns.Money.Allocate"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "* -> /",
-            "occurrence": 10,
-            "verdict": "DistinguishedByAnalysis",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 21,
-            "disqualifiedRows": 0,
-            "executedRows": 0,
-            "siteReached": false,
-            "inDenominator": false
-          },
-          {
-            "subject": "Patterns.Money.Allocate",
-            "owners": [
-              "Patterns.Money.Allocate"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "* -> /",
-            "occurrence": 11,
+            "op": "RelationalSwap",
+            "edit": "< -> <=",
+            "occurrence": 1,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
             "diagnosticCode": null,
@@ -211165,6 +209881,48 @@
             "op": "RelationalSwap",
             "edit": "< -> <=",
             "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 21,
+            "disqualifiedRows": 0,
+            "executedRows": 12,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Patterns.Money.Allocate",
+            "owners": [
+              "Patterns.Money.Allocate"
+            ],
+            "op": "ArithmeticSwap",
+            "edit": "* -> /",
+            "occurrence": 7,
+            "verdict": "DistinguishedByAnalysis",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 21,
+            "disqualifiedRows": 0,
+            "executedRows": 0,
+            "siteReached": false,
+            "inDenominator": false
+          },
+          {
+            "subject": "Patterns.Money.Allocate",
+            "owners": [
+              "Patterns.Money.Allocate"
+            ],
+            "op": "ArithmeticSwap",
+            "edit": "+ -> -",
+            "occurrence": 3,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
             "diagnosticCode": null,
@@ -212309,11 +211067,11 @@
           "target": "Patterns.Money.Allocate",
           "kind": "function",
           "declaration": "Patterns.Money.Allocate",
-          "cc": 8,
+          "cc": 5,
           "evidence": {
-            "cc": 8,
+            "cc": 5,
             "coverage": {
-              "byExample": 16,
+              "byExample": 8,
               "byProofOnly": 0,
               "sampledOnly": 0,
               "unverifiedOnly": 0,
@@ -212321,10 +211079,10 @@
               "none": 0
             },
             "mutation": {
-              "variants": 38,
-              "byRow": 28,
+              "variants": 31,
+              "byRow": 23,
               "byDefect": 0,
-              "byAnalysis": 9,
+              "byAnalysis": 7,
               "byProof": 0,
               "equivalentZ3": 1,
               "equivalentSampled": 0,
@@ -212639,8 +211397,8 @@
               {
                 "id": {
                   "owner": "Patterns.Money.Allocate",
-                  "line": 232,
-                  "column": 323,
+                  "line": 237,
+                  "column": 37,
                   "kind": "If",
                   "ordinal": 1
                 },
@@ -212682,8 +211440,8 @@
               {
                 "id": {
                   "owner": "Patterns.Money.Allocate",
-                  "line": 232,
-                  "column": 323,
+                  "line": 237,
+                  "column": 37,
                   "kind": "If",
                   "ordinal": 0
                 },
@@ -212708,480 +211466,6 @@
                   {
                     "target": "Patterns.Money.Allocate",
                     "entry": "Allocate_offgrid_total_rejects_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_zeroweight_parts_get_nothing",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocateEvenly",
-                    "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Patterns.Money.Allocate",
-                  "line": 232,
-                  "column": 298,
-                  "kind": "If",
-                  "ordinal": 1
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_negative_totals_allocate_symmetrically",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_zeroweight_parts_get_nothing",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocateEvenly",
-                    "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Patterns.Money.Allocate",
-                  "line": 232,
-                  "column": 298,
-                  "kind": "If",
-                  "ordinal": 0
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_negative_totals_allocate_symmetrically",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_offgrid_total_rejects_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_zeroweight_parts_get_nothing",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocateEvenly",
-                    "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Patterns.Money.Allocate",
-                  "line": 232,
-                  "column": 77,
-                  "kind": "Condition",
-                  "ordinal": 0
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_negative_totals_allocate_symmetrically",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_offgrid_total_rejects_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_zeroweight_parts_get_nothing",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocateEvenly",
-                    "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Patterns.Money.Allocate",
-                  "line": 232,
-                  "column": 77,
-                  "kind": "Condition",
-                  "ordinal": 1
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Patterns.Money.Allocate",
-                  "line": 232,
-                  "column": 77,
-                  "kind": "Condition",
-                  "ordinal": 2
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Patterns.Money.Allocate",
-                  "line": 232,
-                  "column": 77,
-                  "kind": "Condition",
-                  "ordinal": 3
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_negative_totals_allocate_symmetrically",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_offgrid_total_rejects_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_zeroweight_parts_get_nothing",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocateEvenly",
-                    "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Patterns.Money.Allocate",
-                  "line": 232,
-                  "column": 77,
-                  "kind": "Condition",
-                  "ordinal": 4
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_negative_totals_allocate_symmetrically",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_offgrid_total_rejects_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_zeroweight_parts_get_nothing",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocateEvenly",
-                    "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.AllocationDrift",
-                    "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Patterns.Money.Allocate",
-                  "line": 232,
-                  "column": 77,
-                  "kind": "Condition",
-                  "ordinal": 5
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Patterns.Money.Allocate",
-                    "entry": "Allocate_negative_totals_allocate_symmetrically",
                     "kind": "row"
                   },
                   {
@@ -213609,6 +211893,27 @@
                   "Patterns.Money.Allocate"
                 ],
                 "op": "ArithmeticSwap",
+                "edit": "- -> +",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 21,
+                "disqualifiedRows": 0,
+                "executedRows": 12,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Patterns.Money.Allocate",
+                "owners": [
+                  "Patterns.Money.Allocate"
+                ],
+                "op": "ArithmeticSwap",
                 "edit": "* -> /",
                 "occurrence": 3,
                 "verdict": "DistinguishedByAnalysis",
@@ -213630,29 +211935,8 @@
                   "Patterns.Money.Allocate"
                 ],
                 "op": "ArithmeticSwap",
-                "edit": "+ -> -",
-                "occurrence": 3,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 21,
-                "disqualifiedRows": 0,
-                "executedRows": 12,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Patterns.Money.Allocate",
-                "owners": [
-                  "Patterns.Money.Allocate"
-                ],
-                "op": "RelationalSwap",
-                "edit": "< -> <=",
-                "occurrence": 1,
+                "edit": "* -> /",
+                "occurrence": 4,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
                 "diagnosticCode": null,
@@ -213672,8 +211956,50 @@
                   "Patterns.Money.Allocate"
                 ],
                 "op": "ArithmeticSwap",
-                "edit": "+ -> -",
-                "occurrence": 4,
+                "edit": "- -> +",
+                "occurrence": 3,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 21,
+                "disqualifiedRows": 0,
+                "executedRows": 12,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Patterns.Money.Allocate",
+                "owners": [
+                  "Patterns.Money.Allocate"
+                ],
+                "op": "ArithmeticSwap",
+                "edit": "* -> /",
+                "occurrence": 5,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 21,
+                "disqualifiedRows": 0,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false
+              },
+              {
+                "subject": "Patterns.Money.Allocate",
+                "owners": [
+                  "Patterns.Money.Allocate"
+                ],
+                "op": "ArithmeticSwap",
+                "edit": "* -> /",
+                "occurrence": 6,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
                 "diagnosticCode": null,
@@ -213734,132 +212060,6 @@
                 "owners": [
                   "Patterns.Money.Allocate"
                 ],
-                "op": "ArithmeticSwap",
-                "edit": "- -> +",
-                "occurrence": 2,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 21,
-                "disqualifiedRows": 0,
-                "executedRows": 12,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Patterns.Money.Allocate",
-                "owners": [
-                  "Patterns.Money.Allocate"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "* -> /",
-                "occurrence": 4,
-                "verdict": "DistinguishedByAnalysis",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 21,
-                "disqualifiedRows": 0,
-                "executedRows": 0,
-                "siteReached": false,
-                "inDenominator": false
-              },
-              {
-                "subject": "Patterns.Money.Allocate",
-                "owners": [
-                  "Patterns.Money.Allocate"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "* -> /",
-                "occurrence": 5,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 21,
-                "disqualifiedRows": 0,
-                "executedRows": 12,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Patterns.Money.Allocate",
-                "owners": [
-                  "Patterns.Money.Allocate"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "- -> +",
-                "occurrence": 3,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 21,
-                "disqualifiedRows": 0,
-                "executedRows": 12,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Patterns.Money.Allocate",
-                "owners": [
-                  "Patterns.Money.Allocate"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "* -> /",
-                "occurrence": 6,
-                "verdict": "DistinguishedByAnalysis",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 21,
-                "disqualifiedRows": 0,
-                "executedRows": 0,
-                "siteReached": false,
-                "inDenominator": false
-              },
-              {
-                "subject": "Patterns.Money.Allocate",
-                "owners": [
-                  "Patterns.Money.Allocate"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "* -> /",
-                "occurrence": 7,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 21,
-                "disqualifiedRows": 0,
-                "executedRows": 12,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Patterns.Money.Allocate",
-                "owners": [
-                  "Patterns.Money.Allocate"
-                ],
                 "op": "BooleanConnectiveSwap",
                 "edit": "&& -> ||",
                 "occurrence": 1,
@@ -213902,114 +212102,9 @@
                 "owners": [
                   "Patterns.Money.Allocate"
                 ],
-                "op": "ArithmeticSwap",
-                "edit": "- -> +",
-                "occurrence": 4,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 21,
-                "disqualifiedRows": 0,
-                "executedRows": 12,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Patterns.Money.Allocate",
-                "owners": [
-                  "Patterns.Money.Allocate"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "* -> /",
-                "occurrence": 8,
-                "verdict": "DistinguishedByAnalysis",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 21,
-                "disqualifiedRows": 0,
-                "executedRows": 0,
-                "siteReached": false,
-                "inDenominator": false
-              },
-              {
-                "subject": "Patterns.Money.Allocate",
-                "owners": [
-                  "Patterns.Money.Allocate"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "* -> /",
-                "occurrence": 9,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 21,
-                "disqualifiedRows": 0,
-                "executedRows": 12,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Patterns.Money.Allocate",
-                "owners": [
-                  "Patterns.Money.Allocate"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "- -> +",
-                "occurrence": 5,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 21,
-                "disqualifiedRows": 0,
-                "executedRows": 12,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Patterns.Money.Allocate",
-                "owners": [
-                  "Patterns.Money.Allocate"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "* -> /",
-                "occurrence": 10,
-                "verdict": "DistinguishedByAnalysis",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 21,
-                "disqualifiedRows": 0,
-                "executedRows": 0,
-                "siteReached": false,
-                "inDenominator": false
-              },
-              {
-                "subject": "Patterns.Money.Allocate",
-                "owners": [
-                  "Patterns.Money.Allocate"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "* -> /",
-                "occurrence": 11,
+                "op": "RelationalSwap",
+                "edit": "< -> <=",
+                "occurrence": 1,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
                 "diagnosticCode": null,
@@ -214043,11 +212138,53 @@
                 "executedRows": 12,
                 "siteReached": true,
                 "inDenominator": true
+              },
+              {
+                "subject": "Patterns.Money.Allocate",
+                "owners": [
+                  "Patterns.Money.Allocate"
+                ],
+                "op": "ArithmeticSwap",
+                "edit": "* -> /",
+                "occurrence": 7,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 21,
+                "disqualifiedRows": 0,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false
+              },
+              {
+                "subject": "Patterns.Money.Allocate",
+                "owners": [
+                  "Patterns.Money.Allocate"
+                ],
+                "op": "ArithmeticSwap",
+                "edit": "+ -> -",
+                "occurrence": 3,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 21,
+                "disqualifiedRows": 0,
+                "executedRows": 12,
+                "siteReached": true,
+                "inDenominator": true
               }
             ]
           },
-          "lines": 13,
-          "outcomes": 16
+          "lines": 18,
+          "outcomes": 8
         },
         {
           "target": "Patterns.Money.AllocateEvenly",
@@ -214080,7 +212217,7 @@
               {
                 "id": {
                   "owner": "Patterns.Money.AllocateEvenly",
-                  "line": 240,
+                  "line": 248,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 0
@@ -214098,7 +212235,7 @@
               {
                 "id": {
                   "owner": "Patterns.Money.AllocateEvenly",
-                  "line": 240,
+                  "line": 248,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 1
@@ -214198,7 +212335,7 @@
               {
                 "id": {
                   "owner": "Patterns.Money.AllocationDrift",
-                  "line": 262,
+                  "line": 270,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 0
@@ -214221,7 +212358,7 @@
               {
                 "id": {
                   "owner": "Patterns.Money.AllocationDrift",
-                  "line": 262,
+                  "line": 270,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 1
@@ -215328,7 +213465,7 @@
             "kind": "source",
             "body": {
               "kind": "shown",
-              "text": "{\n    let weightSum = weights.fold(0.0, acc => x => acc + x)\n    if (weightSum == 0.0) {\n        reject AllocationError.InvalidWeights(\"weights sum to zero\")\n    }\n\n    let unitsPerMajor = 100.0\n    let minorUnit = 0.01\n    let totalMinor = total.Amount * unitsPerMajor\n\n    // Pass 1: floor every part's exact share to the minor-unit grid.\n    // `List.Repeat(_, 0)` seeds the fold with a typed empty list.\n    let shares = weights.fold(List.Repeat(AllocationShare {\n        Index: 0\n        Weight: 0.0\n        BaseMinor: 0.0\n    }, 0), acc => x => acc.add(AllocationShare {\n        Index: acc.Length\n        Weight: x\n        BaseMinor: totalMinor * x / weightSum rounded Floor to 0\n    }))\n\n    // Pass 2: give the leftover minor units one each to the parts with the\n    // largest remainders. A part's remainder is `totalMinor * Weight -\n    // BaseMinor * weightSum` (its exact share minus its floored share,\n    // scaled by weightSum), so ranking needs no further division. A part\n    // is bumped when fewer parts than there are leftover units outrank it,\n    // where an equal remainder at an earlier index also outranks.\n    let baseSum = shares.fold(0.0, acc => s => acc + s.BaseMinor)\n    let leftover = totalMinor - baseSum\n    return shares.map(s => MoneyValue {\n        Amount: (s.BaseMinor + (shares.fold(0.0, outranked => o => outranked + (totalMinor * o.Weight - o.BaseMinor * weightSum > totalMinor * s.Weight - s.BaseMinor * weightSum || totalMinor * o.Weight - o.BaseMinor * weightSum == totalMinor * s.Weight - s.BaseMinor * weightSum && o.Index < s.Index ? 1.0 : 0.0)) < leftover ? 1.0 : 0.0)) * minorUnit\n        Currency: total.Currency\n    })\n}"
+              "text": "{\n    let weightSum = weights.fold(0.0, (acc, x) => acc + x)\n    if (weightSum == 0.0) {\n        reject AllocationError.InvalidWeights(\"weights sum to zero\")\n    }\n\n    let unitsPerMajor = 100.0\n    let minorUnit = 0.01\n    let totalMinor = total.Amount * unitsPerMajor\n\n    // Pass 1: floor every part's exact share to the minor-unit grid.\n    // `List.Repeat(_, 0)` seeds the fold with a typed empty list.\n    let shares = weights.fold(List.Repeat(AllocationShare {\n        Index: 0\n        Weight: 0.0\n        BaseMinor: 0.0\n    }, 0), (acc, x) => acc.add(AllocationShare {\n        Index: acc.Length\n        Weight: x\n        BaseMinor: totalMinor * x / weightSum rounded Floor to 0\n    }))\n\n    // Pass 2: give the leftover minor units one each to the parts with the\n    // largest remainders. A part's remainder is `totalMinor * Weight -\n    // BaseMinor * weightSum` (its exact share minus its floored share,\n    // scaled by weightSum), so ranking needs no further division. A part\n    // is bumped when fewer parts than there are leftover units outrank it,\n    // where an equal remainder at an earlier index also outranks.\n    let baseSum = shares.fold(0.0, (acc, s) => acc + s.BaseMinor)\n    let leftover = totalMinor - baseSum\n    return shares.map(s => {\n        let remainder = totalMinor * s.Weight - s.BaseMinor * weightSum\n        let outranked = shares.count(o => {\n            let theirs = totalMinor * o.Weight - o.BaseMinor * weightSum\n            return theirs > remainder || theirs == remainder && o.Index < s.Index\n        })\n        let bump = outranked < leftover ? 1.0 : 0.0\n        return MoneyValue {\n            Amount: (s.BaseMinor + bump) * minorUnit\n            Currency: total.Currency\n        }\n    })\n}"
             }
           },
           "verifications": [
@@ -215392,57 +213529,15 @@
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 3
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 4
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 5
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 1
                     }
@@ -215510,71 +213605,15 @@
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 2
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 3
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 4
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 5
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 1
                     }
@@ -215642,50 +213681,8 @@
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 3
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 4
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 5
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 0
                     }
@@ -215753,50 +213750,8 @@
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 3
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 4
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 5
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 0
                     }
@@ -216049,36 +214004,8 @@
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 3
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 4
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 0
                     }
@@ -216192,63 +214119,21 @@
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 3
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 4
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 5
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Patterns.Money.AllocateEvenly",
-                      "line": 240,
+                      "line": 248,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -216295,7 +214180,7 @@
                   "taken": [
                     {
                       "owner": "Patterns.Money.AllocateEvenly",
-                      "line": 240,
+                      "line": 248,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -216349,7 +214234,7 @@
                     },
                     {
                       "owner": "Patterns.Money.AllocateEvenly",
-                      "line": 240,
+                      "line": 248,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -216400,7 +214285,7 @@
             "kind": "source",
             "body": {
               "kind": "shown",
-              "text": "{\n    let parts: List<MoneyValue> = Allocate(total, weights)\n    let allocated = parts.fold(0.00, acc => m => acc + m.Amount)\n    return allocated - total.Amount\n}"
+              "text": "{\n    let parts: List<MoneyValue> = Allocate(total, weights)\n    let allocated = parts.fold(0.00, (acc, m) => acc + m.Amount)\n    return allocated - total.Amount\n}"
             }
           },
           "verifications": [
@@ -216464,63 +214349,21 @@
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 3
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 4
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 5
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 262,
+                      "line": 270,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -216581,77 +214424,21 @@
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 2
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 3
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 4
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 5
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 262,
+                      "line": 270,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -216712,56 +214499,14 @@
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 3
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 4
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 5
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 262,
+                      "line": 270,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -216822,63 +214567,21 @@
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 3
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 4
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 5
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 262,
+                      "line": 270,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -216939,56 +214642,14 @@
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 3
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 4
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 5
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 262,
+                      "line": 270,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -217049,56 +214710,14 @@
                     },
                     {
                       "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 3
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 4
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 77,
-                      "kind": "Condition",
-                      "ordinal": 5
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 0
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 298,
-                      "kind": "If",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Patterns.Money.Allocate",
-                      "line": 232,
-                      "column": 323,
+                      "line": 237,
+                      "column": 37,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 262,
+                      "line": 270,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -217145,7 +214764,7 @@
                   "taken": [
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 262,
+                      "line": 270,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -217199,7 +214818,7 @@
                     },
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 262,
+                      "line": 270,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -217238,7 +214857,7 @@
                   "taken": [
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 262,
+                      "line": 270,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -230996,7 +228615,7 @@
             "kind": "formula",
             "text": {
               "kind": "shown",
-              "text": "parcelsKg.fold(capacityKg, room => kg => kg <= room ? room - kg : room)"
+              "text": "parcelsKg.fold(capacityKg, (room, kg) => kg <= room ? room - kg : room)"
             }
           },
           "verifications": [
@@ -237643,7 +235262,7 @@
             "kind": "source",
             "body": {
               "kind": "shown",
-              "text": "{\n    let counting = rows.filter(r => Counts(r))\n    return counting.fold(Map<String, Integer> { }, acc => r => Accumulate(acc, r))\n}"
+              "text": "{\n    let counting = rows.filter(r => Counts(r))\n    return counting.fold(Map<String, Integer> { }, (acc, r) => Accumulate(acc, r))\n}"
             }
           },
           "verifications": [
@@ -253304,8 +250923,8 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "e52d00cc6ec2925f43afdb2eed20ac34cbf89c6a0414b19d1c095fb9cb8631a6",
-    "logicDigest": "a837d8f0f343e8956a0fad02dbe901fa976d3afc1713d41b658803b6b23545e4",
+    "sourceDigest": "ce7cd6a6407af053dcf032dd53f57ec10e822d3942c12f4ff50830567a4375cb",
+    "logicDigest": "9e369c3408a7f2fbb33e34131ddaad2885951450323fff4c0c567523ebc31b69",
     "toolchain": "1.0.0.0"
   }
 }

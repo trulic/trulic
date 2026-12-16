@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -172,8 +173,9 @@ public static class ValueNameCaseRewriter
             case BoundLet let:
                 add(let.Name, let.Location);
                 break;
-            case BoundLambda lambda:
-                add(lambda.Parameter, lambda.Location);
+            case BoundLambda { View: LambdaExpressionSyntax lambda }:
+                foreach (var parameter in lambda.ParameterTokens)
+                    add(parameter.Value, parameter.Location);
                 break;
             case BoundMatch match:
                 foreach (var arm in match.Arms)

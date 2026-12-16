@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
@@ -260,7 +261,44 @@ internal sealed record CoreConditional(
     CoreOrigin Origin, BoundType? Type, CoreExpr Condition, CoreExpr Then, CoreExpr Else, SourceLocation DecisionLocation)
     : CoreExpr(Origin, Type);
 
-internal sealed record CoreLambda(CoreOrigin Origin, BoundType? Type, CoreLocal Parameter, CoreExpr Body) : CoreExpr(Origin, Type);
+/// <summary>A lambda. When <see cref="BlockBody"/> holds, <see cref="Body"/> is a <see cref="CoreBlock"/> of
+/// statements, and a <see cref="CoreReturn"/> in it gives the lambda's value.</summary>
+internal sealed record CoreLambda(
+    CoreOrigin Origin, BoundType? Type, ImmutableArray<CoreLocal> Parameters, CoreExpr Body, bool BlockBody)
+    : CoreExpr(Origin, Type)
+{
+    /// <summary>The type of the lambda's value: the type of an expression body, or the type a block body's returns
+    /// convert to, else the last type argument of its <c>Func</c> type.</summary>
+    public BoundType? ResultType =>
+        (BlockBody ? Returned(Body).Select(value => value.Type).FirstOrDefault(type => type is not null) : Body.Type)
+        ?? (Type is { TypeArguments.Count: > 1 } func ? func.TypeArguments[func.TypeArguments.Count - 1] : null);
+
+    /// <summary>The type the lambda's value converts to, when the value it gives converts to the slot it fills.</summary>
+    public BoundType? ConvertedResult
+    {
+        get
+        {
+            if (BlockBody)
+                return Returned(Body).Any(value => value is CoreConversion or CoreLanding) ? ResultType : null;
+            var value = Body is CoreBlock { Statements.Length: 0, Result: { } result } ? result : Body;
+            return value is CoreConversion or CoreLanding ? value.Type : null;
+        }
+    }
+
+    /// <summary>The value of each <c>return</c> in a block body, without those of a lambda nested in it.</summary>
+    private static IEnumerable<CoreExpr> Returned(CoreNode node)
+    {
+        if (node is CoreReturn @return)
+        {
+            yield return @return.Value;
+            yield break;
+        }
+        foreach (var child in CoreWalk.Children(node))
+            if (child is not CoreLambda)
+                foreach (var value in Returned(child))
+                    yield return value;
+    }
+}
 
 /// <summary>A block in a value position: its statements, then the value it ends with.</summary>
 internal sealed record CoreBlock(CoreOrigin Origin, BoundType? Type, ImmutableArray<CoreStmt> Statements, CoreExpr? Result)

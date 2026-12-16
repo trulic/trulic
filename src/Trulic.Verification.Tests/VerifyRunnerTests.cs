@@ -87,7 +87,7 @@ public class VerifyRunnerTests : IDisposable
                 ([1, 2].map(x => x * 2)) == 6
               }
             {
-              return xs.reduce(acc => x => acc + x)
+              return xs.reduce((acc, x) => acc + x)
             }
 
             pure MissedTotal(xs: List<Integer>): Integer
@@ -95,7 +95,7 @@ public class VerifyRunnerTests : IDisposable
                 ([1, 2].map(x => x * 2)) == 7
               }
             {
-              return xs.reduce(acc => x => acc + x)
+              return xs.reduce((acc, x) => acc + x)
             }
             """);
 
@@ -125,8 +125,8 @@ public class VerifyRunnerTests : IDisposable
 
             pure Identity(n: Integer): Integer
               verify "folded seeds" {
-                ([1, 2, 3].fold(0, acc => x => acc + x)) == 6
-                ([5, 10].fold(-3, acc => x => acc + x)) == 12
+                ([1, 2, 3].fold(0, (acc, x) => acc + x)) == 6
+                ([5, 10].fold(-3, (acc, x) => acc + x)) == 12
               }
             {
               return n
@@ -134,7 +134,7 @@ public class VerifyRunnerTests : IDisposable
 
             pure MissedIdentity(n: Integer): Integer
               verify "hole" {
-                ([1, 2, 3].fold(0, acc => x => acc + x)) == 7
+                ([1, 2, 3].fold(0, (acc, x) => acc + x)) == 7
               }
             {
               return n
@@ -142,7 +142,7 @@ public class VerifyRunnerTests : IDisposable
 
             pure PassThrough(d: Decimal): Decimal
               verify "decimal folded seed" {
-                ([1.5, 2.5].fold(0, acc => x => acc + x).toDecimalExact()) == 4.0
+                ([1.5, 2.5].fold(0, (acc, x) => acc + x).toDecimalExact()) == 4.0
               }
             {
               return d

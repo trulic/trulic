@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis;
@@ -21,7 +22,7 @@ internal sealed class BoundFacts
     private readonly NodeTable<Symbol> _symbols = new();
     private readonly NodeTable<BoundType> _slots = new();
     private readonly Dictionary<SiteKey, Symbol> _pathHeadsAt = new();
-    private readonly NodeTable<BoundType?> _lambdaParameters = new();
+    private readonly NodeTable<ImmutableArray<BoundType?>> _lambdaParameters = new();
     private readonly Dictionary<(SourceLocation At, int Parts), BoundType> _pathPrefixes = new();
     private readonly Dictionary<SourceLocation, (int Parts, Symbol.Variant Case)> _pathPrefixCases = new();
     private readonly Dictionary<SourceLocation, int> _caseMemberLacks = new();
@@ -331,13 +332,20 @@ internal sealed class BoundFacts
                   _ => null,
               }).OfType<BoundType>());
 
-    internal bool TryGetLambdaParameter(LambdaExpressionSyntax lambda, out BoundType? type) =>
-        _lambdaParameters.TryGetValue(lambda.Node, out type)
-        || _lambdaParameters.TryGetAt(lambda.Node, out type);
+    /// <summary>The type of the parameter at <paramref name="index"/> of <paramref name="lambda"/>.</summary>
+    internal bool TryGetLambdaParameter(LambdaExpressionSyntax lambda, int index, out BoundType? type) =>
+        TryGetLambdaParameter(lambda.Node, index, out type);
 
-    internal bool TryGetLambdaParameter(SyntaxNode lambda, out BoundType? type) =>
-        _lambdaParameters.TryGetValue(lambda, out type)
-        || _lambdaParameters.TryGetAt(lambda, out type);
+    internal bool TryGetLambdaParameter(SyntaxNode lambda, int index, out BoundType? type)
+    {
+        type = null;
+        if (!_lambdaParameters.TryGetValue(lambda, out var types) && !_lambdaParameters.TryGetAt(lambda, out types))
+            return false;
+        if (types.IsDefault || index >= types.Length)
+            return false;
+        type = types[index];
+        return true;
+    }
 
     internal void RecordLetScope(SourceLocation let, string name, ScopeType? type) => _letScopes[(let, name)] = type;
 
@@ -778,8 +786,8 @@ internal sealed class BoundFacts
     internal void RecordPathPrefixRejection(SourceLocation at, int parts, BoundTypeIdentity.Declared owner) =>
         _pathPrefixRejections[at] = (parts, owner);
 
-    internal void RecordLambdaParameter(LambdaExpressionSyntax lambda, BoundType? type) =>
-        _lambdaParameters.Set(lambda.Node, type);
+    internal void RecordLambdaParameters(LambdaExpressionSyntax lambda, ImmutableArray<BoundType?> types) =>
+        _lambdaParameters.Set(lambda.Node, types);
 
     internal void ReportHole(Diagnostic diagnostic, SyntaxNode root, IReadOnlyList<SyntaxNode> causes, bool besideJoins = false,
         SyntaxNode? branchJoin = null) =>

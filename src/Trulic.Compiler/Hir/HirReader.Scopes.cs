@@ -35,6 +35,8 @@ internal sealed partial class HirReader
                 match.Arms.Select(arm => arm.Body).OfType<SyntaxView>().ToList(),
             TableExpressionSyntax table =>
                 table.Rows.Select(row => row.Result).OfType<SyntaxView>().ToList(),
+            BlockSyntax block =>
+                SyntaxBlockReturn.ReturnedExpressions(block).Select(returned => returned.Expr).ToList(),
             _ => [],
         };
         if (results.Count == 0) return [];
@@ -835,45 +837,46 @@ internal sealed partial class HirReader
         ISet<string> untypedCallbacks,
         bool unrecorded)
     {
-        var parameter = lambda.Parameter;
-        if (parameter is null)
+        var parameters = lambda.Parameters;
+        if (parameters.Count == 0)
         {
             Visit(lambda.Body, scope, types, lets, bindingInitializers, sites, analysis,
                 guards, select, binders, inScope, untypedCallbacks, unrecorded, null);
             return;
         }
-        var parameterType = parameterTypes.Count > 0 ? parameterTypes[0] : null;
         var inner = new Dictionary<string, string>(scope, StringComparer.Ordinal);
         var innerTypes = new ScopeTypes(types);
-        binders?.Add(parameter);
-        if (parameterType is null)
+        var innerLets = lets;
+        var innerInitializers = bindingInitializers;
+        var innerGuards = guards;
+        var innerUntyped = untypedCallbacks;
+        for (var i = 0; i < parameters.Count; i++)
         {
-            inner.Remove(parameter);
-            innerTypes.Remove(parameter);
+            var parameter = parameters[i];
+            // A callback with a wrong parameter count leaves the extra parameters untyped.
+            var parameterType = parameterTypes.Count == parameters.Count ? parameterTypes[i] : null;
+            binders?.Add(parameter);
+            if (parameterType is null)
+            {
+                inner.Remove(parameter);
+                innerTypes.Remove(parameter);
+            }
+            else
+            {
+                inner[parameter] = ScopeName(parameterType);
+                innerTypes.Set(parameter, ScopeType.Of(parameterType));
+            }
+            innerLets = DropLet(innerLets, parameter);
+            innerInitializers = DropInitializer(innerInitializers, parameter);
+            innerGuards = DropShadowed(innerGuards, parameter);
+            innerUntyped = parameterType is null
+                ? Extend(innerUntyped, new[] { parameter })
+                : Without(innerUntyped, parameter);
         }
-        else
-        {
-            inner[parameter] = ScopeName(parameterType);
-            innerTypes.Set(parameter, ScopeType.Of(parameterType));
-        }
-        var innerLets = DropLet(lets, parameter);
-        var innerInitializers = DropInitializer(bindingInitializers, parameter);
-        var innerGuards = DropShadowed(guards, parameter);
         var innerUnrecorded = unrecorded || innerGuards.Count != guards.Count;
-        var innerScope = Extend(inScope, new[] { parameter });
-        var innerUntyped = parameterType is null
-            ? Extend(untypedCallbacks, new[] { parameter })
-            : Without(untypedCallbacks, parameter);
-        if (lambda.Body is LambdaExpressionSyntax nested && parameterTypes.Count > 1)
-        {
-            VisitLambda(nested, parameterTypes.Skip(1).ToList(), inner, innerTypes,
-                innerLets, innerInitializers, sites, analysis, innerGuards, select, binders, innerScope, innerUntyped, innerUnrecorded);
-        }
-        else
-        {
-            Visit(lambda.Body, inner, innerTypes, innerLets, innerInitializers, sites, analysis,
-                innerGuards, select, binders, innerScope, innerUntyped, innerUnrecorded, null);
-        }
+        var innerScope = Extend(inScope, parameters);
+        Visit(lambda.Body, inner, innerTypes, innerLets, innerInitializers, sites, analysis,
+            innerGuards, select, binders, innerScope, innerUntyped, innerUnrecorded, null);
     }
 
     private static ScopeTypes ExtendTypes(

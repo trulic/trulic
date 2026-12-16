@@ -350,7 +350,7 @@ public static class DivisionGuardAnalyzer
                 }
                 return;
             case BoundLambda lambda:
-                WalkBound(lambda.Body, DropShadowed(facts, [lambda.Parameter], byName), currentScope, hir, rootScope, byName, diagnostics);
+                WalkBound(lambda.Body, DropShadowed(facts, lambda.ParameterNames, byName), currentScope, hir, rootScope, byName, diagnostics);
                 return;
             case BoundBinary { Operator: "&&" } conj:
                 WalkBound(conj.Left, facts, currentScope, hir, rootScope, byName, diagnostics);
@@ -708,13 +708,13 @@ public static class DivisionGuardAnalyzer
         var rendered = FormatDivisor(unwrapped, byName, hir);
         var help = unwrapped is BoundConditional
             ? $"bind the divisor to a local before dividing and guard it: `let d = {rendered}; if (d == 0) {{ reject MathError.DivideByZero }}` (then divide by `d`; the `reject` carries a variant of your own domain error); " +
-              "where no statement reaches the division — a lambda body, a decision-table row, an expression-bodied match arm — " +
+              "where no statement reaches the division — an expression-bodied lambda, a decision-table row, an expression-bodied match arm — " +
               "pass the divisor to a non-rejecting helper that handles `d == 0` with a fallback or `Option` (`if (d == 0) { return None } return Some(n / d)`), or branch on the condition before dividing; " +
               "a non-zero literal divisor needs no guard"
             : $"guard it with a precondition such as `check {rendered} != 0 rejects MathError.DivideByZero`, " +
               $"or an early return `if ({rendered} == 0) {{ reject MathError.DivideByZero }}` before dividing — " +
               "a block-bodied match arm takes that early return as well; " +
-              "where no statement reaches the division — a lambda body, a decision-table row, an " +
+              "where no statement reaches the division — an expression-bodied lambda, a decision-table row, an " +
               $"expression-bodied match arm — write the guard into the expression, as " +
               $"`{rendered} != 0 ? <the division> : <a fallback>`, or, where the position holds a " +
               $"`Boolean`, as `{rendered} != 0 && <a comparison over the division>`; " +

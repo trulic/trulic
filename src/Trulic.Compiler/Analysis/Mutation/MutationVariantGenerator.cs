@@ -128,7 +128,7 @@ internal static class MutationVariantGenerator
                     names.Add(let.Name);
                     break;
                 case BoundLambda lambda:
-                    names.Add(lambda.Parameter);
+                    names.UnionWith(lambda.ParameterNames);
                     break;
                 case BoundBinderPattern binder:
                     names.Add(binder.Name);
@@ -709,14 +709,14 @@ internal static class MutationVariantGenerator
             && IntrinsicCallSignatures.IsCollatedSort(resolved.MemberName, resolved.Arguments.Length)
             && node is BoundCall sortCall
             && HirBinder.Unwrap(sortCall.Arguments[0]) is BoundLambda selector
-            && LambdaResultType(selector, element, scope, ctx.BoundModule) is { } selectorResult
+            && IntrinsicCallAnalyzer.LambdaResultType(selector, element, scope, ctx.BoundModule) is { } selectorResult
             && analysis.ResolveBaseType(selectorResult)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "String" }
             && HirBinder.Unwrap(sortCall.Arguments[1]) is BoundReference { WrittenName: "Collation" } capArg
             && MemberCallAnalyzer.ReadType(capArg, scope, analysis) is { } capability
             && analysis.ResolveBaseType(capability)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Collation" })
         {
             var targetText = AstShape.Format(HirBinder.Unwrap(sortCall.Callee));
-            var selectorText = $"{selector.Parameter} => {AstShape.Format(HirBinder.Unwrap(selector.Body))}";
+            var selectorText = AstShape.Format(selector);
             Emit(
                 ctx, sortCall,
                 sortCall with { Syntax = Synthesis.NoSyntax, Synthesized = true, Arguments = [sortCall.Arguments[0]] },
@@ -843,33 +843,6 @@ internal static class MutationVariantGenerator
                     edit: source => source.SwapReceiverWithArgument(remainderCall, receiverExpr, divisor, PlainName(ctx, divisor)));
             }
         }
-    }
-
-    private static BoundType? LambdaResultType(
-        BoundLambda lambda, BoundType parameterType, BoundScope? scope, BoundModule hir)
-    {
-        if (HirBinder.Unwrap(lambda.Body).Type is { } known)
-            return known;
-        if (lambda.View is not LambdaExpressionSyntax { Body: { } body })
-            return null;
-        var lambdaScope = scope is null
-            ? new Dictionary<string, string>(StringComparer.Ordinal)
-            : MemberCallAnalyzer.ScopeNames(scope);
-        lambdaScope[lambda.Parameter] = HirReader.ScopeName(parameterType);
-        var lambdaTypes = new Dictionary<string, WrittenType>(StringComparer.Ordinal);
-        if (scope is not null)
-            foreach (var pair in scope.Types)
-                lambdaTypes[pair.Key] = pair.Value;
-        lambdaTypes.Remove(lambda.Parameter);
-        var lambdaBoundTypes = new Dictionary<string, BoundType>(StringComparer.Ordinal);
-        if (scope is not null)
-            foreach (var pair in scope.BoundTypes)
-                lambdaBoundTypes[pair.Key] = pair.Value;
-        lambdaBoundTypes[lambda.Parameter] = parameterType;
-        var binders = scope is null
-            ? new HashSet<string>(StringComparer.Ordinal) { lambda.Parameter }
-            : new HashSet<string>(scope.Binders, StringComparer.Ordinal) { lambda.Parameter };
-        return HirReader.After.Read(body, lambdaScope, lambdaTypes, lambdaBoundTypes, hir.Analysis, binders);
     }
 
     private static BoundExpr? RenameMember(BoundExpr node, string replacement)

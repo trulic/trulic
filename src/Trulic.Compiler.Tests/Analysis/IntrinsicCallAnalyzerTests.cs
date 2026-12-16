@@ -1047,7 +1047,7 @@ public sealed class IntrinsicCallAnalyzerTests
             pure Count(items: Orders): Integer
               verify "empty" { ([]) == 0 }
             {
-              return items.fold(0, count => _ => count + 1)
+              return items.fold(0, (count, _) => count + 1)
             }
             """);
 
@@ -1063,12 +1063,12 @@ public sealed class IntrinsicCallAnalyzerTests
             pure Fold(values: List<Bytes>): Bytes
               verify "empty" { ([]) == Bytes.Empty }
             {
-              return values.fold(Bytes.Empty, acc => item => acc.slice(0, 1) + item.slice(0, 1))
+              return values.fold(Bytes.Empty, (acc, item) => acc.slice(0, 1) + item.slice(0, 1))
             }
             pure Reduce(values: List<Bytes>): Bytes
               verify "one" { ([Bytes.Empty]) == Bytes.Empty }
             {
-              return values.reduce(left => right => left.slice(0, 1) + right.slice(0, 1))
+              return values.reduce((left, right) => left.slice(0, 1) + right.slice(0, 1))
             }
             """);
 
@@ -1087,7 +1087,7 @@ public sealed class IntrinsicCallAnalyzerTests
             module Probe
             shape Pair<T> { A: T, B: T }
             pure Broken(): List<Pair<Integer>> verify "row" { () == [Pair { A: 1, B: 1 }] }
-            { return [[Pair { A: 1, B: 1 }]].reduce(a => b => a + b) }
+            { return [[Pair { A: 1, B: 1 }]].reduce((a, b) => a + b) }
             """));
 
         Assert.Equal("TRULIC2117", diagnostic.Code);
@@ -1160,7 +1160,7 @@ public sealed class IntrinsicCallAnalyzerTests
     [Theory]
     [InlineData("xs.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
     [InlineData("xs.map", "`map` must be called with parentheses: it takes 1 argument, such as `map(e => e)`.")]
-    [InlineData("xs.fold", "`fold` must be called with parentheses: it takes 2 arguments, such as `fold(0, acc => e => acc)`.")]
+    [InlineData("xs.fold", "`fold` must be called with parentheses: it takes 2 arguments, such as `fold(0, (acc, e) => acc)`.")]
     [InlineData("a.daysUntil", "`daysUntil` must be called with parentheses: it takes a `Date`.")]
     [InlineData("at.in", "`in` must be called with parentheses: it takes a `Zone`.")]
     [InlineData("s.split", "`split` must be called with parentheses: it takes 1 argument, such as `split(\",\")`.")]
