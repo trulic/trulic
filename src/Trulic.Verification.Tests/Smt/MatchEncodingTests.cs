@@ -427,7 +427,6 @@ public class MatchEncodingTests
         Assert.Contains(refusal, result.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>A guarded arm conjoins its guard to the arm's pattern.</summary>
     /// <summary>A `reject` arm of a statement `match` leaves the claim's domain, as a `reject` in an `if` does.</summary>
     [Theory]
     [InlineData("(n) == 1", VerificationState.Verified)]
@@ -457,6 +456,69 @@ public class MatchEncodingTests
 
         var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
         Assert.Equal(expected, result.State);
+    }
+
+    /// <summary>A rejection's payload runs before the path leaves, so a payload the tier cannot encode refuses the
+    /// claim, in a `match` arm and in an `if` alike.</summary>
+    [Theory]
+    [InlineData("match n {\n    7 => reject Fault.Bad([0][n])\n    -1 => reject Fault.Bad(n)\n    _ => return 1\n  }")]
+    [InlineData("if (n == 7) {\n    reject Fault.Bad([0][n])\n  }\n  if (n == -1) {\n    reject Fault.Bad(n)\n  }\n  return 1")]
+    public void ARejectionPayload_IsReadOnItsPath(string body)
+    {
+        var run = Verify($$"""
+            module Match.Payload
+
+            error Fault { Bad(Value: Integer) }
+
+            pure Pick(n: Integer): Integer rejects Fault
+              verify "rows" {
+                (1) == 1
+                (-1) rejects Fault.Bad
+              }
+              verify "claim" forall (n) {
+                (n) == 1
+              }
+            {
+              {{body}}
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Unverified, result.State);
+    }
+
+    /// <summary>A block arm whose nested statement `match` rejects in every arm is an arm that rejects.</summary>
+    [Fact]
+    public void ABlockArmWhoseNestedMatchAlwaysRejects_LeavesTheDomain()
+    {
+        var run = Verify("""
+            module Match.NestedReject
+
+            error Fault { Neg }
+
+            pure Pick(b: Boolean, c: Boolean): Integer rejects Fault
+              verify "rows" {
+                (b: true, c: true) == 1
+                (b: false, c: true) rejects Fault.Neg
+              }
+              verify "claim" forall (b, c) {
+                (b, c) == 1
+              }
+            {
+              match b {
+                true => return 1
+                false => {
+                  match c {
+                    true => reject Fault.Neg
+                    false => reject Fault.Neg
+                  }
+                }
+              }
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, result.State);
     }
 
     /// <summary>A block arm of a statement `match` encodes as a block of the body does.</summary>
@@ -491,6 +553,7 @@ public class MatchEncodingTests
         Assert.Equal(expected, result.State);
     }
 
+    /// <summary>A guarded arm conjoins its guard to the arm's pattern.</summary>
     [Fact]
     public void AGuardedArm_ConjoinsItsGuard()
     {

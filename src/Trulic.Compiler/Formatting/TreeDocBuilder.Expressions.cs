@@ -540,23 +540,32 @@ internal sealed partial class TreeDocBuilder
     {
         if (!IsWrittenMultiline(list))
             return BraceFields(items.Select(build).ToList(), forceBreak: false);
+        var opening = T("{");
+        var header = list.FirstToken() is { Kind: TokenKind.LBrace } open ? TrailingAtLineEnd(open) : null;
+        if (header is not null)
+            opening = Doc.Concat(opening, T("  "), header);
         var entries = new List<Doc>();
         foreach (var item in items)
         {
             entries.AddRange(TakeLeading(First(item)).Where(line => !IsBlankEntry(line)));
             var doc = build(item);
-            var last = item.LastToken()!;
-            var index = IndexOf(last);
-            var trailing = index + 1 < _tokens.Count && _tokens[index + 1].Kind is TokenKind.Newline
-                ? TakeTrailing(LineOf(last))
-                : null;
+            var trailing = TrailingAtLineEnd(item.LastToken()!);
             entries.Add(trailing is null ? doc : Doc.Concat(doc, T("  "), trailing));
         }
         if (list.LastToken() is { Kind: TokenKind.RBrace } closing)
             entries.AddRange(TakeLeading(closing).Where(line => !IsBlankEntry(line)));
-        return entries.Count == 0
-            ? T("{ }")
-            : Doc.Concat(T("{"), Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, entries))), Doc.Hardline, T("}"));
+        if (entries.Count == 0)
+            return header is null ? T("{ }") : Doc.Concat(opening, Doc.Hardline, T("}"));
+        return Doc.Concat(opening, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, entries))), Doc.Hardline, T("}"));
+    }
+
+    /// <summary>The comments after <paramref name="token"/> when a line break follows it; null otherwise.</summary>
+    private Doc? TrailingAtLineEnd(SyntaxToken token)
+    {
+        var index = IndexOf(token);
+        return index + 1 < _tokens.Count && _tokens[index + 1].Kind is TokenKind.Newline
+            ? TakeTrailing(LineOf(token))
+            : null;
     }
 
     private static Doc DelimitedList(string open, string close, IReadOnlyList<Doc> items, bool forceBreak, bool spaceWhenInline,

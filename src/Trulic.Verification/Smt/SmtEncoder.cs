@@ -1702,7 +1702,9 @@ internal sealed partial class SmtEncoder : IDisposable
                     return Encode(ret.Value, localEnv, resultBaseType);
                 }
                 case BoundReject reject when _rejectionArms is not null && _channelFrames.Count > 0:
-                    // The path leaves as the rejection; its value is never read.
+                    // The path leaves as the rejection. Its payload runs first, so the payload's obligations hold on
+                    // the path; its value is never read.
+                    EncodePayload(reject.Error, localEnv);
                     _rejectionArms.Add((_exprEncoder.CurrentPathGuard() ?? _ctx.MkTrue(), KindIdentity(reject.Error)));
                     _rejectionArmLines?.Add((_inlinedCallees.Count == 0 ? null : _inlinedCallees[^1], reject.Location.Line));
                     return null;
@@ -1741,7 +1743,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 // A statement `match` that ends the block leaves through its arms.
                 case BoundExpressionStatement { Expression: var statement }
                     when index == block.Statements.Length - 1 && HirBinder.Unwrap(statement) is BoundMatch match:
-                    return Encode(match, localEnv, resultBaseType);
+                    return _exprEncoder.EncodeStatementMatch(match, localEnv.Table);
                 default:
                     throw new EncoderUnknownException($"statement form `{stmt.FormName}` is not encoded");
             }
@@ -1752,6 +1754,21 @@ internal sealed partial class SmtEncoder : IDisposable
             throw new EncoderUnknownException("block ends without a return");
         }
         return Encode(block.Result, localEnv, resultBaseType);
+    }
+
+    private void EncodePayload(BoundExpr error, Environment env)
+    {
+        switch (HirBinder.Unwrap(error))
+        {
+            case BoundCall call:
+                foreach (var argument in call.Arguments)
+                    Encode(argument, env);
+                break;
+            case BoundRecord record:
+                foreach (var field in record.Fields)
+                    Encode(field.Value, env);
+                break;
+        }
     }
 
     private Expr Encode(BoundExpr node, Environment env, string? expectedBaseType = null)

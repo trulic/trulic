@@ -1528,7 +1528,12 @@ internal sealed class SmtExprEncoder
 
     private int _unmatchedSerial;
 
-    private Expr EncodeMatch(BoundMatch match, IReadOnlyDictionary<string, Expr> env)
+    private Expr EncodeMatch(BoundMatch match, IReadOnlyDictionary<string, Expr> env) =>
+        EncodeStatementMatch(match, env)
+            ?? throw new EncoderUnknownException("every arm of the `match` rejects, so the tier has no value to compare");
+
+    /// <summary>The value of <paramref name="match"/>, or null when every arm it keeps rejects.</summary>
+    internal Expr? EncodeStatementMatch(BoundMatch match, IReadOnlyDictionary<string, Expr> env)
     {
         RefuseHandlingForm(match);
         var subject = Encode(match.Subject, env);
@@ -1618,8 +1623,8 @@ internal sealed class SmtExprEncoder
         }
 
         // An arm that rejects gives no value: its inputs leave the claim's domain where it records the rejection.
-        var sort = bodies.LastOrDefault(body => body is not null)?.Sort
-            ?? throw new EncoderUnknownException("every arm of the `match` rejects, so the tier has no value to compare");
+        if (bodies.LastOrDefault(body => body is not null)?.Sort is not { } sort)
+            return null;
         var unmatched = _ctx.MkConst($"{UnmatchedPrefix}{_unmatchedSerial++}", sort);
         _computed.Add(unmatched);
 

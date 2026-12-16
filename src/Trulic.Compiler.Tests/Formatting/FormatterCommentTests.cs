@@ -68,8 +68,8 @@ public class FormatterCommentTests
             StringComparer.Ordinal);
     }
 
-    /// <summary>A record literal or a <c>with</c> update written over lines keeps each comment where it stood: on
-    /// its own line before an item or the closing brace, or after an item.</summary>
+    /// <summary>A record literal or a <c>with</c> update written over lines keeps each comment where it stood: after
+    /// the opening brace, on its own line before an item or the closing brace, or after an item.</summary>
     [Fact]
     public void CommentsInABracedItemList_StayWhereTheyStood()
     {
@@ -92,7 +92,7 @@ public class FormatterCommentTests
                     }) == S { A: 1, B: 2 }
                 }
             {
-                return s with {
+                return s with {  // update
                     A: 1  // one
                 }
             }
@@ -115,7 +115,7 @@ public class FormatterCommentTests
                 }) == S { A: 1, B: 2 }
               }
             {
-              return s with {
+              return s with { // update
                 A: 1 // one
               }
             }
