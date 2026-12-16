@@ -700,12 +700,15 @@ public class MatchEncodingTests
     }
 
     /// <summary>Z3 reads row inputs in slot order, after the slot checks of the inputs before them. In a payload, a
-    /// callee without a <c>rejects</c> clause runs where the case builds its field, and one with a clause runs first,
-    /// so no part may assume the checks of a callee in another part.</summary>
+    /// callee without a <c>rejects</c> clause runs where the value builds its part, and one with a clause runs first,
+    /// so no call may assume the checks of a callee that is not its argument. Calls of callees with no checks keep
+    /// the proof in any order.</summary>
     [Theory]
     [InlineData("pure F(_a: Nonnegative, b: Integer): Integer\n  verify \"rows\" { (0, 1) == 1 }\n  verify \"claim\" forall (n: Integer) {\n    (n, Guard(n)) == 1\n  }\n{\n  return b\n}", false)]
     [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n != 1 rejects Fault.Halt\n  check n >= 0 rejects Fault.Pair { Second: Quiet(n), First: n * 9223372036854775807 }\n  verify \"rows\" {\n    (0) == 1\n    (1) rejects Fault.Halt\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", true)]
     [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n < 3 rejects Fault.Pair { Second: Boom(n), First: Below(n) }\n  verify \"rows\" {\n    (0) == 1\n    (3) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", true)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault\n  check n >= 0 rejects Fault.Pair { First: 0, Second: Quiet(n) - Grow(n) }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) {\n    (n) == 1\n  }\n{\n  return 1\n}", true)]
+    [InlineData("pure F(n: Integer): Integer rejects Fault.Pair\n  check n >= 0 rejects Fault.Pair { First: Same(n), Second: Same(n) + Same(n) }\n  verify \"rows\" {\n    (0) == 1\n    (-1) rejects Fault.Pair\n  }\n  verify \"claim\" forall (n: Integer) where n > -1000 {\n    (n) == 1\n  }\n{\n  return 1\n}", false)]
     public void AStepIsReadInTheOrderItRuns(string function, bool sampled)
     {
         var run = Verify($$"""
@@ -753,6 +756,22 @@ public class MatchEncodingTests
               }
             {
               return n
+            }
+
+            pure Same(n: Integer): Integer
+              verify "same" { (1) == 1 }
+            {
+              return n
+            }
+
+            pure Grow(n: Integer): Integer rejects Fault.Halt
+              check n != 100 rejects Fault.Halt
+              verify "grow" {
+                (0) == -9223372036854775801
+                (100) rejects Fault.Halt
+              }
+            {
+              return n - 9223372036854775801
             }
 
             pure Below(n: Integer): Integer rejects Fault.Halt

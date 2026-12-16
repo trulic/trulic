@@ -1880,8 +1880,10 @@ internal sealed partial class SmtEncoder : IDisposable
                 ReadPayloadParts([concatenation.Left, concatenation.Right], env, site);
                 break;
             case BoundConditional conditional:
+                var conditionChecks = _calleeCheckAssumptions.Count;
                 if (_exprEncoder.EncodeCondition(conditional.Condition, env.Table) is not BoolExpr condition)
                     throw new EncoderUnknownException("the condition of a `?:` is not Boolean");
+                RefuseCallsInTwoOrders(conditional.Condition, conditionChecks);
                 _exprEncoder.PushPathGuard(condition);
                 try { ReadPayloadOrKeepPath(conditional.Then, env, site); }
                 finally { _exprEncoder.PopPathGuard(); }
@@ -1890,23 +1892,47 @@ internal sealed partial class SmtEncoder : IDisposable
                 finally { _exprEncoder.PopPathGuard(); }
                 break;
             default:
+                var checks = _calleeCheckAssumptions.Count;
                 Encode(part, env);
+                RefuseCallsInTwoOrders(part, checks);
                 break;
         }
     }
 
-    /// <summary>Reads the parts of one value. A rejecting call runs before the other parts of its statement (§4.3), and
-    /// any other part runs where the construction builds it, so this tier does not know the order of two parts that
-    /// call a function. The one part that calls a function reads last, so no other part assumes its checks.</summary>
+    /// <summary>Reads the parts of one value. A call to a callee with a <c>rejects</c> clause runs before the other
+    /// parts of its statement (§4.3), and any other call runs where the value builds its part, so this tier does not
+    /// know the order of two calls in two parts. The parts that call a function read last, and each of them but the
+    /// last must add no callee check, so that no part assumes a check of a call that may run after it.</summary>
     private void ReadPayloadParts(IReadOnlyList<BoundExpr> parts, Environment env, string site)
     {
-        if (parts.Count(CallsAFunction) > 1)
-            throw new EncoderUnknownException("two parts of the value call a function, and the order of the calls is not known");
-        foreach (var part in parts.OrderBy(CallsAFunction))
+        var calling = parts.Where(CallsAFunction).ToList();
+        foreach (var part in parts.Where(part => !CallsAFunction(part)))
             ReadPayloadPart(part, env, site);
+        for (var i = 0; i < calling.Count; i++)
+        {
+            var checks = _calleeCheckAssumptions.Count;
+            ReadPayloadPart(calling[i], env, site);
+            if (i < calling.Count - 1 && _calleeCheckAssumptions.Count > checks)
+                throw new EncoderUnknownException("two parts of the value call a function with checks, and the order of the calls is not known");
+        }
     }
 
-    private static bool CallsAFunction(BoundExpr part) =>
+    /// <summary>The encoder reads two calls in written order and assumes the checks of the first in the second. Thus,
+    /// when reading <paramref name="node"/> added a callee check since <paramref name="checks"/>, each call in it must
+    /// be an argument of the next, the one order in which they run.</summary>
+    private void RefuseCallsInTwoOrders(BoundNode node, int checks)
+    {
+        if (_calleeCheckAssumptions.Count > checks && CallsInTwoOrders(node))
+            throw new EncoderUnknownException("two calls of the value run in an order this tier does not know, and a callee has checks");
+    }
+
+    private static bool CallsInTwoOrders(BoundNode node)
+    {
+        var calling = HirWalk.EvaluatedChildren(node).Where(CallsAFunction).ToList();
+        return calling.Count > 1 || calling.Any(CallsInTwoOrders);
+    }
+
+    private static bool CallsAFunction(BoundNode part) =>
         HirWalk.EvaluatedDescendantsAndSelf(part).Any(node => node is BoundCall { Target: BoundDeclarationSymbol });
 
     private Expr Encode(BoundExpr node, Environment env, string? expectedBaseType = null)
