@@ -146,12 +146,14 @@ public class FormatterCommentTests
         Assert.Equal(new SourceLocation(9, 11), diagnostic.Location);
     }
 
-    /// <summary>A comment before the opening brace goes to the end of the member, and the comment after the brace
-    /// follows it there, so the two keep their order.</summary>
-    [Fact]
-    public void CommentsAroundTheOpeningBrace_KeepTheirOrder()
+    /// <summary>A comment that waits on the line of the opening brace goes to the end of the member, and a later
+    /// comment on that line follows it there, so the two keep their order.</summary>
+    [Theory]
+    [InlineData("return /* before */ S { // header\n    A: n")]
+    [InlineData("return S { /* before */ A: n // header")]
+    public void CommentsAroundTheOpeningBrace_KeepTheirOrder(string head)
     {
-        const string source = "module M\nshape S {\n  A: Integer\n  B: Integer\n}\npure F(n: Integer): S\n{\n  return /* before */ S { // header\n    A: n\n    B: 2\n  }\n}\n";
+        var source = "module M\nshape S {\n  A: Integer\n  B: Integer\n}\npure F(n: Integer): S\n{\n  " + head + "\n    B: 2\n  }\n}\n";
         const string expected = "module M\n\nshape S {\n    A: Integer\n    B: Integer\n}\n\npure F(n: Integer): S\n{\n    return S {\n        A: n\n        B: 2\n    }  /* before */ // header\n}\n";
 
         var output = Formatter.Format(source).Output;

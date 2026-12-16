@@ -502,6 +502,8 @@ public class MatchEncodingTests
     [Theory]
     [InlineData("if (n < 0) {\n    reject n == -1 ? Fault.Low(\"one\") : Fault.Low(\"low: \" + \"n\")\n  }\n  return 1")]
     [InlineData("if (n == 7) {\n    reject Fault.Low([\"a\"][n])\n  }\n  if (n < 0) {\n    reject Fault.Low(\"low\")\n  }\n  return 1")]
+    [InlineData("if (n < 0 || n == 7) {\n    reject n == 7 ? Fault.Low([\"a\"][n]) : Fault.Low(\"low\")\n  }\n  return 1")]
+    [InlineData("if (n < 0 || n == 7) {\n    reject Fault.Low(n == 7 ? [\"a\"][n] : \"low\")\n  }\n  return 1")]
     public void APayloadThatCannotFailHere_KeepsTheProof(string body)
     {
         var run = Verify($$"""
@@ -524,6 +526,36 @@ public class MatchEncodingTests
 
         var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
         Assert.Equal((VerificationState.Verified, false), (result.State, result.SampledCases is not null));
+    }
+
+    /// <summary>A payload the tier cannot read refuses the claim only after Z3 finds no defect in it, so an overflow
+    /// on another path still fails the claim with its input.</summary>
+    [Fact]
+    public void AnOverflow_FailsTheClaim_BeforeAnUnreadPayloadRefusesIt()
+    {
+        var run = Verify("""
+            module Match.Overflow
+
+            error Fault { Low(Text: String) }
+
+            pure Pick(n: Integer): Integer rejects Fault
+              verify "rows" {
+                (1) == 4000000000000
+                (-1) rejects Fault.Low
+              }
+              verify "claim" forall (n) {
+                (n) >= 0
+              }
+            {
+              if (n < 0) {
+                reject Fault.Low(["a"][n])
+              }
+              return n * 4000000000000
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((VerificationState.Failed, false), (result.State, result.SampledCases is not null));
     }
 
     /// <summary>A block arm, or an arm that is a statement `match`, whose nested `match` rejects in every arm is an

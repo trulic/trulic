@@ -384,7 +384,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
         return status switch
         {
-            Status.UNSATISFIABLE => ReachedUnreadPayload(assumptions, rows, evaluations) ?? BuildVerifiedResult(
+            Status.UNSATISFIABLE => BuildVerifiedResult(
                 assumptions, trackedAssumptions, rows, globalObEnd, collectProofEvidence,
                 primaryQuery, captureVerifiedQuery, evaluations, Counterexample),
             Status.SATISFIABLE => Counterexample(solver.Model, null),
@@ -408,6 +408,7 @@ internal sealed partial class SmtEncoder : IDisposable
     {
         var defect = DischargeDefectFreedom(assumptions, rows, globalObEnd, evaluations, counterexample);
         if (defect is not null) return defect.Value;
+        if (ReachedUnreadPayload(assumptions, rows, evaluations) is { } unread) return unread;
 
         var result = new DischargeResult(
             DischargeStatus.Verified,
@@ -1761,17 +1762,19 @@ internal sealed partial class SmtEncoder : IDisposable
     /// <summary>Reads the value a <c>reject</c> leaves with, so the obligations of its operations hold on the path. A
     /// part that cannot fail, such as a literal, a name or a case construction, reads only its parts; any other part
     /// reads whole. A part this tier cannot read keeps its path, which <see cref="ReachedUnreadPayload"/> checks.</summary>
-    private void EncodePayload(BoundExpr error, Environment env)
+    private void EncodePayload(BoundExpr error, Environment env) => ReadPayloadOrKeepPath(error, env, error.Location.Line);
+
+    private void ReadPayloadOrKeepPath(BoundExpr part, Environment env, int line)
     {
         try
         {
-            ReadPayloadPart(error, env);
+            ReadPayloadPart(part, env, line);
         }
         catch (EncoderUnknownException unknown) when (unknown is not EncoderResourceException)
         {
             _unreadPayloads.Add((
                 _exprEncoder.CurrentPathGuard() ?? _ctx.MkTrue(),
-                $"the `reject` at line {error.Location.Line} leaves with a value this tier does not encode "
+                $"the `reject` at line {line} leaves with a value this tier does not encode "
                 + $"({unknown.Message}), and an input of the claim reaches it"));
         }
     }
@@ -1794,42 +1797,42 @@ internal sealed partial class SmtEncoder : IDisposable
         return null;
     }
 
-    private void ReadPayloadPart(BoundExpr part, Environment env)
+    private void ReadPayloadPart(BoundExpr part, Environment env, int line)
     {
         switch (HirBinder.Unwrap(part))
         {
             case BoundLiteral or BoundReference or BoundPath or BoundNone:
                 break;
             case BoundMemberAccess { Symbol: BoundFieldSymbol } access:
-                ReadPayloadPart(access.Object, env);
+                ReadPayloadPart(access.Object, env, line);
                 break;
             case BoundCall { Target: not (BoundDeclarationSymbol or BoundIntrinsicSymbol) } construction:
                 foreach (var argument in construction.Arguments)
-                    ReadPayloadPart(argument, env);
+                    ReadPayloadPart(argument, env, line);
                 break;
             case BoundRecord record:
                 foreach (var field in record.Fields)
-                    ReadPayloadPart(field.Value, env);
+                    ReadPayloadPart(field.Value, env, line);
                 break;
             case BoundList list:
                 foreach (var element in list.Elements)
-                    ReadPayloadPart(element, env);
+                    ReadPayloadPart(element, env, line);
                 break;
             case BoundSome some:
-                ReadPayloadPart(some.Value, env);
+                ReadPayloadPart(some.Value, env, line);
                 break;
             case BoundBinary { Operator: "+", Type.Identity: BoundTypeIdentity.BuiltIn { Name: "String" } } concatenation:
-                ReadPayloadPart(concatenation.Left, env);
-                ReadPayloadPart(concatenation.Right, env);
+                ReadPayloadPart(concatenation.Left, env, line);
+                ReadPayloadPart(concatenation.Right, env, line);
                 break;
             case BoundConditional conditional:
                 if (_exprEncoder.EncodeCondition(conditional.Condition, env.Table) is not BoolExpr condition)
                     throw new EncoderUnknownException("the condition of a `?:` is not Boolean");
                 _exprEncoder.PushPathGuard(condition);
-                try { ReadPayloadPart(conditional.Then, env); }
+                try { ReadPayloadOrKeepPath(conditional.Then, env, line); }
                 finally { _exprEncoder.PopPathGuard(); }
                 _exprEncoder.PushPathGuard((BoolExpr)_ctx.MkNot(condition));
-                try { ReadPayloadPart(conditional.Else, env); }
+                try { ReadPayloadOrKeepPath(conditional.Else, env, line); }
                 finally { _exprEncoder.PopPathGuard(); }
                 break;
             default:

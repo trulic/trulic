@@ -541,11 +541,7 @@ internal sealed partial class TreeDocBuilder
         if (!IsWrittenMultiline(list))
             return BraceFields(items.Select(build).ToList(), forceBreak: false);
         var opening = T("{");
-        // A comment before the brace on its line goes to the end of the member, so the comment after the brace
-        // goes with it to keep their order.
-        var header = list.ChildToken(TokenKind.LBrace) is { } open && !UntakenBefore(LineOf(open), open.Span.Start)
-            ? TrailingAtLineEnd(open)
-            : null;
+        var header = list.ChildToken(TokenKind.LBrace) is { } open ? TrailingAtLineEnd(open) : null;
         if (header is not null)
             opening = Doc.Concat(opening, T("  "), header);
         var entries = new List<Doc>();
@@ -563,13 +559,15 @@ internal sealed partial class TreeDocBuilder
         return Doc.Concat(opening, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, entries))), Doc.Hardline, T("}"));
     }
 
-    /// <summary>The comments after <paramref name="token"/> when a line break follows it; null otherwise. A comment
-    /// before the token on its line stays for another member to take.</summary>
+    /// <summary>The comments after <paramref name="token"/> when a line break follows it; null otherwise. When a
+    /// comment before the token on its line waits for another member, the comments after it wait too, so the
+    /// member that takes them keeps their order.</summary>
     private Doc? TrailingAtLineEnd(SyntaxToken token)
     {
         var index = IndexOf(token);
-        return index + 1 < _tokens.Count && _tokens[index + 1].Kind is TokenKind.Newline
-            ? TakeTrailing(LineOf(token), after: token.Span.End)
+        var line = LineOf(token);
+        return index + 1 < _tokens.Count && _tokens[index + 1].Kind is TokenKind.Newline && !UntakenBefore(line, token.Span.Start)
+            ? TakeTrailing(line)
             : null;
     }
 
