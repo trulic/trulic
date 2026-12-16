@@ -722,16 +722,14 @@ public class TrulicCoverageTests : IDisposable
 
     /// <summary>
     /// A then block exits through a statement `match` whose arms all return,
-    /// as the emitter lowers it, whichever form the arms take and whatever
-    /// dead statement follows the `match`. So a sampled claim whose samples
+    /// as the emitter lowers it, whichever form the arms take. So a sampled claim whose samples
     /// take the `if` and every arm never runs the `return 99` after it, and
     /// coverage does not credit that line to it.
     /// </summary>
     [Theory]
-    [InlineData("return 2", "return 3", "")]
-    [InlineData("{ return 2 }", "{ return 3 }", "")]
-    [InlineData("return 2", "return 3", "\n    let unused = 1")]
-    public void ThenBlockExitingThroughAStatementMatch_GatesTheCodeAfterTheIf(string trueArm, string falseArm, string after)
+    [InlineData("return 2", "return 3")]
+    [InlineData("{ return 2 }", "{ return 3 }")]
+    public void ThenBlockExitingThroughAStatementMatch_GatesTheCodeAfterTheIf(string trueArm, string falseArm)
     {
         var source = $$"""
             module Test.MatchExit
@@ -746,7 +744,7 @@ public class TrulicCoverageTests : IDisposable
                 match b {
                   true => {{trueArm}}
                   false => {{falseArm}}
-                }{{after}}
+                }
               }
               return 99
             }

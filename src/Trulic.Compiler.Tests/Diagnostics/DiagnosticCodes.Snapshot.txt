@@ -209,6 +209,7 @@ TRULIC2202	UnusedPatternBinder
 TRULIC2203	UnusedBinding
 TRULIC2204	UnusedParameter
 TRULIC2205	RepeatedBinding
+TRULIC2206	UnreachableStatement
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

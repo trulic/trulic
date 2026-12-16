@@ -119,7 +119,7 @@ internal sealed partial class TreeDocBuilder
                 return Doc.Concat(
                     ParenIf(baseValue, Prec(baseValue) < LogicalOrLevel),
                     T(" with "),
-                    BraceFields(updates.ChildNodes().Select(Expr).ToList(), IsWrittenMultiline(updates)));
+                    BraceFields(updates, updates.ChildNodes(), Expr));
             case SyntaxKind.ConstructExpression:
             case SyntaxKind.BareConstructExpression:
             case SyntaxKind.RecordPattern:
@@ -219,8 +219,7 @@ internal sealed partial class TreeDocBuilder
             ? TypeText(head.ChildNode(SyntaxKind.TypeReference)!)
             : string.Join(".", head.ChildTokens().Where(t => t.Kind != TokenKind.Dot).Select(t => t.Value));
 
-    private Doc ConstructFields(SyntaxNode list) =>
-        BraceFields(list.ChildNodes().Select(BuildFieldAssignment).ToList(), IsWrittenMultiline(list));
+    private Doc ConstructFields(SyntaxNode list) => BraceFields(list, list.ChildNodes(), BuildFieldAssignment);
 
     private Doc BuildTernaryExpression(SyntaxNode ternary)
     {
@@ -533,6 +532,50 @@ internal sealed partial class TreeDocBuilder
     /// separate lines.</summary>
     private static Doc BraceFields(IReadOnlyList<Doc> items, bool forceBreak) =>
         DelimitedList("{", "}", items, forceBreak, spaceWhenInline: true, commasWhenBroken: false);
+
+    /// <summary>As <see cref="BraceFields(IReadOnlyList{Doc}, bool)"/> for the braced <paramref name="list"/>, whose
+    /// <paramref name="items"/> are its nodes. A list written over lines keeps the comments on its own lines before
+    /// an item or the closing brace, and a comment after an item.</summary>
+    private Doc BraceFields(SyntaxNode list, IEnumerable<SyntaxNode> items, Func<SyntaxNode, Doc> build)
+    {
+        // A comment of the member that waits above the list goes to the member's end, so the list takes no comment
+        // that would then stand before it.
+        if (!IsWrittenMultiline(list) || CommentWaitsAbove(LineOf(list.FirstToken()!))
+            || list.ChildToken(TokenKind.LBrace) is { } brace && OwnLineCommentWaitsBefore(brace))
+            return BraceFields(items.Select(build).ToList(), forceBreak: IsWrittenMultiline(list));
+        var opening = T("{");
+        var header = list.ChildToken(TokenKind.LBrace) is { } open ? TrailingAtLineEnd(open) : null;
+        if (header is not null)
+            opening = Doc.Concat(opening, T("  "), header);
+        var entries = new List<Doc>();
+        foreach (var item in items)
+        {
+            if (!CommentWaitsAbove(LineOf(First(item))))
+                entries.AddRange(TakeLeading(First(item)).Where(line => !IsBlankEntry(line)));
+            var doc = build(item);
+            var trailing = TrailingAtLineEnd(item.LastToken()!);
+            entries.Add(trailing is null ? doc : Doc.Concat(doc, T("  "), trailing));
+        }
+        if (list.LastToken() is { Kind: TokenKind.RBrace } closing && !CommentWaitsAbove(LineOf(closing)))
+            entries.AddRange(TakeLeading(closing).Where(line => !IsBlankEntry(line)));
+        if (entries.Count == 0)
+            return header is null ? T("{ }") : Doc.Concat(opening, Doc.Hardline, T("}"));
+        return Doc.Concat(opening, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, entries))), Doc.Hardline, T("}"));
+    }
+
+    /// <summary>The comments on the line of <paramref name="token"/> that no member took, when a line break follows
+    /// the token or its comma; null otherwise. A comment keeps its line and its order, so a block comment before code
+    /// on the line moves to the end of the line.</summary>
+    private Doc? TrailingAtLineEnd(SyntaxToken token)
+    {
+        var next = IndexOf(token) + 1;
+        if (next < _tokens.Count && _tokens[next].Kind is TokenKind.Comma)
+            next++;
+        var line = LineOf(token);
+        return next < _tokens.Count && _tokens[next].Kind is TokenKind.Newline && !CommentWaitsAbove(line)
+            ? TakeTrailing(line)
+            : null;
+    }
 
     private static Doc DelimitedList(string open, string close, IReadOnlyList<Doc> items, bool forceBreak, bool spaceWhenInline,
         bool commasWhenBroken = true)

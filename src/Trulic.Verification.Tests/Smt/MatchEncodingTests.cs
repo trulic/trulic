@@ -427,6 +427,201 @@ public class MatchEncodingTests
         Assert.Contains(refusal, result.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>A `reject` arm of a statement `match` leaves the claim's domain, as a `reject` in an `if` does.</summary>
+    [Theory]
+    [InlineData("(n) == 1", VerificationState.Verified)]
+    [InlineData("(n) == 2", VerificationState.Failed)]
+    public void ARejectArmOfAStatementMatch_LeavesTheDomain(string claim, VerificationState expected)
+    {
+        var run = Verify($$"""
+            module Match.RejectArm
+
+            error Fault { Neg }
+
+            pure Pick(n: Integer): Integer rejects Fault
+              verify "rows" {
+                (1) == 1
+                (-1) rejects Fault.Neg
+              }
+              verify "claim" forall (n) {
+                {{claim}}
+              }
+            {
+              match n > 0 {
+                true => return 1
+                false => reject Fault.Neg
+              }
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(expected, result.State);
+    }
+
+    /// <summary>A rejection's payload runs before the path leaves, so Z3 proves no claim over a payload it cannot
+    /// read, in a `match` arm and in an `if` alike. It refuses the claim, and the sampler answers it.</summary>
+    [Theory]
+    [InlineData("match n {\n    7 => reject Fault.Bad([0][n])\n    -1 => reject Fault.Bad(n)\n    _ => return 1\n  }", VerificationState.Verified, true)]
+    [InlineData("if (n == 7) {\n    reject Fault.Bad([0][n])\n  }\n  if (n == -1) {\n    reject Fault.Bad(n)\n  }\n  return 1", VerificationState.Verified, true)]
+    [InlineData("if (n == 7 || n == -1) {\n    reject n == 7 ? Fault.Bad([0][n]) : Fault.Bad(n)\n  }\n  return 1", VerificationState.Verified, true)]
+    [InlineData("if (n == 7 || n == -1) {\n    reject Make(n)\n  }\n  return 1", VerificationState.Refused, true)]
+    public void ARejectionPayload_IsReadOnItsPath(string body, VerificationState expected, bool sampled)
+    {
+        var run = Verify($$"""
+            module Match.Payload
+
+            error Fault { Bad(Value: Integer) }
+
+            pure Make(n: Integer): Fault
+              verify "made" {
+                (-1) == Fault.Bad(-1)
+              }
+            {
+              return n == 7 ? Fault.Bad([0][n]) : Fault.Bad(n)
+            }
+
+            pure Pick(n: Integer): Integer rejects Fault
+              verify "rows" {
+                (1) == 1
+                (-1) rejects Fault.Bad
+              }
+              verify "claim" forall (n) {
+                (n) == 1
+              }
+            {
+              {{body}}
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((expected, sampled), (result.State, result.SampledCases is not null));
+    }
+
+    /// <summary>A payload part that cannot fail, such as a message, keeps the proof, and so does a payload the tier
+    /// cannot read on a path that no input of the claim reaches.</summary>
+    [Theory]
+    [InlineData("if (n < 0) {\n    reject n == -1 ? Fault.Low(\"one\") : Fault.Low(\"low: \" + \"n\")\n  }\n  return 1")]
+    [InlineData("if (n == 7) {\n    reject Fault.Low([\"a\"][n])\n  }\n  if (n < 0) {\n    reject Fault.Low(\"low\")\n  }\n  return 1")]
+    [InlineData("if (n < 0 || n == 7) {\n    reject n == 7 ? Fault.Low([\"a\"][n]) : Fault.Low(\"low\")\n  }\n  return 1")]
+    [InlineData("if (n < 0 || n == 7) {\n    reject Fault.Low(n == 7 ? [\"a\"][n] : \"low\")\n  }\n  return 1")]
+    public void APayloadThatCannotFailHere_KeepsTheProof(string body)
+    {
+        var run = Verify($$"""
+            module Match.Message
+
+            error Fault { Low(Text: String) }
+
+            pure Pick(n: Integer): Integer rejects Fault
+              verify "rows" {
+                (1) == 1
+                (-1) rejects Fault.Low
+              }
+              verify "claim" forall (n) where n != 7 {
+                (n) == 1
+              }
+            {
+              {{body}}
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((VerificationState.Verified, false), (result.State, result.SampledCases is not null));
+    }
+
+    /// <summary>A payload the tier cannot read refuses the claim only after Z3 finds no defect in it, so an overflow
+    /// on another path still fails the claim with its input.</summary>
+    [Fact]
+    public void AnOverflow_FailsTheClaim_BeforeAnUnreadPayloadRefusesIt()
+    {
+        var run = Verify("""
+            module Match.Overflow
+
+            error Fault { Low(Text: String) }
+
+            pure Pick(n: Integer): Integer rejects Fault
+              verify "rows" {
+                (1) == 4000000000000
+                (-1) rejects Fault.Low
+              }
+              verify "claim" forall (n) {
+                (n) >= 0
+              }
+            {
+              if (n < 0) {
+                reject Fault.Low(["a"][n])
+              }
+              return n * 4000000000000
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal((VerificationState.Failed, false), (result.State, result.SampledCases is not null));
+    }
+
+    /// <summary>A block arm, or an arm that is a statement `match`, whose nested `match` rejects in every arm is an
+    /// arm that rejects.</summary>
+    [Theory]
+    [InlineData("{\n      match c {\n        true => reject Fault.Neg\n        false => reject Fault.Neg\n      }\n    }")]
+    [InlineData("match c {\n      true => reject Fault.Neg\n      false => reject Fault.Neg\n    }")]
+    public void AnArmWhoseNestedMatchAlwaysRejects_LeavesTheDomain(string arm)
+    {
+        var run = Verify($$"""
+            module Match.NestedReject
+
+            error Fault { Neg }
+
+            pure Pick(b: Boolean, c: Boolean): Integer rejects Fault
+              verify "rows" {
+                (b: true, c: true) == 1
+                (b: false, c: true) rejects Fault.Neg
+              }
+              verify "claim" forall (b, c) {
+                (b, c) == 1
+              }
+            {
+              match b {
+                true => return 1
+                false => {{arm}}
+              }
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, result.State);
+    }
+
+    /// <summary>A block arm of a statement `match` encodes as a block of the body does.</summary>
+    [Theory]
+    [InlineData("(n) == n + 1", VerificationState.Verified)]
+    [InlineData("(n) == n", VerificationState.Failed)]
+    public void ABlockArmOfAStatementMatch_IsEncodedAsABlock(string claim, VerificationState expected)
+    {
+        var run = Verify($$"""
+            module Match.BlockArm
+
+            pure Next(n: Integer): Integer
+              verify "rows" {
+                (1) == 2
+                (0) == 0
+              }
+              verify "claim" forall (n) where n > 0 && n < 100 {
+                {{claim}}
+              }
+            {
+              match n > 0 {
+                true => {
+                  let m = n + 1
+                  return m
+                }
+                false => return 0
+              }
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(expected, result.State);
+    }
+
     /// <summary>A guarded arm conjoins its guard to the arm's pattern.</summary>
     [Fact]
     public void AGuardedArm_ConjoinsItsGuard()

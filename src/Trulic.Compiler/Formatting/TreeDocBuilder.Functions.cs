@@ -54,21 +54,33 @@ internal sealed partial class TreeDocBuilder
             .OrderBy(item => item.Line).ThenBy(item => item.Category).ThenBy(item => item.Index)
             .ToList();
 
-        var captured = new List<(FunctionSpecCategory Category, int Index, List<Doc> Leading, Doc Content)>();
+        var captured = new List<(FunctionSpecCategory Category, int Index, List<Doc> Leading, Doc Content, List<int> Comments)>();
         foreach (var item in pending)
         {
+            var mark = _taken.Count;
             var leading = TakeLeading(First(item.Node));
+            var outer = _memberStart;
+            _memberStart = item.Node.Span.Start;
             var content = BuildFunctionSpec(item.Node);
+            _memberStart = outer;
             var trailing = Joined(
                 item.Category != FunctionSpecCategory.Verify ? TakeTrailing(SelfLine(item.Node)) : null,
                 TakeTrailingAtEnd(item.Node.LastToken()!, SelfLine(item.Node)));
             if (trailing is not null)
                 content = Doc.Concat(content, T("  "), trailing);
-            captured.Add((item.Category, item.Index, leading, content));
+            captured.Add((item.Category, item.Index, leading, content, _taken.GetRange(mark, _taken.Count - mark)));
+        }
+
+        var written = captured.OrderBy(item => item.Category).ThenBy(item => item.Index).ToList();
+        if (captured.SelectMany(item => item.Comments).DefaultIfEmpty(-1).Min() is var anchor and >= 0)
+        {
+            for (var rank = 0; rank < written.Count; rank++)
+                foreach (var position in written[rank].Comments)
+                    _reordered[position] = (anchor, rank);
         }
 
         var spec = new List<Doc>();
-        foreach (var item in captured.OrderBy(item => item.Category).ThenBy(item => item.Index))
+        foreach (var item in written)
         {
             AppendMemberLeading(spec, item.Leading, isFirst: spec.Count == 0);
             spec.Add(item.Content);
@@ -208,8 +220,7 @@ internal sealed partial class TreeDocBuilder
         switch (e.Kind)
         {
             case SyntaxKind.IsPatternExpectation:
-                var items = e.ChildNodes(SyntaxKind.FieldExpectation).Select(BuildPatternItem).ToList();
-                return Doc.Concat(T("is "), BraceFields(items, IsWrittenMultiline(e)));
+                return Doc.Concat(T("is "), BraceFields(e, e.ChildNodes(SyntaxKind.FieldExpectation), BuildPatternItem));
 
             case SyntaxKind.IsExpectation when e.ChildNode(SyntaxKind.TaggedClause) is { } tagged:
                 var not = tagged.ChildToken(TokenKind.Not) is not null ? " not" : string.Empty;
@@ -294,7 +305,7 @@ internal sealed partial class TreeDocBuilder
                     break;
                 case SyntaxKind.InitRecord:
                     members.Add((LineOf(member), 1, Member(member,
-                        () => Doc.Concat(T("init "), BraceFields(member.ChildNodes().Select(BuildFieldAssignment).ToList(), IsWrittenMultiline(member))))));
+                        () => Doc.Concat(T("init "), BraceFields(member, member.ChildNodes(), BuildFieldAssignment)))));
                     break;
                 case SyntaxKind.Transition:
                     members.Add((LineOf(member), 2, Member(member, () => BuildTransitionEntry(member))));
@@ -440,8 +451,7 @@ internal sealed partial class TreeDocBuilder
         return Doc.Concat(head, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, extras))));
     }
 
-    private Doc WithUpdates(SyntaxNode with) =>
-        BraceFields(with.ChildNodes().Select(BuildFieldAssignment).ToList(), IsWrittenMultiline(with));
+    private Doc WithUpdates(SyntaxNode with) => BraceFields(with, with.ChildNodes(), BuildFieldAssignment);
 
     private List<Doc> ClauseDocs(SyntaxNode node, bool withUpdates)
     {

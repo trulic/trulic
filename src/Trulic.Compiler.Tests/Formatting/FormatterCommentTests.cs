@@ -68,6 +68,169 @@ public class FormatterCommentTests
             StringComparer.Ordinal);
     }
 
+    /// <summary>A record literal, an <c>is</c> row or a <c>with</c> update written over lines keeps each comment where it stood: after
+    /// the opening brace, on its own line before an item or the closing brace, or after an item.</summary>
+    [Fact]
+    public void CommentsInABracedItemList_StayWhereTheyStood()
+    {
+        const string expected = """
+            module M
+
+            shape S {
+                A: Integer
+                B: Integer
+            }
+
+            pure F(s: S): S
+                verify "f" {
+                    (S {
+                        // first
+                        A: 1  // one
+                        // second
+                        B: 2
+                        // last
+                    }) == S { A: 1, B: 2 }
+                    (S { A: 1, B: 2 }) is {  // head
+                        A: 1
+                    }
+                }
+            {
+                return s with {  // update
+                    A: 1  // one
+                }
+            }
+
+            """;
+        const string source = """
+            module M
+            shape S {
+              A: Integer
+              B: Integer
+            }
+            pure F(s: S): S
+              verify "f" {
+                (S {
+                  // first
+                  A: 1 // one
+                  // second
+                  B: 2
+                  // last
+                }) == S { A: 1, B: 2 }
+                (S { A: 1, B: 2 }) is { // head
+                  A: 1
+                }
+              }
+            {
+              return s with { // update
+                A: 1 // one
+              }
+            }
+            """;
+
+        Assert.Equal(expected, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
+        Assert.Equal(expected, Formatter.FormatOrThrow(expected), StringComparer.Ordinal);
+    }
+
+    /// <summary>A comment in a braced list over lines keeps its line and its order; a block comment before code on
+    /// the line moves to the end of that line.</summary>
+    [Theory]
+    [InlineData("return /* before */ S { // header\n    A: n\n    B: 2", "return S {  /* before */ // header\n        A: n\n        B: 2")]
+    [InlineData("return /* before */ S {\n    A: n // item\n    B: 2", "return S {  /* before */\n        A: n  // item\n        B: 2")]
+    [InlineData("return S { /* before */ A: n // header\n    // own\n    B: 2", "return S {\n        A: n  /* before */ // header\n        // own\n        B: 2")]
+    [InlineData("return S {\n    A: n, /* before */ B: 2 // after", "return S {\n        A: n\n        B: 2  /* before */ // after")]
+    [InlineData("return S {\n    A: n, // after\n    B: 2", "return S {\n        A: n  // after\n        B: 2")]
+    public void ACommentStaysOnItsLine_InOrder(string written, string formatted)
+    {
+        var source = "module M\nshape S {\n  A: Integer\n  B: Integer\n}\npure F(n: Integer): S\n{\n  " + written + "\n  }\n}\n";
+        var expected = "module M\n\nshape S {\n    A: Integer\n    B: Integer\n}\n\npure F(n: Integer): S\n{\n    " + formatted + "\n    }\n}\n";
+
+        Assert.Equal(expected, Formatter.Format(source).Output);
+        Assert.Equal(expected, Formatter.Format(expected).Output);
+    }
+
+    /// <summary>The format stops at a comment it would move out of its order, or that a second format would move:
+    /// a comment of a member that waits above a braced list, a block comment before code on a line below
+    /// <c>return</c>, a comment of a match arm below a comment that waits for the end of the statement, and a
+    /// comment after a line comment before the body, and a comment of a clause that the formatter moves.</summary>
+    [Theory]
+    [InlineData("pure F(k: Integer): Integer\n  verify \"f\" {\n    (1, // a\n      S { // b\n        A: 1\n        B: 2\n      }) == 1\n  }\n{\n  return k\n}\n", "9:11 drop b")]
+    [InlineData("pure F(n: Integer): S\n{\n  return\n    /* a */ S { // b\n      A: n\n      B: 2\n    }\n}\n", "9:17 drop b")]
+    [InlineData("pure F(n: Integer): S\n{\n  return // a\n    match n {\n      0 => S {\n        A: 1 // b\n        B: 2\n      }\n      _ => S { A: n, B: 2 }\n    }\n}\n", "8:10 order a")]
+    [InlineData("pure F(n: Integer): S\n  check n > 0 // a\n    rejects Fault.Bad /* b */\n{\n  return S { A: n, B: 2 }\n}\n", "8:23 again b")]
+    [InlineData("pure F(n: Integer): Integer\n  verify \"g\" forall (k: Integer) // c1\n    where k > 0 {\n    (k) == k\n  } // c0\n  verify \"f\" {\n    (1) == 1 // v1\n  } // v2\n{\n  return n\n}\n", "10:5 again c0")]
+    [InlineData("pure F(n: Integer): Integer\n  check n >= 0 // guard\n    rejects Fault.Bad /* cause */\n  rejects Fault // channel\n{\n  return n\n}\n", "8:23 again cause")]
+    public void ACommentThatWouldMove_StopsTheFormat(string function, string named)
+    {
+        var result = Formatter.Format("module M\nshape S {\n  A: Integer\n  B: Integer\n}\n" + function);
+
+        Assert.Null(result.Output);
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.FormatterWouldDropComment, diagnostic.Code);
+        var at = named.Split(' ');
+        var how = at[1] switch
+        {
+            "drop" => $"would drop a comment ('{at[2]}');",
+            "order" => $"would move a comment ('{at[2]}') out of its order or into another comment;",
+            _ => $"would move a comment ('{at[2]}') again when the output is formatted;",
+        };
+        Assert.Equal($"{at[0]} Formatter {how} refusing to write lossy output.",
+            $"{diagnostic.Location.Line}:{diagnostic.Location.Column} {diagnostic.Message}");
+    }
+
+    /// <summary>The spaces after a line comment do not count for the width, because the printer drops them: a
+    /// line that fits without them stays on one line.</summary>
+    [Fact]
+    public void TheSpacesAfterALineComment_DoNotWrapItsLine()
+    {
+        const string clause = "check n >= 0 rejects Fault.Bad // xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+        const string expected = "module M\n\nerror Fault {\n    Bad\n}\n\npure F(n: Integer): Integer\n    rejects Fault\n"
+            + "    check n >= 0 rejects Fault.Bad  // xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n{\n    return n\n}\n";
+
+        var source = "module M\nerror Fault { Bad }\npure F(n: Integer): Integer\n  rejects Fault\n  " + clause + " \n{\n  return n\n}\n";
+
+        Assert.Equal(100, expected.Split('\n').Max(line => line.Length));
+        Assert.Equal(expected, Formatter.Format(source).Output);
+    }
+
+    /// <summary>The formatter writes each <c>check</c> before each <c>verify</c> block, and each comment moves with
+    /// its clause.</summary>
+    [Fact]
+    public void AClauseTheFormatterMovesUp_TakesItsComments()
+    {
+        const string source = "module M\nerror Fault { Neg }\npure F(n: Integer): Integer\n  rejects Fault\n"
+            + "  // before verify\n  verify \"f\" {\n    (1) == 1\n    (-1) rejects Fault.Neg\n  } // after verify\n"
+            + "  // before check\n  check n >= 0 rejects Fault.Neg  // after check\n{\n  return n\n}\n";
+        const string expected = "module M\n\nerror Fault {\n    Neg\n}\n\npure F(n: Integer): Integer\n    rejects Fault\n"
+            + "    // before check\n    check n >= 0 rejects Fault.Neg  // after check\n    // before verify\n"
+            + "    verify \"f\" {\n        (1) == 1\n        (-1) rejects Fault.Neg\n    }  // after verify\n"
+            + "{\n    return n\n}\n";
+
+        Assert.Equal(expected, Formatter.Format(source).Output);
+        Assert.Equal(expected, Formatter.Format(expected).Output);
+    }
+
+    /// <summary>A comment that waits for the end of its statement keeps its order with the comments of a list in the
+    /// statement, a comment brought after a line comment starts a new line, one line for each, and a second format
+    /// keeps the text.</summary>
+    [Theory]
+    [InlineData("let x = n + // first\n    1 /* last */\n  return S { A: x, B: 2 }", "let x = n + 1  // first\n    /* last */\n    return S { A: x, B: 2 }")]
+    [InlineData("return // first\n    S {\n      A: n\n      B: 2\n      // second\n    }", "return S {\n        A: n\n        B: 2\n    }  // first\n    // second")]
+    [InlineData("return // first\n    S {\n      // second\n      A: n\n      B: 2\n    }", "return S {\n        A: n\n        B: 2\n    }  // first\n    // second")]
+    [InlineData("return // first\n    S {\n      A: n\n      B: 2\n    } /* third */ /* fourth */", "return S {\n        A: n\n        B: 2\n    }  // first\n    /* third */\n    /* fourth */")]
+    [InlineData("return S { /* first */ A: n +\n      1\n    // second\n  }", "return S {\n        A: n + 1\n    }  /* first */\n    // second")]
+    [InlineData("return S { A: n, B: 2 } // spaces after  ", "return S { A: n, B: 2 }  // spaces after")]
+    [InlineData("return\n    // first\n    n > 0 ? S {\n      A: n\n      B: 2\n    } : S { A: 0, B: 2 }", "return n > 0 ? S {\n        A: n\n        B: 2\n    } : S { A: 0, B: 2 }\n    // first")]
+    [InlineData("return /* first\n     second */\n    S {\n      A: n\n      B: 2\n    } // third", "return S {\n        A: n\n        B: 2\n    }  /* first\n     second */\n    // third")]
+    [InlineData("return /* first\r second */\n    S {\n      A: n\n      B: 2\n    } // third", "return S {\n        A: n\n        B: 2\n    }  /* first\r second */\n    // third")]
+    public void ACommentThatWaitsForTheEnd_KeepsItsOrder(string written, string formatted)
+    {
+        var source = "module M\nshape S {\n  A: Integer\n  B: Integer\n}\npure F(n: Integer): S\n{\n  " + written + "\n}\n";
+        var expected = "module M\n\nshape S {\n    A: Integer\n    B: Integer\n}\n\npure F(n: Integer): S\n{\n    " + formatted + "\n}\n";
+
+        Assert.Equal(expected, Formatter.Format(source).Output);
+        Assert.Equal(expected, Formatter.Format(expected).Output);
+    }
+
     [Fact]
     public void EachCommentedVariantOfTheCorpus_ThatFormats_FormatsAgainToTheSameText()
     {

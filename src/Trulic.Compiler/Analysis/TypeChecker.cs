@@ -2109,6 +2109,9 @@ public sealed partial class TypeChecker
 
     private static (string? Qualifier, string Name, bool OnReceiver)? CallSiteOf(BoundCall call, BoundModule hir)
     {
+        // A case construction calls no function, whatever function its spelling would also name.
+        if (call.Target is BoundVariantSymbol)
+            return null;
         var callee = HirBinder.Unwrap(call.Callee);
         if (call.IsReceiverCall && call.Target is BoundDeclarationSymbol fn
             && callee is BoundMemberAccess { Member: var member }

@@ -226,6 +226,7 @@
 | TRULIC2203 | UnusedBinding |
 | TRULIC2204 | UnusedParameter |
 | TRULIC2205 | RepeatedBinding |
+| TRULIC2206 | UnreachableStatement |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

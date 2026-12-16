@@ -223,6 +223,10 @@ internal sealed class SmtExprEncoder
 
     internal Action<OutcomeKey, BoolExpr?, IReadOnlyList<int>>? OutcomeEntered { get; set; }
 
+    /// <summary>Encodes an arm of a statement <c>match</c> that is a block or one statement, as the body that holds
+    /// the <c>match</c> encodes it: null when the arm leaves by a rejection.</summary>
+    internal Func<BoundBlock, IReadOnlyDictionary<string, Expr>, Expr?>? StatementArm { get; set; }
+
     // The leaves of the guard being encoded, by the construct each was bound from.
     private readonly Dictionary<BoundExpr, OutcomeKey> _guardLeaves = new(ReferenceEqualityComparer.Instance);
 
@@ -1524,7 +1528,12 @@ internal sealed class SmtExprEncoder
 
     private int _unmatchedSerial;
 
-    private Expr EncodeMatch(BoundMatch match, IReadOnlyDictionary<string, Expr> env)
+    private Expr EncodeMatch(BoundMatch match, IReadOnlyDictionary<string, Expr> env) =>
+        EncodeStatementMatch(match, env)
+            ?? throw new EncoderUnknownException("every arm of the `match` rejects, so the tier has no value to compare");
+
+    /// <summary>The value of <paramref name="match"/>, or null when every arm it keeps rejects.</summary>
+    internal Expr? EncodeStatementMatch(BoundMatch match, IReadOnlyDictionary<string, Expr> env)
     {
         RefuseHandlingForm(match);
         var subject = Encode(match.Subject, env);
@@ -1558,7 +1567,7 @@ internal sealed class SmtExprEncoder
         }
 
         var conditions = new List<BoolExpr>(match.Arms.Length);
-        var bodies = new List<Expr>(match.Arms.Length);
+        var bodies = new List<Expr?>(match.Arms.Length);
         var unmatchedSoFar = new List<BoolExpr>(match.Arms.Length);
         var conditionLines = new List<int>(match.Arms.Length);
 
@@ -1593,11 +1602,20 @@ internal sealed class SmtExprEncoder
             PushPathGuard(
                 guard is null ? reached : (BoolExpr)_ctx.MkAnd(reached, guard),
                 arm.Guard is null ? reachedLines : [.. reachedLines, arm.Guard.Location.Line]);
-            Expr body;
+            Expr? body;
             try
             {
                 OutcomeEntered?.Invoke(OutcomeKey.At(match.Location, BranchSiteKind.Match, armIndex), null, []);
-                body = Encode(ArmValue(arm), armEnv);
+                body = StatementArm is { } encodeArm && HirBinder.Unwrap(arm.Body) is BoundBlock statement
+                    ? statement switch
+                    {
+                        { Form: BoundBlockForm.Block or BoundBlockForm.Statement } => encodeArm(statement, armEnv),
+                        { Form: BoundBlockForm.ExpressionStatement, Result: { } value }
+                            when HirBinder.Unwrap(value) is BoundMatch nested && BodyFlow.IsStatementShaped(nested) =>
+                            EncodeStatementMatch(nested, armEnv),
+                        _ => Encode(ArmValue(arm), armEnv),
+                    }
+                    : Encode(ArmValue(arm), armEnv);
             }
             finally
             {
@@ -1610,14 +1628,17 @@ internal sealed class SmtExprEncoder
             if (arm.Guard is not null) conditionLines.Add(arm.Guard.Location.Line);
         }
 
-        var unmatched = _ctx.MkConst(
-            $"{UnmatchedPrefix}{_unmatchedSerial++}", bodies[^1].Sort);
+        // An arm that rejects gives no value: its inputs leave the claim's domain where it records the rejection.
+        if (bodies.LastOrDefault(body => body is not null)?.Sort is not { } sort)
+            return null;
+        var unmatched = _ctx.MkConst($"{UnmatchedPrefix}{_unmatchedSerial++}", sort);
         _computed.Add(unmatched);
 
         var result = unmatched;
         for (var i = bodies.Count - 1; i >= 0; i--)
         {
-            result = Ite(conditions[i], bodies[i], result, "a `match` arm yields");
+            if (bodies[i] is { } body)
+                result = Ite(conditions[i], body, result, "a `match` arm yields");
         }
         return result;
     }

@@ -17,12 +17,17 @@ internal sealed partial class TreeDocBuilder
     private readonly Dictionary<int, int> _tokenIndex = new();
     private readonly Dictionary<int, List<SyntaxTrivia>> _trailingByLine = new();
     private readonly HashSet<int> _emitted = new();
+    // Each run of comments that one line gave, with its comments, and whether a line comment ends it.
+    private readonly List<(Doc Run, List<Doc> Comments, bool EndsTheLine)> _runs = new();
 
     // The next token whose leading trivia no member has taken.
     private int _leadingCursor;
 
     // When set, the span outside of which no trailing comment is taken.
     private SourceSpan? _within;
+
+    // Where the member that the builder builds now starts; null outside a member.
+    private int? _memberStart;
 
     public TreeDocBuilder(SyntaxTree tree) : this(tree, tree.Root, redacted: null) { }
 
@@ -244,20 +249,75 @@ internal sealed partial class TreeDocBuilder
         if (!_trailingByLine.TryGetValue(line, out var onLine))
             return null;
         List<Doc>? found = null;
+        SyntaxTrivia? last = null;
         foreach (var piece in onLine)
         {
             if (_emitted.Contains(piece.Position) || _within is { } within && !within.Contains(piece.Position))
                 continue;
             (found ??= new List<Doc>()).Add(Comment(piece));
+            last = piece;
         }
-        return found is null ? null : Doc.Join(T(" "), found);
+        if (found is null)
+            return null;
+        var joined = Doc.Join(T(" "), found);
+        _runs.Add((joined, found, last?.Kind == SyntaxTriviaKind.LineComment || last?.Text.IndexOfAny(['\n', '\r']) >= 0));
+        return joined;
+    }
+
+    /// <summary>Whether a comment of the current member on a line above <paramref name="line"/> waits for the
+    /// member's end. A list that took its own comments then would put them before that comment.</summary>
+    private bool CommentWaitsAbove(int line)
+    {
+        if (_memberStart is not { } start)
+            return false;
+        for (var above = LineOf(start); above < line; above++)
+        {
+            if (_trailingByLine.TryGetValue(above, out var onLine)
+                && onLine.Exists(piece => piece.Position >= start && !_emitted.Contains(piece.Position)))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether an own-line comment of the member that the builder builds now stands before
+    /// <paramref name="token"/>, and no member took it.</summary>
+    private bool OwnLineCommentWaitsBefore(SyntaxToken token)
+    {
+        if (_memberStart is not { } start)
+            return false;
+        var last = IndexOf(token);
+        for (var i = _leadingCursor; i <= last; i++)
+        {
+            if (_tokens[i].LeadingTrivia.Any(piece => piece.IsComment && piece.Position >= start && !_emitted.Contains(piece.Position)))
+                return true;
+        }
+        return false;
     }
 
     private Doc Comment(SyntaxTrivia piece)
     {
         _emitted.Add(piece.Position);
-        return T(piece.Text);
+        _taken.Add(piece.Position);
+        // A line comment ends its line, where the printer drops the trailing spaces; they must not count for width.
+        return T(piece.Text.StartsWith("//", System.StringComparison.Ordinal) ? piece.Text.TrimEnd(' ', '\t') : piece.Text);
     }
+
+    // The position of each comment the builder took, in the order it took them.
+    private readonly List<int> _taken = new();
+
+    // For a comment that moves with a member the builder writes out of source order: where the group of members
+    // starts and the place its member takes in the output.
+    private readonly Dictionary<int, (int Anchor, int Rank)> _reordered = new();
+
+    /// <summary>The order in which the output holds the comments of the tree: source order, except that the comments
+    /// of a member the builder writes out of source order move with it.</summary>
+    public IEnumerable<SyntaxTrivia> CommentsInOutputOrder(IEnumerable<SyntaxTrivia> comments) =>
+        comments
+            .Select(comment => (Comment: comment, Key: _reordered.TryGetValue(comment.Position, out var moved)
+                ? (moved.Anchor, moved.Rank, comment.Position)
+                : (comment.Position, 0, comment.Position)))
+            .OrderBy(entry => entry.Key)
+            .Select(entry => entry.Comment);
 
     private Doc BracedMembers(
         Doc header,
@@ -281,7 +341,10 @@ internal sealed partial class TreeDocBuilder
             }
             AppendMemberLeading(entries, leading, isFirst: entries.Count == 0);
 
+            var outer = _memberStart;
+            _memberStart = item.First.Span.Start;
             var doc = item.Build();
+            _memberStart = outer;
             var trailing = Joined(TakeTrailing(item.SelfLine), TakeTrailingAtEnd(item.Last, item.SelfLine));
             entries.Add(trailing is null ? doc : Doc.Concat(doc, T("  "), trailing));
         }
@@ -330,8 +393,17 @@ internal sealed partial class TreeDocBuilder
         return TakeTrailing(lastLine);
     }
 
-    private static Doc? Joined(Doc? first, Doc? second) =>
-        first is null ? second : second is null ? first : Doc.Concat(first, T(" "), second);
+    /// <summary>The comments of two lines on one line. After a line comment, which would hold them, or a block comment
+    /// that spans lines, each comment of the second line goes on its own line, as a comment on its own line stays.</summary>
+    private Doc? Joined(Doc? first, Doc? second)
+    {
+        if (first is null || second is null)
+            return first ?? second;
+        if (!_runs.Exists(run => ReferenceEquals(run.Run, first) && run.EndsTheLine))
+            return Doc.Concat(first, T(" "), second);
+        var comments = _runs.Find(run => ReferenceEquals(run.Run, second)).Comments ?? [second];
+        return Doc.Concat(first, Doc.Hardline, Doc.Join(Doc.Hardline, comments));
+    }
 
     private readonly struct MemberItem
     {

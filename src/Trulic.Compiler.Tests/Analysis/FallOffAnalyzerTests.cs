@@ -5,7 +5,7 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// The cost of the fall-off rule (#1355).
+/// The fall-off rule and its cost (#1355), and a statement after one that leaves on every path.
 /// </summary>
 public class FallOffAnalyzerTests
 {
@@ -36,5 +36,97 @@ public class FallOffAnalyzerTests
         var result = await analysis.WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.BodyEndsWithoutValue);
+    }
+
+    /// <summary>A statement after one on which every path returns or rejects is unreachable, also in a nested block.</summary>
+    [Fact]
+    public void AStatementAfterOneThatAlwaysLeaves_IsUnreachable()
+    {
+        const string source = """
+            module Test.After
+
+            error Fault { Neg }
+
+            pure Branches(n: Integer): Integer
+              verify "v" {
+                (1) == 1
+              }
+            {
+              if (n > 0) {
+                return 1
+              } else {
+                return 2
+              }
+              return 3
+            }
+
+            pure Arms(b: Boolean): Integer rejects Fault
+              verify "v" {
+                (true) == 1
+                (false) rejects Fault.Neg
+              }
+            {
+              match b {
+                true => return 1
+                false => reject Fault.Neg
+              }
+              return 3
+            }
+
+            pure Nested(n: Integer): Integer
+              verify "v" {
+                (1) == 1
+              }
+            {
+              if (n > 0) {
+                return 1
+                let y = 2
+              }
+              return n
+            }
+            """;
+
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnreachableStatement)
+            .Select(d => $"{d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message} | {d.Help}");
+
+        Assert.Equal(
+            [
+                "Error 15:3 Function 'Branches': the statement at line 15 is unreachable: both branches of the `if` at line 10 return or reject. | remove it and the statements after it",
+                "Error 28:3 Function 'Arms': the statement at line 28 is unreachable: every arm of the `match` at line 24 returns or rejects. | remove it and the statements after it",
+                "Error 38:5 Function 'Nested': the statement at line 38 is unreachable: the `return` at line 37 leaves the function. | remove it and the statements after it",
+            ],
+            diagnostics);
+    }
+
+    /// <summary>A guard clause leaves only on one path, so the statements after it run.</summary>
+    [Fact]
+    public void AStatementAfterAGuardClause_IsReachable()
+    {
+        const string source = """
+            module Test.Guard
+
+            pure F(n: Integer): Integer
+              verify "v" {
+                (1) == 1
+                (0) == 0
+              }
+            {
+              if (n > 0) {
+                return 1
+              }
+              match n {
+                0 => return 0
+                _ => {
+                  let m = n
+                }
+              }
+              return n
+            }
+            """;
+
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Code == DiagnosticCodes.UnreachableStatement);
     }
 }

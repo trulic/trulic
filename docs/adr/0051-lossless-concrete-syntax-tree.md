@@ -1,10 +1,12 @@
 ---
 status: accepted
 date: 2026-12-13
-amended: 2026-12-15
+amended: 2026-12-16
 ---
 
 # A lossless concrete syntax tree
+
+> **Amendment 2026-12-16 (#1810).** [ADR-0059](0059-formatter-checks-comment-order.md) supersedes the consequence that the formatter needs no second lex of its output: the formatter parses its output to check the order of the comments.
 
 > **Amendment 2026-12-15 (#1651, #1652 — migration complete).** The migration is complete. `src/Trulic.Compiler/Ast/`,
 > `AstSyntaxMap`, `AstSyntaxKinds`, `AstWalk`, `TrulicExpressionFormatter`, `TriviaCursor`, `AstBridge`, and
@@ -40,7 +42,7 @@ The parser wrote one syntax tree, the records under `Ast/`. The lexer took comme
 
 ## Consequences
 
-- The formatter reads each comment from the trivia of the tree and marks each comment that it writes. A comment that it does not write stops the format with TRULIC9002 at that comment, so the formatter needs no second lex of its output.
+- The formatter reads each comment from the trivia of the tree and marks each comment that it writes. A comment that it does not write stops the format with TRULIC9002 at that comment. [ADR-0059](0059-formatter-checks-comment-order.md) adds a parse of the output, which checks that the comments keep their order.
 - A code action edits a token or the trivia around it, not a text range it found by a pattern.
 - A diagnostic that quotes code does not change when the author spaces the code in a different way.
 - A mutation variant is text that the parser reads, so the generator cannot make a variant that no author can write.
