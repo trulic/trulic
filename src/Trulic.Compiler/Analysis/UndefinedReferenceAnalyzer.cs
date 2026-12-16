@@ -789,7 +789,7 @@ public static class UndefinedReferenceAnalyzer
     /// constructs. Neither reading wins: which one the binder took would turn on facts of the other module, such as
     /// whether the function rejects. A path that is not called names no function, and a call with another count of
     /// arguments constructs no case (ADR-0013), so each has one reading. A head with type arguments names only the
-    /// type.</summary>
+    /// type, and a <c>rejects</c> row names only a rejection.</summary>
     private static void RefuseImportAndTypeHead(BoundModule hir, ModuleAnalysis analysis, Context context)
     {
         var reported = new HashSet<SourceLocation>();
@@ -797,6 +797,7 @@ public static class UndefinedReferenceAnalyzer
         foreach (var node in EvaluatedNodes(root))
         {
             if (node is not BoundCall { Arguments.Length: 1 } call
+                || call.Syntax.Parent is { Kind: SyntaxKind.RejectsExpectation }
                 || HirBinder.Unwrap(call.Callee) is not { WrittenPath: { Count: 2 } parts } target
                 || SyntaxView.Of(target.Syntax) is QualifiedNameExpressionSyntax { HeadTypeArguments.Count: > 0 }
                 || reported.Contains(target.Location))

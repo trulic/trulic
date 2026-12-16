@@ -1315,12 +1315,13 @@ public sealed class BindingUseAnalyzerTests
     }
 
     // The type cannot read these paths as a call with one argument (ADR-0013), so the function is the only reading.
-    // Type arguments on the head name the type.
+    // Type arguments on the head name the type, and a `rejects` row names a rejection.
     [Theory]
     [InlineData("enum Answer { Number, Other }", "Mid(): Answer", "() == Answer.Number", "Answer.Number")]
     [InlineData("union Answer {\n  Number\n  Other(Value: Integer)\n}", "Mid(): Answer", "() == Answer.Number", "Answer.Number")]
     [InlineData("union Answer {\n  Number(A: Integer, B: Integer)\n}", "Mid(n: Integer): Integer", "(1) == 1", "Answer.Number(n)")]
     [InlineData("union Answer {\n  Pair(Value: Integer)\n}", "Mid(n: Integer): Integer", "(1) == 1", "Answer.Pair(n, true)")]
+    [InlineData("error Answer {\n  Number(Value: Integer)\n}", "Mid(n: Integer): Integer rejects Answer\n  check n != 0 rejects Answer.Number { Value: n }", "(1) == 1\n    (0) rejects Answer.Number(0)", "n")]
     [InlineData("union Answer<T> {\n  Number(Value: T)\n}", "Mid(n: Integer): Answer<Integer>", "(2) == Answer<Integer>.Number(2)", "Answer<Integer>.Number(n)")]
     public void AHeadThatIsAnImportAndAType_HasOneReading_WhenTheTypeCannotTakeTheCall(
         string type, string signature, string row, string body)
