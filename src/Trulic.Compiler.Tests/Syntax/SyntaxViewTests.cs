@@ -58,7 +58,8 @@ public class SyntaxViewTests
         Assert.Equal("Sum", sum.MemberName);
         var select = Assert.IsType<CallExpressionSyntax>(sum.Object);
         var lambda = Assert.IsType<LambdaExpressionSyntax>(Assert.Single(select.Arguments));
-        Assert.Equal(("l", "l.Qty"), (lambda.Parameter, lambda.Body?.ToString()));
+        Assert.Equal(["l"], lambda.Parameters);
+        Assert.Equal("l.Qty", lambda.Body?.ToString());
         var lines = Assert.IsType<MemberAccessExpressionSyntax>(Assert.IsType<MemberAccessExpressionSyntax>(select.Target).Object);
         Assert.Equal("Lines", lines.MemberName);
         Assert.Equal("order", Assert.IsType<NameExpressionSyntax>(lines.Object).Name);

@@ -1097,7 +1097,7 @@ public static partial class DocSystemBuilder
                 BoundConditional ife =>
                     TernaryPart(ife.Condition, redacted) + " ? " + TernaryPart(ife.Then, redacted) + " : " + TernaryPart(ife.Else, redacted),
                 BoundList list => Delimited("[", "]", list.Elements.Select(e => Expr(e, redacted)), HasTrailingComma(list)),
-                BoundLambda lambda => lambda.Parameter + " => " + Expr(lambda.Body, redacted),
+                BoundLambda lambda => SyntaxSpelling.LambdaHead([.. lambda.ParameterNames]) + " => " + Expr(lambda.Body, redacted),
                 BoundMatch match => "match " + Expr(match.Subject, redacted) + " {\n"
                     + string.Join("\n", match.Arms.Select(a => MatchArm(a, redacted))) + "\n}",
                 BoundTable table => "table (" + string.Join(", ", table.Inputs.Select(i => Expr(i, redacted))) + ") {\n"

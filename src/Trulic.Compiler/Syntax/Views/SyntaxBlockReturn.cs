@@ -7,6 +7,17 @@ namespace Trulic.Compiler.Syntax.Views;
 /// explicit <c>return</c> statements, including inside <c>if</c> branches and statement-shaped <c>match</c> arms.</summary>
 public static class SyntaxBlockReturn
 {
+    /// <summary>Whether <paramref name="node"/> is the statement block of a lambda, <c>x =&gt; { … }</c>, whose value
+    /// is what its <c>return</c> statements give.</summary>
+    public static bool IsLambdaBody(SyntaxView? node) =>
+        node is BlockSyntax { Node.Parent.Kind: Tree.SyntaxKind.LambdaExpression };
+
+    /// <summary>The values a lambda body gives: the expression itself, or the returned values of a block body.</summary>
+    public static IEnumerable<SyntaxView> LambdaResults(SyntaxView body) =>
+        body is BlockSyntax block && IsLambdaBody(block)
+            ? ReturnedExpressions(block).Select(returned => returned.Expr)
+            : [body];
+
     public static bool IsStatementShaped(MatchExpressionSyntax match) =>
         match.Arms.Any(a => a.Body is BlockSyntax
             or ReturnStatementSyntax or RejectStatementSyntax or IfStatementSyntax or LetStatementSyntax or EmitStatementSyntax

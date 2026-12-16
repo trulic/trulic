@@ -99,7 +99,7 @@ pure RoomLeftKg(capacityKg: Integer, parcelsKg: List<Integer>): Integer
     (10, []) == 10
   }
 {
-  return parcelsKg.fold(capacityKg, room => kg => kg <= room ? room - kg : room)
+  return parcelsKg.fold(capacityKg, (room, kg) => kg <= room ? room - kg : room)
 }
 
 /// Whether the zone is staffed: some courier is free, and every courier is

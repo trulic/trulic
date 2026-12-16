@@ -46,7 +46,7 @@ internal static class CoreText
         CoreSome some => $"Some({Of(some.Value)})",
         CoreNone => "None",
         CoreConditional conditional => $"if {Of(conditional.Condition)} then {Of(conditional.Then)} else {Of(conditional.Else)}",
-        CoreLambda lambda => $"{Of(lambda.Parameter)} => {Of(lambda.Body)}",
+        CoreLambda lambda => $"({string.Join(", ", lambda.Parameters.Select(Of))}) => {Of(lambda.Body)}",
         CoreBlock block => $"{{ {string.Join(" ", block.Statements.Select(Of))}{(block.Result is null ? "" : (block.Statements.IsEmpty ? "" : " ") + Of(block.Result))} }}",
         CorePayload payload => $"{Of(payload.Value)}.{payload.Case}[{payload.Index}:{payload.Field}]",
         CoreOptionValue option => $"{Of(option.Option)}.value",

@@ -173,7 +173,7 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 
 ```trulic
 {
-    let weightSum = weights.fold(0.0, acc => x => acc + x)
+    let weightSum = weights.fold(0.0, (acc, x) => acc + x)
     if (weightSum == 0.0) {
         reject AllocationError.InvalidWeights("weights sum to zero")
     }
@@ -188,7 +188,7 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
         Index: 0
         Weight: 0.0
         BaseMinor: 0.0
-    }, 0), acc => x => acc.add(AllocationShare {
+    }, 0), (acc, x) => acc.add(AllocationShare {
         Index: acc.Length
         Weight: x
         BaseMinor: totalMinor * x / weightSum rounded Floor to 0
@@ -200,11 +200,19 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
     // scaled by weightSum), so ranking needs no further division. A part
     // is bumped when fewer parts than there are leftover units outrank it,
     // where an equal remainder at an earlier index also outranks.
-    let baseSum = shares.fold(0.0, acc => s => acc + s.BaseMinor)
+    let baseSum = shares.fold(0.0, (acc, s) => acc + s.BaseMinor)
     let leftover = totalMinor - baseSum
-    return shares.map(s => MoneyValue {
-        Amount: (s.BaseMinor + (shares.fold(0.0, outranked => o => outranked + (totalMinor * o.Weight - o.BaseMinor * weightSum > totalMinor * s.Weight - s.BaseMinor * weightSum || totalMinor * o.Weight - o.BaseMinor * weightSum == totalMinor * s.Weight - s.BaseMinor * weightSum && o.Index < s.Index ? 1.0 : 0.0)) < leftover ? 1.0 : 0.0)) * minorUnit
-        Currency: total.Currency
+    return shares.map(s => {
+        let remainder = totalMinor * s.Weight - s.BaseMinor * weightSum
+        let outranked = shares.count(o => {
+            let theirs = totalMinor * o.Weight - o.BaseMinor * weightSum
+            return theirs > remainder || theirs == remainder && o.Index < s.Index
+        })
+        let bump = outranked < leftover ? 1.0 : 0.0
+        return MoneyValue {
+            Amount: (s.BaseMinor + bump) * minorUnit
+            Currency: total.Currency
+        }
     })
 }
 ```
@@ -231,9 +239,9 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
   - `(MoneyValue { Amount: 0.015, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal
   - `(MoneyValue { Amount: 0.01, Currency: "USD" }, [1.0])` == [MoneyValue { Amount: 0.01, Currency: "USD" }]
 
-**Evidence:** 16 outcomes · 16 by rows · CC 8
+**Evidence:** 8 outcomes · 8 by rows · CC 5
 
-**Mutation:** 38 variants · 28 by rows · 9 by analysis · 1 equivalent (Z3)
+**Mutation:** 31 variants · 23 by rows · 7 by analysis · 1 equivalent (Z3)
 
 <a id="/declarations/function/416c6c6f636174654576656e6c79"></a>
 
@@ -285,7 +293,7 @@ Kept in the template so the property survives every local edit.
 ```trulic
 {
     let parts: List<MoneyValue> = Allocate(total, weights)
-    let allocated = parts.fold(0.00, acc => m => acc + m.Amount)
+    let allocated = parts.fold(0.00, (acc, m) => acc + m.Amount)
     return allocated - total.Amount
 }
 ```
@@ -372,9 +380,9 @@ Currency: "USD"
 
 ## Module evidence
 
-**Evidence:** 28 outcomes · 28 by rows · CC 21
+**Evidence:** 20 outcomes · 20 by rows · CC 18
 
-**Mutation:** 61 variants · 49 by rows · 10 by analysis · 2 equivalent (Z3)
+**Mutation:** 54 variants · 44 by rows · 8 by analysis · 2 equivalent (Z3)
 
 ## Trust
 

@@ -2013,7 +2013,7 @@ public class CodeGenExecutionTests
             pure StartsWithA(): Boolean
               verify "starts" { () == true }
             {
-              return Values().reduce(left => _ => left).startsWith("a")
+              return Values().reduce((left, _) => left).startsWith("a")
             }
             """);
 

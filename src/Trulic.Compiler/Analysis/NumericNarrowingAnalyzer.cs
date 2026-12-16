@@ -1434,6 +1434,11 @@ public static class NumericNarrowingAnalyzer
             case BoundBlock { Form: BoundBlockForm.Block, Result: { } result }:
                 foreach (var leaf in BranchLeaves(result)) yield return leaf;
                 yield break;
+            case BoundBlock { Form: BoundBlockForm.Block } lambdaBlock when SyntaxBlockReturn.IsLambdaBody(lambdaBlock.View):
+                foreach (var returned in BoundLambda.ReturnedValues(lambdaBlock))
+                    foreach (var leaf in BranchLeaves(returned))
+                        yield return leaf;
+                yield break;
             case BoundBlock { Form: BoundBlockForm.Block }:
                 yield break;
             default:
@@ -1628,8 +1633,7 @@ public static class NumericNarrowingAnalyzer
         if (node is BoundCall steppedFold && FoldSeedOf(steppedFold) is { } stepSeed
             && !BranchLeaves(stepSeed).All(IsNone)
             && steppedFold.Arguments.Length > 0
-            && UnwrapExpr(steppedFold.Arguments[steppedFold.Arguments.Length - 1]) is BoundLambda { Body: var outerBody }
-            && UnwrapExpr(outerBody) is BoundLambda { Body: var step }
+            && UnwrapExpr(steppedFold.Arguments[steppedFold.Arguments.Length - 1]) is BoundLambda { Parameters.Length: 2, Body: var step }
             && (EffectiveAccumulator(steppedFold, ctx) ?? steppedFold.Type) is { } accumulator)
         {
             foreach (var result in BranchLeaves(step))

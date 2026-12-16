@@ -1539,7 +1539,8 @@ public static class UndefinedReferenceAnalyzer
             case BoundLambda lambda:
             {
                 var lambdaScope = Scope(scope);
-                lambdaScope.Add(lambda.Parameter);
+                foreach (var parameter in lambda.ParameterNames)
+                    lambdaScope.Add(parameter);
                 Walk(lambda.Body, lambdaScope, context);
                 break;
             }

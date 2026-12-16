@@ -2,6 +2,7 @@ using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Parsing;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Formatting;
 
@@ -146,7 +147,13 @@ internal sealed partial class TreeDocBuilder
                     return DelimitedList("[", "]", events, forceBreak: true, spaceWhenInline: false);
                 return events.Count == 0 ? T("[]") : Doc.Concat(T("["), Doc.Join(T(", "), events), T("]"));
             case SyntaxKind.LambdaExpression:
-                return Doc.Concat(T(node.ChildTokens().First().Value + " => "), Expr(node.ChildNodes().Single()));
+            {
+                var lambda = (LambdaExpressionSyntax)SyntaxView.Of(node)!;
+                var body = node.ChildNodes().Single();
+                return Doc.Concat(
+                    T(SyntaxSpelling.LambdaHead(lambda.Parameters) + " => "),
+                    body.Kind == SyntaxKind.Block ? BuildBlock(body) : Expr(body));
+            }
             case SyntaxKind.MatchExpression:
                 return BuildMatch(node);
             case SyntaxKind.TableExpression:

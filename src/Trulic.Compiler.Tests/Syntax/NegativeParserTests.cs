@@ -21,6 +21,29 @@ public class NegativeParserTests
         Assert.Equal(new[] { nameof(TokenKind.LBrace), nameof(TokenKind.If) }, diagnostic.Expected);
     }
 
+    [Theory]
+    [InlineData("acc => x => acc + x", 28, "a lambda cannot return another lambda", "a second lambda starts here",
+        "a callback with more than one parameter takes them in one list: `(acc, x) => ...`")]
+    [InlineData("(acc, acc) => acc", 27, "the lambda names the parameter `acc` twice", "a second parameter with this name",
+        "give each parameter its own name, or write `_` for a value the body does not read")]
+    public void LambdaHead_ReportsTheWrittenMistake(string lambda, int column, string message, string label, string help)
+    {
+        var (_, diagnostics) = TrulicParser.TryParse(
+            "module Test.Bad\npure F(xs: List<Integer>): Integer\n{\n  return xs.fold(0, " + lambda + ")\n}");
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(
+            ("TRULIC1001", message, 4, column, label, help),
+            (diagnostic.Code, diagnostic.Message, diagnostic.Location.Line, diagnostic.Location.Column, diagnostic.Label, diagnostic.Help));
+    }
+
+    [Fact]
+    public void LambdaHead_AllowsARepeatedDiscard()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse(
+            "module Test.Ok\npure F(xs: List<Integer>): Integer\n{\n  return xs.fold(0, (_, _) => 1)\n}");
+        Assert.Empty(diagnostics);
+    }
+
     public static IEnumerable<object[]> NonAsciiNumericSpellings()
     {
         foreach (var digit in new[] { "٣", "３", "३" })

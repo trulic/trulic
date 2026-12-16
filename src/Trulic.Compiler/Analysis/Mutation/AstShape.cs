@@ -303,8 +303,8 @@ internal static class AstShape
                 return ArrayDifference(l.Elements, r.Elements, $"{path}.Elements");
 
             case (BoundLambda l, BoundLambda r):
-                if (!string.Equals(l.Parameter, r.Parameter, StringComparison.Ordinal))
-                    return $"{path}.Parameter: {r.Parameter}, expected {l.Parameter}";
+                if (!l.ParameterNames.SequenceEqual(r.ParameterNames, StringComparer.Ordinal))
+                    return $"{path}.Parameters: {string.Join(", ", r.ParameterNames)}, expected {string.Join(", ", l.ParameterNames)}";
                 return BoundDifference(l.Body, r.Body, $"{path}.Body");
 
             case (BoundRounded l, BoundRounded r):
@@ -527,7 +527,7 @@ internal static class AstShape
             BoundSome some => $"Some({Format(some.Value)})",
             BoundNone => "None",
             BoundList list => $"[{string.Join(", ", list.Elements.Select(Format))}]",
-            BoundLambda lambda => $"{lambda.Parameter} => {Format(lambda.Body)}",
+            BoundLambda lambda => $"{SyntaxSpelling.LambdaHead([.. lambda.ParameterNames])} => {Format(lambda.Body)}",
             BoundRounded rounded => FormatRounded(rounded),
             BoundTypeRef typeRef => typeRef.Spelling,
             _ => $"<{node.FormName}>",

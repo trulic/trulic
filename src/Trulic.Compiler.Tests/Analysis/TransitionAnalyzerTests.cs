@@ -3828,7 +3828,7 @@ public class TransitionAnalyzerTests
               }
             }
             pure ResetAll(seed: Order, items: List<Order>): Order {
-              return items.fold(seed, acc => item => acc with { Status: (item with { Status: OrderStatus.Draft }).Status })
+              return items.fold(seed, (acc, item) => acc with { Status: (item with { Status: OrderStatus.Draft }).Status })
             }
             """);
         var symbols = new SymbolTable(module.Name);
@@ -3866,7 +3866,7 @@ public class TransitionAnalyzerTests
             module Test.With
             import Shared { OrderStatus, Order, Orders }
             pure ResetAll(seed: Order, items: Orders): Order {
-              return items.fold(seed, acc => item => acc with { Status: (item with { Status: OrderStatus.Draft }).Status })
+              return items.fold(seed, (acc, item) => acc with { Status: (item with { Status: OrderStatus.Draft }).Status })
             }
             """);
 
@@ -3965,7 +3965,7 @@ public class TransitionAnalyzerTests
                 (Order { Status: OrderStatus.Draft }, []) == Order { Status: OrderStatus.Draft }
               }
             {
-              return items.map(item => item).fold(seed, acc => item => acc with { Status: (item with { Status: OrderStatus.Draft }).Status })
+              return items.map(item => item).fold(seed, (acc, item) => acc with { Status: (item with { Status: OrderStatus.Draft }).Status })
             }
             """);
         var symbols = new SymbolTable(module.Name);

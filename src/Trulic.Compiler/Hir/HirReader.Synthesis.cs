@@ -211,10 +211,16 @@ internal sealed partial class HirReader
         if (node is ExpressionStatementSyntax { Expression: { } wrappedExpr })
             return Read(wrappedExpr, scope, types, boundTypes, analysis, binders);
 
-        if (node is MatchExpressionSyntax or TableExpressionSyntax)
+        if (node is MatchExpressionSyntax or TableExpressionSyntax || SyntaxBlockReturn.IsLambdaBody(node))
         {
             var branchSites = BranchResults(node, scope, types, boundTypes, analysis);
-            var expected = node is MatchExpressionSyntax match ? match.Arms.Count : ((TableExpressionSyntax)node).Rows.Count;
+            var expected = node switch
+            {
+                MatchExpressionSyntax match => match.Arms.Count,
+                TableExpressionSyntax table => table.Rows.Count,
+                _ => SyntaxBlockReturn.ReturnedExpressions((BlockSyntax)node).Count(),
+            };
+            if (expected == 0) return null;
             if (branchSites.Count != expected) return null;
             var candidates = new List<BoundType>(branchSites.Count);
             foreach (var site in branchSites)
@@ -1184,7 +1190,7 @@ internal sealed partial class HirReader
                      && contract.ResultArgumentIndex >= 0
                      && contract.ResultArgumentIndex < arguments.Count
                      && arguments[contract.ResultArgumentIndex] is LambdaExpressionSyntax lambda
-                     && LambdaBoundResult(lambda, element, scope, types, boundTypes, analysis, binders) is { } result =>
+                     && LambdaBoundResult(lambda, [element], scope, types, boundTypes, analysis, binders) is { } result =>
                 analysis.BuiltInType("List", [result], location),
             CollectionResultKind.StringList =>
                 analysis.BuiltInType("List",
@@ -1212,7 +1218,7 @@ internal sealed partial class HirReader
                      && contract.ResultArgumentIndex >= 0
                      && contract.ResultArgumentIndex < arguments.Count
                      && arguments[contract.ResultArgumentIndex] is LambdaExpressionSyntax selector
-                     && LambdaBoundResult(selector, element, scope, types, boundTypes, analysis, binders) is { } selected
+                     && LambdaBoundResult(selector, [element], scope, types, boundTypes, analysis, binders) is { } selected
                      && SumWidth(selected, analysis) is { } width =>
                 analysis.BuiltInType(width, location),
             CollectionResultKind.ElementOption when resolved.Element is { } element =>
@@ -1229,28 +1235,46 @@ internal sealed partial class HirReader
 
     private BoundType? LambdaBoundResult(
         LambdaExpressionSyntax lambda,
-        BoundType parameterType,
+        IReadOnlyList<BoundType> parameterTypes,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
         ISet<string>? binders)
     {
-        if (lambda.Parameter is not { } param || lambda.Body is not { } body)
+        if (lambda.Body is not { } body || lambda.Parameters.Count != parameterTypes.Count)
             return null;
-        var lambdaScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        lambdaScope[param] = ScopeName(parameterType);
-        var lambdaTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        lambdaTypes.Remove(param);
-        var lambdaBoundTypes = boundTypes?.ToDictionary(
-            pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
+        var inner = LambdaScope(lambda, parameterTypes, scope, types, boundTypes, binders);
+        return Read(body, inner.Scope, inner.Types, inner.BoundTypes, analysis, inner.Binders);
+    }
+
+    /// <summary>The scope inside <paramref name="lambda"/>: each parameter bound at its type.</summary>
+    private static FoldCallbackBody LambdaScope(
+        LambdaExpressionSyntax lambda,
+        IReadOnlyList<BoundType> parameterTypes,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ISet<string>? binders)
+    {
+        var parameters = lambda.Parameters;
+        var innerScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var innerTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var innerBound = boundTypes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
             ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
-        lambdaBoundTypes[param] = parameterType;
-        var lambdaBinders = binders is null
-            ? null
-            : new HashSet<string>(binders, StringComparer.Ordinal) { param };
-        return Read(
-            body, lambdaScope, lambdaTypes, lambdaBoundTypes, analysis, lambdaBinders);
+        for (var i = 0; i < parameters.Count; i++)
+        {
+            innerScope[parameters[i]] = ScopeName(parameterTypes[i]);
+            innerTypes.Remove(parameters[i]);
+            innerBound[parameters[i]] = parameterTypes[i];
+        }
+        HashSet<string>? innerBinders = null;
+        if (binders is not null)
+        {
+            innerBinders = new HashSet<string>(binders, StringComparer.Ordinal);
+            innerBinders.UnionWith(parameters);
+        }
+        return new FoldCallbackBody(lambda.Body!, innerScope, innerTypes, innerBound, innerBinders);
     }
 
     internal BoundType? FoldAccumulator(
@@ -1289,22 +1313,11 @@ internal sealed partial class HirReader
         ModuleAnalysis analysis,
         ISet<string>? binders)
     {
-        if (contract.CallbackArgumentIndex < 0 || contract.CallbackArgumentIndex >= arguments.Count
-            || arguments[contract.CallbackArgumentIndex] is not LambdaExpressionSyntax { Parameter: { } outerParam, Body: LambdaExpressionSyntax inner })
+        if (element is null
+            || contract.CallbackArgumentIndex < 0 || contract.CallbackArgumentIndex >= arguments.Count
+            || arguments[contract.CallbackArgumentIndex] is not LambdaExpressionSyntax { Parameters.Count: 2 } step)
             return null;
-        var outerScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        outerScope[outerParam] = ScopeName(accumulator);
-        var outerTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        outerTypes.Remove(outerParam);
-        var outerBound = boundTypes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
-            ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
-        outerBound[outerParam] = accumulator;
-        var outerBinders = binders is null
-            ? null
-            : new HashSet<string>(binders, StringComparer.Ordinal) { outerParam };
-        return element is null
-            ? null
-            : LambdaBoundResult(inner, element, outerScope, outerTypes, outerBound, analysis, outerBinders);
+        return LambdaBoundResult(step, [accumulator, element], scope, types, boundTypes, analysis, binders);
     }
 
     internal (BoundType Accumulator, FoldCallbackBody Step)? FoldStep(
@@ -1323,7 +1336,7 @@ internal sealed partial class HirReader
             || contract.SeedArgumentIndex < 0 || contract.SeedArgumentIndex >= call.Arguments.Count
             || LiteralShapes.IsIntegerLiteralSeed(call.Arguments[contract.SeedArgumentIndex])
             || contract.CallbackArgumentIndex < 0 || contract.CallbackArgumentIndex >= call.Arguments.Count
-            || call.Arguments[contract.CallbackArgumentIndex] is not LambdaExpressionSyntax { Parameter: not null, Body: LambdaExpressionSyntax { Parameter: not null, Body: not null } inner } outer
+            || call.Arguments[contract.CallbackArgumentIndex] is not LambdaExpressionSyntax { Parameters.Count: 2, Body: not null } step
             || (target ?? analysis.FoldSlotOf(call) ?? Read(
                     call.Arguments[contract.SeedArgumentIndex], scope, types, boundTypes, analysis, binders))
                 is not { } accumulator
@@ -1332,35 +1345,7 @@ internal sealed partial class HirReader
         {
             return null;
         }
-        return (accumulator, FoldCallbackIn(outer, inner, accumulator, element, scope, types, boundTypes, binders));
-    }
-
-    private static FoldCallbackBody FoldCallbackIn(
-        LambdaExpressionSyntax outer,
-        LambdaExpressionSyntax inner,
-        BoundType accumulator,
-        BoundType element,
-        IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, WrittenType> types,
-        IReadOnlyDictionary<string, BoundType>? boundTypes,
-        ISet<string>? binders)
-    {
-        var outerParam = outer.Parameter!;
-        var innerParam = inner.Parameter!;
-        var callbackScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        var callbackTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        var callbackBound = boundTypes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
-            ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
-        foreach (var (name, type) in new[] { (outerParam, accumulator), (innerParam, element) })
-        {
-            callbackScope[name] = ScopeName(type);
-            callbackTypes.Remove(name);
-            callbackBound[name] = type;
-        }
-        var callbackBinders = binders is null
-            ? null
-            : new HashSet<string>(binders, StringComparer.Ordinal) { outerParam, innerParam };
-        return new FoldCallbackBody(inner.Body!, callbackScope, callbackTypes, callbackBound, callbackBinders);
+        return (accumulator, LambdaScope(step, [accumulator, element], scope, types, boundTypes, binders));
     }
 
     internal sealed record FoldCallbackBody(
@@ -1405,15 +1390,6 @@ internal sealed partial class HirReader
             _ => Array.Empty<BoundType?>(),
         };
     }
-
-    internal BoundType? CollectionLambdaResult(
-        LambdaExpressionSyntax lambda,
-        BoundType parameterType,
-        BoundSite site,
-        ModuleAnalysis analysis) =>
-        LambdaBoundResult(
-            lambda, parameterType, site.Scope, site.Types, site.BoundTypes,
-            analysis, site.Binders);
 
     public MemberAccessExpressionSyntax? ResolveMemberPath(
         SyntaxView node,

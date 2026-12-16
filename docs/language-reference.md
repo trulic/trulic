@@ -1293,7 +1293,7 @@ way: `xs.map(x => None)` at a `List<Option<Integer>>` runs. An alias over a
 `List`, a `Map` or an `Option`, on the value or on the slot, takes the same
 rules as the list, map or `Option` it is. A
 `Some` at an `Option` of a list or of an `Option` gives its payload the payload
-type as its slot, so `Some(xs.fold([], acc => x => acc.add(x)))` at an
+type as its slot, so `Some(xs.fold([], (acc, x) => acc.add(x)))` at an
 `Option<List<Integer>>` runs.
 
 **An `Option` slot judges its payload one layer down (#1147).** An `Option` of
@@ -2700,7 +2700,7 @@ or `match` join, a `map` result, `List.Repeat`, an accumulator its seed infers,
 a callback's element or a binder of such a value, or a field of an unannotated
 construction. So, unread or read later,
 `[Pair { A: 1, B: 1 }].filter(p => true).add(Pair { A: u, B: o })` and
-`[1].fold([Pair { A: 1, B: 1 }], acc => x => acc.add(Pair { A: u, B: o }))`
+`[1].fold([Pair { A: 1, B: 1 }], (acc, x) => acc.add(Pair { A: u, B: o }))`
 report TRULIC2093 at `o`; under `let x: List<Pair<Integer>> = …`, or over a
 parameter `ps: List<Pair<Integer>>` as `ps.filter(p => true).add(…)`, each
 leaf lands.
@@ -3397,7 +3397,7 @@ pure Kinds(ids: List<UserId>): Integer
   }
 {
   let choices: List<Choice> = ids
-  return choices.fold(0, acc => c => acc + Kind(c))
+  return choices.fold(0, (acc, c) => acc + Kind(c))
 }
 ```
 
@@ -4942,7 +4942,7 @@ let draftOrders = orders.filter(o => o.Status == OrderStatus.Draft)
 let totalItems = orders.sum(o => o.Items.Length)
 let largeOrders = orders.count(o => o.Items.Length > 10)
 let newest = orders.max(o => o.PlacedAt)   // Returns Option<Order> — None when empty
-let totalWeight = weights.fold(0.0, acc => w => acc + w)  // the general form: a seed and a curried accumulator
+let totalWeight = weights.fold(0.0, (acc, w) => acc + w)  // the general form: a seed and a step over the accumulator and an element
 
 // Accessing elements
 let first = orders.Head   // Returns Option<Order>
@@ -5027,7 +5027,7 @@ not by method-style factories:
   `List.Repeat(0, 4)` is a `List<Integer>`. A list literal or `List.Repeat`
   seed takes the destination's list type. If the destination is a checked
   alias over that list, the outer alias checks the completed fold.
-  Thus `xs.fold([], acc => x => acc.add(x))` at a
+  Thus `xs.fold([], (acc, x) => acc.add(x))` at a
   `List<Integer>` return seeds a `List<Integer>`, and an item the step adds
   takes the slot's element, so over a `List<Decimal>` the same fold at a
   `List<Integer>` return is `TRULIC2115`. The empty literal `[]` in a
@@ -5035,10 +5035,10 @@ not by method-style factories:
   seed of a `fold` whose result nothing declares — is `TRULIC2121` in code
   the host compiles; write the typed empty list `List<T> { }` there, as
   `List<Integer> { }`. A `None` seed takes the `Option` the fold fills the
-  same way, so `xs.fold(None, acc => x => Some(x))` at an `Option<Bill>`
+  same way, so `xs.fold(None, (acc, x) => Some(x))` at an `Option<Bill>`
   return runs; a `None` no slot types, in the same two positions, is
   `TRULIC2149`. A seed at a `List` of a trait accumulates at that list, so
-  `xs.fold([bill], acc => x => acc.add(card))` at a `List<Totalled>` runs
+  `xs.fold([bill], (acc, x) => acc.add(card))` at a `List<Totalled>` runs
   when both shapes declare `Totalled`. A `verify … forall` row never reaches the host,
   so the same `[]` in one is not refused.
 - `Result<T, E>` — bodied functions never construct `Result` directly; a `rejects`
@@ -5519,10 +5519,56 @@ key, ties to the first in sequence order, without sorting the list; `Head`
 after a `filter` is for a rule where the list's own order is the fact. A count
 is `count(p)`, which walks the sequence once; `.Length` is the size of the
 whole list. A total of one selector is `sum`; a running value that each element
-may or may not change is a curried `fold`, `xs.fold(seed, acc => x => …)`.
+may or may not change is a `fold`, `xs.fold(seed, (acc, x) => …)`.
 `examples/CourierDispatch.trulic` takes the nearest courier with `filter` and
 `min`, the first free one in queue order with `filter` and `Head`, and the room
 left in a van with a `fold`.
+
+**Callbacks.** A callback is a lambda: a head, `=>` and a body. The head
+names one parameter bare, `x => …`, or several in parentheses,
+`(acc, x) => …`. `(x) => …` is legal too, and `trulic compile fix` writes it
+`x => …`. `fold` and `reduce` pass the accumulator and an element, so their
+callback takes two parameters. Every other operation passes one element. A
+callback with another count is **`TRULIC2120`**, and the message names the head
+to write. `_` names a parameter that the body does not read, and it can repeat.
+Another name written twice in one head is **`TRULIC1001`**. A lambda cannot
+return another lambda: the curried `acc => x => …` is `TRULIC1001`, and its
+help names `(acc, x) => …`.
+
+A body is an expression, or a block in braces. A block holds `let`, `if`,
+`match` and `return` statements under the rules of a function body (§4.2).
+Every path ends with `return`, else **`TRULIC2185`** at the lambda. A `let`
+that the block does not read is `TRULIC2203`, and an `if` narrows the paths
+after it as it does in a function. A `return` leaves the lambda, not the
+function, also from inside a `match` arm. The lambda's value is the join of
+the values that its `return` statements give. A body cannot `reject` or `emit`
+(**`TRULIC2139`**, §4.3): the callback runs once per element, or not at all,
+so it has no channel for the effect. A landing inside a body throws (§3.3).
+
+```trulic emit
+module Docs.Callbacks
+
+pure Labels(sizes: List<Integer>, cut: Integer): List<String>
+  verify "labels" {
+    ([1, 9], 5) == ["small", "large"]
+  }
+{
+  return sizes.map(s => {
+    if (s < cut) {
+      return "small"
+    }
+    return "large"
+  })
+}
+
+pure Spare(loads: List<Integer>, room: Integer): Integer
+  verify "spare" {
+    ([3, 9, 2], 10) == 5
+  }
+{
+  return loads.fold(room, (left, load) => load <= left ? left - load : left)
+}
+```
 
 Two spellings get an `Info` suggestion, because each has a better one:
 `xs.filter(p)[0]` is `TRULIC6007`, which names `.Head`, because `[0]` throws

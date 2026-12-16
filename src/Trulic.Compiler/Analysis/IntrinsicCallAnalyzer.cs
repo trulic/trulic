@@ -681,7 +681,7 @@ public static class IntrinsicCallAnalyzer
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.IntrinsicCallTypeMismatch,
             $"`{name}` requires {requirement}, and "
-            + $"`{callback.Parameter} => {callback.Body.Spelling}` returns {MapEntry.Spell(returned)}.",
+            + $"`{callback.Spelling}` returns {MapEntry.Spell(returned)}.",
             DiagnosticSeverity.Error,
             node.Location)
         {
@@ -691,30 +691,33 @@ public static class IntrinsicCallAnalyzer
         });
     }
 
-    private static BoundType? LambdaResultType(
+    internal static BoundType? LambdaResultType(
         BoundLambda lambda, BoundType parameterType, BoundScope? scope, BoundModule hir)
     {
+        if (lambda.Parameters is not [var parameter])
+            return null;
         if (HirBinder.Unwrap(lambda.Body).Type is { } known)
             return known;
         if (lambda.Body.Synthesized)
             return null;
+        var name = parameter.Name;
         var lambdaScope = scope is null
             ? new Dictionary<string, string>(StringComparer.Ordinal)
             : MemberCallAnalyzer.ScopeNames(scope);
-        lambdaScope[lambda.Parameter] = HirReader.ScopeName(parameterType);
+        lambdaScope[name] = HirReader.ScopeName(parameterType);
         var lambdaTypes = new Dictionary<string, WrittenType>(StringComparer.Ordinal);
         if (scope is not null)
             foreach (var pair in scope.Types)
                 lambdaTypes[pair.Key] = pair.Value;
-        lambdaTypes.Remove(lambda.Parameter);
+        lambdaTypes.Remove(name);
         var lambdaBoundTypes = new Dictionary<string, BoundType>(StringComparer.Ordinal);
         if (scope is not null)
             foreach (var pair in scope.BoundTypes)
                 lambdaBoundTypes[pair.Key] = pair.Value;
-        lambdaBoundTypes[lambda.Parameter] = parameterType;
+        lambdaBoundTypes[name] = parameterType;
         var lambdaBinders = scope is null
-            ? new HashSet<string>(StringComparer.Ordinal) { lambda.Parameter }
-            : new HashSet<string>(scope.Binders, StringComparer.Ordinal) { lambda.Parameter };
+            ? new HashSet<string>(StringComparer.Ordinal) { name }
+            : new HashSet<string>(scope.Binders, StringComparer.Ordinal) { name };
         return HirReader.After.Read(
             lambda.Body.Syntax, lambdaScope, lambdaTypes, lambdaBoundTypes, hir.Analysis, lambdaBinders);
     }

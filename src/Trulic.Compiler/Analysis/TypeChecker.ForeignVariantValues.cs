@@ -149,8 +149,15 @@ public sealed partial class TypeChecker
         bool skipRoot = false)
     {
         var unwrappedRoot = root is BoundExpr rootExpr ? HirBinder.Unwrap(rootExpr) : root;
+        // A `return` in a lambda block gives the lambda's value; the callback's slot judges it, not the function.
+        var lambdaReturns = new HashSet<BoundNode>(
+            HirWalk.EvaluatedDescendantsAndSelf(root).OfType<BoundLambda>()
+                .SelectMany(lambda => HirWalk.DescendantsAndSelf(lambda.Body)).OfType<BoundReturn>(),
+            RejectionSites.ReferenceComparer<BoundNode>.Instance);
         foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
         {
+            if (node is BoundReturn && lambdaReturns.Contains(node))
+                continue;
             if (node is BoundConversion or BoundLanding or BoundPresentRead)
                 continue;
             if (skipRoot && ReferenceEquals(node, unwrappedRoot))

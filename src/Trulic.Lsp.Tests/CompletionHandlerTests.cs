@@ -405,7 +405,7 @@ public class CompletionHandlerTests
             module Test.AggregateComplete
 
             pure Use(values: List<String>): String {
-              return values.fold("", acc => item => item.Text)
+              return values.fold("", (acc, item) => item.Text)
             }
             """;
         var workspace = new TrulicWorkspace();

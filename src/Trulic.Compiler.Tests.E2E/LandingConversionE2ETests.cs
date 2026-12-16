@@ -137,7 +137,7 @@ public sealed class LandingConversionE2ETests
             pure Same(): List<Integer>
               verify "one" { () == [1] }
             {
-              let xs = [1].fold(Base(), acc => i => Alias())
+              let xs = [1].fold(Base(), (acc, i) => Alias())
               return xs
             }
             """, ["one"]),
@@ -149,7 +149,7 @@ public sealed class LandingConversionE2ETests
             pure Same(): Option<Integer>
               verify "one" { () == Some(1) }
             {
-              let xs = [1].fold(Base(), acc => i => Alias())
+              let xs = [1].fold(Base(), (acc, i) => Alias())
               return xs
             }
             """, ["one"]),
@@ -161,7 +161,7 @@ public sealed class LandingConversionE2ETests
             pure Same(): List<List<Integer>>
               verify "two" { () == [[2]] }
             {
-              let xs = [1].fold(Base(), acc => i => Alias())
+              let xs = [1].fold(Base(), (acc, i) => Alias())
               return xs
             }
             """, ["two"]),
@@ -172,7 +172,7 @@ public sealed class LandingConversionE2ETests
             private pure Alias(): List<UserId> { return [2] }
             pure Same(): List<Integer>
               verify "two" { () == [2] }
-            { return [1].fold(Base(), acc => i => Alias()) }
+            { return [1].fold(Base(), (acc, i) => Alias()) }
             """, ["two"]),
         ["fold-step-into-alias"] = ("""
             module FoldLanding
@@ -182,7 +182,7 @@ public sealed class LandingConversionE2ETests
             pure Same(): List<UserId>
               verify "two" { () == [2] }
             {
-              let xs = [1].fold(Alias(), acc => i => Base())
+              let xs = [1].fold(Alias(), (acc, i) => Base())
               return xs
             }
             """, ["two"]),
@@ -191,7 +191,7 @@ public sealed class LandingConversionE2ETests
             private pure Base(): List<Integer> { return [1] }
             pure Same(): List<Integer>
               verify "one" { () == [1] }
-            { return [1].fold(Base(), acc => i => Base()) }
+            { return [1].fold(Base(), (acc, i) => Base()) }
             """, ["one"]),
 
         // A step that builds its value lands at the accumulator as a return
@@ -202,14 +202,14 @@ public sealed class LandingConversionE2ETests
             private pure Seed(): List<UserId> { return [1] }
             pure Same(): List<UserId>
               verify "two" { () == [2] }
-            { return [1].fold(Seed(), acc => i => [2]) }
+            { return [1].fold(Seed(), (acc, i) => [2]) }
             """, ["two"]),
         ["fold-step-literal-at-decimal"] = ("""
             module FoldLanding
             private pure Decs(): List<Decimal> { return [1.5] }
             pure Same(): List<Decimal>
               verify "one" { () == [1] }
-            { return [1].fold(Decs(), acc => i => [1]) }
+            { return [1].fold(Decs(), (acc, i) => [1]) }
             """, ["one"]),
         ["fold-step-element-at-alias"] = ("""
             module FoldLanding
@@ -217,14 +217,14 @@ public sealed class LandingConversionE2ETests
             private pure Seed(): List<UserId> { return [1] }
             pure Same(n: Integer): List<UserId>
               verify "two" { (2) == [2] }
-            { return [1].fold(Seed(), acc => i => [n]) }
+            { return [1].fold(Seed(), (acc, i) => [n]) }
             """, ["two"]),
         ["fold-step-some-at-decimal"] = ("""
             module FoldLanding
             private pure Half(): Option<Decimal> { return Some(1.5) }
             pure Same(n: Integer): Option<Decimal>
               verify "two" { (2) == Some(2) }
-            { return [1].fold(Half(), acc => i => Some(n)) }
+            { return [1].fold(Half(), (acc, i) => Some(n)) }
             """, ["two"]),
 
         // #1469: a `Some` at an alias over an option of a list, and the
@@ -442,7 +442,7 @@ public sealed class LandingConversionE2ETests
     [InlineData("List<UserId>", "return [Other()];")]
     [InlineData("Integer", "return Take([Other()]);")]
     [InlineData("Integer", "let held: List<UserId> = [Other()]; return 1;")]
-    [InlineData("List<UserId>", "return xs.fold([Other()], acc => x => acc);")]
+    [InlineData("List<UserId>", "return xs.fold([Other()], (acc, x) => acc);")]
     [InlineData("List<List<Integer>>", "return Ids();")]
     [InlineData("Option<UserId>", "return Opt();")]
     [InlineData("Option<UserId>", "let held = Opt(); return held;")]
@@ -490,7 +490,7 @@ public sealed class LandingConversionE2ETests
     [InlineData("pure F(): List<List<UserId>>\n  verify \"r\" { () == [[1]] }\n{ return [Other()] }")]
     [InlineData("pure F(): Integer\n  verify \"r\" { () == 1 }\n{ let held = [Other()]; return Take(held) }")]
     [InlineData("pure F(): Integer\n  verify \"r\" { () == 1 }\n{ let held: List<List<UserId>> = [Other()]; return held.Length }")]
-    [InlineData("pure F(xs: List<Integer>): List<List<UserId>>\n  verify \"r\" { ([1]) == [[1]] }\n{ return xs.fold([Other()], acc => x => acc) }")]
+    [InlineData("pure F(xs: List<Integer>): List<List<UserId>>\n  verify \"r\" { ([1]) == [[1]] }\n{ return xs.fold([Other()], (acc, x) => acc) }")]
     public void AContainerElement_AtAContainerElement_Lands(string function)
     {
         var source = $$"""
@@ -639,16 +639,16 @@ public sealed class LandingConversionE2ETests
     /// differs from the accumulator still lands (m5 C and G).
     /// </summary>
     [Theory]
-    [InlineData("(xs: List<String>): List<Tag>", "xs.fold([], acc => s => [Tag(s)])",
+    [InlineData("(xs: List<String>): List<Tag>", "xs.fold([], (acc, s) => [Tag(s)])",
         "global::Trulic.Runtime.TrulicList.Of<Tag>(((global::M5.Tag)(s)))")]
-    [InlineData("(xs: List<Integer>): List<Integer>", "xs.fold([0], acc => i => List.Repeat(i, 2))",
+    [InlineData("(xs: List<Integer>): List<Integer>", "xs.fold([0], (acc, i) => List.Repeat(i, 2))",
         "(global::Trulic.Runtime.TrulicList<long> acc, long i) => global::Trulic.Runtime.TrulicList.Repeat<long>(i, 2))")]
-    [InlineData("(xs: List<Integer>): List<Integer>", "xs.fold([0], acc => i => [i])",
+    [InlineData("(xs: List<Integer>): List<Integer>", "xs.fold([0], (acc, i) => [i])",
         "(global::Trulic.Runtime.TrulicList<long> acc, long i) => global::Trulic.Runtime.TrulicList.Of<long>(i))")]
-    [InlineData("(xs: List<Integer>): Option<Decimal>", "xs.fold(Some(0.5), acc => i => Some(i))",
+    [InlineData("(xs: List<Integer>): Option<Decimal>", "xs.fold(Some(0.5), (acc, i) => Some(i))",
         "global::Trulic.Runtime.Option.Some<decimal>(checked((decimal)(i)))")]
     [InlineData("(xs: List<Integer>, n: Integer): List<Decimal>",
-        "xs.fold([0.5], acc => i => n > 0 ? [1.5] : [2])",
+        "xs.fold([0.5], (acc, i) => n > 0 ? [1.5] : [2])",
         "global::Trulic.Runtime.TrulicList.Of<decimal>(global::Trulic.Runtime.Rational.ParseExact(\"2\").ToDecimalExact())")]
     public void AFoldStep_LandsOnlyWhereItsSourceDiffersFromTheAccumulator(string signature, string body, string emitted)
     {
@@ -722,7 +722,7 @@ public sealed class LandingConversionE2ETests
         private pure Raw(n: Integer): List<Integer> { return [n] }
 
         pure Folded(n: Integer): List<UserId> {
-          return [1].fold(Seed(), acc => i => Raw(n))
+          return [1].fold(Seed(), (acc, i) => Raw(n))
         }
 
         pure Mapped(n: Integer): List<List<UserId>> {

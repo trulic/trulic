@@ -571,7 +571,8 @@ public static partial class LogicHasher
                     break;
                 case BoundLambda lambda:
                     _out.Open("lambda");
-                    _out.Text(lambda.Parameter);
+                    foreach (var parameter in lambda.Parameters)
+                        _out.Text(parameter.Name);
                     Node(lambda.Body);
                     break;
                 case BoundRounded rounded:

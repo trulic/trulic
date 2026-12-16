@@ -14,6 +14,20 @@ internal static class FallOffAnalyzer
 
     public static IEnumerable<Diagnostic> Analyze(BoundModule hir)
     {
+        foreach (var lambda in hir.Declarations.SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundLambda>())
+        {
+            if (!lambda.HasBlockBody || HirBinder.Unwrap(lambda.Body) is not BoundBlock lambdaBody
+                || BodyFlow.FallOff(lambdaBody, hir) is not { } open)
+                continue;
+            yield return new Diagnostic(
+                DiagnosticCodes.BodyEndsWithoutValue,
+                $"The lambda can end without a value: {Path(open, lambdaBody)}.",
+                DiagnosticSeverity.Error,
+                lambda.Location)
+            {
+                Help = "end every path of the lambda's body with `return`",
+            };
+        }
         foreach (var function in hir.Declarations.OfType<BoundFunctionDecl>())
         {
             if (function.Body is not { } body)
@@ -36,6 +50,9 @@ internal static class FallOffAnalyzer
     /// <summary>The first statement of each block that follows a statement on which every path returns or rejects.</summary>
     private static IEnumerable<Diagnostic> Unreachable(BoundFunctionDecl function, BoundBlock body, BoundModule hir)
     {
+        var inLambda = new HashSet<BoundNode>(
+            HirWalk.DescendantsAndSelf(body).OfType<BoundLambda>().SelectMany(lambda => HirWalk.DescendantsAndSelf(lambda.Body)),
+            RejectionSites.ReferenceComparer<BoundNode>.Instance);
         foreach (var block in HirWalk.DescendantsAndSelf(body).OfType<BoundBlock>())
         {
             for (var i = 0; i + 1 < block.Statements.Length; i++)
@@ -47,7 +64,7 @@ internal static class FallOffAnalyzer
                 yield return new Diagnostic(
                     DiagnosticCodes.UnreachableStatement,
                     $"Function '{function.Name}': the statement at line {dead.Location.Line} is unreachable: "
-                    + $"{Exits(exit)}.",
+                    + $"{Exits(exit, inLambda.Contains(block) ? "the lambda" : "the function")}.",
                     DiagnosticSeverity.Error,
                     dead.Location)
                 {
@@ -58,10 +75,10 @@ internal static class FallOffAnalyzer
         }
     }
 
-    private static string Exits(BoundNode statement) => statement switch
+    private static string Exits(BoundNode statement, string owner) => statement switch
     {
-        BoundReturn => $"the `return` at line {statement.Location.Line} leaves the function",
-        BoundReject => $"the `reject` at line {statement.Location.Line} leaves the function",
+        BoundReturn => $"the `return` at line {statement.Location.Line} leaves {owner}",
+        BoundReject => $"the `reject` at line {statement.Location.Line} leaves {owner}",
         BoundIf => $"both branches of the `if` at line {statement.Location.Line} return or reject",
         _ => $"every arm of the `match` at line {statement.Location.Line} returns or rejects",
     };

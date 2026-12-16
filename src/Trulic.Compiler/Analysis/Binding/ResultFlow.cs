@@ -52,6 +52,7 @@ internal static class ResultFlow
         TernaryExpressionSyntax conditional => IfBranches(conditional),
         MatchExpressionSyntax match => ArmBodies(match, analysis),
         TableExpressionSyntax table => RowResults(table, analysis),
+        BlockSyntax block when SyntaxBlockReturn.IsLambdaBody(block) => SyntaxBlockReturn.LambdaResults(block),
         BlockSyntax => [],
         _ => null,
     };

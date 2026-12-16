@@ -1,0 +1,6 @@
+module Test.Exprs
+
+pure Total(xs: List<Integer>): Integer
+{
+  return xs.fold(0, acc => x => acc + x)
+}

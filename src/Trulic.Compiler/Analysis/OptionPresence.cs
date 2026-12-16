@@ -773,7 +773,7 @@ internal static class OptionPresence
                 return new BoundList(node.Node, null, [.. seq.Elements.Select(LiftExpression)]);
             case LambdaExpressionSyntax lambda:
                 return new BoundLambda(
-                    node.Node, null, lambda.Parameter ?? "", null,
+                    node.Node, null, BoundLambda.Untyped(lambda.Parameters),
                     lambda.Body is { } body ? LiftExpression(body) : MissingExpr(node.Location));
             case RoundedExpressionSyntax rounded:
                 return new BoundRounded(

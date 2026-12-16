@@ -1,0 +1,201 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>The parameter count a collection operation passes its callback, and the statements a lambda block holds (#1670).</summary>
+public class LambdaCallbackTests
+{
+    private static List<Diagnostic> Errors(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+    [Theory]
+    [InlineData("xs.fold(0, a => a)", "Integer", 21,
+        "`fold` calls its callback with 2 values, and this lambda takes 1; write `(acc, x) => ...`")]
+    [InlineData("xs.reduce(a => a)", "Integer", 20,
+        "`reduce` calls its callback with 2 values, and this lambda takes 1; write `(a, b) => ...`")]
+    [InlineData("xs.map((a, b) => a)", "List<Integer>", 17,
+        "`map` calls its callback with 1 value, and this lambda takes 2; write `x => ...`")]
+    [InlineData("xs.count((a, b) => true)", "Integer", 19,
+        "`count` calls its callback with 1 value, and this lambda takes 2; write `x => ...`")]
+    public void ACallbackWithAnotherParameterCount_NamesTheHeadToWrite(string call, string type, int column, string message)
+    {
+        var errors = Errors($$"""
+            module Test.Arity
+
+            pure F(xs: List<Integer>): {{type}}
+            {
+              return {{call}}
+            }
+            """);
+
+        var error = Assert.Single(errors, e => e.Code == DiagnosticCodes.IntrinsicCallTypeMismatch);
+        Assert.Equal((message, 5, column), (error.Message, error.Location.Line, error.Location.Column));
+    }
+
+    [Theory]
+    [InlineData("reject E.Neg", "reject", "return a value that the function tests, and reject there")]
+    [InlineData("emit Audit.Seen { N: x }", "emit", "return a value and emit from the function")]
+    public void ALambdaBlock_CannotCarryAnEffect(string statement, string keyword, string instead)
+    {
+        var errors = Errors($$"""
+            module Test.Effects
+
+            error E {
+              Neg
+            }
+
+            union Audit {
+              Seen(N: Integer)
+            }
+
+            pure F(xs: List<Integer>): List<Integer>
+              rejects E
+              verify "v" {
+                ([1]) == [1]
+                ([-1]) rejects E.Neg
+              }
+            {
+              return xs.map(x => {
+                if (x < 0) {
+                  {{statement}}
+                }
+                return x
+              })
+            }
+            """);
+
+        var error = Assert.Single(errors, e => e.Code == DiagnosticCodes.EffectfulCallInConditionalPosition);
+        Assert.Equal(
+            ($"A lambda body cannot `{keyword}`: the callback runs once per element, or not at all, and has no channel for the effect; {instead}",
+                20, 7),
+            (error.Message, error.Location.Line, error.Location.Column));
+    }
+
+    [Fact]
+    public void ALambdaBlockThatCanEndWithoutAValue_IsReportedAtTheLambda()
+    {
+        var errors = Errors("""
+            module Test.FallOff
+
+            pure F(xs: List<Integer>): List<Integer>
+              verify "v" {
+                ([1]) == [1]
+              }
+            {
+              return xs.map(x => {
+                if (x > 0) {
+                  return x
+                }
+              })
+            }
+            """);
+
+        var error = Assert.Single(errors);
+        Assert.Equal(
+            (DiagnosticCodes.BodyEndsWithoutValue,
+                "The lambda can end without a value: the `if` at line 9 has no `else`, so the body ends when its condition is false.",
+                8, 17, "end every path of the lambda's body with `return`"),
+            (error.Code, error.Message, error.Location.Line, error.Location.Column, error.Help));
+    }
+
+    [Fact]
+    public void AStatementAfterALambdaReturn_LeavesTheLambda()
+    {
+        var errors = Errors("""
+            module Test.After
+
+            pure F(xs: List<Integer>): List<Integer>
+              verify "v" {
+                ([1]) == [1]
+              }
+            {
+              return xs.map(x => {
+                return x
+                let y = x
+              })
+            }
+            """);
+
+        var error = Assert.Single(errors, e => e.Code == DiagnosticCodes.UnreachableStatement);
+        Assert.Equal(
+            ("Function 'F': the statement at line 10 is unreachable: the `return` at line 9 leaves the lambda.", 10),
+            (error.Message, error.Location.Line));
+    }
+
+    /// <summary>A `return` in a lambda block gives the callback's value, so the function's return type does not
+    /// judge it, and a `None` it returns takes the join of the other returns, as a `? :` branch does.</summary>
+    [Theory]
+    [InlineData("Color", "let sizes = xs.map(x => {\n    if (x < 5) {\n      return Size.Small\n    }\n    return Size.Large\n  })\n  return sizes.Length > 1 ? Color.Red : Color.Blue")]
+    [InlineData("Integer", "let ys = xs.map(x => {\n    if (x > 1) {\n      return Some(x)\n    }\n    return None\n  })\n  return ys.Length")]
+    public void ALambdaBlockReturn_IsJudgedAsTheCallbackValue(string type, string body)
+    {
+        var errors = Errors($$"""
+            module Test.Returns
+
+            union Color {
+              Red
+              Blue
+            }
+
+            union Size {
+              Small
+              Large
+            }
+
+            pure F(xs: List<Integer>): {{type}}
+            {
+              {{body}}
+            }
+            """);
+
+        Assert.Empty(errors.Where(e => e.Code != DiagnosticCodes.MissingHappyPathVerification));
+    }
+
+    [Fact]
+    public void ARejectingCallInALambdaBlock_NamesTheCallbackLimit()
+    {
+        var errors = Errors("""
+            module Test.Calls
+
+            error E {
+              Neg
+            }
+
+            pure Checked(x: Integer): Integer
+              rejects E
+              verify "v" {
+                (1) == 1
+                (-1) rejects E.Neg
+              }
+            {
+              if (x < 0) {
+                reject E.Neg
+              }
+              return x
+            }
+
+            pure F(xs: List<Integer>): List<Integer>
+              rejects E
+              verify "v" {
+                ([1]) == [1]
+              }
+            {
+              return xs.map(x => {
+                let y = Checked(x)
+                return y
+              })
+            }
+            """);
+
+        var error = Assert.Single(errors, e => e.Code == DiagnosticCodes.EffectfulCallInConditionalPosition);
+        Assert.Equal(
+            ("Function 'F' calls 'Checked' (which rejects 'E') in a lambda body, which runs only on some paths; "
+                + "a callback runs once per element, or not at all, and has no channel for the effect; "
+                + "call a function that neither rejects nor emits", 27, 13),
+            (error.Message, error.Location.Line, error.Location.Column));
+    }
+}

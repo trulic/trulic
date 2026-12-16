@@ -337,10 +337,10 @@ internal sealed partial class CoreLowerer
 
         /// <summary>Declares a local; <paramref name="declared"/> is the node that declares it, which later reads of it
         /// find it by, or null for a local the lowering names.</summary>
-        public CoreLocal Declare(string name, BoundType? type, CoreLocalKind kind, BoundNode? declared)
+        public CoreLocal Declare(string name, BoundType? type, CoreLocalKind kind, BoundNode? declared, SourceLocation? at = null)
         {
             var key = declared?.Syntax;
-            var local = new CoreLocal(_locals.Count, name, type, kind, declared?.Location);
+            var local = new CoreLocal(_locals.Count, name, type, kind, declared?.Location ?? at);
             _locals.Add(local);
             if (kind is not (CoreLocalKind.Scrutinee or CoreLocalKind.Temporary))
                 _frames[_frames.Count - 1][name] = local;

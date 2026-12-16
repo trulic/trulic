@@ -1301,6 +1301,29 @@ public class RefactoringEdgeCaseTests
         Assert.Equal(3, outcome.Edits.Count);
     }
 
+    /// <summary>Each parameter of a lambda head is its own binder: renaming one leaves its sibling alone (#1670).</summary>
+    [Fact]
+    public void Rename_OneParameterOfATwoParameterLambda_RewritesOnlyThatParameter()
+    {
+        const string source = """
+            module Edge.Lambdas
+
+            pure Total(xs: List<Integer>): Integer
+            {
+              let doubled = xs.map(n => n * 2)
+              return doubled.fold(0, (acc, x) => acc + x)
+            }
+            """;
+        var workspace = Workspace(("file:///lambdas.trulic", source));
+
+        var outcome = RenameEngine.Rename(workspace, "file:///lambdas.trulic", 6, 44, "item");
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(
+            [(6, 32, 1, "item"), (6, 44, 1, "item")],
+            outcome.Edits!.Select(e => (e.Line, e.Column, e.Length, e.NewText)).OrderBy(e => e.Column));
+    }
+
     [Fact]
     public void PrepareRename_OnLetBindingDefinition_ReturnsRange()
     {
@@ -1333,7 +1356,7 @@ public class RefactoringEdgeCaseTests
     public void ExtractFunction_FreeVariableWithUndeterminableType_Refused(string expression, string result, bool known)
     {
         Assert.Equal(10, UnknownLocalExtractionCells.Count());
-        var initializer = known ? "data.fold(0, acc => x => acc + x)" : "data.fold(0)";
+        var initializer = known ? "data.fold(0, (acc, x) => acc + x)" : "data.fold(0)";
         var source = $$"""
             module Edge.Untypable
 

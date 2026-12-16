@@ -387,29 +387,6 @@ internal sealed partial class ExpressionEmitSession
                 parts.Add(FoldSeed(arguments[0], accumulator));
                 continue;
             }
-            if (i == arguments.Length - 1 && arguments[i] is CoreLambda { Body: CoreLambda inner } outer)
-            {
-                var outerName = NameOfLocal(outer.Parameter);
-                var innerName = NameOfLocal(inner.Parameter);
-                if (outerName == innerName)
-                    outerName = "@__trulic_unused";
-                var outerType = outer.Parameter.Type is { } ot ? Common.ResolveType(ot) : null;
-                var innerType = inner.Parameter.Type is { } it ? Common.ResolveType(it) : null;
-                _lambdaDepth++;
-                string body;
-                try
-                {
-                    body = Value(inner.Body);
-                }
-                finally
-                {
-                    _lambdaDepth--;
-                }
-                parts.Add(outerType is not null && innerType is not null
-                    ? $"({outerType} {outerName}, {innerType} {innerName}) => {body}"
-                    : $"({outerName}, {innerName}) => {body}");
-                continue;
-            }
             parts.Add(Value(arguments[i]));
         }
         return string.Join(", ", parts);
@@ -432,13 +409,7 @@ internal sealed partial class ExpressionEmitSession
             : null;
 
     /// <summary>The type a callback's result converts to, when its body converts the value it gives.</summary>
-    private static BoundType? ConvertedResult(CoreExpr callback)
-    {
-        if (callback is not CoreLambda { Body: var body })
-            return null;
-        var value = body is CoreBlock { Statements.Length: 0, Result: { } result } ? result : body;
-        return value is CoreConversion or CoreLanding ? value.Type : null;
-    }
+    private static BoundType? ConvertedResult(CoreExpr callback) => (callback as CoreLambda)?.ConvertedResult;
 
     /// <summary>The seed of a <c>fold</c>, at the fold's accumulator: a container converts to it, and a whole-number
     /// literal takes its host width.</summary>
@@ -472,7 +443,7 @@ internal sealed partial class ExpressionEmitSession
             && BaseOf(result) is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" }, TypeArguments: [var element] }
             ? Common.ResolveType(element)
             : null;
-        var key = arguments.Length > 0 && arguments[^1] is CoreLambda { Body.Type: { } keyType }
+        var key = arguments.Length > 0 && arguments[^1] is CoreLambda { ResultType: { } keyType }
             ? Common.ResolveType(keyType)
             : null;
         return new IntrinsicTypes(

@@ -649,21 +649,123 @@ public sealed partial class Parser
 
     private ExprInfo ParseCallArg()
     {
-        if ((IsAnyName(Kind) || Kind == TokenKind.Underscore)
-            && (AllowLeadingNewlineInExpr ? NextNonNewlineToken(_pos + 1) : Peek()).Kind == TokenKind.Arrow)
-        {
-            if (_verifyBlockDepth > 0 && Current.Value == "it")
-                throw ItCannotBeBinderError(Current);
-            using var node = Node(SyntaxKind.LambdaExpression);
-            Advance();
-            SkipNewlines();
-            Advance(); // =>
-            SkipNewlines();
-            _ = ParseCallArg();
-            return default;
-        }
+        if (LambdaHeadEnd(_pos) is null)
+            return ParseExpr();
 
-        return ParseExpr();
+        using var node = Node(SyntaxKind.LambdaExpression);
+        var parameters = ParseLambdaParameters();
+        SkipNewlines();
+        Advance(); // =>
+        SkipNewlines();
+        if (LambdaHeadEnd(_pos) is { } innerEnd)
+            throw CurriedLambdaError(parameters, innerEnd);
+        if (Kind == TokenKind.LBrace && !LooksLikeBareConstruction())
+            ParseLambdaBlock();
+        else
+            _ = ParseExpr();
+        return default;
+    }
+
+    /// <summary>The index of the <c>=&gt;</c> that ends a lambda head starting at <paramref name="start"/>
+    /// (<c>x =&gt;</c> or <c>(a, b) =&gt;</c>), or null when no lambda starts there.</summary>
+    private int? LambdaHeadEnd(int start)
+    {
+        var first = TokenAt(start).Kind;
+        if (IsAnyName(first) || first == TokenKind.Underscore)
+        {
+            var arrow = AllowLeadingNewlineInExpr ? NextNonNewlineIndex(start + 1) : start + 1;
+            return TokenAt(arrow).Kind == TokenKind.Arrow ? arrow : null;
+        }
+        if (first != TokenKind.LParen)
+            return null;
+        var i = NextNonNewlineIndex(start + 1);
+        while (true)
+        {
+            var name = TokenAt(i).Kind;
+            if (!IsAnyName(name) && name != TokenKind.Underscore)
+                return null;
+            i = NextNonNewlineIndex(i + 1);
+            if (TokenAt(i).Kind == TokenKind.RParen)
+                break;
+            if (TokenAt(i).Kind != TokenKind.Comma)
+                return null;
+            i = NextNonNewlineIndex(i + 1);
+        }
+        var end = AllowLeadingNewlineInExpr ? NextNonNewlineIndex(i + 1) : i + 1;
+        return TokenAt(end).Kind == TokenKind.Arrow ? end : null;
+    }
+
+    /// <summary>The parameter names of a lambda head, bare (<c>x</c>) or in parentheses (<c>(a, b)</c>).</summary>
+    private List<string> ParseLambdaParameters()
+    {
+        var names = new List<string>();
+        if (Kind != TokenKind.LParen)
+        {
+            names.Add(ParseLambdaParameter());
+            return names;
+        }
+        using (Newlines(NewlineMode.Whitespace))
+        {
+            Advance(); // (
+            SkipNewlines();
+            while (true)
+            {
+                var at = Current;
+                var name = ParseLambdaParameter();
+                if (name != "_" && names.Contains(name))
+                    throw Error(
+                        $"the lambda names the parameter `{name}` twice",
+                        at,
+                        label: "a second parameter with this name",
+                        help: "give each parameter its own name, or write `_` for a value the body does not read");
+                names.Add(name);
+                SkipNewlines();
+                if (Kind != TokenKind.Comma)
+                    break;
+                Advance();
+                SkipNewlines();
+            }
+            Expect(TokenKind.RParen, "to close the lambda parameters");
+        }
+        return names;
+    }
+
+    private string ParseLambdaParameter()
+    {
+        if (_verifyBlockDepth > 0 && Current.Value == "it")
+            throw ItCannotBeBinderError(Current);
+        return Advance().Value;
+    }
+
+    /// <summary>A lambda's body written as a statement block; its <c>return</c> leaves the lambda.</summary>
+    private void ParseLambdaBlock()
+    {
+        var (armDepth, patternDepth, role, canFollow) =
+            (_armPatternDepth, _patternContextDepth, _bindingPatternRole, _canFollowWithMatchGuard);
+        (_armPatternDepth, _patternContextDepth, _bindingPatternRole, _canFollowWithMatchGuard) = (0, 0, null, false);
+        try
+        {
+            ParseBlockInternal();
+        }
+        finally
+        {
+            (_armPatternDepth, _patternContextDepth, _bindingPatternRole, _canFollowWithMatchGuard) =
+                (armDepth, patternDepth, role, canFollow);
+        }
+    }
+
+    private ParseFailureException CurriedLambdaError(IReadOnlyList<string> outer, int innerArrow)
+    {
+        var inner = new List<string>();
+        for (var i = _pos; i < innerArrow; i++)
+            if (TokenAt(i).Kind == TokenKind.Underscore || IsAnyName(TokenAt(i).Kind))
+                inner.Add(TokenAt(i).Value);
+        var all = string.Join(", ", outer.Concat(inner));
+        return Error(
+            "a lambda cannot return another lambda",
+            Current,
+            label: "a second lambda starts here",
+            help: $"a callback with more than one parameter takes them in one list: `({all}) => ...`");
     }
 
     private ExprInfo ParseAtom()

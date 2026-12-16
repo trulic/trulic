@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -192,8 +194,36 @@ internal sealed record BoundConditional(SyntaxNode Syntax, BoundType? Type, Boun
 
 internal sealed record BoundList(SyntaxNode Syntax, BoundType? Type, ImmutableArray<BoundExpr> Elements) : BoundExpr(Syntax, Type);
 
-internal sealed record BoundLambda(SyntaxNode Syntax, BoundType? Type, string Parameter, BoundType? ParameterType, BoundExpr Body)
-    : BoundExpr(Syntax, Type);
+/// <summary>A lambda: its parameters, and a <c>Body</c> that is an expression or, for <c>x =&gt; { … }</c>, a
+/// <see cref="BoundBlock"/> whose <c>return</c> statements give the lambda's value.</summary>
+internal sealed record BoundLambda(SyntaxNode Syntax, BoundType? Type, ImmutableArray<BoundLambdaParameter> Parameters, BoundExpr Body)
+    : BoundExpr(Syntax, Type)
+{
+    public static ImmutableArray<BoundLambdaParameter> Untyped(IReadOnlyList<string> names) =>
+        [.. names.Select(name => new BoundLambdaParameter(name, null))];
+
+    public IEnumerable<string> ParameterNames => Parameters.Select(parameter => parameter.Name);
+
+    /// <summary>Whether the body is a statement block, <c>x =&gt; { … }</c>.</summary>
+    public bool HasBlockBody => HirBinder.Unwrap(Body) is BoundBlock { Form: BoundBlockForm.Block };
+
+    /// <summary>The value of each <c>return</c> under <paramref name="node"/>, without those of a lambda nested in it.</summary>
+    public static IEnumerable<BoundExpr> ReturnedValues(BoundNode node)
+    {
+        if (node is BoundReturn @return)
+        {
+            yield return @return.Value;
+            yield break;
+        }
+        foreach (var child in HirWalk.Children(node))
+            if (child is not BoundLambda)
+                foreach (var value in ReturnedValues(child))
+                    yield return value;
+    }
+}
+
+/// <summary>One parameter of a <see cref="BoundLambda"/> and the type the callback slot gives it.</summary>
+internal readonly record struct BoundLambdaParameter(string Name, BoundType? Type);
 
 internal sealed record BoundRounded(
     SyntaxNode Syntax, BoundType? Type, BoundExpr Operand, string Mode, int DecimalPlaces, BoundExpr? Increment)

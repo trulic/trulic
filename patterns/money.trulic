@@ -199,7 +199,7 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
     }]
   }
 {
-  let weightSum = weights.fold(0.0, acc => x => acc + x)
+  let weightSum = weights.fold(0.0, (acc, x) => acc + x)
   if (weightSum == 0.0) {
     reject AllocationError.InvalidWeights("weights sum to zero")
   }
@@ -214,7 +214,7 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
     Index: 0
     Weight: 0.0
     BaseMinor: 0.0
-  }, 0), acc => x => acc.add(AllocationShare {
+  }, 0), (acc, x) => acc.add(AllocationShare {
     Index: acc.Length
     Weight: x
     BaseMinor: totalMinor * x / weightSum rounded Floor to 0
@@ -226,11 +226,19 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
   // scaled by weightSum), so ranking needs no further division. A part
   // is bumped when fewer parts than there are leftover units outrank it,
   // where an equal remainder at an earlier index also outranks.
-  let baseSum = shares.fold(0.0, acc => s => acc + s.BaseMinor)
+  let baseSum = shares.fold(0.0, (acc, s) => acc + s.BaseMinor)
   let leftover = totalMinor - baseSum
-  return shares.map(s => MoneyValue {
-    Amount: (s.BaseMinor + (shares.fold(0.0, outranked => o => outranked + (totalMinor * o.Weight - o.BaseMinor * weightSum > totalMinor * s.Weight - s.BaseMinor * weightSum || totalMinor * o.Weight - o.BaseMinor * weightSum == totalMinor * s.Weight - s.BaseMinor * weightSum && o.Index < s.Index ? 1.0 : 0.0)) < leftover ? 1.0 : 0.0)) * minorUnit
-    Currency: total.Currency
+  return shares.map(s => {
+    let remainder = totalMinor * s.Weight - s.BaseMinor * weightSum
+    let outranked = shares.count(o => {
+      let theirs = totalMinor * o.Weight - o.BaseMinor * weightSum
+      return theirs > remainder || theirs == remainder && o.Index < s.Index
+    })
+    let bump = outranked < leftover ? 1.0 : 0.0
+    return MoneyValue {
+      Amount: (s.BaseMinor + bump) * minorUnit
+      Currency: total.Currency
+    }
   })
 }
 
@@ -280,6 +288,6 @@ pure AllocationDrift(total: MoneyValue, weights: List<Decimal>): Rational
   }
 {
   let parts: List<MoneyValue> = Allocate(total, weights)
-  let allocated = parts.fold(0.00, acc => m => acc + m.Amount)
+  let allocated = parts.fold(0.00, (acc, m) => acc + m.Amount)
   return allocated - total.Amount
 }

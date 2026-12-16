@@ -565,7 +565,7 @@ internal static class CodeRootEnumerator
                 sb.Append(' ').Append(mem.MemberName);
                 break;
             case LambdaExpressionSyntax lam:
-                sb.Append(' ').Append(lam.Parameter);
+                sb.Append(' ').Append(string.Join(",", lam.Parameters));
                 break;
             case LetStatementSyntax let:
                 sb.Append(' ').Append(let.Name);

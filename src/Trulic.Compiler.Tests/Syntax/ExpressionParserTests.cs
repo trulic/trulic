@@ -644,7 +644,7 @@ public class ExpressionParserTests
         var call = Assert.IsType<CallExpressionSyntax>(ParseExpr("items.map(x => x + 1)"));
         Assert.Single(call.Arguments);
         var lambda = Assert.IsType<LambdaExpressionSyntax>(call.Arguments[0]);
-        Assert.Equal("x", lambda.Parameter);
+        Assert.Equal(["x"], lambda.Parameters);
         var body = Assert.IsType<BinaryExpressionSyntax>(lambda.Body);
         Assert.Equal("+", body.Operator);
     }
@@ -655,7 +655,7 @@ public class ExpressionParserTests
         var call = Assert.IsType<CallExpressionSyntax>(ParseExpr("items.filter(x => x > 0)"));
         Assert.Single(call.Arguments);
         var lambda = Assert.IsType<LambdaExpressionSyntax>(call.Arguments[0]);
-        Assert.Equal("x", lambda.Parameter);
+        Assert.Equal(["x"], lambda.Parameters);
     }
 
     [Fact]
@@ -672,15 +672,26 @@ public class ExpressionParserTests
     }
 
     [Fact]
-    public void Lambda_NestedLambdas_ParseInCallArg()
+    public void Lambda_ParenthesizedHead_ParsesEachParameter()
     {
-        var call = Assert.IsType<CallExpressionSyntax>(ParseExpr("items.fold(0, a => b => a + b)"));
+        var call = Assert.IsType<CallExpressionSyntax>(ParseExpr("items.fold(0, (acc, x) => acc + x)"));
         Assert.Equal(2, call.Arguments.Count);
-        var outer = Assert.IsType<LambdaExpressionSyntax>(call.Arguments[1]);
-        Assert.Equal("a", outer.Parameter);
-        var inner = Assert.IsType<LambdaExpressionSyntax>(outer.Body);
-        Assert.Equal("b", inner.Parameter);
-        Assert.IsType<BinaryExpressionSyntax>(inner.Body);
+        var step = Assert.IsType<LambdaExpressionSyntax>(call.Arguments[1]);
+        Assert.Equal(["acc", "x"], step.Parameters);
+        Assert.True(step.ParenthesizedParameters);
+        Assert.IsType<BinaryExpressionSyntax>(step.Body);
+        Assert.Null(step.BlockBody);
+    }
+
+    [Fact]
+    public void Lambda_BlockBody_ParsesItsStatements()
+    {
+        var call = Assert.IsType<CallExpressionSyntax>(ParseExpr("items.map(x => {\n  let y = x + 1\n  return y\n})"));
+        var lambda = Assert.IsType<LambdaExpressionSyntax>(Assert.Single(call.Arguments));
+        Assert.Equal(["x"], lambda.Parameters);
+        var block = Assert.IsType<BlockSyntax>(lambda.BlockBody);
+        Assert.Same(block, lambda.Body);
+        Assert.Equal(2, block.Statements.Count);
     }
 
     [Fact]
@@ -688,7 +699,7 @@ public class ExpressionParserTests
     {
         var call = Assert.IsType<CallExpressionSyntax>(ParseExpr("items.map(_ => 0)"));
         var lambda = Assert.IsType<LambdaExpressionSyntax>(call.Arguments[0]);
-        Assert.Equal("_", lambda.Parameter);
+        Assert.Equal(["_"], lambda.Parameters);
     }
 
     [Fact]
@@ -698,7 +709,7 @@ public class ExpressionParserTests
         // parameter name are not rejected at parse time.
         var call = Assert.IsType<CallExpressionSyntax>(ParseExpr("items.map(X => X + 1)"));
         var lambda = Assert.IsType<LambdaExpressionSyntax>(call.Arguments[0]);
-        Assert.Equal("X", lambda.Parameter);
+        Assert.Equal(["X"], lambda.Parameters);
     }
 
     // -----------------------------------------------------------------------

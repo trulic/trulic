@@ -488,7 +488,8 @@ public static class RenameEngine
                         names.Add(let.Name);
                         break;
                     case BoundLambda lambda:
-                        names.Add(lambda.Parameter);
+                        foreach (var parameter in lambda.ParameterNames)
+                            names.Add(parameter);
                         break;
                     case BoundPattern pattern:
                         foreach (var binder in pattern.Binders)

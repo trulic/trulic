@@ -474,7 +474,8 @@ public static class IfRejectPreconditionAnalyzer
             {
                 case BoundLambda lambda:
                 {
-                    var inner = new HashSet<string>(shadowed, System.StringComparer.Ordinal) { lambda.Parameter };
+                    var inner = new HashSet<string>(shadowed, System.StringComparer.Ordinal);
+                    inner.UnionWith(lambda.ParameterNames);
                     return Walk(lambda.Body, inner);
                 }
                 case BoundBlock block:

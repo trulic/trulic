@@ -81,6 +81,11 @@ internal sealed class CoreEmitContext
         return new CoreEmitContext(Module, Writer, Names, names.ToImmutable(), new BranchIds(), landing: null);
     }
 
+    /// <summary>A context for the block body of a lambda in this body: the same locals and branch sites, written by
+    /// <paramref name="writer"/>, with no landing frame, as a landing in a lambda throws.</summary>
+    public CoreEmitContext ForLambdaBlock(IndentedCodeWriter writer) =>
+        new(Module, writer, Names, _names, Branches, landing: null);
+
     /// <summary>A context whose landings reject through <paramref name="frame"/>.</summary>
     public CoreEmitContext WithLandingFrame(LandingFrame frame) =>
         new(Module, Writer, Names, _names, Branches, frame);

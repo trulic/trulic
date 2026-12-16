@@ -235,7 +235,7 @@ public class CollectionMapIntrinsicsE2ETests
             pure EmptySummary(m: Map<String, Integer>): Integer
             {
               let empty = m.remove("only")
-              return empty.Keys.fold(0, acc => _ => acc + 1) + empty.Values.Length + empty.Length
+              return empty.Keys.fold(0, (acc, _) => acc + 1) + empty.Values.Length + empty.Length
             }
             """);
 
@@ -311,7 +311,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure SumWithBase(items: List<Integer>): Integer
             {
-              return items.fold(100, acc => x => acc + x)
+              return items.fold(100, (acc, x) => acc + x)
             }
             """);
 
@@ -329,7 +329,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Sum(items: List<Integer>): Integer
             {
-              return items.reduce(acc => x => acc + x)
+              return items.reduce((acc, x) => acc + x)
             }
             """);
 
@@ -353,7 +353,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Sum(items: List<Integer>): Integer
             {
-              return items.fold(0, acc => x => acc + x)
+              return items.fold(0, (acc, x) => acc + x)
             }
             """);
 
@@ -374,7 +374,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Sum(items: List<Integer>): Integer
             {
-              return items.fold(-5, acc => x => acc + x)
+              return items.fold(-5, (acc, x) => acc + x)
             }
             """);
 
@@ -396,7 +396,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Total(xs: List<Decimal>): Rational
             {
-              return xs.fold(0, acc => x => acc + x)
+              return xs.fold(0, (acc, x) => acc + x)
             }
             """);
 
@@ -932,8 +932,8 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Total(xs: List<Decimal>): Rational
             {
-              let doubled = xs.fold(List.Repeat(0.0, 0), acc => x => acc.add(x * 2.0))
-              return doubled.fold(0.0, acc => x => acc + x)
+              let doubled = xs.fold(List.Repeat(0.0, 0), (acc, x) => acc.add(x * 2.0))
+              return doubled.fold(0.0, (acc, x) => acc + x)
             }
             """);
 
@@ -1135,7 +1135,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Distinct(ms: List<String>): List<String>
             {
-              return ms.fold(Map<String, Integer> { }, acc => m => acc.set(m, 1)).Keys
+              return ms.fold(Map<String, Integer> { }, (acc, m) => acc.set(m, 1)).Keys
             }
             """);
 
@@ -1147,16 +1147,16 @@ public class CollectionMapIntrinsicsE2ETests
     }
 
     [Fact]
-    public void FoldAndReduce_BindEveryCurriedParameterAndReturnTheAggregateType()
+    public void FoldAndReduce_BindEveryCallbackParameterAndReturnTheAggregateType()
     {
         var asm = CompileToAssembly("""
             module Test.Aggregates
 
             pure Folded(values: List<String>): String {
-              return values.fold("seed", acc => item => acc.slice(0, 1) + item.slice(0, 1)).slice(0, 3)
+              return values.fold("seed", (acc, item) => acc.slice(0, 1) + item.slice(0, 1)).slice(0, 3)
             }
             pure Reduced(values: List<String>): String {
-              return values.reduce(left => right => left.slice(0, 1) + right.slice(0, 1)).slice(0, 2)
+              return values.reduce((left, right) => left.slice(0, 1) + right.slice(0, 1)).slice(0, 2)
             }
             """);
 
@@ -1262,7 +1262,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Case
             pure Merge(ms: List<String>): List<String>
             {
-              return ms.fold(Map<String, Integer> { }, acc => m => acc.set(m.toLower(Locale.Invariant), 1)).Keys
+              return ms.fold(Map<String, Integer> { }, (acc, m) => acc.set(m.toLower(Locale.Invariant), 1)).Keys
             }
             """);
 
@@ -1281,7 +1281,7 @@ public class CollectionMapIntrinsicsE2ETests
             shape Pair<T> { A: T, B: T }
             private pure Expected(): List<Pair<Integer>> { return [Pair { A: 2, B: 2 }] }
             pure F(): List<Pair<Integer>> verify "selects last list" { () == Expected() }
-            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].reduce(a => b => a.Length == b.Length ? b : a) }
+            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].reduce((a, b) => a.Length == b.Length ? b : a) }
             """);
         var reduceResult = GetFunction(reduceAsm, "Probe", "F").Invoke(null, null)!;
         var expectedList = (System.Collections.IEnumerable)reduceResult;
@@ -1294,7 +1294,7 @@ public class CollectionMapIntrinsicsE2ETests
             shape Pair<T> { A: T, B: T }
             pure NestedGenericFold(): Integer
               verify "lengths" { () == 2 }
-            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].fold(0, a => b => a + b.Length) }
+            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].fold(0, (a, b) => a + b.Length) }
             """);
         var foldResult = (long)GetFunction(foldAsm, "ReviewFoldResidual", "NestedGenericFold").Invoke(null, null)!;
         Assert.Equal(2L, foldResult);

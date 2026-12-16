@@ -1565,7 +1565,7 @@ public class UndefinedReferenceAnalyzerTests
             "Replace(\"a\", \"b\", StringComparison.CurrentCulture)",
             "Replace(\"a\", \"b\", StringComparison.InvariantCultureIgnoreCase)",
             "Replace(\"a\", \"b\", true, CultureInfo.InvariantCulture)",
-            "Join(items, a => a, b => b, a => b => a)",
+            "Join(items, a => a, b => b, (a, b) => a)",
             "Join(others, OuterKey, InnerKey, Project)",
         };
         foreach (var call in otherJobs)

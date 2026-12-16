@@ -94,6 +94,32 @@ public class FormatterTests
         Assert.Equal(pattern, Trulic.Compiler.Syntax.SyntaxSpelling.Spell(arm.Pattern));
     }
 
+    /// <summary>One parameter loses its parentheses, several keep them, and a block body breaks onto its own
+    /// lines (#1670).</summary>
+    [Fact]
+    public void LambdaHeads_AndBlockBodies_TakeOneLayout()
+    {
+        const string source = "module M\n\npure F(xs: List<Integer>): Integer\n{\n  let ys = xs.map((x) => x + 1)\n"
+            + "  return ys.fold(0, ( acc ,x ) => { if (x > 2) { return acc } return acc + x })\n}\n";
+        const string expected = """
+            module M
+
+            pure F(xs: List<Integer>): Integer
+            {
+              let ys = xs.map(x => x + 1)
+              return ys.fold(0, (acc, x) => {
+                if (x > 2) {
+                  return acc
+                }
+                return acc + x
+              })
+            }
+
+            """;
+        Assert.Equal(expected, Fmt(source));
+        Assert.Equal(expected, Fmt(expected));
+    }
+
     [Fact]
     public void APathInARecordPattern_OnItsOwnLines_KeepsItsLines()
     {
