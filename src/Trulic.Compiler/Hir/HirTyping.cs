@@ -2456,14 +2456,17 @@ internal sealed partial class HirTyping
         };
 
         public IEnumerable<(SyntaxView Node, bool Cascade)> Holes() =>
-            _holes.Select(hole => (hole.Node, hole.Message is null || CausedBeneath(hole.Node)));
+            _holes.Select(hole => (hole.Node, hole.Message is null || !_countRefusals.Contains(hole.Node) && CausedBeneath(hole.Node)));
+
+        /// <summary>The callbacks with the wrong parameter count: each is its own cause, whatever its body holds.</summary>
+        private readonly HashSet<SyntaxView> _countRefusals = [];
 
         public IEnumerable<(SyntaxView Node, string Message, string Code, bool BranchJoin, SourceLocation? At)> Causes()
         {
             foreach (var (node, message, code, branchJoin, at) in _holes)
             {
                 // A map a read gives its type has no join (§3.3.1).
-                if (message is null || CausedBeneath(node) || _mapJoins.Contains(node) && _typed.IsReadMerge(node)) continue;
+                if (message is null || !_countRefusals.Contains(node) && CausedBeneath(node) || _mapJoins.Contains(node) && _typed.IsReadMerge(node)) continue;
                 yield return (node, message, code, branchJoin, at);
                 if (code == DiagnosticCodes.DistinctAliasMixing && _moreSiblingRefusals.TryGetValue(node, out var more))
                     foreach (var other in more)
@@ -2709,8 +2712,8 @@ internal sealed partial class HirTyping
                 case ReturnStatementSyntax ret:
                     if (ret.Value is not { } retVal)
                         return;
-                    if (returnSlot is null && _openLambdaReturns is { } deferred && HoleShaped(retVal))
-                        deferred.Add((retVal, env));
+                    if (returnSlot is null && _openLambdaReturns is { } open)
+                        open.Add((retVal, env, HoleShaped(retVal) ? null : Value(retVal, env, null)));
                     else
                         Value(retVal, env, returnSlot);
                     return;
@@ -4980,11 +4983,12 @@ internal sealed partial class HirTyping
                         }
                         if (i == seedIndex && !NumericNarrowingAnalyzer.SeedTakesTheSlot(call.Arguments[i]))
                             _typed.RecordOwnTypeSeed(call.Arguments[i]);
-                        if (call.Arguments[i] is LambdaExpressionSyntax counted && intrinsic is { Name: var counter, Receiver: not null }
+                        if (call.Arguments[i] is LambdaExpressionSyntax counted && intrinsic is { Name: var counter, Receiver: { } countedReceiver }
                             && IntrinsicCallSignatures.CollectionOperation(counter) is { CallbackArity: > 0 } countContract
                             && countContract.CallbackArgumentIndex == i
                             && IntrinsicCallSignatures.Accepts(countContract, call.Arguments.Count)
-                            && counted.Parameters.Count != countContract.CallbackArity)
+                            && counted.Parameters.Count != countContract.CallbackArity
+                            && IntrinsicCallSignatures.ResolveCollectionReceiver(countContract, countedReceiver, _analysis) is not null)
                             _miscountedCallbacks[counted] = countContract;
                         if (call.Arguments[i] is LambdaExpressionSyntax callback && intrinsic is { Name: var operation }
                             && IntrinsicCallSignatures.CollectionOperation(operation) is { } contract
@@ -5713,7 +5717,7 @@ internal sealed partial class HirTyping
                 if (_typed.TypeOf(result) is not { } type) return null;
                 results.Add(type);
             }
-            return results.Count == 0 ? null : ConversionLattice.CommonType(results, _analysis);
+            return results.Count == 0 ? null : TypesJoin(results, body);
         }
 
         private void Lambda(LambdaExpressionSyntax lambda, ImmutableDictionary<string, Symbol> env)
@@ -5733,18 +5737,30 @@ internal sealed partial class HirTyping
             }
             _typed.RecordLambdaParameters(lambda, [.. parameters]);
             var untypedAt = Array.IndexOf(parameters, null);
-            // The body of a callback with the wrong parameter count is not typed, so its holes do not hide this one.
+            // A callback with the wrong parameter count still has its body typed, so the names it reads stay read.
+            // The holes that body leaves follow from the count, and do not hide it.
             if (_miscountedCallbacks.TryGetValue(lambda, out var contract))
             {
+                var bodyHoles = _holes.Count;
+                LambdaBody(lambda, env);
+                for (var i = bodyHoles; i < _holes.Count; i++)
+                    _holes[i] = _holes[i] with { Message = null };
                 Hole(lambda,
                     $"`{contract.Name}` calls its callback with {contract.CallbackArity} "
                     + (contract.CallbackArity == 1 ? "value" : "values")
                     + $", and this lambda takes {names.Count}; write `{contract.CallbackHead} => ...`",
                     DiagnosticCodes.IntrinsicCallTypeMismatch);
+                _countRefusals.Add(lambda);
                 return;
             }
             if (untypedAt >= 0)
                 Hole(lambda, _followers.Contains(lambda.Node) ? null : $"the type of the lambda parameter `{names[untypedAt]}` cannot be inferred here");
+            LambdaBody(lambda, env);
+        }
+
+        private void LambdaBody(LambdaExpressionSyntax lambda, ImmutableDictionary<string, Symbol> env)
+        {
+            var names = lambda.Parameters;
             if (lambda.Body is not { } body)
                 return;
             var bodyEnv = env;
@@ -5757,35 +5773,38 @@ internal sealed partial class HirTyping
                 return;
             }
             // A `return` in the block gives the lambda's value, so it takes the lambda's result slot. Without a slot,
-            // a `None` or `[]` returned waits for the join of the other returns, as a `? :` branch does.
-            var (outerReturn, outerDeferred) = (returnSlot, _openLambdaReturns);
+            // the returns meet at their join, as the branches of a `? :` do: a `None` or `[]` waits for it, and a
+            // value of another type converts to it.
+            var (outerReturn, outerOpen) = (returnSlot, _openLambdaReturns);
             returnSlot = result;
             _openLambdaReturns = result is null ? [] : null;
             try
             {
                 Statement(block, ref bodyEnv, result);
-                if (_openLambdaReturns is { Count: > 0 } deferred)
+                if (_openLambdaReturns is { Count: > 0 } open)
                 {
-                    var known = SyntaxBlockReturn.LambdaResults(block)
-                        .Where(returned => !HoleShaped(returned))
-                        .Select(returned => _typed.TypeOf(returned))
-                        .ToList();
-                    var join = known.Count > 0 && known.All(type => type is not null)
-                        ? TypesJoin([.. known.OfType<BoundType>()], block)
-                        : null;
                     _openLambdaReturns = null;
-                    foreach (var (value, at) in deferred)
-                        Value(value, at, join);
+                    var known = open.Where(returned => !HoleShaped(returned.Value)).ToList();
+                    var join = known.Count > 0 && known.All(returned => returned.Type is not null)
+                        ? TypesJoin([.. known.Select(returned => returned.Type!)], block)
+                        : null;
+                    foreach (var (value, at, type) in open)
+                        if (type is null ? HoleShaped(value) : join is not null && !ModuleAnalysis.SameType(type, join))
+                            Value(value, at, join);
+                    // The reader takes a block's type from its returns, and their join may be numeric, which it
+                    // does not draw.
+                    if (join is not null) _typed.RecordType(block, join);
                 }
             }
             finally
             {
-                (returnSlot, _openLambdaReturns) = (outerReturn, outerDeferred);
+                (returnSlot, _openLambdaReturns) = (outerReturn, outerOpen);
             }
         }
 
-        /// <summary>The hole-shaped values the returns of the innermost slot-less lambda block hold, with their scope.</summary>
-        private List<(SyntaxView Value, ImmutableDictionary<string, Symbol> Env)>? _openLambdaReturns;
+        /// <summary>The values the returns of the innermost slot-less lambda block hold, with their scope and their
+        /// own type; null for a hole-shaped value, which waits for the join.</summary>
+        private List<(SyntaxView Value, ImmutableDictionary<string, Symbol> Env, BoundType? Type)>? _openLambdaReturns;
 
         private void Match(MatchExpressionSyntax match, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {

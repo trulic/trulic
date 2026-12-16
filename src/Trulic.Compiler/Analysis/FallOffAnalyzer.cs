@@ -14,9 +14,15 @@ internal static class FallOffAnalyzer
 
     public static IEnumerable<Diagnostic> Analyze(BoundModule hir)
     {
-        foreach (var lambda in hir.Declarations.SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundLambda>())
+        var lambdas = hir.Declarations.SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundLambda>()
+            .Where(lambda => lambda.HasBlockBody).ToList();
+        var inLambda = new HashSet<BoundNode>(
+            lambdas.SelectMany(lambda => HirWalk.DescendantsAndSelf(lambda.Body)),
+            RejectionSites.ReferenceComparer<BoundNode>.Instance);
+        var judged = new HashSet<BoundNode>(RejectionSites.ReferenceComparer<BoundNode>.Instance);
+        foreach (var lambda in lambdas)
         {
-            if (!lambda.HasBlockBody || HirBinder.Unwrap(lambda.Body) is not BoundBlock lambdaBody
+            if (HirBinder.Unwrap(lambda.Body) is not BoundBlock lambdaBody
                 || BodyFlow.FallOff(lambdaBody, hir) is not { } open)
                 continue;
             yield return new Diagnostic(
@@ -32,7 +38,7 @@ internal static class FallOffAnalyzer
         {
             if (function.Body is not { } body)
                 continue;
-            foreach (var unreachable in Unreachable(function, body, hir))
+            foreach (var unreachable in Unreachable($"Function '{function.Name}': the", body, hir, inLambda, judged))
                 yield return unreachable;
             if (BodyFlow.FallOff(body, hir) is not { } point)
                 continue;
@@ -45,16 +51,22 @@ internal static class FallOffAnalyzer
                 Help = "end every path of the body with `return` or `reject`",
             };
         }
+        // A lambda outside a function body, such as one in a `verify` row.
+        foreach (var lambda in lambdas)
+        {
+            foreach (var unreachable in Unreachable("The", lambda.Body, hir, inLambda, judged))
+                yield return unreachable;
+        }
     }
 
     /// <summary>The first statement of each block that follows a statement on which every path returns or rejects.</summary>
-    private static IEnumerable<Diagnostic> Unreachable(BoundFunctionDecl function, BoundBlock body, BoundModule hir)
+    private static IEnumerable<Diagnostic> Unreachable(
+        string opening, BoundNode body, BoundModule hir, HashSet<BoundNode> inLambda, HashSet<BoundNode> judged)
     {
-        var inLambda = new HashSet<BoundNode>(
-            HirWalk.DescendantsAndSelf(body).OfType<BoundLambda>().SelectMany(lambda => HirWalk.DescendantsAndSelf(lambda.Body)),
-            RejectionSites.ReferenceComparer<BoundNode>.Instance);
         foreach (var block in HirWalk.DescendantsAndSelf(body).OfType<BoundBlock>())
         {
+            if (!judged.Add(block))
+                continue;
             for (var i = 0; i + 1 < block.Statements.Length; i++)
             {
                 if (BodyFlow.FallOff(block.Statements[i], hir) is not null)
@@ -63,7 +75,7 @@ internal static class FallOffAnalyzer
                 var dead = block.Statements[i + 1];
                 yield return new Diagnostic(
                     DiagnosticCodes.UnreachableStatement,
-                    $"Function '{function.Name}': the statement at line {dead.Location.Line} is unreachable: "
+                    $"{opening} statement at line {dead.Location.Line} is unreachable: "
                     + $"{Exits(exit, inLambda.Contains(block) ? "the lambda" : "the function")}.",
                     DiagnosticSeverity.Error,
                     dead.Location)

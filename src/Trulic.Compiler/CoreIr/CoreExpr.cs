@@ -267,12 +267,11 @@ internal sealed record CoreLambda(
     CoreOrigin Origin, BoundType? Type, ImmutableArray<CoreLocal> Parameters, CoreExpr Body, bool BlockBody)
     : CoreExpr(Origin, Type)
 {
-    /// <summary>The type of the lambda's value: the last type argument of its <c>Func</c> type, or the type of an
-    /// expression body.</summary>
+    /// <summary>The type of the lambda's value: the type of an expression body, or the type a block body's returns
+    /// convert to, else the last type argument of its <c>Func</c> type.</summary>
     public BoundType? ResultType =>
-        BlockBody || Body.Type is null
-            ? Type is { TypeArguments.Count: > 1 } func ? func.TypeArguments[func.TypeArguments.Count - 1] : null
-            : Body.Type;
+        (BlockBody ? Returned(Body).Select(value => value.Type).FirstOrDefault(type => type is not null) : Body.Type)
+        ?? (Type is { TypeArguments.Count: > 1 } func ? func.TypeArguments[func.TypeArguments.Count - 1] : null);
 
     /// <summary>The type the lambda's value converts to, when the value it gives converts to the slot it fills.</summary>
     public BoundType? ConvertedResult

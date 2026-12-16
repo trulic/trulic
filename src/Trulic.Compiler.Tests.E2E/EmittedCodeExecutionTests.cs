@@ -644,6 +644,56 @@ public class EmittedCodeExecutionTests
         static object Get(object value, string name) => value.GetType().GetProperty(name)!.GetValue(value)!;
     }
 
+    /// <summary>The returns of a block lambda convert to the callback's value: to the slot the call fills, and to the
+    /// numeric join of the returns where no slot gives one (#1670).</summary>
+    [Fact]
+    public void BlockLambdas_ConvertTheirReturns_ToTheCallbackValue()
+    {
+        var assembly = LoadAssembly("""
+            module Test.BlockJoin
+
+            pure Widen(xs: List<Integer>): List<Rational>
+              verify "v" {
+                ([1, 2]) == [1, 2]
+              }
+            {
+              return xs.map(x => {
+                return x
+              })
+            }
+
+            pure Mixed(xs: List<Integer>): Rational
+              verify "v" {
+                ([1, 0]) == 2.5
+              }
+            {
+              return xs.sum(x => {
+                if (x > 0) {
+                  return x
+                }
+                return 1.5
+              })
+            }
+
+            pure Nested(xs: List<Integer>): List<List<Decimal>>
+              verify "v" {
+                ([1]) == [[1]]
+              }
+            {
+              return xs.map(x => {
+                return [x]
+              })
+            }
+            """);
+        var functions = assembly.GetType("Test.BlockJoin.BlockJoinFunctions")!;
+
+        var widened = (IEnumerable<Rational>)functions.GetMethod("Widen")!.Invoke(null, [TrulicList.Of(1L, 2L)])!;
+        Assert.Equal([new Rational(1), new Rational(2)], widened.ToArray());
+        Assert.Equal(new Rational(5, 2), functions.GetMethod("Mixed")!.Invoke(null, [TrulicList.Of(1L, 0L)]));
+        var nested = (TrulicList<TrulicList<decimal>>)functions.GetMethod("Nested")!.Invoke(null, [TrulicList.Of(1L, 3L)])!;
+        Assert.Equal([[1m], [3m]], nested.Select(inner => inner.ToArray()).ToArray());
+    }
+
     [Fact]
     public void RationalLiteral_ContextRetainsAllDigits()
     {

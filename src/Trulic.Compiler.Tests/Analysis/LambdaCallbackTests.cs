@@ -36,6 +36,28 @@ public class LambdaCallbackTests
         Assert.Equal((message, 5, column), (error.Message, error.Location.Line, error.Location.Column));
     }
 
+    /// <summary>The body of a miscounted callback is still typed: a name it reads stays read, and its holes do not
+    /// hide the count.</summary>
+    [Fact]
+    public void ACallbackWithAnotherParameterCount_KeepsTheNamesItReads()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.Arity
+
+            pure F(xs: List<Integer>): Integer
+              verify "v" {
+                ([1]) == 3
+              }
+            {
+              let z = 2
+              return xs.fold(0, a => a + z)
+            }
+            """)]).Diagnostics;
+
+        var only = Assert.Single(diagnostics);
+        Assert.Equal((DiagnosticCodes.IntrinsicCallTypeMismatch, 9, 21), (only.Code, only.Location.Line, only.Location.Column));
+    }
+
     [Theory]
     [InlineData("reject E.Neg", "reject", "return a value that the function tests, and reject there")]
     [InlineData("emit Audit.Seen { N: x }", "emit", "return a value and emit from the function")]
@@ -124,6 +146,31 @@ public class LambdaCallbackTests
         Assert.Equal(
             ("Function 'F': the statement at line 10 is unreachable: the `return` at line 9 leaves the lambda.", 10),
             (error.Message, error.Location.Line));
+    }
+
+    [Fact]
+    public void AStatementAfterAReturn_InALambdaOfAVerifyRow_LeavesTheLambda()
+    {
+        var errors = Errors("""
+            module Test.After
+
+            pure F(xs: List<Integer>): List<Integer>
+              verify "v" {
+                ([1].map(x => {
+                  return x
+                  return 2
+                })) == [1]
+              }
+            {
+              return xs
+            }
+            """);
+
+        var error = Assert.Single(errors);
+        Assert.Equal(
+            (DiagnosticCodes.UnreachableStatement,
+                "The statement at line 7 is unreachable: the `return` at line 6 leaves the lambda.", 7, 7),
+            (error.Code, error.Message, error.Location.Line, error.Location.Column));
     }
 
     /// <summary>A `return` in a lambda block gives the callback's value, so the function's return type does not
