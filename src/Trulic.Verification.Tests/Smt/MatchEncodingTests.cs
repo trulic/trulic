@@ -498,15 +498,17 @@ public class MatchEncodingTests
     }
 
     /// <summary>A failed check rejects with its payload, so Z3 reads the payload on the path where the earlier checks
-    /// pass and that check fails, for the function's own checks and for the checks of a function it calls. A payload
-    /// it cannot read, or one that can overflow, refuses the claim where an input of the claim reaches it, and the
-    /// sampler answers.</summary>
+    /// pass and that check fails, for the function's own checks and for the checks of a function it calls, also from
+    /// a payload. A callee's obligations there assume the callee's checks. A payload it cannot read, or one that can
+    /// overflow, refuses the claim where an input of the claim reaches it, and the sampler answers.</summary>
     [Theory]
     [InlineData("n < 5", "Bad([0, 1, 2, 3, 4, 5][n])", "Bad(n)", "", "1", VerificationState.Verified, true)]
     [InlineData("n < 5", "Bad([0, 1, 2, 3, 4, 5][n])", "Bad(n)", "where n < 5", "1", VerificationState.Verified, false)]
     [InlineData("n < 5", "Bad(n * 4000000000000)", "Bad(n)", "", "1", VerificationState.Verified, true)]
     [InlineData("n < 9", "Bad(n)", "Bad([0, 1, 2, 3, 4, 5][n])", "", "Help(n)", VerificationState.Refused, true)]
     [InlineData("n < 5", "Bad(n)", "Bad([0, 1, 2, 3, 4, 5][n])", "", "Help(n)", VerificationState.Verified, false)]
+    [InlineData("n < 5", "Bad(Help(n - 5))", "Bad([0, 1, 2, 3, 4, 5][n])", "", "1", VerificationState.Verified, true)]
+    [InlineData("n < 5", "Bad(Scale(n))", "Bad(n)", "", "1", VerificationState.Verified, false)]
     public void ACheckPayload_IsReadOnItsPath(
         string condition, string payload, string helpPayload, string where, string result, VerificationState expected,
         bool sampled)
@@ -524,6 +526,16 @@ public class MatchEncodingTests
               }
             {
               return 1
+            }
+
+            pure Scale(n: Integer): Integer rejects Fault
+              check n < 1000 rejects Fault.Bad(0)
+              verify "scale" {
+                (1) == 4000000000000
+                (1000) rejects Fault.Bad
+              }
+            {
+              return n * 4000000000000
             }
 
             pure Pick(n: Integer): Integer rejects Fault

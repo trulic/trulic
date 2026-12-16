@@ -862,6 +862,15 @@ internal sealed partial class SmtEncoder : IDisposable
         return (-1, 0);
     }
 
+    /// <summary>The checks of the callees inlined since <paramref name="mark"/>, each assumed from its floor on.</summary>
+    private List<GatedCheck> CalleeChecksSince(int mark)
+    {
+        var gated = new List<GatedCheck>();
+        for (var i = mark; i < _calleeCheckAssumptions.Count; i++)
+            gated.Add(new GatedCheck(_calleeCheckFloors[i], _calleeCheckAssumptions[i]));
+        return gated;
+    }
+
     private void AssumeChecks(
         IReadOnlyList<BoundCheck> checks, Environment env, List<BoolExpr> assumptions,
         List<int>? floors = null, BoolExpr? guard = null,
@@ -1103,8 +1112,12 @@ internal sealed partial class SmtEncoder : IDisposable
             }
             regions.Add(new DefectRegion(cStart, _exprEncoder.OverflowObligations.Count, earlier, emptyGated));
             var payloadStart = _exprEncoder.OverflowObligations.Count;
-            ReadCheckPayload(check, callEnv, b, earlier);
-            regions.Add(new DefectRegion(payloadStart, _exprEncoder.OverflowObligations.Count, earlier, emptyGated));
+            var payloadCallees = _calleeCheckAssumptions.Count;
+            _rowPassedChecks = earlier;
+            try { ReadCheckPayload(check, callEnv, b, earlier); }
+            finally { _rowPassedChecks = null; }
+            regions.Add(new DefectRegion(
+                payloadStart, _exprEncoder.OverflowObligations.Count, earlier, CalleeChecksSince(payloadCallees)));
             rowPreconditions.Add(b);
             trackedRowPreconditions.Add(new UnsatCoreAssumption(
                 b,
@@ -1133,11 +1146,8 @@ internal sealed partial class SmtEncoder : IDisposable
             _rowPassedChecks = null;
         }
         var bodyCalleeEnd = _calleeCheckAssumptions.Count;
-        var bodyGated = new List<GatedCheck>();
-        for (int i = calleeMark; i < _calleeCheckAssumptions.Count; i++)
-            bodyGated.Add(new GatedCheck(_calleeCheckFloors[i], _calleeCheckAssumptions[i]));
         regions.Add(new DefectRegion(
-            bodyStart, _exprEncoder.OverflowObligations.Count, passedRowChecks, bodyGated));
+            bodyStart, _exprEncoder.OverflowObligations.Count, passedRowChecks, CalleeChecksSince(calleeMark)));
 
         var expectation = assertion.Expectation;
         if (expectation.Rejects is { } rejected)
@@ -1167,11 +1177,8 @@ internal sealed partial class SmtEncoder : IDisposable
             {
                 _inRowPattern = false;
             }
-            var patternGated = new List<GatedCheck>();
-            for (int i = bodyCalleeEnd; i < _calleeCheckAssumptions.Count; i++)
-                patternGated.Add(new GatedCheck(_calleeCheckFloors[i], _calleeCheckAssumptions[i]));
             regions.Add(new DefectRegion(
-                patternStart, _exprEncoder.OverflowObligations.Count, passedRowChecks, patternGated));
+                patternStart, _exprEncoder.OverflowObligations.Count, passedRowChecks, CalleeChecksSince(bodyCalleeEnd)));
         }
         else
         {
