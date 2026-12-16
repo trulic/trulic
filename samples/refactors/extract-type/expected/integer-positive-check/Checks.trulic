@@ -12,7 +12,7 @@ pure Deposit(sum: Decimal, balance: Decimal): Decimal
   return balance + sum
 }
 
-pure Register(email: String, name: String): String
+pure Register(email: String, _name: String): String
   check email.contains("@") rejects InvalidEmail("missing @")
 {
   return email

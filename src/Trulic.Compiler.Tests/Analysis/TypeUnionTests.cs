@@ -610,7 +610,7 @@ public class TypeUnionTests
     [InlineData("Option<T>", "Some(\"a\")", "Option<Integer>", "", DiagnosticCodes.DeclaredTypeMismatch, 17)]
     [InlineData("List<List<T>>", "[[n]]", "List<List<String>>", "", DiagnosticCodes.UnknownVariantPattern, 11)]
     [InlineData("List<T>", "[n]", "Card", "", DiagnosticCodes.NonExhaustiveVariantMatch, 10)]
-    [InlineData("List<T>", "[n]", "List<Integer>", "    List<Integer> ys => 2\n", DiagnosticCodes.RedundantVariantMatchArm, 12)]
+    [InlineData("List<T>", "[n]", "List<Integer>", "    List<Integer> _ys => 2\n", DiagnosticCodes.RedundantVariantMatchArm, 12)]
     public void AGenericUnionsContainerCase_IsTheInstantiations(
         string caseType, string value, string pattern, string extraArm, string code, int line)
     {
@@ -618,7 +618,7 @@ public class TypeUnionTests
         if (extraArm.Length > 0)
             source = source.ReplaceOnce("    Card c => c.Number\n", extraArm + "    Card c => c.Number\n");
         if (pattern == "Card")
-            source = source.ReplaceOnce("    Card xs => 1\n", "");
+            source = source.ReplaceOnce("    Card _xs => 1\n", "");
 
         var reported = All(source).Where(d => d.Code == code).ToList();
 
@@ -639,7 +639,7 @@ public class TypeUnionTests
         var source = $$"""
             pure F(n: Integer): Integer {
               return match {{subject}} {
-                List<Integer> xs => 1
+                List<Integer> _xs => 1
                 _ => 0
               }
             }
@@ -665,7 +665,7 @@ public class TypeUnionTests
 
         pure Loads(l: Loaded<Integer>): Integer {
           return match l {
-            {{pattern}} xs => 1
+            {{pattern}} _xs => 1
             Card c => c.Number
           }
         }

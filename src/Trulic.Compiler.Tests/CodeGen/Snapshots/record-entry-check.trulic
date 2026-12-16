@@ -45,7 +45,7 @@ pure Guarded(a: Account): Integer
   return a.Balance
 }
 
-pure Main(h: Holder, s: Slot, b: Box<Account>, n: Integer): Integer
+pure Main(h: Holder, _s: Slot, _b: Box<Account>, n: Integer): Integer
   verify "reads" {
     (Holder { Main: Account { Balance: 3, Limit: 0 }, Spare: None, Plain: 1 }, Slot.Vacant, Box { Items: [] }, 1) == 4
   }

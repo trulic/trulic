@@ -38,6 +38,11 @@ public class SemanticAnalyzerTests
             "TRULIC3001|Error|3:1|1|Function 'Broken' has no happy-path verification",
             "TRULIC2053|Error|6:26|1|divisor `divisor` is not guaranteed to be non-zero, so this division can throw at runtime",
             "TRULIC2117|Error|7:10|1|`Integer + Boolean` is not an operation this language defines. A `Boolean` is not a quantity, so it does not combine with an `Integer`. A `Boolean` compares with `==` and `!=` and nothing else.",
+            "TRULIC2204|Warning|3:13|3|`day` is read only by `projected`, which has no effect; remove the parameter, or name it `_day` to keep it",
+            "TRULIC2204|Warning|3:24|4|`zone` is read only by `projected`, which has no effect; remove the parameter, or name it `_zone` to keep it",
+            "TRULIC2204|Warning|3:67|7|`divisor` is read only by `quotient`, which has no effect; remove the parameter, or name it `_divisor` to keep it",
+            "TRULIC2203|Warning|5:7|9|`projected` is never read; remove the `let`, or name it `_projected` to keep it",
+            "TRULIC2203|Warning|6:7|8|`quotient` is never read; remove the `let`, or name it `_quotient` to keep it",
         }, diagnostics);
     }
 
@@ -49,7 +54,7 @@ public class SemanticAnalyzerTests
             pure Clean(at: Instant, zone: Zone, value: Integer): Integer
               verify "clean" { (Instant("2026-01-01T00:00:00Z"), Zone.Utc, 2) == 3 }
             {
-              let projected = at.in(zone)
+              let _projected = at.in(zone)
               let quotient = (value / 2 rounded Floor to 0).toIntegerExact()
               return value + quotient
             }

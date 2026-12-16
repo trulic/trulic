@@ -276,6 +276,6 @@ public class RejectionQuickFixTests
 
     private static IEnumerable<CommandOrCodeAction> Actions(TrulicWorkspace workspace,
         IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> findings) =>
-        new TrulicCodeActionHandler(workspace).RejectionActions(Uri,
+        new TrulicCodeActionHandler(workspace).SourceFixActions(Uri,
             new Container<LspDiagnostic>(DiagnosticsPublisher.ConvertDiagnostics(findings)));
 }

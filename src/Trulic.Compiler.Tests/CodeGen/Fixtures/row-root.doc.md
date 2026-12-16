@@ -4,14 +4,14 @@
 
 <a id="/declarations/function/54616b65"></a>
 
-### `pure Take`(a: `Integer`, n: @Secret `Integer`): `Integer`
+### `pure Take`(_a: `Integer`, _n: @Secret `Integer`): `Integer`
 
 **Rule:** `1`
 
 **Verified behaviors:**
 
 - **own** _[not run]_
-  - `(a: 0, n: [redacted])` == 1
+  - `(_a: 0, _n: [redacted])` == 1
 
 ## Tags
 

@@ -24,8 +24,8 @@ Every tag mentioned by the repo, with its declaration(s), application sites, and
 - `Examples.Governance` — field `User` (`Email`)
 - `Examples.Governance` — field `User` (`FullName`)
 - `Examples.Governance` — param `ExtractEmailDomain` (`email`)
-- `Examples.Governance` — param `RedactEmail` (`email`)
-- `Examples.Governance` — param `RedactName` (`name`)
+- `Examples.Governance` — param `RedactEmail` (`_email`)
+- `Examples.Governance` — param `RedactName` (`_name`)
 
 **Propagates through:**
 - `Examples.Governance.ExtractEmailDomain`

@@ -113,7 +113,7 @@ public static class IfRejectPreconditionAnalyzer
             return null;
 
         bool CanUseCondition(BoundNode condition) =>
-            (condition is not BoundCall call || !CannotMoveCallToCheck(call, hir, conversions))
+            (condition is not BoundCall call || !CanRejectOrEmit(call, hir, conversions))
             && HirWalk.EvaluatedChildren(condition).All(CanUseCondition);
 
         if (!CanUseCondition(ifs.Condition))
@@ -289,16 +289,24 @@ public static class IfRejectPreconditionAnalyzer
             && CanMoveInitializer(boundReturn, ownerModule, analyses, allowCalls: false);
     }
 
-    private static bool CannotMoveCallToCheck(BoundCall call, BoundModule hir,
-        System.Lazy<TemporalRejectionSites.Sites> conversions)
+    /// <summary>Whether <paramref name="call"/> can reject or emit, so running it has an effect.</summary>
+    /// <param name="handled">The call is the subject of a handling <c>match</c>, so only an emit is left.</param>
+    /// <param name="mayFail">Whether a declared callee, with the module that declares it, can end other than by
+    /// returning; the last argument says whether a handling <c>match</c> takes the rejections it declares.</param>
+    internal static bool CanRejectOrEmit(BoundCall call, BoundModule hir,
+        System.Lazy<TemporalRejectionSites.Sites> conversions, bool handled = false,
+        System.Func<FunctionDeclarationSyntax, string?, bool, bool>? mayFail = null,
+        System.Func<FunctionDeclarationSyntax, string, bool>? emits = null)
     {
         var analysis = hir.Analysis;
-        if (SyntaxView.Of(call.Syntax) is CallExpressionSyntax written && conversions.Value.ByNode.ContainsKey(written))
+        if (!handled && SyntaxView.Of(call.Syntax) is CallExpressionSyntax written && conversions.Value.ByNode.ContainsKey(written))
             return true;
         var (callee, owner) = GuardCallee(call, analysis);
         if (callee is not null)
-            return ExternContracts.GetEffectiveRejects(callee) is not null
-                || (owner is not null && callee.Name is { } calleeName && analysis.FunctionEmits(owner, calleeName));
+            return !handled && ExternContracts.GetEffectiveRejects(callee) is not null
+                || mayFail is not null && mayFail(callee, owner, handled)
+                || (owner is not null && callee.Name is { } calleeName
+                    && (emits is null ? analysis.FunctionEmits(owner, calleeName) : emits(callee, owner)));
         return analysis.CallEmits(call.Callee.Syntax);
     }
 

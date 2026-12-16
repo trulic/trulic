@@ -592,6 +592,8 @@ internal sealed partial class HirTyping
                 void Root(SyntaxView root)
                 {
                     Self(root, owner);
+                    if (wholeName is { } named && fact.HeadPattern is { } headBinder)
+                        AddRootBinder(root, named, (RetiredFactBindings.WholeBinderOf(headBinder, _analysis) ?? headBinder).Node);
                     if (wholeName is { } binding && held is not null)
                         _rootNames[root][binding] = held;
                     else if (wholeName is { } wholeBinding && events is not null)
@@ -839,6 +841,8 @@ internal sealed partial class HirTyping
                         _rootNames[root] = names = new Dictionary<string, BoundType?>(StringComparer.Ordinal);
                     if (_seededBinders.Add((root, binder.Value)))
                         names[binder.Value] = _typed.TypeOf(binder.Parent!);
+                    // Each pattern of a source list binds the name, and the arrow reads one value whichever state it leaves.
+                    AddRootBinder(root, binder.Value, binder.Parent!);
                 }
         }
         foreach (var (node, message, code, branchJoin, at) in walker.Causes())
@@ -853,6 +857,18 @@ internal sealed partial class HirTyping
     }
 
     private readonly HashSet<(SyntaxView, string)> _seededBinders = new(RootNameComparer.Instance);
+
+    /// <summary>The pattern nodes that bind a name an arrow's root reads as a parameter: a fact head's binder, or each
+    /// source's binder of a source list.</summary>
+    private readonly Dictionary<(SyntaxView, string), List<SyntaxNode>> _rootBinders = new(RootNameComparer.Instance);
+
+    private void AddRootBinder(SyntaxView root, string name, SyntaxNode binder)
+    {
+        if (!_rootBinders.TryGetValue((root, name), out var binders))
+            _rootBinders[(root, name)] = binders = [];
+        if (!binders.Any(known => ReferenceEquals(known, binder)))
+            binders.Add(binder);
+    }
 
     private sealed class RootNameComparer : IEqualityComparer<(SyntaxView Root, string Name)>
     {
@@ -1158,6 +1174,10 @@ internal sealed partial class HirTyping
         foreach (var scoped in sites.Lets)
             _typed.RecordLetScope(scoped.Key.Item1, scoped.Key.Item2, scoped.Value);
         var parents = ParentsWithin(root.Node);
+        foreach (var read in parents.Keys.Append(root.Node))
+            if (_typed.SymbolOf(read) is Symbol.Parameter { Name: var readName }
+                && _rootBinders.TryGetValue((root.Node, readName), out var readBinders))
+                _typed.RecordRootBinderRead(read.Node, readBinders);
         List<SyntaxNode> Causes(SyntaxView node) =>
             walker.IsItsOwnCause(node) ? [node.Node]
             : walker.RefusesAsAnotherDeclaration(node) ? [OutermostHolder(node, parents).Node]
@@ -2675,7 +2695,12 @@ internal sealed partial class HirTyping
                         && HoldsARefusedConstruction(readValue))
                         _readMerges.Add(let);
                     if (let.Name is { } letName)
+                    {
+                        if (env.TryGetValue(letName, out var prior)
+                            && prior is Symbol.Let or Symbol.Parameter or Symbol.LambdaParam or Symbol.ArmBinder or Symbol.ForallBinder)
+                            _typed.RecordRebinding(let.Node, prior);
                         env = env.SetItem(letName, new Symbol.Let(letName, let));
+                    }
                     return;
                 }
                 case ReturnStatementSyntax ret:

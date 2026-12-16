@@ -197,11 +197,11 @@
           },
           "params": [
             {
-              "name": "a",
+              "name": "_a",
               "type": "Integer"
             },
             {
-              "name": "n",
+              "name": "_n",
               "type": "Integer",
               "tags": [
                 {
@@ -228,7 +228,7 @@
                 {
                   "inputs": [
                     {
-                      "path": "a",
+                      "path": "_a",
                       "value": {
                         "kind": "shown",
                         "text": "0",
@@ -236,7 +236,7 @@
                       }
                     },
                     {
-                      "path": "n",
+                      "path": "_n",
                       "value": {
                         "kind": "redacted"
                       }
@@ -328,7 +328,7 @@
           "module": "Probe.Entry",
           "target": "param",
           "owner": "Take",
-          "field": "n"
+          "field": "_n"
         }
       ],
       "propagatesThrough": [
@@ -338,8 +338,8 @@
   ],
   "trackers": {},
   "revision": {
-    "sourceDigest": "50f691cd12d4e3ca65799bc54f43466e07c8b066436a94d914f1b0980ed257f7",
-    "logicDigest": "35f9cc9f6ac03c8f745adf73c7ea8527a0a62bd3b4aff3634d7be3865311695c",
+    "sourceDigest": "3d38d078786595e6f0cce63786ecb468c7ba09677e45d572da31e57184aecd8c",
+    "logicDigest": "72cbbb645c1232bda761a9f90c7a62efbae5e7f53d01d3b84d1ac9cb42495c12",
     "toolchain": "1.0.0.0"
   }
 }

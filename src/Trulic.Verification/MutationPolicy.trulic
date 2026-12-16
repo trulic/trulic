@@ -130,9 +130,9 @@ pure CombineSignals(acc: RowSignal, next: RowSignal): RowSignal
   }
 {
   return match acc {
-    Distinguishes(channel) => acc
+    Distinguishes(_) => acc
     NoEvidence => match next {
-      Distinguishes(channel) => next
+      Distinguishes(_) => next
       _ => RowSignal.NoEvidence
     }
     Agrees => next

@@ -323,7 +323,7 @@ public sealed class ArmTestExecutionTests
             {
               return match s {
                 Circle c => c.Radius
-                other => 0
+                _ => 0
               }
             }
 

@@ -99,6 +99,10 @@ internal static class RejectionSites
     /// <paramref name="analysis"/> resolves; otherwise the function its spelling names.</summary>
     public static RejectionCallSite? CallSiteOf(CallExpressionSyntax call, ModuleAnalysis? analysis)
     {
+        // A case construction calls no function, whatever function its spelling would also name.
+        if (analysis is not null
+            && (analysis.Facts.SymbolOf(call) ?? (call.Target is { } target ? analysis.Facts.SymbolOf(target) : null)) is Binding.Symbol.Variant)
+            return null;
         if (analysis?.ReceiverCallOf(call) is { Function: var function })
             return new RejectionCallSite(
                 call, string.Equals(function.Module, analysis.Module.Name, StringComparison.Ordinal) ? null : function.Module,

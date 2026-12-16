@@ -403,7 +403,7 @@ public class TypeUnionE2ETests
 
             pure NamedFirst(e: Either): Integer {
               return match e {
-                Named n => 0
+                Named _n => 0
                 Totalled t => t.Number
               }
             }
@@ -411,7 +411,7 @@ public class TypeUnionE2ETests
             pure TotalledFirst(e: Either): Integer {
               return match e {
                 Totalled t => t.Number
-                Named n => 0
+                Named _n => 0
               }
             }
 
@@ -517,8 +517,8 @@ public class TypeUnionE2ETests
 
             pure Kind(h: Hand): Integer {
               return match h {
-                List<Totalled> ts => 2
-                List<Card> cs => 1
+                List<Totalled> _ts => 2
+                List<Card> _cs => 1
               }
             }
 
@@ -633,8 +633,8 @@ public class TypeUnionE2ETests
             pure Size(l: Loaded<Integer>): Integer {
               return match l {
                 List<Integer> xs => xs.Length
-                Map<String, Integer> m => 10
-                Option<Integer> o => 20
+                Map<String, Integer> _m => 10
+                Option<Integer> _o => 20
                 Card c => c.Number
               }
             }
@@ -666,7 +666,7 @@ public class TypeUnionE2ETests
             pure Depth(x: Nested<Integer>): Integer {
               return match x {
                 List<List<Integer>> xss => xss.Length
-                Card c => 0
+                Card _c => 0
               }
             }
 

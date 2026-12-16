@@ -11,11 +11,11 @@ pure IsOpen(status: Lifecycle): Boolean
   match status {
     Draft => return true
     Active => return true
-    Closed(reason) => return false
+    Closed(_) => return false
   }
 }
 
-pure Close(status: Lifecycle): Lifecycle
+pure Close(_status: Lifecycle): Lifecycle
 {
   return Lifecycle.Closed("done")
 }

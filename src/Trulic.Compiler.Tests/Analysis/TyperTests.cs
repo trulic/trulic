@@ -945,7 +945,7 @@ public class TyperTests
     [InlineData("s: String", "String { Length: n } => n", "Integer")]
     [InlineData("b: Bytes", "Bytes { Length: n } => n", "Integer")]
     [InlineData("d: Date", "Date { Year: n } => n", "Integer")]
-    [InlineData("d: Date", "Date { DayOfWeek: n } => 0", "DayOfWeek")]
+    [InlineData("d: Date", "Date { DayOfWeek: _n } => 0", "DayOfWeek")]
     [InlineData("t: LocalDateTime", "LocalDateTime { Date: n } => 0", "Date")]
     [InlineData("i: Integer", "Integer { Text: n } => 0", "String")]
     public void AScalarMemberPattern_TypesItsBindingAsTheAccess(string parameter, string arm, string bound)

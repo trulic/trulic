@@ -304,6 +304,31 @@ two spellings differ only in case.
 
 **Mutation:** 1 variants · 1 by rows
 
+<a id="/declarations/function/49734e65617243617365"></a>
+
+### `pure IsNearCase`(distance: `Integer`, length: `Integer`): `Boolean`
+
+Whether a binder that nothing reads, `distance` edits from a case name of
+`length` letters, reads as a misspelling of that case (#1668). One edit is
+always near; more edits are near when each covers three letters of the
+name. Zero edits is SpellsCase, which has its own diagnostic.
+
+**Rule:** `distance > 0 && (distance == 1 || distance * 3 <= length)`
+
+**Verified behaviors:**
+
+- **A near case is one edit away, or one edit for each three letters** _[verified]_ — listed examples checked
+  - `(distance: 0, length: 5)` == false
+  - `(distance: 1, length: 2)` == true
+  - `(distance: 2, length: 6)` == true
+  - `(distance: 2, length: 5)` == false
+  - `(distance: 3, length: 9)` == true
+  - `(distance: 3, length: 8)` == false
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 7 variants · 7 by rows
+
 <a id="/declarations/function/436173654e6f756e"></a>
 
 ### `pure CaseNoun`(owner: [CaseOwner](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/union/436173654f776e6572)): `String`
@@ -394,9 +419,9 @@ error.
 
 ## Module evidence
 
-**Evidence:** 45 outcomes · 45 by rows · CC 46
+**Evidence:** 45 outcomes · 45 by rows · CC 47
 
-**Mutation:** 43 variants · 43 by rows
+**Mutation:** 50 variants · 50 by rows
 
 ## Trust
 

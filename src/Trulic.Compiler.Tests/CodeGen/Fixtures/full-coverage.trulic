@@ -183,7 +183,7 @@ union AuditEvent {
 }
 
 /// Strips personal data; the return contract proves the output is clean.
-pure AnonymizeEmail(email: @PII String): @Public String
+pure AnonymizeEmail(_email: @PII String): @Public String
   verify "declassified output" {
     ("alice@example.com") is "REDACTED" not tagged [@PII]
   }

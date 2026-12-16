@@ -78,7 +78,7 @@ public class LspHandlerCleanupTests
         var dead = diagnostics.Single(d => d.Code?.String == DiagnosticCodes.DeadContractMember);
 
         var actions = new TrulicCodeActionHandler(workspace)
-            .RejectionActions(uri, new OmniSharp.Extensions.LanguageServer.Protocol.Models.Container<OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic>(dead))
+            .SourceFixActions(uri, new OmniSharp.Extensions.LanguageServer.Protocol.Models.Container<OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic>(dead))
             .ToList();
 
         Assert.Single(actions);

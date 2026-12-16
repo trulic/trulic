@@ -288,6 +288,23 @@ pure SpellsCase(binder: String, caseName: String): Boolean
   return binder.equalsIgnoringCase(caseName)
 }
 
+/// Whether a binder that nothing reads, `distance` edits from a case name of
+/// `length` letters, reads as a misspelling of that case (#1668). One edit is
+/// always near; more edits are near when each covers three letters of the
+/// name. Zero edits is SpellsCase, which has its own diagnostic.
+pure IsNearCase(distance: Integer, length: Integer): Boolean
+  verify "A near case is one edit away, or one edit for each three letters" {
+    (distance: 0, length: 5) == false
+    (distance: 1, length: 2) == true
+    (distance: 2, length: 6) == true
+    (distance: 2, length: 5) == false
+    (distance: 3, length: 9) == true
+    (distance: 3, length: 8) == false
+  }
+{
+  return distance > 0 && (distance == 1 || distance * 3 <= length)
+}
+
 /// The word a message uses for a case of each owner.
 pure CaseNoun(owner: CaseOwner): String
   verify "One noun for each owner" {

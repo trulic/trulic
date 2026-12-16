@@ -120,27 +120,6 @@ pure Later(s: Shape): Integer
     return picked + r
 }
 
-/// A `let` INSIDE the arm body re-binding the arm's name: the `let` is
-/// renamed; references before the let read the payload, after it the let's
-/// value.
-pure Rebound(s: Shape): Integer
-    verify "arm binding vs a let in the arm body" {
-        (Shape.Circle(4)) == 9
-        (Shape.Point) == 0
-    }
-{
-    match s {
-        Circle(r) => {
-            let doubled = r * 2
-            let r = doubled + 1
-            return r
-        }
-        _ => {
-            return 0
-        }
-    }
-}
-
 /// Table rows use the same pattern grammar: a row binding shadowing an
 /// enclosing binding is renamed; the fall-through row reads the outer name.
 pure Score(s: Shape, r: Integer): Integer

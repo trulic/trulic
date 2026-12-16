@@ -1106,7 +1106,7 @@
           ],
           "params": [
             {
-              "name": "email",
+              "name": "_email",
               "type": "String",
               "tags": [
                 {
@@ -1734,7 +1734,7 @@
           "module": "Test.FullCoverage",
           "target": "param",
           "owner": "AnonymizeEmail",
-          "field": "email"
+          "field": "_email"
         },
         {
           "module": "Test.FullCoverage",
@@ -1789,8 +1789,8 @@
   ],
   "trackers": {},
   "revision": {
-    "sourceDigest": "c724e3bb8d70c7c47ec353f5703703e9d77ca615ca7dfde3dd5ad27535346a97",
-    "logicDigest": "45e36268abef8d7985c7515b6a03d2f3604af2f40b4a8027304fe963292e3036",
+    "sourceDigest": "6aadd46d8222fbbd07b34942e1b9ea9b772a179df604e92e32c33668a3b81069",
+    "logicDigest": "2d75d407f34739239d36b45851a941992451e860d80cf55556f86713ec0be8fc",
     "toolchain": "1.0.0.0"
   }
 }
