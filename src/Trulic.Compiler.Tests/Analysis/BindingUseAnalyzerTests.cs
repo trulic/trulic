@@ -1148,6 +1148,65 @@ public sealed class BindingUseAnalyzerTests
                 """));
     }
 
+    // `Cases.Answer.Number` constructs a case, even where an import alias makes `Answer.Number` name a function.
+    [Fact]
+    public void ACaseConstruction_IsNoCallToAFunctionOfTheSameSpelling()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("""
+                module Test.Cases
+
+                union Answer {
+                  Number(Value: Integer)
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Events
+
+                error Fault { Zero }
+
+                pure Number(n: Integer): Integer
+                  check n != 0 rejects Fault.Zero
+                  verify "checked" {
+                    (2) == 2
+                    (0) rejects Fault.Zero
+                  }
+                {
+                  return n
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Use
+
+                import Test.Cases { Answer }
+                import Test.Events as Answer
+
+                pure Mid(n: Integer): Answer
+                  verify "wraps" {
+                    (0) == Cases.Answer.Number(0)
+                  }
+                {
+                  return Cases.Answer.Number(n)
+                }
+
+                pure Caller(n: Integer): Integer
+                  verify "caller" {
+                    (0) == 1
+                  }
+                {
+                  let ignored = Mid(n)
+                  return 1
+                }
+                """),
+        ]).Diagnostics;
+        Assert.Equal(
+            [
+                "TRULIC2204 Warning 14:13 `n` is read only by `ignored`, which has no effect; remove the parameter, or name it `_n` to keep it",
+                "TRULIC2203 Warning 19:7 `ignored` is never read; remove the `let`, or name it `_ignored` to keep it",
+            ],
+            diagnostics.Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
     [Fact]
     public void ALetOverACallInAnArmThatCannotMatch_HasNoEffect()
     {
