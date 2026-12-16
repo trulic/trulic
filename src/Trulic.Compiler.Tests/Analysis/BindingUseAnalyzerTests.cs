@@ -121,10 +121,10 @@ public sealed class BindingUseAnalyzerTests
     }
 
     [Fact]
-    public void ALetWhoseValueCanReject_KeepsItsReadsLive_AndItsWarningKeepsTheCall()
+    public void ALetWhoseValueCanReject_KeepsItsReadsLive_AndItsWarningKeepsTheEffect()
     {
         Assert.Equal(
-            ["TRULIC2203 Warning 23:7+1 `v` is never read; its value can reject or emit, so name it `_v` to keep the call"],
+            ["TRULIC2203 Warning 23:7+1 `v` is never read; its value can reject or emit, so name it `_v` to keep its effect"],
             Reports("""
                 module Test.Use
 
@@ -158,7 +158,7 @@ public sealed class BindingUseAnalyzerTests
     public void ALetThatLandsOnACheckedType_KeepsItsReadsLive()
     {
         Assert.Equal(
-            ["TRULIC2203 Warning 16:7+10 `validation` is never read; its value can reject or emit, so name it `_validation` to keep the call"],
+            ["TRULIC2203 Warning 16:7+10 `validation` is never read; its value can reject or emit, so name it `_validation` to keep its effect"],
             Reports("""
                 module Test.Use
 
@@ -284,6 +284,229 @@ public sealed class BindingUseAnalyzerTests
                   }
                 }
                 """));
+    }
+
+    private const string Handling = """
+        module Test.Use
+
+        error OrderError {
+          Empty
+          NotFound
+        }
+
+        union OrderStatus {
+          Draft
+          Paid
+        }
+
+        pure Parse(n: Integer): Integer rejects OrderError
+          check n != 0 rejects OrderError.Empty
+          check n != 1 rejects OrderError.NotFound
+          verify "parse" {
+            (2) == 2
+            (0) rejects OrderError.Empty
+            (1) rejects OrderError.NotFound
+          }
+        {
+          return n
+        }
+
+        """;
+
+    // Each match decides its own arms: a handling match inside a plain one, or a plain one inside a handling one,
+    // leaves the other's binders as they are.
+    [Fact]
+    public void ABinderIsJudgedByItsOwnMatch_WhenMatchesNest()
+    {
+        Assert.Equal(
+            [
+                "TRULIC2203 Warning 33:7+1 `m` is never read; `_` here also takes the error kinds, so name it `_m` to bind every success value",
+                "TRULIC2202 Error 35:5+5 `other` is never read, so it matches every `OrderStatus`; write a case, or `_` to match any value",
+                "TRULIC2202 Error 47:7+1 `x` is never read, so it matches every `OrderStatus`; write a case, or `_` to match any value",
+                "TRULIC2203 Warning 50:5+1 `v` is never read; `_` here also takes the error kinds, so name it `_v` to bind every success value",
+            ],
+            Reports(Handling + """
+                pure Plain(n: Integer, s: OrderStatus): Integer
+                  verify "plain" {
+                    (2, OrderStatus.Draft) == 0
+                  }
+                {
+                  return match s {
+                    Draft => match Parse(n) {
+                      Empty => 0
+                      NotFound => -1
+                      m => 0
+                    }
+                    other => 7
+                  }
+                }
+
+                pure Outer(n: Integer, s: OrderStatus): Integer
+                  verify "outer" {
+                    (2, OrderStatus.Draft) == 1
+                  }
+                {
+                  return match Parse(n) {
+                    Empty => match s {
+                      Draft => 0
+                      x => 5
+                    }
+                    NotFound => -1
+                    v => 1
+                  }
+                }
+                """));
+    }
+
+    [Fact]
+    public void ALetOverAHandlingMatch_HasNoEffect()
+    {
+        Assert.Equal(
+            [
+                "TRULIC2204 Warning 24:14+1 `s` is read only by `v`, which has no effect; remove the parameter, or name it `_s` to keep it",
+                "TRULIC2203 Warning 29:7+1 `v` is never read; remove the `let`, or name it `_v` to keep it",
+                "TRULIC2203 Warning 32:5+1 `n` is read only by `v`, which has no effect; remove it with the `let` that reads it",
+            ],
+            Reports(Handling + """
+                pure Handled(s: Integer): Integer
+                  verify "handled" {
+                    (2) == 0
+                  }
+                {
+                  let v = match Parse(s) {
+                    Empty => 0
+                    NotFound => 1
+                    n => n + 1
+                  }
+                  return 0
+                }
+                """));
+    }
+
+    [Fact]
+    public void ALetOverACallWhoseCheckThrows_KeepsItsEffect()
+    {
+        Assert.Equal(
+            ["TRULIC2203 Warning 20:7+7 `ignored` is never read; its value can reject or emit, so name it `_ignored` to keep its effect"],
+            Reports("""
+                module Test.Use
+
+                error Fault { Empty }
+
+                pure Require(n: Integer): Integer
+                  check n != 0 rejects Fault.Empty
+                  verify "require" {
+                    (0) rejects Fault.Empty
+                    (1) == 1
+                  }
+                {
+                  return n
+                }
+
+                pure F(n: Integer): Integer
+                  verify "f" {
+                    (1) == 1
+                  }
+                {
+                  let ignored = Require(n)
+                  return 1
+                }
+                """));
+    }
+
+    [Fact]
+    public void ALetInAnArmThatCannotMatch_IsNotReportedAsARebinding()
+    {
+        Assert.Equal(
+            [DiagnosticCodes.UnreachableMatchArm],
+            All("""
+                module Test.Use
+
+                pure F(n: Integer): Integer
+                  verify "f" {
+                    (1) == 1
+                  }
+                {
+                  match n {
+                    _ => return n
+                    _ => {
+                      let n = 0
+                      return n
+                    }
+                  }
+                }
+                """).Select(d => d.Code));
+    }
+
+    // A name that an earlier arm takes, or that a handled kind spells, is no fix: the arm it writes is redundant or
+    // names the kind.
+    [Fact]
+    public void ACaseThatAnEarlierArmOrAKindTakes_IsNoSuggestion()
+    {
+        Assert.Equal(
+            ["TRULIC2203 Warning 27:5+5 `emtpy` is never read; `_` here also takes the error kinds, so name it `_emtpy` to bind every success value"],
+            Reports("""
+                module Test.Use
+
+                error Fault { Empty }
+                union State { Empty, Full }
+
+                pure Read(n: Integer): State rejects Fault
+                  check n != 0 rejects Fault.Empty
+                  verify "read" {
+                    (0) rejects Fault.Empty
+                    (1) == State.Empty
+                    (2) == State.Full
+                  }
+                {
+                  if (n == 1) { return State.Empty }
+                  return State.Full
+                }
+
+                pure Handle(n: Integer): Integer
+                  verify "handle" {
+                    (0) == 0
+                    (1) == 1
+                    (2) == 1
+                  }
+                {
+                  return match Read(n) {
+                    Empty => 0
+                    emtpy => 1
+                  }
+                }
+                """));
+    }
+
+    [Fact]
+    public void ABinderThatEverySourceOfAListBinds_IsReportedOnce_AndItsFixWritesTheWildcardInEach()
+    {
+        var source = """
+                module Test.Use
+
+                union State {
+                  A(Value: Integer)
+                  B(Value: Integer)
+                  Done
+
+                  transitions {
+                    Finish {
+                      [A(n), B(n)] => Done
+                    }
+
+                    verify "finish" {
+                      Finish(A(1)) == Done
+                      Finish(B(1)) == Done
+                    }
+                  }
+                }
+                """;
+        var warning = Assert.Single(All(source));
+        Assert.Equal("TRULIC2203 Warning 10:10 `n` is never read; write `_` to match without a name",
+            $"{warning.Code} {warning.Severity} {warning.Location.Line}:{warning.Location.Column} {warning.Message}");
+        Assert.Equal(
+            ["10:10-10:11 _", "10:16-10:17 _"],
+            warning.Fix!.Changes.Select(c => $"{c.Start.Line}:{c.Start.Column}-{c.End.Line}:{c.End.Column} {c.Replacement}"));
     }
 
     // A binder in an arm or a row that cannot match is not reported again, whatever the pattern around it.

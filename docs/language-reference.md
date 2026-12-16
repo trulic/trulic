@@ -6367,12 +6367,13 @@ variant `Paid`?
 A read counts only when its reader has an effect. A name that only the value of
 an unread `let` reads is unread as well, and the message names that `let`; a
 pattern binder that only such a `let` reads is a warning. A `let` whose value
-calls a function that can reject or emit, or lands on a checked type, has an
-effect, so its reads count, and its own message asks for a name that starts
+calls a function that can reject, throw from a `check`, or emit, or lands on
+a checked type, has an effect, so its reads count, and its own message asks for a name that starts
 with `_`, not removal. A name that starts with `_`, such as `_reason`, is kept on purpose and gets no
 report; write `_` alone in a pattern to match any value without a name. A
 binder under a pattern that already has an error, or in an arm or a `table`
-row that cannot match, gets no second report, `TRULIC2190` included.
+row that cannot match, gets no second report, `TRULIC2190` and `TRULIC2205`
+included.
 
 A `let` cannot bind a name that is already in scope: a parameter, an earlier
 `let`, or a pattern, lambda or `forall` binder. `let total = total + fee` is

@@ -25,9 +25,15 @@ internal static class BindingUseAnalyzer
         var conversions = new Lazy<TemporalRejectionSites.Sites>(() => TemporalRejectionSites.Collect(hir.Analysis.Module, hir.Analysis));
         // A `let` runs its value whether or not the name is read: a call that can reject or emit, or a landing on a
         // checked type, is an effect.
-        bool HasEffect(BoundLet let) =>
-            HirWalk.DescendantsAndSelf(let.Value).OfType<BoundCall>().Any(call => IfRejectPreconditionAnalyzer.CanRejectOrEmit(call, hir, conversions))
-            || LandingSites.In(let.Syntax, hir.Analysis).Count > 0;
+        bool HasEffect(BoundLet let)
+        {
+            var nodes = HirWalk.DescendantsAndSelf(let.Value).ToList();
+            var handled = new HashSet<SyntaxNode>(nodes.OfType<BoundMatch>()
+                .Where(match => match.Handled is not null).Select(match => HirBinder.Unwrap(match.Subject).Syntax));
+            return nodes.OfType<BoundCall>().Any(call =>
+                    IfRejectPreconditionAnalyzer.CanRejectOrEmit(call, hir, conversions, handled.Contains(call.Syntax), throws: true))
+                || LandingSites.In(let.Syntax, hir.Analysis).Count > 0;
+        }
         foreach (var decl in hir.Declarations)
         {
             if (decl is BoundProjectionDecl) continue;
@@ -77,7 +83,12 @@ internal static class BindingUseAnalyzer
             if (binding.SpellsCase && SpellsCase(binding, free, hir.Analysis, scope) is { } spelled)
                 yield return spelled;
             else if (unread)
+            {
                 yield return Report(binding, readers, hir.Analysis, scope);
+                // One report covers the name in every source of a transition's list.
+                foreach (var other in binding.Together ?? [])
+                    reported.Add(other.Location);
+            }
         }
     }
 
@@ -132,7 +143,7 @@ internal static class BindingUseAnalyzer
             case BindingKind.Let:
                 return new Diagnostic(DiagnosticCodes.UnusedBinding,
                     binding.HasEffect
-                        ? $"{read}; its value can reject or emit, so name it `_{binding.Name}` to keep the call"
+                        ? $"{read}; its value can reject or emit, so name it `_{binding.Name}` to keep its effect"
                         : $"{read}; remove the `let`, or name it `_{binding.Name}` to keep it",
                     DiagnosticSeverity.Warning, binding.Location)
                     { Length = binding.Name.Length };
@@ -144,21 +155,14 @@ internal static class BindingUseAnalyzer
         // A binder after a case, in a position where no case can stand, or over a slot with no cases cannot be a
         // misspelled case, so it changes no match. One that an unread `let` reads goes with that `let`.
         var pattern = binding.Pattern!;
-        var cases = Cases(binding, analysis, scope).ToList();
-        if (binding.AfterCase || !binding.CaseCanStand || cases.Count == 0 || readers.Count > 0)
+        if (binding.AfterCase || readers.Count > 0)
             return new Diagnostic(DiagnosticCodes.UnusedBinding,
                 binding.AfterCase ? $"{read}; the pattern before it matches without a name, so remove `{binding.Name}`"
-                : readers.Count > 0 ? $"{read}; remove it with the `let` that reads it"
-                : $"{read}; write `_` to match without a name",
-                DiagnosticSeverity.Warning, binding.Location)
-            {
-                Length = binding.Name.Length,
-                Fix = binding.AfterCase || readers.Count > 0 ? null : SurfaceRulesAnalyzer.WriteOver(pattern, "_"),
-            };
-        var near = NearestCase(binding.Name, cases);
+                : $"{read}; remove it with the `let` that reads it",
+                DiagnosticSeverity.Warning, binding.Location) { Length = binding.Name.Length };
+        var near = NearestCase(binding.Name, Cases(binding, analysis, scope));
         // At the top of a handling arm, `_` also takes the kinds, so only a name that starts with `_` binds every
         // success value without a read; such a binder is an error only when it is near a case.
-        var keep = binding.Handling is null ? "Write `_` to match any value" : $"Name it `_{binding.Name}` to bind every success value";
         if (binding.Handling is not null && near is null)
             return new Diagnostic(DiagnosticCodes.UnusedBinding,
                 $"{read}; `_` here also takes the error kinds, so name it `_{binding.Name}` to bind every success value",
@@ -167,6 +171,14 @@ internal static class BindingUseAnalyzer
                 Length = binding.Name.Length,
                 Fix = SurfaceRulesAnalyzer.WriteOver(pattern, "_" + binding.Name),
             };
+        if (!binding.CaseCanStand || binding.Handling is null && !HasCases(binding, analysis, scope))
+            return new Diagnostic(DiagnosticCodes.UnusedBinding, $"{read}; write `_` to match without a name",
+                DiagnosticSeverity.Warning, binding.Location)
+            {
+                Length = binding.Name.Length,
+                Fix = binding.Together is { Count: > 1 } together ? WriteOver(together, "_") : SurfaceRulesAnalyzer.WriteOver(pattern, "_"),
+            };
+        var keep = binding.Handling is null ? "Write `_` to match any value" : $"Name it `_{binding.Name}` to bind every success value";
         var matched = pattern.Slot is { } slot ? $"every `{slot.Name.Format()}`" : "every success value";
         var message = near is { } found
             ? $"{read}, so it matches {matched}; did you mean the {MatchPatternPolicyFunctions.CaseNoun(found.Owner)} `{found.Name}`? {keep}"
@@ -183,14 +195,25 @@ internal static class BindingUseAnalyzer
     private static IEnumerable<(CaseOwner Owner, string Name, string Spelled, bool Qualified)> Cases(
         Binding binding, ModuleAnalysis analysis, VariantDomains.InjectionScope scope)
     {
+        var kinds = binding.Handling is { } handling
+            ? (handling.Owners ?? [handling]).SelectMany(owner => owner.Kinds).ToList()
+            : [];
+        // A bare name that a handled kind also spells names the kind, so the success case of that name is no fix.
         if (binding.Pattern?.Slot is { } slot)
             foreach (var (owner, name, spelled) in SurfaceRulesAnalyzer.CasesOf(slot, analysis, scope))
-                yield return (owner, name, spelled, false);
-        if (binding.Handling is { } handling)
-            foreach (var owner in handling.Owners ?? [handling])
-                foreach (var kind in owner.Kinds)
-                    yield return (CaseOwner.Kind, kind, kind, RejectionSites.OwnersSharing(handling, kind).Count > 0);
+                if (!kinds.Contains(name, StringComparer.Ordinal) && binding.Covered?.Contains(name) != true)
+                    yield return (owner, name, spelled, false);
+        foreach (var kind in kinds)
+            if (binding.Covered?.Contains(kind) != true)
+                yield return (CaseOwner.Kind, kind, kind, RejectionSites.OwnersSharing(binding.Handling!, kind).Count > 0);
     }
+
+    // Whether the binder's slot has cases at all; one that an earlier arm takes still makes the binder a catch-all.
+    private static bool HasCases(Binding binding, ModuleAnalysis analysis, VariantDomains.InjectionScope scope) =>
+        binding.Pattern?.Slot is { } slot && SurfaceRulesAnalyzer.CasesOf(slot, analysis, scope).Any();
+
+    private static SourceFix WriteOver(IReadOnlyList<BoundBinderPattern> binders, string text) =>
+        new($"Write `{text}`", binders.SelectMany(binder => SurfaceRulesAnalyzer.WriteOver(binder, text).Changes).ToList());
 
     private static (CaseOwner Owner, string Name, bool Qualified)? NearestCase(
         string binder, IEnumerable<(CaseOwner Owner, string Name, string Spelled, bool Qualified)> cases)
@@ -245,7 +268,7 @@ internal static class BindingUseAnalyzer
         switch (node)
         {
             case BoundLet { WrittenSyntax: { NameToken: { } name } written } let:
-                context.Lets.Add(written);
+                if (!refused) context.Lets.Add(written);
                 // A value with an effect runs whether or not the name is read, so its reads count.
                 var hasEffect = context.HasEffect(let);
                 if (!refused && !OptsOut(let.Name))
@@ -253,24 +276,39 @@ internal static class BindingUseAnalyzer
                 Collect(let.Value, hasEffect ? reader : written, refused, inVerify, context);
                 return;
             case BoundMatch match:
+                // A case that an earlier arm takes whole is no fix for a later binder: writing it adds a redundant arm.
+                var covered = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var arm in match.Arms)
+                {
                     foreach (var (binder, isTop) in Binders(arm.Pattern, isTop: true))
-                        context.Sites[binder.Syntax] = new Site(SpellsCase: true, CaseCanStand: true, isTop ? match.Handled : null);
+                        context.Sites[SiteKey(binder)] = new Site(SpellsCase: true, CaseCanStand: true, isTop ? match.Handled : null)
+                        {
+                            Covered = isTop ? new HashSet<string>(covered, StringComparer.Ordinal) : null,
+                        };
+                    if (arm.Guard is null && arm.Pattern is BoundVariantPattern { Payload: var payload } taken
+                        && payload.All(p => p is BoundWildcardPattern or BoundBinderPattern))
+                        covered.Add(taken.Variant);
+                }
                 break;
             case BoundTable table:
                 foreach (var cell in table.Rows.SelectMany(row => row.Patterns))
                     foreach (var (binder, _) in Binders(cell, isTop: true))
-                        context.Sites[binder.Syntax] = new Site(SpellsCase: true, CaseCanStand: true, Handling: null);
+                        context.Sites[SiteKey(binder)] = new Site(SpellsCase: true, CaseCanStand: true, Handling: null);
                 break;
             // A transition source or a fact head binds a payload; a case cannot stand there.
+            // Each source of a list binds the same names, so a fix writes over the name in every source.
             case BoundTransitionArrow arrow:
-                foreach (var source in arrow.SourcePatterns)
-                    foreach (var (binder, _) in Binders(source, isTop: true))
-                        context.Sites[binder.Syntax] = new Site(SpellsCase: false, CaseCanStand: false, Handling: null);
+                foreach (var group in arrow.SourcePatterns.SelectMany(source => Binders(source, isTop: true))
+                             .Select(found => found.Binder).GroupBy(binder => binder.Name, StringComparer.Ordinal))
+                {
+                    var together = group.ToList();
+                    foreach (var binder in together)
+                        context.Sites[SiteKey(binder)] = new Site(SpellsCase: false, CaseCanStand: false, Handling: null) { Together = together };
+                }
                 break;
             case BoundTransitionEntry { HeadPattern: { } head }:
                 foreach (var (binder, _) in Binders(head, isTop: true))
-                    context.Sites[binder.Syntax] = new Site(SpellsCase: false, CaseCanStand: false, Handling: null);
+                    context.Sites[SiteKey(binder)] = new Site(SpellsCase: false, CaseCanStand: false, Handling: null);
                 break;
             case BoundAsPattern { Inner: not BoundWildcardPattern, Binder: { Symbol: BoundPatternBinderSymbol symbol } binder }
                 when Reported(binder, symbol, refused, context.Facts):
@@ -291,14 +329,21 @@ internal static class BindingUseAnalyzer
             Collect(child, reader, refused, inVerify, context);
     }
 
+    // A binder at the top of an arm or a cell has a synthesized syntax node that all such binders share; the
+    // symbol's node is the binder's own.
+    private static SyntaxNode SiteKey(BoundBinderPattern binder) =>
+        binder.Symbol is BoundPatternBinderSymbol symbol ? symbol.Binder : binder.Syntax;
+
     private static Binding PatternBinding(BoundBinderPattern binder, Context context, bool afterCase)
     {
-        var site = context.Sites.TryGetValue(binder.Syntax, out var found) ? found : new Site(SpellsCase: false, CaseCanStand: true, Handling: null);
+        var site = context.Sites.TryGetValue(SiteKey(binder), out var found) ? found : new Site(SpellsCase: false, CaseCanStand: true, Handling: null);
         return new Binding(BindingKind.PatternBinder, binder.Name, binder.Location, binder, afterCase)
         {
             SpellsCase = site.SpellsCase && !afterCase,
             CaseCanStand = site.CaseCanStand,
             Handling = site.Handling,
+            Covered = site.Covered,
+            Together = site.Together,
         };
     }
 
@@ -352,9 +397,17 @@ internal static class BindingUseAnalyzer
         public bool CaseCanStand { get; init; } = true;
         /// <summary>The handling of the <c>match</c> whose arm the binder tops.</summary>
         public RejectionHandling? Handling { get; init; }
+        /// <summary>The cases that the earlier arms of the binder's <c>match</c> take whole.</summary>
+        public HashSet<string>? Covered { get; init; }
+        /// <summary>The binders of the same name in the other sources of a transition's list.</summary>
+        public IReadOnlyList<BoundBinderPattern>? Together { get; init; }
     }
 
-    private sealed record Site(bool SpellsCase, bool CaseCanStand, RejectionHandling? Handling);
+    private sealed record Site(bool SpellsCase, bool CaseCanStand, RejectionHandling? Handling)
+    {
+        public HashSet<string>? Covered { get; init; }
+        public IReadOnlyList<BoundBinderPattern>? Together { get; init; }
+    }
 
     private sealed record Context(
         BoundFacts Facts, HashSet<SourceLocation> ErrorsAt, Func<BoundLet, bool> HasEffect,
